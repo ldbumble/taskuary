@@ -183,8 +183,9 @@ test("a turn that showed a view draws no summary words under it; its own words a
   const did = "Looked into both runs. Nightly: missed a file.", sum = { about: "Erin asked why the runs failed.", did };
   assert.equal(answerOf({ text: did, summary: sum }, shown), "", "the summary filed as its answer is not drawn under the view");
   assert.equal(answerOf({ text: "", summary: sum }, shown), "", "nor drawn from the summary itself");
-  assert.equal(answerOf({ text: "Rerun it tonight.", summary: sum }, shown), "Rerun it tonight.", "its own words stand beside the view");
-  assert.equal(answerOf({ text: did, summary: sum }, plain), did, "no view: the summary answers, as before");
+  // ...its own words are its said rows, drawn where they were said (one transcript, pass 4): never again as an answer, and a turn's text never
+  assert.equal(answerOf({ text: "Rerun it tonight.", summary: sum }, [...shown, { type: "said", id: "s:1", text: "Rerun it tonight." }]), "", "its own words stand beside the view, as their rows");
+  assert.equal(answerOf({ text: did, summary: sum }, plain), answerOf({ summary: sum }, plain), "no view: the summary answers, its text never drawn");
   assert.equal(answerOf({ text: "", summary: sum }, plain), `${sum.about}\n\n${did}`);
 });
 
@@ -462,4 +463,16 @@ test("a card that waits again never drops under one raised after it (locked rule
   assert.deepEqual(ids(withCards(steps, again)), ["s1", "card:r:2", "card:r:3"], "the order raised, whichever of them waits");
   const top = [{ id: "r:1", status: "approved", after: null }, ...again];
   assert.deepEqual(ids(withCards(steps, top)), ["card:r:1", "s1", "card:r:2", "card:r:3"], "one placed before every step stays there");
+});
+
+test("the agent's words are its turn's rows, drawn once: the summary only where it said nothing, the copy all it said", async () => {
+  const { answerOf, saidOf } = await import("../src/chatStream.js");
+  // ...one transcript, pass 4: a Claude-road turn's closing words were its `text` AND its last step - drawn twice
+  const t = { id: "t:1", kind: "turn", state: "done", summary: { did: "Pushed the branch." },
+    steps: [{ k: "tool", id: "s:1", name: "shell", status: "completed" }, { k: "said", id: "s:2", text: "The branch is on GitHub." }, { k: "said", id: "s:3", text: "Nothing is left." }] };
+  const parts = [{ type: "said", id: "s:2", text: "The branch is on GitHub." }, { type: "said", id: "s:3", text: "Nothing is left." }];
+  assert.equal(answerOf(t, parts), "", "its words are drawn as their rows, never again as an answer");
+  assert.equal(saidOf(t), "The branch is on GitHub.\n\nNothing is left.");
+  assert.equal(answerOf({ ...t, steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn that said nothing: its summary");
+  assert.equal(answerOf({ ...t, text: "The branch is on GitHub.", steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn's text is never drawn");
 });

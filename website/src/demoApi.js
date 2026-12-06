@@ -397,13 +397,13 @@ const demoConversation = (box, kept) => {
   // ...the recorded messages are the list's already: only the ones the demo added since (their ids are the demo's own)
   if (box && box.kept0 == null) box.kept0 = kept ? (box.messages || []).filter((m) => !/^(u|a|d)\d+$/.test(String(m.id))).length : 0;
   for (const m of (box?.messages || []).slice(box?.kept0 || 0)) {
-    if (m.role === "assistant") items.push({ id: `t:${anchor}:${n++}`, kind: "turn", state: "done", steps: [], text: said(m), cards: [], at: m.createdAt, answer: m.id, ...(m.summary ? { summary: m.summary } : {}) });
+    if (m.role === "assistant") items.push({ id: `t:${anchor}:${n++}`, kind: "turn", state: "done", steps: [{ k: "said", id: `s:said:${m.id}`, text: said(m) }], cards: [], at: m.createdAt, answer: m.id, ...(m.summary ? { summary: m.summary } : {}) });
     else if (m.press) items.push({ id: `p:${m.id}`, kind: "press", text: said(m), at: m.createdAt });
     else if (m.brief) (m.mail || []).forEach((x, i) => { anchor = `m:${x.mid || `${m.id}-${i}`}`; items.push({ ...x, id: anchor, kind: "arrival" }); });
     else { anchor = m.line || m.id; items.push({ id: anchor, kind: "line", text: said(m), at: m.createdAt, files: [] }); }
   }
   const busy = !!box?.session?.busy;
-  if (busy) items.push({ id: `t:${anchor}:${n}`, kind: "turn", state: "working", steps: [], text: "", cards: [], started: Date.now() / 1000 });
+  if (busy) items.push({ id: `t:${anchor}:${n}`, kind: "turn", state: "working", steps: [], cards: [], started: Date.now() / 1000 });
   return { ...(kept || {}), rev: `${items.length}:${busy}:${items.at(-1)?.id || ""}`, items, pending: [], working: busy, started: null, asking: null, permissions: [], live: null,
     hold: kept?.hold || null, published: kept?.published || [], ran: items.some((x) => x.kind === "turn") };
 };

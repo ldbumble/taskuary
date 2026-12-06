@@ -10,6 +10,8 @@ from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from tests.waiting import next_second, until
 
+said = lambda t: '\n\n'.join(str(x.get('text') or '') for x in t.get('steps') or [] if x.get('k') == 'said')     # ...a turn's words: its said rows
+
 
 class Brain:
     """The model: answers `Answer n.` (or `said[n]`), and keeps what each turn was handed - system and user. A `delay` of 30 holds every
@@ -104,7 +106,7 @@ class TheList(unittest.TestCase):
                 got = self.list()
                 self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-4:-1]], [('l-one', None), (k, 'failed'), ('l-two', None)], when)
                 self.assertEqual(got['items'][-3]['fail'], "The AI provider didn't answer.", when)
-            self.assertIsNone(got['items'][-3].get('fix')); self.assertEqual(got['items'][-1]['text'], 'Answer 2.')
+            self.assertIsNone(got['items'][-3].get('fix')); self.assertEqual(said(got['items'][-1]), 'Answer 2.')
 
     def test_a_line_at_rest_is_heard_at_the_press_with_its_turn_under_it_and_keeps_its_names(self):
         self.brain.delay = HOLD
@@ -116,7 +118,7 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0; self.rest()
         got = self.list()
         self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-2:]], [('l-one', None), (live, 'done')])      # the turn that ends redraws in place
-        self.assertEqual(got['items'][-1]['text'], 'Answer 1.')
+        self.assertEqual(said(got['items'][-1]), 'Answer 1.')
 
     def test_a_line_steered_into_a_turn_has_only_what_came_after_it_under_it(self):
         """The owner, 0.4.0.26: "when i type in prompt the agent is typing on top of it then under it". A line typed while the turn writes goes

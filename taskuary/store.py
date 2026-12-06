@@ -1763,7 +1763,7 @@ class SQLiteStore:
             for k, v in DEFAULT_SETTINGS.items():
                 self.cx.execute('INSERT OR IGNORE INTO setting (Name, Value) VALUES (?,?)', (k, v))
             from . import chatlog                 # ...each card row's place on it, once (chatlog.place_old)
-            chatlog.place_old(self.cx)
+            chatlog.place_old(self.cx); chatlog.said_old(self.cx)
             # BACKUPS ARE SET PER LEVEL (the owner, 2026-12-04): the two lists - every job's (triage_backup_ai) and a coding session's
             # (backup_brains, CLI names; '*' was no list, every other one) - become each level's backups, in that order, where a level has
             # none of its own yet. Once: the old rows go with it

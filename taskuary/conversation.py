@@ -743,7 +743,8 @@ def odd_words(store, tid: int, got: dict = None) -> list:
     flat = lambda s: re.sub(r'[^\w\s]', ' ', str(s or '').lower()).split()
     out = []
     for x in (got or items(store, tid))['items']:
-        if x['kind'] != 'turn' or not (said := str(x.get('text') or '')): continue
+        # ...its words are its said rows (chatlog.said_rest: each written once)
+        if x['kind'] != 'turn' or not (said := ' '.join(str(s.get('text') or '') for s in x.get('steps') or [] if s.get('k') == 'said')): continue
         out += [(x['id'], f'names {m.group(0)!r}') for m in MINTED.finditer(said)]
         if me and re.search(rf'\b{re.escape(me)}\b', said): out.append((x['id'], f'calls the owner {me!r} to his face'))
         w = ' '.join(flat(said))

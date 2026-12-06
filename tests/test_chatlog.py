@@ -11,6 +11,11 @@ from taskuary.store import MemoryStore
 from tests.waiting import until
 
 
+def words(t) -> str:
+    "What turn `t` said: its said rows, each written once (one transcript, pass 4) - a served turn carries no `text` of its own."
+    return '\n\n'.join(str(x.get('text') or '') for x in t.get('steps') or [] if x.get('k') == 'said')
+
+
 def world(kind='general'):
     s = MemoryStore()
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
@@ -41,11 +46,12 @@ def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
     t = chatlog.put(s, tid, 'turn', 't:1', {'started': 101.0, 'text': ''}, state='working')
     assert chatlog.put(s, tid, 'line', 'l-1', {'text': 'Send Erin the review', 'at': 100.0}) == a, 'the same key is the same row'
     r0 = chatlog.rev(s, tid)
+    chatlog.said_rest(s, tid, t, 'Sent it to Erin.')                   # ...its words, by their one writer
     chatlog.update(s, tid, 't:1', state='done', text='Sent it to Erin.')
     assert chatlog.rev(s, tid) > r0
     got = chatlog.read(s, tid, 'everything')['items']
     assert [(x['id'], x['kind'], x.get('state')) for x in got] == [('l-1', 'line', None), ('t:1', 'turn', 'done')]
-    assert got[1]['text'] == 'Sent it to Erin.' and got[1]['started'] == 101.0
+    assert words(got[1]) == 'Sent it to Erin.' and got[1]['started'] == 101.0
     assert s._rows('SELECT Id FROM chatlog WHERE Key=?', ('t:1',))[0]['Id'] == t, 'an update never moves it'
 
 
@@ -264,7 +270,7 @@ def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 100.0, 'ended': 175.0, 'text': 'Posted it; checking it went up.'}, state='done')
     for i, at in enumerate((150.0, 260.0, 400.0)): chatlog.put(s, tid, 'step', f's:1:{i}', {'k': 'tool', 'name': 'Bash', 'text': 'look'}, parent='t:1', at=at)
-    chatlog.put(s, tid, 'turn', 't:2', {'started': 400.0, 'ended': 430.0, 'text': 'It is up.'}, state='done')
+    chatlog.said_rest(s, tid, chatlog.put(s, tid, 'turn', 't:2', {'started': 400.0, 'ended': 430.0, 'text': 'It is up.'}, state='done'), 'It is up.', 430.0)
     chatlog.put(s, tid, 'turn', 't:3', {'started': 500.0}, state='working')
     got = {x['id']: x for x in chatlog.read(s, tid, 'everything')['items']}
     assert (got['t:1']['ran'], got['t:2']['ran']) == (300.0, 30.0), 'to its last step, never to the answer alone'
@@ -324,7 +330,7 @@ def test_the_roads_write_the_log_as_they_hand_over_a_mid_turn_line_and_its_answe
     items = chatlog.read(s, tid, 'everything')['items']
     assert [(x['kind'], x.get('state')) for x in items] == [('turn', 'done'), ('line', None), ('turn', 'done')]
     assert items[1]['id'] == 'l-paula' and items[1]['text'] == 'Paula says use the March export'
-    assert items[2]['text'].startswith('Totals from the March export') and items[2]['steps'][0]['files'] == ['march-totals.csv']
+    assert words(items[2]).startswith('Totals from the March export') and items[2]['steps'][0]['files'] == ['march-totals.csv']
     assert conversation.hear(s, tid, ['l-paula']) == 0 and len(chatlog.read(s, tid, 'everything')['items']) == 3, 'told once, written once'
 
 
@@ -394,7 +400,7 @@ def test_his_line_under_a_held_turn_keeps_the_turn_drawn_under_it_when_the_next_
     chatlog.step(s, tid, 'sid2', 'call-1', {'k': 'tool', 'what': 'Drafted the reply to Gail again'})
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Friday is the day Gail asked for.')
     end = chatlog.read(s, tid, 'everything')['items']
-    assert [x['kind'] for x in end] == ['turn', 'line', 'turn'] and end[-1]['id'] == under['id'] and end[-1]['text'].startswith('Friday is')
+    assert [x['kind'] for x in end] == ['turn', 'line', 'turn'] and end[-1]['id'] == under['id'] and words(end[-1]).startswith('Friday is')
 
 
 def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_is_through():
@@ -1165,7 +1171,8 @@ def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'mr9', 'Channel': 'email', 'FromName': 'Marcus Reed', 'FromEmail': 'marcus@northwind.example',
                          'ToEmail': 'alex@northwind.example', 'Subject': 'Harness', 'BodyText': 'One more question. Marcus', 'Status': 'routed'})
     chatlog.came_in(s, tid)
-    chatlog.put(s, tid, 'turn', 't:first', {'started': 1.0, 'text': 'Looked up the tools.'}, state='done')     # ...a turn that never heard it
+    n = chatlog.put(s, tid, 'turn', 't:first', {'started': 1.0, 'text': 'Looked up the tools.'}, state='done')     # ...a turn that never heard it
+    chatlog.said_rest(s, tid, n, 'Looked up the tools.')
     assert [x['kind'] for x in chatlog.read(s, tid)['items']] == ['arrival', 'turn']
     conversation.hear(s, tid, turn=True)
     items = chatlog.read(s, tid)['items']
@@ -1323,7 +1330,7 @@ def test_the_words_it_streamed_stay_its_rows_once_the_answer_is_filed_and_only_t
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Payworth is cheapest at $40 a seat.\n\nShall I draft the reply to Erin?')
     t = chatlog.read(s, tid, 'summary')['items'][-1]
     assert [x['id'] for x in t['steps']] == live and [x['k'] for x in t['steps']] == ['said', 'tool', 'said'], 'the same rows, in place'
-    assert t['tail'] == '' and t['text'].startswith('Payworth'), 'the answer is not drawn a second time; its words are still the turn\'s'
+    assert 'text' not in t and 'tail' not in t, 'the answer is not drawn a second time: its words are the rows it streamed'
 
 
 def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_agent_thinks():
@@ -1468,6 +1475,7 @@ def test_a_check_back_made_as_the_turn_filed_is_said_under_that_turn():
     when = (dt.datetime.now() + dt.timedelta(days=2)).replace(hour=7, minute=0, second=0, microsecond=0).strftime('%Y-%m-%d %H:%M:%S')   # ...always ahead: a fixed date went past
     call = [{'type': 'tool_call', 'name': 'mcp__taskuary__check_back', 'detail': {'args': {'when': when, 'what': 'Dana sent the corrected quote'}}}]
     late = agenttools.made_late(s, tid, call, set())
+    chatlog.said_rest(s, tid, chatlog._row(s, tid, 't:1')['Id'], 'The Thursday check-back is therefore not scheduled.')
     chatlog.update(s, tid, 't:1', state='done', text='The Thursday check-back is therefore not scheduled.')      # ...its answer ends the turn (general._file)
     chatlog.made_late(s, tid, late); chatlog.made_late(s, tid, late)
     cb = checkback.of_task(s.get_task(tid))
@@ -1505,14 +1513,13 @@ def test_an_answer_filed_a_beat_after_a_read_ended_its_turn_is_that_turns_words_
     s, tid = world()
     general.wait_line(s, tid, 'Post the weekend baker job', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
     conversation.items(s, tid)
-    words = 'I drafted the post as one card with a tab each.\n\nThe X version is shortened to fit.'
-    chatlog.step(s, tid, 'sid1', 'm1', {'k': 'said', 'text': words})
+    w = 'I drafted the post as one card with a tab each.\n\nThe X version is shortened to fit.'
+    chatlog.step(s, tid, 'sid1', 'm1', {'k': 'said', 'text': w})
     chatlog.update(s, tid, chatlog.open_turn(s, tid)['Key'], state='done')       # ...the read that found its session idle
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words)
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, w)
     got = chatlog.read(s, tid, 'everything')['items']
     assert [x['kind'] for x in got] == ['line', 'turn'], [x['id'] for x in got]
-    drawn = ' '.join([*(x['text'] for x in got[1]['steps'] if x['k'] == 'said'), got[1].get('tail') or ''])
-    assert drawn.count('shortened to fit') == 1 and got[1]['text'] == words
+    assert words(got[1]).count('shortened to fit') == 1 and 'text' not in got[1]
     # ...a later answer, after his next line, is still a turn of its own
     general.wait_line(s, tid, 'Thanks', line_id='l-2'); conversation.hear(s, tid, ['l-2'])
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The X version is shortened to fit.')
@@ -1705,19 +1712,18 @@ def test_a_turn_that_wrote_only_its_opening_reads_what_it_did_as_its_answer(road
     word after its first step. Its road hands over all it said (acp.prompt), so the chat kept "I'll check..." as the answer over the card: a
     promise of work already done, what it found nowhere. The answer is what the turn says after its work - here, its summary's `did`."""
     t = _filed(road, turn(), OPENING)
-    assert t['text'] == DID and t['tail'] == DID, (t['text'], t.get('tail'))
-    assert [x['text'] for x in t['steps'] if x['k'] == 'said'] == [OPENING], 'what it said as it began stays where it was said'
+    assert [x['text'] for x in t['steps'] if x['k'] == 'said'] == [OPENING, DID], 'what it said as it began stays where it was said; its answer under it'
 
 
 @pytest.mark.parametrize('road,turn', [('acp', _acp_turn), ('trace', _trace_turn)])
 def test_a_turns_own_closing_words_stay_its_answer(road, turn):
     "Words after its work began are its answer, the card and end_turn after them, summary or none - and an opening with nothing after it and no summary is all it said."
     closing = 'Two calendars combine today, and the draft asks Erin which one it stopped on.'
-    assert _filed(road, turn(closing), closing)['text'] == closing
-    assert _filed(road, turn(closing), f'{OPENING}\n\n{closing}')['text'] == f'{OPENING}\n\n{closing}', 'a road that hands over both keeps both'
-    assert _filed(road, turn(), OPENING, summary=False)['text'] == OPENING, 'nothing else was said: its words are never thrown away'
+    assert words(_filed(road, turn(closing), closing)).count(closing) == 1
+    assert words(_filed(road, turn(closing), f'{OPENING}\n\n{closing}')) == f'{OPENING}\n\n{closing}', 'a road that hands over both keeps both'
+    assert words(_filed(road, turn(), OPENING, summary=False)) == OPENING, 'nothing else was said: its words are never thrown away'
     said_only = [e for e in turn() if e.get('sessionUpdate') == 'agent_message_chunk' or e.get('name') == 'text']
-    assert _filed(road, said_only, OPENING)['text'] == OPENING, 'a turn that did no work said its answer'
+    assert words(_filed(road, said_only, OPENING)) == OPENING, 'a turn that did no work said its answer'
 
 
 def test_every_turn_set_done_says_when_it_ended():
@@ -1994,3 +2000,25 @@ def test_a_cards_place_is_written_on_its_row_once_and_never_changes():
     before = s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}'))
     chatlog.answered(s, tid, 91, 'assistant', 'The email to Erin is ready for your Send.', time.strftime('%Y-%m-%d %H:%M:%S'))
     assert s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}')) == before, 'never taken into the turn filed after it'
+
+
+@pytest.mark.parametrize('road', ['streamed', 'filed only', 'more filed than streamed'])
+def test_the_agents_words_are_written_once_and_a_step_is_never_its_prose_said_again(road):
+    """One transcript, pass 4 (a Claude-road task, live: the turn's closing words "The branch is now on GitHub ... nothing is left on this
+    task." were the turn's `text` AND its last step's text in /conversation - drawn twice). Each word the agent says is one row, written once:
+    what streamed as it came, and of the filed answer only what that did not say - never the answer again beside its steps."""
+    from taskuary import conversation
+    s, tid = world()
+    closing = 'The `ledger-fix` branch is now on GitHub, and Erin has the link. Nothing is left on this task.'
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'git push origin ledger-fix', 'status': 'completed'})
+    if road != 'filed only': chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': closing})
+    filed = closing + ('\n\nThe review is on Gail.' if road == 'more filed than streamed' else '')
+    chatlog.answered(s, tid, 91, 'assistant', filed, time.strftime('%Y-%m-%d %H:%M:%S'))
+    [t] = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
+    said = [st['text'] for st in t['steps'] if st.get('k') == 'said']
+    served = json.dumps(t)
+    assert served.count('Nothing is left on this task.') == 1, f'said once, as one row: {served}'
+    assert 'text' not in t and 'tail' not in t, 'the turn carries no second copy of its words'
+    assert ''.join(said).count('The review is on Gail.') == (road == 'more filed than streamed'), 'what only the answer said is its own row'
+    assert all(st.get('k') != 'said' for st in t['steps'][:1]), 'a step is a tool call'

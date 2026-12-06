@@ -177,12 +177,14 @@ export const runsOf = (parts) => (parts || []).reduce((out, p) => {
 // end_turn `did` - the record's summary, there for the rail and the phone - and a turn that showed a view or files would say what it showed
 // twice ("the availability view shows the two windows" under the view). The summary stands in for an answer only where nothing was shown
 export const VISUALS = ["view", "files"];
+// ...AND WHAT IT SAID IS ITS ROWS, each written once (chatlog.said_rest - one transcript, pass 4): the summary stands in only where it said nothing
 export const answerOf = (t, parts) => {
-  const sum = t?.summary, own = String(t?.text || "").trim() && String(t.text).trim() !== String(sum?.did || "").trim();
-  if (own) return t.text;
-  if ((parts || []).some((p) => VISUALS.includes(p.type))) return "";
-  return t?.text || (sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "");
+  if ((parts || []).some((p) => VISUALS.includes(p.type) || (p.type === "said" && String(p.text || "").trim()))) return "";
+  const sum = t?.summary;
+  return sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "";
 };
+// ...and what he copies is all it said, its rows in their order
+export const saidOf = (t) => (t?.steps || []).filter((s) => s.k === "said").map((s) => String(s.text || "").trim()).filter(Boolean).join("\n\n");
 // ...AND A TABLE IN ITS WORDS THAT ITS VIEW ALREADY HOLDS IS A ROW OF ITS FOLD (walk 32: a view drawn, then the same rows again as a markdown
 // table under it): read by the table's grammar and the view's own cells, never by what the words mean - a table whose every row, its head
 // among them, is at least half cells the view holds. Kept in the fold, never deleted. -> {parts, answer}

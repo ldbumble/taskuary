@@ -451,18 +451,14 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # ...nor as the CLI's own words of it (its quota notice, said and then failed on)
             if (f := str(x.get('fail') or '').strip().rstrip('.')):
                 x['steps'] = [s for s in x['steps'] if s.get('k') != 'error' and not (s.get('k') == 'said' and str(s.get('text') or '').strip().rstrip('.') == f)]
-            # ...AND WHAT THE ANSWER SAYS IS SAID ONCE (walk 5: "I can't look those up from here" twice, word for word) - BY THE ANSWER (the owner,
-            # 2026-11-23: words stay where they were said): the words that streamed are its rows, as they stood while it worked; of the filed
-            # answer only what they did not say is drawn under them (`tail`) - the answer itself kept whole, as he copies it - each message's
-            # opener said once (conversation._said)
-            from .conversation import _said, unsaid
-            # ...AND WHAT THE AGENT SAID IS DRAWN, WHEREVER ITS end_turn CAME (walk 4, 2026-12-03: on Codex the message after end_turn IS the answer,
-            # and hiding it left the chat with no closing line): the summary is drawn only where the turn said nothing (summary_ends)
-            x['steps'] = _said(x['steps'])
-            # ...its words kept under a card that waits are said already: its answer does not draw them again (waits_from)
-            if x.get('text'): x['tail'] = unsaid(str(x['text']), x['steps'] + _said([_item(k) for k in kept.get(r['Id'], [])]))
+            # ...THE AGENT'S WORDS ARE ITS ROWS, EACH WRITTEN ONCE (one transcript, pass 4): what streamed as it came, and of the filed answer only
+            # what that did not say, written as its own step at the turn's foot when it was filed (said_rest) - never worked out again here. The
+            # turn's `text` is its record (what the agent is told it said), never drawn: it is not served
+            from .conversation import _said
+            x['steps'] = _said(x['steps'])          # ...each message's opener said once
+            x.pop('text', None)
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
-            if any(s.get('took') for s in x['steps']): x['text'] = ''; x.pop('summary', None); x.pop('tail', None)
+            if any(s.get('took') for s in x['steps']): x.pop('summary', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press
@@ -476,8 +472,9 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
-            # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
-            if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
+            # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything) - nor yet one whose
+            # every word was written under a card that waits: it stands once he settles it (waits_from)
+            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
     from .origin import QUIET_LINE, quiet
@@ -662,12 +659,6 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
     # ...the turn at work, or one his stop or a failure ended that has not said its last words yet - or one a read ended a beat before its
     # answer was filed (walk 35, every Claude task: its session idle between its last words and their comment, the read set the turn done and
     # the answer stood again as a turn of its own, every paragraph drawn twice): words its own steps already said, nothing heard since, are its
-    if t and (t['State'] in LIVE or t['State'] in ('failed', 'stopped') and not json.loads(t['Body'] or '{}').get('answer') or _unfiled(store, t, text)):
-        if t['State'] == 'stopped': done = {**done, 'text': ''}       # ...an answer filed after his stop is the record's, never the stopped turn's words
-        update(store, tid, t['Key'], state='failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
-    else:
-        opener(store, tid)                  # ...a task's first answer with no hand-over before it still opens on what started it
-        put(store, tid, 'turn', f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
     # ...an answer taken back before it was filed (conversation.take_back, `ahead`) is that turn's step from the moment it lands
     from .conversation import TOOK_BACK
     from .general import ASSISTANT_TYPE
@@ -676,8 +667,51 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
     # ...a mark made before any answer was filed belongs to the FIRST answer after it, never to every later one
     first = lambda n: (store._one('SELECT MIN(CommentId) AS c FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>?', (tid, ASSISTANT_TYPE, n)) or {}).get('c')
     bs = [dict(b) for b in bs if b['Ref'] == str(cid) or b['Ref'][1:].isdigit() and int(b['Ref'][1:]) < cid and first(int(b['Ref'][1:])) == cid]
-    if bs:
-        took_back(store, tid, cid, next((b['Sid'] for b in reversed(bs) if b['Sid']), '') or TOOK_BACK)
+    # ...ITS WORDS WRITTEN BEFORE IT READS OVER (said_rest), in the same step as its row: read between the two, a finished turn stood empty
+    if t and (t['State'] in LIVE or t['State'] in ('failed', 'stopped') and not json.loads(t['Body'] or '{}').get('answer') or _unfiled(store, t, text)):
+        if t['State'] == 'stopped': done = {**done, 'text': ''}       # ...an answer filed after his stop is the record's, never the stopped turn's words
+        with store.lock:
+            if not bs: said_rest(store, tid, t['Id'], done['text'], done['ended'])
+            update(store, tid, t['Key'], state='failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
+    else:
+        opener(store, tid)                  # ...a task's first answer with no hand-over before it still opens on what started it
+        with store.lock:
+            n = put(store, tid, 'turn', f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
+            if not bs: said_rest(store, tid, n, text, done['ended'])
+    if bs: took_back(store, tid, cid, next((b['Sid'] for b in reversed(bs) if b['Sid']), '') or TOOK_BACK)
+
+
+def _answer_turn(store, tid: int, cid: int):
+    "The turn row answer `cid` was filed on, or None."
+    with store.lock:
+        return next((dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Body LIKE ? ORDER BY Id DESC",
+                                                       (int(tid), f'%"comment-{int(cid)}"%')) if json.loads(r['Body'] or '{}').get('answer') == f'comment-{int(cid)}'), None)
+
+
+def said_rest(store, tid: int, turn: int, text: str, at: float = None) -> None:
+    """THE AGENT'S WORDS HAVE ONE WRITER (one transcript, pass 4; AGENT-MATRIX flaw 9): what streamed is turn row `turn`'s steps; of the words it
+    ended with (`text`: an answer filed, a run's last words) only what they did not say is written - once, now, as its own step at the turn's foot
+    (`said:<turn>`; a road that streams none: all of it). A read never works it out again. Written where a card waits too: kept there with the
+    rest of the turn, under the card (waits_from)."""
+    from .conversation import unsaid
+    if not str(text or '').strip(): return
+    with store.lock: said = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (int(turn),))]
+    if any(s.get('took') for s in said): return
+    if (rest := unsaid(str(text), said)).strip(): put(store, tid, 'step', f'said:{int(turn)}', {'k': 'said', 'text': rest}, parent=int(turn), at=at)
+
+
+def said_old(cx) -> None:
+    """ONCE PER STORE: a finished turn filed before its words were written as its rows (pass 4) gets them, as said_rest writes them - at its foot.
+    Under the opening store's own connection."""
+    from .conversation import unsaid
+    if cx.execute("SELECT 1 FROM setting WHERE Name='chatlog_said'").fetchone(): return
+    for t in cx.execute("""SELECT Id, TaskId, Body, At FROM chatlog WHERE Kind='turn' AND Body LIKE '%"text"%'""").fetchall():
+        if not (text := str(json.loads(t[2] or '{}').get('text') or '')).strip(): continue
+        said = [json.loads(r[0] or '{}') for r in cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (t[0],))]
+        if any(s.get('took') for s in said) or not (rest := unsaid(text, said)).strip(): continue
+        cx.execute('INSERT OR IGNORE INTO chatlog (TaskId, Key, Kind, Parent, At, Body) VALUES (?,?,?,?,?,?)',
+                   (t[1], f'said:{t[0]}', 'step', t[0], t[3], json.dumps({'k': 'said', 'text': rest})))
+    cx.execute("INSERT OR IGNORE INTO setting (Name, Value) VALUES ('chatlog_said', '1')")
 
 
 def _unfiled(store, t, text: str) -> bool:
@@ -697,13 +731,12 @@ def took_back(store, tid: int, cid: int, why: str) -> None:
     as the answer (read) - and a later call says how it ended in that same line, never a second one. Its turn not in the log yet: answered
     reads the mark when the answer lands."""
     tid = int(tid)
+    if not (t := _answer_turn(store, tid, cid)): return
     with store.lock:
-        t = next((dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Body LIKE ? ORDER BY Id DESC",
-                                                     (tid, f'%"comment-{int(cid)}"%')) if json.loads(r['Body'] or '{}').get('answer') == f'comment-{int(cid)}'), None)
-        if not t: return
         s = next((dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))
                   if json.loads(r['Body'] or '{}').get('took')), None)
-        if s: _update(store, tid, s, None, {'text': why})
+        # ...the words its answer wrote (said_rest) are that line, where they stood
+        if s or (s := _row(store, tid, f"said:{t['Id']}")): _update(store, tid, s, None, {'k': 'note', 'text': why, 'took': True})
         else:
             store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                              (tid, f'back:c{int(cid)}', 'step', t['Id'], time.time(), f'comment:{int(cid)}', json.dumps({'k': 'note', 'text': why, 'took': True}), None))
@@ -738,6 +771,7 @@ def ran(store, tid: int) -> None:
     head = {'at': ft['at'], 'started': ft['started'], **at}
     put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
+    if ft['state'] == 'done' and (t := _row(store, tid, key)): said_rest(store, tid, t['Id'], ft['text'], ft['ended'])
 
 
 @_safe
@@ -1910,6 +1944,11 @@ def missing(store, tid: int, got: dict, upto: int = None) -> list:
     if got.get('working'): return []
     ids = {x['id'] for x in got.get('items') or []} | {p['id'] for p in got.get('pending') or []}
     answers = {x.get('answer') for x in got.get('items') or [] if x['kind'] == 'turn'} | {x['id'] for x in got.get('items') or [] if x['kind'] == 'note'}
+    # ...an answer whose words were written under a card that waits is kept with them until he settles it (locked rule 10): it has its turn
+    rows = store._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (int(tid),))
+    if (w := waits_from(rows)[0]) < float('inf'):
+        answers |= {json.loads(r['Body'] or '{}').get('answer') for r in rows if r['Kind'] == 'turn' and
+                    (r['Id'] > w or all(k['Id'] > w for k in rows if k['Parent'] == r['Id'] and k['Kind'] == 'step'))}
     cards = {c['review'] for x in got.get('items') or [] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])}
     out = []
     for c in store.list_comments(int(tid), internal=True):

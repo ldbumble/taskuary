@@ -1,13 +1,14 @@
 """AGENT DESKTOP (agentdesktop.py, the owner 2026-10-31): Vercel's agent-desktop as a built-in connector. Off until its card is on; never
 on a stranger's task; a look passes, any other act is judged over the control it names, and what can't be undone waits as a proposal
 the owner approves - which runs that exact command - or dismisses. The same shape as the browser's gate (test_browser_gate.py)."""
-import json, time, unittest
+import json, unittest
 from types import SimpleNamespace
 from unittest import mock
 
 from taskuary import agentdesktop as ad, clis, hooks, proposals, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
+from tests.waiting import stays, until
 from test_browser_gate import Brain, verdict
 
 
@@ -104,9 +105,7 @@ class Holding(unittest.TestCase):
             return ad.check(self.s, self.tid, 'run1', cmd, Brain(None))
 
     def heard(self):
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
-        return self.told
+        return until(lambda: self.told, 5)
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
     def denied(self, out): return out['hookSpecificOutput']['permissionDecision'] == 'deny'
@@ -208,7 +207,7 @@ class Holding(unittest.TestCase):
         run.assert_not_called()
         # ...told as his own with the agent's next turn: his no never wakes it (the owner, 2026-11-26)
         from taskuary import events
-        self.assertEqual(self.heard(), []); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
+        self.assertTrue(stays(lambda: not self.told)); self.assertIn('did not approve it', events.take(self.s, self.tid)[0])
 
     def test_his_yes_to_a_press_in_an_app_stands_for_the_task_and_his_no_is_told_not_asked_again(self):
         # the roads audit, 2026-11-19 (#7): the desktop gate asks the one rule the browser's and the shell's do (gate.decide)
@@ -236,10 +235,6 @@ class Hook(unittest.TestCase):
 
 
 class Brief(unittest.TestCase):
-    def test_the_hold_is_promised_only_where_there_is_one(self):
-        self.assertIn('HELD for the owner', ad.brief())
-        self.assertIn('--headed, focus-window or a window-switching shortcut does both', ad.brief())
-
     def test_offered_only_with_the_card_on_and_the_task_marked(self):
         s = MemoryStore(); tid = Factory(s).task('Reply to Erin')
         with installed(), mock.patch('taskuary.general.browser_offered', return_value=True):

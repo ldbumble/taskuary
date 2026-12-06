@@ -163,10 +163,11 @@ def test_the_browser_judge_only_classifies_and_paying_is_his_on_the_page():
 def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press(monkeypatch):
     """Claude asks its PermissionRequest where nobody can answer in a headless run - measured: refused, a dead end. On a session of ours it
     is his card, kind cli_safety_ask, and the call waits there: his Approve allows it, his Dismiss denies it as his no."""
-    import json, threading, time
+    import json, threading
     from pathlib import Path
     from types import SimpleNamespace
     from taskuary import hooks, verdicts
+    from tests.waiting import until
     from taskuary.store import MemoryStore
     from taskuary.testing import Factory
     asks = json.loads((Path(__file__).parent / 'data' / 'cli_safety_asks.json').read_text(encoding='utf-8'))['permission_request_hooks']
@@ -177,14 +178,11 @@ def test_claudes_own_permission_ask_is_his_card_and_the_call_waits_for_his_press
     seen = [0]
     for verb, want in (('approve', 'allow'), ('reject', 'deny')):
         def press():
-            end = time.time() + 10
-            while time.time() < end:
-                # ...the card he sees: the newest - the one before may still be marking his last press
-                if (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND ReviewId>? ORDER BY ReviewId DESC", (tid, seen[0]))):
-                    seen[0] = rows[0]['ReviewId']
-                    assert pp.why('cli_safety_ask') in json.loads(rows[0]['DraftText'])['why']
-                    return verdicts.decide(s, rows[0], verb)
-                time.sleep(.05)
+            # ...the card he sees: the newest - the one before may still be marking his last press
+            rows = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND ReviewId>? ORDER BY ReviewId DESC", (tid, seen[0])))
+            seen[0] = rows[0]['ReviewId']
+            assert pp.why('cli_safety_ask') in json.loads(rows[0]['DraftText'])['why']
+            return verdicts.decide(s, rows[0], verb)
         threading.Thread(target=press, daemon=True).start()
         got = hooks.safety({'tool_name': 'Bash', 'tool_input': bash['tool_input'], 'session_id': 'c-1'})
         assert got['hookSpecificOutput']['decision']['behavior'] == want, (verb, got)

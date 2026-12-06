@@ -120,7 +120,6 @@ class ReportOutcomeTests(unittest.TestCase):
     def test_anything_but_the_flag_reads_as_work_done(self):
         """...and "nothing to do" is no outcome of its own: whether anybody hears back is the sender's stored class and the agent's
         `--no-reply`, never the report model's reading (it was read by nobody since 2026-11-10)."""
-        self.assertNotIn('nothing_to_do', wrapup.TRANSCRIPT_SYSTEM + wrapup.OUTCOME_ASK)
         s = MemoryStore()
         tid = s.create_task({'Title': 't', 'Kind': 'coding'}, 'o')
         for val in ('did_work', 'nothing_to_do', 'unsure', ''):

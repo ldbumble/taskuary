@@ -47,7 +47,6 @@ def test_a_marker_with_nothing_behind_it_never_reaches_the_owner():
                 'What would you like this routine to do?\nDECIDE: ', 'What would you like this routine to do?\nCALL: {"kind": "set'):
         shown, _ = concierge.gate(raw)
         assert shown == 'What would you like this routine to do?', raw
-    assert 'say it again' not in concierge.LOST.lower()
 
 
 def store():

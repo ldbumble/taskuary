@@ -145,7 +145,7 @@ class DeviceFlowTests(unittest.TestCase):
         msauth._CACHE.clear()
         n = []
         def post(*a, **k):
-            n.append(1); time.sleep(0.05)
+            n.append(1); time.sleep(0.05)      # the sleep is the point: the mint takes long enough for the second poll to arrive in it
             return R(200, {'access_token': 'A1', 'refresh_token': 'RT1', 'expires_in': 3600})
         with mock.patch('requests.post', side_effect=post):
             got = [None, None]

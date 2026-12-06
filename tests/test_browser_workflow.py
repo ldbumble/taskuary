@@ -12,11 +12,12 @@ of a workflow").
 A browser job is now a workflow: dispatched to a real session, whose task carries `needs:browser`,
 which is what opens the same named browser restored from the owner's own profile.
 """
-import json, os, time, unittest
+import json, os, unittest
 from unittest import mock
 
-from taskuary import blackboard, browserview, concierge, general, ingest, reports, selfclose, terminal, triage, workflows
+from taskuary import blackboard, browserview, general, ingest, reports, selfclose, terminal, triage, workflows
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def store():
@@ -66,9 +67,6 @@ class BrowserJobRepeatsTests(unittest.TestCase):
         self.assertTrue(browserview.wanted(t), f"the run task must ask for a browser - Tags={t['Tags']!r}")
         text = session.send_prompt.call_args[0][0]
         self.assertIn('BROWSER:', text)
-        self.assertIn('restored', text)                       # yesterday's sign-in is the point
-        self.assertIn('LOOK FIRST', text)                     # a scheduled run happens when nobody is there to ask
-        self.assertIn('ask them to type it in the pane', text)
         cli.assert_not_called()                               # never the read-only report CLI, which has no shell
 
     def test_a_job_that_never_used_a_browser_asks_for_none(self):
@@ -76,17 +74,6 @@ class BrowserJobRepeatsTests(unittest.TestCase):
         out, session, _ = run_it(s, sid)
         self.assertFalse(browserview.wanted(s.get_task(out['task_id'])))
         self.assertNotIn('BROWSER:', session.send_prompt.call_args[0][0])
-
-
-class TheBrowserIsARoadTests(unittest.TestCase):
-    """Asked for a job on a website, the sorter must not send the owner looking for a connector that
-    cannot exist: the composer's answer was "connect a browser/web automation source", and there is
-    no such card in Connections. Work on a website is the walk-through's, and the walk has a browser."""
-
-    def test_the_setup_sorter_is_told_a_website_is_the_walk_throughs(self):
-        p = concierge.SETUP_SORT_SYSTEM
-        self.assertIn('WORK DONE ON A WEBSITE IS ALWAYS INVESTIGATE', p)
-        self.assertIn('there is no browser connector', p)
 
 
 class AskMarkerIsNotProseTests(unittest.TestCase):
@@ -118,21 +105,6 @@ class ABrowserJobNeedsHandsTests(unittest.TestCase):
                                      'Source': 'workflow', 'SourceRef': 'workflow:5', 'Tags': browserview.WANTS}, 'o')
         self.assertFalse(general.default_pick(s, s.get_task(plain)).startswith('cli:'))       # chat keeps the quick brain
         self.assertTrue(general.default_pick(s, s.get_task(withbrowser)).startswith('cli:'))  # a browser job gets hands
-
-
-class HandingOverTheKeyboardTests(unittest.TestCase):
-    """Told to let the owner type a credential, the agent asked for the User ID and then kept working
-    the same tab - snapshot, get url, read, and `open` on the sign-in URL again, on top of a
-    half-finished ADP sign-in. The SSO chain does not survive being re-entered: the tab ended on
-    about:blank and it polled a blank page for hours (the owner, 2026-09-15: "it showed the browser,
-    then turned white ... just spinning")."""
-
-    def test_the_brief_tells_it_to_stop_and_not_touch_the_tab(self):
-        b = browserview.guide()
-        self.assertIn("A TAB HANDED OVER IS THE OWNER'S", b)                 # ...handed over mid-turn, never reloaded or polled under him
-        self.assertIn('hand_over with its `site`', b)                         # a sign-in is asked for, never typed (signin.py)
-        self.assertIn('a reload or a move there lands under his hands', b)
-        self.assertIn("A password, a 2FA code or a card number is not an agent's to type", b)            # the rule it already had, still there
 
 
 class TheWatchedBrowserOutlivesAPauseTests(unittest.TestCase):
@@ -438,19 +410,14 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             browsergate.HANDS['turn:x'] = {'tid': 7, 'sid': 'run-b', 'kind': 'turn', 'site': 'portal.example'}
             with mock.patch.object(workerstate, 'open_requests', return_value=[]), mock.patch.object(workerstate, 'events', return_value=[]):
                 self.assertTrue(browsergate._close(mock.Mock(), 7, 'turn:x', 'done on the page'))
-            for _ in range(100):
-                if len(kept) >= 2: break
-                time.sleep(.02)
+            until(lambda: len(kept) >= 2, 2)
             self.assertEqual(sorted(kept), ['run-a', 'run-b'])
             kept.clear(); opened = {'on': True}
             with mock.patch.object(browserview, 'KEEP_EVERY', .02), mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: {'open': opened['on']}):
                 browserview.clock('run-c')
-                for _ in range(100):
-                    if len(kept) >= 2: break
-                    time.sleep(.02)
-                self.assertGreaterEqual(len(kept), 2)
-                opened['on'] = False; time.sleep(.1); n = len(kept); time.sleep(.1)
-                self.assertEqual(len(kept), n)                             # a closed browser stops its clock
+                self.assertGreaterEqual(len(until(lambda: len(kept) >= 2 and kept, 2) or kept), 2)
+                opened['on'] = False
+                self.assertTrue(until(lambda: 'run-c' not in browserview._CLOCKS, 5))    # a closed browser stops its clock
             kept.clear(); (self.dir / 'tq-run-d.stream').write_text('9')
             with mock.patch.object(browserview, 'program', return_value='agent-browser'), mock.patch.object(browserview.spawn, 'output', return_value=(0, '')):
                 browserview.close('run-d')

@@ -237,7 +237,7 @@ class TheTopicIsTheStandingPartTests(unittest.TestCase):
 class CreateWeighsTheVerdictTests(unittest.TestCase):
     """A new thread on a ruled topic: the classifier sees the verdict as evidence and decides.
     It used to be decided for it (veto) - dropped 2026-08-27 at the owner's request."""
-    def _arrive(self, s, llm=None, subject='Resident Refund Request - Watson, Lisa'):
+    def _arrive(self, s, llm=None, subject='Resident Refund Request - Hale, Nora'):
         return ingest.ingest_message(s, {'external_id': f'new-{subject}', 'channel': 'email',
                                          'from_email': 'never-seen@elsewhere.com', 'subject': subject,
                                          'body': 'Attached is the transaction history.'}, llm=llm)
@@ -277,7 +277,7 @@ class DegradedTriageTests(unittest.TestCase):
     reads no standing notes at all - and opened the task anyway. The timeline said so out loud:
     "assumed real work (keyword heuristic, no AI read this)"."""
     MSG = {'external_id': 'd1', 'channel': 'email', 'from_email': 'someone@elsewhere.com',
-           'subject': 'Resident Refund Request - Watson, Lisa', 'body': 'Attached is the history.'}
+           'subject': 'Resident Refund Request - Hale, Nora', 'body': 'Attached is the history.'}
 
     def test_an_unusable_answer_files_instead_of_assuming_work(self):
         s = MemoryStore()

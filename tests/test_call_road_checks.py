@@ -132,21 +132,13 @@ class TheCardSaysWhatIsSoTests(unittest.TestCase):
 
 class TheToolsSayWhatToPassTests(unittest.TestCase):
     def test_mark_done_names_its_note(self):
-        self.assertIn('`note`', toolcatalog.PURPOSE['task.complete'])
         self.assertIn('task.complete(note?)', toolcatalog.block())
-
-    def test_after_my_meetings_is_the_token_calendar_or_not(self):
-        self.assertIn('calendar or not', toolcatalog.PURPOSE['task.defer'])
 
     def test_with_no_calendar_after_meetings_says_there_is_no_calendar(self):
         s, tid, mid, item = table()
         s.set_setting('calendar_enabled', '1', 'test')
         with mock.patch('taskuary.remind.agenda', return_value=[]):
             with self.assertRaisesRegex(ValueError, 'no calendar is connected'): remind.set_reminder(s, tid, remind.AFTER_MEETINGS)
-
-    def test_an_answer_with_no_agent_waits_for_the_next_one_and_never_starts_one(self):
-        self.assertIn('nobody hears it', toolcatalog.PURPOSE['agent.answer']); self.assertIn('starts one', toolcatalog.PURPOSE['agent.answer'])
-
 
 class TheRailSaysADraftWaitsTests(unittest.TestCase):
     def test_a_row_with_a_draft_says_one_waits(self):

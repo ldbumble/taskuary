@@ -12,6 +12,7 @@ once, by their diagnostic route reason - never genuine FYI, never read state.
 import unittest
 from unittest import mock
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import ingest, server
 from taskuary.store import MemoryStore
@@ -137,7 +138,7 @@ class RetryTests(unittest.TestCase):
                 results.append(self.c.post(f'/api/messages/{mid}/retriage').status_code)
         ts = [threading.Thread(target=click) for _ in range(2)]
         for t in ts: t.start()
-        import time; time.sleep(0.3); gate.set()
+        until(lambda: results, 2); gate.set()            # the second click is answered while the first is still reading
         for t in ts: t.join(10)
         self.assertEqual(sorted(results), [200, 409])
         self.assertEqual(len(self.s.list_tasks()), 1)

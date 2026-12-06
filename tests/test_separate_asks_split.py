@@ -91,7 +91,6 @@ class OneSenderManyAsks(unittest.TestCase):
         self.line('w2', 'The weekly analytics report is missing last Friday', '2026-10-28 09:00:00')
         rt = self.seen[-1]['room_tasks']
         self.assertEqual([(t['tid'], t['title']) for t in rt], [(self.tid, 'Set up onboarding for two new hires')])
-        self.assertIn('room_tasks', triage.SHIPPED); self.assertIn('**refines**', triage.SHIPPED)
 
     def test_an_answer_said_to_be_another_subject_is_new_too(self):
         v = triage.relationship_of({'relationship': 'answers', 'related_message_ids': [1], 'same_problem': False}, [{'id': 1, 'task_id': 9}])

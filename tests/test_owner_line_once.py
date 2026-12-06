@@ -1,7 +1,7 @@
 """A LINE THE OWNER SENT IS IN THE CHAT ONCE, whatever road carried it (the owner, 2026-11-06: one line typed into a general agent's chat stood
 as a "You" bubble, and again under the agent's first step). Each road the chat has: the stream (an API brain, a CLI brain, with files), the
 plain message post, the terminal composer, a line typed while a turn runs and taken by the turn ahead, and the ACP road's echo of a prompt."""
-import json, threading, time, unittest
+import json, threading, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from taskuary import agents, general, handbook, llm, server, terminal
 from taskuary.store import MemoryStore
 from tests.test_general import connect_cli, general_task
+from tests.waiting import until
 
 LINE = 'the second site - I see you have it at 4 million?'
 
@@ -66,20 +67,22 @@ class EveryRoadFilesItOnceTests(unittest.TestCase):
         sess = general.GeneralSession(self.s, self.tid); sess.pick, sess.provider = 'cli:claude', 'Claude Code'
         with mock.patch.object(llm, 'build_llm', return_value=lambda system, user, **k: 'answered'), mock.patch.object(handbook, 'enabled', return_value=False):
             sess.write(LINE + '\r')
-            end = time.time() + 5
-            while time.time() < end and not any(c['ActorType'] == general.ASSISTANT_TYPE for c in self.s.list_comments(self.tid)): time.sleep(0.05)
+            until(lambda: any(c['ActorType'] == general.ASSISTANT_TYPE for c in self.s.list_comments(self.tid)), 5)
         self.assertEqual(mine(self.s, self.tid), [LINE])
 
     def test_a_line_typed_while_it_works_keeps_its_files_when_the_turn_ahead_takes_it(self):
         """The line waits for the turn ahead; whichever turn takes the waiting lines files each once - and the files sent WITH a line go with
         it. They were dropped: the turn that took the line carried only its own (send_prompt's queue kept the words alone)."""
         sess = general.GeneralSession(self.s, self.tid); sess.pick, sess.provider = 'cli:claude', 'Claude Code'
-        seen = []
-        def brain(system, user, **k): seen.append(user); time.sleep(0.6); return 'answered'
+        seen, gate = [], threading.Event()
+        def brain(system, user, **k): seen.append(user); gate.wait(10); return 'answered'      # the first turn works until both lines wait behind it
+        kept = lambda: len(general.waiting_lines(self.s, self.tid))
         with mock.patch.object(llm, 'build_llm', return_value=brain), mock.patch.object(handbook, 'enabled', return_value=False):
-            first = threading.Thread(target=lambda: sess.send_prompt('look at the sheet')); first.start(); time.sleep(0.2)
+            first = threading.Thread(target=lambda: sess.send_prompt('look at the sheet')); first.start()
+            self.assertTrue(until(lambda: seen and not kept()), 'the first turn is at work, its own line taken')
             more = [threading.Thread(target=lambda w=w, a=a: sess.send_prompt(w, attachments=a)) for w, a in ((LINE, ['C:/x/one.png']), ('and this one', ['C:/x/two.png']))]
-            for t in more: t.start(); time.sleep(0.1)
+            for n, t in enumerate(more, 1): t.start(); self.assertTrue(until(lambda: kept() == n and sess.waiting_turns == n))
+            gate.set()
             for t in [first, *more]: t.join(15)
         self.assertEqual(mine(self.s, self.tid), ['look at the sheet', LINE, 'and this one'])
         self.assertEqual(len(seen), 2, 'the two lines typed while it worked are one turn')

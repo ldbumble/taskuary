@@ -191,9 +191,7 @@ class PickJumpsTheQueueTests(unittest.TestCase):
 
         def slow_say(store, text, key=None, actor='owner', cancel=None, **kw):
             started.set()
-            for _ in range(200):                                # the model, thinking - until the tap cancels it
-                if cancel is not None and cancel.is_set(): raise RuntimeError('cancelled')
-                time.sleep(0.01)
+            if (cancel or threading.Event()).wait(2): raise RuntimeError('cancelled')      # the model, thinking - until the tap cancels it
             return {'say': 'the late answer', 'item': None}
 
         with mock.patch.object(messengers, 'react'), \

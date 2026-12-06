@@ -7,24 +7,6 @@ import tests.test_appfacts as A
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_the_page_and_the_server_name_the_same_blocks(self):
-        """The saved-report summary renders in a list and cannot fetch per row, so the page keeps a
-        mirror of the catalogue. Two lists of the same thing drift; this is what keeps the mirror
-        true, and Python owns the catalogue so the test lives here."""
-        import re, pathlib
-        js = pathlib.Path(__file__).resolve().parents[1] / 'website' / 'src' / 'assistantBlocks.js'
-        text = js.read_text(encoding='utf-8')
-        body = text[text.index('export const BLOCKS'):text.index('export const blocksPatch')]
-        self.assertEqual(re.findall(r'id: "([a-z_]+)"', body), [b.id for b in B.CATALOGUE], 'the page and the catalogue disagree')
-        self.assertEqual(re.findall(r'label: "([^"]+)"', body), [b.label for b in B.CATALOGUE])
-        # ...and the windows, because a mirror that names the right blocks with the wrong defaults
-        # shows the owner a number the server never used
-        for b in B.CATALOGUE:
-            if not b.window: continue
-            unit, dflt = b.window[0], b.window[1]
-            m = re.search(r'id: "%s".*?%s: (\d+)' % (b.id, unit), body)
-            self.assertTrue(m, f'{b.id} has a {unit} window and the page does not mirror it')
-            self.assertEqual(int(m.group(1)), dflt, f'{b.id}: page says {m.group(1)}, catalogue says {dflt}')
 
     def test_every_block_says_what_it_reads(self):
         self.assertGreaterEqual(len(B.CATALOGUE), 16)

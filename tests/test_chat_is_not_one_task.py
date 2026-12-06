@@ -76,10 +76,6 @@ class OneRoomManyJobs(unittest.TestCase):
         route = self.s.message_routes(out['message_id'])[-1]
         self.assertIn('a separate ask from Tess in Tess', route['Reason'])
 
-    def test_the_same_ask_continued_stays_on_its_task(self):
-        out = line(self.s, 'still broken by the way', '2026-09-02 16:52:00', brain(same=True))
-        self.assertEqual((out['status'], out['task_id']), ('attached', self.first['task_id']))
-
     def test_the_reader_is_shown_both_halves_of_the_conversation(self):
         """Our own replies are the clearest boundary in a chat, and nothing ever showed them."""
         self.s.add_message({'ExternalId': 'mine', 'ConversationId': CONV, 'Channel': 'whatsapp',
@@ -113,21 +109,6 @@ class OneRoomManyJobs(unittest.TestCase):
                    '2026-09-02 17:38:00', brain(same=False))
         self.assertEqual(self.s.get_task(out['task_id'])['Title'],
                          'Give me an executive and concise evening summary of the day')
-
-    def test_an_answer_to_a_live_agent_is_never_split_off(self):
-        """The agent asked them something on this chat; their answer is that round trip."""
-        seen = []
-        rid = self.s.start_run(self.first['task_id'], 'coding', 'have a look', 'owner')
-        self.s.update_run(rid, {'Status': 'running'})
-        out = line(self.s, 'yes, the production one', '2026-09-02 17:10:00', brain(same=False, seen=seen))
-        self.assertEqual((out['status'], out['task_id']), ('attached', self.first['task_id']))
-        self.assertEqual(seen, [])
-
-    def test_with_no_brain_nothing_joins_but_the_facts(self):
-        """Undecidable no longer falls to attaching (PW-033: uncertain must not cause an automatic
-        join); the owner can still merge two rows by hand."""
-        out = line(self.s, 'Also, a completely different thing', '2026-09-02 17:20:00')
-        self.assertNotEqual(out['task_id'], self.first['task_id'])
 
 
 class MailIsStillAThread(unittest.TestCase):

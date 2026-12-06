@@ -34,7 +34,6 @@ class AssistantDrafts(unittest.TestCase):
         out, model = self.ask(s, 'I wish I could sort the rail by date', WISH)
         self.assertEqual(out['chips'], [{'verb': 'bug', 'label': buttons.label('report_bug', 'feature'),
                                          'report': {**WISH, 'screen': 'Assistant', 'withLast': False}}])
-        self.assertIn('nothing is sent from here', model.seen[0])
         # ...and the button stays on the line, for the chat read back later
         self.assertEqual(out['say'], 'Drafted - Request a feature, under this, opens it for you to check and submit.')
 
@@ -63,7 +62,6 @@ class TheTool(unittest.TestCase):
     def test_it_is_in_the_catalogue_and_runs_in_the_turn(self):
         self.assertTrue(toolcatalog.runs_now('issue.draft'))
         self.assertIn('issue.draft(kind, trying, happened)', toolcatalog.block())
-        self.assertIn('nothing is filed from here', toolcatalog.describe('issue.draft'))
 
     def test_it_needs_a_kind_and_something_said(self):
         v = toolcatalog.valid

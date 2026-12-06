@@ -71,9 +71,6 @@ class TheTaskDecidesWhetherItsAgentMayClose(unittest.TestCase):
         self.assertTrue(out['ended']); self.assertFalse(out['closed']); w.assert_called_once()
         self.assertIn('The agent says it is finished: fixed the export. You can close it with Mark done.', [c['Body'] for c in s.list_comments(tid)])
 
-    def test_the_quiet_screen_road_is_gone(self):
-        self.assertFalse(hasattr(selfclose, 'on_stop')); self.assertFalse(hasattr(selfclose, 'spawn_on_stop'))
-
 
 class OneModeLeft(unittest.TestCase):
     """'auto' and 'ask' differed only by the judge, which is gone: the setting is on or off."""

@@ -126,7 +126,6 @@ def test_triage_is_shown_the_relation_with_its_explanation(s):
                            system='Judge it.', thread={'sender_relation': 'your manager'})
     assert seen['usr']['sender_relation'] == 'your manager'
     assert triage.FIELDS['sender_relation'] in seen['sys']                 # a document that never names it still explains it
-    assert 'sender_relation' in triage.INTENT_SYSTEM                       # ...and the shipped guide says how much it counts
 
 
 def test_ingest_hands_the_relation_to_the_judge(s):

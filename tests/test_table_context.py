@@ -139,7 +139,6 @@ class TheModelIsToldTheActionsOnTheTable(unittest.TestCase):
         lines = concierge.table_actions(None, {'kind': 'review', 'key': 'review:1', 'rid': 1, 'tid': 1, 'lane': 'review'},
                                         chips=[{'verb': 'approve', 'label': 'Approve and close'}, {'verb': 'next', 'label': 'Next'}])
         self.assertIn('"Approve and close" = approve', lines)
-        self.assertIn('sends the reply as it stands', lines)
 
 
 if __name__ == '__main__': unittest.main()

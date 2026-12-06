@@ -19,7 +19,7 @@ class OwnerFactsKnownTests(unittest.TestCase):
     def test_the_agent_knows_the_one_reading_its_words_is_the_owner(self):
         "The owner, 2026-11-25: an agent wrote of him in the third person to his own face - who reads it is a fact of its context."
         s = MemoryStore(); _owner(s)
-        self.assertIn('the person reading your words is the owner, Alex Doyle', brief.background(s).split('\n', 1)[0])
+        self.assertIn('Alex Doyle', brief.background(s).split('\n', 1)[0])        # ...named in its first line, as the one it speaks to
 
 
     def test_nothing_saved_says_nothing(self):

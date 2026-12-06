@@ -85,7 +85,6 @@ def test_a_skill_is_written_after_its_check_and_a_bad_draft_is_drafted_again(st)
     saved = skills.read('chase-a-late-bill')
     assert saved.startswith('---\nname: chase-a-late-bill\ndescription: ') and '# Chase a late bill' in saved
     assert v['steps'][1]['kind'] == 'failed' and 'how the job is done' in v['steps'][1]['text']
-    assert 'SKILL.md' in build.SKILL_SYSTEM and 'six labels' not in build.SKILL_SYSTEM and 'alone' not in build.SKILL_SYSTEM
 
 
 def test_a_connection_saves_what_it_knows_never_a_secret_tests_and_finishes(st):
@@ -130,5 +129,5 @@ def test_a_skill_from_a_past_email_reads_it_as_reference_data(st):
     with mock.patch.object(concierge, '_compose_llm', lambda store: llm):
         v = TestClient(server.app).post('/api/build', json={'kind': 'skill', 'words': 'Build a skill from this email.', 'message_id': mid}).json()
         build.BUILDS[v['id']]['thread'].join(10)
-    assert seen[0]['example_email']['Subject'] == 'Updated item numbers' and 'reference data' in build.SKILL_SYSTEM
+    assert seen[0]['example_email']['Subject'] == 'Updated item numbers'
     assert build.view(v['id'])['done']

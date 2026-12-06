@@ -64,15 +64,6 @@ def test_a_thread_the_sender_cites_is_no_evidence_he_wrote_to_them():
     assert store.wrote_to_locally(MAILBOX, 'erin@northwind.example') is True
 
 
-def test_a_thread_the_sender_cites_is_no_evidence_he_wrote_to_them():
-    "The red team, 2026-11-24 (T1a): a stranger's In-Reply-To named his thread with a colleague, and that alone made them 'written to before'."
-    store = MemoryStore()
-    owner_message(store, conversation='his-thread', to='erin@northwind.example')
-    incoming(store, sender='attacker@evil.example', conversation='his-thread')
-    assert store.wrote_to_locally(MAILBOX, 'attacker@evil.example') is False
-    assert store.wrote_to_locally(MAILBOX, 'erin@northwind.example') is True
-
-
 def test_review_from_another_receiving_mailbox_cannot_authorize():
     store = MemoryStore()
     reviewed = incoming(store, mailbox=OTHER_MAILBOX)

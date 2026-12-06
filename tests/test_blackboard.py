@@ -52,7 +52,6 @@ class BlackboardTests(unittest.TestCase):
         text = bb.briefing(self.s, r'C:\code\repo', exclude_tid=t2)
         self.assertIn(task_ref(t1), text)
         self.assertIn('reports.py', text)
-        self.assertIn('commit ONLY files you yourself changed', text)
         self.assertNotIn(task_ref(t3), text)                   # another repo is none of its business
         self.assertEqual(bb.briefing(self.s, r'C:\code\repo', exclude_tid=t1), '')   # alone = silence
 
@@ -77,7 +76,6 @@ class BlackboardTests(unittest.TestCase):
         t1, t2 = self.task('First in'), self.task('Second in')
         term.SESSIONS['a'] = fake_session(t1, r'C:\code\repo', files=['x.py'])
         seed = term.seed_text(self.s, t2, 'do it', 'org/repo', r'C:\code\repo')
-        self.assertIn('OTHER AGENTS', seed)
         self.assertIn(task_ref(t1), seed)
 
     # ── affinity routing at auto-dispatch ─────────────────────────────────────
@@ -172,7 +170,7 @@ class BlackboardTests(unittest.TestCase):
         real, bb.likely_overlap = bb.likely_overlap, lambda s, tid, ps: (ps[0], 'both touch reports.py')
         try: seed = term.seed_text(self.s, t2, 'do it', 'org/repo', r'C:\code\repo')
         finally: bb.likely_overlap = real
-        self.assertIn('SIMILAR WORK', seed); self.assertIn('reports.py', seed)
+        self.assertIn('reports.py', seed)
 
     def test_an_obsolete_overlap_blocker_does_not_double_start(self):
         """A row still parked behind a (now-ended) peer is simply due (PW-171): drain starts it once."""

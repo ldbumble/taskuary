@@ -9,13 +9,14 @@ answer - that new messages came in and went through triage; a new inbound line o
 pending draft marks the draft behind and, when triage says a reply is still owed, redrafts that
 same review; the owner's own external answer retires the draft and the notice says it was answered.
 """
-import json, time, unittest
+import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 from fastapi.testclient import TestClient
 
 from taskuary import channels, funnel, ingest, railwalk, responder, server
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def reads(covered, left=''):
@@ -106,8 +107,7 @@ class NoticeTests(Base):
             out = [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') not in ('tool_call', 'pile')]
         # ...the stream ends at `done`, and its change-check starts just after it on the stream's own thread (design C): a wait_refresh_after
         # read before it started waited for nothing, and the check ran after the test - on a loaded runner, polls stood empty
-        end = time.time() + 3
-        while time.time() < end and not [t for t in server._AFTER if all(t is not w for w in was)]: time.sleep(.01)
+        until(lambda: [t for t in server._AFTER if all(t is not w for w in was)], 3)
         return out
 
     def test_the_answer_comes_first_and_the_provider_is_asked_after_it(self):

@@ -33,7 +33,7 @@ class Brain:
     def __call__(self, system, user, **kw):
         with self.lock: self.asked.append((system, user)); self.now += 1; self.most = max(self.most, self.now)
         try:
-            time.sleep(LAT); s = str(system)
+            time.sleep(LAT); s = str(system)                  # the sleep is the point: a slow model, so questions asked at once are seen to overlap
             if 'determination' in s:
                 return json.dumps({'determination': 'Matched the charge.', 'actions': 'Created bill 1043', 'summary': 'Posted the bill.', 'outcome': 'did_work'})
             if 'skill' in s.lower() and 'entries' not in s:

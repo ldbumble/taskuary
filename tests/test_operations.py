@@ -57,7 +57,7 @@ class ExecutionTests(unittest.TestCase):
         gate, ran, results = threading.Barrier(2), [], []
         def confirm():
             gate.wait()
-            results.append(operations.execute(self.s, op2['id'], op2['version'], lambda: (time.sleep(0.05), ran.append(1))[1] or {'taskId': 10}, 'owner'))
+            results.append(operations.execute(self.s, op2['id'], op2['version'], lambda: (time.sleep(0.05), ran.append(1))[1] or {'taskId': 10}, 'owner'))   # the sleep is the point: a run long enough for the other confirm to land inside it
         ts = [threading.Thread(target=confirm) for _ in range(2)]
         for t in ts: t.start()
         for t in ts: t.join(5)

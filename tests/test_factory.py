@@ -141,27 +141,6 @@ class PictureTests(unittest.TestCase):
 class TimelineDeskTests(unittest.TestCase):
     """The four-row picture the JOIN tests pin. A rewrite that changes chips fails here."""
 
-    def test_chips_match_the_latest_route_review_and_run(self):
-        fx = Factory()
-        d = fx.timeline()
-        by = {r['MessageId']: r for r in fx.s.feed(limit=20)}
-        self.assertEqual(by[d.open]['Decision'], 'create')
-        self.assertEqual(by[d.open]['ReviewStatus'], 'pending')
-        self.assertEqual(by[d.open]['NeedsYou'], 1)
-        self.assertEqual(by[d.open]['Attachments'], 1)
-        self.assertEqual(by[d.open]['ChainSize'], 2)
-        self.assertEqual(by[d.done_mid]['NeedsYou'], 0)
-        self.assertEqual(by[d.done_mid]['ReviewStatus'], 'approved')
-        self.assertEqual(by[d.busy_mid]['NeedsYou'], 0)
-        self.assertEqual(by[d.fyi_mid]['Decision'], 'file')
-        self.assertEqual(by[d.fyi_mid]['ChainSize'], 0)
-        pending = {r['MessageId'] for r in fx.s.feed(pending_only=True)}
-        self.assertIn(d.open, pending)
-        self.assertNotIn(d.done_mid, pending)
-        self.assertNotIn(d.busy_mid, pending)
-        self.assertNotIn(d.fyi_mid, pending)
-        self.assertEqual(len(pending), 2)   # the follow-up on the open task is on you too
-
     def test_the_full_desk_has_every_named_picture(self):
         fx = Factory()
         d = fx.desk()

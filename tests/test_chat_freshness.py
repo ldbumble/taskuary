@@ -77,7 +77,6 @@ class ChatFreshnessTests(unittest.TestCase):
             got = server._refresh_chat_context(task_id=tid, message_id=first, on_fetched=lambda n: heard.append((n, list(order))))
         self.assertEqual(heard, [(2, ['fetched'])], 'told once, with the count, before the drain')
         self.assertTrue(got['newer'])
-        self.assertIn('sending it through triage again', server.RETRIAGE_STARTED)
         heard.clear()
         with mock.patch.object(server, 'store', s), mock.patch.object(server, '_poll_reports', side_effect=lambda *a, **k: 0):
             server._refresh_chat_context(task_id=tid, message_id=first, on_fetched=lambda n: heard.append(n))

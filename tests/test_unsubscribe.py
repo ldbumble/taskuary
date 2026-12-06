@@ -1,9 +1,10 @@
 """Unsubscribe on an FYI (the owner, 2026-10-22): the list's own headers say how to leave it (RFC 2369 List-Unsubscribe, RFC 8058
 one-click); ingest keeps that, the FYI item carries it to its card, and the owner's press - never an agent's - leaves the list."""
-import email, json, time, unittest
+import email, json, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import funnel, guard, ingest, server, unsubscribe
 from taskuary.channels import _header_marks
@@ -110,9 +111,7 @@ class RunTests(unittest.TestCase):
         mid2 = _ingest(self.s, {'via': 'url', 'url': HTTPS}, ext='g:news2')
         with mock.patch('webbrowser.open') as o:
             r = c.post(f'/api/messages/{mid2}/unsubscribe', json={'open': True})
-            for _ in range(100):
-                if o.called: break
-                time.sleep(.02)
+            until(lambda: o.called, 2)
         self.assertEqual(r.json(), {'via': 'url', 'link': HTTPS, 'opened': True}); o.assert_called_once_with(HTTPS)
 
     def test_only_the_owner_presses_it(self):

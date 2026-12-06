@@ -27,7 +27,7 @@ def test_a_message_that_started_the_task_stands_above_the_turn_it_began(tmp_path
     with W.world(tmp_path, monkeypatch) as r:
         r.s.set_setting('auto_sessions', '0', 'owner')
         r.teams(TASK, body='Can you pull the Q3 numbers for the board deck?', from_email=ERIN, from_name='Erin Blake')
-        time.sleep(2.1)                                   # ...the start waits its turn: the agent begins seconds after the message came
+        time.sleep(2.1)                                   # the sleep is the point: stamps a second apart - the start waits its turn: the agent begins seconds after the message came
         # ...and Taskuary says a line of its own on the task before the agent's first turn, as a start on a stand-in AI does ("Running on ...",
         # general.Session) - the chat's ledger then read the task as one from before it, and the message as older than the hand-over
         from taskuary import general, sessionrecord
@@ -210,7 +210,7 @@ def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_
         n = r.wakes
         # ...and her newer mail on the thread ends the reply that waited for the earlier one (walk 42, the owner 2026-12-03: a draft its sender
         # wrote past is over) - restarted or not: greyed where it stands, and its agent woken once to answer both
-        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
+        time.sleep(1.1)                                  # the sleep is the point: stamps differ - her mail a second after the reply, as it is written (a stamp is no finer)
         r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
         assert r.s.get_review(h.rid)['Status'] == 'superseded', r.s.get_review(h.rid)['Status']
         p = r.at_work()
@@ -232,7 +232,7 @@ def test_her_newer_mail_under_her_waiting_reply_greys_it_where_it_stands_and_not
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}), DONE)
         old = r.card()['id']
-        time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)
+        time.sleep(1.1)                                  # the sleep is the point: stamps differ - her mail a second after the reply, as it is written (a stamp is no finer)
         r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again under the card')
         assert r.s.get_review(old)['Status'] == 'superseded', r.s.get_review(old)['Status']
         assert kinds(r)[-1] != 'card' and r.bad == [], (kinds(r), r.bad)

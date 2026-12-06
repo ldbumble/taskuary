@@ -166,7 +166,6 @@ class ApiWorkerSignals(unittest.TestCase):
         def brain(system, user, **kw): seen['system'] = system; return 'ok'
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain): sess.send_prompt('hi')
         self.assertIn(selfclose.ASK_MARKER, seen['system'])
-        self.assertNotIn('choice', selfclose.ASK_LINE.lower(), 'the agent is no longer invited to offer its own options')
 
     def test_a_turn_that_died_is_not_a_turn_still_working(self):
         """A turn whose brain raised left `working` as the last word anybody had. The task wore

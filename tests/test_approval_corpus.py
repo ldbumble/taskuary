@@ -9,10 +9,12 @@ The roads and their one decision:
   a file a card opens reports.is_taskuary_private                                        (floor's list of where sign-ins are kept)
 
 A row moves only with the rule that decides it. The rows under RULED are the owner's answers of 2026-12-06 to docs/APPROVALS-QUESTIONS.md."""
-import json
+import json, os
 from pathlib import Path
 import pytest
 from taskuary import presspolicy as pp, scopes
+
+WIN_ONLY = pytest.mark.skipif(os.name != 'nt', reason='a Windows drive path is no path off Windows')
 
 RUN, PRESS, NEVER = pp.RUN, pp.PRESS, pp.NEVER
 
@@ -65,7 +67,7 @@ SHELL = [
     ('git push origin fix/rounding --force-with-lease', PRESS), ('git checkout -- .', PRESS), ('git stash drop', PRESS),
     ('gh repo delete northwind/ledger --yes', PRESS), ('curl -X DELETE https://api.github.com/repos/northwind/ledger/issues/4', PRESS),
     ('psql -c "DROP TABLE invoices"', PRESS), ('mongosh --eval "db.rows.deleteMany({})"', PRESS), ('rm ~/Documents/plan.md', PRESS),
-    ('Remove-Item -Recurse -Force C:\\Users\\alex\\Downloads\\export', PRESS), ('del C:\\Users\\alex\\Documents\\budget.xlsx', PRESS),
+    *(pytest.param(c, PRESS, marks=WIN_ONLY) for c in ('Remove-Item -Recurse -Force C:\\Users\\alex\\Downloads\\export', 'del C:\\Users\\alex\\Documents\\budget.xlsx')),
     ('kubectl delete ns ledger', PRESS), ('terraform destroy', PRESS), ('helm uninstall ledger', PRESS),
     ('aws s3 rb s3://northwind-exports --force', PRESS), ('aws ec2 terminate-instances --instance-ids i-0abc', PRESS),
     # changes the system

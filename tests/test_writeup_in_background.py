@@ -18,7 +18,7 @@ LAT = 1.5
 
 
 def brain(system, user, **kw):
-    time.sleep(LAT)
+    time.sleep(LAT)   # the sleep is the point: the stand-in brain's own time (LAT above), what a press must not wait for
     if 'determination' in str(system):
         return json.dumps({'determination': 'Matched the charge.', 'actions': 'Created bill 1043', 'summary': 'Posted the bill.', 'outcome': 'did_work'})
     return json.dumps({'entries': [], 'skill': None})

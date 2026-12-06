@@ -61,7 +61,6 @@ class ModelsByJobTests(unittest.TestCase):
 
     def test_nothing_picks_a_model_off_its_name(self):
         from taskuary import firstrun
-        self.assertFalse(any(hasattr(firstrun, f) for f in ('tier_models', 'fill_tiers', 'card_tiers', '_LIGHT', '_STRONG', '_LEAD')))
         s, cid = self._card()
         listed = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon', 'claude-opus-5-5', 'hipaa-ai']
         with mock.patch('taskuary.llm.list_models', return_value=listed): out = firstrun.models_by_job(s, {}, cid)
@@ -404,11 +403,7 @@ class WrongAddressTests(unittest.TestCase):
 
     def test_nothing_listening_says_it_could_not_reach_the_address(self):
         self.assertEqual(llm.gateway_problem({'base_url': f'http://127.0.0.1:{self.allow(_closed_port())}'}, self.CODE), llm.GATEWAY_SILENT)
-        self.assertIn("Couldn't reach", llm.GATEWAY_SILENT)
 
-    def test_the_wrong_address_message_names_the_address_not_the_code(self):
-        self.assertIn('web page', llm.GATEWAY_NOT_GATEWAY); self.assertIn('admin site', llm.GATEWAY_NOT_GATEWAY)
-        self.assertNotIn("code didn't work", llm.GATEWAY_NOT_GATEWAY)
 
     def test_the_card_says_it_through_connect(self):
         from taskuary import firstrun

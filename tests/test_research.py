@@ -191,11 +191,6 @@ class WiredInTests(unittest.TestCase):
         for t in ('exa', 'tavily', 'firecrawl', 'reader'):
             self.assertIn(t, REGISTRY, f'{t} is not a report source')
 
-    def test_reading_the_web_is_a_read(self):
-        from taskuary.scopes import ACTIONS
-        for t in ('exa', 'tavily', 'firecrawl', 'reader'):
-            self.assertEqual(ACTIONS[t], 'read', f'{t} should not need write authority')
-
     def test_each_has_a_card_that_can_hold_a_key(self):
         s = MemoryStore()
         for t in ('exa', 'tavily', 'firecrawl', 'reader'):

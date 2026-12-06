@@ -7,6 +7,7 @@ import pytest
 from taskuary import assistant, firstrun, workstreams as W, wsboot
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until
 
 ERIN, PAULA, OMAR, MARCUS, MOM = ('erin@northwind.example', 'paula@northwind.example', 'omar@ledger.example', 'marcus@ledger.example',
                                   'mom@family.example')
@@ -86,11 +87,7 @@ def test_the_setup_screen_is_a_draft_the_owner_answers(monkeypatch):
 
 
 def _settled(s, timeout=10):
-    import time
-    for _ in range(int(timeout / 0.02)):
-        if firstrun.drafts(s)['workstreams']['state'] != 'running': return
-        time.sleep(0.02)
-    raise AssertionError('the grouping never settled')
+    assert until(lambda: firstrun.drafts(s)['workstreams']['state'] != 'running', timeout), 'the grouping never settled'
 
 
 def test_one_next_with_the_grouping_done_keeps_the_list_as_left_and_the_job(monkeypatch):

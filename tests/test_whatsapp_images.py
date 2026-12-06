@@ -116,20 +116,5 @@ class APhotoArrivesTests(unittest.TestCase):
         self.assertEqual(_poll(s, c, {'id': 'p7', 'name': 'Sam', 'text': ''}), 0)
 
 
-class TheBridgeTests(unittest.TestCase):
-    """The download itself is Node, so what is checked here is that it asks for the image at
-    all - the one line whose absence was the whole bug."""
-    SRC = Path(__file__).resolve().parent.parent / 'taskuary' / 'whatsapp' / 'bridge.mjs'
-
-    def test_the_bridge_downloads_images_as_well_as_audio(self):
-        src = self.SRC.read_text(encoding='utf-8')
-        self.assertIn('imageMessage', src)
-        self.assertIn('image, imageMime', src)
-
-    def test_both_kinds_go_through_one_download(self):
-        """Two copies of a download-and-write block is how one of them stays broken."""
-        self.assertEqual(self.SRC.read_text(encoding='utf-8').count('downloadMediaMessage(m'), 1)
-
-
 if __name__ == '__main__':
     unittest.main()

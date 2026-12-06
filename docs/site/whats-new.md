@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.7.4 - 2026-12-06
+
+- The agent sandbox, on its own: agents run as a Windows user of their own (a Seatbelt profile on macOS), walled off from his secrets and Taskuary's store, after one Set up press
+
 ## 0.4.7.3 - 2026-12-06
 
 - Send to agent draws its turn at work from the press; a post with no network says so

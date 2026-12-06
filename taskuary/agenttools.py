@@ -2386,10 +2386,11 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────
 def url(task_id) -> str:
+    "Our server for task `task_id` - or for `${TASKUARY_TASK}`, the task a CLI that expands its config's ${VAR}s reads off its own session (own_file)."
     from . import config
     srv = config.load()['server']
     host = '127.0.0.1' if srv.get('host') in ('0.0.0.0', '::', '', None) else srv.get('host')
-    return f'http://{host}:{srv.get("port") or 7787}/api/mcp?task={int(task_id)}'
+    return f'http://{host}:{srv.get("port") or 7787}/api/mcp?task={task_id if str(task_id).startswith("${") else int(task_id)}'
 
 
 def headers(env: dict) -> dict:
@@ -2412,15 +2413,55 @@ def acp_servers(env: dict) -> list:
 
 def wired(cli: str) -> bool:
     """Does a trusted session on `cli` reach our server: claude and codex on their command line too (session_args), every other CLI over
-    ACP where it starts the servers session/new hands it (acp_servers; clis.KNOWN `acp_mcp`). The rest write their acts as marks."""
+    ACP - session/new's mcpServers (acp_servers), or the file of its own a CLI reads where it starts none of those (own_file). The rest
+    write their acts as marks."""
     from .general import REPLY_TOOL_CLIS
     return cli in REPLY_TOOL_CLIS or acp_only(cli)
 def acp_only(cli: str) -> bool:
     "A CLI whose tools of ours come only over ACP: its command line carries none (session_args), so its agent's chat never runs on it."
     from .clis import row
     from .general import REPLY_TOOL_CLIS
-    r = row(cli)
-    return cli not in REPLY_TOOL_CLIS and bool(r.get('acp')) and r.get('acp_mcp', True)
+    return cli not in REPLY_TOOL_CLIS and bool(row(cli).get('acp'))
+
+
+# THE OTHER WAY, FOR A CLI THAT STARTS NONE OF THE SERVERS session/new HANDS IT (the owner, 2026-12-06: "anything that does not support ACP
+# should try another way"): the file of its own it reads servers from (clis.KNOWN `mcp_file`, under the session's folder), our entry put
+# beside whatever it holds as the session opens and taken out as it closes. Every value is a ${VAR} the CLI expands from the session's own
+# environment - the token, the task's proof, the task itself - so nothing secret is written, and two sessions in one folder write the same
+# entry: the folder's first session puts it there, its last takes it away, and the file is left as it was found.
+_OWN, _OWN_LOCK = {}, __import__('threading').Lock()          # path -> [sessions open on it, the bytes it held before]
+def own_entry() -> dict:
+    from . import guard
+    return {'type': 'http', 'url': url('${TASKUARY_TASK}'), 'headers': {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}}
+def own_file(cli: str, cwd):
+    "Our entry written into `cli`'s own server file in `cwd`; the undo to run as the session closes - None where it reads none."
+    from pathlib import Path
+    from .clis import row
+    if not (rel := row(cli).get('mcp_file')) or not cwd: return None
+    f = Path(cwd) / rel
+    with _OWN_LOCK:
+        if (k := str(f)) not in _OWN:
+            before = f.read_bytes() if f.exists() else None
+            try: cfg = json.loads(before or b'{}')
+            except ValueError as e: raise RuntimeError(f"{f} is not JSON ({e}) - Taskuary's tools were not added to it") from e
+            cfg.setdefault('mcpServers', {})[SERVER] = own_entry()
+            made = not f.parent.exists()
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(cfg, indent=1), encoding='utf-8')
+            _OWN[k] = [0, before, made]
+        _OWN[k][0] += 1
+    def undo():
+        with _OWN_LOCK:
+            if not (o := _OWN.get(k)): return
+            o[0] -= 1
+            if o[0]: return
+            del _OWN[k]
+            try:
+                if o[1] is not None: f.write_bytes(o[1])
+                else: f.unlink(missing_ok=True)
+                if o[2]:
+                    with contextlib.suppress(OSError): f.parent.rmdir()         # ...and the folder, where we made it and nothing else came into it
+            except OSError as e: logger.warning(f'{f}: could not be put back as it was - {e}')
+    return undo
 
 
 def claude_config(task_id) -> str:

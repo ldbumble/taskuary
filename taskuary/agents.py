@@ -1503,7 +1503,7 @@ def acp_launch(profile: dict) -> dict:
             model, _ = split_pick(profile['model'])
             if model: cmd += [arg, model]
         return {'cmd': cmd, 'env': dict(known.get('acp_env') or {}), 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card'),
-                'mcp': known.get('acp_mcp', True)}
+                'mcp': not known.get('mcp_file'), 'cli': family}
     # the adapter's own command when it is installed (`npm i -g` puts it on PATH: ~2.3 s a start quicker, measured), else npx, pinned
     own = pathcache.which(ad['bin'])
     # ...but only the PINNED one (acpadapter.runs_pinned): a global left by an older release speaks what that release spoke, so npx
@@ -1668,8 +1668,11 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
     t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
-    from .agenttools import acp_servers
+    from .agenttools import acp_servers, own_file
     mcp = acp_servers(env) if launch.get('mcp') else []          # ...the task's own, before a spare's base environment stands in for it
+    # ...or, where its CLI starts none of those, the file of its own it reads them from - there for as long as this session is (own_file)
+    try: undo = own_file(launch.get('cli') or '', cwd) if not launch.get('mcp') and acp_servers(env) else None
+    except (RuntimeError, OSError) as e: raise acp_mod.ACPStartError(str(e)) from e
     spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude'
     if spare:
         own = {k: v for k, v in env.items() if base.get(k) != v}
@@ -1678,10 +1681,13 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         client, env = _acp_spare(launch['cmd'], base, timeout), base
     else: client = None
     try: client = client or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid)
-    except PermissionError as e:
+    except BaseException as e:
+        if undo: undo()
+        if not isinstance(e, PermissionError): raise
         if launch['adapter']: raise acp_mod.ACPStartError(f"{launch['adapter']} was refused: {e}") from e   # the adapter, not the CLI
         raise FileNotFoundError(denied_msg(name, launch['cmd'][0], e)) from e
     at['spawn'] = time.time()
+    if undo: client.after.append(undo)
     client.unnamed_own = bool(launch.get('unnamed_own'))           # ...its adapter's own lines, told from the model's (acp.prompt)
     if spare: _acp_ready(launch['cmd'], base, timeout)              # ...the next task's, started now
     try:

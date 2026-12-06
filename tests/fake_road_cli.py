@@ -7,7 +7,8 @@ Its wire, by how it was launched:
                                                             or all of stdin as one turn; the server read from `--mcp-config <file>`
   `--acp`                                                   an ACP agent, as either adapter Taskuary drives: claude-agent-acp's (the server in
                                                             session/new `_meta.claudeCode.options.extraArgs['mcp-config']`, its env in
-                                                            `options.env`) or codex-acp's (CODEX_CONFIG's `mcp_servers.taskuary.*` keys)
+                                                            `options.env`) or codex-acp's (CODEX_CONFIG's `mcp_servers.taskuary.*` keys),
+                                                            else the file of its own its CLI reads (FAKE_ROAD_OWN, under the session's cwd)
 Each session lists its tools ONCE, as it opens, and never again - Codex's flaw 14 shape: a tool find_tools names is reachable only through
 find_tools' own `run`, or by its name once a new session lists it.
 
@@ -72,9 +73,9 @@ class Server:
         got = [json.loads(l[6:]) for l in body.splitlines() if l.startswith('data: ')]
         return next((g for g in got if g.get('id') == self.n), {})
 
-    def listed(self, resumed: bool) -> list:
+    def listed(self, resumed: bool, cwd=None) -> list:
         names = [t['name'] for t in (self.rpc('tools/list').get('result') or {}).get('tools') or []]
-        log(ev='listed', names=names, resumed=resumed, wire=WIRE); return names
+        log(ev='listed', names=names, resumed=resumed, wire=WIRE, cwd=cwd); return names
 
     def call(self, name, args) -> tuple:
         r = self.rpc('tools/call', {'name': name, 'arguments': args})
@@ -143,10 +144,11 @@ class Acp:
         own = next((m for m in p.get('mcpServers') or [] if isinstance(m, dict) and m.get('name') == 'taskuary' and m.get('url')), None)
         if own: where = own['url'], {h['name']: h['value'] for h in own.get('headers') or []}
         elif os.environ.get('CODEX_CONFIG'): where = from_codex_config(json.loads(os.environ['CODEX_CONFIG']), env)
+        elif os.environ.get('FAKE_ROAD_OWN'): where = from_mcp_config(os.path.join(p.get('cwd') or os.getcwd(), os.environ['FAKE_ROAD_OWN']), env)
         else: where = from_mcp_config(((meta.get('extraArgs') or {}).get('mcp-config')), env)
         self.srv = Server(where) if where else None
-        if self.srv: self.srv.listed(resumed)
-        else: log(ev='listed', names=[], resumed=resumed, wire=WIRE)
+        if self.srv: self.srv.listed(resumed, p.get('cwd'))
+        else: log(ev='listed', names=[], resumed=resumed, wire=WIRE, cwd=p.get('cwd'))
 
     def ask(self, tc) -> bool:
         "claude-agent-acp in its `default` mode asks for a tool the owner's settings do not allow - Taskuary's gate answers. codex-acp is told to approve ours."

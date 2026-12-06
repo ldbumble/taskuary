@@ -65,14 +65,18 @@ would fail the same way). An error *mid-turn* never falls back either: the turn 
 | cursor | native | `cursor-agent acp` | session/new `mcpServers` (not installed here: unverified) |
 | copilot | native | `copilot --acp` | session/new `mcpServers` |
 | opencode | native | `opencode acp` - his own and an AI card's (its config by OPENCODE_CONFIG) | session/new `mcpServers` |
-| devin | native | `devin acp` | **none**: 3000.10.21 starts no server it is handed - marker lines |
+| devin | native | `devin acp` | its folder's own `.devin/mcp_config.local.json` (`mcp_file`): 3000.10.21 starts no server session/new hands it |
+| kimi | native | `kimi acp` | session/new `mcpServers` (its published reference; not installed here: unverified) |
 | claude | **adapter** | `@agentclientprotocol/claude-agent-acp@0.101.0` driving the owner's `claude` binary | session/new `mcpServers` |
 | codex | **adapter** | `@agentclientprotocol/codex-acp@2.5.0` driving the owner's `codex` binary | CODEX_CONFIG `mcp_servers.taskuary.*` (a held call needs its tool_timeout_sec) |
-| muse, kimi | argv only | — | none - marker lines |
+| muse | argv only | — | none - marker lines (`muse acp` exists; neither its mcpServers nor a per-session file is documented) |
 
 Every ACP session is handed Taskuary's server by one function, `agenttools.acp_servers`, from the one place that opens a
 session, `agents._acp_open`; what differs per CLI is data in its `clis.KNOWN` row (`acp`, `acp_env`, `acp_model_arg`,
-`acp_mcp`) or its adapter row (`own_mcp`).
+`mcp_file`) or its adapter row (`own_mcp`). A CLI that starts none of the servers session/new hands it names the file of
+its own it reads them from (`mcp_file`, under the session's folder): `agenttools.own_file` puts Taskuary's entry there as
+the session opens - every value a `${VAR}` the CLI expands from the session's environment, so no token is written - and
+puts the file back as it was when the session closes.
 
 The adapters live in `clis.ADAPTERS`, not in `clis.KNOWN`'s rows, so a pinned version never lands in a saved
 connection. Each row names the package (**pinned**: an adapter is a protocol translator, and a new release is a new

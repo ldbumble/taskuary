@@ -42,10 +42,11 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
 # (an AI card's own loop, apiagent, is not a road here: the owner, 2026-12-06, ruled it deleted - an API card always runs on a harness)
 
 # ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
-# (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours in its
-# session/new (agenttools.acp_servers); these are the CLIs with no ACP to hand it on (kimi, muse) or that start none it is handed (devin)
-UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`), or starts none of the servers session/new hands it "
-           "(`acp_mcp` False) - its acts are marker lines in its answer (general.marker_lines)")
+# (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours - in its
+# session/new (agenttools.acp_servers), or the file of its own a CLI that starts none of those reads (agenttools.own_file); this is a CLI
+# with no ACP to hand it on (muse)
+UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - its acts are marker lines in its answer "
+           "(general.marker_lines)")
 # ...and the road whose own binary the launch reads before anything runs: no stand-in can take its place without faking the launch away
 VENDOR = {'card-codex': "harness.row builds an AI card's Codex from Codex's own binary - `codex debug models --bundled` for its model catalogue "
                         "and its version check (harness.MIN) - before the session starts; its session is codex-acp's (the codex-acp case), "
@@ -75,6 +76,9 @@ def handed(store, road, tid) -> str:
         mcp = ((((launch['meta'] or {}).get('claudeCode') or {}).get('options') or {}).get('extraArgs') or {}).get('mcp-config')
         env = {'TASKUARY_TASK': str(tid), guard.AGENT_ENV: 'pytest-agent-token'}
         seen = json.dumps(launch['env']) + (Path(mcp).read_text(encoding='utf-8') if mcp else '') + (json.dumps(agenttools.acp_servers(env)) if launch['mcp'] else '')
+        if (undo := agenttools.own_file(launch.get('cli') or '', config.home())):      # ...its own file, as the CLI expands it
+            try: seen += (config.home() / clis.row(r['cli'])['mcp_file']).read_text(encoding='utf-8').replace('${TASKUARY_TASK}', str(tid))
+            finally: undo()
     url = agenttools.url(tid)
     return url if url in seen or url.replace('"', '\\"') in seen else ''
 
@@ -137,6 +141,7 @@ class World:
         if r['acp'] and clis.acp_adapter(r['cli']): conn['acp_cmd'] = FAKE + ['--acp']      # ...the adapter's place: claude-agent-acp, codex-acp
         elif r['acp']: conn['acp'] = ['--acp']                                              # ...a native ACP CLI: its own binary, its ACP flag
         else: mp.setattr(clis, 'ADAPTERS', {})                                              # ...its own command line, as a claude with no adapter runs
+        mp.setenv('FAKE_ROAD_OWN', clis.row(r['cli']).get('mcp_file') or '')                # ...the file of its own its CLI reads, if any
         s.upsert_agent(r['cli'], 'general', 'cli', json.dumps(conn))
         mp.setattr(agents, 'connection_brains', lambda store, cfg=None: [(r['cli'], conn)])
         mp.setattr(agents, '_resolve_cmd', lambda name: list(FAKE))
@@ -274,3 +279,25 @@ def lifecycle(w: World):
     # ...and no call Taskuary had already answered was made again off the turn's trace (agenttools.made_late)
     made = w.s._rows("SELECT Body FROM comment WHERE TaskId=? AND Body LIKE ?", (w.tid, "Taskuary made the agent's call%"))
     assert not made, f'{w.road}: a call it had made was made again late: {made}'
+    # ...and what its session put in place for it is gone with it: the CLI's own file is as it was found (agenttools.own_file)
+    w.restart()
+    if (own := clis.row(ROADS[w.road]['cli']).get('mcp_file')):
+        [cwd] = {e['cwd'] for e in w.events('listed')}
+        assert until(lambda: not (Path(cwd) / own).exists(), 10), f'{w.road}: {own} outlived its session'
+
+
+def test_a_cli_s_own_file_carries_no_secret_and_is_left_as_it_was_found(tmp_path, monkeypatch):
+    "Two sessions in one folder: one entry of ours, every value a ${VAR}, his own servers kept - and his file back byte for byte after the last."
+    monkeypatch.setattr(clis, 'KNOWN', [{'name': 'devin', 'cmd': 'devin', 'acp': ['acp'], 'mcp_file': '.devin/mcp_config.local.json'}])
+    f = tmp_path / '.devin' / 'mcp_config.local.json'; f.parent.mkdir()
+    his = b'{"mcpServers": {"wiki": {"url": "https://wiki.example/mcp"}}}'; f.write_bytes(his)
+    one, two = agenttools.own_file('devin', tmp_path), agenttools.own_file('devin', tmp_path)
+    cfg = json.loads(f.read_text(encoding='utf-8'))['mcpServers']
+    assert set(cfg) == {'wiki', 'taskuary'} and cfg['taskuary']['url'].endswith('?task=${TASKUARY_TASK}')
+    assert all(v.startswith('${') for v in cfg['taskuary']['headers'].values()), cfg
+    one(); assert 'taskuary' in f.read_text(encoding='utf-8')       # ...the other session is still on it
+    two(); assert f.read_bytes() == his
+    f.unlink(); f.parent.rmdir()
+    agenttools.own_file('devin', tmp_path)()
+    assert not f.parent.exists()                                     # ...and a folder made for it goes with it
+    assert agenttools.own_file('gemini', tmp_path) is None           # ...a CLI that reads no file of its own is handed ours in session/new

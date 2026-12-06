@@ -16,8 +16,9 @@ from loguru import logger
 # boolean, so claude or codex can be added later by pointing a profile at their adapter without
 # touching code. Only native implementations ship with it; see docs/acp-transport.md.
 # ...and what its ACP server needs beside them, as data (agents.acp_launch): `acp_env` its environment, `acp_model_arg` '' where it takes
-# no model on its command line (the session's model option sets it), `acp_mcp` False where it does not start the servers session/new
-# hands it (agenttools.acp_servers) - so its agent has none of our tools, and writes its acts as marks (general.marker_lines).
+# no model on its command line (the session's model option sets it), `mcp_file` where it starts none of the servers session/new hands it
+# (agenttools.acp_servers): the file of its own, under the session's folder, that it reads them from instead - an `mcpServers` object whose
+# ${VAR}s it expands from its own environment (agenttools.own_file). A CLI with neither writes its acts as marks (general.marker_lines).
 KNOWN = [
     {'name': 'claude', 'cmd': 'claude', 'label': 'Claude Code',
      # --dangerously-skip-permissions: headless claude otherwise blocks on approvals forever.
@@ -51,7 +52,9 @@ KNOWN = [
     {'name': 'kimi', 'cmd': 'kimi', 'label': 'Kimi Code (Moonshot AI)',
      'description': 'Use /login to connect Kimi or Moonshot. Windows requires Git Bash. Task execution only; choose another provider for triage and reports.',
      'args': ['--output-format', 'stream-json'],
-     'resume_args': ['--session']},
+     # `kimi acp`: session/new's http mcpServers become its own http servers, and its model is the session's config option, not a flag
+     # (its published reference, kimi.com/code/docs .../reference/kimi-acp - read 2026-12-06, not run here: no kimi on this machine)
+     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': ''},
     {'name': 'cursor', 'cmd': 'cursor-agent', 'label': 'Cursor CLI',
      'args': ['-p', '--force', '--output-format', 'text'], 'resume_args': ['--resume={id}'],
      'acp': ['acp']},
@@ -64,6 +67,9 @@ KNOWN = [
     # --yolo is the approval bypass without which a headless run parks on a prompt forever. Its
     # --json emits Meta's own JSONL event schema, which nothing here parses, so it stays off and
     # the run is read as plain text. POSIX only - see cliinstall.RECIPES.
+    # NO TOOLS OF OURS YET (dev.meta.ai/docs/muse-code, read 2026-12-06): it has `muse acp`, but nothing says it starts the servers session/new
+    # hands it, and the one file it reads servers from is his own settings (~/.config/muse/settings.json `mcp_servers`) - every session of
+    # his, not this one. Wired once one of those is seen to work on a real muse.
     {'name': 'muse', 'cmd': 'muse', 'label': 'Meta Muse Code',
      'args': ['exec', '--yolo']},
     # Cognition's Devin for Terminal - claude's shape (-p is the headless turn), different
@@ -80,8 +86,11 @@ KNOWN = [
     # thought, message and tool_call updates - verified with acp.ACPClient on the owner's box 2026-09-20.
     {'name': 'devin', 'cmd': 'devin', 'label': 'Devin CLI',
      # ...but devin 3000.10.21 starts none of the MCP servers its session/new is handed (it says mcpCapabilities http: false, and a stdio
-     # one was never started either - tried 2026-12-06); its own project file (.devin/mcp_config.local.json) is read, with the token in it
-     'args': ['--permission-mode', 'dangerous', '--respect-workspace-trust=false', '-p'], 'acp': ['acp'], 'acp_mcp': False},
+     # one was never started either - tried 2026-12-06). It reads its folder's own file at session/new and connects, expanding ${VAR} in
+     # url and headers from its environment (verified 2026-12-06); its user-scope file is %APPDATA%\devin\mcp_config.json, every session of
+     # his, so the folder's is the one this session alone reads. It lists a server's tools on demand (mcp_list_tools), not as it opens
+     'args': ['--permission-mode', 'dangerous', '--respect-workspace-trust=false', '-p'], 'acp': ['acp'],
+     'mcp_file': '.devin/mcp_config.local.json'},
 ]
 
 # CLAUDE AND CODEX SPEAK ACP THROUGH AN ADAPTER, not natively (docs/acp-transport.md): an npm package that drives the CLI the

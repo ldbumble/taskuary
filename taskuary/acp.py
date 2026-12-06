@@ -100,6 +100,7 @@ class ACPClient:
         self.unnamed_own = False         # a chunk with no message id is the adapter's own line, not the model's (clis.ADAPTERS `unnamed_own`)
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
+        self.after = []                  # what its session put in place that its end takes away (agenttools.own_file)
         try:
             # ...inside the wall once he set it up (spawn.agent); `task` the one it works, None for a connector started ahead of any
             self.p = spawn.agent([cmd] + list(args or []), task=task, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -350,6 +351,9 @@ class ACPClient:
 
     def close(self):
         self._alive = False
+        while self.after:
+            try: self.after.pop()()
+            except Exception as e: logger.warning(f'acp: what its session put in place was not taken away - {e}')
         try:
             if self.p.poll() is not None: return
             # an adapter is node under npx under cmd.exe, and the CLI's commands run under it: all of it ends (spawn.end) - and the process we

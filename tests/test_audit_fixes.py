@@ -326,6 +326,25 @@ class DoorTests(unittest.TestCase):
         for name in ('sales-2026-09-01.csv', 'notes.md', 'scratch/export.json', 'attachments/a.pdf'):
             self.assertFalse(reports.is_taskuary_private(h / name), f'{name} must stay readable')
 
+    def test_the_places_sign_ins_are_kept_are_walled_for_every_card_that_opens_a_file(self):
+        """The permission audit, 2026-12-06: the shell and the file tools never read ~/.ssh, ~/.aws or .git-credentials (floor), while a
+        local_file, sqlite or database card pointed there read them as a report source. One list (floor.signin), read by every road."""
+        import importlib.util
+        from pathlib import Path
+        from taskuary import db, floor
+        for name in ('.ssh/id_ed25519', '.aws/credentials', '.git-credentials', '.kube/config', '.config/gh/hosts.yml'):
+            p = Path.home() / name
+            self.assertTrue(floor.signin(p) and reports.is_taskuary_private(p), name)
+            with self.assertRaises(RuntimeError): reports.run_local_file({'path': str(p)})
+            with self.assertRaises(RuntimeError): reports.ro_sqlite(str(p))
+            if importlib.util.find_spec('sqlalchemy'):
+                with self.assertRaises(RuntimeError): db._rows_sqlalchemy(f'sqlite:///{p.as_posix()}', 'SELECT 1', 1)
+        with self.assertRaises(RuntimeError): reports.run_local_file({'path': '~/.ssh'})
+        for name in ('Documents/q3-budget.csv', 'exports/ssh-audit.csv', '.sshnotes.md'):
+            self.assertFalse(reports.is_taskuary_private(Path.home() / name), f'{name} must stay readable')
+        # ...and an Obsidian card reads the vault its card names, never a folder a call names
+        self.assertEqual(reports.query_only({'type': 'obsidian_read', 'vault': '~/.ssh', 'search': 'key'}), {'type': 'obsidian_read', 'search': 'key'})
+
     def test_f03_the_events_socket_refuses_another_sites_page(self):
         from starlette.websockets import WebSocketDisconnect
         tok = server.cfg['server']['token']

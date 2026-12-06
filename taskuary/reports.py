@@ -92,8 +92,7 @@ def ro_sqlite(path: str):
     the spec says, and DDL autocommits - a metric spec that said DROP TABLE dropped it (audit 2026-09-02)."""
     from pathlib import Path
     p = Path(path).expanduser().resolve()
-    if is_taskuary_private(p):
-        raise RuntimeError('the Taskuary database is not a report source')
+    if is_taskuary_private(p): raise RuntimeError(NOT_A_SOURCE)
     return sqlite3.connect(f'{p.as_uri()}?mode=ro', uri=True)
 
 
@@ -105,13 +104,17 @@ def ro_sqlite(path: str):
 # rotated `taskuary.<date>.log` files sat open beside it - every one of those is on a live
 # install today, and each holds what the blocked name holds (review of #47).
 _PRIVATE_HOME = ('taskuary.db*', 'config*.toml', '*.token', 'taskuary*.log')
+NOT_A_SOURCE = "Taskuary's own files and the places sign-ins are kept are not a report source"
 
 
 def is_taskuary_private(path) -> bool:
-    """True for the install's own credential files, not for a file the owner dropped alongside them."""
+    """True for the install's own credential files, not for a file the owner dropped alongside them - and for the places sign-ins are kept
+    (floor.signin: ~/.ssh, ~/.aws, .git-credentials ...), the one list every road reads: the shell and the file tools never read them, and a
+    local_file, sqlite or database card pointed there read them as a report source (the permission audit, 2026-12-06)."""
     from fnmatch import fnmatch
     from pathlib import Path
-    from . import config
+    from . import config, floor
+    if floor.signin(path): return True
     p = Path(path).expanduser().resolve()
     root = config.home().resolve()
     if p == root: return True
@@ -131,6 +134,8 @@ CONNECTION_KEYS = frozenset({'base_url', 'site', 'account', 'gateway', 'server',
                              # a tool call carrying its own share/root would walk straight out of the
                              # folder the owner configured, which is the whole authority of those cards.
                              'share', 'root', 'port', 'hostkey', 'private_key',
+                             'vault',       # ...and an Obsidian card's folder: a call naming its own read any folder's notes as that card
+
                              '_card',       # a tracker's whole card, secret and all (trackers.connection) - only ever the saved one
                              # ...and where a keyed read's sign-in goes (apireads.json, nosql.py, 2026-11-08): a tool call naming its own token URL,
                              # tenant or connection string would carry the card's secret to an address the owner never typed
@@ -852,8 +857,7 @@ def run_local_file(cfg):
     A folder lists what is in it, newest first, which answers "did today's export arrive?"."""
     import json as _json
     p = _newest(cfg['path'], cfg.get('pick'))
-    if is_taskuary_private(p):
-        raise RuntimeError('the Taskuary home is not a report source')
+    if is_taskuary_private(p): raise RuntimeError(NOT_A_SOURCE)
     lim, mine = row_limit(cfg)
     if p.is_dir():
         rows = sorted(({'name': f.name, 'bytes': f.stat().st_size,

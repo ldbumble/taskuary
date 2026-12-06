@@ -48,6 +48,11 @@ def candidate(raw: str) -> str:
     return s.rstrip('.,;:!?)').rstrip(QUOTES) if len(s) > 1 else s
 
 
+def _real(r) -> Path:
+    try: return Path(r).resolve()
+    except (OSError, ValueError, RuntimeError): return Path(r)
+
+
 def resolve(raw: str, allowed: list, windows: bool = None) -> Path | None:
     """The existing file or folder `raw` names, resolved - None where it is not there, or not under one of `allowed`."""
     s = candidate(raw)
@@ -65,7 +70,9 @@ def resolve(raw: str, allowed: list, windows: bool = None) -> Path | None:
         if p is None: return None
         p = p.resolve()
     except (OSError, ValueError, RuntimeError): return None
-    if not any(p == r or p.is_relative_to(r) for r in allowed): return None
+    # ...each root as the file system names it: Windows hands the temp folder out by its 8.3 short name (C:/Users/ABCDEF~1/...) and
+    # resolve() spells the path long, so a file in it was never "under" its root - his path drawn as words, no link (walk, 2026-12-05)
+    if not any(p == r or p.is_relative_to(r) for r in (_real(x) for x in allowed)): return None
     return p if p.exists() else None
 
 

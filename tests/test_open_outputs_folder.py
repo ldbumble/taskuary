@@ -83,3 +83,13 @@ def test_the_chat_asks_which_paths_are_there_and_his_click_opens_one(monkeypatch
 def test_only_the_owner_asks_what_is_on_his_computer():
     from taskuary import guard
     assert guard.classify('POST', '/api/tasks/7/local-path')[0] == 'owner'
+
+
+def test_a_root_named_by_its_short_windows_name_still_holds_its_files(tmp_path):
+    "Windows hands the temp folder out by its 8.3 name (C:/Users/ABCDEF~1/...): a file in it is under it, so his path is a link."
+    import ctypes, pytest
+    if os.name != 'nt': pytest.skip('8.3 names are Windows')
+    long = tmp_path / 'a folder with a long name'; long.mkdir(); (long / 'list.txt').write_text('x')
+    buf = ctypes.create_unicode_buffer(1024); ctypes.windll.kernel32.GetShortPathNameW(str(long), buf, 1024)
+    if not buf.value or buf.value == str(long): pytest.skip('8.3 names are off on this disk')
+    assert localpaths.resolve(str(long / 'list.txt'), [buf.value]) == (long / 'list.txt').resolve()

@@ -541,9 +541,11 @@ def popen(*args, **kw):
     return _popen_any(*args, **kw)
 def agent(argv, task=None, **kw):
     """An agent's process (an ACP adapter, a CLI, a kept conversation, an API agent's command): inside the OS wall once he has set it up
-    (sandbox.py, docs/plans/agent-sandbox.md), else exactly popen. sandbox.WallError where set up but the wall cannot be built."""
+    (sandbox.py, docs/plans/agent-sandbox.md), else exactly popen - or bare, for a caller that sets its own flags (`bare`: the POSIX pane).
+    sandbox.WallError where set up but the wall cannot be built."""
     from . import sandbox
-    if not sandbox.on(): return popen(argv, **kw)
+    own = kw.pop('bare', False)
+    if not sandbox.on(): return (bare if own else popen)(argv, **kw)
     if CLOSING.is_set(): raise OSError('Taskuary is closing - nothing new starts now')
     return sandbox.popen(argv, task=task, **kw)
 def _popen_any(*args, **kw):

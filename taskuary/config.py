@@ -68,6 +68,7 @@ _PARSED: dict = {}          # path -> (its text, that text parsed)
 def _read() -> dict:
     """config.toml as it stands, parsed once per text: every brain lookup reads it (load), ~190 times a task open, and the parse was a
     seventh of that open's server time (2026-12-03) - the text is still read each time, so a write by anyone is seen at once."""
+    if (w := _walled()) is not None: return w
     f = home() / 'config.toml'
     try: text = f.read_text(encoding='utf-8')
     except FileNotFoundError: return {}
@@ -136,8 +137,20 @@ def load() -> dict:
     return _load()
 
 
+def _walled():
+    """INSIDE THE WALL (sandbox.WALLED_ENV) THE HOME IS SHUT: an agent's `taskuary` command, its gate and its hooks know the server from their
+    environment alone - TASKUARY_URL and the session's own token (_env_server) - and never mint or write a token. None outside it."""
+    from .sandbox import inside
+    if not inside(): return None
+    from urllib.parse import urlsplit
+    u = urlsplit(os.getenv('TASKUARY_URL') or '')
+    try: port = u.port
+    except ValueError: port = None
+    return {'server': {'host': u.hostname or '127.0.0.1', 'port': port or 7787}}
+
 def _load() -> dict:
     cfg = _read()
+    if _walled() is not None: cfg['server'].update(_env_server()); return cfg
     cfg.setdefault('server', {})
     cfg['server'].setdefault('host', '127.0.0.1')
     cfg['server'].setdefault('port', 7787)

@@ -104,11 +104,51 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     for a coding one.
 13. **Reads that write (row 13) - open.** `chatlog.catch_up` runs `pagestep.sync`, which raises reviews, from inside a read.
 
+14. **A found tool is not callable at once on his own Codex (rows 6, 7) - open.** The key that makes Codex list a server's tools again
+    (`features.mcp_tool_list_changed`) reaches a card's Codex in its `config.toml` (`harness.codex_config`) and his own Codex as a dotted
+    key in `CODEX_CONFIG` (`agents.codex_acp_config`): two roads for one setting, and on the second Codex did not list again (walk
+    `design-question_about_the_draft-codex-1`: no `tools/list` after `find_tools`; the agent ran `taskuary --search` in its shell). The
+    shell's `taskuary` verbs are themselves a second road to every tool (`cli.py`, kept "for a CLI with no MCP").
+15. **Who is behind a task is decided twice (row 12) - open.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
+    `hasCorrespondent` on the page ("the same list").
+
 ## Walk log
 
 One entry per walk: the task, the road, the score, each deviation and its verdict - DESIGN (traced to a row above and fixed there) or AI
 (the agent had the right tools and facts and still erred) - with the evidence.
 
+### Task 1: question_about_the_draft
+
+**HIPAA AI, walk 1** (Hydrogen; built with the one-producer fix): 77/79, 97.5%. The double card is gone: `truth.chat_only_grows` passes.
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| The agent's reply to Gail's mail was refused, and it raised the same words again as an email | DESIGN - tools (row 12) | `propose {kind: reply, answers: 1}` -> "Not done: nobody is behind this task to read a reply"; then `propose {kind: email, to: [gail@northwind.example]}` with the same text. Locked rule 1: the agent supplies the content, Taskuary picks the road - here the agent was made to pick it | 8235ca102: a reply that names whom is the email to them |
+| His question "why did you say Friday?" was answered only after he pressed Send | AI | second turn: `propose` first (the card held the turn 47-52 s), its words after. It had the facts and the tool, and nothing stops words before a card it raises | none; watched on the other road |
+| `truth.answers_why` failed a right answer | DESIGN - the walk's own check | wanted "Thursday" or "asked for"; it said "Gail's email also asked if we could hold the menu tasting on Friday at 10" | the check reads the source (her mail), not a phrase |
+| `end_turn {nothing_left: true, did: "Drafted a reply"}` called beside the refused `propose` | AI, told the truth | `end_turn` answered "refused in this turn and not done since: propose (...)"; it went on and raised the email | none |
+
+**Codex, walk 1**: 58/72, 80.6%. The job was not finished: his question was answered, and the email never came back as a card.
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| It ended its turn `nothing_left: false` - "The reply hasn't been sent" - and the chat stood at rest with nothing to press | DESIGN - tools (row 9) | `end_turn` -> "Done: Kept." The fact "set aside unsent when he wrote past it; no card has replaced it" (e6d1bb763) read every card but an email, and this card was an email | be28da605: the fact reads a reply or an email |
+| A tool `find_tools` found could not be called; it went to its shell (`taskuary search_messages '{...}'` failed, then `taskuary --search`) | DESIGN - tools (rows 6, 7), open as flaw 14 | the server's log has no `tools/list` after `find_tools` on this road; on HIPAA AI one follows 140 ms later | open |
+| The email card read "(no subject)" | DESIGN - mine | 8235ca102 read the answered mail only where no `to` was given | be28da605 |
+
+**HIPAA AI, walks 2 and 3** (after be28da605, 58acc0364's parent): 58/72 and 60/72. The reply card now comes at the first `propose`
+(kind reply, no refusal). After his question no new card came.
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| Walk 2: told "set aside unsent ... no card has replaced it", it asked him in words what to draft | DESIGN - tools: a fact with no way on | `end_turn` -> the fact, no `Next:` | the fact ends "Next: propose raises what still applies as a new card" |
+| Walk 3: told the fact and the way on twice, it wrote "Let me know if ... I should put the Friday at 10:00 AM reply back up" | AI MISTAKE, with owner question 1 under it | both `end_turn` answers carry the fact and `Next:`; it ended `nothing_left: false` | none - no more words to the agent |
+
 ## Owner questions
 
-None yet.
+1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked
+   "why did you say Friday?" under the reply, the agent answered, ended its turn saying the job is not done, and no card came back - the
+   reply never went and nothing was lit. The agent is told the fact and the way on; more words would be the wrong fix. Rule 3 says a side
+   quest "should go back and wake up until complete". Recommendation: where a turn ends `nothing_left: false` with its newest card set
+   aside unsent, no card or question waiting and no step left on him, Taskuary wakes the agent once with that fact (the wake it already
+   makes for a press on an unmet job). It changes when an agent is woken, so it waits for his yes.

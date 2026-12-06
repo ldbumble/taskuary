@@ -2380,7 +2380,10 @@ def codex_args(task_id) -> list:
     # ...and a tool find_tools names is listed at once (FOUND): Codex's tool keys, one table for every Codex (harness.TOOL_KEYS)
     # ...and its commands run in a Windows sandbox that works here (harness.windows_sandbox): his own elevated one stands where his home holds
     # its setup - never named here, as an AI card's own home holds none and runs MXC from its config.toml
-    win = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
+    box = ['-c', f'windows.sandbox="{harness.MXC}"'] if harness.windows_sandbox(codex_home()) == harness.MXC else []
+    # ...and inside Taskuary's own wall on macOS, where a second Seatbelt cannot start, none of its own (sandbox.nests)
+    from . import sandbox
+    if not sandbox.nests(): box = ['-c', 'sandbox_mode="danger-full-access"']
     # ...and a call of ours is the model's own, never a code cell's: held at his card, the model waits at it (harness.DIRECT)
     cat = harness.direct_args()
     # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
@@ -2388,7 +2391,7 @@ def codex_args(task_id) -> list:
     # went through the ACP permission road before the turn could end): none of them sends - a write of ours is its card (gate.OWN_SERVER)
     return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
                         '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"',
-                        *harness.tool_args(), *win, *cat],
+                        *harness.tool_args(), *box, *cat],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

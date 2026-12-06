@@ -3,6 +3,7 @@ one policy and one environment. Nothing here builds a real wall - a test that ne
 import os, subprocess, sys, types, unittest
 from pathlib import Path
 from unittest import mock
+import pytest
 
 import taskuary
 from taskuary import acp, agents, apiagent, clipool, config, guard, sandbox, spawn
@@ -148,6 +149,22 @@ class APushInsideTheWall(unittest.TestCase):
         self.assertIn("could not read Username for 'https://git.example'", fact); self.assertIn('kind git', fact)
 
     def test_outside_the_wall_it_is_no_fact_of_ours(self): self.assertEqual(agents.sandbox_fact(self.U), '')
+
+
+
+class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
+    "On macOS a second Seatbelt cannot start under ours: Codex runs with none of its own there - and only there, only once he set it up."
+
+    @pytest.mark.acp                 # ...the real adapters' table
+    def test_only_a_set_up_mac_turns_codex_own_sandbox_off(self):
+        from taskuary import agenttools, clis
+        launch = lambda: agents.acp_launch({'cmd': 'codex', 'acp_cmd': ['codex-acp']})['mode']
+        with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+            for on, plat, mode in ((False, 'mac', 'workspace-write'), (True, 'win', 'workspace-write'), (True, 'mac', 'agent-full-access')):
+                with mock.patch.object(sandbox, 'on', return_value=on), mock.patch.object(sandbox, 'platform', return_value=plat):
+                    self.assertEqual(launch(), mode)
+                    self.assertEqual('sandbox_mode="danger-full-access"' in agenttools.codex_args(7), on and plat == 'mac')
+        self.assertEqual(clis.ADAPTERS['claude'].get('unnested'), None)      # ...Claude's own is off in its settings' copy (sandboxsetup)
 
 
 if __name__ == '__main__': unittest.main()

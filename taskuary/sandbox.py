@@ -55,6 +55,12 @@ def set_up() -> bool:
 
 def on() -> bool: return bool(platform()) and set_up()
 
+def nests() -> bool:
+    """Can a CLI's own sandbox run inside the wall? Not on macOS: Seatbelt refuses a second profile under one that denies anything
+    (phase 0: sandbox_apply "Operation not permitted" for every Codex command) - there ours is the wall, and the CLI's own goes off
+    (the owner, 2026-12-05: Codex on a Mac stays inside our wall)."""
+    return not (on() and platform() == 'mac')
+
 def denied() -> list:
     "Every place a walled agent may not read or write, as absolute paths (existing or not - a place made later is walled too)."
     from . import config

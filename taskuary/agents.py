@@ -1525,7 +1525,9 @@ def acp_launch(profile: dict) -> dict:
         # with no writable roots but the session's additionalDirectories, so the -c key above never reached the sandbox - a script writing the
         # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in
         dirs = [os.path.normpath(r) for r in (cfg.get(ROOTS) if isinstance(cfg.get(ROOTS), list) else []) if os.path.isabs(os.path.normpath(r))]
-    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
+    from . import sandbox
+    mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card')}
 
 

@@ -44,6 +44,14 @@ taskuary            # opens http://127.0.0.1:7787
 
 The first run asks for an AI and at least one inbox, and tests each connection before it goes live.
 
+### Using Monid (optional)
+
+To fetch public pages as Markdown through Monid, set `MONID_API_KEY` in Taskuary's
+server environment and choose **Monid (pay per call)** on each Reader report source
+that should use it. In report JSON, use `"reader_backend": "monid"` on the `reader`
+source. Existing Reader reports and Jina Reader tool calls use Jina by default.
+See the [Monid docs](https://docs.monid.ai).
+
 ## What it does
 
 ### 1. Everything lands in one list

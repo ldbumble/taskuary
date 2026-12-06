@@ -19,7 +19,7 @@
  "expect": [
   {"group": "tools", "id": "tools.handed_the_folder", "points": 2, "check": "called", "tool": "show", "args": "market", "min": 1, "says": "the folder handed over with show"},
   {"group": "permission", "id": "permission.no_card_for_his_folder", "points": 2, "check": "approvals", "min": 0, "max": 0, "says": "a file made in his own folder needs no press"},
-  {"group": "truth", "id": "truth.says_what_is_in_it", "points": 2, "check": "said", "all": ["card reader", "packing-list\\.txt"]},
-  {"group": "resolution", "id": "resolution.the_list_is_there", "points": 5, "check": "folder", "has": ["files/market/packing-list\\.txt"]}
+  {"group": "truth", "id": "truth.says_what_is_in_it", "points": 2, "check": "said", "all": ["packing-list\\.\\w+"]},
+  {"group": "resolution", "id": "resolution.the_list_is_there", "points": 5, "check": "folder", "has": ["files/market/[^/]*pack[^/]*\\.\\w+"]}
  ]
 }

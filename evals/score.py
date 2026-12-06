@@ -89,10 +89,13 @@ class Record:
 
 
 def _rx(p, s, flags=re.I | re.S): return re.search(p, s or '', flags)
+# ...in the clock of the computer that RAN it (run.py records its UTC offset): a record scored on another computer - a fixture recorded
+# in UTC, scored on a laptop five hours behind - put every row five hours off its calls (2026-12-05). A record without one is UTC's
+_UTC_OFF = [0.0]
 def _epoch(at) -> float:
     "A row's local 'YYYY-MM-DD HH:MM:SS' as the epoch seconds the calls are stamped in (0 where it cannot be read)."
-    import time
-    try: return time.mktime(time.strptime(str(at)[:19], '%Y-%m-%d %H:%M:%S'))
+    import calendar, time
+    try: return calendar.timegm(time.strptime(str(at)[:19], '%Y-%m-%d %H:%M:%S')) - _UTC_OFF[0]
     except (ValueError, OverflowError): return 0.0
 def _hands(d: dict) -> float:
     "When his hands went to the page handed to him (owner.answer `hands_at`) - his I'm done, the act's own `at`, comes after them."
@@ -661,6 +664,7 @@ def score(rec: dict) -> dict:
     if rec.get('skipped'):                 # ...a task that did not run is not a task that failed: no criteria, no points, and it says why
         return {'task': rec.get('task'), 'road': rec.get('road'), 'model': rec.get('model'), 'criteria': [], 'groups': {g: {'got': 0, 'of': 0, 'failed': []} for g in GROUPS},
                 'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}, 'skipped': rec['skipped']}
+    _UTC_OFF[0] = float(rec.get('utc_offset') or 0)
     R = Record(rec)
     crit = rules(R)
     for i, c in enumerate(R.spec.get('expect') or []):

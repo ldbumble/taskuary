@@ -26,6 +26,12 @@ NEEDS = {'browser': lambda road: bool(shutil.which('agent-browser')) or 'agent-b
          'standin': lambda road: True}
 
 
+def _utc_offset() -> float:
+    "This computer's offset from UTC in seconds, now: the clock its rows' local times are read in (score._epoch)."
+    import datetime
+    return datetime.datetime.now().astimezone().utcoffset().total_seconds()
+
+
 def load(names=None, real: bool = False) -> list:
     "The task specs, in their files' order - all of them, or the ones named; the real-site tasks only with `real` or by name."
     specs = [json.loads(p.read_text(encoding='utf-8')) | {'file': p.name} for p in sorted(TASKS.glob('*.json'))]
@@ -127,7 +133,7 @@ def scrub(folder: Path):
 def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = None, shots: bool = True, keep_home: bool = False, press_after: float = 0) -> dict:
     "One task, start to record. Never raises: what went wrong is the record's `error`, and the scorer reads it as a hang."
     t0 = time.time(); m = model_for(model, spec.get('tier'))
-    rec = {'version': VERSION, 'task': spec['id'], 'road': road, 'model': m, 'tier': spec.get('tier') or 'quick', 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'spec': spec,
+    rec = {'version': VERSION, 'task': spec['id'], 'road': road, 'model': m, 'tier': spec.get('tier') or 'quick', 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'utc_offset': _utc_offset(), 'spec': spec,
            'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [], 'error': ''}
     for need in spec.get('needs') or []:
         if (why := NEEDS.get(need, lambda r: True)(road)) is not True: return rec | {'skipped': why, 'wall': 0}

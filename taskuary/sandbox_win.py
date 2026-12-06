@@ -1,0 +1,310 @@
+"""The Windows wall (sandbox.py, docs/plans/agent-sandbox.md "Windows: a low-privilege local user").
+
+An agent runs as a local user of its own, `tq-agent-<his user name>`, made once by Set up (the one admin prompt: `python -m
+taskuary.sandbox_win install`). Its password is random, made here, and kept DPAPI-sealed under HIS account in Taskuary's home
+(wall.key) - inside the home the agent is denied, so it never reads its own key. What it may touch is said in ACEs for its SID alone:
+  - his profile: an inheritable Modify grant - it reads and writes everything of his as today (the owner, 2026-12-05);
+  - each place of sandbox.policy()['deny'] that exists: an explicit inheritable DENY of everything - an explicit ACE outranks the
+    inherited grant, and what is made under it later inherits the deny;
+  - each place of policy()['back']: an explicit grant (Modify or read+execute) - explicit outranks the deny it inherits from the home,
+    and bypass-traverse lets it open a folder under one it cannot list;
+  - the agent home: full control.
+A deny place made AFTER Set up (a first ~/.ssh, a rewritten ~/.claude.json) has no ACE of its own yet: mend() checks each place's own
+ACEs at every start (one read each) and adds what is missing - as him, who may change the ACL of his own files, no admin.
+A start is CreateProcessWithLogonW as that user, suspended, into a job of its own (spawn._OWN), then let go: on a window station and
+desktop of its own, so it cannot read his clipboard or send a key or a message to his windows.
+"""
+import ctypes, ctypes.wintypes as W, os, secrets, subprocess, sys, threading, time
+from pathlib import Path
+
+ALL, MODIFY, READ = 0x1F01FF, 0x1301BF, 0x1200A9            # FILE_ALL_ACCESS, Modify, Read & execute
+GRANT, DENY, REVOKE = 1, 3, 4                                 # ACCESS_MODE
+ENTROPY = b'taskuary-wall'
+_LOCK, _KEY, _DESK, LAST = threading.RLock(), {}, {}, {}       # LAST: the last start's facts (ms, desktop, job) - phase 0 and the card read it
+
+def _dll(n): return ctypes.WinDLL(n, use_last_error=True)
+def _fail(what): e = ctypes.get_last_error(); return OSError(e, f'{what}: {ctypes.FormatError(e).strip()}', None, e)
+
+def user_name() -> str:
+    "The agents' Windows user: tq-agent-<his user name>, cut to Windows' 20 characters, never a character a user name refuses."
+    me = os.environ.get('USERNAME') or os.getlogin()
+    return ('tq-agent-' + ''.join('-' if c in '"/\\[]:;|=,+*?<>@ ' else c for c in me))[:20]
+
+def _key_file() -> Path:
+    from . import config
+    return config.home() / 'wall.key'
+
+# --- accounts --------------------------------------------------------------------------------------------------------------------
+def sid(name: str = None):
+    "The SID of `name` (the agents' user) as a buffer, None where no such account is."
+    a, name = _dll('advapi32'), f"{os.environ.get('COMPUTERNAME') or '.'}\\{name or user_name()}"
+    n, dn, use = W.DWORD(0), W.DWORD(0), W.DWORD()
+    a.LookupAccountNameW(None, name, None, ctypes.byref(n), None, ctypes.byref(dn), ctypes.byref(use))
+    if not n.value: return None
+    s, dom = ctypes.create_string_buffer(n.value), ctypes.create_unicode_buffer(dn.value + 1)
+    return s if a.LookupAccountNameW(None, name, s, ctypes.byref(n), dom, ctypes.byref(dn), ctypes.byref(use)) else None
+
+def sid_str(s) -> str:
+    p = W.LPWSTR()
+    if not _dll('advapi32').ConvertSidToStringSidW(s, ctypes.byref(p)): raise _fail('ConvertSidToStringSid')
+    try: return p.value
+    finally: _dll('kernel32').LocalFree(p)
+
+class _UI1(ctypes.Structure):
+    _fields_ = [('name', W.LPWSTR), ('pw', W.LPWSTR), ('age', W.DWORD), ('priv', W.DWORD), ('home', W.LPWSTR), ('comment', W.LPWSTR),
+                ('flags', W.DWORD), ('script', W.LPWSTR)]
+
+def _make_user(name: str, pw: str):
+    "Make local user `name` with password `pw` (admin) - or, where it is already there, give it `pw`."
+    n, err = _dll('netapi32'), W.DWORD()
+    u = _UI1(name, pw, 0, 1, None, 'Taskuary agents run as this user', 0x1 | 0x40 | 0x10000, None)  # SCRIPT|PASSWD_CANT_CHANGE|DONT_EXPIRE
+    rc = n.NetUserAdd(None, 1, ctypes.byref(u), ctypes.byref(err))
+    if rc == 2224: rc = n.NetUserSetInfo(None, name, 1003, ctypes.byref(W.LPWSTR(pw)), None)       # NERR_UserExists: a new password
+    if rc: raise OSError(rc, f'making the user {name} failed ({rc})')
+
+def _hide(name: str, on: bool = True):
+    "Keep it off the sign-in screen (admin)."
+    import winreg
+    k = r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, k, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as h:
+        if on: winreg.SetValueEx(h, name, 0, winreg.REG_DWORD, 0)
+        else:
+            try: winreg.DeleteValue(h, name)
+            except OSError: pass
+
+# --- the key: DPAPI under his account ---------------------------------------------------------------------------------------------
+class _BLOB(ctypes.Structure): _fields_ = [('n', W.DWORD), ('p', ctypes.POINTER(ctypes.c_char))]
+def _blob(b: bytes): buf = ctypes.create_string_buffer(b, len(b)); return _BLOB(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
+
+def dpapi(data: bytes, seal: bool) -> bytes:
+    c = _dll('crypt32')
+    (i, ib), (e, eb), o = _blob(data), _blob(ENTROPY), _BLOB()
+    f = c.CryptProtectData if seal else c.CryptUnprotectData
+    if not f(ctypes.byref(i), 'taskuary wall' if seal else None, ctypes.byref(e), None, None, 0x1, ctypes.byref(o)): raise _fail('DPAPI')
+    try: return ctypes.string_at(o.p, o.n)
+    finally: _dll('kernel32').LocalFree(o.p)
+
+def _key() -> str:
+    "The agents' password, unsealed (kept in memory once read; a new wall.key is read again)."
+    f = _key_file(); b = f.read_bytes()
+    if _KEY.get('b') != b: _KEY.update(b=b, pw=dpapi(b, False).decode())
+    return _KEY['pw']
+
+def _logon_ok(pw: str) -> int:
+    "0 where the agents' user signs in with `pw`, else the Windows error (one LogonUser, remembered for this key)."
+    if _KEY.get('ok') == pw: return 0
+    h = W.HANDLE()
+    if not _dll('advapi32').LogonUserW(user_name(), '.', pw, 2, 0, ctypes.byref(h)): return ctypes.get_last_error()   # INTERACTIVE
+    _dll('kernel32').CloseHandle(h); _KEY['ok'] = pw
+    return 0
+
+def why_not() -> str:
+    "'' where an agent can start walled now, else why not in one line."
+    if not sid(): return "agents are not walled in yet: their Windows user is not made (Set up)"
+    try: pw = _key()
+    except (OSError, UnicodeDecodeError): return "the wall's key cannot be read by this account: press Set up again"
+    if (e := _logon_ok(pw)): return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()}): press Set up again"
+    return ''
+
+# --- ACLs --------------------------------------------------------------------------------------------------------------------------
+class _TRUSTEE(ctypes.Structure):
+    _fields_ = [('multi', ctypes.c_void_p), ('mop', ctypes.c_int), ('form', ctypes.c_int), ('type', ctypes.c_int), ('name', ctypes.c_void_p)]
+class _EA(ctypes.Structure): _fields_ = [('perms', W.DWORD), ('mode', ctypes.c_int), ('inherit', W.DWORD), ('who', _TRUSTEE)]
+class _ACE(ctypes.Structure): _fields_ = [('type', ctypes.c_ubyte), ('flags', ctypes.c_ubyte), ('size', W.WORD), ('mask', W.DWORD)]
+
+def _dacl(path):
+    "(security descriptor to LocalFree, its DACL) of `path`."
+    pd, acl = ctypes.c_void_p(), ctypes.c_void_p()
+    rc = _dll('advapi32').GetNamedSecurityInfoW(str(path), 1, 4, None, None, ctypes.byref(acl), None, ctypes.byref(pd))
+    if rc: raise OSError(rc, f'reading the ACL of {path}: {ctypes.FormatError(rc).strip()}')
+    return pd, acl
+
+def has(path, s, mode: int) -> bool:
+    "Does `path` carry an ACE of its OWN (not inherited) for SID `s`: an allow (GRANT) or a deny (DENY)?"
+    a = _dll('advapi32'); pd, acl = _dacl(path)
+    try:
+        if not acl.value: return False
+        for i in range(ctypes.cast(acl, ctypes.POINTER(W.WORD))[2]):              # ACL header: rev, sbz, size, COUNT
+            ace = ctypes.c_void_p()
+            if not a.GetAce(acl, i, ctypes.byref(ace)): continue
+            h = ctypes.cast(ace, ctypes.POINTER(_ACE)).contents
+            if h.type == (1 if mode == DENY else 0) and not h.flags & 0x10 and a.EqualSid(ctypes.c_void_p(ace.value + 8), s): return True
+        return False
+    finally: _dll('kernel32').LocalFree(pd)
+
+def set_ace(path, s, mode: int, mask: int = 0):
+    """Put SID `s`'s one explicit ACE on `path` (its earlier ones of ours go first): GRANT or DENY `mask`, inheritable on a folder,
+    or REVOKE to only take ours off. Windows carries an inheritable change down the tree (that walk is what a big folder costs)."""
+    a, k = _dll('advapi32'), _dll('kernel32')
+    (pd, acl), made = _dacl(path), []
+    inh = 3 if os.path.isdir(path) else 0                         # SUB_CONTAINERS_AND_OBJECTS_INHERIT
+    try:
+        for m in ((REVOKE, mode) if mode != REVOKE else (REVOKE,)):
+            ea, new = _EA(mask if m != REVOKE else 0, m, inh, _TRUSTEE(None, 0, 0, 1, ctypes.cast(s, ctypes.c_void_p))), ctypes.c_void_p()
+            if (rc := a.SetEntriesInAclW(1, ctypes.byref(ea), acl, ctypes.byref(new))): raise OSError(rc, f'SetEntriesInAcl {path} ({rc})')
+            made.append(new); acl = new
+        if (rc := a.SetNamedSecurityInfoW(str(path), 1, 4, None, None, acl, None)):
+            raise OSError(rc, f'setting the ACL of {path}: {ctypes.FormatError(rc).strip()}')
+    finally:
+        for x in (*made, pd): k.LocalFree(x)
+
+def places(policy: dict) -> list:
+    "[(path, mode, mask)] the wall is made of, in the order they go on: his profile, the denies, what comes back, the agent home."
+    return [(str(Path.home()), GRANT, MODIFY), *((d, DENY, ALL) for d in policy['deny']),
+            *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
+
+def mend(policy: dict, s=None) -> list:
+    "Add each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since. Returns what went on."
+    s, done = s or sid(), []
+    for p, mode, mask in places(policy):
+        if os.path.lexists(p) and not has(p, s, mode): set_ace(p, s, mode, mask); done.append(p)
+    return done
+
+def grant(path, write: bool = False):
+    "Share `path` with the agents (a held read's or write's Approve): read+execute, or Modify."
+    set_ace(path, sid(), GRANT, MODIFY if write else READ)
+
+def revoke(path):
+    "Take the agents' own ACEs off `path` again."
+    set_ace(path, sid(), REVOKE)
+
+# --- install / uninstall (admin) ---------------------------------------------------------------------------------------------------
+def install(policy: dict = None) -> dict:
+    """Set up (elevated, as HIM - DPAPI seals the key for the account that runs this): the user, its password sealed in the home, the
+    ACLs. Again on a machine where it is set up: a new password, and only the ACEs missing."""
+    from . import sandbox
+    policy, name = policy or sandbox.policy(), user_name()
+    pw, t = secrets.token_urlsafe(24) + 'aA1-', time.monotonic()    # ...every class a password policy may ask for
+    _make_user(name, pw); _hide(name)
+    f = _key_file(); f.write_bytes(dpapi(pw.encode(), True)); _KEY.clear()
+    for p in (policy['home'], *(b for b, w in policy['back'] if w)): Path(p).mkdir(parents=True, exist_ok=True)
+    s = sid(name)
+    acl_t = time.monotonic(); done = mend(policy, s)
+    return {'user': name, 'sid': sid_str(s), 'acl': done, 'acl_secs': round(time.monotonic() - acl_t, 2), 'secs': round(time.monotonic() - t, 2)}
+
+def uninstall(policy: dict = None) -> dict:
+    "Take it all back (elevated): our ACEs off every place, the user and its profile gone, the key deleted."
+    from . import sandbox
+    policy, name = policy or sandbox.policy(), user_name()
+    if (s := sid(name)):
+        for p, *_ in places(policy):
+            if os.path.lexists(p):
+                try: set_ace(p, s, REVOKE)
+                except OSError: pass
+        ss = sid_str(s)
+        _dll('netapi32').NetUserDel(None, name)
+        _dll('userenv').DeleteProfileW(ss, None, None)
+    _hide(name, False)
+    _key_file().unlink(missing_ok=True); _KEY.clear()
+    return {'user': name, 'removed': bool(s)}
+
+# --- the desktop -------------------------------------------------------------------------------------------------------------------
+class _SA(ctypes.Structure): _fields_ = [('n', W.DWORD), ('sd', ctypes.c_void_p), ('inherit', W.BOOL)]
+
+def desktop(s) -> str:
+    """'<station>\\default': a window station and desktop of the agents' own, made once per process and held open here - its own
+    clipboard, no key or message reaches his windows. '' where Windows refused it: the start is then on his desktop (LAST['desktop_why'])."""
+    with _LOCK:
+        if 'name' in _DESK: return _DESK['name']
+        u, a = _dll('user32'), _dll('advapi32')
+        for f in (u.CreateWindowStationW, u.GetProcessWindowStation, u.CreateDesktopW): f.restype = W.HANDLE
+        sd = ctypes.c_void_p()
+        try:
+            if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(f'D:(A;;GA;;;SY)(A;;GA;;;OW)(A;;GA;;;{sid_str(s)})', 1,
+                                                                          ctypes.byref(sd), None): raise _fail('security descriptor')
+            sa, name = _SA(ctypes.sizeof(_SA), sd, False), f'tq-agent-{os.getpid()}'
+            if not (ws := u.CreateWindowStationW(name, 0, 0x37F, ctypes.byref(sa))): raise _fail('CreateWindowStation')
+            old = u.GetProcessWindowStation()
+            # ...a desktop is made in the CALLING process's station: ours for the one call, then back
+            if not u.SetProcessWindowStation(W.HANDLE(ws)): raise _fail('SetProcessWindowStation')
+            try: dk = u.CreateDesktopW('default', None, None, 0, 0x10000000, ctypes.byref(sa))
+            finally: u.SetProcessWindowStation(W.HANDLE(old))
+            if not dk: raise _fail('CreateDesktop')
+            _DESK.update(name=f'{name}\\default', h=(ws, dk), why='')
+        except OSError as e: _DESK.update(name='', why=str(e))
+        return _DESK['name']
+
+# --- the start ---------------------------------------------------------------------------------------------------------------------
+class _SI(ctypes.Structure):
+    _fields_ = [('cb', W.DWORD), ('res', W.LPWSTR), ('desktop', W.LPWSTR), ('title', W.LPWSTR), *((n, W.DWORD) for n in 'x y w h cx cy fill flags'.split()),
+                ('show', W.WORD), ('cb2', W.WORD), ('res2', ctypes.c_void_p), ('stdin', W.HANDLE), ('stdout', W.HANDLE), ('stderr', W.HANDLE)]
+class _PI(ctypes.Structure): _fields_ = [('hp', W.HANDLE), ('ht', W.HANDLE), ('pid', W.DWORD), ('tid', W.DWORD)]
+
+def env_block(env: dict):
+    "A CREATE_UNICODE_ENVIRONMENT block, sorted as Windows keeps one."
+    return ctypes.create_unicode_buffer(''.join(f'{k}={v}\0' for k, v in sorted(env.items(), key=lambda kv: kv[0].upper())) + '\0')
+
+def logon_start(cmd: str, pw: str, env: dict = None, cwd=None, flags: int = 0, desk: str = None, std=None, app=None, si=None) -> _PI:
+    """CreateProcessWithLogonW as the agents' user, with its profile: `std` (in, out, err) handles become its stdio. Suspended: the
+    caller puts it in a job, then lets it go. A flag Windows refuses for this road (CREATE_NO_WINDOW on some builds) is dropped once."""
+    a = _dll('advapi32')
+    if si is None:
+        si = _SI(); si.cb = ctypes.sizeof(_SI); si.desktop = desk or None
+        if std: si.flags |= 0x100; si.stdin, si.stdout, si.stderr = std
+    pi, blk = _PI(), env_block(env) if env is not None else None
+    t = time.monotonic()
+    for f in dict.fromkeys((flags | 0x400 | 0x4, (flags | 0x400 | 0x4) & ~0x08000000)):
+        if a.CreateProcessWithLogonW(user_name(), '.', pw, 1, app, ctypes.create_unicode_buffer(cmd), f, blk, str(cwd) if cwd else None,
+                                     ctypes.byref(si), ctypes.byref(pi)): break
+        if ctypes.get_last_error() != 87: raise _fail('starting as the agents\' user')
+    else: raise _fail('starting as the agents\' user')
+    LAST.update(ms=round((time.monotonic() - t) * 1000), flags=f)
+    return pi
+
+class Walled(subprocess.Popen):
+    "A Popen whose child runs as the agents' user, in a job of its own (spawn._OWN): pipes, wait, poll, kill and pid as any Popen."
+    def __init__(self, args, wall: dict, **kw): self._wall = wall; super().__init__(args, **kw)
+
+    def _execute_child(self, args, executable, preexec_fn, close_fds, pass_fds, cwd, env, startupinfo, creationflags, shell,
+                       p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite, *_):
+        from . import spawn
+        k = _dll('kernel32')
+        cmd = args if isinstance(args, str) else subprocess.list2cmdline(args)
+        if shell: cmd = f'{os.environ.get("COMSPEC", "cmd.exe")} /c "{cmd}"'
+        std = None if -1 in (p2cread, c2pwrite, errwrite) else (int(p2cread), int(c2pwrite), int(errwrite))
+        try: pi = logon_start(cmd, self._wall['pw'], env if env is not None else dict(os.environ), cwd, creationflags, self._wall['desk'], std, executable)
+        finally: self._close_pipe_fds(p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite)
+        hp, ht, inside = W.HANDLE(pi.hp), W.HANDLE(pi.ht), W.BOOL()
+        k.IsProcessInJob(hp, None, ctypes.byref(inside))
+        job = spawn._new_job()
+        if not (job and k.AssignProcessToJobObject(W.HANDLE(job), hp)):
+            e = _fail('its job'); k.TerminateProcess(hp, 1); k.CloseHandle(ht); k.CloseHandle(hp)
+            if job: k.CloseHandle(W.HANDLE(job))
+            from .sandbox import WallError
+            raise WallError(f'a walled agent could not be put in a job of ours: {e}')
+        LAST.update(in_seclogon_job=bool(inside.value), job='own')
+        k.ResumeThread(ht); k.CloseHandle(ht)
+        self._child_created, self._handle, self.pid = True, subprocess.Handle(pi.hp), pi.pid
+        spawn._OWN[pi.pid] = job
+
+def _prune():
+    "Close the jobs of walled agents whose every process has ended."
+    from . import spawn
+    for pid, j in list(spawn._OWN.items()):
+        if not spawn.job_pids(j): spawn._OWN.pop(pid, None); _dll('kernel32').CloseHandle(W.HANDLE(j))
+
+def popen(argv, policy: dict, task=None, **kw):
+    "Start `argv` as the agents' user, behind the wall (sandbox.popen calls this once why_not() said ''). kw as subprocess.Popen takes."
+    from . import spawn
+    from .sandbox import WallError
+    s, t = sid(), time.monotonic()
+    try: LAST['mended'] = mend(policy, s)
+    except OSError as e: raise WallError(f'the wall could not be checked: {e}')
+    LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
+    kw.pop('outlive', None); _prune()
+    tmp = Path(policy['home']) / 'tmp'; tmp.mkdir(parents=True, exist_ok=True)
+    env = {**(os.environ if kw.get('env') is None else kw['env']), 'TEMP': str(tmp), 'TMP': str(tmp)}
+    kw.update(env=spawn.env_for(env), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']), creationflags=kw.get('creationflags', 0) | 0x08000000)
+    desk = desktop(s); LAST.update(desktop=desk or 'winsta0\\default', desktop_why=_DESK.get('why', ''))
+    try:
+        with spawn.clean_dll_dir(): return Walled(argv, {'pw': _key(), 'desk': desk}, **kw)
+    except WallError: raise
+    except OSError as e:
+        if e.winerror in (1326, 1385, 1909, 1330, 1331): _KEY.pop('ok', None); raise WallError(f"the agents' Windows user cannot sign in: {e.strerror}")
+        raise
+
+if __name__ == '__main__':
+    import json
+    if os.name != 'nt' or sys.argv[1:2] not in (['install'], ['uninstall']): sys.exit('usage (Windows, elevated): python -m taskuary.sandbox_win install|uninstall')
+    try: print(json.dumps((install if sys.argv[1] == 'install' else uninstall)())); sys.exit(0)
+    except OSError as e: print(json.dumps({'error': str(e)})); sys.exit(1)

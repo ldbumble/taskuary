@@ -689,7 +689,8 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             if n in TOOLS and usage(n) in str(e): give()
             raise
         finally: presswait.RAISED.reset(tok)
-        _REFUSED.get((id(store), str(tid)), {}).pop(n, None)
+        # ...and an act refused before it is made good by it, as the tick after it reads (makes_good): one rule, said the same at the turn's end
+        if (ref := _REFUSED.get((id(store), str(tid)))): [ref.pop(k, None) for k in [n, *(k for k in list(ref) if makes_good(n) and acts(k))]]
         if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
         out = answered(out) if was is None else pictured(store, tid, out, was)
         if not new: return out

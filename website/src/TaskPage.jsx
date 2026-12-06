@@ -126,7 +126,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -654,6 +654,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const manual = caps.ai === false;                          // no AI: the owner replies and hands off from the bar's ▾ themselves
   // ...drawn from the task's read held ahead of it (taskDetail.js) - a view on the table opens whole, not as an empty shell (G8)
   const selected = made ? made.key : asked, madeRef = useRef(made); madeRef.current = made;
+  // ...AND ITS HEADER DRAWS AGAIN WITH THE RAIL ROW WHERE THE TASK'S ONE STATUS CHANGED, whichever read brought it (the screen rules' first run,
+  // 2026-12-06: after Send the chat's read told the rail "answered", and the header beside it said the old state until its own read, up to 0.5 s)
+  const [, statusRead] = useState(0);
+  useEffect(() => watchReads((id) => { if (id === Number(asked)) statusRead((n) => n + 1); }), [asked]);
   const [heldDetail, setDetail] = useState(() => (made || aheadChat(selected) ? null : heldTask(selected) || lastTask(selected)));
   const detail = made ? made.detail : heldDetail;
   // ...A KEPT COPY IS SEEN, NEVER PRESSED (the owner, 2026-11-20): drawn from the last read on a revisit, its buttons stand as they look and take

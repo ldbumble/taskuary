@@ -220,6 +220,15 @@ class TheTool(unittest.TestCase):
         self.assertFalse(err, text)
         text, err = tool(self.tid, 'end_turn', did='Showed the comparison table.', nothing_left=True)
         self.assertFalse(err, text); self.assertNotIn('refused', text)
+        # ...and an act refused, then made good by what was shown after it, is not "not done since" (a walk, 2026-12-06: a post that named no
+        # network, handed to him as a file instead, its to-do ticked - and the turn's end still answered with the post as refused)
+        text, err = tool(self.tid, 'propose', kind='post', text='Meet our new rye loaf.')
+        self.assertTrue(err, text)
+        text, err = tool(self.tid, 'end_turn', did='Tried the post.', nothing_left=False)
+        self.assertIn('not done since: propose (', text)
+        tool(self.tid, 'show', **one('table', {'columns': ['post'], 'rows': [['Meet our new rye loaf.']]}))
+        text, err = tool(self.tid, 'end_turn', did='Showed the post.', nothing_left=True)
+        self.assertFalse(err, text); self.assertNotIn('refused', text)
 
     def test_it_reads_nothing_of_the_owners_so_a_strangers_task_may_show_one(self):
         theirs = self.s.create_task({'Title': 'Look at this', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')

@@ -527,6 +527,16 @@ class TheSameWorldAtEveryHourTests(unittest.TestCase):
         self.assertEqual(sum(k == 'fyi' for k, _ in first), 12, first)
         for at, pile in seen.items(): self.assertEqual(pile, first, at)
 
+def test_no_seeded_turn_has_said_anything_beside_its_card_that_waits():
+    """The screen rules' first run on the demo world (2026-12-06): two seeded turns stood with their words above a card that waited - a state no
+    agent's turn is ever in (its card holds it at that call). The demo's turns stand as a real one does: the card, and nothing said yet."""
+    from taskuary import chatlog
+    s = MemoryStore(); demo.seed(s)
+    beside = [(t['TaskId'], x.get('text')[:40]) for t in s.list_tasks() for x in chatlog.read(s, t['TaskId']).get('items') or [] if x.get('kind') == 'turn'
+              and (x.get('text') or '').strip() and any(k.get('status') == 'pending' for k in x.get('cards') or [])]
+    assert beside == []
+
+
 
 if __name__ == '__main__':
     unittest.main()

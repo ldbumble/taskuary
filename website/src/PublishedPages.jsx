@@ -129,15 +129,18 @@ function MediaPlayer({ page }) {
 }
 
 export function Preview({ page }) {
-  const [body, setBody] = useState(null), [err, setErr] = useState(""), [big, setBig] = useState(false);
   const sheet = page.preview === "sheet", pdf = isPdf(page), doc = page.preview === "document";
   const picture = isPicture(page) || pdf, text = isText(page);
+  // ...a short text file's words come with its row (outputs.words): drawn whole at once, at the size it keeps - nothing to wait for
+  const own = text && typeof page.text === "string" ? page.text : null;
+  const [body, setBody] = useState(own), [err, setErr] = useState(""), [big, setBig] = useState(false);
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
   const media = isMedia(page), none = isOutput(page) && !page.preview && !media;
   // ...a table or a page of words is as tall as it is (linesFit): its lines' room held while it loads, its own height once it has
   const table = page.preview === "table" || /csv/.test(type(page)), fits = table ? "table" : /markdown/.test(type(page)) ? "md" : "", fit = fits && linesFit(page, fits);
   React.useEffect(() => {
     if (sheet || doc || media || none) return undefined;
+    if (own != null) { setBody(own); return undefined; }
     let live = true, url = "";
     api.get(page.url, picture ? { responseType: "blob" } : { responseType: "text", transformResponse: (x) => x })
       .then((r) => {
@@ -156,7 +159,7 @@ export function Preview({ page }) {
         if (live) setErr(why);
       });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [page.url, page.version, picture, pdf, sheet, doc, media, none]);
+  }, [page.url, page.version, picture, pdf, sheet, doc, media, none, own]);
   if (sheet) return <SheetPreview page={page} />;
   if (doc) return <DocPreview page={page} />;
   if (none) return <div className="tq-published-note" data-tq-no-preview="">There is no preview for this kind of file here - Download it to open it.</div>;

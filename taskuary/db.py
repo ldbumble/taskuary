@@ -21,6 +21,9 @@ def is_url(cs: str) -> bool: return '://' in cs
 # ClickHouse (no transactions), a mail SQL Server sends (sp_send_dbmail), a shell (xp_cmdshell), a fetch from the DB host (OPENROWSET,
 # a linked server) or a BACKUP. So a read-level query must be ONE statement that starts SELECT or WITH and names none of the verbs or
 # server routines that act - checked on the SQL with its comments and quoted text taken out. The card's DB user is still the real ceiling.
+# ...AND WHAT A DATABASE SAYS OF ITSELF IS A READ TOO (the permission audit, 2026-12-06: SHOW TABLES, DESCRIBE, EXPLAIN, a PRAGMA table_info and
+# EXEC sp_help were refused, so listing a table's columns was a card): SHOW; DESCRIBE and EXPLAIN of a statement that is itself a read (EXPLAIN
+# ANALYZE runs what it explains; SHOW CREATE only shows); SQLite's PRAGMAs that list or check, never one that sets; SQL Server's catalogue procedures, by their names.
 import re
 # ...never MySQL's executable comment (`/*! ... */` - round 4): MySQL runs what it holds, so it is read as the SQL it is
 _QUOTED = re.compile(r"--[^\n]*|/\*(?!!).*?\*/|'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]", re.S)
@@ -30,13 +33,17 @@ _ACTS = re.compile(r'\b(insert|update|delete|merge|drop|alter|create|truncate|ex
                    r'pg_terminate_backend|pg_cancel_backend|set_config|nextval|setval|load_file|sleep|benchmark|xp_\w+|sp_\w+|'
                    r'url|s3|s3cluster|remote|remotesecure|hdfs|file|mysql|postgresql|jdbc|odbc|azureblobstorage|gcs)\s*\(', re.I)
 
+_LEADS = re.compile(r'show(\s+create)?\b|(select|with|describe|desc|explain)\b|pragma\s+(\w+\.)?(\w+_(info|xinfo|list|check)|compile_options)\b(?!\s*=)'
+                    r'|exec(ute)?\s+(\w+\.){0,2}sp_(help\w*|columns|tables|pkeys|fkeys|statistics|databases|stored_procedures|sproc_columns|special_columns|'
+                    r'table_privileges|column_privileges|server_info|datatype_info)\b(?!\s*\()', re.I)
+
 def read_only(query: str) -> str:
     "The query, when a read-level card may run it; raises ValueError naming why not."
     q = _QUOTED.sub(' ', str(query or '')).strip().rstrip(';').strip()
     if not q: raise ValueError('the query is empty')
     if ';' in q: raise ValueError('a read runs one statement - this query has several')
-    if not re.match(r'(select|with)\b', q, re.I): raise ValueError('a read-level card runs only a SELECT (or WITH ... SELECT)')
-    if m := _ACTS.search(q): raise ValueError(f"a read-level card does not run {(m[1] or m[2]).upper()} - raise the card to write, or ask for a proposal")
+    if not (lead := _LEADS.match(q)): raise ValueError('a read-level card runs only a SELECT (or WITH ... SELECT), or a look at the catalogue (SHOW, DESCRIBE, EXPLAIN)')
+    if m := _ACTS.search(q, lead.end()): raise ValueError(f"a read-level card does not run {(m[1] or m[2]).upper()} - raise the card to write, or ask for a proposal")
     return query
 
 
@@ -64,8 +71,8 @@ def _rows_sqlalchemy(cs, query, n, write=False):
     # computer through DuckDB): DuckDB opened with no reach outside its own file, and a read-only transaction on Postgres and MySQL
     name = sqlalchemy.engine.make_url(cs).get_backend_name()
     # ...and never the install's own files, whichever card names them (reports.ro_sqlite's rule): its database holds every card's secret
-    from .reports import is_taskuary_private
-    if (f := file_of(cs)) and is_taskuary_private(f.removeprefix('file:').split('?')[0]): raise RuntimeError('the Taskuary database is not a report source')
+    from .reports import is_taskuary_private, NOT_A_SOURCE
+    if (f := file_of(cs)) and is_taskuary_private(f.removeprefix('file:').split('?')[0]): raise RuntimeError(NOT_A_SOURCE)
     eng = sqlalchemy.create_engine(cs, pool_pre_ping=True, **({'connect_args': {'config': {'enable_external_access': False}}}
                                                               if name == 'duckdb' and not write else {}))
     try:

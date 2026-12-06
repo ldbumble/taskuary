@@ -6,6 +6,7 @@ it is allowed - expected - to ask rather than guess.
 """
 import json, os, tempfile
 import unittest
+from unittest import mock
 
 from taskuary import compose
 from taskuary.store import MemoryStore
@@ -211,6 +212,18 @@ class LookBeforeWritingTests(unittest.TestCase):
         out = compose.compose(self.s, 'x', llm)
         self.assertEqual(out['config']['type'], 'digest')
         self.assertIn('lookup failed', llm.seen[1]['user']['what_you_looked_at'][0]['result'])
+
+    def test_a_peek_that_would_write_never_runs(self):
+        """The permission audit, 2026-12-06: a peek ran any executor - a model-written peek of an issue, a post or a bill would have gone with
+        nobody pressing it. A look-up only reads, by the rule every agent call is judged by."""
+        from taskuary import reports
+        ran = []
+        with mock.patch.dict(reports.REGISTRY, {'github_issue': lambda cfg: ran.append(cfg) or ('made', '')}):
+            llm = llm_saying(json.dumps({'peek': {'type': 'github_issue', 'repo': 'northwind/ledger', 'title': 'x'}}),
+                             cfg_answer(type='digest', title='Digest'))
+            compose.compose(self.s, 'x', llm)
+        self.assertEqual(ran, [])
+        self.assertIn('only reads run as a look-up', llm.seen[1]['user']['what_you_looked_at'][0]['result'])
 
     def test_an_unknown_peek_type_says_so(self):
         llm = llm_saying(json.dumps({'peek': {'type': 'oracle_schema'}}),

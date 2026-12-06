@@ -150,7 +150,7 @@ class Owner:
             elif x.get('kind') == 'turn':
                 if waits and (words(x).strip() or x.get('steps')): after = True
                 waits = waits or any(k.get('status') == 'pending' for k in x.get('cards') or [])
-        if self.cam: self.cam.watch(self.tid); self.cam.drain()          # ...his screen kept on this task, its frames read (shots.SAMPLER)
+        if self.cam: self.cam.watch(self.tid); self.cam.drain(); self.cam.live(c)          # ...his screen kept on this task, its frames read (shots.SAMPLER), and shown live
         p = {'working': bool(c.get('working')), 'needs': bool(c.get('needsOwner')),'asking': (c.get('asking') or {}).get('request_id'), 'ask': (c.get('asking') or {}).get('ask'), 'live': list((c.get('queue') or {}).get('live') or []),
              'held': list((c.get('queue') or {}).get('held') or []), 'cards': cards, 'drawn': drawn,'waiting_lines': len([x for x in c.get('pending') or [] if x.get('kind') == 'line']),
              'turns': len(turns), 'last_turn': last.get('id'), 'last_words': len(words(last)), 'last_steps': len(last.get('steps') or []),

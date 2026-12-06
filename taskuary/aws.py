@@ -236,8 +236,12 @@ def dot_path(data, path):
 
 # WHAT ONLY LOOKS, by the operation's own name - the one line `catalog` marks and the gate reads (scopes.reaches, rule 9). Anything else
 # changes something or sends: SES send_email, EC2 terminate_instances, an S3 put - and ran unpressed while the whole card was classed a read
-READS = ('list_', 'describe_', 'get_', 'head_', 'batch_get_', 'filter_', 'search_', 'lookup_', 'query', 'scan', 'select_')
+# ...A QUERY STARTED IS A READ TOO (the permission audit, 2026-12-06: Logs Insights' start_query and an Athena SELECT waited as cards): the query
+# languages only read - and where the operation carries SQL (Athena, the RDS and Redshift Data APIs, DynamoDB's PartiQL) it is what its statement
+# is, by the one rule every SQL card reads by (db.read_only)
+READS = ('list_', 'describe_', 'get_', 'head_', 'batch_get_', 'filter_', 'search_', 'lookup_', 'query', 'scan', 'select_', 'start_query')
 PRESIGN = 'generate_presigned_url'
+SQL_OPS = {'start_query_execution': 'QueryString', 'execute_statement': ('Sql', 'sql', 'Statement')}
 
 
 def is_read(cfg: dict) -> bool:
@@ -245,6 +249,11 @@ def is_read(cfg: dict) -> bool:
     by whoever holds the link (generate_presigned_post always is). An operation nobody can name is not a read."""
     op, params = str((cfg or {}).get('operation') or ''), (cfg or {}).get('params')
     if op == PRESIGN: op = str(params.get('ClientMethod') or '') if isinstance(params, dict) else ''
+    if op in SQL_OPS:
+        from .db import read_only
+        ks = SQL_OPS[op]
+        try: return bool(read_only(next((params[k] for k in ([ks] if isinstance(ks, str) else ks) if params.get(k)), '') if isinstance(params, dict) else ''))
+        except ValueError: return False
     return op.startswith(READS)
 
 

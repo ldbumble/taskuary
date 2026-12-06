@@ -188,6 +188,17 @@ class Camera:
             if self.c.js('location.hash') != f'#task={int(tid)}': self.c.js('window.__tqCam = 1'); self.c.js(f'location.hash = "task={int(tid)}"'); time.sleep(1.2); self.unmark(tid)
         except Exception: pass
 
+    def live(self, conv: dict = None) -> None:
+        """HIS SCREEN, AS IT IS NOW, for whoever watches the walk (the design loop's live page): a JPEG of the camera's view and the task's
+        conversation beside the run's folder, each swapped in whole. A read of the page - nothing on it moves; best effort, never fails a run."""
+        if not self.ok: return
+        try:
+            d = self.out.parent
+            for name, data in (('live.jpg', base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'jpeg', 'quality': 70}, timeout=10)['data'])),
+                               *((('live.json', json.dumps(conv, ensure_ascii=False, default=str).encode('utf-8')),) if conv else ())):
+                (d / f'{name}.tmp').write_bytes(data); os.replace(d / f'{name}.tmp', d / name)
+        except Exception: pass
+
     def drain(self) -> list:
         "The frames the page wrote since the last drain, kept in order (a reload loses at most what it wrote since)."
         if not self.ok: return []

@@ -86,8 +86,10 @@ THIS_COMPUTER = 'agents_this_computer'
 
 
 def this_computer(store) -> bool:
+    "On unless he turned it off - and off where his switch cannot be read: an unread setting never widens what an agent may do."
     try: v = store.get_setting(THIS_COMPUTER) if store is not None else None
-    except Exception: v = None
+    except Exception as e:
+        logger.warning(f'presspolicy: This computer could not be read ({e}) - agents stay in their folders'); return False
     return str(v if v is not None else '1').strip().lower() not in ('0', 'false', 'off', 'no')
 
 
@@ -148,11 +150,25 @@ DECIDED = 'act_decided'
 DISMISSED = 'The owner dismissed this same step'      # ...his no, said as his: never "Taskuary's own answer"
 
 
+# HIS PRESS IS SIGNED BY THE SERVER THAT SAW IT (the gates' review, 2026-12-05): a standing yes was read from an audit row any process of his could
+# insert into the database. Each decision is sealed with an HMAC under the server's own key (guard._key: from the owner token, in this server's
+# memory alone); a yes whose seal does not match grants nothing. His no needs none - a forged no only holds
+_KEY: list = []
+def _seal(tid, ks, said: str, turn) -> str:
+    import hashlib, hmac
+    if not _KEY:
+        from . import config, guard
+        _KEY.append(guard._key(config.load()['server'], 'press record'))
+    return hmac.new(_KEY[0], json.dumps([int(tid), sorted(map(str, ks)), str(said), int(turn or 0)]).encode(), hashlib.sha256).hexdigest()
+
+
 def _rows(store, tid: int) -> list:
+    import hmac
     out = []
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=? ORDER BY Id", (int(tid), str(tid), DECIDED)):
-        try: out.append(json.loads(r.get('Detail') or '{}'))
-        except (TypeError, ValueError): pass
+        try: d = json.loads(r.get('Detail') or '{}')
+        except (TypeError, ValueError): continue
+        if d.get('answer') != 'approved' or hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out.append(d)
     return out
 
 
@@ -184,5 +200,7 @@ def remember(store, tid: int, ks: list, said: str) -> None:
     "Write down his decision on these steps: 'approved' or 'dismissed' - where answer() reads it."
     if not ks or not str(tid or '').isdigit(): return
     from .shellgate import turn_of
-    try: store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': said, 'turn': turn_of(store, int(tid))})
+    try:
+        turn = turn_of(store, int(tid))
+        store.audit('task', int(tid), DECIDED, 'owner', 'human', {'keys': list(ks), 'answer': said, 'turn': turn, 'sig': _seal(tid, ks, said, turn)})
     except Exception as e: logger.warning(f'presspolicy: task {tid} - his {said} was not written down - {e}')

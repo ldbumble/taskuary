@@ -5,6 +5,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NL, addField, asFilters, filterLines, showValue, toShape, toSources } from "../src/sourceShape.js";
 
+test("a single-source Reader report keeps its selected backend when edited", () => {
+  const source = { type: "reader", url: "https://example.com", reader_backend: "monid" };
+  assert.deepEqual(toSources({ ...source, title: "Public page" }).map(toShape), [source]);
+});
+
 test("a typed filter line becomes a filter", () => {
   assert.deepEqual(asFilters("WHENDUE <= 08/31/2026"), [["WHENDUE", "<=", "08/31/2026"]]);
 });

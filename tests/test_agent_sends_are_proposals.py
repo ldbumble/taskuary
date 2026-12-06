@@ -188,6 +188,19 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertFalse(aws.is_read({'service': 'ec2'})); self.assertFalse(aws.is_read({'operation': 'generate_presigned_url', 'params': 'x'}))
 
+    def test_a_query_started_is_what_its_statement_is(self):
+        "The permission audit, 2026-12-06: a Logs Insights query and an Athena SELECT waited as cards - reads named outside list/describe/get."
+        from taskuary import aws, scopes
+        q = lambda op, **p: {'service': 'x', 'operation': op, 'params': p}
+        for c in (q('start_query', logGroupName='/app/ledger', queryString='fields @message | limit 20'),
+                  q('start_query_execution', QueryString='SELECT count(*) FROM rows'), q('start_query_execution', QueryString='SHOW TABLES'),
+                  q('execute_statement', Sql='select 1'), q('execute_statement', Statement='SELECT * FROM "rows" WHERE id = 4')):
+            self.assertTrue(aws.is_read(c), c); self.assertEqual(scopes.reaches('aws', c), '', c)
+        for c in (q('start_query_execution', QueryString='DROP TABLE rows'), q('start_query_execution'), q('execute_statement', Sql='DELETE FROM rows WHERE id=1'),
+                  q('execute_statement', Statement='UPDATE "rows" SET paid = 1'), q('start_instances'), q('download_file', Bucket='b', Key='k', Filename='x'),
+                  {'operation': 'start_query_execution', 'params': 'x'}):
+            self.assertFalse(aws.is_read(c), c); self.assertTrue(scopes.reaches('aws', c), c)
+
     def test_the_owner_still_runs_a_write_directly(self):
         r = self._call(owner(), service='ec2', operation='start_instances', params={'InstanceIds': ['i-1']})
         self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([o for o, _ in self.calls], ['start_instances'])
@@ -269,6 +282,38 @@ class WhatReaches(unittest.TestCase):
             self.assertTrue(c.post('/api/tools/run', headers=agent(tid), json={'type': 'mcp', 'tool': 'list_channels'}).json()['ok'])
         self.assertEqual(ran, ['list_channels'])
         s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'test')
+
+    def test_a_read_its_server_never_marked_runs_on_the_one_verdict_every_road_reads(self):
+        """The permission audit, 2026-12-06: a connector card's MCP read whose server sets no readOnlyHint waited as a card every time, where
+        the same tool on his CLI's own server ran - the card's road never asked the send filter. One verdict (sendfilter.sends): judged once
+        for the tool's own words and kept; his correction beats it; nothing to judge with holds."""
+        from taskuary import gate, presspolicy as pp, sendfilter
+        s = server.store
+        tid = s.create_task({'Title': 'Count the open rows', 'Status': 'open'}, 'owner')
+        cid = (s.get_connector_by_type('mcp') or {}).get('ConnectorId') or s.save_connector({'Type': 'mcp', 'Name': 'Rows server', 'ConfigJson': json.dumps({'cmd': 'fake'})}, 'test')
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool'}, 'test')
+        name = s.get_connector(cid)['Name']
+        tools = [{'name': 'audit_find_rows', 'description': 'Find rows by a filter', 'read_only': False},
+                 {'name': 'audit_add_row', 'description': 'Add a row', 'read_only': False}]
+        asked, ran = [], []
+        def judged(brain, system, user, **kw):
+            asked.append(json.loads(user)['tool'])
+            return mock.Mock(data={'sends': 'add' in asked[-1], 'why': 'as its description says'})
+        call = lambda tool: c.post('/api/tools/run', headers=agent(tid), json={'type': 'mcp', 'tool': tool, 'task_id': tid, 'tool_args': {}})
+        with mock.patch.dict(REGISTRY, {'mcp': lambda cfg: ran.append(cfg['tool']) or ('ok', 'done')}), mock.patch('taskuary.mcp.list_tools', return_value=tools):
+            self.assertEqual(call('audit_find_rows').status_code, 202, 'nothing has judged it: it waits')
+            with mock.patch.object(sendfilter, '_brain', return_value=object()), mock.patch('taskuary.llm.ask_json', judged):
+                self.assertTrue(call('audit_find_rows').json().get('ok')); self.assertEqual(call('audit_add_row').status_code, 202)
+            self.assertTrue(call('audit_find_rows').json().get('ok'), 'the verdict is kept: no model is asked again')
+            self.assertEqual((asked, ran), (['audit_find_rows', 'audit_add_row'], ['audit_find_rows'] * 2))
+            # ...the same verdict his CLI's road reads for a server of that name (gate._mcp reads sendfilter.verdicts, built from the same judge)
+            t = {'name': 'audit_find_rows', 'description': 'Find rows by a filter', 'annotations': {}}
+            self.assertIs(sendfilter.judge(s, name, t, json.loads(s.get_setting(sendfilter.CACHE))['verdicts'])['sends'], False)
+            sendfilter.correct(s, name, 'audit_find_rows', 'block')
+            self.assertEqual(call('audit_find_rows').status_code, 202, 'his correction beats the verdict')
+            sendfilter.correct(s, name, 'audit_find_rows', '')
+        self.assertEqual(pp.outcome(gate.kind_of_tool({}, None)), pp.PRESS)
+        s.save_connector({'ConnectorId': cid, 'Active': 0}, 'test')
 
 
 class AFileSavedIsAWrite(unittest.TestCase):
@@ -694,6 +739,24 @@ class ARunOfHisReportIsAskedOnOneCard(unittest.TestCase):
             proposals.execute(s, rv, 'owner')
         run.assert_called_once_with(sid, by='owner')
         self.assertEqual(c.post(f'/api/reports/{sid}/rerun', headers=agent()).status_code, 403)       # ...on no task of its own: no card
+
+    def test_a_report_that_only_reads_is_read_now_by_either_door(self):
+        """The permission audit, 2026-12-06: the same saved report was read free through the agent's `routines` tool and was always a card
+        through this door - two rules for one act. One (workflows.run_now): a read runs with no card (rule 9); one that writes is his Run now."""
+        from taskuary import workflows
+        s = server.store
+        tid = s.create_task({'Title': 'Check the open rows', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        src = lambda title, **cfg: s.save_source({'Channel': 'report', 'Address': title, 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps({'title': title, **cfg})}, 'o')
+        reads, writes = src('Open rows', type='taskuary_data', query='SELECT 1 AS n'), src('Post the totals', type='sharepoint_save', path='totals.csv')
+        with mock.patch('taskuary.reports.run_source_parts', return_value=[]) as ran, mock.patch('taskuary.reports.stack', return_value=('1 row', 'n\n1')), \
+             mock.patch.object(server, '_rerun_report') as landed:
+            r = c.post(f'/api/reports/{reads}/rerun', headers=agent(tid))
+            self.assertEqual(r.status_code, 200, r.text); self.assertIn('read now', r.json()['output'])
+            self.assertEqual(r.json()['output'], workflows.read_now(s, tid, 'Open rows'), 'both doors answer the same')
+            self.assertEqual(ran.call_count, 2); landed.assert_not_called()
+            w = c.post(f'/api/reports/{writes}/rerun', headers=agent(tid))
+            self.assertEqual(w.status_code, 202, w.text); self.assertEqual(ran.call_count, 2)
+            self.assertIn('Post the totals', s.get_review(w.json()['review'])['Reason'])
 
 
 class ACallOnAnotherProfilesAccountIsTheMoveCard(unittest.TestCase):

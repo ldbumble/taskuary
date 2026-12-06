@@ -108,3 +108,22 @@ class OpenQuestionAtWrap(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
+    """The HIPAA walk, 2026-12-06: he asked "why did you say Friday?" under the waiting reply to Gail; his line set the card aside, the agent
+    answered him and ended its turn as done - nothing waited and the reply never went. end_turn's answer now says the card was set aside."""
+    from taskuary import agenttools, proposals
+    s = MemoryStore(); tid, mid = vendor_task(s)
+    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply',
+                        'DraftText': 'Yes, Friday at 10 works.'})
+    assert 'set aside' not in agenttools.left_open(s, tid)
+    s.decide_review(rid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
+    said = agenttools.left_open(s, tid)
+    assert 'set aside unsent' in said and 'support@vendor.example' in said
+    # ...and an email card alike (the Codex walk, same day: the card his line set aside was an email, and end_turn answered only "Kept.")
+    eid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'an email', 'DraftText': 'Yes, Friday at 10 works.',
+                        'Deliver': '{"to": ["gail@northwind.example"]}'})
+    assert 'set aside' not in agenttools.left_open(s, tid)
+    s.decide_review(eid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
+    assert 'set aside unsent' in agenttools.left_open(s, tid)

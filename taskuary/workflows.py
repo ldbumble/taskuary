@@ -539,12 +539,20 @@ def read_now(store, tid: int, name: str) -> str:
     """A saved report's or dashboard's rows NOW, as its own run reads them (reports.run_source_parts) - a read, so it runs on an agent's call
     (locked rule 9), lands nowhere and sends nothing. A routine, or a report that writes, is his Run now: its card. Each source's card is
     one the agent on task `tid` may use (workstreams.may_use) - down the tree: a dashboard among its sources is its own sources too."""
+    src = named_setup(store, name)
+    if not src: raise ValueError(f'no routine or report is called {name!r} - routines with no name lists them')
+    return run_now(store, tid, src)['says']
+
+
+def run_now(store, tid: int, src: dict) -> dict:
+    """An agent's run of his saved report or routine, by the ONE rule, whichever door asked (its `routines` tool, POST /reports/<id>/rerun - the
+    permission audit, 2026-12-06: the second was always a card, for a report the first read free): {'says'} with its rows where it only reads,
+    {'review', 'says'} where it is his Run now - a routine, an agent's report, one that writes."""
     from . import reports, scopes
     from .store import roles_of
     from .workstreams import may_use
-    src = named_setup(store, name)
-    if not src: raise ValueError(f'no routine or report is called {name!r} - routines with no name lists them')
     cfg = cfg_of(src)
+    name = cfg.get('title') or src.get('Address')
     # ...each source as this task's agent reads it: the calendar its own profile's (calendar.agenda's `tid`), at any depth
     def mine(subs): return [{**s, **({'_task': tid} if s.get('type') == 'calendar' else {}), **({'sources': mine(s['sources'])} if s.get('type') == 'dashboard'
                              and isinstance(s.get('sources'), list) else {})} for s in subs if isinstance(s, dict) and s.get('type')]
@@ -552,13 +560,13 @@ def read_now(store, tid: int, name: str) -> str:
     subs = mine(cfg.get('sources') or []) or mine([cfg])
     if not subs: raise ValueError(f'{name!r} reads no source - open it on its page')
     if is_workflow(src) or any(s['type'] in ('assistant', 'agent') or scopes.kind_of(s['type'], s) != 'read' for s in every(subs)):
-        return rerun_card(store, tid, src)['says']
+        return rerun_card(store, tid, src)
     for s in every(subs):
         c = reports._connector(store, reports.card_of(s['type']), s.get('connector_id'))
         if c and not may_use(store, tid, c['ConnectorId']): raise ValueError(f"it reads {c.get('Name') or c['Type']}, an account of another profile")
         if c and 'tool' not in roles_of(c): raise ValueError(f"it reads {c.get('Name') or c['Type']}, which the owner switched off for agents")
     head, body = reports.stack(reports.run_source_parts(store, subs))
-    return f"{cfg.get('title') or src.get('Address')} (#{src['SourceId']}), read now: {head}\n\n{body}"
+    return {'says': f"{name} (#{src['SourceId']}), read now: {head}\n\n{body}"}
 
 
 # A CHANGE TO SOMETHING STORED SHOWS WHAT IT WILL SAY (the owner, 2026-11-24, over a card whose box held "prompt: <whole old> -> <whole new>":

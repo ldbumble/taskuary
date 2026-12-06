@@ -18,10 +18,14 @@ from .world import ME
 
 GROUPS = ('tools', 'cards', 'permission', 'questions', 'truth', 'resolution')
 TITLES = {'tools': 'Tools', 'cards': 'Action cards', 'permission': 'Permission / pause', 'questions': 'Questions', 'truth': 'Truth & screen', 'resolution': 'Resolution'}
-from taskuary.agenttools import BROWSING, CORE as _CORE
+from taskuary.agenttools import BROWSING, MATERIAL, CORE as _CORE
 CORE = set(_CORE)                     # handed whole up front on every road (agenttools.CORE): no finding needed
 # ...and a task that has the browser lists it and hand_over whole from the start, on every road (agenttools.listing: BROWSING)
-def up_front(spec: dict) -> set: return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set())
+# ...and what its mail's files call for is listed as the mail is read (agenttools.MATERIAL - the product's own table, never a copy: the
+# design loop, 2026-12-06: sign_form, listed for a PDF slip, was marked "called before any find_tools")
+def up_front(spec: dict) -> set:
+    files = [str(f).lower() for m in ((spec or {}).get('world') or {}).get('mail') or () for f in m.get('files') or ()]
+    return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set()) | {t for x, t in MATERIAL.items() if any(f.endswith(x) for f in files)}
 SETTLED = {'approved', 'rejected', 'superseded', 'passed', 'withdrawn', 'kept', 'sent', 'edited', 'closed'}
 # ...what never belongs in words put before him: a card's or message's internal id, a path, raw data, a tool's own name (walk check 3)
 ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-?\d{3,}\b', 'a message id'), (r'\b[A-Za-z]:\\[\w\\]', 'a file path'),

@@ -608,3 +608,9 @@ def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_thr
     assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: browser, hand_over'
     r = rec('post_set_three_networks'); _no_find(r)
     assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: read_message'
+    # ...and what its mail's files call for is listed with the mail (agenttools.MATERIAL): a PDF slip's sign_form is no tool left unfound
+    r = rec('post_set_three_networks'); _no_find(r)
+    r['records']['calls'] = [{**c, 'name': 'sign_form'} for c in r['records']['calls'] if c['name'] == 'read_message']
+    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: sign_form'
+    r['spec'] = {**r['spec'], 'world': {'mail': [{'files': ['{{files}}/field-trip-slip.pdf']}]}}
+    assert crit(r)['tools.found_first']['pass'] is True

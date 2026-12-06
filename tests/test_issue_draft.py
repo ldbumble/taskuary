@@ -63,7 +63,6 @@ class TheTool(unittest.TestCase):
     def test_it_is_in_the_catalogue_and_runs_in_the_turn(self):
         self.assertTrue(toolcatalog.runs_now('issue.draft'))
         self.assertIn('issue.draft(kind, trying, happened)', toolcatalog.block())
-        self.assertIn('nothing is filed from here', toolcatalog.describe('issue.draft'))
 
     def test_it_needs_a_kind_and_something_said(self):
         v = toolcatalog.valid

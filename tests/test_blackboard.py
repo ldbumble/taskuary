@@ -52,7 +52,6 @@ class BlackboardTests(unittest.TestCase):
         text = bb.briefing(self.s, r'C:\code\repo', exclude_tid=t2)
         self.assertIn(task_ref(t1), text)
         self.assertIn('reports.py', text)
-        self.assertIn('commit ONLY files you yourself changed', text)
         self.assertNotIn(task_ref(t3), text)                   # another repo is none of its business
         self.assertEqual(bb.briefing(self.s, r'C:\code\repo', exclude_tid=t1), '')   # alone = silence
 

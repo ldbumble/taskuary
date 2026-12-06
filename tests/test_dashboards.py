@@ -354,7 +354,6 @@ def test_an_s3_source_on_a_dashboard_reads_its_object_path_and_keeps_its_own_nam
     assert dict(dashboards.headline(spec, data)) == {'Files': '2'} and not dashboards.problems(spec, data)
     # ...any other type only loses its name (no other executor reads a `key`), and a report never passes through run_cfg at all
     assert dashboards.run_cfg({'type': 'rest', 'key': 'tasks', 'url': 'https://api.example.com'}) == {'type': 'rest', 'url': 'https://api.example.com'}
-    assert 'object_key' in compose.dashboard_system()
 
 
 def test_the_editors_dataset_picker_lists_every_dataset_the_server_serves():

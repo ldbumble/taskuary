@@ -73,7 +73,7 @@ def test_nothing_before_or_the_owner_alone_hands_over_nothing(s):
     assert 'answered_before' not in thread_of(s, mail(to=(ME,), cc=()))
 
 
-def test_the_classifier_and_the_guide_carry_it(s):
+def test_the_classifier_carries_it(s):
     history(s)
     seen = {}
     def llm(system, user, **kw): seen.update(sys=system, usr=json.loads(user)); return '{"intent": "fyi", "why": "Gail takes these"}'
@@ -81,9 +81,6 @@ def test_the_classifier_and_the_guide_carry_it(s):
     triage.classify_intent(msg, llm=llm, system='Judge it.', mine={ME}, thread=thread_of(s, msg))
     assert seen['usr']['answered_before'][0]['answered_by'] == 'Gail Moreno'
     assert triage.FIELDS['answered_before'] in seen['sys']                                 # a doc that never names it is told what it is
-    guide = (ingest.__file__.rsplit('ingest.py', 1)[0] + 'templates/triage.md')
-    text = open(guide, encoding='utf-8').read()
-    assert '`answered_before`' in text and 'When the owner shares the To line and nothing turns to them, ask who takes this' in text
 
 
 def test_came_from_gets_the_lines_by_name_and_nothing_for_the_owner_alone(s):

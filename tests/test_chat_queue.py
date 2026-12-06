@@ -16,14 +16,17 @@ from unittest import mock
 
 from taskuary import general
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def _session(s, tid, reply='ok', delay=0.0):
-    """A session whose brain takes `delay` seconds to answer."""
+    """A session whose brain takes `delay` seconds to answer; `sess.thinking` is set once it has been asked."""
     sess = general.GeneralSession(s, tid)
     sess.pick, sess.provider, sess.model = 'cli:claude', 'coding', ''
+    sess.thinking = threading.Event()
     def brain(system, user, **kw):
-        time.sleep(delay)
+        sess.thinking.set()
+        time.sleep(delay)                              # the sleep is the point: a brain slow enough that a line arrives mid-answer
         return reply
     return sess, mock.patch.object(general.llm_mod, 'build_llm', return_value=brain)
 
@@ -39,7 +42,7 @@ class TakingTurnsTests(unittest.TestCase):
         with patched:
             first = threading.Thread(target=lambda: got.append(sess.send_prompt('one')))
             first.start()
-            time.sleep(0.15)                       # ...while it is still thinking
+            self.assertTrue(sess.thinking.wait(10))        # ...while it is still thinking
             got.append(sess.send_prompt('two'))
             first.join(10)
         self.assertEqual(got, ['answered', 'answered'])          # both, not one and a shrug
@@ -50,13 +53,10 @@ class TakingTurnsTests(unittest.TestCase):
         """The owner, 2026-11-05: several lines typed during a turn are read together - the model decides if a later one clarifies."""
         sess, patched = _session(self.s, self.tid, 'answered', delay=0.8)
         got, prompts = [], []
-        with patched, mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: (prompts.append(f'{system} {user}'), time.sleep(0.8), 'answered')[-1]):
+        with patched, mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: (prompts.append(f'{system} {user}'), time.sleep(0.8), 'answered')[-1]):   # the sleep is the point: a slow brain
             first = threading.Thread(target=lambda: got.append(sess.send_prompt('one')))
             first.start()
             # ...each line once the state it is about holds, never after a fixed sleep (a slow CI runner sent "two" before "one" was at work)
-            def until(ok, s=10):
-                end = time.time() + s
-                while not ok() and time.time() < end: time.sleep(0.02)
             until(lambda: bool(prompts))
             more = []
             for n, w in enumerate(('two', 'actually three'), 1):
@@ -74,9 +74,9 @@ class TakingTurnsTests(unittest.TestCase):
         ("You were already signed in ... I finished last time"). News of a moment a turn has ended after is said by that turn: once."""
         sess, patched = _session(self.s, self.tid, 'answered', delay=0.6)
         calls, got = [], []
-        with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: (calls.append(user), time.sleep(0.6), 'answered')[-1]):
+        with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: (calls.append(user), time.sleep(0.6), 'answered')[-1]):   # the sleep is the point: a slow brain
             his = threading.Thread(target=lambda: got.append(sess.send_prompt('list the invoices')))
-            his.start(); time.sleep(0.2)
+            his.start(); self.assertTrue(until(lambda: calls))
             got.append(sess.send_prompt('Signed in to portal.example - continue.', as_owner=False, since=time.time()))   # the sign-in went in mid-turn
             his.join(10)
             self.assertEqual(sorted(got), ['', 'answered'], 'his turn answers; the news behind it is no turn of its own')
@@ -100,7 +100,7 @@ class TakingTurnsTests(unittest.TestCase):
         cancel = threading.Event()
         with patched:
             threading.Thread(target=lambda: sess.send_prompt('one'), daemon=True).start()
-            time.sleep(0.2)
+            self.assertTrue(sess.thinking.wait(10))
             cancel.set()
             began = time.time()
             with self.assertRaises(RuntimeError):
@@ -114,7 +114,7 @@ class TakingTurnsTests(unittest.TestCase):
         sess, patched = _session(self.s, self.tid, 'answered', delay=1.0)
         with patched:
             threading.Thread(target=lambda: sess.send_prompt('one'), daemon=True).start()
-            time.sleep(0.2)
+            self.assertTrue(sess.thinking.wait(10))
             self.assertEqual(sess.send_prompt('two'), 'answered')
         self.assertIn('two', [c['Body'] for c in general.chat_rows(self.s, self.tid)])
 
@@ -123,7 +123,7 @@ class TakingTurnsTests(unittest.TestCase):
         sess, patched = _session(self.s, self.tid, 'answered', delay=1.0)
         with patched:
             threading.Thread(target=lambda: sess.send_prompt('one'), daemon=True).start()
-            time.sleep(0.2)
+            self.assertTrue(sess.thinking.wait(10))
             threading.Timer(0.3, lambda: setattr(sess, 'alive', False)).start()
             with self.assertRaises(RuntimeError) as e: sess.send_prompt('two')
         self.assertIn('has ended', str(e.exception))
@@ -166,7 +166,7 @@ class WalkingAwayIsNotStoppingTests(unittest.TestCase):
         self.assertFalse(sess.stop())                    # nothing running: nothing to stop
         with patched:
             threading.Thread(target=lambda: sess.send_prompt('ask'), daemon=True).start()
-            time.sleep(0.25)
+            self.assertTrue(sess.thinking.wait(10))
             self.assertTrue(sess.stop())                 # ...and mid-answer it stops that answer
             self.assertTrue(sess._cancel is None or sess._cancel.is_set())
 

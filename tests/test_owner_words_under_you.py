@@ -3,7 +3,7 @@
 Answered through the bottom box, "Go with option B, three years." reached the agent's chat as "Option B: book the 3-year renewal at
 6,000." under YOU - the Assistant's version of it. The owner's words go under YOU as typed; whatever the Assistant adds - its context,
 its rephrase - is Taskuary's, folded with its other instructions. The agent is handed both."""
-import time, unittest
+import unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from taskuary import concierge, general, server, terminal, waitroom, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until
 
 OWNER, RELAY = 'Go with option B, three years.', 'Option B: book the 3-year PhishGuard renewal at 6,000.'
 
@@ -59,7 +60,7 @@ def test_a_note_held_for_a_working_agent_keeps_both_and_files_them_apart():
     with mock.patch.dict(terminal.SESSIONS, {'g': chat}, clear=True), mock.patch.object(waitroom, 'state', return_value=('parked', chat)), \
          mock.patch.object(general, 'GeneralSession', Chat):        # the parked chat is a general agent's (waitroom.to_general)
         out = waitroom.add(s, tid, 'Also add Northwind Payroll to vendors-2026.txt, sorted in.', 'owner', owner='Also put Northwind Payroll on the list, please.')
-        time.sleep(0.3)
+        until(lambda: chat.sent and len(said(s, tid)) >= 2, 5)
     assert out['delivered'] == 1
     rows = said(s, tid)
     assert rows[-1] == ('owner', 'Also put Northwind Payroll on the list, please.')
@@ -86,8 +87,7 @@ class AssistantDoors(unittest.TestCase):
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
             r = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'note': 'carry on, skip the zip', 'context': 'Carry on; leave q3-receipts.zip out.'})
             self.assertEqual(r.status_code, 200, r.text)
-            end = time.time() + 10
-            while not ses.sent and time.time() < end: time.sleep(0.05)       # the turn runs behind the answer
+            until(lambda: ses.sent, 10)                                      # the turn runs behind the answer
         # ...kept as his by the one road (general.take_line), and what the Assistant added is Taskuary's, told to the agent with the turn
         self.assertEqual([w['text'] for w in general.waiting_lines(s, tid)], ['carry on, skip the zip'])
         self.assertTrue(any(f'{general.RELAY} Carry on; leave q3-receipts.zip out.' in (kw.get('delivery_instructions') or '') for _t, kw in ses.sent), ses.sent)

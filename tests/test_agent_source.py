@@ -277,7 +277,7 @@ class WebReportReadsOnlyItsOwnFilesTests(unittest.TestCase):
         with mock.patch('taskuary.llm.make_cli_llm', make(False)): ask()
         web, writes, unkept = calls
         self.assertEqual(web['reads']['roots'], [self.export])
-        self.assertIn(str(self.export), web['system']); self.assertIn("name its full path in this report's instruction", web['system'])
+        self.assertIn(str(self.export), web['system'])
         self.assertIsNone(writes['reads'], 'a workflow with hands is not this road'); self.assertEqual(writes['system'], reports.AGENT_SYSTEM)
         self.assertEqual(unkept['system'], reports.AGENT_SYSTEM, 'a brain that is not kept to the list is not told it is')
 

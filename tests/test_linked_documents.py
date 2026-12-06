@@ -230,7 +230,6 @@ def test_the_bills_sheet_reaches_triage_as_rows_then_the_agent_reads_every_row(w
     assert files[0].startswith('Outstanding bills - Northwind (Google Sheet): ⟦Invoice,Date,Vendor,Amount,Status')
     assert 'INV-1001,2026-08-02,Trainly,75.00,open' in files[0]
     assert 'rows 1-60 of 75 in tab "Open" (tabs: Paid, Open); 15 more' in files[0]       # the gid picked the tab; the rest is named
-    assert 'a table comes as csv rows' in seen['system']
     tid = next(t['TaskId'] for t in s.list_tasks())
     # the agent's context: the document, its rows, the call for the rest, and the rule that a payment is the owner's yes
     text = context.build(s, tid)

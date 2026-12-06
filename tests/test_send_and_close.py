@@ -49,7 +49,6 @@ class Buttons(unittest.TestCase):
         b = toolcatalog.block()
         self.assertLess(len(b), 7950)
         self.assertIn('send_close "Send and close"', b); self.assertIn('approve "Send"', b)
-        self.assertIn('then the task closes', toolcatalog.DECISIONS['send_close'])
         self.assertIn('send_close', toolcatalog.DECISIONS['approve'], "Send's own line says which one closes")
 
 

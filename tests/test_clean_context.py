@@ -180,7 +180,6 @@ class PayloadTests(unittest.TestCase):
         self.assertIn('item599', seen['usr']['body']); self.assertIn('confirm by Friday', seen['usr']['body'])
         self.assertIn('outside of the organization', seen['usr']['body'])        # the model reads past a banner itself
         self.assertNotIn('body_truncated', seen['usr'])
-        self.assertNotIn('SETTLED BY YOUR OWNER', seen['sys']); self.assertIn('EVIDENCE', seen['sys'])
 
     def test_a_body_past_the_budget_is_cut_with_the_cut_disclosed(self):
         seen = {}

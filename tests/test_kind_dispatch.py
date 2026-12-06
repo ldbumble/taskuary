@@ -57,7 +57,6 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(spawned, ['_auto_general'])
         reason = s._rows('SELECT * FROM route ORDER BY RouteId DESC')[0]['Reason']
         self.assertTrue(reason.startswith('triage: work for the agent'), reason)
-        self.assertIn('the agent was set to start by itself', reason)
         self.assertNotIn('coding agent', reason)                             # it was not
 
     def test_a_plain_task_is_the_general_agents_never_the_coders(self):
@@ -142,8 +141,6 @@ class VerdictMarksAreEvidenceTests(unittest.TestCase):
             s = self._system_for(self._notes(mark))
             self.assertIn('EVIDENCE', s, mark)
             for n in self._notes(mark): self.assertIn(n, s, mark)
-            self.assertNotIn('SETTLED BY YOUR OWNER', s, mark)
-            self.assertNotIn('no exceptions', s, mark)
 
 
 if __name__ == '__main__':

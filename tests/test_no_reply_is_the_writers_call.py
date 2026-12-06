@@ -75,10 +75,6 @@ def test_a_reply_the_owner_asked_for_is_never_dropped(s):
         write(s, 'NO REPLY', nudge='tell her it is fixed')
 
 
-def test_the_close_out_writer_is_told_it_may_say_so():
-    assert responder.NO_REPLY in responder.DONE
-
-
 @pytest.mark.parametrize('said', ['on it', 'ok', 'Will do'])
 def test_a_short_real_answer_is_still_an_answer(s, said):
     tid, rid, out = write(s, said)

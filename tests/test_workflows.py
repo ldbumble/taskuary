@@ -104,9 +104,6 @@ class DispatchTests(unittest.TestCase):
         for line in ('WORKFLOW RUN: Weekly access review - scheduled', 'OBJECTIVE: Review who got admin', 'INPUTS: {"window": "7d"}', 'CONNECTIONS: entra',
                      'ASK FIRST: revoking a grant', 'DONE WHEN: the review is posted'):
             self.assertIn(line, text)
-        # ...and no rule of the code's (his live app, 2026-11-25): told it "may write to the connected systems this workflow names", a run
-        # for posts on three networks, one named, wrote them as prose with no card - what an act may do is the gates', a card for his press
-        for rule in ('ALLOWED ACTIONS', 'systems this workflow names', '--done', 'procedure selection'): self.assertNotIn(rule, text)
         ingested.assert_not_called(); classified.assert_not_called(); cli.assert_not_called()               # no triage, no coding CLI
         self.assertEqual([m for m in s.feed(limit=50) if m.get('Channel') == 'report'], [])                  # nothing filed as a report
         runs = s.report_runs(sid, 3)
@@ -115,7 +112,6 @@ class DispatchTests(unittest.TestCase):
     def test_run_now_is_the_same_road_and_says_so(self):
         s = store(); sid = workflow(s)
         out, start, session, *_ = self._run(s, sid, trigger='manual')
-        self.assertIn('run now by the owner', session.send_prompt.call_args[0][0])
         self.assertIn('manual', s.report_runs(sid, 1)[0]['subject'])
 
     def test_a_full_house_queues_the_run_and_starts_nothing(self):

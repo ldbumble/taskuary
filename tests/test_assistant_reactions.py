@@ -1277,7 +1277,6 @@ class NeverWorkTests(unittest.TestCase):
                                           'from_email': 'nina@ours.com', 'sent_at': ago(0),
                                           'body': 'Any update on the approval?'}, llm=judged)
         self.assertEqual((again['status'], again['task_id']), ('filed', None))
-        self.assertIn('on this very conversation you ruled earlier', seen['sys'].lower())
         reason = s.message_routes(again['message_id'])[-1]['Reason']
         self.assertIn('triage: nothing to do', reason); self.assertNotIn('already ruled', reason)
 

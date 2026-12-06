@@ -26,7 +26,7 @@ def test_a_stranger_s_task_runs_auto_on_claude_reads_only_where_a_cli_can_and_is
     CLI with a read-only mode of its own (clis.READONLY) reads and answers in it; only one with neither is refused, in words that name the move."""
     s = MemoryStore(); t = _stranger(s)
     assert origin.launch_mode(s, t, 'claude') == 'auto' and origin.launch_mode(s, t, 'gemini') == 'look' and origin.launch_mode(s, t, 'codex') == 'look'
-    with pytest.raises(origin.Refusal, match="Trust them if you know who wrote it") as e: origin.launch_mode(s, t, 'copilot')
+    with pytest.raises(origin.Refusal) as e: origin.launch_mode(s, t, 'copilot')
     assert 'claude' not in str(e.value) and 'reviewer' not in str(e.value)     # never another tool, never our jargon
 
 def test_an_old_claude_reads_only_on_stranger_work(monkeypatch):

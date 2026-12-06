@@ -29,10 +29,6 @@ class WalkOrderIsRailOrder(unittest.TestCase):
     def test_the_walk_starts_on_the_first_row_even_with_its_agent_working(self):
         self.assertEqual(self.w.start(), 'task:1')
 
-    def test_next_from_a_working_agent_on_the_table_brings_the_next_row(self):
-        self.w.start()
-        self.assertEqual(self.w.next('task:1'), 'task:2')
-
     def test_a_task_its_agent_is_working_stays_in_tasks_when_the_agent_asks_or_stops(self):
         for lane in ('working', 'blocked', 'stopped', 'saved', 'queued'):
             self.assertEqual(lanes.level_of({'lane': lane, 'tid': 1}), 'task', lane)

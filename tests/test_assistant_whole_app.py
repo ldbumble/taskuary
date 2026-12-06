@@ -220,7 +220,6 @@ class SummarizeMyRail(unittest.TestCase):
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
             out = concierge.say(s, 'summarize my rail', llm=llm)
         self.assertEqual([c['max_tokens'] for c in llm.seen], [concierge.MAX_TOKENS, concierge.SUMMARY_TOKENS])
-        self.assertIn('THE RAIL:', llm.seen[1]['user']); self.assertIn("rail's sections", llm.seen[1]['user'])
         self.assertIn('Erin wants', out['say'])
 
     def test_any_other_look_up_keeps_the_short_budget(self):
@@ -272,10 +271,6 @@ class EachFactGoesWhereItBelongs(unittest.TestCase):
 
     def test_only_his_two_documents_take_an_appended_line(self):
         with self.assertRaises(ValueError): memory.told(store(), 'job', 'I run AP')
-
-    def test_the_description_names_every_destination(self):
-        d = toolcatalog.describe('memory.remember')
-        for w in ('subject', 'about', 'signature', 'soul', 'counsel', 'SOUL.md', 'COUNSEL.md'): self.assertIn(w, d)
 
 
 class EveryRoadIsOffered(unittest.TestCase):

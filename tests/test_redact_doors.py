@@ -492,6 +492,7 @@ class TheCardHarnessRelayTests(unittest.TestCase):
         import threading
         from fastapi.testclient import TestClient
         from taskuary import relay, server
+        from tests.waiting import until
         N, s, go, lock, open_ = 45, MemoryStore(), threading.Event(), threading.Lock(), []
         cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Secret': CODE, 'Active': 1,
                                 'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'hydrogen'})}, 't')

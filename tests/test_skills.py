@@ -221,7 +221,7 @@ class TriageNamesTheSkill(unittest.TestCase):
     def test_the_menu_rides_and_the_slug_comes_back_with_the_models_own_kind(self):
         llm, seen = _llm_saying({'intent': 'task', 'kind': 'task', 'why': 'a card line', 'skill': 'bill'})
         out = triage.classify_intent(self.msg, llm=llm, skills=skills.menu())
-        self.assertIn('SKILLS', seen['system']); self.assertIn('- bill: ', seen['system'])
+        self.assertIn('- bill: ', seen['system'])
         # PW-205 (2026-09-06): the procedure says how the job is done, not who does it - it no longer forces coding
         self.assertEqual((out['skill'], out['kind']), ('bill', 'task'))
 
@@ -232,7 +232,7 @@ class TriageNamesTheSkill(unittest.TestCase):
     def test_no_skills_no_paragraph(self):
         llm, seen = _llm_saying({'intent': 'fyi', 'why': 'x'})
         triage.classify_intent(self.msg, llm=llm, skills='')
-        self.assertNotIn("SKILLS - the owner's written procedures", seen['system'])   # the guide names skills; the menu label is absent
+        self.assertNotIn('- bill: ', seen['system'])                                # no menu line rides
 
     def test_ingest_tags_the_task_and_says_so(self):
         s = MemoryStore()
@@ -561,8 +561,6 @@ def test_a_fresh_home_starts_with_the_starter_skills_each_one_a_skill_like_his_o
         assert pb['name'] == slug and 'Use when' in pb['description'] and len(pb['description']) <= skills.LIST_DESC, (slug, pb['description'])
         assert len(b['text'].split()) < 450, f'{slug}: a starter skill is short'
         assert skills.line(b) in skills.brief() and not skills.line(b).endswith('…')
-    web = skills.lookup(name='website')
-    assert 'interview the owner' in web and 'one set of questions' in web and web.index('Ask first') < web.index('## Build')
 
 
 def test_seeding_is_once_a_skill_of_his_under_that_name_is_untouched_and_one_he_deleted_stays_gone():

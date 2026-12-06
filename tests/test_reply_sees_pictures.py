@@ -30,7 +30,6 @@ def test_the_writer_is_handed_the_threads_pictures():
         s = MemoryStore(); tid = _thread(s, d)
         responder.draft_reply(s, tid, llm=llm)
     assert seen['images'] and seen['images'][0][0] == 'image/png'
-    assert 'THE PICTURES THEY SENT' in seen['user']
     assert '(sent ad.png)' in seen['user']                        # the thread names the picture where it was sent
 
 

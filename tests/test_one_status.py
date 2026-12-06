@@ -13,6 +13,7 @@ from taskuary import (assistant, chatlog, funnel, general, lanes, presswait, pro
                       workerstate as ws)
 from taskuary.store import MemoryStore
 from test_worker_events import live
+from tests.waiting import until
 
 
 @pytest.fixture(autouse=True)

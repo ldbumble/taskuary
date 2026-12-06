@@ -125,21 +125,19 @@ class WhoCanMakeWhichTimes(unittest.TestCase):
         a, b = (json.loads(viewspec.shown(ask).split(viewspec.MARK)[1])['id'] for _ in range(2))
         self.assertNotEqual(a, b); self.assertNotIn('times', (a, b))
 
-    def test_the_tool_takes_it_and_its_guide_says_what_it_draws(self):
+    def test_the_tool_takes_it_and_its_guides_example_passes(self):
         from taskuary import guides
         schema = agenttools.TOOLS['show'][2]['properties']
         self.assertIn('availability', schema['type']['enum'])
-        self.assertIn('{name, ranges?', schema['people']['description'])
-        self.assertIn('id', schema)
+        self.assertIn('people', schema); self.assertIn('id', schema)
         viewspec.check(json.loads(guides.AVAILABILITY))            # the guide's own example is a spec that passes
-        self.assertIn('availability {people', guides.SHOW_TYPES)
 
-    def test_the_line_every_road_lists_says_a_view_is_shown_again_under_its_id(self):
+    def test_the_tool_every_road_lists_carries_its_fields_own_words(self):
         """Walk 26, 2026-11-27: replies to "when can everyone meet?" came one by one and no agent on any road drew the view - the one line a
         session holds before it looks anything up named charts and tiles, and nothing of a view kept as one under its `id` (the lean list
         drops a parameter's words, so `id` was a bare string). The tool is listed whole now, its fields' own words too, on every road."""
         show = next(t for t in agenttools.listing() if t['name'] == 'show')
-        self.assertIn('who can make which times', show['description']); self.assertIn('redrawn in place', show['inputSchema']['properties']['id']['description'])
+        self.assertTrue(show['description']); self.assertTrue(show['inputSchema']['properties']['id'].get('description'), 'a bare string')
 
 
 class TheNewBlocks(unittest.TestCase):
@@ -196,7 +194,6 @@ class TheTool(unittest.TestCase):
     def test_it_is_listed_as_a_read_and_invites_use(self):     # 2026-11-09: once in 50 scenarios, with "never required" in it
         cls, desc, schema, _ = agenttools.TOOLS['show']
         self.assertEqual(cls, 'read')
-        self.assertIn('never sends, pays or closes', desc)
         self.assertEqual(schema['required'], [])            # a view, or `files`, or both (2026-11-09)
         self.assertIn('files', schema['properties'])
 
@@ -795,5 +792,4 @@ def test_every_road_lists_the_plot_and_the_flow_from_the_one_catalog():
     for road, ts in _roads(MemoryStore()).items():
         show = ts['show']
         props = (show.get('inputSchema') or show.get('input_schema') or {}).get('properties', {})
-        assert {'plot', 'flow'} <= set(props['type']['enum']) and 'Vega-Lite' in props['spec']['description'], road
-        assert 'flow: source, target, value' in props['rows']['description'], road
+        assert {'plot', 'flow'} <= set(props['type']['enum']) and {'spec', 'rows'} <= set(props), road

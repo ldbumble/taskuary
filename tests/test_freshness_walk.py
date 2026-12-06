@@ -178,7 +178,9 @@ class SupersedeTests(Base):
         spawned = []
         llm = lambda *a, **k: json.dumps({'intent': 'reply_only', 'why': 'another question'})
         with mock.patch.object(ingest, '_spawn', side_effect=lambda f, *a: spawned.append((f.__name__, a[2] if len(a) > 2 else None))):
-            out = ingest.ingest_message(self.s, mail('And could you add the July file too?', 'm:second'), llm=llm)
+            # ...from someone else on the thread: a line of the draft's OWN sender a second after it ends that draft instead (walk 42, the
+            # next test) - so the same sender raced the clock here, passing only while both writes fit in one second (Windows CI, 2026-12-05)
+            out = ingest.ingest_message(self.s, {**mail('And could you add the July file too?', 'm:second'), 'from_email': 'gail@northwind.example', 'from_name': 'Gail Moreno'}, llm=llm)
         self.assertEqual((out['status'], out['task_id']), ('attached', tid))
         self.assertEqual(self.s.get_review(rid)['Stale'], 1)
         self.assertEqual(spawned, [('reply_to_agent', rid)])                       # the SAME review, the agent's to write again - never a second one

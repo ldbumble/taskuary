@@ -138,8 +138,9 @@ let text = JSON.stringify(out, null, 1);
 if (!out["/api/version"]) {
   throw new Error("demo server API was unavailable or unauthenticated; refusing to overwrite the fixture");
 }
-// inside JSON every backslash is doubled, so the Windows pattern matches the escaped form
-text = text.replace(/C:\\\\Users\\\\[^\\"]+\\\\/g, "C:\\\\Users\\\\dana\\\\");
+// inside JSON every backslash is doubled - and doubled again in a JSON string held inside one (a dashboard's config, a file's row), so the
+// Windows pattern takes any run of them: the plain escape alone left the recorder's own user name in three such paths
+text = text.replace(/C:((?:\\\\)+)Users\1[^\\"]+\1/g, "C:$1Users$1dana$1");
 text = text.replace(/\/home\/[^/"]+\//g, "/home/dana/").replace(/\/Users\/[^/"]+\//g, "/Users/dana/");
 writeFileSync(OUT, text);
 console.error(`wrote ${OUT}: ${Object.keys(out).length} recordings, ${(JSON.stringify(out).length / 1024).toFixed(0)}KB`);

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from taskuary import funnel, terminal, processing_all, processing_unread
+from taskuary import chatlog, funnel, terminal, processing_all, processing_unread
 from taskuary import railwalk
 from taskuary.store import MemoryStore
 
@@ -31,6 +31,7 @@ def add(s, title, *, tid=None, channel='email', status='filed', sent=None):
 
 
 def both(s):
+    chatlog.settled()     # ...the chat log's card worker writes on its own time (a review's card, its task's origin): done before the census
     s.reconcile_processing_membership()
     now = datetime.now()
     snapshot = s.processing_inventory_snapshot(fixed_now=now.isoformat(), live_state=[])

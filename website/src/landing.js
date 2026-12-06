@@ -55,3 +55,10 @@ export function landingTurn(messages, at) {
   const by = at ? turns.filter((m) => m.createdAt && stamp(m.createdAt) <= stamp(at)).at(-1) : null;
   return (by || turns.at(-1)).id;
 }
+
+// WHEN THE LANDING CARD READS AGAIN (the owner's live app, 2026-12-05: a pull request's task asked /landing 11 times in 26 s as it opened, 1-3 s
+// of git each): what it shows moves when the agent's turn starts or ends, or the land card it raised changes - never with each line the turn
+// streams. The chat's key for that; a read is owed only where a key the card read at gives way to another
+const landsOf = (items) => (items || []).flatMap((x) => (x?.kind === "card" ? [x] : x?.cards || [])).filter((c) => c?.what === "land").map((c) => c.status || "");
+export const landingKey = (list) => (list ? `${list.working ? "working" : "rest"}|${landsOf(list.items).join(",")}` : "");
+export const landingReads = (was, key) => !!was && !!key && was !== key;

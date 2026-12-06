@@ -333,3 +333,6 @@ product: fix the code, never the test.
    Trust on a task held for a stranger starts its agent on what was held - on a watched task too, which it makes his
    (the owner, 2026-11-30: "yes trust should start the agent"); Send to agent or his words on a watched task make it his
    task and start its agent. A press never leaves nothing happening.
+14. **Inputs right, outputs left; nothing selected at start** (the owner, 2026-12-05: "inputs are right side, outputs left side"; "nothing
+   should be selected before i start anything and if something is, it should be the first one"; "lock these no regression please"). His every line
+   is one right-side bubble; every card and artifact but a dashboard is a drop wider than half the chat, never past it; a relaunch selects nothing.

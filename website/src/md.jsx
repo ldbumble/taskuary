@@ -11,14 +11,14 @@ import { linkOpened, linkOpener } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
 import { linkRefs, looksMd, refParts } from "./mdText.js";
-import { appLink, linkRoad, openAppLink, ownPath, placeOnly } from "./appLinks.js";
+import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { codeLocalPaths, localFile, plainCitations } from "./taskOutputs.js";
 import { isPath, linkPaths, lookup, pathOf } from "./localPaths.js";
 import CopyCorner from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
 import { PictureDialog } from "./PictureView.jsx";
-import ViewSpec from "./ViewSpec.jsx";
+import ViewSpec, { WordsTable } from "./ViewSpec.jsx";
 import { fencedView } from "./viewSpec.js";
 import { useTableFit } from "./tableFit.js";
 import { SkillNames } from "./skillNames.js";
@@ -40,7 +40,7 @@ const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/op
 const opener = (tid) => (url) => openLink(tid, url)
   .then((r) => linkOpened(r.data?.sid), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
-  const open = React.useMemo(() => (tid ? opener(tid) : null), [tid]);
+  const open = React.useMemo(() => (taskNum(tid) ? opener(taskNum(tid)) : null), [tid]);   // no task, no task browser: the link opens as the web does
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;
 }
 const fileName = (u) => { const n = String(u).split(/[?#]/)[0].split("/").pop() || "PDF"; try { return decodeURIComponent(n); } catch { return n; } };
@@ -107,14 +107,15 @@ const sx = {
   "& hr": { border: 0, borderTop: `1px solid ${BORDER}`, my: 1 },
   // a wide table scrolls inside its own box; the panel never grows sideways
   "& .tbl": { overflowX: "auto", mb: 0.75 },
-  "& table": { borderCollapse: "collapse", fontSize: 12.5, minWidth: "100%" },
+  // ...the words' own table only: a view drawn in the words (Pre, MdTable) keeps the view's look
+  "& .tbl table": { borderCollapse: "collapse", fontSize: 12.5, minWidth: "100%" },
   // a cell never splits a word: an `anywhere` inherited from the card let the table shrink a column below its
   // longest word, so "11" stood on two lines and "JavaScript" broke after "JavaScri" (the owner, 2026-09-25).
   // break-word still breaks a word too long for any line; the table scrolls sideways in .tbl before that.
-  "& th, & td": { border: `1px solid ${BORDER}`, px: 0.9, py: 0.45, textAlign: "left", verticalAlign: "top",
+  "& .tbl th, & .tbl td": { border: `1px solid ${BORDER}`, px: 0.9, py: 0.45, textAlign: "left", verticalAlign: "top",
     overflowWrap: "break-word", wordBreak: "normal" },
   "& .ref": { whiteSpace: "nowrap" },
-  "& th": { bgcolor: PANEL, fontWeight: 600, whiteSpace: "nowrap" },
+  "& .tbl th": { bgcolor: PANEL, fontWeight: 600, whiteSpace: "nowrap" },
   "& > :first-of-type": { mt: 0 }, "& > :last-child": { mb: 0 },
 };
 
@@ -184,7 +185,11 @@ export const MdLine = ({ text }) => (
   <ReactMarkdown remarkPlugins={PLUGINS} components={{ a: A, img: Img, p: ({ children }) => <>{children}</> }}>{plainCitations(text || "")}</ReactMarkdown>
 );
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
-const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
+// ...ONE TABLE FOR EVERY FILE: a markdown table and a sheet (PublishedPages) keep their columns and scroll in their card by the one rule (tableFit.js)
+export const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
+// ...IN A TASK'S CHAT, AN AGENT'S TABLE IS DRAWN AS A VIEW'S (ViewSpec.WordsTable): one table, whether it was written or shown
+const MdTable = ({ children }) => { const at = React.useContext(LocalFiles), outside = React.useContext(Outside);
+  return at && !outside ? <WordsTable>{children}</WordsTable> : <FitTable>{children}</FitTable>; };
 export const Md = ({ text, onTask = null, outside = false }) => {
   const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
   const within = React.useContext(Outside), skills = React.useContext(SkillNames);
@@ -195,7 +200,7 @@ export const Md = ({ text, onTask = null, outside = false }) => {
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md">
     <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
-      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: FitTable }}>
+      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: MdTable }}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}
       {/* ...and in the chat a task it names is a link that opens it (linkRefs); a path into the task's own folder, the file (Code) */}
       {onTask ? linkRefs(words) : words}

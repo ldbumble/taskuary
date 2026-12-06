@@ -346,7 +346,10 @@ ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': 
 # ...AND THE ONE CARD TOOL (the owner, 2026-12-03: "Never hide things.. All cards should work the same.."): its letter is a card raised by
 # `propose`, held at that call until his press, as every session's is - never a mark in its answer, filed once the turn was over. Nothing goes
 # before his press, and what it may put on a card is what its token may already reach (guard.STRANGER_DOORS): a reply, an email
-STRANGER_TOOLS = ('remind', 'check_back', 'propose')
+# ...AND WHAT IT IS TOLD IT HAS (agents.md: show, ask_owner, end_turn - the owner, 2026-12-05, "Add all three"; his live app: a stranger's Codex
+# chat ended "Taskuary's show and end_turn controls were unavailable"): ask_owner and end_turn write only Taskuary's own store, and show hands
+# him only a file of this task's own folders (own_roots) - nothing leaves the computer; sends, posts, the shell and the browser stay off
+STRANGER_TOOLS = ('remind', 'check_back', 'propose', 'show', 'ask_owner', 'end_turn')
 STRANGER_CLIS = ('claude',)                 # the CLIs a stranger's session is wired on (stranger_args)
 
 
@@ -1523,7 +1526,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         drawn = a.get('elements') is not None or a.get('type') is not None
         if not a.get('files') and not drawn: raise ValueError('give `files` (full paths of pictures or pages you made) or a view (`type` and its contents)')
         # ...the files first: the chat reads a view's spec from its mark to the end of the answer (viewSpec.specIn)
-        said = [show_files(store, tid, a['files'])] if a.get('files') else []
+        said = [show_files(store, tid, a['files'], roots=doors['own_roots'](tid) if 'own_roots' in doors else None)] if a.get('files') else []
         # ...and the files stand whatever the view: one refused beside them took the pictures down with it. Its why goes ahead of their rows,
         # which the chat reads to their last "]" (viewSpec.filesOf)
         try: view = viewspec.shown(a) if drawn else ''
@@ -1726,7 +1729,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         out = whyd(store, out, a)
         return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
     if k == 'post' and not post_type(a.get('network')):
-        raise ValueError(refusal(f"there is no post card for {echo(a.get('network'))!r}", f"give `networks` from {', '.join(NETWORKS)}; "
+        # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
+        raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network', f"give `networks` from {', '.join(NETWORKS)}; "
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
     # ...A MERGE OR A CLOSE OF WHAT THIS TASK CLOSES OUT - its pull request, the issue or tracker item it came from - is that close-out's card
     # (proposals.closing marks it); anywhere else a merge is the landing card's
@@ -1879,13 +1883,21 @@ def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
                       for k in kids if not k.name.startswith('.')]}
 
 
-def show_files(store, tid: int, paths, refused: list = None) -> str:
-    "show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`."
+def own_roots(tid: int) -> list:
+    "The task's own folders - its outputs and a stranger's work folder: all a stranger's session may show him."
+    from . import origin, outputs
+    return [outputs.folder(int(tid)).resolve(), origin.stranger_path(int(tid)).resolve()]
+
+
+def show_files(store, tid: int, paths, refused: list = None, roots: list = None) -> str:
+    """show's `files`: each copied onto task `tid` and drawn in its chat; ValueError when none could be, saying why for each - to him in `refused`.
+    `roots` keeps them to those folders, and no folder is listed (a stranger's session: own_roots)."""
     from pathlib import Path
     from . import outputs, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
-    roots, rows, why, reads, ok = _show_roots(), [], [], [], []
+    kept, roots = roots is not None, roots or _show_roots()
+    rows, why, reads, ok = [], [], [], []
     for raw in list(paths or [])[:12]:
         # ...EACH FILE MAY CARRY ITS OWN TITLE (walk 26, 2026-11-27: a call per file, to title each, made three artifacts of one hand-over)
         raw, title = (raw.get('path') or '', ' '.join(str(raw.get('title') or '').split())[:120]) if isinstance(raw, dict) else (raw, '')
@@ -1899,7 +1911,7 @@ def show_files(store, tid: int, paths, refused: list = None) -> str:
         n = file_name(raw)
         # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed
         # where it is under his home or a folder the task worked in (localpaths.roots), each file opened on his computer by the chat's path door
-        if p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
+        if not kept and p is not None and p.is_dir() and (row := _folder_row(store, tid, p, title)):
             rows.append(row); reads.extend(Path(f['path']) for f in row['files'] if not f['folder']); continue
         if p is None or not any(p.is_relative_to(r) for r in roots):
             why.append((n, 'outside')); continue
@@ -2353,7 +2365,7 @@ def card_argv(cli: str, task_id, argv: list) -> list:
             return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
         return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
                 '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
-    except Exception as e: logger.warning(f'the card tool was not wired into task {task_id}: {e}'); return list(argv)
+    except Exception as e: raise unwired(cli, e) from e
 
 
 def codex_args(task_id) -> list:
@@ -2401,5 +2413,11 @@ def session_args(store, cli: str, task_id, argv: list = ()) -> list:
             deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
         if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id)) + sendfilter.codex_args(store)
-    except Exception as e: logger.warning(f'agent tools not wired into the {cli} session: {e}')
+    except Exception as e: raise unwired(cli, e) from e
     return []
+
+
+def unwired(cli: str, e) -> RuntimeError:
+    """A session of a CLI we wire that would start without our server: it is told its tools (agents.md) and would end its turn saying they
+    were not there (his live app, 0.4.7.1) - so it does not start, and the owner reads why where it would have, with the way on."""
+    return RuntimeError(f"Taskuary's tools could not be added to this {cli} session ({e}) - try again, or reconnect the AI under Connections")

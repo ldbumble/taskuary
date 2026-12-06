@@ -123,6 +123,10 @@ export const railBook = (keep = 4) => {
 // keys Back and Next would bring (`above`, `below`). The page keeps no rule of its own about which row comes next or above: it reads them to
 // grey its buttons and mark the rail, and draws only what a move answers.
 export const walkOf = (pile) => pile?.walk || null;
+// THE RAIL'S ONE TAB STOP (owner-approved, 2026-10-20: a listbox with a roving tabindex): the row the keys moved to, else the row on the table,
+// else the FIRST row - never another (the owner, 2026-12-05: "nothing should be selected before i start anything and if something is, it
+// should be the first one"). LOCKED (test/chatLayout.test.mjs)
+export const tabStop = (stops, kbd = null, cur = null) => (stops.includes(kbd) ? kbd : stops.includes(cur) ? cur : stops[0] ?? null);
 export const nextMarkerKey = (pile) => { const b = walkOf(pile)?.below; return b ? (b.startsWith("fyis:") ? b.slice(5).split(",")[0] : b) : null; };
 // can Next go on from here: the walk says what is below; before any walk was read, anything on the rail
 // WHAT THE VIEW ON SCREEN IS, for Back (appLinks.navTarget): a ROW of the walk - the item on the table, in view, a row of the rail (an FYI batch by

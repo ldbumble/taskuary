@@ -57,3 +57,16 @@ test("a file of the task linked with backslashes opens as the file", async () =>
   assert.match(html, /<a href="\/api\/task-outputs\/2\/vendor-spend-2026\.html[^"]*"[^>]*data-tq-file-link=""/, html);
   assert.doesNotMatch(mdIn(`[x](${at.replace("TQ-0002", "TQ-0009")})`, 2), /<a /, "another task's folder is not this one's file");
 });
+
+// THE WALK, 2026-12-05: an agent set its rows out as a markdown table and they drew as a grid unlike the table its `show` draws. In a task's chat
+// the agent's table is the view's table (ViewSpec.WordsTable) - a link in a cell still a link, so it never changes look as its words stream in;
+// anywhere else the words' own table
+test("an agent's table in its chat is drawn as the view's table, a link in it kept; elsewhere it is the words' own", async () => {
+  const { md, mdIn } = await P;
+  const t = "| Supplier | Price |\n|---|---|\n| **Millbrook** | $31.50 |\n| [Payworth](https://vendor.example/flour) | $29.80 |";
+  const html = mdIn(t, 4);
+  assert.match(html, /data-tq-view=""[\s\S]*class="tq-view-card flush"[\s\S]*class="tq-view-table"><table>/);
+  assert.match(html, /<strong>Millbrook<\/strong>/); assert.match(html, /href="https:\/\/vendor.example\/flour"/, "a link in a cell stays a link");
+  assert.doesNotMatch(html, /class="tbl"/);
+  assert.match(md(t), /class="tbl"/, "outside a task's chat: the words' own table"); assert.doesNotMatch(md(t), /tq-view-table/);
+});

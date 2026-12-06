@@ -371,13 +371,9 @@ def start(store, actor: str = 'owner', press: str = None, llm=None) -> dict:
         return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=False, llm=llm, rows=rows)))
 
 
-def reset(store, keep: bool = False):
-    """A new chat: the old table is forgotten and nothing is put up (the Walk button starts at the top). Read stays read.
-    `keep`: a relaunch's new chat - the row on his screen stays there, at its place (locked rule 7; eval round 2: the restart's new chat put
-    the table down, the page followed it, and the task he was about to press a card on closed under him until something opened it again)."""
-    with _LOCK:
-        old = state(store) if keep else {}
-        _write(store, {**_blank(), **({k: old[k] for k in ('on', 'members', 'first', 'last', 'kind') if k in old} if old.get('on') else {})})
+def reset(store):
+    """A new chat - his, or a relaunch's: the old table is forgotten and nothing is put up (the Walk button starts at the top). Read stays read."""
+    with _LOCK: _write(store, _blank())
 
 
 def _effect(store, st, rows, frm, actor, dock):

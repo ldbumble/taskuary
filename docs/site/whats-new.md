@@ -2,6 +2,32 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.7.2 - 2026-12-05
+
+- Questions card: a click on a choice is the press; Send only where he types
+- A settled card says what came of it once: the pressed button stays greyed, never a second green mark
+- A settled card's sent line takes the room left beside its kept presses, never a line of its own the kept box cuts in half
+- A view can draw any picture of numbers: a `plot` (a Vega-Lite spec) and a `flow` (a Sankey)
+- The page draws a plot with Vega and a flow with d3-sankey, each loaded only when a view holds one
+- A plot reads the view's palette as the browser works it out: its grid and axis are color-mix values Vega cannot take
+- Card gallery covers every card kind; a long result mark ends in an ellipsis; his no reads Dismissed
+- A web link in a report's run opens as the web does: only a task's number has a task browser
+- A stranger's chat on Codex is launched with its card tool, and a session whose tools cannot be wired does not start
+- A task opens on one read of its landing card and lists its folder without resolving every file
+- A stranger's pull request is read with no hands before his Trust
+- A relaunch selects nothing: the app opens with no row on the table
+- Nothing in the chat runs off the screen; every artifact is the card's width, his lines one right-side bubble
+- Lock the chat's sides and widths, and nothing selected at startup
+- A stranger's session has show, ask_owner and end_turn - its show kept to the task's own folders
+- The held line says nothing runs on a stranger's item until his Trust - a stranger's pull request now carries its own read-only review under it
+- A path in a folder Windows names by its 8.3 short name is his file: the chat links it
+- Master's red tests and the eval scorer's false misses
+- A wide table keeps its columns and scrolls inside its card, its scrollbar drawn
+- The short-name note says its shape, not a path into a user folder (the personal-paths guard)
+- Evals: a HIPAA AI card carries its quick model beside the hard one, as his card does, so a slow Neon hour no longer fails the connect
+- A Windows path to git, unquoted, is still git: its force push waits for his press
+- Demo: a bakery chat answered in charts, and a long view drawn whole
+
 ## 0.4.7.1 - 2026-12-04
 
 - Suggestions list every connected system's own objects by one road, not a database's tables alone

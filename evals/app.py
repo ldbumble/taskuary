@@ -89,9 +89,9 @@ def claude_leaks() -> list:
 
 
 class App:
-    def __init__(self, road: str, out: Path, model: str = '', real: list = None):
+    def __init__(self, road: str, out: Path, model: str = '', real: list = None, light: str = ''):
         assert road in ROADS, f'no road {road!r}: {", ".join(ROADS)}'
-        self.road, self.model, self.out, self.real = road, model, Path(out), list(real or [])
+        self.road, self.model, self.out, self.real, self.light = road, model, Path(out), list(real or []), light
         self.out.mkdir(parents=True, exist_ok=True)
         self.home = Path(tempfile.mkdtemp(prefix='tq-eval-'))
         self.port, self.sites_port = free_port(), free_port()
@@ -192,11 +192,13 @@ class App:
         else:
             g = gateway(); t = 'hipaa_ai' if self.road == 'hipaa' else (g['type'] or 'openai')
             m = self.model or g['model']
+            # ...its quick model in the card's quick box, as his card has one: the card works once either answers (firstrun.first_answer) - a hard
+            # task's card naming Neon alone failed to connect on every slow Neon hour, three tasks in a row (2026-12-05)
             # ...a connect the gateway did not answer in time is tried again, up to three in all: each try is kept (self.connects), so a
             # slow connect stays a finding of the run, and one gateway stall does not cost the task its whole score
             for _ in range(3):
                 t0 = time.time()
-                r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {})}}, timeout=900)
+                r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {}), **({'light_model': self.light} if self.light and self.light != m else {})}}, timeout=900)
                 self.connects.append({'secs': round(time.time() - t0, 1), 'ok': bool(r.get('ok')), 'why': '' if r.get('ok') else str(r.get('why') or r)[:300]})
                 if r.get('ok'): break
             cid = next((c['ConnectorId'] for c in (self.get('/api/connectors') or {}).get('data', []) if c.get('Type') == t and c.get('Active')), None)

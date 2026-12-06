@@ -25,8 +25,9 @@ export const MovedPast = ({ on, children }) => { const inside = React.useContext
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
 // screen reader): the same look, said as the card's status. ONE mark for every card that was pressed
 export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed"].includes(pressed); return (
-  <Box component="span" role="status" data-tq-pressed={pressed} sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500,
-    lineHeight: 1.75, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+  // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
+  <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
+    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: 1.75, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 
 // A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..
@@ -35,20 +36,21 @@ export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismiss
 const DROPS = ["reject", "dismiss", "drop", "discard"];
 const last = (id) => String(id ?? "").split(":").pop();
 export const tookOf = (press, mark) => {
-  const rows = (press || []).filter((v) => v && !v.hidden);
+  // ...a press that is not the card's act (a questions card's Send: his picks were its press) is never the one marked - its result mark says it
+  const rows = (press || []).filter((v) => v && !v.hidden && v.marks !== false);
   if (["dismissed", "discard"].includes(mark)) return rows.find((v) => DROPS.includes(last(v.id)))?.id ?? null;
   if (!mark || mark === "moved") return null;
   return (rows.find((v) => v.tone === "p" && !DROPS.includes(last(v.id))) || rows.find((v) => !DROPS.includes(last(v.id))))?.id ?? null;
 };
 // ...the row a press list keeps once its card settled: its words and looks, never what it ran
-export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label, tone, hidden, attrs }) => ({ id, label, tone, hidden, attrs }));
+export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label, tone, hidden, attrs, marks }) => ({ id, label, tone, hidden, attrs, ...(marks === false ? { marks } : {}) }));
+// ...THE PRESS HE TOOK IS NEVER A SECOND MARK (the owner, 2026-12-04, over "✓ Send answers" greyed green beside "✓ Answered": "think through all
+// cards that green sent is not shown in 2 places"): the row stands as it waited, every button greyed alike - the one he took only named so
+// (data-tq-kept-took), never tinted or ticked. What came of it is said once, by the result mark beside them (PressedButton)
 export const KeptPresses = ({ press, took = null }) => !press?.length ? null : (
   <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
-    {press.map((v) => { const on = v.id === took, plain = v.tone === "q" || v.tone === "x";
-      return <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(on ? { "data-tq-kept-took": "" } : {})}
-        variant={on ? "contained" : plain ? "text" : "outlined"} style={v.hidden ? { display: "none" } : undefined}
-        sx={on ? { "&.Mui-disabled": { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" } } : undefined}>
-        {on ? `✓ ${String(v.label ?? "").replace(/^✓\s*/, "")}` : v.label}</Button>; })}
+    {press.map((v) => <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(v.id === took ? { "data-tq-kept-took": "" } : {})}
+      variant={v.tone === "q" || v.tone === "x" ? "text" : "outlined"} style={v.hidden ? { display: "none" } : undefined}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
   </Box>);
 
 export default function PassedCard({ reviews }) {
@@ -66,8 +68,8 @@ export default function PassedCard({ reviews }) {
       {/* ...the agent's questions stay with what he answered (the owner, 2026-11-26: cards stay, a pressed one showing its result where it stands) */}
       {o.mark === "approved" && <Box sx={{ mt: 0.75 }}>{askFields(proposalFrom(r), answersOf(receiptOf(r)), null, byLine(receiptOf(r))).map((f) => <Ask key={f.key} f={f} />)}</Box>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: "wrap" }}>
-        {/* ...a questions card his line answered took no press: its ✓ is on each question */}
-        {!byLine(receiptOf(r)) && <PressedButton pressed={o.mark} label={o.label} />}
+        {/* ...a questions card his line answered: the same one mark, never a ✓ on each question */}
+        <PressedButton pressed={o.mark} label={byLine(receiptOf(r)) ? "✓ Answered" : o.label} />
         {!!(o.line || o.url) && <Typography role="status" data-tq-passed-line="" sx={{ fontSize: 12, color: DIM, overflowWrap: "anywhere" }}>{o.line}
           {o.url && <>{o.line ? " · " : ""}<a href={safeHref(o.url)} target="_blank" rel="noreferrer">{o.url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>}
       </Box>

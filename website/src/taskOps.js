@@ -2,6 +2,8 @@
 // endpoints the assistant's confirmation card uses, so target checks, freshness, errors and the recorded
 // outcome are identical whichever door the owner came through. No phrase is interpreted here: the kind
 // is the button's, the params are its fields.
+import { keepOpen } from "./taskDetail.js";
+
 export async function runOperation(api, kind, target, params = {}) {
   const { data: op } = await api.post("/api/operations", { kind, target, params });
   const { data } = await api.post(`/api/operations/${op.id}/execute`, { version: op.version });
@@ -13,6 +15,8 @@ export async function runOperation(api, kind, target, params = {}) {
     err.outcome = data.outcome ?? null;
     throw err;
   }
+  // ...and a start answers with its task's chat as it now stands (server execute_operation `open`): the view opens on that one read
+  if (data?.open) keepOpen(data.open);
   return data?.outcome ?? data;
 }
 

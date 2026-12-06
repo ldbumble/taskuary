@@ -8,6 +8,12 @@ const said = (tid) => { if (typeof window !== "undefined") window.dispatchEvent(
 export const trustPressedAt = (tid) => pressed.get(Number(tid)) || 0;
 export const notePressed = (tid) => { pressed.set(Number(tid), Date.now()); said(tid); };
 export const trustStarted = (tid) => { if (pressed.delete(Number(tid))) said(tid); };
+// ...ONE ROAD FOR EVERY PRESS THAT STARTS ITS AGENT (a walk, 2026-12-05: his Send to agent on a promise drew its working dots only when the
+// server's read came back): Trust and Send to agent alike - the turn stands from the press, let go where its answer says nothing started, or it failed
+export const pressStarts = (tid, go) => {
+  notePressed(tid);
+  return go().then((o) => { if (!o?.started) trustStarted(tid); return o; }, (e) => { trustStarted(tid); throw e; });
+};
 
 const live = (x) => x?.kind === "turn" && ["starting", "working"].includes(x.state);
 export const listAtWork = (list) => !!list && (!!list.working || (list.items || []).some(live));

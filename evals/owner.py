@@ -106,7 +106,8 @@ class Owner:
         self.shoot('before-send', cards=True); began, how, r = time.time(), '', {}
         if self.cam and self.cam.ok and not text:
             try:
-                self.cam.c.js(f'location.hash = "task={int(self.tid)}"'); time.sleep(1.6)
+                # ...his press is his click, never the page opening before it (walk 2026-12-05: its 1.6 s read as a late working line)
+                self.cam.c.js(f'location.hash = "task={int(self.tid)}"'); time.sleep(1.6); began = time.time()
                 if self.cam.c.js('(() => { const b = document.querySelector("[data-tq-send-to-agent]"); if (!b || b.disabled) return false; b.click(); return true; })()'): how = 'page'
             except Exception as e: self.note('camera', why=str(e)[:200])
         if not how:

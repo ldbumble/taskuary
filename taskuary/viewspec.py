@@ -112,7 +112,7 @@ def _num(v, at):
 # field of that name, so the view he asked for is drawn on the first call
 HEADS, BODIES = ('title', 'label', 'name', 'heading', 'header'), ('text', 'description', 'detail', 'value', 'content', 'body')
 ALIAS = {'heading': 'title', 'header': 'title', 'name': 'title', 'label': 'title', 'subtitle': 'description', 'content': 'text',
-         'body': 'text', 'markdown': 'text', 'value': 'text', 'bullets': 'items', 'entries': 'items', 'facts': 'items'}
+         'body': 'text', 'markdown': 'text', 'value': 'text', 'bullets': 'items', 'entries': 'items', 'facts': 'items', 'links': 'rows'}
 def _alias(t, d: dict) -> dict:
     "`d`'s fields with each one type `t` lacks named as the field it stands for, where `t` has that one and it is not given already."
     out, spec = {}, TYPES[t]
@@ -237,6 +237,8 @@ def _prop(kind, v, at, props, names=()):
         return [{'label': _text(o['label'], CAPS['short'], f'{at}[{i}].label'), 'value': val(o['value'], f'{at}[{i}].value'),
                  **({'highlight': True} if o.get('highlight') is True else {})} for i, o in enumerate(os)]
     if kind == 'avail': return _avail(v, at)
+    if kind == 'vl': return _vl(v, at)
+    if kind == 'links': return _links(v, at)
     if kind == 'verb':
         v = ROW_OF.get(v, v) if isinstance(v, str) else v
         if v not in ROW_VERBS: raise ValueError(f'{at}: {v!r} is no button on the task page - one of {", ".join(ROW_VERBS)}')
@@ -270,6 +272,92 @@ def _avail(v, at):
         out.append(p)
     if len(days) > CAPS['days']: raise ValueError(f'{at} spans {len(days)} days - at most {CAPS["days"]}')
     return out
+
+
+# ── ANY PICTURE OF NUMBERS (the owner, 2026-12-04: "all sorts of JSON visuals", not one type per picture): a `plot` is a Vega-Lite spec - one
+# grammar for layered and combined marks, several axes, time, colour by field, tooltips and facets - drawn on the page (PlotView.jsx, loaded
+# only when a view holds one). Checked here as far as is safe: its size, its depth, its data inline (nothing it draws fetches anything), no
+# link a mark opens, its marks, channels and field types the grammar's own - each refusal the fix. Its expressions are Vega's own language,
+# run by Vega's interpreter on the page (never eval); its `usermeta` and `$schema` are dropped
+PLOT = CAT['plot']
+DATA_KEYS, BODY = ('values', 'name', 'format', 'sequence'), ('mark', 'layer', 'hconcat', 'vconcat', 'concat', 'facet', 'repeat', 'spec')
+VL_EXAMPLE = {'data': {'values': [{'month': '2026-01', 'paid': 1200, 'balance': 300}]}, 'layer': [
+    {'mark': 'bar', 'encoding': {'x': {'field': 'month', 'type': 'temporal'}, 'y': {'field': 'paid', 'type': 'quantitative'}}},
+    {'mark': {'type': 'line', 'interpolate': 'step-after'}, 'encoding': {'x': {'field': 'month', 'type': 'temporal'}, 'y': {'field': 'balance', 'type': 'quantitative'}}}],
+    'resolve': {'scale': {'y': 'independent'}}}
+def _vl(v, at):
+    "A plot's spec as it will be drawn, or a ValueError saying what to change."
+    if not isinstance(v, dict) or not any(k in v for k in BODY):
+        raise ValueError(f'{at} must be a Vega-Lite spec - {{data: {{values: [...]}}, mark, encoding}}, or layer / hconcat / vconcat / facet / repeat')
+    if (n := len(json.dumps(v, ensure_ascii=False))) > CAPS['plot']: raise ValueError(f'{at} is {n:,} characters - keep it to {CAPS["plot"]:,}: fewer rows (aggregate them), or the whole of it in a file')
+    rows, has = [0], [False]
+    def data(o, a):
+        if not isinstance(o, dict): raise ValueError(f'{a} must be {{values: [...]}}')
+        if 'url' in o: raise ValueError(f'{a}.url: a plot fetches nothing - put the rows in {a}.values')
+        if (bad := set(o) - set(DATA_KEYS)): raise ValueError(f'{a} has {", ".join(sorted(bad))} - data is values (inline rows), name, format or sequence')
+        if 'values' in o: rows[0] += vals(o['values'], f'{a}.values')
+        has[0] = True; return o
+    def vals(x, a):
+        if isinstance(x, str): return x.count('\n')          # ...rows written as csv text, parsed by data.format
+        if not isinstance(x, list): raise ValueError(f'{a} must be a list of rows')
+        return len(x)
+    def mark(m, a):
+        t = m.get('type') if isinstance(m, dict) else m
+        if t not in PLOT['marks']: raise ValueError(f'{a}: {t!r} is not a mark - one of {", ".join(PLOT["marks"])}')
+    def enc(e, a):
+        if not isinstance(e, dict): raise ValueError(f'{a} must be an object of channel -> {{field, type}}')
+        for ch, d in e.items():
+            if ch not in PLOT['channels'] and ch not in PLOT['refused']: raise ValueError(f'{a}.{ch} is not a channel - one of {", ".join(PLOT["channels"])}')
+            for i, x in enumerate(d if isinstance(d, list) else [d]):
+                if isinstance(x, dict) and x.get('type') is not None and x['type'] not in PLOT['types']:
+                    raise ValueError(f'{a}.{ch}{f"[{i}]" if isinstance(d, list) else ""}.type must be one of {", ".join(PLOT["types"])}')
+    def walk(o, a, depth):
+        if depth > CAPS['depth']: raise ValueError(f'{a} is nested more than {CAPS["depth"]} deep')
+        if isinstance(o, list): return [walk(x, f'{a}[{i}]', depth + 1) for i, x in enumerate(o)]
+        if isinstance(o, str) and len(o) > CAPS['long']: raise ValueError(f'{a} is {len(o)} characters - keep it to {CAPS["long"]}')
+        if not isinstance(o, dict): return o
+        out = {}
+        for k, x in o.items():
+            if k in PLOT['stripped']: continue
+            if k in PLOT['refused']: raise ValueError(f'{a}.{k}: a plot loads nothing and opens no link - leave {k} out' + (' and put the rows in data.values' if k == 'url' else ''))
+            if k == 'data' and x is not None: out[k] = data(x, f'{a}.data'); continue
+            if k == 'datasets':
+                if not isinstance(x, dict): raise ValueError(f'{a}.datasets must be name -> rows')
+                for n_, r in x.items(): rows[0] += vals(r, f'{a}.datasets.{n_}')
+                has[0] = True; out[k] = x; continue
+            if k == 'mark': mark(x, f'{a}.mark')
+            if k == 'encoding': enc(x, f'{a}.encoding')
+            out[k] = walk(x, f'{a}.{k}', depth + 1)
+        return out
+    out = walk(v, at, 0)
+    if not has[0]: raise ValueError(f'{at} has no data - its rows go inline: data: {{values: [{{...}}, ...]}}')
+    if rows[0] > CAPS['values']: raise ValueError(f'{at} has {rows[0]:,} rows - at most {CAPS["values"]:,}: aggregate them (by week or month), or the whole of it in a file')
+    return out
+
+
+# ── WHERE IT WENT (a Sankey, which Vega-Lite has none of): its rows are links {source, target, value}, drawn by FlowView.jsx. Its nodes are the links'
+# ends, in the order they first come; a flow never loops back to where it came from
+def _links(v, at):
+    out = []
+    for i, o in enumerate(_list(v, at, CAPS['links'])):
+        a = f'{at}[{i}]'
+        o = _obj(_renamed(_renamed(o, 'source', ('from',)), 'target', ('to',)), a, ('source', 'target', 'value'))
+        s, t = (_text(o[k], CAPS['short'], f'{a}.{k}') for k in ('source', 'target'))
+        if s == t: raise ValueError(f'{a} goes from {s!r} to itself - a link joins two nodes')
+        if _num(o['value'], f'{a}.value') <= 0: raise ValueError(f'{a}.value must be above 0 - leave out a link that carries nothing')
+        out.append({'source': s, 'target': t, 'value': o['value']})
+    nxt = {}
+    for l in out: nxt.setdefault(l['source'], set()).add(l['target'])
+    seen, path = set(), []
+    def loop(n):
+        if n in path: raise ValueError(f'{at} loops back: {" -> ".join(path[path.index(n):] + [n])} - a flow runs one way')
+        if n in seen: return
+        seen.add(n); path.append(n)
+        for m in sorted(nxt.get(n, ())): loop(m)
+        path.pop()
+    for n in list(nxt): loop(n)
+    return out
+def nodes_of(links) -> list: return list(dict.fromkeys(n for l in links for n in (l['source'], l['target'])))
 
 
 CONTROLS = ('slider', 'toggle', 'select', 'date')        # ...each moves one value of the view's state, on the page alone
@@ -340,6 +428,8 @@ def _element(eid, e, names=()):
     if t == 'button' and sum(x is not None for x in (out.get('verb'), out.get('open'), on)) != 1:
         raise ValueError(f'{at} needs one of props.verb (a button to light), props.open (a page link) or on.press (answer / setState)')
     if t == 'slider' and not out['min'] < out['max']: raise ValueError(f'{at}.props.min must be under max')
+    if t == 'flow':
+        if len(nodes_of(out['rows'])) > CAPS['items']: raise ValueError(f'{at} has more than {CAPS["items"]} nodes - group the small ones')
     if t == 'availability' and not 15 <= out.get('minutes', 30) <= 480: raise ValueError(f'{at}.props.minutes (how long the meeting is) must be 15 to 480')
     kids = e.get('children') or []
     if not isinstance(kids, list) or not all(isinstance(k, str) for k in kids): raise ValueError(f'{at}.children must be a list of element ids')
@@ -369,7 +459,7 @@ def _state(spec, els) -> dict:
 # THE TOOL'S SCHEMA IS THE CATALOG (the HIPAA walk, 2026-11-21: five calls to draw one chart - root missing, `bar` as a type, `data` for props,
 # `x`/`y` for points - each refusal naming one rule): the element shape, the type names and every prop by name, from viewspec.json, so a
 # model fills it right the first time. One flat element (no anyOf: some providers refuse it); `check` still says what a type takes
-_KIND = {'str': {'type': 'string'}, 'md': {'type': 'string'}, 'verb': {'type': 'string'}, 'link': {'type': 'string'}, 'num': {'type': 'number'},
+_KIND = {'vl': {'type': 'object'}, 'str': {'type': 'string'}, 'md': {'type': 'string'}, 'verb': {'type': 'string'}, 'link': {'type': 'string'}, 'num': {'type': 'number'},
          'bind': {'type': 'string'}, 'strs': {'type': 'array', 'items': {'type': 'string'}}}
 def _kind(k):
     k = k.rstrip('!')
@@ -384,10 +474,11 @@ def _kind(k):
 _O = lambda **ps: {'type': 'object', 'properties': {k: {'type': v} if isinstance(v, str) else v for k, v in ps.items()}}
 _ITEMS = {'items': _O(text='string', label='string', value={}, done='boolean'), 'rows': {'type': 'object'}, 'points': _O(label='string', value='number'),
           'people': {'type': 'object'}}
-_SAID = {'items': 'stats: label, value; checklist: text, done', 'rows': '{column: value}', 'people': '{name, ranges?: [{day, from, to}]}'}
+_SAID = {'items': 'stats: label, value; checklist: text, done', 'rows': '{column: value}; flow: source, target, value', 'people': '{name, ranges?: [{day, from, to}]}',
+         'spec': 'Vega-Lite, data inline'}
 # ...the contents each element is drawn from, declared one by one; the settings beside them (a format, a tone, a slider's min) are named by
 # type in the type's own description, which keeps the core's listing in its cap
-CONTENTS = ('text', 'label', 'columns', 'rows', 'items', 'points', 'options', 'people')
+CONTENTS = ('text', 'label', 'columns', 'rows', 'items', 'points', 'options', 'people', 'spec')
 # ...AT THE CALL'S OWN TOP LEVEL (walk 30, C: DeepSeek's 29 calls came through as `elements: [{"type": "table"}]` - every row three levels down
 # lost on its way - and the rest stuffed into `title`): a view of one element is the call itself, {type, title, columns, rows}; several ride
 # `elements`, each of the same shape
@@ -414,7 +505,7 @@ def _one(spec):
     if not isinstance(spec, dict) or spec.get('type') not in TYPES: return spec
     t, more = spec['type'], spec.get('elements')
     if more is not None and not isinstance(more, list): return spec
-    el = {k: v for k, v in spec.items() if k == 'type' or k in TYPES[t] and k not in ('title', 'id')}
+    el = {k: v for k, v in _alias(t, spec).items() if k == 'type' or k in TYPES[t] and k not in ('title', 'id')}     # ...a flow's `links` its rows
     return {**{k: v for k, v in spec.items() if k not in el and k != 'elements'}, 'elements': [el, *(more or [])]}
 def _listed(els) -> dict:
     "`elements` as the id map the checks read: a list's items by their own id (else their place), each one's contents as its props."
@@ -448,6 +539,9 @@ EXAMPLES = {'chart': EXAMPLE,
             'stats': {'type': 'stats', 'items': [{'label': 'Total', 'value': 22195, 'format': 'currency'}]},
             'list': {'type': 'list', 'title': 'Next', 'items': ['Call Trainly', 'Book the room']},
             'checklist': {'type': 'checklist', 'items': [{'text': 'Quotes in', 'done': True}, {'text': 'Pick one'}]},
+            'plot': {'type': 'plot', 'title': 'Paid and balance', 'spec': VL_EXAMPLE},
+            'flow': {'type': 'flow', 'title': 'Where it went',
+                     'rows': [{'source': 'Payworth', 'target': 'Paid', 'value': 900}, {'source': 'Payworth', 'target': 'Owed', 'value': 300}]},
             'choice': {'type': 'choice', 'label': 'Which vendor?', 'options': ['Trainly', 'Spendly']},
             # ...words drawn beside what they are about (a view of only words is said in the answer)
             'note': {'type': 'note', 'text': 'Raise the October errors first.', 'elements': [{'type': 'list', 'title': 'Bring', 'items': ['2027 headcount']}]},
@@ -495,7 +589,9 @@ def check(spec) -> dict:
     if spec.get('id') not in (None, ''):
         if not isinstance(spec['id'], str) or not ID.fullmatch(spec['id']): raise ValueError('id must be a short name of letters, digits, - or _ - it names the view, and showing it again updates it')
         view['id'] = spec['id']
-    if (n := len(json.dumps(view, ensure_ascii=False))) > CAPS['chars']: raise ValueError(f'the view is {n:,} characters - keep it to {CAPS["chars"]:,}: fewer rows, shorter text, or the whole of it in a file')
+    # ...a plot's spec and a flow's links are held to caps of their own (_vl, _links); the rest of the view to the view's
+    bare = {**view, 'elements': {k: {**e, 'props': {p: x for p, x in e['props'].items() if not (p == 'spec' or e['type'] == 'flow' and p == 'rows')}} for k, e in out.items()}}
+    if (n := len(json.dumps(bare, ensure_ascii=False))) > CAPS['chars']: raise ValueError(f'the view is {n:,} characters - keep it to {CAPS["chars"]:,}: fewer rows, shorter text, or the whole of it in a file')
     return view
 
 
@@ -521,13 +617,23 @@ def contents(view) -> str:
         t, p = e['type'], e.get('props') or {}
         name = str(p.get('title') or p.get('label') or '').strip()
         k = next((k for k in ('rows', 'points', 'items', 'options', 'people') if isinstance(p.get(k), list)), None)
-        n, noun = (len(p[k]), {'rows': 'row', 'points': 'point', 'items': 'item', 'options': 'option', 'people': 'person'}[k]) if k else (0, '')
-        cols = ', '.join(str(c.get('label') if isinstance(c, dict) else c) for c in p.get('columns') or [])
+        n, noun = (len(p[k]), 'link' if t == 'flow' else {'rows': 'row', 'points': 'point', 'items': 'item', 'options': 'option', 'people': 'person'}[k]) if k else (0, '')
+        cols = ', '.join(str(c.get('label') if isinstance(c, dict) else c) for c in p.get('columns') or []) or ', '.join(marks_in(p.get('spec')))
         words = ' '.join(str(p.get('text') or '').split())
         kind = f"{p['kind']} chart" if t == 'chart' and p.get('kind') else t
         return (f"{'an' if kind[0] in 'aeiou' else 'a'} {kind}" + (f' "{name}"' if name else '') + (f" of {n} {'people' if noun == 'person' and n != 1 else noun + 's' * (n != 1)}" if n else '')
                 + (f' ({cols})' if cols else '') + (f': "{words[:160]}{"…" if len(words) > 160 else ""}"' if words else ''))
     return '; '.join(one(e) for e in view['elements'].values() if e['type'] != 'grid')
+def marks_in(spec) -> list:
+    "The marks a plot's spec draws, each once, in the order they come."
+    out = []
+    def walk(o):
+        if isinstance(o, list): [walk(x) for x in o]
+        elif isinstance(o, dict):
+            if 'mark' in o: out.append(o['mark'].get('type') if isinstance(o['mark'], dict) else o['mark'])
+            [walk(x) for k, x in o.items() if k not in ('data', 'datasets', 'mark')]
+    walk(spec)
+    return list(dict.fromkeys(m for m in out if isinstance(m, str)))
 def asks(view) -> bool: return any(e['type'] == 'choice' or (e.get('on') or {}).get('press', {}).get('action') == 'answer' for e in view['elements'].values())
 
 

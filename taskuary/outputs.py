@@ -8,7 +8,7 @@ file the agent wrote was on disk and unreachable from the page.
 
 Now the folder is named: <home>/scratch/outputs/TQ-nnnn/ for task nnnn - the very one the agent picked - it is said in the brief
 (brief), and GET /api/task-outputs/<tid>/<file> serves a file in THAT task's folder and nothing else (resolve)."""
-import functools, json, mimetypes, re, shutil
+import functools, json, mimetypes, os, re, shutil
 from functools import lru_cache
 from datetime import datetime
 from pathlib import Path
@@ -440,18 +440,25 @@ def listing(tid: int) -> list:
     try:
         if not base.is_dir() or not _base_ok(base): return []
     except (OSError, ValueError): return []
-    out, stack = [], [(base, 0)]
+    # ...ONE DIRECTORY READ A FOLDER, NO PATH RESOLVED A FILE (the owner's live app, 2026-12-05: a pull request's clone in its task's folder, and
+    # every read of the task - its open 15.5 s - resolved each file's whole path again, ~2 ms a file on Windows). A walk that never steps into a
+    # link or a junction (a reparse point) and starts in a folder that is ours (_base_ok) only finds files that are in it: resolve's answer
+    out, stack = [], [(str(base), '', 0)]
     while stack and len(out) < MAX_FILES:
-        d, depth = stack.pop()
-        try: kids = sorted(d.iterdir())
+        d, pre, depth = stack.pop()
+        try:
+            with os.scandir(d) as it: kids = sorted(it, key=lambda e: os.path.normcase(e.name))
         except OSError: continue
-        for k in kids:
-            if k.name.startswith(('.', '~$')) or k.is_symlink(): continue
-            if k.is_dir() and depth < MAX_DEPTH: stack.append((k, depth + 1))
-            elif k.is_file():
-                rel = k.relative_to(base).as_posix()
-                if resolve(tid, rel): out.append((k.stat().st_mtime, row(tid, k, rel)))
+        for e in kids:
+            try:
+                if e.name.startswith(('.', '~$')) or ':' in e.name or e.is_symlink() or _reparse(e): continue
+                rel = pre + e.name
+                if e.is_dir(follow_symlinks=False):
+                    if depth < MAX_DEPTH: stack.append((e.path, rel + '/', depth + 1))
+                elif e.is_file(follow_symlinks=False): out.append((e.stat(follow_symlinks=False).st_mtime, row(tid, Path(e.path), rel)))
+            except OSError: continue
     return [r for _, r in sorted(out, key=lambda x: -x[0])][:MAX_FILES]
+def _reparse(e) -> bool: return bool(getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & 0x400)   # a junction: is_symlink misses it
 
 
 # ONE OF EACH THING IT MADE (the owner, 2026-10-28: "it looks like it created a million attachments. Agents should not create lists of

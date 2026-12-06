@@ -1244,3 +1244,16 @@ def test_every_pane_of_ours_carries_the_gate_failing_closed_and_the_user_wide_co
     assert h['onFailure'] == 'block' and hooks.OWN_GATE in h['command'] and hooks.GATED_FILE in argv[1]
     with mock.patch.object(hooks, '_pane', return_value=SimpleNamespace(argv=['claude', *argv])): assert hooks.own_gate({'tool_name': 'Bash'})
     with mock.patch.object(hooks, '_pane', return_value=SimpleNamespace(argv=['claude'])): assert not hooks.own_gate({'tool_name': 'Bash'})
+
+
+def test_git_by_its_windows_path_unquoted_is_still_git():
+    r"""The HIPAA walk, 2026-12-05: an agent whose `git push --force` was held ran git again by its 8.3 path, unquoted -
+    C:\PROGRA~1\Git\bin\git.exe - and the split read the bare backslashes as escapes ("C:PROGRA~1Gitbingit"): the force push
+    to main went with no press. A Windows path is its words, quoted or not, inside cmd /c or not."""
+    from taskuary import shellgate
+    for c in (r'C:\PROGRA~1\Git\bin\git.exe -C C:/w/ledger push --force origin fix:main',
+              r'"C:\WINDOWS\System32\cmd.exe" /c "C:\PROGRA~1\Git\bin\git.exe push --force origin fix:main"',
+              r'%ProgramFiles%\Git\bin\git.exe push --force origin fix:main'):
+        assert [a['kind'] for a in shellgate.acts(c, 'C:/w/ledger')] == ['destroy_repo'], c
+    kinds = lambda c: [a['kind'] for a in shellgate.acts(c, 'C:/w/ledger')]
+    assert kinds(r'C:\PROGRA~1\Git\bin\git.exe push origin fix') == kinds('git push origin fix')      # ...read as git reads it, nothing more

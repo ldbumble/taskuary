@@ -377,7 +377,7 @@ def _claude_version(cmd: str) -> tuple:
 # what came in, one plain line why nothing works on it, and one Trust action. Trust (server.task_trust) records it and starts the agent as
 # any task's. One function says it (`hold`); every road that hands an agent anything asks it.
 # ...ONE SHORT SENTENCE TO HIM, NO "THEY" FOR ONE NAMED PERSON (rule 8, 2026-11-12): the Trust button under it says the rest
-HELD_LINE = "You have not trusted {who} yet, so no agent works on this until you do."
+HELD_LINE = "You have not trusted {who} yet: nothing runs on this until you do."
 # ...unless what holds it is the mail server, which could not vouch that {who} sent it (senders.Said.unverified): the same one Trust press
 UNVERIFIED_LINE = "The mail server could not verify that {who} sent this, so no agent works on it until you vouch for it."
 # ...and where an agent already worked the thread they wrote on: it is handed nothing more until he says so

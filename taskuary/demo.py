@@ -1029,6 +1029,7 @@ def seed(store) -> int:
     seed_dashboard(store)
     made += seed_agent_day(store, f)
     made += seed_scripts(store, f)
+    made += seed_bakery(store, f)
     made += seed_tour(store, f)
     # ...HER COLLEAGUES' MAIL IS VERIFIED, as her Outlook stamps it (channels: Exchange's own word on internal mail, mailauth): her domain is
     # hers only on that proof (senders._known), so the demo's mailbox says what a real one would
@@ -1793,3 +1794,155 @@ def _play_scene(store, tid: int):
                                  note='One hour on the new product ideas - bring one each.')
             answer(i)
     except Exception as e: logger.warning(f'demo: the scene stopped - {e}')
+
+
+# ── A CHAT OF PICTURES (the owner, 2026-12-05: "a fake chat with cool charts an agent would make"): the owner asks how the bakery's autumn
+# quarter went, and its agent answers in three turns of few words and the views a real agent hands `show` - a plot (Vega-Lite), a flow (a
+# Sankey), tiles and a table - each checked by the server's own road (viewspec.shown) and drawn where its turn showed it (chatlog.shown).
+# Every figure below is invented and adds up: the weeks, the months and the flow all come to the same quarter.
+BAKERY = 'Bakery - how did the autumn quarter go?'
+BK_WEEKS = ('2026-08-31', '2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26',
+            '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23')
+BK_NOW = (16400, 16900, 16200, 16700, 16500, 16800, 12900, 17100, 17400, 18200, 20000, 21000, 22400)        # 228,500 - this autumn, a week each
+BK_LAST = (15600, 15900, 15400, 15800, 15700, 15900, 15600, 15500, 15800, 15900, 16100, 16000, 16200)       # 205,400 - the same weeks last year
+BK_LINES = ('Bread', 'Pastries', 'Cakes', 'Coffee & drinks', 'Sandwiches')
+BK_MONTHS = {'Sep': (18200, 16900, 12400, 14100, 10200), 'Oct': (17600, 16300, 11800, 14600, 10100), 'Nov': (19900, 20700, 18600, 15300, 11800)}
+BK_IN = {'Café counter': 96400, 'Wholesale': 71200, 'Catering': 38600, 'Online pre-orders': 22300}
+BK_OUT = {'Ingredients': 72900, 'Staff': 68400, 'Rent & utilities': 21600, 'Packaging & delivery': 12800, 'Equipment & repairs': 7300}
+BK_ORDERS = 11210                                                                                            # café counter orders: $96,400 at $8.60
+BK_PRODUCTS = (('Sourdough loaf', 'Bread', 31200, 64), ('Seeded rye', 'Bread', 9800, 52), ('Croissant', 'Pastries', 23500, 49),
+               ('Cinnamon bun', 'Pastries', 14300, 67), ('Macarons', 'Pastries', 4100, 17), ('Celebration cake', 'Cakes', 27900, 41),
+               ('Pumpkin loaf', 'Cakes', 6200, 63), ('Flat white', 'Coffee & drinks', 21400, 78), ('Ham & cheese', 'Sandwiches', 12600, 34))
+BK_EVENTS = (('Autumn quarter', 'Croissant price +30¢', '2026-09-01', '2026-09-03'), ('Autumn quarter', 'Deck oven down', '2026-10-12', '2026-10-15'),
+             ('Autumn quarter', 'Riverside wholesale', '2026-11-02', '2027-01-31'), ('Autumn quarter', 'Holiday cake orders', '2026-11-09', '2026-12-24'),
+             ('Coming', 'Butter +9% from supplier', '2026-12-01', '2026-12-04'), ('Coming', 'Closed for the holidays', '2026-12-25', '2026-12-28'),
+             ('Coming', 'January lull', '2027-01-04', '2027-02-06'), ('Coming', 'Oven service', '2027-01-12', '2027-01-14'),
+             ('Coming', 'Riverside renewal due', '2027-01-29', '2027-02-01'))
+BK_ASKS = ('How did the bakery\'s autumn quarter go, September to November? Where does the money come from and go, and what should I watch next quarter?',
+           'When are we busiest at the counter, and which products actually earn their keep?',
+           'What should I keep an eye on over the winter?')
+
+
+def _bk_orders() -> list:
+    "Café orders by weekday and opening hour, the quarter's 11,210 spread the way a counter's day runs: a breakfast and a lunch peak, Saturday's morning the busiest."
+    days, hours = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'), range(7, 19)
+    day = (1.0, .92, .95, 1.0, 1.15, 1.6, 1.25)
+    hour = {7: .9, 8: 1.5, 9: 1.3, 10: 1.0, 11: .9, 12: 1.4, 13: 1.2, 14: .7, 15: .65, 16: .6, 17: .45, 18: .25}
+    sat = {9: 1.45, 10: 1.55, 11: 1.3}                    # ...Saturday's late breakfast is its own peak
+    w = [(d, h, day[i] * hour[h] * (sat.get(h, .85) if d == 'Sat' else 1)) for i, d in enumerate(days) for h in hours]
+    k = BK_ORDERS / sum(x for *_, x in w)
+    rows = [{'day': d, 'hour': f'{h % 12 or 12}{"am" if h < 12 else "pm"}', 'orders': round(x * k)} for d, h, x in w]
+    rows[0]['orders'] += BK_ORDERS - sum(r['orders'] for r in rows)       # ...the rounding left on Monday's first hour, so they add up
+    return rows
+
+
+def _bk_day(d: str) -> dict:
+    "A day as Vega-Lite's DateTime, in UTC as the rows' days are read."
+    y, m, n = map(int, d.split('-')); return {'year': y, 'month': m, 'date': n, 'utc': True}
+
+
+def bakery_views() -> list:
+    "The views the agent shows, turn by turn: [[view, ...] per turn]."
+    lines = {'scale': {'domain': list(BK_LINES)}, 'legend': {'title': None}}
+    x_week = {'field': 'week', 'type': 'temporal', 'title': None, 'timeUnit': 'utcyearmonthdate', 'axis': {'format': '%b %d', 'values': [_bk_day(w) for w in BK_WEEKS[::2]]}}
+    money = {'format': '$~s'}
+    utc = lambda f: {'field': f, 'type': 'temporal', 'timeUnit': 'utcyearmonthdate'}      # ...a day as written, never shifted by his time zone
+    rev, cost = sum(BK_IN.values()), sum(BK_OUT.values())
+    weekly = {'height': 210, 'data': {'values': [{'week': w, 'now': a, 'last': b} for w, a, b in zip(BK_WEEKS, BK_NOW, BK_LAST)]},
+              'layer': [
+                  {'mark': {'type': 'area', 'opacity': .18, 'interpolate': 'monotone'},
+                   'encoding': {'x': x_week, 'y': {'field': 'now', 'type': 'quantitative', 'title': None, 'scale': {'zero': False, 'domain': [12000, 26000]}, 'axis': money},
+                                'y2': {'field': 'last'}}},
+                  {'mark': {'type': 'line', 'interpolate': 'monotone', 'strokeDash': [4, 3], 'opacity': .7}, 'encoding': {'x': x_week, 'y': {'field': 'last', 'type': 'quantitative'}}},
+                  {'mark': {'type': 'line', 'interpolate': 'monotone', 'point': True},
+                   'encoding': {'x': x_week, 'y': {'field': 'now', 'type': 'quantitative'},
+                                'tooltip': [{**utc('week'), 'title': 'Week of', 'format': '%b %d'},
+                                            {'field': 'now', 'type': 'quantitative', 'title': 'This year', 'format': '$,'},
+                                            {'field': 'last', 'type': 'quantitative', 'title': 'Last year', 'format': '$,'}]}},
+                  {'data': {'values': [{'week': BK_WEEKS[-1], 'y': BK_NOW[-1], 'say': 'This year'}, {'week': BK_WEEKS[-1], 'y': BK_LAST[-1], 'say': 'Last year'}]},
+                   'mark': {'type': 'text', 'align': 'right', 'dy': -10, 'fontWeight': 600}, 'encoding': {'x': utc('week'), 'y': {'field': 'y', 'type': 'quantitative'}, 'text': {'field': 'say'}}},
+                  {'data': {'values': [{'week': '2026-10-12', 'say': 'Deck oven down 3 days'}, {'week': '2026-11-02', 'say': 'Riverside wholesale'}]},
+                   'layer': [{'mark': {'type': 'rule', 'strokeDash': [2, 2]}, 'encoding': {'x': utc('week')}},
+                             {'mark': {'type': 'text', 'align': 'left', 'dx': 4, 'baseline': 'top', 'fontSize': 11},
+                              'encoding': {'x': utc('week'), 'y': {'value': 2}, 'text': {'field': 'say'}}}]}]}
+    stacked = {'height': 210, 'data': {'values': [{'month': m, 'line': l, 'revenue': v} for m, vs in BK_MONTHS.items() for l, v in zip(BK_LINES, vs)]},
+               'mark': {'type': 'bar', 'width': {'band': .62}},
+               'encoding': {'x': {'field': 'month', 'type': 'ordinal', 'sort': list(BK_MONTHS), 'title': None, 'axis': {'labelAngle': 0}},
+                            'y': {'field': 'revenue', 'type': 'quantitative', 'title': None, 'axis': money, 'stack': 'zero'},
+                            'color': {'field': 'line', 'type': 'nominal', **lines},
+                            'tooltip': [{'field': 'month'}, {'field': 'line', 'title': 'Product line'}, {'field': 'revenue', 'type': 'quantitative', 'format': '$,'}]}}
+    flow = ([{'source': s, 'target': 'Revenue', 'value': v} for s, v in BK_IN.items()] + [{'source': 'Revenue', 'target': c, 'value': v} for c, v in BK_OUT.items()]
+            + [{'source': 'Revenue', 'target': 'Profit', 'value': rev - cost}])
+    days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    heat = {'height': 200, 'data': {'values': _bk_orders()}, 'mark': {'type': 'rect', 'cornerRadius': 2},
+            'encoding': {'x': {'field': 'hour', 'type': 'ordinal', 'sort': None, 'title': None, 'axis': {'labelAngle': 0}},
+                         'y': {'field': 'day', 'type': 'ordinal', 'sort': days, 'title': None},
+                         'opacity': {'field': 'orders', 'type': 'quantitative', 'scale': {'range': [.08, 1]}, 'legend': None},
+                         'tooltip': [{'field': 'day'}, {'field': 'hour'}, {'field': 'orders', 'type': 'quantitative', 'title': 'Orders', 'format': ','}]}}
+    avg = round(sum(r * m for *_, r, m in BK_PRODUCTS) / sum(r for *_, r, _ in BK_PRODUCTS))
+    enc = {'x': {'field': 'revenue', 'type': 'quantitative', 'title': 'Revenue this quarter', 'axis': money, 'scale': {'domain': [0, 40000]}},
+           'y': {'field': 'margin', 'type': 'quantitative', 'title': 'Gross margin %', 'scale': {'domain': [0, 90]}}}
+    scatter = {'height': 230, 'data': {'values': [{'product': p, 'line': l, 'revenue': r, 'margin': m} for p, l, r, m in BK_PRODUCTS]},
+               'layer': [
+                   {'data': {'values': [{'margin': avg, 'say': f'Average {avg}%'}]}, 'layer': [
+                       {'mark': {'type': 'rule', 'strokeDash': [3, 3]}, 'encoding': {'y': {'field': 'margin', 'type': 'quantitative'}}},
+                       {'mark': {'type': 'text', 'align': 'right', 'dy': 12, 'fontSize': 10}, 'encoding': {'x': {'value': 'width'}, 'y': {'field': 'margin', 'type': 'quantitative'}, 'text': {'field': 'say'}}}]},
+                   {'mark': {'type': 'circle', 'size': 110, 'opacity': .9},
+                    'encoding': {**enc, 'color': {'field': 'line', 'type': 'nominal', **lines},
+                                 'tooltip': [{'field': 'product'}, {'field': 'revenue', 'type': 'quantitative', 'format': '$,'}, {'field': 'margin', 'type': 'quantitative', 'title': 'Margin %'}]}},
+                   {'mark': {'type': 'text', 'align': 'left', 'dx': 8, 'fontSize': 11}, 'encoding': {**enc, 'text': {'field': 'product'}}}]}
+    timeline = {'height': 220, 'data': {'values': [{'when': w, 'what': e, 'from': a, 'to': b} for w, e, a, b in BK_EVENTS]},
+                'layer': [
+                    {'mark': {'type': 'bar', 'cornerRadius': 3, 'height': 12},
+                     'encoding': {'y': {'field': 'what', 'type': 'nominal', 'sort': None, 'title': None},
+                                  'x': {**utc('from'), 'title': None, 'axis': {'format': '%b', 'values': [_bk_day(f'{y}-{m:02}-01') for y, m in ((2026, 9), (2026, 10), (2026, 11), (2026, 12), (2027, 1), (2027, 2))]}, 'scale': {'domain': [_bk_day('2026-09-01'), _bk_day('2027-02-28')]}},
+                                  'x2': {'field': 'to', 'timeUnit': 'utcyearmonthdate'}, 'color': {'field': 'when', 'type': 'nominal', 'legend': {'title': None}},
+                                  'tooltip': [{'field': 'what', 'title': 'What'}, {**utc('from'), 'title': 'From', 'format': '%b %d'},
+                                              {**utc('to'), 'title': 'To', 'format': '%b %d'}]}},
+                    {'data': {'values': [{'day': '2026-12-05', 'say': 'Today'}]}, 'layer': [
+                        {'mark': {'type': 'rule', 'strokeDash': [2, 2]}, 'encoding': {'x': utc('day')}},
+                        {'mark': {'type': 'text', 'align': 'left', 'dx': 4, 'baseline': 'bottom', 'fontSize': 10},
+                         'encoding': {'x': utc('day'), 'y': {'value': 'height'}, 'text': {'field': 'say'}}}]}]}
+    one = lambda t, props: {'root': 'a', 'elements': {'a': {'type': t, 'props': props}}}
+    return [
+        [one('stats', {'title': 'Autumn quarter at a glance', 'items': [
+            {'label': 'Revenue', 'value': rev, 'format': 'currency', 'trend': {'dir': 'up', 'text': '+11.2% on last year'}},
+            {'label': 'Profit', 'value': rev - cost, 'format': 'currency', 'note': f'{(rev - cost) / rev:.1%} margin', 'trend': {'dir': 'up', 'text': '+26% on last year'}},
+            {'label': 'Counter orders', 'value': BK_ORDERS, 'format': 'number', 'trend': {'dir': 'up', 'text': '+6% on last year'}},
+            {'label': 'Average ticket', 'value': 8.6, 'format': 'currency', 'trend': {'dir': 'up', 'text': '+$0.15'}}]}),
+         one('plot', {'title': 'Weekly revenue, this year against last', 'spec': weekly}),
+         one('plot', {'title': 'Revenue by product line, per month', 'spec': stacked}),
+         one('flow', {'title': 'Where the quarter\'s money came from and went', 'rows': flow, 'format': 'currency'})],
+        [one('plot', {'title': 'Counter orders by day and hour', 'spec': heat}),
+         one('plot', {'title': 'Which products earn their keep', 'spec': scatter})],
+        [one('plot', {'title': 'The autumn quarter, and what is coming', 'spec': timeline}),
+         one('table', {'title': 'To watch, December to February', 'columns': ['Watch', 'When', 'Act if', 'Then'], 'rows': [
+             ['Butter +9%', 'From Dec 1', 'Margin under 18%', 'Pastries +20¢'],
+             ['Saturday 9-11 rush', 'Every Saturday', 'Queue over 6 min', 'Add a third on till'],
+             ['Macarons', 'January menu', 'Margin under 20%', 'Reprice or drop'],
+             ['Riverside renewal', 'Due Jan 31', 'No reply by Jan 15', 'Call their kitchen']]})]]
+
+
+BK_SAID = (('Read the till exports, the wholesale invoices and the ledger for September to November, set against the same weeks last year.',
+            'Even without the holiday cake orders, November ran well ahead of last year - the Riverside order is the part that keeps going after December.'),
+           ('From the till log, every counter order since September 1.',
+            'Saturday\'s late-morning peak is one person short. Macarons are the only product that is both small and thin - almond flour is most of it.'),
+           ('', 'The butter rise is the one to act on first: it lands before the holiday orders are collected.'))
+
+
+def seed_bakery(store, f) -> int:
+    """The bakery chat: three of the owner's questions and the agent's turns, each a said line, its views and its last words, written by the roads a
+    live turn takes (his line filed, the turn at work, its steps, `show`'s checked answer, its answer filed). Made just before the tour, which stays the last task."""
+    from . import chatlog, general, viewspec
+    import uuid
+    tid = f.task(title=BAKERY, status='in_progress', kind='general', source='own', Assignee='agent:general',
+                 Summary='How the bakery did from September to November, where its money comes from and goes, and what to watch next.')
+    sid = uuid.uuid4().hex[:12]
+    for i, (ask, views, (first, last)) in enumerate(zip(BK_ASKS, bakery_views(), BK_SAID)):
+        store.add_comment(tid, 'owner', general.USER_TYPE, ask)
+        chatlog.put(store, tid, 'turn', f't:{sid}:{i}', {'started': time.time(), 'sid': sid}, state='working', src=f'sid:{sid}')
+        if first: chatlog.step(store, tid, sid, f'said{i}', {'k': 'said', 'text': first}, state='completed')
+        for v in views: chatlog.shown(store, tid, viewspec.shown(v))
+        store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)
+    for kind in ('working', 'finished'): store.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': kind, 'Source': 'demo', 'EventId': f'demo-{sid}-{kind}'})
+    return 3

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { landingTurn } from "./landing.js";
+import { landingKey, landingTurn } from "./landing.js";
 import { says, subState } from "./laneSays.js";
 import {
   AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useLocalRuntime,
@@ -848,7 +848,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); sendBox(); } };
   // ...what the card read (LandingCard's onState) places it, and is handed back so it draws at once wherever it lands
   const [landS, setLandS] = useState(undefined);
-  const landNode = landing ? React.cloneElement(landing, { onState: setLandS, rev: list?.rev || "", ...(landS ? { initial: landS } : {}) }) : null;
+  const landNode = landing ? React.cloneElement(landing, { onState: setLandS, rev: landingKey(list), ...(landS ? { initial: landS } : {}) }) : null;
   // ...and only when it asks for a press or says what one did: "Worked on master - 8 files" alone is the header's diff, said again
   const landAt = landS && (landS.ask || landS.landed) ? landS.at || "" : null;
   // WHAT THE AGENT ASKS STANDS IN THE TURN THAT ASKED IT (conversation.items `asking.turn`): one node, drawn there

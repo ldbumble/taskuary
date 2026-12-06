@@ -489,6 +489,10 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     # written a call against 865 without them, measured on the real CLI (2026-11-11). A classifier has no use for a coding style guide
     if no_hands and not keep: prof['user_settings'] = False
     raw_args = prof.get('args')          # the profile's own, before any road below restricts them
+    # AN AGENT'S CHAT, never a headless one-shot: it is told its card tool (general `carded`), so it is launched with it. Its look is passed as
+    # `research` too (general: research=not hands), which once read as "a report" and left the chat with no server of ours at all (his live
+    # app, 0.4.7.1: a stranger's task on Codex ended "Taskuary's controls were unavailable in this session")
+    chat = str(keep or '').startswith('general:') and str(task_id or '').isdigit()
     if not no_hands and cwd: prof['cwd'] = cwd
     elif not no_hands and cli_tools:
         # An owner-requested setup walkthrough needs the CLI's browser tool, but it still has no
@@ -513,7 +517,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         prof['cwd'] = cwd or str(scratch)
         # ...and AN AGENT'S CHAT SET TO LOOK THINGS UP ONLY keeps its one card tool (agenttools.card_argv; the owner, 2026-12-03: "All cards
         # should work the same") on its task's own token - never the classifier, whose message is its prompt
-        if str(keep or '').startswith('general:') and str(task_id or '').isdigit() and not research:
+        if chat:
             from . import agenttools, terminal
             prof['args'] = agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, prof['args'])
             extra_env = terminal.stranger_env({**terminal.session_env(agent_name, task_id), **(extra_env or {})}, task_id)
@@ -543,7 +547,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
         elif stranger_mode == 'look':                                  # its floor is argv's too, and its card tool rides it (agenttools.card_argv)
             from . import agenttools                                   # ...an agent's chat only: a headless research run gets no tools at all
             floor = clis.readonly_args(c, args)
-            prof['args'], prof['acp_ok'] = (floor if research else agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, floor)), False
+            prof['args'], prof['acp_ok'] = (agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, floor) if chat else floor), False
         if stranger_mode in ('auto', 'look'):
             prof['strict_env'], prof['cwd'] = True, sd
             # ...and its token is bound to this task, never the shared one a caller's session env carried (R28)

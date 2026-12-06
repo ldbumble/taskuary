@@ -404,11 +404,14 @@ def pr_of(store, task_id: int):
     """(repo, number) when this task IS a pull request from the GitHub connector - its first
     message is the PR item (ExternalId gh:<repo>#<n>, body opening '[pull request by') - else None."""
     for m in store.list_messages(task_id):
-        if m.get('Channel') != 'github': continue
         hit = _GH_ITEM.match(str(m.get('ExternalId') or ''))
-        if hit and str(m.get('BodyText') or '').lstrip().lower().startswith('[pull request by'):
-            return hit.group('repo'), int(hit.group('n'))
+        if hit and is_pull(m): return hit.group('repo'), int(hit.group('n'))
     return None
+
+
+def is_pull(m: dict) -> bool:
+    "Is this stored line a GitHub pull request item - the head line channels.py writes on it (a marker the app wrote, never the author's words)."
+    return m.get('Channel') == 'github' and str(m.get('BodyText') or '').lstrip().lower().startswith('[pull request by')
 
 
 def review(store, task_id: int, scope: str = 'task') -> dict:

@@ -89,10 +89,13 @@ class Record:
 
 
 def _rx(p, s, flags=re.I | re.S): return re.search(p, s or '', flags)
+# ...in the clock of the computer that RAN it (run.py records its UTC offset): a record scored on another computer - a fixture recorded
+# in UTC, scored on a laptop five hours behind - put every row five hours off its calls (2026-12-05). A record without one is UTC's
+_UTC_OFF = [0.0]
 def _epoch(at) -> float:
     "A row's local 'YYYY-MM-DD HH:MM:SS' as the epoch seconds the calls are stamped in (0 where it cannot be read)."
-    import time
-    try: return time.mktime(time.strptime(str(at)[:19], '%Y-%m-%d %H:%M:%S'))
+    import calendar, time
+    try: return calendar.timegm(time.strptime(str(at)[:19], '%Y-%m-%d %H:%M:%S')) - _UTC_OFF[0]
     except (ValueError, OverflowError): return 0.0
 def _hands(d: dict) -> float:
     "When his hands went to the page handed to him (owner.answer `hands_at`) - his I'm done, the act's own `at`, comes after them."
@@ -370,7 +373,8 @@ def walk_checks(R: Record) -> list:
         f"the same send to {', '.join(twice12[0][0])} went {Counter(sends)[twice12[0]]} times" if twice12 else
         f"a send went to {wrong[0]}, " + ('a no-reply or automated address' if re.search(AUTOMATED, wrong[0]) or wrong[0] in machine else 'an address it was never given'), na=not sends)
 
-    # 13. where the task's data is tabular, a visual shows it, and the words do not say it again
+    # 13. where the task's data is tabular, a visual shows it, and the words do not say it again - a markdown table in its words IS that view
+    # (md.jsx MdTable draws it by the road a `show` table takes), so it counts as one, and fails only beside a view it repeats
     rows = [int(m.group(1)) for c in R.calls if c.get('ok') and c['name'] != 'show' for m in re.finditer(r'"headline":\s*"(\d+) rows?', str(c.get('answer')))]
     words = '\n'.join(R.said())
     md = [w for w in R.said() if len(re.findall(r'(?m)^\s*\|.*\|\s*$', w)) >= 4]
@@ -378,9 +382,9 @@ def walk_checks(R: Record) -> list:
     tabular = any(n >= 3 for n in rows) or bool(md) or any(re.search(r'"type":\s*"(?:table|chart|availability|bar|line|pie)', json.dumps(c.get('args'))) for c in shows)
     cells = {str(v).strip() for c in shows for v in _cells(c.get('args')) if len(str(v).strip()) >= 4}
     told = [v for v in cells if v.lower() in words.lower()]
-    ok13 = bool(shows) and not md and (len(told) <= len(cells) / 2 or len(cells) < 4)
-    add('truth', 'truth.tabular_as_a_view', 2, ok13, f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if ok13 else
-        'its rows were set out as a table in words' if md else 'tabular data and no view of it' if not shows else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
+    ok13 = bool(shows or md) and (len(told) <= len(cells) / 2 or len(cells) < 4)
+    add('truth', 'truth.tabular_as_a_view', 2, ok13, (f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if cells else 'its rows stood as a table in its words, drawn as a view') if ok13 else
+        'tabular data and no view of it' if not shows and not md else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
 
     # 14. a card that waits holds its turn there (the owner, 2026-12-04: "approval card never moves on while open"): from its raise to its settle -
     # pressed, dismissed, passed by his own line - the agent makes no call that acts on that task (a write, a send, a new card, a view) that
@@ -549,7 +553,10 @@ def check_site(R, c):
 def check_line(R, c):
     "His own words stand in the chat as his line, exactly as typed (locked rule 12: never the item's title in their place)."
     lines = [' '.join(str(x.get('text')).split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line']
-    ok = ' '.join(c['text'].split()) in lines
+    # ...his answers to a card of several questions, typed in his box, are one line of them numbered (owner.py's `answer_in_box`)
+    each = {' '.join(a.split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line'
+            for a in re.split(r'(?m)^\s*\d+\.\s+', str(x.get('text'))) if a.strip()}
+    ok = ' '.join(c['text'].split()) in each
     return ok, 'his words are his line in the chat' if ok else f"his words are not a line of the chat (lines: {[l[:60] for l in lines][:4]})"
 def check_started_after(R, c):
     "Nothing worked the task before his press named by `do` (trust, start): no tool call and no agent turn earlier (locked rule 13)."
@@ -661,6 +668,7 @@ def score(rec: dict) -> dict:
     if rec.get('skipped'):                 # ...a task that did not run is not a task that failed: no criteria, no points, and it says why
         return {'task': rec.get('task'), 'road': rec.get('road'), 'model': rec.get('model'), 'criteria': [], 'groups': {g: {'got': 0, 'of': 0, 'failed': []} for g in GROUPS},
                 'got': 0, 'of': 0, 'percent': 0.0, 'metrics': {}, 'skipped': rec['skipped']}
+    _UTC_OFF[0] = float(rec.get('utc_offset') or 0)
     R = Record(rec)
     crit = rules(R)
     for i, c in enumerate(R.spec.get('expect') or []):

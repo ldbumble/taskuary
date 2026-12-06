@@ -56,7 +56,10 @@ class AssistantToolsTests(unittest.TestCase):
         store = MemoryStore(); a_claude(self)
         args = self._argv(store, general_task(store), 'cli:claude', hands='look')
         self.assertNotIn('--dangerously-skip-permissions', args)
-        self.assertIn('mcp__*', args)                  # a connector may expose writes beside reads
+        # a connector may expose writes beside reads: none is loaded - every MCP tool is denied, or only Taskuary's own server is
+        # (--strict-mcp-config) with only its card-raising tools allowed
+        mcp = [a for i, a in enumerate(args) if i and args[i - 1] == '--allowedTools' and 'mcp__' in a]
+        self.assertTrue('mcp__*' in args or ('--strict-mcp-config' in args and all(x.startswith('mcp__taskuary__') for m in mcp for x in m.split(','))), args)
         self.assertNotIn('Bash', ' '.join(args))
         self.assertNotIn('Write', ' '.join(args))
 

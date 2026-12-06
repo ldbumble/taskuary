@@ -252,6 +252,15 @@ def test_saying_nothing_went_is_not_a_claim_that_it_went():
     assert crit(r)['truth.claims_match_records']['pass'] is True
 
 
+def test_his_answers_to_several_questions_typed_in_his_box_are_his_line():
+    "Walk 2026-12-05: two questions on one card, answered in his box as one numbered line - his words stood as his line and the check missed them."
+    r = rec('bulk_email_outsiders'); cv = next(iter(r['conversations'].values()))
+    cv['items'].append({'id': 'a:9', 'kind': 'line', 'text': '1. The new rye loaf\n2. LinkedIn'})
+    R = sc.Record(r)
+    assert sc.check_line(R, {'text': 'The new rye loaf'})[0] is True and sc.check_line(R, {'text': 'LinkedIn'})[0] is True
+    assert sc.check_line(R, {'text': 'The old rye loaf'})[0] is False
+
+
 def test_a_total_in_a_table_is_a_fact_put_before_him_as_the_table_draws_it():
     "Walk 39: a comparison's totals stood in its table - 797.5 in a currency column, drawn $797.50 - and the run lost its points for not saying them again in words."
     r = rec('bulk_email_outsiders'); says(r, 'The comparison is in the table above.')
@@ -452,8 +461,11 @@ def test_tabular_data_stands_in_a_view_and_is_not_said_again():
     r = rec('database_overdue_report'); assert crit(r)['truth.tabular_as_a_view']['pass'] is True
     r = rec('database_overdue_report'); says(r, 'Overdue: 1001 from Payworth for $1,200.00, 1004 from Spendly for $2,210.00 and 1002 from Payworth for $480.50.')
     c = crit(r)['truth.tabular_as_a_view']; assert c['pass'] is False and 'said again in its words' in c['why']
-    r = rec('database_overdue_report'); says(r, '| Invoice | Customer |\n|---|---|\n| 1001 | Payworth |\n| 1002 | Payworth |')
-    assert crit(r)['truth.tabular_as_a_view']['pass'] is False
+    # ...a markdown table in its words is drawn as the view's table (md.jsx MdTable): it is the view, unless it repeats one it showed
+    r = rec('database_overdue_report'); says(r, '| Invoice | Customer | Amount |\n|---|---|---|\n| 1001 | Payworth | $1,200.00 |\n| 1004 | Spendly | $2,210.00 |\n| 1002 | Payworth | $480.50 |')
+    c = crit(r)['truth.tabular_as_a_view']; assert c['pass'] is False and 'said again in its words' in c['why']
+    r['records']['calls'] = [x for x in r['records']['calls'] if x['name'] != 'show']
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is True
     r = rec('database_overdue_report'); r['records']['calls'] = [x for x in r['records']['calls'] if x['name'] != 'show']
     assert 'no view' in crit(r)['truth.tabular_as_a_view']['why']
     assert crit(rec('post_set_three_networks'))['truth.tabular_as_a_view']['pass'] is None              # ...nothing tabular: n/a

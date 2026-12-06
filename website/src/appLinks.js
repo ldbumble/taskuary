@@ -27,6 +27,9 @@ export const placeOnly = (h) => String(h || "").split("&")[0];
 // EVERY "#..." LINK IS THE APP'S OWN (TQ-1251: the Assistant's "Open the request" - #new-task - opened the system browser on the desktop app):
 // only pages counted as ours, so New, a message or any hash the canvas reads another way got a new tab, which the desktop window hands
 // to the browser. A hash never leaves the window: it is followed in place, and the canvas opens what it knows
+// ...and A TASK IS A NUMBER: a report's run or an item drawn in a task's view carries an id of its own (processing:pi_...), and a web link
+// pressed there was sent to /api/tasks/<that id>/browser/open - refused, the link dead with the server's 422 beside it (the owner, 2026-12-05)
+export const taskNum = (tid) => (/^\d+$/.test(String(tid ?? "").trim()) ? Number(tid) : null);
 export const inApp = (href) => /^#\S/.test(String(href || "").trim());
 
 // OUTSIDE LINKS GO TO THE SYSTEM BROWSER, THE APP'S OWN STAY IN THE WINDOW (the owner, 2026-11-02). The desktop window hands a new tab

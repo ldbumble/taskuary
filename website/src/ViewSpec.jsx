@@ -4,8 +4,8 @@
 // Its buttons are never the page's own (data-tq-view-skip): the reader that lights one never finds this copy instead.
 // A VIEW IS DRAWN, NEVER ITS JSON (the owner, 2026-11-15): a spec the page cannot read is no view (viewSpec.viewOf - it stays a step), and one
 // that throws while drawing says so in a line - a view never takes the chat down with it.
-import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTableFit } from "./tableFit.js";
+import React, { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { markNums, useTableFit } from "./tableFit.js";
 import { Button, MenuItem, Slider, Switch, TextField } from "@mui/material";
 import PickedIcon from "@mui/icons-material/CheckRounded";
 import PlanDone from "@mui/icons-material/CheckBoxRounded";
@@ -29,7 +29,7 @@ import { run as pageRun } from "./pageView.js";
 import { openAppLink } from "./appLinks.js";
 import api from "./api.js";
 import Artifact from "./Artifact.jsx";
-import { asks, buttonOf, colName, columnsOf, evalExpr, fillIn, fmtAs, labels, placesOf } from "./viewSpec.js";
+import { asks, buttonOf, colName, columnsOf, evalExpr, fillIn, fmtAs, labels, nodesOf, placesOf } from "./viewSpec.js";
 import { overlap, rangeLabel, ticksOf, timeLabel } from "./availability.js";
 
 // ── A VIEW HE CAN WORK WITH (after json-render's state and actions): its values (the spec's `state`), moved by its controls on his screen
@@ -66,15 +66,25 @@ function Table({ columns, rows }) {
   const p = useMemo(() => Object.fromEntries(names.map((c, i) => [c, fmts[i] ? placesOf(objs.map((r) => numOf(r[c])), fmts[i]) : places(objs, c)])), [names, objs, fmts]);
   // ...and a cell written with its money's symbol keeps it (round 4, 2026-11-22: "$1,234" read as a number drew as "1,234" - the price lost its "$")
   const show = (r, c, i) => (r[c] == null ? "" : !nums.has(c) ? String(r[c]) : fmts[i] ? fmtAs(numOf(r[c]), fmts[i], p[c]) : withSym(r[c], fmtNum(numOf(r[c]), p[c])));
-  // ...A TABLE WIDER THAN THE TURN'S COLUMN TAKES THE ROOM ITS COLUMNS NEED (the owner, 2026-11-23: "if it requires full page it can"), by the
-  // one rule every table fits by (tableFit.js)
-  const ref = useRef(null);
-  useTableFit(ref, [names, objs]);
-  return <div className="tq-view-table" ref={ref}><table>
+  return <TableBox deps={[names, objs]}>
     <thead><tr>{names.map((c) => <th key={c} scope="col" className={nums.has(c) ? "n" : ""}>{c}</th>)}</tr></thead>
     <tbody>{objs.map((r, j) => <tr key={j}>{names.map((c, i) => <td key={c} className={nums.has(c) ? "n" : ""} title={show(r, c, i)}>{show(r, c, i)}</td>)}</tr>)}</tbody>
-  </table></div>;
+  </TableBox>;
 }
+// ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by the
+// one rule every table fits by (tableFit.js); `mark` sets what its drawn cells say of themselves
+function TableBox({ deps, mark = null, children }) {
+  const ref = useRef(null);
+  useTableFit(ref, deps);
+  useLayoutEffect(() => { const t = ref.current?.querySelector("table"); if (mark && t) mark(t); }, deps);    // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="tq-view-table" ref={ref}><table>{children}</table></div>;
+}
+// ...AND A TABLE IN AN AGENT'S WORDS (md.jsx, the walk 2026-12-05: written as markdown it drew as a grid unlike its `show` table): the same frame,
+// card and box, its numbers right-aligned as here, its cells the words' own - a link in one stays a link
+export const WordsTable = ({ children }) => (
+  <Artifact as="section" className="tq-dash tq-view" data-tq-view="" aria-label="A table from the agent">
+    <div className="tq-view-el" data-tq-view-el="table"><section className="tq-view-card flush"><TableBox deps={[children]} mark={markNums}>{children}</TableBox></section></div>
+  </Artifact>);
 
 // ...its cells worked out against the view's values and their own row's columns (lower case, _ for a space: viewSpec.colName)
 function TableNow({ columns, rows }) {
@@ -201,6 +211,12 @@ function Availability({ p: now, id }) {
   </div>;
 }
 
+// ANY PICTURE OF NUMBERS (viewspec `plot`, a Vega-Lite spec) and WHERE IT WENT (`flow`, a Sankey): each drawn by a module of its own, fetched
+// only when a view holds one - Vega and d3-sankey never ride the page's own bundle, and a task open never waits on them. Its room is held
+// while it comes, so nothing below it jumps
+const PlotView = React.lazy(() => import("./PlotView.jsx")), FlowView = React.lazy(() => import("./FlowView.jsx"));
+const Held = ({ h, children }) => <Suspense fallback={<div className="tq-view-plot-wait" style={{ height: h }} aria-busy="true" />}>{children}</Suspense>;
+
 const NOTE = { info: InfoIcon, success: OkIcon, warning: WarnIcon };
 const Note = ({ p }) => { const tone = p.tone || "info", Icon = NOTE[tone];
   return <aside className={`tq-view-note ${tone}`} role="note"><Icon aria-hidden sx={{ fontSize: 18 }} />
@@ -263,6 +279,8 @@ const DRAW = {
   table: (p) => <Block p={p} flush><TableNow columns={p.columns} rows={p.rows} /></Block>,
   stats: (p) => <><Head p={p} /><Stats items={p.items} /></>,
   chart: (p) => <Block p={p}><ChartNow {...p} /></Block>,
+  plot: (p) => <Block p={p}><Held h={p.spec.height > 0 ? p.spec.height + 40 : 200}><PlotView spec={p.spec} /></Held></Block>,
+  flow: (p) => <Block p={p}><Held h={Math.max(140, Math.min(480, nodesOf(p.rows).length * 26))}><FlowView links={p.rows} format={p.format} /></Held></Block>,
   list: (p) => <Block p={p}><ul className="tq-view-list">{p.items.map((x, i) => <li key={i}>{x}</li>)}</ul></Block>,
   steps: (p) => <Block p={p}><ol className="tq-view-list steps">{p.items.map((x, i) => <li key={i}><b>{i + 1}</b><span>{x}</span></li>)}</ol></Block>,
   checklist: (p) => <Checklist p={p} />,

@@ -1528,12 +1528,15 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const sendToAgentPress = async () => {
     const id = selected;
     if (!beginStart(id, "general")) return;
-    setErr(""); setStartFail(null); setToAgent(id);
-    try { await sendToAgent(api, id); }
-    catch (e) { if (!stale(id)) { const msg = opError(e, "The agent did not start"); setErr(msg); setStartFail({ ...failOf(e), text: msg, again: sendToAgentPress }); } }
+    // ...the chat opens on the start's own answer (taskOps.runOperation keeps its read): opened before it, the lines the start wrote landed
+    // above the turn drawn at work and pushed it down (a walk, 2026-12-05). Till then the press shows on itself
+    setErr(""); setStartFail(null);
+    try { await sendToAgent(api, id); if (!stale(id)) setToAgent(id); }
+    catch (e) { if (!stale(id)) { setToAgent(id); const msg = opError(e, "The agent did not start"); setErr(msg); setStartFail({ ...failOf(e), text: msg, again: sendToAgentPress }); } }
     finally { endStart(id); if (!stale(id)) { setChatRead((n) => n + 1); loadDetail(id); } loadTasks(); onChanged?.(); }
   };
-  const solo = toAgent !== selected && soloTodo({ kind: t?.Kind, started: !!(term || hasRecord || generalStarted || hasGeneralHistory || queuedRow || agentOpening || failedRun) }),
+  // ...and it stays the to-do while its start is on its way: a write the start made re-read the task, and the chat opened on a half-written list
+  const solo = toAgent !== selected && (startingAgent === "general" || soloTodo({ kind: t?.Kind, started: !!(term || hasRecord || generalStarted || hasGeneralHistory || queuedRow || agentOpening || failedRun) })),
     secs = solo ? SECTIONS.slice(0, 1) : SECTIONS;
   // THE RESULT (the redesign, owner-approved 2026-10-21): an agent that has stopped and saved - or finished, or stopped - with a record
   // to show; the work column's agent half is its result then, the session one "Replay the session" line in it
@@ -2635,6 +2638,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         came in starts the agent, whose chat then opens beside it (sendToAgentPress) */}
                     {solo && !closedSaid && <Box data-tq-solo-box="" sx={{ mt: "auto", position: "sticky", bottom: 0, zIndex: 1, bgcolor: SHADE, pt: 1, pb: 0.5 }}>
                       <Button variant="contained" disableElevation size="small" data-tq-send-to-agent="" disabled={!!startingAgent}
+                        startIcon={startingAgent ? <CircularProgress size={11} color="inherit" /> : null}
                         title={btnHint("regular_agent")} onClick={sendToAgentPress}>{btn("regular_agent")}</Button></Box>}
                   </Box>
                 )}

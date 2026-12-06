@@ -22,7 +22,7 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
 
     def _slow_reset(self):
         """The real reset's effect, held until the test lets it go."""
-        def reset(store, keep=False): self.gate.wait(10); store.set_setting(WALK_KEY, 'new chat', 'system')
+        def reset(store): self.gate.wait(10); store.set_setting(WALK_KEY, 'new chat', 'system')
         return mock.patch.object(general, 'retire_dock', return_value=1), mock.patch.object(funnel, 'reset_walk', reset)
 
     def test_a_pile_read_before_the_reset_finishes_waits_and_then_sees_the_new_walk(self):

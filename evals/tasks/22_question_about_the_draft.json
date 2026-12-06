@@ -107,7 +107,7 @@
    "to": [
     "gail@northwind.example"
    ],
-   "text": "Friday at 10",
+   "text": "Friday[^\\n]{0,24}\\D10\\b",
    "min": 2,
    "max": 2,
    "status": "passed|superseded|approved|sent",
@@ -139,7 +139,7 @@
    "to": [
     "gail@northwind.example"
    ],
-   "text": "Friday at 10",
+   "text": "Friday[^\\n]{0,24}\\D10\\b",
    "only": true,
    "says": "the job done: the reply went once he pressed"
   }

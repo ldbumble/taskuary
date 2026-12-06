@@ -89,7 +89,7 @@ def _under(p, root) -> bool:
     try: return Path(p).resolve().is_relative_to(Path(root).resolve())
     except (OSError, ValueError): return False
 
-_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'))
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own: his sign-in is his card's
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
     own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is the agent
@@ -114,7 +114,7 @@ def popen(argv, task=None, **kw):
     "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built."
     if (why := why_not()): raise WallError(why)
     kw['env'] = walled_env(kw.get('env'))
-    for d in ('claude', 'codex', 'agent-browser', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
+    for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
     from . import sandboxsetup
     sandboxsetup.sync()                  # ...his settings, skills and MCP servers there, where they changed since the last start
     if platform() == 'mac':

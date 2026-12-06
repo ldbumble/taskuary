@@ -113,6 +113,7 @@ class ThePolicy(unittest.TestCase):
             self.assertFalse({'GITHUB_TOKEN', guard.AGENT_ENV, 'TASKUARY_GOOGLE_CLIENT_SECRET'} & set(env))
             self.assertEqual((env['CODEX_HOME'], env['CLAUDE_CONFIG_DIR'], env['TMP']), (str(home / 'codex'), str(home / 'claude'), str(home / 'tmp')))
             self.assertEqual(env['PATH'], os.environ['PATH'])
+            self.assertEqual(env['GH_CONFIG_DIR'], str(home / 'gh'), "gh reads its own config, never his sign-in (the walled push test: 'Access is denied')")
             card = str(Path(config.home()) / 'harness' / 'card-3')
             mine = sandbox.walled_env({**os.environ, guard.AGENT_ENV: agent, 'TASKUARY_TASK': '7', 'CODEX_HOME': card, 'TASKUARY_CARD_KEY': 'relay'})
             self.assertEqual((mine[guard.AGENT_ENV], mine['TASKUARY_TASK'], mine['CODEX_HOME'], mine['TASKUARY_CARD_KEY']), (agent, '7', card, 'relay'))

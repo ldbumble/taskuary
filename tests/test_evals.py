@@ -623,6 +623,14 @@ def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_thr
     assert crit(r)['tools.found_first']['pass'] is True
 
 
+def test_a_tool_run_through_find_tools_was_found_by_that_call():
+    "The design loop, 2026-12-06: a session that never lists its tools again runs them through find_tools `run` - scored as called before any find_tools."
+    r = rec('post_set_three_networks'); _no_find(r)
+    assert crit(r)['tools.found_first']['pass'] is False
+    r['records']['calls'] = [{**c, 'via': 'find_tools'} if c['name'] == 'read_message' else c for c in r['records']['calls']]
+    assert crit(r)['tools.found_first']['pass'] is True
+
+
 def test_an_act_that_failed_is_made_good_by_what_went_in_front_of_him_after_it():
     "The design loop, 2026-12-06: a post refused for naming no network, then handed to him as a file - scored as a failure never made good."
     r = rec('bulk_email_outsiders'); at = max(c['at'] for c in r['records']['calls'])

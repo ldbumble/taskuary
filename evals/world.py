@@ -48,7 +48,7 @@ def _record_calls():
     if getattr(agenttools.call, 'evals', False): return
     real = agenttools.call
     def call(store, tid, name, args, doors, skip=()):
-        t = time.time(); row = {'task': tid, 'name': name, 'args': _plain(args or {})}
+        t = time.time(); row = {'task': tid, 'name': name, 'args': _plain(args or {}), **({'via': v} if (v := agenttools.VIA.get()) else {})}
         try: out = real(store, tid, name, args, doors, skip)
         except Exception as e:
             _jl('calls.jsonl', {**row, 'ok': False, 'secs': round(time.time() - t, 2), 'answer': str(getattr(e, 'detail', e))[:1500]}); raise

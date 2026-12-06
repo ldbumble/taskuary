@@ -376,6 +376,7 @@ def bare(name) -> str:
 # to its shell, or read Taskuary's source and posted to this door by hand). find_tools is always listed: with `run` it IS the call of the tool
 # `query` names, on every door from here on - the hold, the press, the record, the step drawn (as_called). No second dispatch
 FIND = 'find_tools'
+VIA = __import__('contextvars').ContextVar('taskuary_tool_via', default='')     # the tool a call came in through, where that is not its own name
 def _run_of(args):
     "(the tool, its arguments) a find_tools call with `run` runs - None where it only finds: no `run`, or `query` names no tool."
     try: a = _arguments(args)
@@ -975,8 +976,8 @@ def _turn_began(store, tid: int) -> float:
     return max(float(at or 0), time.time() - 600)
 def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'             # ...a call that raises a card: an act of the agent's
 def makes_good(name: str) -> bool:
-    "Does a call of `name` that went put something in front of him - a card, a view, a file - and so make good an act that failed before it?"
-    return name == 'show' or acts(name)
+    "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"
+    return name in ('show', 'ask_owner') or acts(name)
 def _failed(store, tid: int, name: str) -> None:
     began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name)
     for at, item in _TICKED.pop((id(store), int(tid)), []):
@@ -1069,15 +1070,15 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         raise
     if name == 'tick' and (args or {}).get('done', True) is not False:
         k, now = (id(store), int(tid)), time.time(); _TICKED[k] = [x for x in _TICKED.get(k, []) if x[0] > now - 600] + [(now, str(args.get('item')))]
-    # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a view or a file shown
-    # (the design loop, 2026-12-06: a post refused for naming no network, the post handed to him as a file instead, and the tick after it
-    # refused "propose failed in this turn" with a next step that could never be taken): the work done another way is the agent's to judge
-    if name == 'show': _FAILED.pop((id(store), int(tid)), None)
-    if not acts(name) or not isinstance(out, str): return out
-    try: got = json.loads(out)
+    # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a question asked, a view
+    # or a file shown (the design loop, 2026-12-06: a post refused for naming no network; the post handed to him as a file on one walk, and
+    # on another he was asked where and said "just write it here" - and the tick after it was refused "propose failed in this turn", with
+    # a next step that could never be taken): the work done another way is the agent's to judge
+    try: got = json.loads(out) if isinstance(out, str) and acts(name) else None
     except ValueError: got = None
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
-    elif isinstance(got, dict) and got.get('ok') is True: _FAILED.pop((id(store), int(tid)), None)
+    elif makes_good(name): _FAILED.pop((id(store), int(tid)), None)
+    if not acts(name) or not isinstance(out, str): return out
     # ...AND WHEN ITS STEP AFTER HIS PRESS WAKES IT, SAID AS IT STANDS (the design audit, 2026-11-27: `then: "When Gail and Ray reply ..."` ran
     # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once
     if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
@@ -2205,14 +2206,16 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
     if m == 'tools/list': return ok({'tools': listing(skip, tid, store)})
     if m == 'tools/call':
         name, args = p.get('name'), p.get('arguments') or {}
+        asked = bare(name)
         if name not in skip:
             try: name, args = aliased(name, args)
             except ValueError: pass
+        VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
             with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
-        logger.info(f'tools: {name} called with {json.dumps(shape(args), ensure_ascii=False)[:1200]}')
+        logger.info(f"tools: {name} called{' through ' + VIA.get() if VIA.get() else ''} with {json.dumps(shape(args), ensure_ascii=False)[:1200]}")
         # ...EVERY ANSWER SCRUBBED, whatever tool made it (redact.scrub): what comes back here goes on to the agent's provider
         # ...as the data it is where it is JSON (scrub_json): read decoded, a value's line starts where it starts and its key is its label
         from .redact import scrub, scrub_json

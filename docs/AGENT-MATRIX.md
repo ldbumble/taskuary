@@ -79,7 +79,7 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
    `evals/shots.py`'s sampler on walks, and `website/browser/rules.mjs` with its own sampler on the demo world in CI, with different ids
    and thresholds (the working state: 1 s there, 300 ms here). One table (`evals/screenrules.py`), one sampler (plain probe files both
    runners load), all thirteen rule-checks rows in it, duplicates merged; the CI job stays and reads that table.
-3. **One card is still built from three reads (rows 13, 14) - open; seen on his screen** (task 4, HIPAA walk 1: two settled post cards
+3. **One card is still built from three reads (rows 13, 14) - open; the trade of places it was blamed for is fixed elsewhere** (cde4b536f: `chatStream.withCards`, the one placer of a turn's cards, sent a card that waits again to the turn's foot, under one raised after it) (task 4, HIPAA walk 1: two settled post cards
    traded places for 4 s after a press). Where a card stands comes from `/conversation`; its row from
    `/api/tasks/{id}` `reviews`, or - a post's - from `/assistant` `cards` (`ActReview`). `cardView.js` `noteRead` reconciles their views by
    which read was asked last. A settled card's row is already kept whole in its chat row (`card.final` -> `chatlog.keep`); a live card's
@@ -114,7 +114,7 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     `design-question_about_the_draft-codex-1`: no `tools/list` after `find_tools`; the agent ran `taskuary --search` in its shell; on task 3 it read Taskuary's source and called the door by hand). It is intermittent:
     in one session a `tools/list` followed each `find_tools` within 0.5 s. Nothing in Taskuary notices a list never read again. The
     shell's `taskuary` verbs are themselves a second road to every tool (`cli.py`, kept "for a CLI with no MCP").
-15. **Who is behind a task is decided twice (row 12) - open.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
+15. **Who is behind a task was decided twice (row 12) - fixed (cde4b536f): the page reads the server's `ReadsReply` only.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
     `hasCorrespondent` on the page ("the same list").
 
 16. **`show` offered the type it refuses (row: views) - fixed.** `text`, `note` and `grid` are among a view's own types, and a view of only
@@ -127,8 +127,12 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
 18. **In a walk the search tool and the browser saw different worlds (evals) - fixed.** `web_search` reads the real web; the stand-in sites
     answer only the browser. A task whose material is on a stand-in site cannot be found by searching.
 
-19. **The scorer says words were never drawn that the screen shows (evals) - open.** `score.undrawn` compares an answer's markdown with the
+19. **The scorer said words were never drawn that the screen shows (evals) - fixed (cde4b536f).** `score.undrawn` compares an answer's markdown with the
     page's text; italics and a link in code marks do not match.
+
+    **Flaw 14, the shape proposed and not built:** `find_tools` is always listed, so it can be the door - an optional `run` beside `query`
+    (the named tool's arguments) that runs that tool at once, rewritten to the tool's own call where the message comes in
+    (`server.mcp_rpc`, before a held call is recognised) and read back as the tool it ran (`agenttools.as_called`). No new tool, one road.
 
 ## Walk log
 
@@ -235,7 +239,7 @@ intermittent and still open.
 | 2 `signed_form_with_signature` | 100% | 100% | not walked |
 | 3 `mailbox_six_months` | 100% | 100% on walk 2 (flaw 14 open) | not walked |
 | 4 `question_left_by_its_turn` | 100% on walk 2 | 73.3% - not passed (AI: never asked; flaw 17) | not walked |
-| 5 `video_transcript_checklist` | 94.3% on walk 2 - correct on screen, one scorer false alarm (flaw 19) | 96.2% - not passed (AI) | not walked |
+| 5 `video_transcript_checklist` | 100% on walk 2 (scorer fixed) | 96.2% - not passed (AI) | not walked |
 
 The closing re-walk of every passed task was not run.
 

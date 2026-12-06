@@ -139,9 +139,10 @@ jobs:
         with: { name: web-as-ci-built-it, path: taskuary/web, retention-days: 3 }
 
   rule-checks:
-    # THE OWNER'S STANDING SCREEN RULES (website/browser/rules.mjs, one row each): the demo world - invented people, recorded agents, no
-    # model - driven in the runner's own headless Chrome at 1400 and 1000 px. A row that fails is a regression of something he ruled on:
-    # the product is fixed, never the row. rule-checks.json holds each row's verdict and why.
+    # THE OWNER'S STANDING SCREEN RULES - the one table the walks' scorer reads too (evals/screenrules.py, one row each): the demo world -
+    # invented people, recorded agents, no model - driven in the runner's own headless Chrome at 1400 and 1000 px (rule-checks.mjs plays
+    # the scenes and judges nothing; `python -m evals rules` judges them by the table). A row that fails is a regression of something he
+    # ruled on: the product is fixed, never the row. rule-checks.json holds each row's verdict and why.
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

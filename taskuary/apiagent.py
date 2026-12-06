@@ -506,7 +506,7 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         if held and (no := _pressed(tid, sid, held)): return no
         import subprocess, time
         # ...its own process group off Windows, so the whole of it can be ended (_kill)
-        p = spawn.popen(shellgate._argv(shell, cmd), cwd=cwd, env=env_of(store, tid, sid), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        p = spawn.agent(shellgate._argv(shell, cmd), task=tid, cwd=cwd, env=env_of(store, tid, sid), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                         stdin=subprocess.DEVNULL, start_new_session=True)
         stop, end = STOPS.get((tid, sid)), time.monotonic() + RUN_WAIT
         while True:

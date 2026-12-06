@@ -395,23 +395,45 @@ loosened to the fact it carried. The shapes, each many times over:
   ten-group sweep, 160 overlapping files (4,644 tests) after the first merge, 22 after the second, all passing. The one failure seen
   under a loaded machine (`test_agent_toolbox.py`, a timing check) passed alone and in the later full-file run.
   `tests/test_approval_corpus.py` (new on master, not touched here) fails two Windows-path cases on Linux; CI does not run Linux.
-- CI: see the table below.
+- CI: see "CI shard runtimes" and "What was red" below.
 
 ## CI shard runtimes (the pytest step, minutes:seconds)
 
-Before: run 47610815078, the branch when it held only `tests/waiting.py` (master's suite). After: run 47664275109, still running when this was written.
+Before: run 47610815078, the branch when it held only `tests/waiting.py` (master's suite at that hour).
+After: run 47664275109, the merged cleanup with master as of 15:00 UTC merged in.
 
 | part | Windows before | Windows after | macOS before | macOS after |
 |---|---|---|---|---|
-| 1 | 14:05 | pending | 14:45 | pending |
-| 2 | 16:21 | pending | 9:44 | pending |
-| 3 | 12:50 | pending | 7:23 | pending |
-| 4 | 13:28 | pending | 10:01 | pending |
-| 5 | 8:12 | pending | 11:47 | pending |
-| 6 | 15:59 | pending | 16:51 | pending |
-| total | 80:55 | pending | 70:31 | pending |
+| 1 | 14:05 | 15:09 | 14:45 | 14:47 |
+| 2 | 16:21 | 21:40 | 9:44 | 7:15 |
+| 3 | 12:50 | 10:28 | 7:23 | 7:55 |
+| 4 | 13:28 | 13:04 | 10:01 | 16:33 |
+| 5 | 8:12 | 20:02 | 11:47 | 11:18 |
+| 6 | 15:59 | 16:47 | 16:51 | 11:16 |
+| total | 80:55 | 97:10 | 70:31 | 69:04 |
 
+**The suite did not get faster on CI, and the table cannot show what the cleanup saved.** Three things moved between the two runs:
+the parts are dealt by file size, so 2,800 fewer lines dealt the heavy files differently (Windows part 5 drew
+`processing/test_cold_rail_after_restart.py`, 289 s by itself, and part 2 drew `test_presses_count_statements.py` at 461 s beside
+the 365 s query corpus); master grew by some forty commits in between; and three full runs shared the runners while this one ran.
+The long tests are the heavy untouched ones, not waits: none of the slowest fifteen in either slow part is a cleaned test waiting out
+its budget. What the cleanup removed is on the order of a minute or two of fixed sleeping across the whole suite - real, but below
+the noise of a run. The honest gain is flake resistance (a wait that scales its budget on CI instead of a guess), not minutes.
+`tools/test_shard.py`'s measured shares are now stale and are the lever for the part times.
 
+### What was red, and whose it is
+
+Every test the cleanup touched passed on Windows and macOS in run 47664275109. The run was not green; nothing red was the cleanup's:
+
+- `tests/test_contract_lock.py` (Windows 2, macOS 3): master had edited the locked `test_presses_count_statements.py` without the
+  LOCK; master reverted that itself an hour later, and the revert is merged here.
+- `tests/processing/test_presses_count_statements.py::test_his_words_on_an_item_start_its_task_without_waiting_on_anything`
+  (locked): with the revert it fails again as it does on master - the product runs 642 statements where the lock allows fewer.
+  It was red in the "before" run too. The fix is in product code or the owner's lock; neither is this job's to touch.
+- `tests/test_approval_corpus.py`, two Windows-path cases (macOS 2): new on master that morning, untouched here, fails off Windows.
+- `tests/test_audit_scenarios.py::test_scenario[q-coding]` failed once on Windows in a later run (47666852290) and passed in the two
+  runs before it and locally. `tests/audit_scenarios.py` changed only in which `until` it calls. Seen once; watch it.
+- `tests/test_agent_toolbox.py::...test_every_bad_shape_is_answered_at_once...` is a timing check that also fails on master's own runs.
 
 ## What is left
 

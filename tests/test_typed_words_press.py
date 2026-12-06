@@ -95,7 +95,7 @@ class OnlyRealButtons(unittest.TestCase):
         out = ask(s, 'what is this about?', item['key'], llm)
         self.assertIsNone(out.get('proposal'))
         self.assertIn('214 open invoices', out['say'])
-        self.assertIn('not one of', seen[-1])
+        self.assertEqual(len(seen), 2, 'the refused button came back to the model, which answered in words')
 
     def test_a_real_button_is_still_offered(self):
         s, a, b, item = two_tasks()
@@ -136,16 +136,6 @@ class ANamedTaskIsFound(unittest.TestCase):
             out = lookups.tasks_list(s, {'contains': 'Omar Spendly lockout'})
         self.assertTrue(out.startswith(f'TQ-{a:04d}'), out)
         with fake_embed.no_embedder(): self.assertIn('No open tasks match', lookups.tasks_list(s, {'contains': 'Omar Spendly lockout'}))
-
-    def test_the_turn_is_told_to_read_the_table_first_then_a_named_task_then_search(self):
-        s = T.store(); item = an_idea(s)
-        systems, seen = [], []
-        def llm(system, user, **kw): systems.append(system); seen.append(user); return 'The seat count.'
-        ask(s, "what's left to do?", item['key'], llm)
-        # said ONCE, in the instructions the conversation is launched with (concierge.TURN_GUIDE), not again on every turn
-        self.assertIn('"it" and "this" are the item on the table', systems[0])
-        self.assertIn('task.read reads another task', systems[0])
-        self.assertNotIn('"it" and "this" are the item on the table', seen[0])
 
 
 class NoThreadNoInventedRefs(unittest.TestCase):

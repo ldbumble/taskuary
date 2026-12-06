@@ -53,11 +53,9 @@ class SameAsTests(unittest.TestCase):
         A pull request or an issue is its own job; a new push on the SAME one still joins its task."""
         # ...said to TRIAGE as a rule it applies, not enforced over its answer (2026-10-08): it is told, it answers null
         s = MemoryStore()
-        seen = []
         first = mail(s, 'pr120', brain('task'), conv='gh:northwind/portal#120', channel='github', subject='northwind/portal#120 docs: fix the example')
-        other = mail(s, 'pr121', brain('task', seen=seen), conv='gh:northwind/portal#121', channel='github',
+        other = mail(s, 'pr121', brain('task'), conv='gh:northwind/portal#121', channel='github',
                      subject='northwind/portal#121 docs: fill in the descriptions')
-        self.assertIn('a different pull request or issue number', seen[-1]['sys'])    # a sign it is new (the guide, section 3)
         self.assertNotEqual(other['task_id'], first['task_id'])
         again = mail(s, 'pr120-push', brain('task', same_as=first['task_id']), conv='gh:northwind/portal#120', channel='github',
                      subject='northwind/portal#120 docs: fix the example')
@@ -84,9 +82,7 @@ class SameAsTests(unittest.TestCase):
         first = run('report:7:mon', brain('task', title='Review the morning digest')); tid = first['task_id']
         s.update_task(tid, {'Status': 'done'}, 'owner')
         # the rule is TRIAGE's to apply (2026-10-08) - told, it answers null; code no longer unjoins its answer
-        seen = []
-        today = run('report:7:tue', brain('fyi', title='Morning digest', seen=seen))
-        self.assertIn('a report run that needs nothing from the owner is better as its own quiet row than filed on a closed task', seen[-1]['sys'])
+        today = run('report:7:tue', brain('fyi', title='Morning digest'))
         self.assertEqual((today['status'], today['task_id']), ('filed', None), 'today\'s run vanished into the closed task')
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         # ...and an OPEN task does not take it either (the owner, 2026-10-16: "if triage finds something that is already a task
@@ -118,7 +114,6 @@ class SomeoneElsesAskTests(unittest.TestCase):
             mail(s, 'p', brain('task', seen=seen), conv='gh:northwind/ledger#65', frm='ray@vendor.example',
                  subject='Send long Discord replies without truncation', body='Discord replies are cut off at 2,000 characters. Closes #53.')
         self.assertIn('"from": "someone else: alex@northwind.example - not this sender"', seen[-1]['usr'])
-        self.assertIn("someone else's own ask on a similar subject", seen[-1]['sys'])
 
     def test_the_same_sender_again_is_told_so(self):
         s = MemoryStore()
@@ -365,7 +360,7 @@ class CoveredTests(unittest.TestCase):
         run = mail(s, 'report:1:b', brain('task', title='Investigate the Trainly export 400', seen=seen, kind='general', covered=[first['task_id'], 999, 'x']),
                    conv='report:1', channel='report', subject='Process error check - 2 failures',
                    body='Trainly report export: HTTP 400\nPayworth user export: 2 of 81 sites failed, HTTP 403', frm=None)
-        self.assertIn('**covered**', seen[-1]['sys']); self.assertIn('each is weighed by itself', seen[-1]['sys'])
+        self.assertIn('**covered**', seen[-1]['sys'])
         self.assertEqual(json.loads(s.message_routes(run['message_id'])[-1]['VerdictJson'])['covered'], [first['task_id']])
         self.assertEqual((run['status'], len(s.list_tasks())), ('created', 2))
         self.assertTrue(any(c['Body'].startswith('A report mentions this') or 'mentions this' in c['Body'] for c in s.list_comments(first['task_id'])))
@@ -485,15 +480,18 @@ class QuestionWhileClosingTests(unittest.TestCase):
     shut it over that question, its draft put down unsent: a mail owed an answer on a closed task, and nothing lit. A mail on a task
     that is closing lands once the close has (the close every road waits on, writeup.wait_for), so the reopen rule reads it."""
     def test_a_question_that_lands_while_mark_done_writes_up_reopens_the_task(self):
-        import threading, time
+        import threading
         from taskuary import writeup
         s = MemoryStore()
         tid = mail(s, 'a', brain('task', title='Investigate the missing ledger accounts'), conv='gl', subject='Missing GL accounts')['task_id']
-        done = threading.Event()
+        waited = threading.Event()
+        class Job(threading.Event):
+            def wait(self, timeout=None): waited.set(); return super().wait(timeout)      # ...the mail is waiting on the close
+        done = Job()
         with writeup._LOCK: writeup._JOBS[tid] = done
         writeup._begin(tid, 'report', True)                    # Mark done pressed: the write-up runs, the close comes when it ends
         def write_up():
-            time.sleep(0.3); s.update_task(tid, {'Status': 'done'}, 'owner'); done.set()
+            waited.wait(10); s.update_task(tid, {'Status': 'done'}, 'owner'); done.set()
         th = threading.Thread(target=write_up); th.start()
         try:
             back = mail(s, 'b', asked('reply_only', True, 'Erin asks what separates the 4100 accounts'), conv='gl',

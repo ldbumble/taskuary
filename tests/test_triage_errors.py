@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import ingest, server
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 MSG = {'external_id': 'e1', 'channel': 'email', 'from_email': 'someone@partner.example', 'from_name': 'Someone',
        'conversation_id': 'conv-e1', 'subject': 'Refund for Watson', 'body': 'Please look at the attached history.',
@@ -137,7 +138,7 @@ class RetryTests(unittest.TestCase):
                 results.append(self.c.post(f'/api/messages/{mid}/retriage').status_code)
         ts = [threading.Thread(target=click) for _ in range(2)]
         for t in ts: t.start()
-        import time; time.sleep(0.3); gate.set()
+        until(lambda: results); gate.set()                    # ...the second click was answered while the first still works
         for t in ts: t.join(10)
         self.assertEqual(sorted(results), [200, 409])
         self.assertEqual(len(self.s.list_tasks()), 1)

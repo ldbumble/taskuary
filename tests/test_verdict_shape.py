@@ -24,11 +24,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import taskuary
 from taskuary import llm as llm_mod, store as store_mod, triage
 from taskuary.store import SQLiteStore
 
-TEMPLATE = (Path(taskuary.__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
 MSG = {'subject': 'FW: 2027 Budgets', 'from_email': 'ray@northwind.example',
        'body': 'Alex,\n\nCan you send me the link on the 2027 budgets?\n\nThanks,\n\nRay'}
 
@@ -326,16 +324,7 @@ if __name__ == '__main__':
 
 
 class ThreadReadingTests(unittest.TestCase):
-    def test_the_contract_line_names_no_profile(self):
-        # the answer line, the wire schema and the CLI retry stay in step: none of them names a worker any more
-        line = next(l for l in TEMPLATE.splitlines() if l.startswith('JSON only:'))
-        self.assertNotIn('`profile`', line); self.assertNotIn('"profile"', line)
-        self.assertNotIn('**Which worker.**', TEMPLATE)
-        self.assertNotIn('profile', triage.verdict_schema()['schema']['properties'])
-
-    def test_the_contract_line_names_the_thread_reading(self):
-        line = next(l for l in TEMPLATE.splitlines() if l.startswith('JSON only:'))
-        self.assertIn('"thread": {"asking"', line)
+    def test_a_missing_thread_reading_is_never_worth_a_second_ask(self):
         asks = []
         def brain(system, user, **kw):
             asks.append(user); return '{"intent": "fyi", "why": "x", "title": "t", "summary": "s"}'

@@ -10,6 +10,7 @@ from unittest import mock
 import pytest
 
 from taskuary import spawn, unpack, update
+from tests.waiting import until
 
 ROOT = Path(__file__).resolve().parent.parent / 'taskuary'
 REAL_POPEN = spawn.popen          # conftest swaps it for its process guard after import; these tests fake one level lower
@@ -286,12 +287,7 @@ def test_old_unpack_folders_of_ours_are_swept_and_nothing_else(frozen, tmp_path)
 # all the same - the grandchild too - while the one started outlive=True lives on.
 HARNESS = Path(__file__).resolve().parent / 'fake_spawn_parent.py'
 
-def _gone(pid, within=8.0):
-    end = time.monotonic() + within
-    while time.monotonic() < end:
-        if not spawn._stamp(pid): return True
-        time.sleep(.2)
-    return False
+def _gone(pid, within=8.0): return bool(until(lambda: not spawn._stamp(pid), within, .2))
 
 def _end(pid):
     if not spawn._stamp(pid): return
@@ -323,9 +319,8 @@ def test_stop_ends_the_command_the_agent_started_too(road, tmp_path, monkeypatch
     monkeypatch.setenv('TQ_SPAWN_MODE', 'agent'); monkeypatch.setenv('TQ_SPAWN_PID', str(fn))
     s = (clipool.Live('k', argv, str(tmp_path), None, ()) if road == 'cli' else acp.ACPClient(argv[0], argv[1:], cwd=str(tmp_path)) if road == 'acp'
          else (terminal._WinPty if os.name == 'nt' else terminal._UnixPty)(argv, str(tmp_path), 30, 100))
-    end, kid = time.monotonic() + 20, 0
     try:
-        while not (kid := fn.exists() and fn.read_text().strip()) and time.monotonic() < end: time.sleep(.1)
+        kid = until(lambda: fn.exists() and fn.read_text().strip(), 20, .1)
         assert kid and spawn._stamp(int(kid)), 'the stand-in agent never started its command'
         s.kill() if road == 'pty' else s.close()
         assert _gone(int(kid)), f'the command the agent started outlived its {road} session'

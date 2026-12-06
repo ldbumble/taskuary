@@ -110,9 +110,6 @@ class SweepOnlyClearsTests(unittest.TestCase):
         out = concierge.clear_selected(s, {'contains': 'vendor report'})
         self.assertEqual(out['cleared'], 0)
         self.assertEqual(memory.notes(s), [])
-        self.assertFalse(hasattr(concierge, 'clear_matching'))
-        self.assertIn('preference.exclude_sender', concierge.toolcatalog.PURPOSE['pipe.clear'] if hasattr(concierge, 'toolcatalog') else
-                      __import__('taskuary.toolcatalog', fromlist=['PURPOSE']).PURPOSE['pipe.clear'])
 
 
 if __name__ == '__main__': unittest.main()

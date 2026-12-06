@@ -4,11 +4,12 @@ Two failures the owner saw on one passed-in line: it sat typed and unsent in a w
 "until it lands" check counted any printed byte as landing and a TUI mid-turn prints its spinner every frame; and what sat there
 was the whole mail - signature, phone, address and the quoted chain under it - flattened onto one line. Faked sessions, no pty.
 """
-import time, unittest
+import unittest
 from unittest import mock
 
 from taskuary import ingest, terminal, triage
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 COLS, ROWS = 80, 32
 
@@ -33,12 +34,6 @@ class BusyTui:
         return '\x1b[2J\x1b[H' + '\r\n'.join(lines)
 
 
-def wait(cond, secs=10):
-    end = time.time() + secs
-    while time.time() < end and not cond(): time.sleep(.05)
-    return cond()
-
-
 FAST = dict(SEED_ENTER=.05, TYPED_LAND=.6, TYPED_ECHO=1, SEED_CHUNK_GAP=0)
 
 
@@ -52,7 +47,7 @@ class TypedLineLandsTests(unittest.TestCase):
     def typed(self, tui, text):
         out = []
         terminal.type_into(tui, text, done=out.append)
-        self.assertTrue(wait(lambda: out), 'type_into never said how it went')
+        self.assertTrue(until(lambda: out), 'type_into never said how it went')
         return out[0]
 
     def test_a_working_agent_has_the_line_submitted_and_queued(self):
@@ -79,7 +74,7 @@ class TypedLineLandsTests(unittest.TestCase):
             tui, before = BusyTui(tid, takes), len(s.list_comments(tid))
             with mock.patch.dict(terminal.SESSIONS, {'tui1': tui}, clear=True), mock.patch.object(terminal, 'queue_codex', return_value=False):
                 self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Gail Moreno', 'Channel': 'email', 'BodyText': 'Price site two.'}, new=True))
-                self.assertTrue(wait(lambda: len(s.list_comments(tid)) > before))
+                self.assertTrue(until(lambda: len(s.list_comments(tid)) > before))
             self.assertIn(said, s.list_comments(tid)[-1]['Body'])
 
     def test_codex_takes_it_through_its_queue_and_says_so(self):

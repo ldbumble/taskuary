@@ -45,7 +45,7 @@ def api(tmp_path, monkeypatch):
             if not left: break
             for t in left:
                 try: t.join(timeout=max(0.1, deadline - time.monotonic()))
-                except RuntimeError: time.sleep(.01)
+                except RuntimeError: time.sleep(.01)                      # the sleep is the point: a yield to a thread made but not yet started (join refuses it)
         funnel.invalidate()
         db.close()
 

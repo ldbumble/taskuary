@@ -7,6 +7,7 @@ import os, sys, threading, time
 import pytest
 
 from taskuary import clipool
+from tests.waiting import until
 
 
 
@@ -82,7 +83,7 @@ def test_close_and_the_pool_limit(cli, monkeypatch):
     assert clipool.close('concierge:') == 1
     assert [x['key'] for x in clipool.live()] == ['general:5']
     monkeypatch.setattr(clipool, 'MAX_LIVE', 2); monkeypatch.setattr(clipool, 'REST', 0)
-    ask(cli, 'a', '1'); time.sleep(0.05); ask(cli, 'b', '2')
+    ask(cli, 'a', '1'); time.sleep(0.05); ask(cli, 'b', '2')      # the sleep is the point: a beat between the stamps, so what is at rest reads as older on a coarse clock
     assert {x['key'] for x in clipool.live()} == {'a', 'b'}         # the oldest (general:5) made room
 
 
@@ -166,8 +167,7 @@ def test_touch_keeps_a_process_from_the_reaper(cli):
 
 def _steer_in(key, *said):
     "Words written into the turn at work on `key` once it is on - as the owner types them while it works (general.GeneralSession.steer)."
-    end = time.time() + 20
-    while not clipool.steerable(key) and time.time() < end: time.sleep(0.02)
+    until(lambda: clipool.steerable(key), 20)
     return [clipool.steer(key, w) for w in said]
 
 

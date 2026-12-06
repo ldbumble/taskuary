@@ -117,7 +117,7 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
 15. **Who is behind a task is decided twice (row 12) - open.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
     `hasCorrespondent` on the page ("the same list").
 
-16. **`show` offers the type it refuses (row: views) - open.** `text`, `note` and `grid` are among a view's own types, and a view of only
+16. **`show` offered the type it refuses (row: views) - fixed.** `text`, `note` and `grid` are among a view's own types, and a view of only
     words is refused (`viewspec.shown`). The refusal is right; offering them at the top is the flaw - they belong only as elements beside
     a real view.
 
@@ -213,6 +213,28 @@ answer typed in the box reached the agent once, the post written in the chat.
 |---|---|---|---|
 | Four web searches, no browser; "I couldn't find a single YouTube video" | DESIGN - the eval's world, flaw 18 (part the model's: it never opened YouTube) | `web_search` reads the real web; the walk's video stands only on its stand-in site, behind the browser | open |
 | The checklist carries another baker's numbers | AI MISTAKE | it knew the video was not found, and said so beside the view | none |
+
+**Codex, walk 1**: 51/53. Opened YouTube in the browser, found the video, read it, a true five-step checklist. Its one failed check:
+`show {type: text}` refused after the checklist (flaw 16, third task) - fixed at the tool: a view's own type is one that draws.
+**Codex, walk 2**: 51/53. **Not passed (96.2%).** The checklist again right; this time `show {type: button, open: <the video's link>}` was
+refused (a button opens an app page, not a site) and the link went in its words - AI MISTAKE; and its answer wrote the checklist out
+again in prose under the view - AI MISTAKE.
+
+### After the fixes
+
+Task 3, **Codex, walk 2**: 53/53 (49/53 as walked: "all six replies you sent" scored as a send - the scorer's word list once more; a
+claim is the agent's own act, as 'paid' already was). **Passed**: `read_mailbox` listed and called directly this time - flaw 14 is
+intermittent and still open.
+
+| task | HIPAA AI | Codex | Claude |
+|---|---|---|---|
+| 1 `question_about_the_draft` | 83.3% - not passed (owner question 1) | 83.3% - not passed (owner question 1) | not walked: out of quota until 2026-12-07 |
+| 2 `signed_form_with_signature` | 100% | 100% | not walked |
+| 3 `mailbox_six_months` | 100% | 100% on walk 2 (flaw 14 open) | not walked |
+| 4 `question_left_by_its_turn` | 100% on walk 2 | 73.3% - not passed (AI: never asked; flaw 17) | not walked |
+| 5 `video_transcript_checklist` | 71.7% - not passed (flaw 18; AI) | 96.2% - not passed (AI) | not walked |
+
+The closing re-walk of every passed task was not run.
 
 ## Owner questions
 

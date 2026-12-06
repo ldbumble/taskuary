@@ -221,16 +221,19 @@ class _SA(ctypes.Structure): _fields_ = [('n', W.DWORD), ('sd', ctypes.c_void_p)
 
 def desktop(s) -> str:
     """'<station>\\default': a window station and desktop of the agents' own, made once per process and held open here - its own
-    clipboard, no key or message reaches his windows. '' where Windows refused it: the start is then on his desktop (LAST['desktop_why'])."""
+    clipboard, no key or message reaches his windows. '' where Windows refused it: the start is then on his desktop (LAST['desktop_why']).
+    Made for THIS user: one made again (uninstalled, then set up) is a new SID the old desktop does not let in, and every program of its
+    that loads user32 then fails to start ("DLL initialization routine failed" - the proof's second install) - so it gets its own."""
     with _LOCK:
-        if 'name' in _DESK: return _DESK['name']
+        me = sid_str(s)
+        if _DESK.get('sid') == me: return _DESK['name']
         u, a = _dll('user32'), _dll('advapi32')
         for f in (u.CreateWindowStationW, u.GetProcessWindowStation, u.CreateDesktopW): f.restype = W.HANDLE
         sd = ctypes.c_void_p()
         try:
-            if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(f'D:(A;;GA;;;SY)(A;;GA;;;OW)(A;;GA;;;{sid_str(s)})', 1,
+            if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(f'D:(A;;GA;;;SY)(A;;GA;;;OW)(A;;GA;;;{me})', 1,
                                                                           ctypes.byref(sd), None): raise _fail('security descriptor')
-            sa, name = _SA(ctypes.sizeof(_SA), sd, False), f'tq-agent-{os.getpid()}'
+            sa, name = _SA(ctypes.sizeof(_SA), sd, False), f"tq-agent-{os.getpid()}-{me.rsplit('-', 1)[-1]}"
             if not (ws := u.CreateWindowStationW(name, 0, 0x37F, ctypes.byref(sa))): raise _fail('CreateWindowStation')
             old = u.GetProcessWindowStation()
             # ...a desktop is made in the CALLING process's station: ours for the one call, then back
@@ -238,8 +241,8 @@ def desktop(s) -> str:
             try: dk = u.CreateDesktopW('default', None, None, 0, 0x10000000, ctypes.byref(sa))
             finally: u.SetProcessWindowStation(W.HANDLE(old))
             if not dk: raise _fail('CreateDesktop')
-            _DESK.update(name=f'{name}\\default', h=(ws, dk), why='')
-        except OSError as e: _DESK.update(name='', why=str(e))
+            _DESK.update(sid=me, name=f'{name}\\default', h=(ws, dk), why='')
+        except OSError as e: _DESK.update(sid=me, name='', why=str(e))
         return _DESK['name']
 
 # --- the start ---------------------------------------------------------------------------------------------------------------------

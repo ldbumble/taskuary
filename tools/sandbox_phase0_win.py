@@ -167,8 +167,8 @@ except Exception as e: print('pty NO', type(e).__name__, e)
 def _():
     f = Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'p0-pty.py'; f.write_text(PTY, encoding='utf-8')
     for dn, d in (('his desktop', None), ('own desktop', sw.desktop(S))):
-        for fn, fl in (('no window', 0x08000000), ('new console', 0x10), ('no flag', 0)):
-            for std in ('pipes', 'out to a file'):
+        for fn, fl in (('no window', 0x08000000),):           # ...a new console and no flag at all answered the same (run 47653690834)
+            for std in ('pipes',):
                 try:
                     o = open(str(f) + '.out', 'w+') if std != 'pipes' else subprocess.PIPE
                     p = sw.Walled([PY, '-I', str(f)], {'pw': PW, 'desk': d}, stdin=subprocess.PIPE, stdout=o, stderr=subprocess.STDOUT, text=True, creationflags=fl)

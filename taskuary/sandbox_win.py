@@ -292,9 +292,9 @@ def popen(argv, policy: dict, task=None, **kw):
     except OSError as e: raise WallError(f'the wall could not be checked: {e}')
     LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
     kw.pop('outlive', None); _prune()
-    tmp = Path(policy['home']) / 'tmp'; tmp.mkdir(parents=True, exist_ok=True)
-    env = {**(os.environ if kw.get('env') is None else kw['env']), 'TEMP': str(tmp), 'TMP': str(tmp)}
-    kw.update(env=spawn.env_for(env), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']), creationflags=kw.get('creationflags', 0) | 0x08000000)
+    # ...the environment as sandbox.walled_env made it
+    kw.update(env=spawn.env_for(dict(os.environ if kw.get('env') is None else kw['env'])), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']),
+              creationflags=kw.get('creationflags', 0) | 0x08000000)
     desk = desktop(s); LAST.update(desktop=desk or 'winsta0\\default', desktop_why=_DESK.get('why', ''))
     try:
         with spawn.clean_dll_dir(): return Walled(argv, {'pw': _key(), 'desk': desk}, **kw)

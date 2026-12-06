@@ -46,7 +46,7 @@ kid.wait()
 '''
 
 @pytest.fixture
-def wall(tmp_path, monkeypatch):
+def wall(tmp_path, monkeypatch, capsys):
     from taskuary import config, sandbox
     monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path / 'agent'))
     home, me = config.home(), Path.home()
@@ -55,14 +55,17 @@ def wall(tmp_path, monkeypatch):
     (me / 'notes.txt').write_text('his', encoding='utf-8')
     pol = sandbox.policy()
     t = time.monotonic(); got = sw.install(pol)
-    print('install:', got, f'{time.monotonic() - t:.2f}s')
+    with capsys.disabled(): print('
+install:', got, f'{time.monotonic() - t:.2f}s')
     # ...a secret made AFTER Set up: the next start walls it (mend)
     (me / '.ssh').mkdir(exist_ok=True); (me / '.ssh' / 'id_ed25519').write_text('ssh-secret', encoding='utf-8')
     yield pol
-    print('uninstall:', sw.uninstall(pol))
+    with capsys.disabled(): print('
+uninstall:', sw.uninstall(pol))
+    assert sw.sid() is None and not (Path(os.environ['TASKUARY_HOME']) / 'wall.key').exists()
 
 @proof
-def test_walled_agent_meets_the_wall(wall, allow_test_port):
+def test_walled_agent_meets_the_wall(wall, allow_test_port, capsys):
     from taskuary import config, sandbox, spawn
     assert sandbox.on() and sandbox.why_not() == ''
     home, me = config.home(), Path.home()
@@ -74,12 +77,13 @@ def test_walled_agent_meets_the_wall(wall, allow_test_port):
     t = time.monotonic()
     p = spawn.agent([sys.executable, '-I', str(script), json.dumps(a)], task='t1', stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE, text=True)
-    print(f'start {time.monotonic() - t:.3f}s', sw.LAST)
+    with capsys.disabled(): print(f'
+start {time.monotonic() - t:.3f}s', sw.LAST)
     assert isinstance(p, sw.Walled)
     p.stdin.write('ping\n'); p.stdin.flush()
     line = p.stdout.readline()
     assert line, p.stderr.read()
-    r = json.loads(line); print(r)
+    r = json.loads(line)
     assert all(v == 'PermissionError' for v in r['denied'].values()), r['denied']
     assert r['list_home'] == 'PermissionError'
     assert r['scratch'] == 'scratch-ok' and r['mine'] == 'his+agent'

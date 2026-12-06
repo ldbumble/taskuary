@@ -108,3 +108,16 @@ Lines added in all: 285 for the suite, 25 for CI, 4 for the README, 8 of product
   exception and the README now says so. It pins his rules as numbers from `chatLayout.js`, not a layout.
 - **The job gates releases** (`ci-required` needs it). The two timed rows had wide margins here (indicator about 45 ms of 300, open
   about 180 ms of 1000); if a slow runner ever trips one, that is the first thing to look at.
+
+## CI on the branch
+
+`rule-checks`, `build-web` (the committed bundle matches its source) and `docker` are green on the branch; the job takes just under 4 minutes.
+
+The run as a whole is not green, and the cause is on master, not here: `tests/processing/test_presses_count_statements.py::test_his_words_on_an_item_start_its_task_without_waiting_on_anything`
+fails on master's own commits (625-642 statements against its bound of 520, on Windows, macOS and Linux alike). A bisect names
+e88c30f ("Send to agent opens its chat on the start's own answer"): the start's answer now carries the chat, and that read is counted
+in the press. Whether the bound moves or the read is trimmed is the owner's call under design rule 6, so this branch leaves both alone.
+One Windows job also failed once on `tests/test_suggest.py::test_the_keystroke_list_stays_fast_with_a_system_named`, a timed test
+(11 ms a keystroke against 10) that this branch does not touch.
+
+The branch was merged up to master (558b9da) after the first run, the bundle rebuilt, and every row passes on the merge.

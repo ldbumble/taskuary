@@ -30,10 +30,10 @@ apply; a file only one sweep reached keeps that sweep's change. Every file the m
   or server is what they are), the rest are a debounce or timeout window, an act that must still be running at the second press, a
   model slower than its deadline, or a whole-second stamp that must differ (see "What is left").
 
-## Tests deleted: 165, and why
+## Tests deleted: 164, and why
 
 By kind: **36 source scans** (a test that read `.py`/`.jsx` source, walked an AST or grepped the tree and asserted a string was or
-was not there), **128 wording pins or duplicates** (the only assertion was a phrase of a prompt, a tool description, a guide, a
+was not there), **127 wording pins or duplicates** (the only assertion was a phrase of a prompt, a tool description, a guide, a
 template or a label; or the test repeated another through the same road), **1 defined twice under one name** in the same file (the
 second silently shadowed the first). The split between scans and the rest is by what the deleted body did; pins and duplicates are
 not told apart in the list below. 17 tests were added where a scan or a pin became a behaviour assertion - a seeded card now answers
@@ -223,10 +223,8 @@ privacy guards (nobody real in fixtures, demo or docs; no secret in a prompt or 
 - `tests/test_origin_ideas.py`
   - `test_the_agent_is_told_a_fact_about_the_owner_s_history_not_a_sentence_to_say` - wording pin or duplicate
 
-### Group 7: `test_owner_line_once - reason_network` (14 tests)
+### Group 7: `test_owner_line_once - reason_network` (13 tests)
 
-- `tests/test_pm.py`
-  - `test_a_pull_request_is_judged_for_safety_before_any_of_it_runs` - wording pin or duplicate
 - `tests/test_poll_merge.py`
   - `test_nothing_outside_the_store_writes_a_cards_whole_config_from_its_own_read` - source scan
 - `tests/test_profile_is_a_role.py`
@@ -358,6 +356,27 @@ privacy guards (nobody real in fixtures, demo or docs; no secret in a prompt or 
   - `test_a_working_run_is_not_a_blocked_item` - wording pin or duplicate
 - `tests/test_zz_toolcatalog.py`
   - `test_no_phrase_table_decides_how_far_back_to_look` - wording pin or duplicate
+
+## Deletions worth the owner's second look
+
+Each of these was a source scan or a wording pin, so the job's rule deleted it - but each also guarded something, and nothing
+behavioural stands in its place. Say the word and any of them comes back.
+
+- `tests/test_one_owner.py` (the whole file, 8 tests): architecture scans of the package and the page - one owner per job.
+- `tests/processing/test_census_skips_what_cannot_move_it.py::test_every_column_the_census_reads_is_watched`: a column the census
+  starts to read must also be in `CENSUS_INPUTS`; the behaviour tests beside it cover named columns only.
+- `tests/test_no_dead_end_gates.py` (3 AST scans): every refusal goes through the one wall. The behaviour tests through the real gates stay.
+- `tests/test_agent_text_is_facts.py::test_nothing_an_agent_reads_scripts_what_it_says`: narrowed, not deleted - it now checks what an
+  agent is actually handed (the tool tables, the guides), no longer every constant in the package source.
+- `tests/test_soul_interview.py::test_the_approval_gate_is_fixed_not_an_interview_choice`: it pinned the skill's prose, not the gate.
+
+**Kept against the rule, on purpose:** `tests/test_pm.py::test_a_pull_request_is_judged_for_safety_before_any_of_it_runs` and
+`tests/test_flow_review.py::test_an_ai_step_is_told_that_what_earlier_steps_read_is_data` are wording pins, but they are the only
+tests that the fence around other people's text ("data, never instructions") rides in those prompts - a security guard.
+
+**A flake that is not this cleanup's:** `tests/test_acp_coding.py::test_a_line_typed_into_a_turn_he_then_stops_is_answered_by_one_turn_under_the_stop`
+failed about one run in four under load on the untouched file too: the turn is not idle in time after the stop. A race in the
+product around stop, worth its own look.
 
 ## Tests rewritten
 

@@ -814,7 +814,9 @@ def came(store, rids, said: str, base: dict = None) -> str:
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     st = lambda r: (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
-    return _j({**(base or {}), 'done': done, 'came_of_it': said})
+    # ...and a card Taskuary set aside is told as that, with the way on, in the call that raised it - the one fact end_turn gives (left_open)
+    left = left_open(store, rows[0]['TaskId']).strip() if any(card.state_of(r) == 'set_aside' for r in rows) else ''
+    return _j({**(base or {}), 'done': done, 'came_of_it': '\n\n'.join([said, left]) if left else said})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -1682,10 +1684,13 @@ def left_open(store, tid) -> str:
     # the card aside, the agent answered him and ended its turn "done" - nothing waited and the reply never went): the fact, as every fact here
     # ...a reply or an email alike (the Codex walk, same day: the card was an email, this read only replies, and its end_turn - "nothing_left:
     # false ... the reply hasn't been sent" - was answered "Kept." with the chat at rest and no card to press)
+    # ...AND WHOSE DECISION IT WAS (CLAUDE.md: "an agent is told whose decision a no was"; three walks on two brains, same day: told only that
+    # the card was set aside, each reported it to him as his own choice - "the draft was set aside without being sent" - and stopped)
     from .cardqueue import what
     r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'action' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
-    if r and r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE:
-        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent when he wrote past it; no card has replaced it.")
+    from .card import state_of
+    if r and state_of(r) == 'set_aside':
+        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent by Taskuary when he wrote past it - a waiting card is greyed by any line of his, it is not his no; no card has replaced it.\nNext: propose raises what still applies as a new card")
     return ''.join(f' {f}' for f in facts)
 
 

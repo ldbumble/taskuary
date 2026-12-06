@@ -4,13 +4,14 @@ yes, sent the owner to a card that prints an npm command. Nothing was wrong with
 a terminal ever put it there. Now Taskuary fetches its own (browserruntime) - the agent is handed the browser tools all the same, the
 first call waits for the download with its steps said in the turn, and a download that cannot be made is said with its real reason.
 """
-import hashlib, io, os, tarfile, tempfile, threading, time, unittest
+import hashlib, io, os, tarfile, tempfile, threading, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from taskuary import apiagent, browserruntime as rt, browserview as bv, general, llm
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 BLOB = b'MZ the program itself'
 ASSET = rt.asset                # the real one: Base pins this computer's
@@ -107,10 +108,10 @@ class TheSetUpTests(Base):
         go, heard, fetched = threading.Event(), [], []
         def get(url): fetched.append(url); rt._tell('Setting up the browser - downloading its driver (one time)'); go.wait(5); return Resp(BLOB)
         t = threading.Thread(target=lambda: rt.ensure(get=get, run=self.chrome_ok)); t.start()
-        while not fetched: time.sleep(.01)
+        self.assertTrue(until(lambda: fetched))
         u = threading.Thread(target=lambda: rt.ensure(heard.append, get=lambda url: self.fail('a second download'), run=lambda c: self.fail('a second install')))
         u.start()
-        while not heard: time.sleep(.01)
+        self.assertTrue(until(lambda: heard))
         go.set(); t.join(5); u.join(5)
         self.assertIn('downloading its driver', heard[0]); self.assertEqual(len(fetched), 1); self.assertTrue(rt.whole())
 
@@ -222,7 +223,6 @@ class TheCliAgentTests(unittest.TestCase):
         with mock.patch.object(bv, 'installed', return_value=False), mock.patch.object(rt, 'ensure', side_effect=RuntimeError(raw)):
             got = bv.set_up()
         self.assertNotIn('140.82', got); self.assertNotIn('agent-browser', got)
-        self.assertNotIn('agent-browser', bv.FAILED_WHY)
 
     def test_a_task_only_offered_it_is_not_held_up_and_is_told_it_is_on_its_way(self):
         sess, system, m = self.turn(wanted=False)

@@ -11,6 +11,7 @@ import pytest
 
 from taskuary import chatlog, origin, senders, server, terminal
 from taskuary.store import MemoryStore, SQLiteStore
+from tests.waiting import until
 
 CI = bool(os.environ.get('CI'))
 LINES = 1500
@@ -498,9 +499,7 @@ def test_a_card_never_looked_at_is_looked_at_behind_the_open_never_in_it(heavy, 
     looked = []
     monkeypatch.setattr(harness, '_why_not', lambda st, cid: looked.append(threading.current_thread().name) or 'outdated:0.1')
     server.task_open(tid)
-    for _ in range(100):
-        if harness._KNOWN: break
-        time.sleep(0.02)
+    until(lambda: harness._KNOWN)
     assert looked and all(n.startswith('harness-look-') for n in looked) and not started
     card = next(iter(harness._KNOWN))
     assert harness.ready(s, f'connector:{card}') == '', 'what the look found is what the next read says'

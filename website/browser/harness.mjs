@@ -272,6 +272,8 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
     browser = await puppeteer.launch({
       executablePath: executable(),
       headless: true,
+      // ...TASKUARY_SHOW_SCROLLBARS=1: the scrollbars drawn as his window draws them (puppeteer hides them by default), for a shot that judges one
+      ...(process.env.TASKUARY_SHOW_SCROLLBARS ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
       userDataDir: browserProfile,
       // Chrome on Windows will not start with APPDATA/USERPROFILE pointed at a scratch dir (it exits, and puppeteer
       // reports "The browser is already running"). TASKUARY_BROWSER_PLAIN_ENV=1 hands the BROWSER alone the real

@@ -18,9 +18,8 @@
 .tq-aui-agent-body p, .tq-aui-agent-body li { max-width: 110ch; }
 /* WHAT A TURN SETS DOWN stands in the one raised frame, --tq-turn-item wide (appTheme.css .tq-turn-frame); a sheet wider than it scrolls inside
    its card (the owner, 2026-12-05: "all artifacts besides dashboards should take up that amount of space") */
-/* ...a view's table by its own layout, as a sheet's is (publishedPages.css): the chat's fixed one squeezed ten columns into the column, a vendor
-   broken mid-word ("Payw / orth"), where it should grow to its words and scroll past the chat's width */
-.tq-aui-agent-body .tq-view-table table { width: auto; min-width: 100%; table-layout: auto; }
+/* ...a view's table keeps its columns and scrolls in its card, as every table does (appTheme.css [data-tq-fit]): the chat's fixed one squeezed
+   ten columns into the column, a vendor broken mid-word ("Payw / orth") */
 .tq-aui-agent-body .tq-view-table td { overflow-wrap: break-word; word-break: normal; }
 /* right-to-left words read right to left: each paragraph takes its own direction from its first letter, so a Hebrew line's "!" ends it
    instead of opening it, and an English answer quoting one stays left to right; a bubble of them also sits right (dir=auto, GeneralWorkspace)

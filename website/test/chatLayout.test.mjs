@@ -50,7 +50,11 @@ test("every frame is the card's width at most; only a dashboard takes the chat's
   }
   const main = RULES.find(([f, sel]) => f === "appTheme.css" && sel === ".tq-turn-frame.tq-turn-frame");
   assert.equal(main?.[2]["max-width"], "var(--tq-turn-item)");
-  assert.ok(RULES.some(([, sel, d]) => /\[data-tq-fit\]/.test(sel) && d["overflow-x"] === "auto"), "a table wider than its card scrolls in its own box");
+  const box = RULES.find(([, sel, d]) => /^\[data-tq-fit\]\[data-tq-fit\]$/.test(sel) && d["overflow-x"] === "auto")?.[2];
+  assert.ok(box, "a table wider than its card scrolls in its own box");
+  assert.ok(box["scrollbar-width"] && box["scrollbar-width"] !== "none", "...its scrollbar drawn, never an overlay that hides it");
+  const tbl = RULES.find(([, sel]) => /^\[data-tq-fit\]\[data-tq-fit\] table$/.test(sel))?.[2];
+  assert.equal(tbl?.["max-width"], "none", "a table is never squeezed to its box: its cells would run out of it, cut mid-word");
 });
 
 test("his line is a right-side bubble at the bubble's width wherever it is drawn - one rule, no surface of its own", () => {

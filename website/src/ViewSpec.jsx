@@ -66,8 +66,8 @@ function Table({ columns, rows }) {
   const p = useMemo(() => Object.fromEntries(names.map((c, i) => [c, fmts[i] ? placesOf(objs.map((r) => numOf(r[c])), fmts[i]) : places(objs, c)])), [names, objs, fmts]);
   // ...and a cell written with its money's symbol keeps it (round 4, 2026-11-22: "$1,234" read as a number drew as "1,234" - the price lost its "$")
   const show = (r, c, i) => (r[c] == null ? "" : !nums.has(c) ? String(r[c]) : fmts[i] ? fmtAs(numOf(r[c]), fmts[i], p[c]) : withSym(r[c], fmtNum(numOf(r[c]), p[c])));
-  // ...A TABLE WIDER THAN THE TURN'S COLUMN TAKES THE ROOM ITS COLUMNS NEED (the owner, 2026-11-23: "if it requires full page it can"), by the
-  // one rule every table fits by (tableFit.js)
+  // ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by
+  // the one rule every table fits by (tableFit.js)
   const ref = useRef(null);
   useTableFit(ref, [names, objs]);
   return <div className="tq-view-table" ref={ref}><table>

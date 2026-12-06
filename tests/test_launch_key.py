@@ -189,7 +189,11 @@ def test_the_door_refuses_a_process_this_server_started_and_one_that_hides(monke
     assert TOK() in c.get(f'/?k={k}').text
     # ...and a caller on another machine (no connection of this machine's own) is asked for the word in the home, as before
     monkeypatch.setattr(spawn, 'holders', lambda port, to: None)
-    assert set(agent.post('/api/launch-key').json()) == {'challenge'}
+    far = TestClient(server.app, client=('192.0.2.7', 51111), headers={'X-Taskuary-Token': ''})
+    assert set(far.post('/api/launch-key').json()) == {'challenge'}
+    # ...but one on this machine whose connection the OS will not show (the gates' review, 2026-12-05: a table it could not read was let
+    # through as "another machine") is refused: a loopback caller's connection is in this machine's own table
+    assert agent.post('/api/launch-key').status_code == 403
 
 def test_a_process_is_ours_by_its_parents_and_the_one_that_started_us_is_not():
     import os

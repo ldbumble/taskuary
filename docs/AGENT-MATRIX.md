@@ -1,0 +1,114 @@
+# The agent matrix: everything in and out of an agent task, and the one place that makes it
+
+The owner, 2026-12-06: "Build a matrix everything that goes into a agent task, from instructions/tool/approval cards/visuals/artifacts and if
+the agent says something weird or does not finish the job, either it's bad design or the ai made mistake. I can live with AI doing dumb stuff
+for no reason, but if you did not give it the right tools/instructions that's bad design."
+
+**How to read it.** A row is one thing that goes into an agent's turn or comes out of it. A column is a road. A cell names the ONE function
+that produces it there. A cell with two producers, or a road that does it its own way, is a design flaw: it is listed under the table with
+its state (fixed, with the commit; or open). A walk's deviation is traced to a row here: where the row has one producer that told the agent
+the truth, the deviation is the AI's; where it does not, it is the design's. The framework is [AGENT-DESIGN.md](AGENT-DESIGN.md).
+
+## The roads
+
+| | road | runs as |
+|---|---|---|
+| A1 | HIPAA AI / an API card | the card's own Codex over ACP, sending through Taskuary's relay (`harness.py` `road`, `relay.py` `send`) |
+| A2 | Taskuary's own loop | `apiagent.py` `turn` - a card the harness skips, or the harness off (`general.py` picks it) |
+| B | Codex CLI | ACP; the argv `exec` road for a stranger's task or where ACP will not start (`agents.py` `_acp_road`) |
+| C | Claude CLI | ACP; the argv road with hooks for a stranger's task, a pane, or where ACP will not start (`hooks.py`) |
+| P | the page | `website/src` - what he sees |
+
+## The matrix
+
+| # | what | A1 HIPAA AI | A2 own loop | B Codex | C Claude | P the page |
+|---|---|---|---|---|---|---|
+| 1 | Who he is: SOUL / JOB | `brief.background` | same | same | same | - |
+| 2 | Memory | `general.learned_block` | same | same | same | - |
+| 3 | The task's material, first turn | `general.prompt_parts` | same | same | same | - |
+| 4 | What happened since, later turns and wakes | `general.freeze` + `general.turn_events` -> `events.take` | same | same | same | - |
+| 5 | The one sentence | `selfclose.guidance` (templates/agents.md) | same | same | same | - |
+| 6 | The tool catalogue | `agenttools.TOOLS`, `CORE`, `listing` over MCP (`agenttools.rpc`) | **its own schemas** `apiagent.tools_for` + `HANDS` | as A1 | as A1 | - |
+| 7 | Finding a tool | `agenttools.find` | **`apiagent.find` wraps it** | as A1 | as A1 | - |
+| 8 | A tool call's door | `agenttools.call` -> `_call` | same over HTTP; `browser` in-process | as A1 | as A1 | - |
+| 9 | A tool's answer: done / not done / next | `agenttools.answer`, `reply`, `answered` | same | same | same | - |
+| 10 | The rule on an act: run / press / never | `presspolicy.decide` | same | same | same | - |
+| 11 | A held call waiting for his press | `presswait.hold` (tools), `gate.answerer` (the CLI's own commands) | `apiagent._pressed` | as A1 | as A1; argv: `hooks.browser` | the card (row 13) |
+| 12 | An action card raised | `proposals.queue` -> `store.add_review` | same | same | same | - |
+| 13 | The card's place in the chat | `chatlog._advance` (the one writer of a card's row) | same | same | same | `cardNodes.js` `cardNodes` -> `GeneralWorkspace.jsx` `one` |
+| 14 | What a card is and how it stands | `card.view` (live), `card.final` (settled, kept in its chat row) | same | same | same | `cardView.js` `viewOf` |
+| 15 | A question | `agenttools` `ask_owner` -> a questions review | same | same | same (+ its own AskUserQuestion, argv only: `hooks.ask`) | `ReviewDecision.jsx` (questionsCard.js) |
+| 16 | A step handed to him on a page | `browserview.hand_over` -> `signin.needs` -> `pagestep.sync` | same | same | same | the card (row 13) |
+| 17 | A view (table, chart, tiles, choice) | `viewspec.check` -> `chatlog.shown` (a step of the turn) | **`apiagent` show fallback: files only** | as A1 | as A1 | `viewSpec.js` `viewOf` -> `ViewSpec.jsx` |
+| 18 | Files handed over | `agenttools.show_files` -> `session_artifacts.shown` | same | same | same | `viewSpec.js` `filesOf` -> `GeneralWorkspace.jsx` `StepFiles` (Artifact.jsx) |
+| 19 | The agent's words | `chatlog.feed` -> `_upsert` (as they stream); `chatlog.answered` (the filed answer) | `chatlog.feed('trace')` | as A1 | as A1 | `GeneralWorkspace.jsx` `ConvTurn` |
+| 20 | The chat, in its one order | `chatlog.read` | same | same | same | `GeneralWorkspace.jsx` `Conversation` |
+| 21 | Working / waiting on him / at rest | `chatlog._serve` (`taskstate.at_work`, `general.needs_him`) | same | same | same | the turn's state; header and rail read `taskstate.working` |
+| 22 | His press, executed | `verdicts.decide` | same | same | same | the card shows it (row 14) |
+| 23 | The wake after a press | `general.approved` -> `card.carries_on` -> `general.to_agent` | same | same | same | - |
+| 24 | What a press came to, told to the agent | `events.card` -> `events.render` | same; **its own held commands: `presswait`'s bare answer** | as A1 | as A1 | - |
+| 25 | The turn's end | `turnend.file` (`agenttools` `end_turn` saves its mark) | same | same | same | - |
+| 26 | The screen rules a walk and CI judge | `evals/screenrules.py` (one table; see flaw 2) | same | same | same | the same table, on the demo world |
+
+## The page's reads of one open task
+
+| read | handler | carries cards |
+|---|---|---|
+| `GET /api/tasks/{id}/open` (first open) | `server.task_open` | all of the three below, in one answer |
+| `GET /api/tasks/{id}` | `server._task_detail` | `reviews` (each with its `view`), `waits`, `State` |
+| `GET /api/tasks/{id}/conversation` | `chatlog.serve` | each card's row: where it stands, its `view` |
+| `GET /api/tasks/{id}/assistant` | `server` (the old messages payload) | `cards` = `card.posts` (a post's own card), `outputs` |
+| WebSocket `task-changed`, `run-tail` | `server` | steps only |
+
+## Design flaws (a cell with two producers, or a road of its own)
+
+Ranked by how likely each is to show on his screen or in what the agent does. **Fixed** names the commit; **open** names the plan.
+
+1. **CARDS WERE PRODUCED TWO WAYS (row 13) - fixed.** `TaskPage.jsx` built a review's card from eight lists, each with its own test of the
+   row (the reply that waits by its `Status`; the moved-past by its view; replaced; unsent; pressed; asks; letters; what went), and
+   `GeneralWorkspace.jsx` `one` picked among them. A row the page's two reads disagreed on for a beat passed two tests: the card stood twice
+   (walk `loop1` on HIPAA AI, `question_about_the_draft`, 58.7 s: review 1 under `rv:1` twice, its turn 374 -> 706 -> 375 px). A filter at
+   draw time (`oneNodeEach`) hid it - and the commit named a revert of that filter had in fact added it. Now `cardNodes.js` reads each
+   review once, by its view first, into one node or none, under one key for the card's whole life; the lists, the filter, `splitHeld`,
+   `letterCards`, `askNote` and their tests are gone. A card that moved past used to change its key (`rv9` -> `rv:9`, `held:5` ->
+   `passed:5`) and was taken down and built again; it keeps its key now.
+2. **THE SCREEN RULES WERE JUDGED IN TWO PLACES (row 26) - being fixed (branch `one-rule-table`).** `evals/score.py` `walk_checks` with
+   `evals/shots.py`'s sampler on walks, and `website/browser/rules.mjs` with its own sampler on the demo world in CI, with different ids
+   and thresholds (the working state: 1 s there, 300 ms here). One table (`evals/screenrules.py`), one sampler (plain probe files both
+   runners load), all thirteen rule-checks rows in it, duplicates merged; the CI job stays and reads that table.
+3. **One card is still built from three reads (rows 13, 14) - open.** Where a card stands comes from `/conversation`; its row from
+   `/api/tasks/{id}` `reviews`, or - a post's - from `/assistant` `cards` (`ActReview`). `cardView.js` `noteRead` reconciles their views by
+   which read was asked last. A settled card's row is already kept whole in its chat row (`card.final` -> `chatlog.keep`); a live card's
+   is not. Plan: `/conversation` carries each card's row whole (the kept one, or the live review as `_task_detail` decorates it), the page
+   draws a card from that one record, and `reviews`, `cards` and `noteRead` stop feeding the chat.
+4. **"Working" is three facts (row 21) - open.** The header and the rail read `taskstate.working` (any pending card owes him); the chat
+   reads `taskstate.at_work` then `general.needs_him` (only a held call or a page step); `/assistant` carries a third (`general.line_state`).
+   The walk's rule "the rail row and the header never disagree" passes; the chat against the header is not judged yet.
+5. **A question has three roads (row 15) - open.** A questions review (`ask_owner`; Claude's AskUserQuestion by its hook, argv only);
+   a worker event `input_needed` (a question asked in words with the marker, `turnend`); and the page's own fallback line (`AgentAsks`).
+   `carded` in `GeneralWorkspace.jsx` is the only guard against two. On Claude over ACP nothing handles AskUserQuestion.
+6. **A held call's no is said four ways (rows 11, 24) - open.** ACP steers the turn with "`cmd` was not run - ..." (`gate._no`); a tool
+   call answers `{done, came_of_it}` (`agenttools.came`); a hook answers a deny reason; the own loop returns the bare words.
+7. **"Done:" over what was not done (row 9) - open.** `agenttools.answered` heads any plain string "Done:", including answers that say
+   nothing happened (nothing found, no calendar connected, nothing drawn, nothing to withdraw, an end_turn kept under a waiting card).
+8. **The own loop has its own tools (rows 6, 7, 17) - open.** `apiagent` wraps `find_tools`, drops a view from its `show` fallback, has no
+   `web_search`, and calls `browser` in-process. HIPAA AI runs on A1, so the walks do not cross it; an API card of a type the harness
+   skips does.
+9. **The agent's words have two writers (row 19) - open.** The stream (`chatlog.feed`) and the filed answer (`chatlog.answered`) are
+   reconciled by matching text (`conversation.unsaid`); coding roads file no answer.
+10. **A view in a code fence (row 17) - open.** JSON in a fence in the agent's words is drawn as a view by `md.jsx` `fencedView`: never
+    checked by `viewspec.check`, never stored. A markdown table is drawn by `MdTable` -> `ViewSpec.jsx` `WordsTable`, a `show` table by
+    `ViewSpec.jsx` `Table`: two tables.
+11. **The landing card is placed twice (row 13) - open.** `chatlog._land` at read time, and the page's `landingTurn` where the read has none.
+12. **Instructions are assembled twice (rows 1-3) - open.** `general.prompt_parts` for a general task, `terminal.seed_text` -> `brief.build`
+    for a coding one.
+13. **Reads that write (row 13) - open.** `chatlog.catch_up` runs `pagestep.sync`, which raises reviews, from inside a read.
+
+## Walk log
+
+One entry per walk: the task, the road, the score, each deviation and its verdict - DESIGN (traced to a row above and fixed there) or AI
+(the agent had the right tools and facts and still erred) - with the evidence.
+
+## Owner questions
+
+None yet.

@@ -194,7 +194,8 @@ ALLOWED, REFUSED, HELD = 'allowed', 'refused', 'held'
 def tool_of(tc: dict) -> dict:
     """{'name', 'server', 'tool', 'command', 'kind', 'argv', 'shell'} of an ACP toolCall, in either adapter's spelling (and a native CLI's)."""
     import re
-    from .shellgate import unwrap, _name
+    from .shellgate import unwrap
+    from .shellparse import name as _name
     raw = tc.get('rawInput') if isinstance(tc.get('rawInput'), dict) else {}
     name = str(((tc.get('_meta') or {}).get('claudeCode') or {}).get('toolName') or tc.get('name') or '')
     server, tool = '', ''

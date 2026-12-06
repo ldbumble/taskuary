@@ -10,10 +10,14 @@ Each returns (headline, body) like every other executor, so a research source dr
 pipeline beside a SQL query and feeds the same prompt.
 """
 import json
+import os
+import time
 
 import requests
 
 TIMEOUT = 45
+MONID_API = 'https://api.monid.ai'
+MONID_TOKEN_BUDGET = 10000
 
 
 def _rows(cfg, rows, unit):
@@ -99,6 +103,45 @@ def run_firecrawl(cfg):
     return f'{title} · {len(md)} chars', md[:BODY_CHARS]
 
 
+def _monid_reader(url, key):
+    from .reports import BODY_CHARS
+
+    headers = {'Authorization': f'Bearer {key}'}
+    payload = {'provider': 'litescrape', 'endpoint': '/web/fetch',
+               'input': {'body': {'url': url, 'respond_with': 'markdown', 'assert_status_code': 200,
+                                  'token_budget': MONID_TOKEN_BUDGET}}}
+    deadline = time.monotonic() + TIMEOUT
+    r = requests.post(f'{MONID_API}/v1/run', timeout=TIMEOUT,
+                      headers={**headers, 'Content-Type': 'application/json; charset=utf-8'},
+                      data=json.dumps(payload, ensure_ascii=False).encode('utf-8'))
+    if r.status_code >= 400: raise RuntimeError(f'monid {r.status_code}: {r.text[:200]}')
+    run = r.json()
+    if r.status_code == 202:
+        poll_url = f"{MONID_API}/v1/runs/{run['runId']}"
+        while True:
+            time.sleep(min(2, max(0, deadline - time.monotonic())))
+            remaining = deadline - time.monotonic()
+            if remaining <= 0: raise RuntimeError('monid run timed out')
+            r = requests.get(poll_url, headers=headers, timeout=remaining)
+            if r.status_code >= 400: raise RuntimeError(f'monid {r.status_code}: {r.text[:200]}')
+            run = r.json()
+            if run.get('status') in ('COMPLETED', 'FAILED', 'TIMED_OUT', 'STOPPED', 'BLOCKED'):
+                break
+    if run.get('status') not in (None, 'COMPLETED'):
+        raise RuntimeError(f"monid run {run['status']}")
+
+    provider = run.get('providerResponse') or {}
+    status = provider.get('httpStatus', 200)
+    if status >= 400:
+        error = provider.get('error')
+        detail = error if isinstance(error, str) else json.dumps(error)
+        raise RuntimeError(f'reader {status}: {detail[:200]}')
+    page = run['output']
+    text = (page.get('content') or '').strip()
+    title = (page.get('title') or '').strip() or url
+    return f'{title[:120]} · {len(text)} chars', text[:BODY_CHARS]
+
+
 def run_reader(cfg):
     """{"url"} - a page as markdown through Jina Reader, with NO key at all.
 
@@ -107,6 +150,14 @@ def run_reader(cfg):
     rate limit; without one it still works, which is the point.
     """
     if not cfg.get('url'): raise RuntimeError('no url to read')
+    backend = cfg.get('reader_backend') or 'jina'
+    if backend == 'monid':
+        monid_key = os.environ.get('MONID_API_KEY', '').strip()
+        if not monid_key:
+            raise RuntimeError('set MONID_API_KEY in the Taskuary server environment to use Monid')
+        return _monid_reader(cfg['url'], monid_key)
+    if backend != 'jina':
+        raise RuntimeError(f'unknown Reader backend: {backend}')
     key = _key(cfg, 'api_key', 'secret')
     hdr = {'Authorization': f'Bearer {key}'} if key else {}
     r = requests.get(f"https://r.jina.ai/{cfg['url']}", headers=hdr, timeout=TIMEOUT)

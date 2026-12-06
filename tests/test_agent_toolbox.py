@@ -2076,7 +2076,8 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
         c = s.connectors_by_type(cat['type'])[0]
         if f"(connector_id {c['ConnectorId']}, " not in listed: missing[cat['type']] = 'not in list_systems'; continue
         body = {'query': 'SELECT 1', 'connector_id': c['ConnectorId']}
-        reads = [k for k in kinds if k not in ('mcp', 'graphql', 'aws') and scopes.kind_of(k, body) == 'read']
+        # ...a read as his stored facts judge an agent's own call: somebody else's code he has not pressed once is a card too (scopes.ONCE)
+        reads = [k for k in kinds if k not in ('mcp', 'graphql', 'aws') and scopes.kind_of(k, body, None, s, tid) == 'read']
         writes = [k for k in kinds if k in scopes.REACHES or scopes.kind_of(k, body) == 'send_connector']
         with mock.patch.object(server, 'store', s), mock.patch.dict(REGISTRY, stub):
             for k in reads[:1]:

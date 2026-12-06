@@ -200,6 +200,26 @@ class OnePress(unittest.TestCase):
         said = agenttools.rpc({'id': 1, 'method': 'tools/call', 'params': {'name': 'tick', 'arguments': {}}}, need)['result']['content'][0]['text']
         self.assertEqual(said, agenttools.refusal('`item` was not given', agenttools.call_of('tick', {}, 'item')))
 
+    def test_a_picture_past_his_spending_limit_for_the_task_is_his_card_and_one_within_it_is_drawn(self):
+        """The owner, 2026-12-06: "ask me above $X per task" - a call that spends runs while its task stays within the limit he set once."""
+        from taskuary import agenttools, images, outbound, presspolicy as pp, scopes
+        s = server.store
+        self.addCleanup(lambda: s.set_setting(pp.SPEND_LIMIT, '', 'test'))
+        drew = {'data': PNG + b'drawn', 'mime': 'image/png', 'provider': 'pictures', 'label': 'Pictures', 'model': 'm', 'prompt': 'a ledger'}
+        was = pp.spent(s, self.tid)
+        s.set_setting(pp.SPEND_LIMIT, f"{was + scopes.SPENDS['image_generate']:.2f}", 'owner')
+        with mock.patch.object(images, 'generate', return_value=drew) as made, mock.patch.object(outbound, 'connect_fix', return_value=None):
+            self.assertIn('Drew ', agenttools._call(s, self.tid, 'draw_image', {'prompt': 'a ledger'}, {}))
+            self.assertAlmostEqual(pp.spent(s, self.tid), was + scopes.SPENDS['image_generate'])
+            door = lambda tid, p: c.post('/api/agent/propose', headers=agent(tid), json={'task_id': tid, **p}).json()
+            said = agenttools._call(s, self.tid, 'draw_image', {'prompt': 'another ledger'}, {'propose': door})
+            self.assertEqual(made.call_count, 1, f'nothing more is drawn before his press: {said}')
+            [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
+            self.assertIn('you set $', rv['Reason']); self.assertEqual(json.loads(rv['DraftText'])['type'], 'image_generate')
+            proposals.execute(s, rv, 'owner')                                   # ...his press draws it, and it counts
+            self.assertEqual(made.call_count, 2)
+        self.assertAlmostEqual(pp.spent(s, self.tid), was + 2 * scopes.SPENDS['image_generate'])
+
     def test_a_picture_the_agent_drew_rides_on_its_card_by_the_handle_its_tool_gave_and_is_drawn_there_only(self):
         """Walk 23, 2026-11-25: draw_image drew the picture into the chat and answered only `shown:1`; propose refused that handle ("no picture
         this task may read"), both post cards were queued with no picture, and the picture stood in the chat as a file of its own. A picture

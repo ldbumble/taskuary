@@ -1553,8 +1553,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if fix := outbound.connect_fix(store, 'images'):
             card = _call(store, tid, 'show', {'title': fix['says'], 'root': 'go', 'elements': {'go': {'type': 'button', 'props': {'label': fix['label'], 'open': fix['href']}}}}, doors)
             return f"Nothing was drawn: {fix['says'].lower()}. His chat shows the card that connects one ({fix['label']}); the picture can be drawn once he has. {card}"
+        # ...AND PAST HIS SPENDING LIMIT FOR ONE TASK IT IS HIS CARD (the owner, 2026-12-06: "ask me above $X per task"), raised on propose's road
+        # as a system call that waits is (run_system): his press draws it
+        from . import presspolicy
+        if why := presspolicy.over(store, tid, 'image_generate'):
+            return _card_call(store, tid, 'propose', {**a, 'kind': 'system', 'type': 'image_generate', 'task_id': tid, 'why': f'it {why}'}, doors, skip)
         try: out = images.run_image_generate(store, a, task_id=tid)
         except RuntimeError as e: raise ValueError(refusal(f'nothing was drawn - {e}', 'try again with another prompt'))
+        presspolicy.spend(store, tid, 'image_generate', 'agent')
         # ...A FILE OF THE TASK, DRAWN NOWHERE BY ITSELF (the re-walk, 2026-11-25: a picture the agent then did not use - it made a better one for
         # its cards - stood in the chat as a file of its own): a card that carries it draws it; `show` hands it to him where it is the answer
         return (f"Drew {out['name']} with {out['label']} - a file of this task, {out['file']}. Not in his chat: a card you name it on as its "

@@ -6,6 +6,8 @@ config.toml, take the owner token, and act as the owner through Taskuary's API.
 
 It is a floor, not a sandbox: globbing, encoding or assembling a path from pieces in a shell are auto mode's to catch."""
 import os, re, posixpath
+from functools import lru_cache
+from . import shellparse as sp
 from collections import Counter
 from .config import home
 
@@ -171,18 +173,15 @@ _PS_MARKS = re.compile(_SCRIPT_MARKS.pattern + '|' + _WIPE, re.I | re.M)
 TASKUARY_OK = frozenset({'--reply', '--reply-file', '--draft', '--draft-file', '--attach', '--item', '--tick', '--untick', '--done', '--note', '--waiting-on', '--reply-not-needed', '--withdraw-draft'})
 _TASKUARY_WITH = frozenset({'--slot', '--to', '--subject', '--result', '--overlap', '--settled', '--propose', '--no-reply', '--kind', '--follow-up', '--answers', '--only', '--cc', '--why-to', '--then'})
 _TASKUARY_ASK = frozenset({'--help', '-h', '--version'})
-_SEG = re.compile(r'(?:&&|\|\||[;|&\n]|\$\(|`)+')
-_WORD = re.compile(r'(?:"[^"]*"|\'[^\']*\'|[^\s"\']+)+|["\']')     # a quote inside a word stays in it: --opt="a b"
+def _segments(text: str) -> list: return sp.split(text, quotes=False)       # ...a quote in a script's text may be its code's: every separator cuts
 
-def _words(seg: str) -> list:
-    "A segment's words, unquoted, with leading VAR=value assignments and `sudo` dropped."
-    ws = [w[1:-1] if w[:1] in '"\'' and w[-1:] == w[:1] and len(w) > 1 else w for w in _WORD.findall(seg)]
+def _words(seg) -> list:
+    "A segment's words (or a command's, as a list), unquoted, with leading VAR=value assignments and `sudo` dropped."
+    ws = [_uq(w) for w in sp.words(seg, loose=True)] if isinstance(seg, str) else list(seg)
     while ws and (re.fullmatch(r'[A-Za-z_]\w*=.*', ws[0]) or ws[0].lower() in ('sudo', 'command', 'exec', 'nohup')): ws.pop(0)
     return ws
 
-from functools import lru_cache
-@lru_cache(maxsize=8192)
-def _prog(w: str) -> str: return re.sub(r'(\.exe|\.cmd|\.bat|\.ps1|-script\.pyw?)$', '', _cf(w).rsplit('/', 1)[-1])
+_prog = sp.name
 
 _ENV_VAL = ('-C', '-S', '-u', '-P', '--chdir', '--split-string', '--unset')    # env's options that take a value
 
@@ -206,7 +205,7 @@ def _env_wipe(ws: list) -> str:
             if val is not None and val[:1] in '"\'' and val[-1:] == val[:1]: val = val[1:-1]
             if o in ('-', '-i') or _long(o, '--ignore-environment') or re.fullmatch(r'-[a-z0]*i[a-z0]*', o) and not o.startswith('--'): return f'env {ws[i]}'
             split = val if val is not None and _long(o, '--split-string') else ws[i + 1] if o == '-S' and i + 1 < len(ws) else _uq(o[2:]) if o[:2] == '-S' else None
-            if split and (why := _env_wipe(['env', *_WORD.findall(split)])): return why
+            if split and (why := _env_wipe(['env', *sp.words(split, loose=True)])): return why
             unset = o in ('-u',) or _long(o, '--unset') or re.fullmatch(r'-u\S+', o)
             named = val if val is not None else _uq(o[2:]) if re.fullmatch(r'-u\S+', o) else ws[i + 1] if unset and i + 1 < len(ws) else ''
             if unset and named.lower().startswith('taskuary_'): return f'env {o} {named}'
@@ -338,8 +337,8 @@ def _shells(text: str) -> list:
 def _segs(text: str) -> list:
     "What each command segment of `text` is refused for - by its words, never by looking for shells or code inside them."
     out = []
-    for seg in _SEG.split(text):
-        raw, k = [_uq(w) for w in _WORD.findall(seg)], _snip(seg)
+    for seg in _segments(text):
+        raw, k = [_uq(w) for w in sp.words(seg, loose=True)], _snip(seg)
         if raw and _prog(raw[0]) != 'git' and (m := _PKG_ANY.search(seg)):
             out.append((f"it runs Taskuary's own package ({m[0].strip()}), which reads the owner's data in-process", k))
         if why := _env_wipe(raw): out.append((f"it empties the session's own environment ({why})", k))
@@ -357,10 +356,9 @@ def _searched(text: str, m) -> bool:
     """A bare TASKUARY_ name that is only an argument of a search or a listing - `grep -rn TASKUARY_ docs/` reads files, not
     the session. Never an expansion ($X, ${X}, %X%, Env:X), a redirection target, or the Env: drive itself."""
     if m[0].lower() != 'taskuary_' or m.start() and text[m.start() - 1] not in ' \t"\'': return False
-    a = max((s.end() for s in _SEG.finditer(text, 0, m.start())), default=0)
-    b = next((s.start() for s in _SEG.finditer(text, m.end())), len(text))
-    seg = text[a:b]
-    if re.search(r'''>\s*["']?\S*$''', seg[:m.start() - a]): return False
+    before = _segments(text[:m.start()])[-1]
+    seg = before + _segments(text[m.start():])[0]
+    if re.search(r'''>\s*["']?\S*$''', before): return False
     ws = _words(seg)
     if not ws: return False
     p = _prog(ws[0])
@@ -432,7 +430,6 @@ _WRITE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 _ALL_ARGS = {'tee', 'tee-object', 'set-content', 'sc', 'add-content', 'ac', 'out-file', 'new-item', 'ni', 'mkdir', 'md', 'touch', 'dd', 'truncate'}
 _LAST_ARG = {'cp', 'copy', 'copy-item', 'cpi', 'mv', 'move', 'move-item', 'mi', 'ln', 'install', 'rsync', 'scp', 'robocopy', 'xcopy'}
 _IN_PLACE = {'sed', 'perl', 'ruby'}             # with -i
-_REDIR = re.compile(r'\d?\*?>{1,2}\|?\s*([^\s;&|<>]+)')
 
 def _conf_dirs() -> list:
     "Where the CLIs are told to keep that configuration instead (CLAUDE_CONFIG_DIR and kin), as normalised roots."
@@ -483,9 +480,9 @@ def _write_hit(text: str, cwd: str = '') -> str:
         q = _strip(os.path.expandvars(t))
         forms = {_cf(q)} | ({_norm(q, cur, rl) for rl in (True, False)} if cur or os.path.isabs(q) else set())
         return any(_is_conf(f) for f in forms)
-    for seg in _SEG.split(text):
-        targets = _REDIR.findall(seg)
-        ws = _words(_REDIR.sub(' ', seg))
+    if m := _GIT_ENV.search(text): return f"it sets {m[1].upper()}, which makes git run a program or read settings of its own"
+    for c in sp.walk(text):
+        targets, ws = [t for op, t in c.redirs if '>' in op], _words(c)
         if ws:
             p, args = _prog(ws[0]), ws[1:]
             plain = [a for a in args if not a.startswith('-') or a == '-']
@@ -494,7 +491,6 @@ def _write_hit(text: str, cwd: str = '') -> str:
             elif p in _LAST_ARG: targets += plain[-1:] + [args[i + 1] for i, a in enumerate(args[:-1]) if a.lower() in ('-destination', '-t', '--target-directory')]
             elif p in _IN_PLACE and any(re.fullmatch(r'-\w*i\S*|--in-place\S*', a) for a in args): targets += plain
             elif p == 'git' and (k := _git_exec(args)): return f"it sets git's {k}, which runs a program or sends a push elsewhere"
-        if m := _GIT_ENV.search(seg): return f"it sets {m[1].upper()}, which makes git run a program or read settings of its own"
         for t in targets:
             if hit(t): return f'it writes {t}, which a later session of the owner reads as configuration or runs'
     return ''

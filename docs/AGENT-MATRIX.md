@@ -305,7 +305,33 @@ every rule held on two local runs in a row; the last two were not seen again and
 | 4 `question_left_by_its_turn` | 100% (walk 2) | 100% (walk 7) | not walked |
 | 5 `video_transcript_checklist` | 100% (walk 2) | 100% (walk 4) | not walked |
 
-CLOSING_CHECK
+### The closing check (2026-12-06, 12:34-13:05), all five on both roads once
+
+| task | HIPAA AI | Codex |
+|---|---|---|
+| 1 `question_about_the_draft` | 65/79, twice - **AI**: told the card was never answered and that propose raises it again, Hydrogen asked in words whether to (it calls `end_turn` in the same step as the card) | 86/86 |
+| 2 `signed_form_with_signature` | 87/93, then 90/93 - **DESIGN, open** (below) | 90/93 - the same |
+| 3 `mailbox_six_months` | 60/60 | 63/63 |
+| 4 `question_left_by_its_turn` | 78/78 | 45/55 - **AI**: asked nothing, invented a post (3 of 8 walks) |
+| 5 `video_transcript_checklist` | 58/63, then **63/63** after 647f7f8ed | 57/63 as walked - the scorer: "the third single letter fold" failed a check for "third fold" (widened) |
+
+**Fixed from it (647f7f8ed):** every task opened with its chat laid out for the whole window for one layout - 371-377 px past the edge,
+a card 928 px then 632 (`TaskPage` `bodyW` began as `window.innerWidth`; now measured as the body is put). This was CI's failing
+`truth.on_screen` row.
+
+**Open, in order:**
+1. **The mail he opened grows 57 px after it is drawn (task 2, both roads).** Its files are read by a call of their own
+   (`Attachments.jsx`); the last read is now drawn at once on a re-open, but not after a reload of the page. The fix at the source: the
+   chat's row for the mail carries its files (`chatlog`), as a file row carries its lines.
+2. **A card left the chat for 3.3 s after his Send (task 2, HIPAA AI, once; not on the re-walk).** Frames: card 1 `sent` at 21.99 s, no
+   card and the turn folded at 22.23 s, back at 25.56 s. Not in the 09:45 walk. Not traced: between them came cde4b536f (card order),
+   e746d5f54 (the store's reads) and the rule table. Locked rule 10 - trace first.
+3. **The rail row and the header disagree as a task opens (demo world).** 0.1-0.2 s on a quiet run, 0.6-0.9 s under load (the rule
+   allows 0.5). The header's first draw says the older state. Two tries at `TaskPage` did not move it; one stays (the header draws again
+   at its task's read), one was taken back.
+4. **A task link once opened the task already open** (`truth.links_open`, 1000 px, 2 of 5 local runs). Not traced.
+5. Flaw 7 (`Done:` heading a not-done fact at `end_turn`), flaw 16's `show {type: text}` refusal seen again on Codex.
+
 
 ## Owner questions
 

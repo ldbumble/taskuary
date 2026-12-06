@@ -11,6 +11,7 @@ from unittest import mock
 
 from taskuary import hooks, terminal, workerstate as ws
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 ECHO = [sys.executable, '-c', "print('hello-from-pty')"]      # a reviewed child (conftest); what it says comes from Pty below
 
@@ -26,14 +27,6 @@ class Pty:
     def kill(self): pass
 
 
-def _wait(fn, secs=25):
-    end = time.time() + secs
-    while time.time() < end:
-        if fn(): return True
-        time.sleep(0.05)
-    return False
-
-
 def working(s):
     return s.create_task({'Title': 'Fix the nightly export', 'Kind': 'coding', 'Status': 'in_progress', 'Assignee': 'agent:coding'}, 'owner')
 
@@ -46,10 +39,10 @@ class SignedOutExitTests(unittest.TestCase):
         with mock.patch.object(terminal, 'open_session', return_value=again) as op, mock.patch('taskuary.wrapup.wrap') as wrap,                 mock.patch.object(terminal, '_WinPty', pty), mock.patch.object(terminal, '_UnixPty', pty):
             t = terminal.Term(ECHO, os.getcwd(), 'coding', tid, 'coding', store=s, cli=cli)
             t.ext_id = 'conv-1'; terminal.SESSIONS[t.sid] = t
-            try: self.assertTrue(_wait(lambda: t.ended is not None and (op.called or t.sid not in terminal.SESSIONS or
-                                                                      s.get_task(tid)['Status'] == 'open')))
+            try: self.assertTrue(until(lambda: t.ended is not None and (op.called or t.sid not in terminal.SESSIONS or
+                                                                      s.get_task(tid)['Status'] == 'open'), 25))
             finally: terminal.SESSIONS.pop(t.sid, None)
-            time.sleep(.3)
+            time.sleep(.3)                                    # no seam: the pump's tail after `ended` (its thread is not kept on Term)
         return s, tid, t, op, wrap, again
 
     def test_claude_logout_reopens_the_same_conversation_and_the_task_stays_worked(self):
@@ -69,7 +62,7 @@ class SignedOutExitTests(unittest.TestCase):
     def test_a_plain_exit_still_ends_the_session(self):
         s, tid, t, op, wrap, _ = self._run('bye\r\n')
         op.assert_not_called()
-        self.assertTrue(_wait(lambda: s.get_task(tid)['Status'] == 'open'))
+        self.assertTrue(until(lambda: s.get_task(tid)['Status'] == 'open', 25))
 
 
 class SignedOutTests(unittest.TestCase):
@@ -125,9 +118,9 @@ class GoneConversationTests(unittest.TestCase):
             t = terminal.Term(ECHO, os.getcwd(), 'coding', tid, 'coding', store=s, cli='claude')
             t.ext_id, t.resumed_from, t.told = resumed, resumed, 'FROM THE OWNER: try the staging copy first'
             terminal.SESSIONS[t.sid] = t
-            try: self.assertTrue(_wait(lambda: t.ended is not None and (op.called or s.get_task(tid)['Status'] == 'open')))
+            try: self.assertTrue(until(lambda: t.ended is not None and (op.called or s.get_task(tid)['Status'] == 'open'), 25))
             finally: terminal.SESSIONS.pop(t.sid, None)
-            time.sleep(.3)
+            time.sleep(.3)                                    # no seam: the pump's tail after `ended` (its thread is not kept on Term)
             seed = op.call_args.kwargs['seed_fn'](t.cwd) if op.called else ''
         return s, tid, op, seed
 

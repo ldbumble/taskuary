@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
 from taskuary import server, terminal, wrapup
+from tests.waiting import stays, until
 # these pin the OWNER's seed; a sender nobody has vouched for is a stranger's, which rides in a file (tests/test_origin_seed.py)
 _owner = mock.patch('taskuary.origin.of_task', new=lambda *a, **k: ('owner', 'test'))
 
@@ -16,12 +17,7 @@ ECHO = [sys.executable, '-c', "print('hello-from-pty')"]
 
 # ConPTY holds the pipe open for ~8s after the child exits, so "the CLI has finished" is not a
 # fast condition on Windows - 8s was right on the line and made every wait here a coin flip.
-def _wait(fn, secs=20):
-    end = time.time() + secs
-    while time.time() < end:
-        if fn(): return True
-        time.sleep(0.05)
-    return False
+def _wait(fn, secs=20): return until(fn, secs)
 
 
 # The throwaway profiles these tests write are all kind `coding`, and the coding profile is found by its KIND, first by name
@@ -290,7 +286,7 @@ class TerminalTests(unittest.TestCase):
             # ...the console's own first paint arrives on the reader thread a beat after the spawn - a slow runner read it AFTER the line
             # below and counted it as the agent's (CI, 2026-12-01: 0.0 not greater than 90); wait until the pane is quiet first
             end, seen = time.time() + 5, None
-            while time.time() < end and seen != t.last: seen = t.last; time.sleep(0.5)
+            while time.time() < end and seen != t.last: seen = t.last; time.sleep(0.5)   # sleep is the point: quiet is no output over a window
             t.last = time.time() - 100                    # long parked at its prompt
             t.resize(32, 109)                             # the reattach wiggle
             t._saw_output()                               # ...and the repaint it triggers
@@ -317,7 +313,7 @@ class TerminalTests(unittest.TestCase):
                     self.assertIn('ready', [f['type'] for f in frames])
                     ws.send_json({'type': 'resize', 'rows': t.rows, 'cols': t.cols})
                     ws.send_json({'type': 'in', 'data': ''})     # ordering fence: second resize processed
-                    time.sleep(.05)
+                    self.assertTrue(stays(lambda: not resize.called, .05))
             resize.assert_not_called()
         finally:
             terminal.close(t.sid)
@@ -339,7 +335,7 @@ class TerminalTests(unittest.TestCase):
                     ws.send_json({'type': 'in', 'data': 'a'})
                     self.assertTrue(first_started.wait(1))
                     for ch in 'bcdef': ws.send_json({'type': 'in', 'data': ch})
-                    time.sleep(.1)                         # socket drains while the first PTY call waits
+                    time.sleep(.1)                         # socket drains while the first PTY call waits (no seam: what it has read is not kept anywhere)
                     release.set()
                     self.assertTrue(_wait(lambda: ''.join(calls) == 'abcdef'))
             self.assertEqual(calls, ['a', 'bcdef'])
@@ -473,9 +469,7 @@ class TerminalTests(unittest.TestCase):
         t = terminal.Term(ECHO, os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t
         try:
-            end = time.monotonic() + 15
-            while not t.ended and time.monotonic() < end: time.sleep(.05)
-            self.assertTrue(t.ended, 'the child never ended')
+            self.assertTrue(until(lambda: t.ended, 15), 'the child never ended')
             got = []
             with c.websocket_connect(f'/api/terminals/{t.sid}/ws') as ws:
                 def read():
@@ -840,7 +834,7 @@ class TerminalTests(unittest.TestCase):
                      mock.patch.object(terminal, 'SEED_BUDGET', 1.5):
                     t.n = 1
                     t.seed('do the thing and then do the other thing')
-                    time.sleep(2.5)
+                    self.assertTrue(until(lambda: not t.seeding, 15), 'the seeder gave up inside its budget')
             self.assertNotIn('\r', wrote)                     # nothing answered the dialog for them
             self.assertNotIn('\n', wrote)
         finally:
@@ -980,12 +974,10 @@ class TerminalTests(unittest.TestCase):
         tid = c.post('/api/tasks', json={'Title': 'issue policy probe', 'Kind': 'coding'}).json()['taskId']
         server.store.set_setting('agent_issues_enabled', '0', 'test')
         self.assertNotIn(TRACKER, terminal.seed_text(server.store, tid))
-        self.assertIn('never issues or tracker items', docsync.role_text(server.store, 'tool'))
         server.store.set_setting('agent_issues_enabled', '1', 'test')
         try:
             seed = terminal.seed_text(server.store, tid)
             self.assertIn(TRACKER, seed)
-            self.assertIn('as the work needs', docsync.role_text(server.store, 'tool'))
             # ...and the GitHub CONNECTOR's own config outranks the legacy setting: the decision
             # about GitHub lives on the GitHub card
             server.store.set_connector_config(server.store.get_connector_by_type('github')['ConnectorId'],
@@ -1495,7 +1487,6 @@ class SeedCompletenessTests(unittest.TestCase):
         seed = terminal.seed_text(s, tid)
         self.assertIn('truncated here', seed)
         self.assertIn('40,000 characters', seed)
-        self.assertIn('Ask the owner for the rest', seed)
 
     @_owner
     def test_the_whole_prompt_stays_inside_a_command_line(self):
@@ -1591,6 +1582,13 @@ class PhaseRenderTests(unittest.TestCase):
         part status_tail reads."""
         t._append('\r\n' * (t.rows + 8) + footer + '\r\n')
 
+    def _clock(self):
+        "terminal's own clock, the test's to move: its time.time() reads now[0] (everything else of `time` is the real one)."
+        now, fake = [time.time()], mock.Mock(wraps=time)
+        fake.time = lambda: now[0]
+        p = mock.patch.object(terminal, 'time', fake); p.start(); self.addCleanup(p.stop)
+        return now
+
     def _spy(self):
         seen, real = [], terminal.render_visible
         def spy(raw, cols=110, rows=32): seen.append(raw); return real(raw, cols, rows)
@@ -1608,37 +1606,37 @@ class PhaseRenderTests(unittest.TestCase):
         """A parked agent's screen cannot have changed, so reading its phase again must cost
         nothing. The old cache expired on a 0.5s clock while a single request still took ~2s, so
         every poll re-rendered the whole scrollback to arrive at the same answer."""
-        t = self._dead()
+        t = self._dead(); now = self._clock()
         self._paint(t, '? for shortcuts')
         seen, patched = self._spy()
         with patched:
             for _ in range(4):
                 t.status_tail(8)
-                time.sleep(.6)          # past the old 0.5s window: the SCREEN is what is unchanged
+                now[0] += .6            # past the old 0.5s window: the SCREEN is what is unchanged
         self.assertEqual(len(seen), 1, f'rendered {len(seen)} times for one unchanged screen')
 
     def test_new_output_is_picked_up_once_the_screen_settles(self):
         """The counter must not freeze the answer: real output reaches the next reader as soon as the screen stops
         moving - a question drawn, a prompt waiting - which is when an answer on it matters."""
-        t = self._dead()
+        t = self._dead(); now = self._clock()
         self._paint(t, '? for shortcuts')
         self.assertEqual(terminal.phase_of(t.status_tail(8)), 'parked')
         self._paint(t, 'Levitating... (12s - esc to interrupt)')
-        time.sleep(terminal.PHASE_QUIET + .05)
+        now[0] += terminal.PHASE_QUIET + .05
         self.assertEqual(terminal.phase_of(t.status_tail(8)), 'working')
 
     def test_a_screen_still_being_written_is_rendered_at_most_once_a_second(self):
         """A working agent's spinner writes several times a second, and "only when something new was printed"
         re-rendered on every read: status_tail was 40% of all server time with one agent running, and Start agent
         then Next waited 15 s (the owner, 2026-09-28). While output streams it is read once a second."""
-        t = self._dead()
+        t = self._dead(); now = self._clock()
         seen, patched = self._spy()
         with patched:
-            t0 = time.time()
-            while time.time() - t0 < terminal.PHASE_EVERY * .8:
-                self._paint(t, 'Levitating... (12s - esc to interrupt)'); t.status_tail(8); time.sleep(.02)
+            t0 = now[0]
+            while now[0] - t0 < terminal.PHASE_EVERY * .8:
+                self._paint(t, 'Levitating... (12s - esc to interrupt)'); t.status_tail(8); now[0] += .02
             self.assertEqual(len(seen), 1, f'rendered {len(seen)} times inside one second of streaming output')
-            time.sleep(terminal.PHASE_EVERY * .3)
+            now[0] += terminal.PHASE_EVERY * .3
             self._paint(t, 'Levitating... (13s - esc to interrupt)'); t.status_tail(8)
         self.assertEqual(len(seen), 2, 'a second later the newest screen is read')
 

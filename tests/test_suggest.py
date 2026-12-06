@@ -158,7 +158,7 @@ def test_a_slow_or_failing_jev_keeps_the_plain_order(w, how):
     import time
     plain = picks(suggest.chips(w, 'email er'))
     def ask(*a, **k):
-        if how == 'slow': time.sleep(1.0); return {}
+        if how == 'slow': time.sleep(1.0); return {}                # sleep is the point: slower than the ranker's budget
         raise RuntimeError('TypeSafe answered 503')
     t0 = time.perf_counter()
     with mock.patch('taskuary.decide.ask', side_effect=ask):

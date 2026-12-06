@@ -2,13 +2,14 @@
 hold risky steps on the existing proposal card). A push, a merge, a public post, a publish or a mail an agent runs from its shell is read by
 each tool's own grammar, refused to the agent and put on the task with Approve and Dismiss; Approve runs that exact command in the folder it
 was held in and tells the agent; Dismiss tells it no. Everything else passes at once. Invented Northwind repositories only (CLAUDE.md)."""
-import json, os, time, unittest
+import json, os, unittest
 from types import SimpleNamespace
 from unittest import mock
 
 from taskuary import hooks, presspolicy as pp, proposals, shellgate as sg, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
+from tests.waiting import stays, until
 
 
 class Reading(unittest.TestCase):
@@ -106,8 +107,7 @@ class Holding(unittest.TestCase):
     def heard(self):
         "What the woken agent got: the words of the wake, and Taskuary's note among the events its turn is told (events.take)."
         from taskuary import events
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
+        until(lambda: self.told, 5)
         return [f'{t}\n{events.take(self.s, self.tid)[0]}' for t in self.told]
 
     def test_a_held_shell_line_is_his_move_while_its_call_waits_and_its_card_is_the_one_thing_asked(self):
@@ -120,8 +120,7 @@ class Holding(unittest.TestCase):
             out = sg.check(self.s, self.tid, 'run1', 'git push --force origin fix-export:main', 'Bash', r'C:\work\ledger', waits=True)
         [rv] = self.pending()
         th = threading.Thread(target=lambda: presswait.wait(out['wait'], 10), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not general.needs_him(self.s, self.tid): time.sleep(.02)
+        until(lambda: general.needs_him(self.s, self.tid), 5)
         self.assertEqual((general.needs_him(self.s, self.tid) or {}).get('review'), rv['ReviewId'], 'his move while its call waits')
         self.assertEqual(ws.open_requests(ws.events(self.s, self.tid)), [], 'no question beside its card')
         presswait.release(out['wait'], presswait.DISMISSED, 'no'); th.join(5)
@@ -216,7 +215,7 @@ class Holding(unittest.TestCase):
         with mock.patch('taskuary.workerstate._live', return_value=self.sess):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
         said = events.take(self.s, self.tid)[0]
-        self.assertEqual(self.heard(), []); self.assertIn('did not approve it', said); self.assertIn('git push origin fix-export', said)
+        self.assertTrue(stays(lambda: not self.told), self.told); self.assertIn('did not approve it', said); self.assertIn('git push origin fix-export', said)
 
 
 class Running(unittest.TestCase):
@@ -282,12 +281,13 @@ class Hook(unittest.TestCase):
 
     def held(self): return self.s._rows("SELECT DraftText FROM review WHERE Kind='action' AND Status='pending'")
 
-    def press(self, verb, after=0.2):
+    def press(self, verb):
         "His press on the one card, from his screen, while the call waits at the call."
         import threading
+        from taskuary import presswait
         def go():
-            time.sleep(after)
             [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
+            until(lambda: json.loads(rv['DraftText'])['wait'] in presswait.held_keys(), 5)        # ...the call is at its wait
             verdicts.decide(self.s, rv, verb)
         threading.Thread(target=go, daemon=True).start()
 
@@ -305,8 +305,7 @@ class Hook(unittest.TestCase):
         with mock.patch('taskuary.serve.run', side_effect=AssertionError('Taskuary ran it - the call itself was to')):
             got = hooks.pressed(self.push, out['wait'], out)
         self.assertEqual(got['hookSpecificOutput']['permissionDecision'], 'allow')
-        end = time.time() + 5
-        while self.held() and time.time() < end: time.sleep(.02)          # ...the press settles its card as the call goes on
+        until(lambda: not self.held(), 5)                                   # ...the press settles its card as the call goes on
         self.assertEqual(self.held(), [])
 
     def test_his_dismiss_is_the_waiting_calls_answer_as_his_no(self):
@@ -347,7 +346,7 @@ class Hook(unittest.TestCase):
         from taskuary import presswait
         out, got = self.hook(self.push), {}
         th = threading.Thread(target=lambda: got.update(w=presswait.wait(out['wait'], 10)), daemon=True); th.start()
-        time.sleep(.1)
+        self.assertTrue(until(lambda: out['wait'] in presswait.held_keys(), 5), 'the first waiter is at its wait')
         self.assertEqual(presswait.wait(out['wait'], gone=lambda: True), (None, ''), 'the other waiter gives up')
         self.assertTrue(presswait.live(out['wait']), 'still waited on')
         [rv] = self.s._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
@@ -525,8 +524,7 @@ class ReadingOutside(unittest.TestCase):
     def heard(self):
         "What the woken agent got: the words of the wake, and Taskuary's note among the events its turn is told (events.take)."
         from taskuary import events
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
+        until(lambda: self.told, 5)
         return [f'{t}\n{events.take(self.s, self.tid)[0]}' for t in self.told]
 
     def test_a_network_share_it_cannot_reach_is_held_never_a_crash(self):
@@ -943,7 +941,7 @@ class ReadingOutside(unittest.TestCase):
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])
         from taskuary import events
         said = events.take(self.s, self.tid)[0]            # ...with its next turn: his no wakes nobody (2026-11-26)
-        self.assertEqual(self.heard(), []); self.assertIn('did not approve it', said); self.assertIn(browsergate.OWNER_NO, said)
+        self.assertTrue(stays(lambda: not self.told), self.told); self.assertIn('did not approve it', said); self.assertIn(browsergate.OWNER_NO, said)
 
     def test_the_context_file_taskuary_wrote_for_the_task_is_its_to_read_and_no_other_tasks(self):
         """Recorded on the real CLI, 2026-11-16: the brief points the agent at its context file in Taskuary's home, and its Read was refused

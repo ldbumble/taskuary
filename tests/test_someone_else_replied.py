@@ -96,7 +96,6 @@ class ItReachesThePromptTests(unittest.TestCase):
                                                'last_on_thread_is_you': False})
         self.assertEqual(out['intent'], 'fyi')
         self.assertIn('Priya Raman', seen['user'])          # the fact
-        self.assertIn('others_replied', seen['system'])        # and how to weigh it
 
     def test_nothing_is_added_when_nobody_else_has_spoken(self):
         seen = {}

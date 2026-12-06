@@ -17,6 +17,8 @@ from loguru import logger
 
 from taskuary import funnel, processing_all, processing_membership as pm, store as store_mod, terminal
 from taskuary.store import SQLiteStore
+from tests.fake_clock import fake_clock
+from tests.waiting import until
 
 
 @pytest.fixture
@@ -236,9 +238,9 @@ def test_a_burst_of_mail_is_one_census_and_the_last_one_still_settles(s):
     try:
         t0 = time.monotonic(); last = None
         while time.monotonic() - t0 < 1.2:                         # a mail every 50 ms for 1.2 s
-            last = mail(s, int((time.monotonic() - t0) * 1000) + 10); time.sleep(0.05)
+            last = mail(s, int((time.monotonic() - t0) * 1000) + 10); time.sleep(0.05)   # sleep is the point: the burst, paced against the census interval
         end = time.monotonic()
-        while s.processing_reconcile_status()['pending'] and time.monotonic() - end < 3: time.sleep(0.02)
+        until(lambda: not s.processing_reconcile_status()['pending'], 3)
         settled = time.monotonic() - end
     finally: w.close()
     censuses = [c for c in calls if c is not None]
@@ -256,9 +258,7 @@ def test_a_write_no_census_reads_settles_on_the_next_tick(s):
     w.start()
     try:
         s._exec("UPDATE task SET Status='in_progress' WHERE TaskId=?", (tid,))
-        t0 = time.monotonic()
-        while s.processing_reconcile_status()['pending'] and time.monotonic() - t0 < 2: time.sleep(0.01)
-        assert not s.processing_reconcile_status()['pending'], 'not held back: there was no census to coalesce'
+        assert until(lambda: not s.processing_reconcile_status()['pending'], 2), 'not held back: there was no census to coalesce'
     finally: w.close()
 
 
@@ -267,7 +267,9 @@ def test_a_reader_waiting_on_the_worker_wakes_it(s):
     s.set_setting('processing_membership_rules', processing_all.MEMBERSHIP_RULES, 'system')
     tid = s.create_task({'Title': 'T', 'Kind': 'reply', 'Status': 'open'}, 'fixture'); s.reconcile_processing_membership()
     w = processing_all.MembershipWorker(s, interval=5.0, census_every=0)
-    w.start(); time.sleep(0.2)                                       # its first tick done: the next is 5 s off
+    ticked, tick = threading.Event(), w.reconcile
+    w.reconcile = lambda: (tick(), ticked.set())[0]
+    w.start(); assert ticked.wait(5)                                 # its first tick done: the next is 5 s off
     try:
         s._exec("UPDATE task SET Status='in_progress' WHERE TaskId=?", (tid,))
         t0 = time.monotonic(); assert processing_all.wait_settled(s, wait=3.0)
@@ -399,7 +401,7 @@ def watched_projection(st, under, wait=0.0, gate=None, started=None):
         under.append(st.lock._is_owned())
         if gate is None or gate.is_set():
             if started: started.set()
-            time.sleep(wait)
+            time.sleep(wait)                                            # sleep is the point: the slow read a write must not wait behind
         return real(cur, iid, **k)
     return mock.patch.object(projection, 'processing_projection', slow)
 
@@ -416,7 +418,7 @@ def test_a_write_waits_for_no_read_receipts_picture(s, press):
         else:
             with s.processing_own_words(tid, 'Taskuary'): s.add_comment(tid, 'Taskuary', 'assistant', 'Opened it.'); gate.set()
     with watched_projection(s, under, 0.6, gate, started):
-        t = threading.Thread(target=go); t.start(); started.wait(5); time.sleep(0.05)
+        t = threading.Thread(target=go); t.start(); assert started.wait(5)     # ...the slow picture is being read now
         t0 = time.perf_counter(); s.set_setting('typed', 'a line', 'owner'); took = time.perf_counter() - t0
         t.join()
     assert under and not any(under), 'the picture was read off the writer'
@@ -458,13 +460,13 @@ def test_a_look_at_a_2000_line_chat_writes_one_read_row(s):
     """Every look moved every line's receipt: an open of a 2,000-line chat rewrote 1,500 rows and logged each as a change, so the rail's
     change log was trimmed and its next build was full (the load run, 2026-11-24). A look again moves one; the item reads read, and newer."""
     from taskuary import processing_reads
-    tid = chat(s, 2000); key = f'task:{tid}'
     def read():
         with s._processing_read() as cur:
             return processing_reads.state(projection.processing_projection(cur, s._processing_read_target(cur, key)[0]), datetime.now())
-    s.set_funnel_state(key, 'surfaced', 'owner', read=True)             # the first look: one receipt per line, once
-    first, was = read(), s.rail_top()
-    time.sleep(1.1)                                                     # receipts are stamped to the second
+    with fake_clock(datetime.now() - timedelta(seconds=5)):             # receipts are stamped to the second: the first look was seconds ago
+        tid = chat(s, 2000); key = f'task:{tid}'
+        s.set_funnel_state(key, 'surfaced', 'owner', read=True)         # the first look: one receipt per line, once
+        first, was = read(), s.rail_top()
     s.set_funnel_state(key, 'surfaced', 'owner', read=True)
     rows = [r[0] for r in s.cx.execute('SELECT Kind FROM processing_dirty_row WHERE Id>?', (was,))]
     assert sum(k in ('message', 'task') for k in rows) == 1, rows

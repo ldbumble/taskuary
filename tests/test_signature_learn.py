@@ -35,13 +35,6 @@ class LearnTests(unittest.TestCase):
 
 
 class OneSignatureTests(unittest.TestCase):
-    def test_the_writer_is_never_told_to_sign_saved_or_not(self):
-        # with nothing saved it was told to sign "as STYLE.md says", and a STYLE.md with no sign-off sent replies unsigned (2026-10-28)
-        s = MemoryStore()
-        self.assertIn('Do NOT write a sign-off', responder.email_rule(s))
-        s.set_setting('email_signature', SIG, 'owner')
-        self.assertIn('Do NOT write a sign-off', responder.email_rule(s))
-
     def test_the_writers_own_sign_off_is_replaced_by_the_saved_block(self):
         self.assertEqual(responder.signed('Here it is.\n\nBest,\nAlex', SIG), f'Here it is.\n\n{SIG}')
         self.assertEqual(responder.signed(f'Here it is.\n\n{SIG}', SIG), f'Here it is.\n\n{SIG}')

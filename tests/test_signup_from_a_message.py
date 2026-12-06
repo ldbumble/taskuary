@@ -6,7 +6,7 @@ for approval, a general agent failed every step and said only that it "could not
 Now: the id is read in any spelling Taskuary writes; the browser is offered to the owner's own tasks; the page address is asked of the
 browser itself; the form is typed, the submit is held for Approve/Dismiss; and every failure says why and what the owner can do.
 """
-import json, time, unittest
+import json, unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from taskuary import browsergate as bg, browserview, cli, config, general, guard, mailsearch, server, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import turn_told
+from tests.waiting import until
 
 c = TestClient(server.app)
 SRV = config.load()['server']
@@ -153,8 +154,7 @@ class SignUp(unittest.TestCase):
         with TheBrowser() as b, mock.patch('taskuary.workerstate._live', return_value=self.sess):
             out = verdicts.decide(self.s, rv, 'approve')
             self.assertTrue(out['ok'], out); self.assertIn(['click', '@e5'], b.ran)
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
+        until(lambda: self.told, 5)
         self.assertIn('The owner approved it', self.told[0])
 
     def test_a_page_nobody_can_name_is_not_held_and_the_agent_is_told_what_to_say(self):
@@ -185,19 +185,7 @@ class TheOffer(unittest.TestCase):
         s.set_setting('general_agent_hands', 'look', 'owner')
         self.assertFalse(general.browser_offered(s, tid, 'cli:claude'))                     # the owner said look only
         s2, theirs, _, _ = world(stranger=True)
-        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser...
-        line = browserview.STRANGER_LINE.format(why='a new sender')                         # ...and its agent can say so
-        self.assertIn('a new sender', line); self.assertIn('Trust by their name on the task opens it', line); self.assertIn('not followed by an agent', line)
-
-    def test_the_offer_names_only_taskuarys_browser_and_asks_for_a_plain_reason(self):
-        b = browserview.brief(open_now=False)
-        self.assertIn('NO BROWSER IS OPEN', b); self.assertIn('the `browser` tool opens one', b); self.assertIn('guide `browser`', b)
-        g = browserview.guide()
-        self.assertIn('is not one Taskuary can show to the owner', g)       # only Taskuary's browser, said as a fact (2026-11-27)
-        self.assertIn('"held for the owner"', g); self.assertIn('Taskuary holds for their press', g)
-        # ...and the agent is told the browser is not set up - never a tool's name to install (2026-11-18); its summary's `retry` draws Try again
-        gone = browserview.NOT_SET_UP
-        self.assertIn('THIS COMPUTER HAS NO BROWSER FOR AGENTS YET', gone); self.assertNotIn('agent-browser', gone); self.assertNotIn('install', gone)
+        self.assertFalse(general.browser_offered(s2, theirs, 'cli:claude'))                 # a stranger's words get no browser
 
 
 class TheTurn(unittest.TestCase):

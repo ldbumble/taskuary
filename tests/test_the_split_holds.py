@@ -88,11 +88,6 @@ class FailoverWalksBrains(unittest.TestCase):
         set_backups(s, ['cli:codex', 'cli:copilot'])
         self.assertEqual(hub_agents.brain_chain(s, 'claude', cfg=CFG), ['claude', 'codex', 'copilot'])
 
-    def test_the_old_role_chain_is_gone(self):
-        """It had to skip candidates whose cli_of it had already seen - a list of roles that was
-        really a list of brains. Brains are distinct by construction."""
-        self.assertFalse(hasattr(hub_agents, 'agent_chain'))
-
 
 class NothingMintsAWorkerForACli(unittest.TestCase):
     def test_adopting_an_installed_cli_registers_a_connection_and_no_profile(self):

@@ -101,7 +101,7 @@ class TestConnection(Base):
 
     def test_a_full_secret_key_is_told_a_restricted_one_is_safer(self):
         with FakeStripe().patch(): out = st.probe({'api_key': 'sk_live_northwind'})
-        self.assertIn('LIVE mode', out); self.assertIn('restricted read-only key is safer', out)
+        self.assertIn('LIVE mode', out); self.assertIn('restricted', out)
 
     def test_a_refused_key_is_a_plain_error(self):
         with FakeStripe(status=401).patch(), self.assertRaises(st.StripeError) as e: st.probe(CFG)

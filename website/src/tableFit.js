@@ -17,16 +17,19 @@ export function markNums(t) {
 }
 export const shortColumn = (cells) => cells.every((c) => { const s = String(c ?? "").trim(); return !s || NUM.test(s) || !/\s/.test(s) || s.length <= 20; });
 
-// ...a cell's words on one line, as wide as they stand (`measure`): its contents measured with wrapping held off for that read
+// ...a cell's words on one line, as wide as they stand (`measure`): its contents measured with wrapping held off for that read. Where a page cannot
+// measure (no layout: a server render, a test's page), nothing is measured and the table is drawn with no width set - never not drawn
 const oneLine = (cells) => {
-  if (typeof document === "undefined") return cells.map(() => null);
-  cells.forEach((c) => { c.style.whiteSpace = "nowrap"; });
+  const none = cells.map(() => null);
+  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return none;
   // ...and its padding and border where the cell's width counts them (border-box): a width that left them out wrapped its last word
   const edge = (c) => { const s = getComputedStyle(c); return s.boxSizing !== "border-box" ? 0
     : ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((n, k) => n + (parseFloat(s[k]) || 0), 0); };
-  const ws = cells.map((c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect().width + edge(c); });
-  cells.forEach((c) => { c.style.whiteSpace = ""; });
-  return ws;
+  cells.forEach((c) => { c.style.whiteSpace = "nowrap"; });
+  try {
+    const ws = cells.map((c) => { const r = document.createRange(); r.selectNodeContents(c); const w = r.getBoundingClientRect?.().width; return w > 0 ? w + edge(c) : null; });
+    return ws.every((w) => w == null) ? none : ws;
+  } catch { return none; } finally { cells.forEach((c) => { c.style.whiteSpace = ""; }); }
 };
 
 const emOf = (c) => (typeof getComputedStyle === "undefined" || !c ? 14 : parseFloat(getComputedStyle(c).fontSize) || 14);

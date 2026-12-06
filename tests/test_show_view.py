@@ -798,3 +798,12 @@ def test_every_road_lists_the_plot_and_the_flow_from_the_one_catalog():
         props = (show.get('inputSchema') or show.get('input_schema') or {}).get('properties', {})
         assert {'plot', 'flow'} <= set(props['type']['enum']) and 'Vega-Lite' in props['spec']['description'], road
         assert 'flow: source, target, value' in props['rows']['description'], road
+
+
+def test_a_views_own_type_is_one_that_draws():
+    """The design loop, 2026-12-06: `text` stood among show's own types, a view of only words is refused, and Codex called show {type: text}
+    on three tasks of five. What the tool offers as a view's type is what it draws; words still go beside an element."""
+    from taskuary import agenttools, viewspec
+    offered = agenttools.TOOLS['show'][2]['properties']['type']['enum']
+    assert offered and not set(offered) & set(viewspec.WORDS)
+    assert 'a list' in viewspec.shown({'type': 'text', 'text': 'Why', 'elements': [{'type': 'list', 'items': ['a']}]})

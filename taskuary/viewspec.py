@@ -491,7 +491,9 @@ def element_fields() -> dict:
     by = {}
     for t, spec in CAT['types'].items(): by.setdefault(', '.join(p for p in spec if p not in CONTENTS), []).append(t)
     takes = '; '.join(f"{', '.join(ts)}: {ps}" for ps, ts in by.items() if ps)
-    return {'type': {'type': 'string', 'enum': list(TYPES), 'description': f'{takes}. Examples: find_tools `show`'},
+    # ...A VIEW'S OWN TYPE IS ONE THAT DRAWS (the design loop, 2026-12-06: `text` stood among them, a view of only words is refused (shown), and
+    # Codex called show {type: text} on three tasks of five - a failed step on his screen each time): words go beside an element, in `elements`
+    return {'type': {'type': 'string', 'enum': [t for t in TYPES if t not in WORDS], 'description': f'{takes}. Examples: find_tools `show`'},
             **{p: {**props[p], **({'items': _ITEMS[p]} if p in _ITEMS else {}), **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}}
 def elements_schema() -> dict:
     "The show tool's `elements`: several elements, each shaped as the call's own."

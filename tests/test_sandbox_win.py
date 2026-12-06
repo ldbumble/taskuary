@@ -50,7 +50,8 @@ def wall(tmp_path, monkeypatch, capsys):
     from taskuary import config, sandbox
     monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path / 'agent'))
     home, me = config.home(), Path.home()
-    with open(home / 'config.toml', 'a', encoding='utf-8') as f: f.write('\n[sandbox]\nset_up = true\n')
+    if not sandbox.set_up():                                  # ...once: a second [sandbox] table is no TOML at all
+        with open(home / 'config.toml', 'a', encoding='utf-8') as f: f.write('\n[sandbox]\nset_up = true\n')
     (home / 'taskuary.db').write_text('store-secret', encoding='utf-8')
     (me / 'notes.txt').write_text('his', encoding='utf-8')
     pol = sandbox.policy()

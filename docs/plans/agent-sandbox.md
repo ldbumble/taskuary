@@ -1,6 +1,22 @@
 # Plan: every agent runs walled in by the operating system
 
-Status: plan for the owner to read before any code. Nothing here is built.
+Status: built on the `agent-sandbox` branch, proven on GitHub's Windows and macOS runners (`.github/workflows/sandbox-proof.yml`). The plan
+below is as it was put to the owner; where his answers changed it, this section wins.
+
+**The owner's answers (2026-12-05).** (1) The wall is around his secrets and Taskuary's home only: an agent reads and writes his other
+files as today, so there is no share press (phase 3 is not built, and not needed). (2) Before he presses Set up, agents run exactly as
+today and the AI CLI agents card says "agents are not walled in"; once set up, a wall that cannot be built holds the start - queued, its
+why in one line, Retry on the card. (3) One extra sign-in for the agents' CLIs is OK. (4) His MCP servers that need his own keys may
+break; the card names them. (5) On a Mac, Codex stays inside our wall with no sandbox of its own.
+
+**What was measured (phase 0, on the runners).** macOS: Seatbelt refuses a second profile under one that denies anything, so Codex's own
+sandbox goes off inside ours (`sandbox.nests`); with the keychain's services denied its `security` command hangs, so it is refused at exec
+and Claude keeps its sign-in as a file in its own config folder. Windows: a start as the agents' user costs ~0.2 s after the first; it
+arrives in a job of the logon service's and only an empty job takes it (one job per agent, `spawn._OWN`); a desktop of its own keeps his
+clipboard from it; a pseudoconsole cannot cross that start, so a pane's pty is made by a relay the agents' user runs (`ptyrelay`).
+
+**Where it lives.** `sandbox.py` (the one policy, `walled_env`, `popen`), `sandbox_mac.py`, `sandbox_win.py`, `sandboxsetup.py` (Set up,
+the settings copy, the held start, the card's line), `spawn.agent` (every agent start), `ptyrelay.py`.
 
 **Goal.** A prompt-injected agent cannot read his secrets or Taskuary's data, and cannot write outside what it was given -
 enforced by the OS, not by reading commands. The internet stays open. His own terminal CLIs are untouched. Taskuary, the

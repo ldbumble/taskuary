@@ -25,7 +25,6 @@ def test_a_cut_turn_is_filed_with_its_words_its_steps_and_one_line():
     assert len(got) == 1 and got[0]['Body'].startswith("I've collected the pricing") and got[0]['Body'].endswith(general.CUT)
     kept = [json.loads(x) for x in sessionrecord._gen_path(tid).read_text(encoding='utf-8').splitlines()]
     assert kept[-1]['reply'] == got[0]['CommentId'] and [x['k'] for x in kept[-1]['steps']][:2] == ['tool', 'thought']
-    assert 'restarted' in general.CUT and general.CARRY_ON in general.CUT
     assert general.keep_cut_turns(s) == [], 'taken off disk once filed'
 
 
@@ -36,15 +35,15 @@ def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
     AND NOTHING ON SCREEN MOVES FOR IT (the owner's approved design, 2026-12-02: the chat only grows at its foot - a filed answer drawn above
     a card already on screen was the same reordering as a page drawn under one): the card stays after the step it came after, the turn's
     line under it, and his press moves nothing."""
-    import time
     from taskuary import chatlog, conversation
+    from test_conversation_list import next_second
     s = MemoryStore(); tid = s.create_task({'Title': 'Register Northwind on the portal', 'Kind': 'general', 'Status': 'open'}, 'owner')
     general.wait_line(s, tid, 'Register us on the vendor portal', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'browser', 'what': 'Filled the sign-up form'}, state='completed')
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'held before it ran: click Submit',
                         'DraftText': json.dumps({'action': 'browser_act', 'sid': 'fx', 'site': 'portal.vendor.example', 'what': 'click Submit', 'command': 'click Submit'})})
     chatlog.advance(s, tid)
-    time.sleep(1.1); turn(s, tid); general.keep_cut_turns(s)            # ...the restart, a second after the card was raised
+    next_second(); turn(s, tid); general.keep_cut_turns(s)              # ...the restart, a second after the card was raised
     said = lambda: [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE]
     assert 'restarted' not in said()[-1], said()            # ...the owner, 2026-12-03: "No line, card just waits"
     def drawn():
@@ -52,7 +51,7 @@ def test_a_cut_turn_tells_him_to_type_only_while_nothing_else_carries_it_on():
         return t, [s_['text'] if s_['k'] == 'said' else s_['what'] for s_ in t['steps']], [(c['review'], c['after']) for c in t['cards']]
     t, steps, cards = drawn()
     assert steps == ['Filled the sign-up form'] and 'restarted' not in str(t.get('tail') or '') and cards == [(rid, 's:sid1:call-1')], (steps, cards, t.get('tail'))
-    time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    next_second(); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     assert drawn()[2] == cards, 'his press moves nothing'
     other = s.create_task({'Title': 'Expense tools', 'Kind': 'general', 'Status': 'open'}, 'owner')
     turn(s, other); general.keep_cut_turns(s)

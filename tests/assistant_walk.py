@@ -14,6 +14,8 @@ import json, os, re, sys, threading, time
 from contextlib import ExitStack
 from unittest import mock
 
+from tests.waiting import until
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, 'fake_claude.py')
 
@@ -159,13 +161,11 @@ def _guards(st, live_box):
 
 def _ready(log: str, n: int, wait: float):
     """Until the fake has logged `n` processes ready (its start-up spent), or `wait` seconds."""
-    end = time.time() + wait
-    while time.time() < end:
+    def ready():
         try:
-            with open(log, encoding='utf-8') as f:
-                if sum('"ev": "ready"' in l for l in f) >= n: return
-        except OSError: pass
-        time.sleep(0.05)
+            with open(log, encoding='utf-8') as f: return sum('"ev": "ready"' in l for l in f) >= n
+        except OSError: return False
+    until(ready, wait)
 
 
 def real_cli_safe() -> tuple:
@@ -232,12 +232,12 @@ def run(steps=STEPS, real: bool = False, warm: bool = True, quiet: bool = False,
         if warm and hasattr(concierge, 'warm'):
             # the page opened: the CLI starts, and the owner reads the page before typing - it is ready when they ask
             t = time.perf_counter(); concierge.warm(s, wait=True)
-            if real: time.sleep(settle)
+            if real: time.sleep(settle)                  # the sleep is the point: a real CLI logs no "ready" to wait on
             else: _ready(clock.log, 1, 20)
             warmed = time.perf_counter() - t
         else: warmed = 0.0
         for step in steps:
-            if step.reads: time.sleep(step.reads)
+            if step.reads: time.sleep(step.reads)        # the sleep is the point: the owner reading before the next ask, which the timings measure
             live_box.clear(); live_box.update({step.live} if step.live else set())
             reads.clear(); clock.start()
             def trace(kind, name, detail):

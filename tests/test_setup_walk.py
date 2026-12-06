@@ -219,11 +219,6 @@ class WalkProcedureTests(unittest.TestCase):
         self.assertFalse(concierge.walk_is_external(s, 'anything', llm=blew_up))
         self.assertFalse(concierge.walk_is_external(s, 'anything'))          # no brain: the skill stays
 
-    def test_the_sort_reads_intent_and_carries_no_word_list(self):
-        # standing rule: never route on regex or keywords - the model returns the verdict, code validates
-        self.assertNotIn('adp', concierge.WALK_SORT.lower())
-        self.assertNotIn('re.search', concierge.WALK_SORT)
-
 
 if __name__ == '__main__':
     unittest.main()

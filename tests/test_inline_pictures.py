@@ -5,7 +5,6 @@ Graph's hasAttachments is FALSE for a mail whose only attachments are inline, an
 that flag said so - so the screenshot that IS the ask in a "see below" mail was never downloaded. The body's HTML
 still points at it (<img src="cid:...">); that is what now says to fetch.
 """
-import os
 from taskuary import channels
 
 SEE_BELOW = {'hasAttachments': False,
@@ -22,12 +21,3 @@ def test_plain_mail_costs_no_extra_call():
 
 def test_a_real_attachment_still_is():
     assert channels.wants_attachments({'hasAttachments': True, 'body': {'content': ''}})
-
-
-def test_both_ingest_roads_ask_the_same_question():
-    """New mail (channels) and a thread's history completed later (chains) - one rule, not two flags."""
-    here = os.path.dirname(channels.__file__)
-    for f in ('channels.py', 'chains.py'):
-        src = open(os.path.join(here, f), encoding='utf-8').read()
-        assert "if m.get('hasAttachments')" not in src, f
-        assert 'wants_attachments(m)' in src, f

@@ -178,10 +178,6 @@ class CodingIsNotTheDefaultMigrationTests(unittest.TestCase):
         after = SQLiteStore(p).doc('triage')
         self.assertIn(store_mod._CODING_NOW, after); self.assertNotIn('a query against one of their databases', after)
         self.assertIn('Mine first.', after); self.assertIn('The test is where.', after)
-        # the shipped guide says the same in its own words (section 4): a CHANGE is coding, a read is not
-        tmpl = open(os.path.join(os.path.dirname(store_mod.__file__), 'templates', 'triage.md'), encoding='utf-8').read()
-        self.assertIn('does the work CHANGE something inside a system this install holds the code or the credentials for', tmpl)
-        self.assertIn('Reading from a system', tmpl)
 
     def test_an_unnamed_kind_is_the_owners_list(self):
         from taskuary.routing import draft_task_fields

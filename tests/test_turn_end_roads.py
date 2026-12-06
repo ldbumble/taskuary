@@ -10,6 +10,7 @@ import pytest
 from taskuary import acpcoding, agenttools, chatlog, general, hooks, outputs, proposals, selfclose, terminal as term, turnend, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until
 
 CWD = r'C:\code\ledger'
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
@@ -81,8 +82,7 @@ def _run(road, shape):
     put = []
     with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.done_with', lambda st, t, sid: put.append(sid) or False):
         sid = ROADS[road](s, tid, said, woken)
-        end = time.time() + 2
-        while got.get('end') == 'done' and not put and time.time() < end: time.sleep(.01)
+        until(lambda: got.get('end') != 'done' or put, 2, step=.01)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
     summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
     return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed'),

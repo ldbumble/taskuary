@@ -11,6 +11,7 @@ from taskuary import buttons, concierge, funnel, general, railwalk, server, term
 from taskuary.store import MemoryStore
 from taskuary.testing import mailbox
 from taskuary import memory, shipped
+from tests.waiting import until
 
 
 def ago(hours=0): return (datetime.now() - timedelta(hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -505,8 +506,8 @@ class BrainTests(unittest.TestCase):
             self.assertIn('I reran it', lines[1]['say'])
             with mock.patch('taskuary.reports.run_report_source', return_value={'ran': True, 'message_id': m}) as ran:
                 out = c.post(f'/api/reports/{sid}/rerun').json()
-                import time; time.sleep(0.2)
-            self.assertEqual((out['queued'], out['title']), (True, 'GitHub Trending')); self.assertTrue(ran.called)   # queued, run in the background
+                self.assertTrue(until(lambda: ran.called))
+            self.assertEqual((out['queued'], out['title']), (True, 'GitHub Trending'))   # queued, run in the background
             self.assertEqual(c.post('/api/reports/999/rerun').status_code, 404)
 
 

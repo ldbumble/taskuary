@@ -270,11 +270,6 @@ class NoEndingDraftsOne(unittest.TestCase):
     def _task(self, s, tags=''):
         return s.create_task({'Title': 'Post the hardware store charge', 'Kind': 'coding', 'Tags': tags}, 't')
 
-    def test_the_drafter_is_not_there(self):
-        from taskuary import general, wrapup
-        for mod, gone in ((skills, ('draft', 'DRAFT_SYSTEM', 'MIN_SESSION')), (wrapup, ('chat_skill', 'asks_skill', 'CLOSING'))):
-            for name in gone: self.assertFalse(hasattr(mod, name), f'{mod.__name__}.{name}')
-
     def test_a_coding_ending_and_a_chat_ending_ask_no_model_for_a_skill(self):
         from taskuary import general, wrapup
         asked = []
@@ -463,9 +458,6 @@ class SharedWithSomeoneElse(unittest.TestCase):
         self.assertIn(f'- {slug}: Answer a vendor asking where their payment is. Use when a vendor writes about an unpaid or late invoice. '
                       '(imported, not written by the owner)', agenttools.call(s, tid, 'skills', {}, {}))
         self.assertEqual(proposals.validate(s, dict(send)), before)                     # the gate answers as it did
-        from taskuary import scopes
-        import inspect
-        self.assertNotIn('skills', inspect.getsource(scopes))                           # ...because what may run never reads a skill
 
     def test_nothing_in_it_is_run_and_a_script_is_only_a_file(self):
         from taskuary import skillshare

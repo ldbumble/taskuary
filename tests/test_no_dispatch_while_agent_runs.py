@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from taskuary import concierge, server
 from taskuary.store import MemoryStore
 from test_funnel import ago
+from tests.waiting import until
 
 
 class Live:
@@ -74,14 +75,14 @@ class TwoStartsAtOnceTests(unittest.TestCase):
         import threading, time
         starts = []
         def slow(tid, body, background):
-            starts.append(tid); time.sleep(0.3)
+            starts.append(tid); time.sleep(0.3)                                  # the sleep is the point: a start that takes time, the second arriving inside it
             server.hub_term.SESSIONS['s9'] = Live(tid)
             return {'dispatch': 'coding', 'started': True, 'existing': False, 'taskId': tid, 'session': {'sid': 's9'}}
         out = []
         with mock.patch.object(server, '_dispatch_one', side_effect=slow):
             ts = [threading.Thread(target=lambda: out.append(server._dispatch_task_to_its_agent(self.tid, server.DispatchBody(kind='coding'), None)))
                   for _ in range(2)]
-            for t in ts: t.start(); time.sleep(0.05)
+            for t in ts: t.start(); until(lambda: starts)                        # ...the second leaves once the first is inside its start
             for t in ts: t.join()
         self.assertEqual(starts, [self.tid])                                     # one session, not two
         self.assertEqual(sorted((o['started'], o['existing']) for o in out), [(False, True), (True, False)])

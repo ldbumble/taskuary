@@ -771,7 +771,9 @@ def main():
         else: print(f'Taskuary is not running at {url} - start it with `taskuary`, then ask again.')
         return
     if _busy(host, port):
-        if _is_taskuary(url):
+        # ...never for --demo (the owner, 2026-12-05: "still can't see the demo"): his own app on the port was opened in its place - a demo
+        # serves its throwaway home on a port of its own
+        if _is_taskuary(url) and not args.demo:
             # don't crash into 'address already in use' - reuse the running instance, signed in with a key it hands us
             print(f'Taskuary is already running at {url} - opening it.')
             if not args.no_browser: _open_private(launchkey.remote_link(url, config.home()))

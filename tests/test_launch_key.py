@@ -313,3 +313,18 @@ def test_the_word_in_the_home_is_never_an_agents_to_read():
     for cmd in (f'cat "{d / "0123456789abcdef.word"}"', f'cat "{d}"/*.word', f'cd "{d}" && cat 0123456789abcdef.word'):
         assert readgate.of_command(MemoryStore(), 1, cmd, str(config.home().parent)) == ([], readgate.NEVER), cmd
     assert readgate.judge(MemoryStore(), 1, [str(d / '0123456789abcdef.word')], str(config.home().parent)) == ([], readgate.NEVER)
+
+
+def test_a_demo_never_opens_the_taskuary_already_on_its_port(monkeypatch, capsys, tmp_path):
+    "The owner ran `taskuary --demo` with his own app up: it printed 'already running - opening it' and opened his real app, not the demo."
+    from taskuary import demo
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); monkeypatch.setenv(demo.FLAG, '')     # ...both put back after: --demo sets them
+    monkeypatch.setattr(cli, '_busy', lambda h, p: p == 7787); monkeypatch.setattr(cli, '_is_taskuary', lambda u: True)
+    opened = []; monkeypatch.setattr(cli, '_open_private', lambda u: opened.append(u))
+    import taskuary.desktop as d; monkeypatch.setattr(d, 'free_port', lambda h: 7799)
+    class Stop(Exception): pass
+    from taskuary import instance; monkeypatch.setattr(instance, 'holder', lambda: (_ for _ in ()).throw(Stop()))
+    monkeypatch.setattr(sys, 'argv', ['taskuary', '--demo', '--port', '7787'])
+    with pytest.raises(Stop): cli.main()
+    out = capsys.readouterr().out
+    assert 'already running' not in out and not opened and '7799' in out

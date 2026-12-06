@@ -17,13 +17,39 @@ export function markNums(t) {
 }
 export const shortColumn = (cells) => cells.every((c) => { const s = String(c ?? "").trim(); return !s || NUM.test(s) || !/\s/.test(s) || s.length <= 20; });
 
-// ...marked where it is drawn (`wrap`: the table's own box): each short column no-wrap, and whether the table is wider than its box (`scroll`)
-export function fitIn(wrap) {
+// ...a cell's words on one line, as wide as they stand (`measure`): its contents measured with wrapping held off for that read
+const oneLine = (cells) => {
+  if (typeof document === "undefined") return cells.map(() => null);
+  cells.forEach((c) => { c.style.whiteSpace = "nowrap"; });
+  // ...and its padding and border where the cell's width counts them (border-box): a width that left them out wrapped its last word
+  const edge = (c) => { const s = getComputedStyle(c); return s.boxSizing !== "border-box" ? 0
+    : ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((n, k) => n + (parseFloat(s[k]) || 0), 0); };
+  const ws = cells.map((c) => { const r = document.createRange(); r.selectNodeContents(c); return r.getBoundingClientRect().width + edge(c); });
+  cells.forEach((c) => { c.style.whiteSpace = ""; });
+  return ws;
+};
+
+const emOf = (c) => (typeof getComputedStyle === "undefined" || !c ? 14 : parseFloat(getComputedStyle(c).fontSize) || 14);
+
+// ...marked where it is drawn (`wrap`: the table's own box): each short column no-wrap, and whether the table is wider than its box (`scroll`).
+// A COLUMN OF WORDS IS AS WIDE AS ITS LONGEST CELL NEEDS, AT MOST THE READING WIDTH (the render check, 2026-12-05: "Holiday cake (pre-order)"
+// held a 28em column and pushed a four-column table's last column out of its card): `--tq-read` on its cells, the 28em cap in appTheme.css.
+// It scrolls only where even its columns of words at 12em do not fit
+export function fitIn(wrap, measure = oneLine) {
   const t = wrap.querySelector("table");
   if (!t) return;
   const rows = [...t.rows], n = Math.max(0, ...rows.map((r) => r.cells.length));
   const short = Array.from({ length: n }, (_, i) => shortColumn(rows.slice(1).map((x) => x.cells[i]?.innerText)));
   rows.forEach((r) => [...r.cells].forEach((c, i) => c.toggleAttribute("data-tq-short", short[i])));
+  // ...and where the columns so set would not fit its box, the columns of words give way - wrapping more, never under 12em - before it scrolls
+  const cols = Array.from({ length: n }, (_, i) => rows.map((r) => r.cells[i]).filter(Boolean));
+  const need = cols.map((col) => { const ws = measure(col).filter((w) => w != null); return ws.length ? Math.ceil(Math.max(...ws)) + 1 : null; });
+  if (n && need.every((w) => w != null)) {
+    const em = cols.map((col) => emOf(col[0])), w = need.map((x, i) => (short[i] ? x : Math.min(x, 28 * em[i])));
+    const give = w.map((x, i) => (short[i] ? 0 : Math.max(0, x - 12 * em[i]))), over = w.reduce((a, b) => a + b, 0) - wrap.clientWidth, all = give.reduce((a, b) => a + b, 0);
+    cols.forEach((col, i) => { if (short[i]) return; const x = Math.floor(w[i] - (over > 0 && all > 0 ? give[i] * Math.min(1, over / all) : 0));
+      col.forEach((c) => c.style?.setProperty("--tq-read", `${x}px`)); });
+  }
   wrap.dataset.tqCols = String(n);
   wrap.dataset.tqFit = t.offsetWidth > wrap.clientWidth + 1 ? "scroll" : "fit";
 }

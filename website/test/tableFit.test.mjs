@@ -33,3 +33,22 @@ test("a column of numbers is marked to read as numbers; a column of words, or on
   const col = (i) => [...new Set(cell.seen.slice(i * 4, i * 4 + 4).map((x) => x[2]))];
   assert.deepEqual([col(0), col(1), col(2)], [[false], [true], [false]]);
 });
+
+// THE RENDER CHECK, 2026-12-05: a column of short phrases ("Holiday cake (pre-order)") was given the whole 28em reading width and a four-column
+// table of short cells scrolled out of its card. A column of words is as wide as its longest cell needs (--tq-read); the 28em cap is the CSS's
+test("a column of words is given its longest cell's width; a short column is given none", () => {
+  const cell = (text) => { const c = { innerText: text, set: {}, toggleAttribute() {}, style: { setProperty: (k, v) => { c.set[k] = v; } } }; return c; };
+  const rows = [["Product", "Sold"], ["Holiday cake (pre-order)", "312"], ["Macarons in a box of six", "2,940"]].map((r) => ({ cells: r.map(cell) }));
+  const t = { rows, offsetWidth: 500 }, wrap = { dataset: {}, clientWidth: 594, querySelector: () => t };
+  fitIn(wrap, (cells) => cells.map((c) => c.innerText.length * 7.5));
+  assert.deepEqual(rows.map((r) => r.cells[0].set["--tq-read"]), ["181px", "181px", "181px"], "the longest cell, 24 letters at 7.5px, and a pixel");
+  assert.deepEqual(rows.map((r) => r.cells[1].set), [{}, {}, {}], "a numeric column keeps its one line and needs no width");
+  // ...and three columns of sentences too wide for the box at their reading width give way, wrapping more, before the table scrolls
+  const long = "Ingredients are a third of revenue and butter rises nine percent in December";
+  const rs = [["Watch", "Why", "Act when"], ["Butter +9% from December", long, long]].map((r) => ({ cells: r.map(cell) }));
+  const box = { dataset: {}, clientWidth: 594, querySelector: () => ({ rows: rs, offsetWidth: 594 }) };
+  fitIn(box, (cells) => cells.map((c) => c.innerText.length * 7.5));
+  const got = rs[0].cells.map((c) => parseInt(c.set["--tq-read"], 10));
+  assert.ok(got.reduce((a, b) => a + b, 0) <= 594, `the three fit the box: ${got}`);
+  assert.ok(got.every((x) => x >= 12 * 14 - 1), `none under 12em: ${got}`);
+});

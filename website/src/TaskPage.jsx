@@ -29,6 +29,7 @@ import { calMoves, taskMoves } from "./taskMoves.js";
 import { keptAgain, keptKey } from "./keptPress.js";
 import { senderName } from "./personName.js";
 import { MADE_RUN } from "./madeTask.js";
+import { useChatRows, withChatRows } from "./chatRows.js";
 import { hint as btnHint, hintOfRow, label as btn, labelOfRow, liveVerb } from "./buttons.js";   // theme.jsx owns `label`
 import { PRIORITIES, level } from "./priority.js";
 import AltRouteIcon from "@mui/icons-material/AltRoute";
@@ -659,7 +660,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const [, statusRead] = useState(0);
   useEffect(() => watchReads((id) => { if (id === Number(asked)) statusRead((n) => n + 1); }), [asked]);
   const [heldDetail, setDetail] = useState(() => (made || aheadChat(selected) ? null : heldTask(selected) || lastTask(selected)));
-  const detail = made ? made.detail : heldDetail;
+  // ...its settled cards' reviews from its chat, where each card carries its own (chatRows) - the task's read sends only the open ones
+  const chatSettled = useChatRows(selected);
+  const ownDetail = React.useMemo(() => (heldDetail ? { ...heldDetail, reviews: withChatRows(heldDetail.reviews, chatSettled) } : heldDetail), [heldDetail, chatSettled]);
+  const detail = made ? made.detail : ownDetail;
   // ...A KEPT COPY IS SEEN, NEVER PRESSED (the owner, 2026-11-20): drawn from the last read on a revisit, its buttons stand as they look and take
   // no press until the fresh read has replaced it - a press never acts on a card or a state the server has moved past - and the press is held
   // till then, never lost (keptPress.js: thirty presses of Trust on a 7-18 s read sent nothing, 2026-12-03)
@@ -2323,7 +2327,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
   // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
   const drawCard = (c) => { const rs = [...(c.row ? [{ ...c.row, view: c.view }] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
-    if (c.what === "batch") return rs.length ? [{ key: `batch:${c.batch || rs[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> }] : [];
+    // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
+    const set = rs.filter((r) => r.Batch);
+    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
     const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && r.Status === "pending" && replyCardShown(r)) || null : null;
     const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
     return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)

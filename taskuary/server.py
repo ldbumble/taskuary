@@ -2609,9 +2609,8 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
         r['Connect'] = _review_connect(memo, r)
         r['Signature'] = signatures.for_review(store, r, here.get(r.get('MessageId')), memo=sigs)     # what goes under it: the reply box shows it
         r['From'], r['Moves'] = outbound.shown_from(store, r, many), hub_ws.press_moves(store, r)      # ...and where his press moves its task
-    # ...the settled ones beside them, each as it settled - with what it holds, not the forty columns it left empty (a long task's header was
-    # 312 KB, most of it nulls of cards long over: 2026-12-04)
-    d['reviews'] = sorted(d['reviews'] + [{k: v for k, v in r.items() if v is not None} for r in settled], key=lambda r: r['ReviewId'])
+    # ...and a settled one is not sent here at all: it rides on its own card in the task's chat (chatlog._serve: `row`), which the page reads it
+    # from (chatRows.js) - one road, never a second copy of the same row (one transcript, pass 1)
     # the owner's own mail has nobody behind it to answer (wrapup.from_owner): the page's Reply doors read this, never a guess
     from .ingest import own_addresses, row_recipients
     from .wrapup import from_owner, reads_reply_row

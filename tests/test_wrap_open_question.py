@@ -127,3 +127,5 @@ def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
     assert 'set aside' not in agenttools.left_open(s, tid)
     s.decide_review(eid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
     assert 'set aside unsent' in agenttools.left_open(s, tid)
+    # ...with the way on, as every answer an agent gets (the HIPAA walk after it: told the fact alone, it asked him in words what to draft)
+    assert 'Next: propose' in agenttools.left_open(s, tid)

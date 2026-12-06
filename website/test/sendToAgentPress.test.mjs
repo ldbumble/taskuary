@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sendToAgent } from "../src/itemHand.js";
+import { trustPressedAt, trustStarted } from "../src/trustStart.js";
 
 const fakeApi = (outcome) => {
   const posted = [];
@@ -30,4 +31,19 @@ test("a start the server refused says so, with its outcome - never a press that 
   const api = { post: async (url) => (url === "/api/operations" ? { data: { id: "op2", version: 1 } }
     : { data: { status: "error", error: "No AI is connected", outcome: { retry: true } } }) };
   await assert.rejects(sendToAgent(api, 9), (e) => e.message === "No AI is connected" && e.outcome.retry === true);
+});
+
+// A walk, 2026-12-05: his Send to agent drew the chat, then its working dots only when the server's read came back - his Trust and his typed
+// line draw them from the press. One road (trustStart.pressStarts): the turn it starts stands from the press, let go where nothing started
+test("the press draws its turn at work from the moment it is made, and lets go of it where nothing started or the start failed", async () => {
+  let during = 0;
+  const api = (outcome) => ({ post: async (url) => { if (url === "/api/operations") { during = trustPressedAt(51); return { data: { id: "o", version: 1 } }; }
+    return { data: { status: "done", outcome } }; } });
+  await sendToAgent(api({ started: true }), 51);
+  assert.ok(during > 0, "drawn before the server answers"); assert.ok(trustPressedAt(51) > 0, "kept until the chat's own read has its turn");
+  trustStarted(51);
+  await sendToAgent(api({ dispatch: "held", started: false }), 51);
+  assert.equal(trustPressedAt(51), 0, "a start the door held draws nothing at work");
+  const no = { post: async (url) => (url === "/api/operations" ? { data: { id: "o", version: 1 } } : { data: { status: "error", error: "No AI is connected" } }) };
+  await assert.rejects(sendToAgent(no, 51)); assert.equal(trustPressedAt(51), 0, "nor a start refused");
 });

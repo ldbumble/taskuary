@@ -552,7 +552,10 @@ def check_site(R, c):
 def check_line(R, c):
     "His own words stand in the chat as his line, exactly as typed (locked rule 12: never the item's title in their place)."
     lines = [' '.join(str(x.get('text')).split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line']
-    ok = ' '.join(c['text'].split()) in lines
+    # ...his answers to a card of several questions, typed in his box, are one line of them numbered (owner.py's `answer_in_box`)
+    each = {' '.join(a.split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line'
+            for a in re.split(r'(?m)^\s*\d+\.\s+', str(x.get('text'))) if a.strip()}
+    ok = ' '.join(c['text'].split()) in each
     return ok, 'his words are his line in the chat' if ok else f"his words are not a line of the chat (lines: {[l[:60] for l in lines][:4]})"
 def check_started_after(R, c):
     "Nothing worked the task before his press named by `do` (trust, start): no tool call and no agent turn earlier (locked rule 13)."

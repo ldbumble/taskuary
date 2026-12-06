@@ -12,7 +12,7 @@ def install(app, store):
     from taskuary import demo, funnel, general, llm
     path_refuse, refuse = demo.refuse, demo.refuse_op
     demo.refuse = lambda method, path, *a, **k: '' if method == 'POST' and path in ('/api/fixture/idea', '/api/fixture/routine-run') else path_refuse(method, path, *a, **k)
-    demo.refuse_op = lambda op: '' if (op or {}).get('kind') in ('task.create_from_message', 'idea.act', 'task.create_from_text') else refuse(op)
+    demo.refuse_op = lambda op: '' if (op or {}).get('kind') in ('task.create_from_message', 'idea.act', 'task.create_from_text', 'dispatch.prepare') else refuse(op)
     delay = float(os.environ.get('TASKUARY_FIXTURE_ITEMS_DELAY') or 1.5)
     def brain(system, user, **kw):
         time.sleep(delay)

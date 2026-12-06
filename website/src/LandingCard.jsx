@@ -5,11 +5,11 @@
 // while it waits to land each part can be marked Keep or Revert, and the reverted ones are taken out of the branch first (landing.revert)
 // ...THE DIFF OPENS LIKE A PULL REQUEST, the whole window wide (the owner, 2026-11-08): the file list on the left, the diffs on the right - inside
 // a turn of the chat it was a column too narrow for either. The card's own list folds the generated files as that view does (diffView `generated`)
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogContent, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
-import { landingFiles, landingWords } from "./landing.js";
+import { landingFiles, landingReads, landingWords } from "./landing.js";
 import { hunkText, parseUnified } from "./diffView.js";
 import DiffView from "./DiffView.jsx";
 import { plural } from "./timeWords.js";
@@ -26,6 +26,7 @@ const FileLine = ({ f }) => (
     <Box component="span" sx={{ color: "var(--tq-success, #47654a)" }}>+{f.plus}</Box> <Box component="span" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>-{f.minus}</Box> {f.path}
   </Typography>);
 export const SHOWN = 8;
+const READ = new Map();             // each task's landing key its card last read at
 
 export default function LandingCard({ taskId, onChanged, onState, inChat = false, initial = null, rev = "" }) {
   const [s, setS] = useState(initial), [diff, setDiff] = useState(null), [busy, setBusy] = useState(""), [said, setSaid] = useState(""),
@@ -33,10 +34,14 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
     [diffErr, setDiffErr] = useState(""), [filesOpen, setFiles] = useState(false);
   const load = () => api.get(`/api/tasks/${taskId}/landing`).then(({ data }) => { setS(data?.data || null); onState?.(data?.data || null); })
     .catch(() => { setS(null); onState?.(null); });
-  useEffect(() => { if (!initial) setS(null); setDiff(null); setOpen(false); setSaid(""); setErr(""); setSure(false); setMarks({}); setFiles(false); load(); }, [taskId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!initial) setS(null); setDiff(null); setOpen(false); setSaid(""); setErr(""); setSure(false); setMarks({}); setFiles(false); }, [taskId]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...AND READ AGAIN AS THE CHAT CHANGES (recorded on the real CLI, 2026-11-16): read once per task, a push the agent set up while the task
   // was open stood nowhere until he left and came back - and the email behind it in the line of cards (cardqueue) waited on a card unseen
-  useEffect(() => { if (rev) load(); }, [rev]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...ONCE AS IT OPENS, THEN AS ITS KEY MOVES (landing.landingKey): every line a turn streamed read it again, and drawn again where it stands
+  // (its turn found) the card read twice more - kept per task (READ), so a card drawn afresh with what it read (`initial`) asks nothing
+  const first = useRef(true);
+  useEffect(() => { const was = READ.get(taskId); READ.set(taskId, rev);
+    if ((first.current && !initial) || landingReads(was, rev)) load(); first.current = false; }, [taskId, rev]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!s || (!s.ask && !s.landed && !s.changed)) return null;
   const w = landingWords(s);
   // THE DIFF OPENS AT THE PRESS (the owner, 2026-11-09: it waited for the read, and the button felt dead for a second): the window first, saying

@@ -130,6 +130,31 @@ class TaskOutputsTests(unittest.TestCase):
         self.assertIsNone(outputs.resolve(self.tid, 'link.txt'))
         self.assertNotIn('link.txt', {r['name'] for r in outputs.listing(self.tid)})
 
+    def test_a_folder_linked_out_of_the_task_is_never_walked(self):
+        """A junction is no symlink to Path.is_symlink on Windows: the walk steps into neither, so nothing outside is listed."""
+        (out := config.home() / 'elsewhere').mkdir(exist_ok=True); (out / 'theirs.txt').write_text('not yours', encoding='utf-8')
+        self.addCleanup(shutil.rmtree, out, True)
+        try:
+            if os.name == 'nt': __import__('_winapi').CreateJunction(str(out), str(self.dir / 'jn'))
+            else: os.symlink(out, self.dir / 'jn', target_is_directory=True)
+        except (OSError, NotImplementedError): self.skipTest('this machine cannot link a folder')
+        self.assertNotIn('theirs.txt', {r['name'] for r in outputs.listing(self.tid)})
+
+    def test_a_clone_in_the_tasks_folder_lists_without_resolving_each_file(self):
+        """The owner's live app, 2026-12-05: a pull request's clone in its task's folder (3,000 files), and every read of the task - its open
+        took 15.5 s - resolved each listed file's whole path again, ~2 ms a file on Windows. The walk itself keeps every file inside: the
+        listing says what resolving each said, in a few resolves for the whole folder."""
+        for i in range(300):
+            p = self.dir / 'app' / f'pkg{i % 6}' / f'mod{i % 4}' / f'file{i}.py'; p.parent.mkdir(parents=True, exist_ok=True); p.write_text('x = 1\n')
+        (self.dir / 'app' / '.git').mkdir(); (self.dir / 'app' / '.git' / 'HEAD').write_text('ref: refs/heads/main\n')
+        n, real = [0], Path.resolve
+        with mock.patch.object(Path, 'resolve', lambda self, *a, **kw: n.__setitem__(0, n[0] + 1) or real(self, *a, **kw)):
+            got = outputs.listing(self.tid)
+        self.assertEqual(len(got), outputs.MAX_FILES)
+        self.assertTrue(all(outputs.resolve(self.tid, r['path']) for r in got))           # ...every one inside, as resolve reads it
+        self.assertFalse([r for r in got if '/.git/' in r['path'] or r['path'].startswith('.')])
+        self.assertLess(n[0], 10, f'{n[0]} paths resolved to list {len(got)} files')
+
     def test_a_workbook_previews_as_rows(self):
         got = self.client.get(f'/api/task-outputs/{self.tid}/vendor%20comparison.xlsx', params={'preview': 'true'}).json()
         self.assertEqual(got['sheet'], 'Vendors')

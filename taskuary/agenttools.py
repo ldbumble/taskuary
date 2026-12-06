@@ -1729,7 +1729,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         out = whyd(store, out, a)
         return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
     if k == 'post' and not post_type(a.get('network')):
-        raise ValueError(refusal(f"there is no post card for {echo(a.get('network'))!r}", f"give `networks` from {', '.join(NETWORKS)}; "
+        # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
+        raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network', f"give `networks` from {', '.join(NETWORKS)}; "
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
     # ...A MERGE OR A CLOSE OF WHAT THIS TASK CLOSES OUT - its pull request, the issue or tracker item it came from - is that close-out's card
     # (proposals.closing marks it); anywhere else a merge is the landing card's

@@ -1524,6 +1524,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_a_network_with_no_post_card_says_which_there_are(self):
         said, err = tool(self.tid, 'propose', kind='post', network='myspace', text='Hi')
         self.assertTrue(err); self.assertIn('no post card', said); self.assertIn('linkedin', said); self.assertFalse(self.cards())
+        said, err = tool(self.tid, 'propose', kind='post', text='Hi', versions=[{'label': 'Short', 'text': 'Hi'}, {'label': 'Long', 'text': 'Hi there'}])
+        self.assertTrue(err); self.assertIn('names no network', said); self.assertNotIn('None', said); self.assertFalse(self.cards())
         said, err = tool(self.tid, 'propose', kind='post', network='Twitter', text='Hi')
         self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[0]['DraftText'])['type'], 'x_post')
 

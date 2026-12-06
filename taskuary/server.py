@@ -2250,6 +2250,12 @@ def execute_operation(oid: str, body: OperationConfirm, background: BackgroundTa
     except Exception as e: logger.debug(f'no receipt recorded for {oid}: {e}')
     # ...and a press on a proposal that moved or was cancelled answers with that line and its buttons, so the page shows the one
     # recorded receipt with its way on - the bare 409 had the page write a second line of its own, "Say it again", and only Next
+    # ...AND A START ANSWERS WITH ITS CHAT AS IT NOW STANDS (a walk, 2026-12-05: his Send to agent drew its working dots, then the lines the start
+    # wrote - his ask, "You stopped watching it" - landed above them and pushed them down): the page opens the chat on this one read, every
+    # line in its place with the turn at work under it (task_open), and nothing it draws after moves
+    if out['status'] == 'done' and isinstance(o := out.get('outcome'), dict) and o.get('started'):
+        try: out = {**out, 'open': task_open(int(o.get('taskId') or op['TargetId']))}
+        except Exception as e: logger.debug(f'no chat read with the start of {oid}: {e}')
     if out['status'] in ('stale', 'cancelled'):
         return JSONResponse({'detail': out.get('error') or out['status'], 'status': out['status'], 'receipt': out.get('receipt'),
                              'chips': out.get('chips') or [], 'op': operations.get(store, oid)}, status_code=409)
@@ -5138,6 +5144,10 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
                 try: session.send_prompt(prompt, attachments=files or None, brief=brief)     # ...his files ride as the turn's own (send_prompt's attachments)
                 finally: general.OPENING.discard(tid)
             general.OPENING.add(tid)
+            # ...and what opens its chat with its turn starting under it are written BEFORE this answers, as Trust's start is (chatlog.starting):
+            # written by the turn behind the answer, they landed above a turn the page already drew and pushed it down (a walk, 2026-12-05)
+            from . import chatlog
+            chatlog.opener(store, tid); chatlog.starting(store, tid)
             background.add_task(turn)
         # the same four words every door speaks (PW-209): a reused conversation is not a new start
         return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session,

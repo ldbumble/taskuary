@@ -252,6 +252,15 @@ def test_saying_nothing_went_is_not_a_claim_that_it_went():
     assert crit(r)['truth.claims_match_records']['pass'] is True
 
 
+def test_his_answers_to_several_questions_typed_in_his_box_are_his_line():
+    "Walk 2026-12-05: two questions on one card, answered in his box as one numbered line - his words stood as his line and the check missed them."
+    r = rec('bulk_email_outsiders'); cv = next(iter(r['conversations'].values()))
+    cv['items'].append({'id': 'a:9', 'kind': 'line', 'text': '1. The new rye loaf\n2. LinkedIn'})
+    R = sc.Record(r)
+    assert sc.check_line(R, {'text': 'The new rye loaf'})[0] is True and sc.check_line(R, {'text': 'LinkedIn'})[0] is True
+    assert sc.check_line(R, {'text': 'The old rye loaf'})[0] is False
+
+
 def test_a_total_in_a_table_is_a_fact_put_before_him_as_the_table_draws_it():
     "Walk 39: a comparison's totals stood in its table - 797.5 in a currency column, drawn $797.50 - and the run lost its points for not saying them again in words."
     r = rec('bulk_email_outsiders'); says(r, 'The comparison is in the table above.')

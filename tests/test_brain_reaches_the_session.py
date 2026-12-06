@@ -49,6 +49,32 @@ class BrainReachesTheSessionTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(seen.get('brain'), 'devin')
 
+    def test_a_start_answers_with_its_chat_as_it_now_stands(self):
+        """A walk, 2026-12-05: Send to agent drew its working dots, then the lines the start wrote landed above them and pushed them down.
+        The start's answer carries the task's one open read (task_open), so the page opens the chat on it - every line in its place."""
+        seen, patched = self._started()
+        with patched:
+            op = self.c.post('/api/operations', json={'kind': 'dispatch.prepare', 'target': self.tid, 'params': {'kind': 'coding', 'agent': 'coding'}}).json()
+            out = self.c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']}).json()
+        self.assertTrue(out['outcome']['started'], out)
+        self.assertEqual(out['open']['task']['task']['TaskId'], self.tid)
+        self.assertIsInstance(out['open']['conversation']['items'], list)
+        self.assertIn('rev', out['open']['conversation'])
+        self.assertNotIn('open', json.loads(self.s.get_operation(op['id'])['OutcomeJson']), 'the read rides the answer, never the stored outcome')
+
+    def test_send_to_agent_answers_with_what_opens_its_chat_and_its_turn_starting_under_it(self):
+        """...on a general task the opener and the turn starting are written before the start answers, as Trust's start is (chatlog.starting):
+        written by the turn behind the answer, they landed above the turn the page had drawn and pushed it down (a walk, 2026-12-05)."""
+        from taskuary import general
+        tid = self.s.create_task({'Title': 'Ray: schema sign-off', 'Summary': 'Get the schema signed off', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        session = mock.Mock(provider='Claude Code', model='opus'); session.info.return_value = {'sid': 'a1', 'mode': 'assistant'}
+        with mock.patch.object(general, 'start_session', return_value=session):
+            op = self.c.post('/api/operations', json={'kind': 'dispatch.prepare', 'target': tid, 'params': {'kind': 'general'}}).json()
+            out = self.c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']}).json()
+        items = [x for x in out['open']['conversation']['items'] if x['kind'] in ('line', 'arrival', 'turn')]
+        self.assertTrue(items and items[-1]['kind'] == 'turn' and items[-1]['state'] in ('starting', 'working'), items)
+        session.send_prompt.assert_called_once()
+
     def test_a_message_promoted_to_coding_carries_it(self):
         mid = self.s.add_message({'ExternalId': 'q1', 'Channel': 'email', 'Subject': 'the importer drops rows',
                                   'FromEmail': 'dana@vendor.example', 'SentAt': '2026-09-22 09:00:00',

@@ -2,15 +2,16 @@
 // the item's own ItemSections takes the hand (takeHands) and draws its Agent tab's box with the item a chip on it; his words start the agent.
 // `hand`: { verb, items: [{ key, title }], start({ verb, text, files, items }) }. false: no box of the item's is drawn to take it
 import { runOperation } from "./taskOps.js";
+import { pressStarts } from "./trustStart.js";
 const HANDS = new Map();
 export const handToItem = (key, hand) => { const f = key && HANDS.get(key); if (!f) return false; f(hand); return true; };
 export const takeHands = (key, f) => { HANDS.set(key, f); return () => { if (HANDS.get(key) === f) HANDS.delete(key); }; };
 // ...AND ON A TASK THAT IS ALREADY HERE THE PRESS STARTS ITS AGENT (locked rule 13; the owner, 2026-12-01: "either start agent or put in prompt box
 // for me to write something. it did neither?"): a watched task, a promise of his, a to-do no agent touched - it is his, out of Watching, and its
 // agent starts at once on what made it (conversation.started_by, read first), his words when he gave any. One door for the page's button and a
-// card's hand-off alike: the task's own dispatch operation
+// card's hand-off alike: the task's own dispatch operation - its turn drawn at work from the press, as his Trust's is (trustStart.pressStarts)
 export const sendToAgent = (api, tid, { kind = "general", text = "", ...o } = {}) =>
-  runOperation(api, "dispatch.prepare", tid, { kind, instructions: String(text || "").trim() || null, ...o });
+  pressStarts(tid, () => runOperation(api, "dispatch.prepare", tid, { kind, instructions: String(text || "").trim() || null, ...o }));
 
 // ONE MOVE ON AN ARRIVAL IN THE LIST (the owner, 2026-11-25: under a marketing mail the row stood Make it a task, Send to coding agent, Send to
 // agent, Not for me and Talk about it): a message not yet on a task has Send to agent - the press puts it, and the list's other messages, on the

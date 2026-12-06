@@ -85,6 +85,13 @@ export const heldSteps = (tid) => { const e = held.get(Number(tid)); return fres
 export const keepTask = (tid, data, _wait = undefined, asked = now()) => { const id = Number(tid), e = held.get(id);
   if (id && data?.task?.TaskId === id) held.set(id, { at: now(), data, p: Promise.resolve(data), steps: e?.steps, conv: e?.conv, chat: e?.chat });
   noteRead(id, data, asked); };
+// ...AND A START'S ANSWER IS THAT ONE READ (server execute_operation `open`: task_open's payload, read once the start wrote its lines): held as
+// the open read, so the chat draws every line where it stands, the turn at work under them, and asks none of it again while it is the newest word
+export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = now();
+  if (!id) return;
+  const conv = Array.isArray(o.conversation?.items) ? Object.assign(o.conversation, { _at: at }) : null, e = held.get(id);
+  held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chat: o.chat && typeof o.chat === "object" ? o.chat : null, chatDone: true });
+  noteRead(id, o.task, at); };
 // ...one task's write leaves every other task's session as it was: only that task's is unknown again
 export const forgetTasks = (tid = null) => {
   const paint = (e, id) => { if (e?.chatP || e?.conv || e?.chat) painted.set(id, { at: now(), rec: e }); };

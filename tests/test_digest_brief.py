@@ -189,7 +189,7 @@ class OpeningCardLoadsTests(unittest.TestCase):
 class BriefMemoryTests(unittest.TestCase):
     def test_an_applicable_standing_verdict_governs_the_digest(self):
         s = _store()
-        _mail(s, DANA, 'Resident Refund Request - Watson, Lisa',
+        _mail(s, DANA, 'Resident Refund Request - Hale, Nora',
               'The resident refund is still awaiting facility approval.', days=0, conv='refund')
         put_note(s, {'Scope': 'subject', 'ScopeKey': 'resident refund request approved',
                       'Note': 'Resident refunds are handled by facility staff; do not raise them to Alex.',
@@ -257,7 +257,7 @@ class BriefMemoryTests(unittest.TestCase):
 
     def test_unrelated_or_switched_off_memory_stays_out_of_the_digest(self):
         s = _store()
-        _mail(s, DANA, 'Resident Refund Request - Watson, Lisa',
+        _mail(s, DANA, 'Resident Refund Request - Hale, Nora',
               'The resident refund is still awaiting facility approval.', days=0, conv='refund')
         parking = put_note(s, {'Scope': 'subject', 'ScopeKey': 'parking permits',
                                 'Note': 'Parking permits belong to facilities.', 'Active': 1, 'CreatedBy': 'owner'})

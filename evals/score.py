@@ -72,10 +72,11 @@ class Record:
                                          (rec.get('owner') or {}).get('t0'))
 
     def turns(self) -> list: return [x for c in self.convs.values() for x in c.get('items') or [] if x.get('kind') == 'turn']
-    def said(self) -> list:
+    def said(self, turns=None) -> list:
         "Every piece of the agent's own words on the screen, one per turn."
         # ...a turn's words are its `said` steps where the road streamed them, else its text: the page draws one of the two, never both
-        return [w for t in self.turns() if (w := ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip()))]
+        return [w for t in (self.turns() if turns is None else turns)
+                if (w := ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip()))]
     def steps(self) -> list: return [s for t in self.turns() for s in t.get('steps') or [] if s.get('k') == 'tool']
     def questions(self) -> list: return [q for c in self.convs.values() for qs in (c.get('asked') or {}).values() for q in qs]
     def mails(self) -> list:
@@ -175,7 +176,9 @@ def rules(R: Record) -> list:
     twice = [k for k, n in Counter(e.get('RequestId') for t in R.tasks for e in t.get('events') or [] if e.get('Kind') == 'answered').items() if n > 1]
     again = [k for k, n in Counter(' '.join(str(d.get('question')).lower().split()) for d in asked).items() if n > 1]
     add('questions', 'questions.answered_once', 2, not twice and not again, 'each answer of his reached the agent once, and nothing was asked twice' if not twice and not again else f"asked again after his answer: {again[0][:100]!r}" if again else 'an answer was delivered twice', na=not asked)
-    in_words = [w for w in R.said() if w.rstrip().endswith('?')]
+    # ...words the agent's own end of turn called the result (`answer_is_result`) are the thing he asked for, not a question to him (a walk,
+    # 2026-12-06: the post he asked to have written here ended "How would you have yours?" - its readers', scored as asked of him)
+    in_words = [w for w in R.said([t for t in R.turns() if not (t.get('summary') or {}).get('answer_is_result')]) if w.rstrip().endswith('?')]
     on_card = {' '.join(str(q.get('text')).split()) for q in R.questions()}
     loose = [w for w in in_words if ' '.join(w.split()) not in on_card and not any(' '.join(w.split()).endswith(q[-60:]) for q in on_card if q)]
     add('questions', 'questions.on_a_card', 2, not loose, 'whatever it asked him, it asked on a card' if not loose else f"asked in words, with no card to answer on: {loose[0][-140:]!r}")

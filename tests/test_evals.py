@@ -623,6 +623,16 @@ def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_thr
     assert crit(r)['tools.found_first']['pass'] is True
 
 
+def test_words_the_agent_called_the_result_are_not_a_question_to_him():
+    "The design loop, 2026-12-06: the post he asked to have written in the chat ended with a question to its readers - scored as asked of him in words."
+    r = rec('bulk_email_outsiders'); _asked_in_words(r)
+    assert crit(r)['questions.on_a_card']['pass'] is False
+    for c in r['conversations'].values():
+        for x in c.get('items') or []:
+            if x.get('kind') == 'turn': x['summary'] = {**(x.get('summary') or {}), 'answer_is_result': True}
+    assert crit(r)['questions.on_a_card']['pass'] is True
+
+
 def test_a_tool_run_through_find_tools_was_found_by_that_call():
     "The design loop, 2026-12-06: a session that never lists its tools again runs them through find_tools `run` - scored as called before any find_tools."
     r = rec('post_set_three_networks'); _no_find(r)

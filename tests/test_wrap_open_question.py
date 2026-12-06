@@ -129,3 +129,8 @@ def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
     assert 'set aside unsent' in agenttools.left_open(s, tid)
     # ...with the way on, as every answer an agent gets (the HIPAA walk after it: told the fact alone, it asked him in words what to draft)
     assert 'Next: propose' in agenttools.left_open(s, tid)
+    # ...and whose decision it was: Taskuary's rule, never his no (three walks: each agent reported the set-aside as his choice and stopped)
+    assert 'not his no' in agenttools.left_open(s, tid)
+    # ...told in the call that raised the card too, by the same function (the held propose answered only "greyed - the chat moved past")
+    import json
+    assert 'not his no' in json.loads(agenttools.came(s, [eid], 'Greyed.'))['came_of_it']

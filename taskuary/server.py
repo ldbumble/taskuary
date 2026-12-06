@@ -783,9 +783,11 @@ def launch_key(request: Request, body: LaunchKeyBody | None = None):
     # home - the same account's file - and opened the page that carries the owner token). Who is on the other end is asked of the OS
     # (spawn.holders, spawn.ours), not of the caller: an agent's session, a command under it, a held step run on a press
     from . import spawn
+    # ...AND A CALLER ON THIS MACHINE THE OS WILL NOT NAME IS REFUSED (the gates' review, 2026-12-05): None was let through as "another
+    # machine" - but a loopback caller's connection is in this machine's own table, so None there is a table that could not be read
     c, me = request.client, request.scope.get('server') or ('', 0)
-    if c and re.fullmatch(r'[0-9a-fA-F:.]+', str(c.host or '')) and (who := spawn.holders(c.port, me[1])) is not None \
-            and (not who or any(spawn.ours(p, launchkey.MARKERS) for p in who)):
+    if c and re.fullmatch(r'[0-9a-fA-F:.]+', str(c.host or '')) and (
+            (who := spawn.holders(c.port, me[1])) is None and _is_loopback(c.host) or who is not None and (not who or any(spawn.ours(p, launchkey.MARKERS) for p in who))):
         raise HTTPException(403, "a launch key is handed to the owner's own start of Taskuary, never to a process Taskuary started or one this "
                                  "computer will not name - an agent's session works through its own task's tools. The owner opens the app himself, "
                                  "or runs `taskuary --link` in his own terminal.")
@@ -6321,9 +6323,9 @@ def agent_draft(body: AgentDraftBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     from . import wrapup
     files = _agent_files(body.files, body.task_id)
-    with _raising(body.task_id, body.then):
+    with _raising(body.task_id, body.then), store.one_poke():     # ...the card and its files wake the screen once (wrapup.agent_reply)
         out = slots.draft(store, body.task_id, body.text, body.to, body.subject, body.slot, body.agent, cc=body.cc, bcc=body.bcc, mailbox=body.mailbox, guessed=body.guessed, carries=files, replaces=body.replaces)
-    if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
+        if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
     return {**out, **wrapup.carries(store, out['review_id'])} if out.get('ok') and out.get('review_id') else out
 
 class AgentWaitBody(BaseModel): task_id: int; who: str; agent: str = 'agent'
@@ -9282,7 +9284,7 @@ def ms_cancel(cid: int, body: dict):
 
 def _is_loopback(host) -> bool:
     import ipaddress
-    try: return ipaddress.ip_address(str(host or '').split('%')[0]).is_loopback
+    try: return (a := ipaddress.ip_address(str(host or '').split('%')[0])).is_loopback or bool(getattr(a, 'ipv4_mapped', None) and a.ipv4_mapped.is_loopback)
     except ValueError: return str(host or '').lower() == 'localhost'
 
 @app.api_route('/relay/card-{cid}/{path:path}', methods=['GET', 'POST'], include_in_schema=False)

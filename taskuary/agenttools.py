@@ -1678,6 +1678,12 @@ def left_open(store, tid) -> str:
     s = landing.state(store, int(tid)) if landing.record(store, int(tid)).get('cwd') else None
     facts = [o['fact'] for o in (proposals.owed_closeout(store, int(tid)),) if o] + ([f"{s['line']} Not landed - nothing lands without his press."]
                                                                                      if s and s['owed'] and not s['ask'] and not s.get('passed') else [])
+    # ...AND ITS NEWEST CARD, SET ASIDE UNSENT (the HIPAA walk, 2026-12-06: he asked "why did you say Friday?" under the reply to Gail, his line set
+    # the card aside, the agent answered him and ended its turn "done" - nothing waited and the reply never went): the fact, as every fact here
+    from .cardqueue import what
+    r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'slot' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
+    if r and r.get('Status') == 'superseded' and r.get('DecideNote') == proposals.SET_ASIDE:
+        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was set aside unsent when he wrote past it; no card has replaced it.")
     return ''.join(f' {f}' for f in facts)
 
 

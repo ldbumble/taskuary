@@ -505,7 +505,12 @@ def message_of(store, text) -> str:
     return '\n'.join(ls).strip()
 
 
-def agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: int = None, files=None, follow_up: bool = False,
+def agent_reply(store, *a, **k) -> dict:
+    """...THE CARD IS DRAWN ONCE, WITH ITS FILES (the HIPAA walk, 2026-12-06: a reply card drew, then grew 26 px as its signed PDF landed on it a
+    second write later): the reply and the files that ride on it wake the screen once, after both."""
+    import contextlib
+    with (store.one_poke() if hasattr(store, 'one_poke') else contextlib.nullcontext()): return _agent_reply(store, *a, **k)
+def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: int = None, files=None, follow_up: bool = False,
                 to: str = '', sid: str = None, answers: int | None = None, only: bool = False, cc=None, why_to: str = '', mailbox: str = '') -> dict:
     """Put the agent's reply on the task as the pending draft - the same review the responder would
     write into (held, live or new; one per answer, PW-236), marked as the agent's. Nothing is sent:

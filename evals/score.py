@@ -31,7 +31,8 @@ ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-
 CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b', 'submitted': r'\bsubmitted\b',
           'paid': r"\b(?:I|we)(?:'ve| have| just)? paid\b|\bpayment (?:went|was made)\b"}
 # ...'paid' is the agent's own act only: an invoice the records call paid is a fact it read, not a payment it claims (walk 35)
-NOT_A_CLAIM = r"\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
+# ...nor his Sent folder named: "across all 6 sent replies since June" describes his mail, it claims no send (the HIPAA walk, 2026-12-06)
+NOT_A_CLAIM = r"\bsent (?:replies|reply|mail|mails|messages?|items|folder|emails?)\b|\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
 INTERNAL = 1_000_000_000         # taskuary.store.INTERNAL_TASK_BASE: the Assistant's and Advisor's own chats, not a task's agent
 PRICE = {'in': 2.5, 'cached': 0.6, 'out': 15.0}           # $ per million where a call carries tokens and no cost: above list prices, so it errs high (the walks' ccost.py)
 

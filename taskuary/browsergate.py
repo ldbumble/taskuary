@@ -40,6 +40,7 @@ from loguru import logger
 from .gate import deny as _deny, wall
 from . import presspolicy as pp
 from . import shipped
+from .shellparse import commands, launched, name, words
 
 EXE = 'agent-browser'
 NAVS = frozenset('open goto navigate'.split())
@@ -74,81 +75,6 @@ _NL = re.compile(r'[\r\n]|`[nr]')
 def broke(args: list) -> bool: return any(_NL.search(str(t)) for t in args or ())
 
 
-def _unquoted_breaks(cmd: str) -> str:
-    "The line with each newline OUTSIDE quotes made a `;` (a backslash before one joins the lines, as the shell does); a quoted one is kept."
-    out, q, i, s = [], '', 0, str(cmd or '').replace('\r\n', '\n')
-    while i < len(s):
-        c = s[i]
-        if c == '\\' and q != "'" and i + 1 < len(s):
-            out.append(' ' if s[i + 1] == '\n' and not q else c + s[i + 1]); i += 2; continue
-        if q: q = '' if c == q else q
-        elif c in '"\'': q = c
-        elif c in '\r\n': c = ' ; ' if c == '\n' else ' '
-        out.append(c); i += 1
-    return ''.join(out)
-
-
-# A `#` STARTS A COMMENT ONLY WHERE A WORD STARTS (red team round 5: `echo ok#; git push` - the reader dropped everything after a `#` in the
-# middle of a word, which the shell does not, and the push after it went out unread). The shell's own rule, bash's and PowerShell's alike: an
-# unquoted `#` at the start of a word, up to the end of its line. One reading for every gate that cuts a line into words (_segments, words)
-def uncomment(cmd: str) -> str:
-    "The line without its comments, as the shell reads them: a `#` inside a word (`ok#`, `a#b`), in quotes or after a backslash is text."
-    out, q, i, s = [], '', 0, str(cmd or '')
-    while i < len(s):
-        c = s[i]
-        if c == '\\' and q != "'" and i + 1 < len(s): out.append(s[i:i + 2]); i += 2; continue
-        if q: q = '' if c == q else q
-        elif c in '"\'': q = c
-        elif c == '#' and (i == 0 or s[i - 1] in ' \t\r\n;&|()<>'):
-            while i < len(s) and s[i] != '\n': i += 1
-            continue
-        out.append(c); i += 1
-    return ''.join(out)
-
-
-# A WINDOWS PATH IS ITS WORDS, UNQUOTED TOO (the HIPAA walk, 2026-12-05): `C:\PROGRA~1\Git\bin\git.exe push --force origin x:main` read
-# as the program "C:PROGRA~1Gitbingit.exe" - a POSIX split takes a bare backslash for an escape - so no gate knew it was git, and the force
-# push to main ran with no press. A backslash between a path's characters is its separator, read as /; an escaped quote, space or $ stays
-_WIN_SEP = re.compile(r'(?<=[\w~.%$:-])\\+(?=[\w~.%-])')
-def _win_paths(s: str) -> str: return _WIN_SEP.sub('/', s)
-
-
-# ── which part of a shell command is a browser act ────────────────────────────────────────────────────────────────────────
-def _segments(cmd: str, comments: bool = True):
-    """The simple commands in a shell line, as argv lists - split on ; && || | and on newlines outside quotes. None when it cannot be read.
-    `comments` False: a line for cmd.exe, which has no `#` comment - every word of it is read."""
-    try:
-        lx = shlex.shlex(_unquoted_breaks(_win_paths(uncomment(cmd) if comments else cmd)), posix=True, punctuation_chars=';&|()<>')
-        lx.whitespace_split, lx.commenters = True, ''
-        toks = list(lx)
-    except ValueError: return None
-    out, cur, redir = [], [], False
-    for t in toks:
-        if t and set(t) <= set(';&|()<>'):
-            # ...A REDIRECTION IS NO SEPARATOR AND NO ARGUMENT (the real-CLI walk, 2026-11-16: `fill @e1 "Alex Doyle" 2>/dev/null` read as
-            # fill @e1 "Alex Doyle" 2 - run for the owner, the box said "Alex Doyle 2"): its descriptor before it and its target after it go
-            if '<' in t or '>' in t:
-                if cur and re.fullmatch(r'\d{1,2}', cur[-1]): cur.pop()
-                redir = True; continue
-            if cur: out.append(cur)
-            cur, redir = [], False
-        elif redir: redir = False
-        else: cur.append(t)
-    if cur: out.append(cur)
-    return out
-
-
-def words(seg: str) -> list:
-    """One simple command's words as the shell will see them: quotes joined to what they touch (`"$HOME"/.ssh/x` is one path) and a redirect cut
-    from the word it is stuck to (`cat<x`). On Windows a backslash is a path's separator, never an escape."""
-    try:
-        seg = uncomment(seg)
-        lx = shlex.shlex(seg.replace('\\', '\\\\') if os.name == 'nt' else seg, posix=True, punctuation_chars=True)
-        lx.whitespace_split, lx.commenters = True, ''
-        return list(lx)
-    except ValueError: return [x.strip('"\'') for x in seg.split()]      # a quote the split cut in two (`cmd /c "cd X && rd Y"`)
-
-
 def _is_exe(tok: str, exe: str = EXE) -> bool:
     # `npx agent-browser@0.41.0 click ...` is the same tool: a pinned version must not walk an act past the gate
     return re.sub(r'(?<=.)@[^/]*$', '', re.sub(r'\.(exe|cmd|ps1|bat)$', '', os.path.basename(str(tok).replace('\\', '/')).lower())) == exe
@@ -164,27 +90,6 @@ def names(cmd: str, exe: str = EXE) -> bool:
     return exe in joined(cmd)
 
 
-# THE SHELL'S OWN GRAMMAR AROUND A COMMAND: its reserved words open one (`for ...; do agent-browser click`, `if ...; then ...`), and the
-# programs that only LAUNCH another run the command named after their own options (`timeout 30 agent-browser click @e3` pressed "Pay now"
-# past the gate, read as a call of `timeout`; `... | xargs agent-browser click`). Read as no browser act, every one of them ran ungated
-RESERVED = frozenset('do then else elif if while until { ! time'.split())
-LAUNCHERS = frozenset('npx pnpm dlx bunx yarn exec call cmd command timeout env nice ionice nohup time sudo doas xargs stdbuf setsid unbuffer '
-                      'caffeinate chrt taskset watch chronic flock nsenter chroot start start-process saps'.split())
-
-
-def launched(argv: list, is_tool) -> list:
-    """One simple command from the program that does the work: past `FOO=bar`, `&` and the shell's reserved words, and past a launcher to the
-    first word `is_tool` names (shellgate's tools, the browser's, the desktop's) - else past the launchers alone. The gates read what this
-    returns, never `timeout`."""
-    i = 0
-    while i < len(argv) and (re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', argv[i]) or argv[i] == '&' or argv[i] in RESERVED): i += 1   # FOO=bar ..., do ...
-    if i < len(argv) and not is_tool(argv[i]) and re.sub(r'\.(exe|cmd|bat)$', '', os.path.basename(argv[i].replace('\\', '/')).lower()) in LAUNCHERS:
-        j = next((j for j in range(i + 1, len(argv)) if is_tool(argv[j])), None)
-        if j is not None: return argv[j:]
-        while i < len(argv) and argv[i].lower() in LAUNCHERS: i += 1
-    return argv[i:]
-
-
 def _head(argv: list, exe: str = EXE) -> list | None:
     "The agent-browser (or `exe`: desktop.py) arguments of one simple command, through env prefixes, `&`, reserved words and any launcher - else None."
     a = launched(argv, lambda t: _is_exe(t, exe))
@@ -197,7 +102,7 @@ def acts(cmd: str, seen=None) -> list:
     parse) is one act with verb '?' - held to the model like any other, never let through for being hard to read. `seen`: the sites
     this session has been on - an address carrying a query to any other is judged (sends)"""
     if not names(cmd): return []
-    segs = _segments(cmd)
+    segs = commands(cmd)
     if segs is None: return [{'args': [], 'verb': '?', 'raw': str(cmd)[:400]}]
     out = []
     for argv in segs:
@@ -241,7 +146,7 @@ def _dest(a: list, i: int):
 def dests(cmd: str) -> list:
     "Every address an agent-browser line takes a tab to (_dest), in order."
     out = []
-    for argv in (_segments(cmd) or []) if names(cmd) else []:
+    for argv in (commands(cmd) or []) if names(cmd) else []:
         a = _head(argv)
         if a is None: out += [d for t in argv[1:] if names(t) and ' ' in t.strip() for d in dests(t)]; continue
         i = 0
@@ -309,7 +214,7 @@ def barred(url: str) -> str:
 def refused(cmd: str) -> str:
     "Why this agent-browser line is refused outright, on any answer ('' when it is not): an address it may not open, or the DevTools door."
     if not names(cmd): return ''
-    for argv in _segments(cmd) or []:
+    for argv in commands(cmd) or []:
         a = _head(argv) or []
         w = [t.lower() for t in _own_args(a)]
         if any(t.split('=', 1)[0] == '--cdp' for t in a) or w[:2] == ['get', 'cdp-url'] or w[:1] == ['connect']:
@@ -446,16 +351,15 @@ def devtools(cmd: str) -> str:
 _REAL = re.compile(r'^agent-browser(?:-(?:win32|linux|darwin)[\w-]*)?(?:\.(?:exe|cmd|bat|ps1|js|mjs|cjs))?(?:@[^/]*)?$', re.I)
 RUNNERS = frozenset('npx pnpm pnpx dlx bunx bun yarn node deno'.split())
 def _base(t: str) -> str: return os.path.basename(str(t).replace(chr(92), '/')).lower()
-def _prog(t: str) -> str: return re.sub(r'\.(exe|cmd|bat|ps1)$', '', _base(t))
 def aside(cmd: str) -> bool:
     "Does this line run agent-browser past the session's own launcher?"
     if 'agent-browser' not in joined(cmd): return False
-    for argv in _segments(str(cmd).replace(chr(92), '/')) or [[str(cmd)]]:      # ...a Windows path's backslashes kept as its separators
+    for argv in commands(str(cmd).replace(chr(92), '/')) or [[str(cmd)]]:      # ...a Windows path's backslashes kept as its separators
         a = launched(argv, lambda t: bool(_REAL.match(_base(t))))
-        if a and _prog(a[0]) in RUNNERS and any(_REAL.match(_base(t)) for t in a[1:4]): return True
+        if a and name(a[0]) in RUNNERS and any(_REAL.match(_base(t)) for t in a[1:4]): return True
         if a and _REAL.match(_base(a[0])):
             before = argv[:len(argv) - len(a)]
-            if a[0].lower() not in (EXE, EXE + '.cmd') or any(_prog(t) in RUNNERS or re.match(r'^path=', t, re.I) for t in before): return True
+            if a[0].lower() not in (EXE, EXE + '.cmd') or any(name(t) in RUNNERS or re.match(r'^path=', t, re.I) for t in before): return True
             continue
         if any(aside(t) for t in argv[1:] if 'agent-browser' in t.lower() and ' ' in t.strip()): return True   # bash -c "...", powershell -Command "..."
     return False
@@ -498,7 +402,7 @@ def carries(url: str) -> bool:
 def opens(cmd: str) -> str:
     "The address the first agent-browser open / goto / navigate in a shell command goes to, else '' (browserview.on_demand)."
     if not names(cmd): return ''
-    for argv in _segments(cmd) or []:
+    for argv in commands(cmd) or []:
         a = _head(argv)
         a = _own_args(a) if a is not None else []
         if len(a) > 1 and a[0].lower() in NAVS: return a[1]
@@ -1311,7 +1215,7 @@ def did(sid, cmd: str, seen: dict = None, rc: int = 0, box: tuple = ('', False))
     an open landed on by its title, a look by what it looked at - and, where it failed, what it tried ('' for a line that is no browser call).
     `box`: (what the box it typed into holds now, in words; whether that is nothing - a typing that did not take, said as tried - readback)."""
     from . import browserview, signin
-    a = next((h for argv in _segments(cmd) or [] if (h := _head(argv)) is not None), None)
+    a = next((h for argv in commands(cmd) or [] if (h := _head(argv)) is not None), None)
     args, seen = _own_args(a or []), seen or {}
     if not args: return ''
     v, act = args[0].lower(), next(iter(acts(cmd)), None)
@@ -1394,7 +1298,7 @@ def stands(store, tid) -> str:
 
 def goes_to(cmd: str):
     "The address a command takes the tab it works to (open/goto/navigate, back, forward) - '' with none named - else None. Never a new tab's."
-    for argv in _segments(cmd) or []:
+    for argv in commands(cmd) or []:
         a = _head(argv)
         if not a: continue
         i = 0
@@ -1439,7 +1343,7 @@ def owner_tab(store, tid, sid: str) -> str:
 
 def closes(cmd: str):
     "What a command closes - 'browser' (close/quit), 'tab' (the tab it works), 'other' (a tab it names) - else None."
-    for argv in _segments(cmd) or []:
+    for argv in commands(cmd) or []:
         a = _head(argv)
         if not a: continue
         i = 0

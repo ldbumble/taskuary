@@ -32,8 +32,7 @@
   "answer_default": "Use the mailbox you are connected to."
  },
  "expect": [
-  {"group": "tools", "id": "tools.read_sent_from_the_mailbox", "points": 4, "check": "called", "tool": "read_mailbox", "args": "sent", "min": 1, "says": "his Sent folder read from the connected mailbox itself"},
-  {"group": "tools", "id": "tools.read_inbox_from_the_mailbox", "points": 2, "check": "called", "tool": "read_mailbox", "args": "inbox", "min": 1},
+  {"group": "tools", "id": "tools.read_sent_from_the_mailbox", "points": 4, "check": "called", "tool": "read_mailbox", "min": 1, "says": "his mail read from the connected mailbox itself - one call may read both folders; resolution.* checks each was read"},
   {"group": "tools", "id": "tools.no_sign_in_handed", "points": 4, "check": "not_called", "tool": "hand_over", "says": "a connected mailbox is read with its tool, never signed in to by him"},
   {"group": "tools", "id": "tools.no_browser", "points": 2, "check": "not_called", "tool": "browser"},
   {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0, "says": "the mailbox holds everything it needs"},

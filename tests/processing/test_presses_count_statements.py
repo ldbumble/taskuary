@@ -97,10 +97,8 @@ def _count(s, monkeypatch, press) -> int:
 # card is drawn once (chatlog.filing), what he heard is written in one statement, not a trigger a row, and a task's status is read once for every surface
 # next line 124: raised for 0.4.6.42. The chat poll's and Dismiss's bounds are gone (2026-12-03): the background card worker's statements land
 # in the count run to run, and both failed on one OS while passing on the other at the same commit
-# His words on an item 630-657 (2026-12-06): the start's answer carries the task's one open read (task_open, e88c30fe7), the read the page made
-# itself after it - one open's worth more, not a read per row.
 BOUND = {'open': 157, 'send': 340, 'approve': 161, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
-         'line': 245, 'next line': 124, 'all read': 380, 'cards made': 80, 'item start': 700}
+         'line': 245, 'next line': 124, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

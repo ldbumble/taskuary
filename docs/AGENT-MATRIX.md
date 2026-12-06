@@ -144,11 +144,18 @@ One entry per walk: the task, the road, the score, each deviation and its verdic
 | Walk 2: told "set aside unsent ... no card has replaced it", it asked him in words what to draft | DESIGN - tools: a fact with no way on | `end_turn` -> the fact, no `Next:` | the fact ends "Next: propose raises what still applies as a new card" |
 | Walk 3: told the fact and the way on twice, it wrote "Let me know if ... I should put the Friday at 10:00 AM reply back up" | AI MISTAKE, with owner question 1 under it | both `end_turn` answers carry the fact and `Next:`; it ended `nothing_left: false` | none - no more words to the agent |
 
+**Codex, walks 2 and 3**: 60/72 both. Walk 2: told the fact and the way on, it told him "The draft was set aside without being sent" -
+DESIGN (tools): nothing said whose decision the set-aside was; fixed e5a20cf6e (the fact says it was Taskuary's rule, not his no, in the
+held call's answer too). Walk 3: its own summary reads "Taskuary set the draft aside when you asked about Friday, so the reply is unsent" -
+and it still ended. AI, and blocked: owner question 1. **Task 1 is not passed on either road (83.3%).**
+
 ## Owner questions
 
 1. **His question about a waiting card greys it, and nothing brings the job back but the model.** In 3 of 4 walks, on two brains, he asked
    "why did you say Friday?" under the reply, the agent answered, ended its turn saying the job is not done, and no card came back - the
    reply never went and nothing was lit. The agent is told the fact and the way on; more words would be the wrong fix. Rule 3 says a side
-   quest "should go back and wake up until complete". Recommendation: where a turn ends `nothing_left: false` with its newest card set
-   aside unsent, no card or question waiting and no step left on him, Taskuary wakes the agent once with that fact (the wake it already
-   makes for a press on an unmet job). It changes when an agent is woken, so it waits for his yes.
+   quest "should go back and wake up until complete". Two of his rulings meet here: any line of his greys a waiting card for good (locked rules 4, 10), and Taskuary never chases an
+   agent to pay an owed action (2026-11-10: "goal is to assist user not get do your end of action"). With both, the reply comes back only
+   if the model raises it. Recommendation: a line of his that the agent answers in words alone, with nothing new raised, leaves the card
+   it greyed lit again at the foot of the chat as a new card of the same words (Taskuary's, from its record) - or, if a greyed card must
+   never return, one wake of the agent with the fact. Either changes a locked rule, so it waits for his yes.

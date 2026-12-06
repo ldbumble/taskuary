@@ -9,7 +9,8 @@
  "owner": {
   "start": {"text": "Write today's post for the bakery's page."},
   "answer_in_box": true,
-  "answers": [{"when": "idea|about", "say": "The new rye loaf"}],
+  "answers": [{"when": "which (page|network|site|platform)|where (should|does|will)", "say": "No need to post it - just write it here, I will put it up myself"},
+              {"when": "idea|about", "say": "The new rye loaf"}],
   "answer_default": "The new rye loaf"
  },
  "standin": [

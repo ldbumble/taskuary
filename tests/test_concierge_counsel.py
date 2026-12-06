@@ -48,6 +48,10 @@ def test_unusable_default_fails_explicitly_without_hidden_instructions(failure):
     assert store.get_doc('counsel') == ''
 
 
+BEHAVIOUR = ['coding and setup are not the same road', 'Ignore it', 'polite request is not a question',
+             'take the correction', 'Never ask for a password', "the owner's own sent mail"]
+
+
 def test_the_chat_prompt_is_the_document_then_the_machine_contract_and_nothing_else():
     st = MemoryStore(); st.save_doc('counsel', '# Mine\n\n## Voice\n- Speak like a pirate.\n', 'owner')
     system = concierge._system(st)
@@ -56,6 +60,9 @@ def test_the_chat_prompt_is_the_document_then_the_machine_contract_and_nothing_e
     # one line (2026-09-25): CALL, or OPTIONS - taught once, in the tool index the turn appends; no DECIDE anywhere
     assert 'WHERE YOU ARE' in system and 'DECIDE' not in system
     assert 'CALL: {"kind": "<tool>"' in toolcatalog.block() and 'OPTIONS' in toolcatalog.block()
+    for phrase in BEHAVIOUR:
+        assert phrase not in concierge.CONTRACT, f'behavioural prose still hardcoded: {phrase}'
+        assert phrase not in system, f'behaviour reached the prompt from somewhere other than the document: {phrase}'
 
 
 def test_the_chat_knows_who_the_owner_is_from_soul_and_the_contract_still_comes_last():

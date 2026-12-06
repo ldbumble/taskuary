@@ -94,6 +94,8 @@ def test_gmails_refused_sign_in_reads_signed_out_on_the_card_and_the_bell_alike(
     bell = next(p for p in problems.collect(s) if p['connector'] == str(cid))
     assert bell['kind'] == 'signed_out' and bell['title'].startswith('Google signed you out')
     assert outbound.auth_fix(RuntimeError(err))['label'] == 'Sign in again', 'a send on it is fixed the same way'
+    page = (ROOT / 'website' / 'src' / 'ConnectorsView.jsx').read_text(encoding='utf-8')
+    assert 'SIGNED_OUT' not in page and 'LastError.test' not in page, 'the page never reads error text for it'
 
 
 def test_a_rejected_token_reads_signed_out_on_its_card_and_clears_when_it_works_again():

@@ -39,6 +39,7 @@ class GeneralReadsTheHubTests(unittest.TestCase):
         s, tid = self._store()
         with mock.patch('taskuary.calendar.today', return_value=TODAY):
             system, user = general._prompt(s, tid)
+        self.assertIn('WHAT THE HUB KNOWS ABOUT THIS TASK', user)
         for known in ('hold the 2025 price', 'waiting on the signed quote', 'Vendor renewal review', 'Close the vendor review',
                       'Collect the Payworth quote'): self.assertIn(known, user, known)
         self.assertNotIn('hold the 2025 price', system)       # other people's mail rides in the user turn, never the system prompt
@@ -60,7 +61,7 @@ class GeneralReadsTheHubTests(unittest.TestCase):
     def test_the_coding_file_gains_the_meetings_and_goals_too(self):
         s, tid = self._store()
         with mock.patch('taskuary.calendar.today', return_value=TODAY): text = context.build(s, tid)
-        for known in ('Vendor renewal review', 'Close the vendor review'): self.assertIn(known, text, known)
+        self.assertIn("## Today's meetings", text); self.assertIn('## Open goals', text)
         self.assertNotIn('## How the last run on this task ended', text)   # the coding seed carries it as PREVIOUS SESSION RESULT
 
 

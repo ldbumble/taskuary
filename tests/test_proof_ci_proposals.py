@@ -449,7 +449,8 @@ class DirectPushTests(unittest.TestCase):
             out = ci.check_task(s, tid)
         self.assertEqual((out['state'], out['kind']), ('failure', 'push'))
         told = say.call_args[0][2]['BodyText']
-        self.assertIn('ci / test', told)                # the check that failed is what the agent is told
+        self.assertIn('ALREADY on the branch', told)
+        self.assertNotIn('do not merge', told)          # there is no PR to hold anything back
 
 
 class ProposalTests(unittest.TestCase):
@@ -466,7 +467,7 @@ class ProposalTests(unittest.TestCase):
         for c in ({'name': 'agent_push_enabled', 'value': True}, {'connector': 'github', 'name': 'agents_push', 'value': True}):
             with self.subTest(c):
                 ok, why = proposals.validate(MemoryStore(), {'action': 'settings', 'changes': [c]})
-                self.assertFalse(ok); self.assertTrue(why)
+                self.assertFalse(ok); self.assertIn('propose the act itself', why)
 
     def test_a_github_comment_card_stands_with_the_cards_switches_off(self):
         # the owner, 2026-11-25: a card refused by a switch left the agent saying in words it could not. 'Reply to issue/PR authors' is off as it

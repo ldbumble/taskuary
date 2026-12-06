@@ -292,16 +292,6 @@ def lines(p) -> int | None:
     return b.count(b'\n') + (1 if b and not b.endswith(b'\n') else 0)
 
 
-# ...AND A SHORT TEXT FILE CARRIES ITS WORDS (a recorded walk, 2026-12-06: a two-line post shown as a file stood 291 px tall while its words
-# were fetched, then 111 - a card keeps the size it was first drawn at): the page draws it whole at once, with nothing to wait for
-TEXT_INLINE = 8 * 1024
-def words(p, kind: str, size: int) -> str | None:
-    "The words of plain-text file `p` where it is short (TEXT_INLINE) and reads as UTF-8 - None for any other."
-    if not kind.startswith('text/plain') or size > TEXT_INLINE: return None
-    try: return Path(p).read_bytes().decode('utf-8')
-    except (OSError, ValueError): return None
-
-
 def row(tid: int, p: Path, rel: str) -> dict:
     "One file as the page draws it - the same shape as a shown page (page_row), so one list draws both."
     from urllib.parse import quote
@@ -311,7 +301,6 @@ def row(tid: int, p: Path, rel: str) -> dict:
             'size': st.st_size, 'at': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'), 'preview': sheet, 'url': f'/api/task-outputs/{int(tid)}/{quote(rel)}',
             **({'dims': d} if kind.startswith(('image/', 'video/')) and (d := pixels(p)) else {}),
             **({'lines': n} if (n := lines(p)) is not None else {}),
-            **({'text': t} if (t := words(p, kind, st.st_size)) is not None else {}),
             **({'note': 'No preview on this install - Download opens it in your spreadsheet app.'} if PREVIEW.get(ext) == 'sheet' and not sheet else {})}
 
 

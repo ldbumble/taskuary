@@ -1,9 +1,9 @@
 """A CARD THAT IS OVER IS NEVER LIT AGAIN (the owner, 2026-11-30: "never have action card open after we moved on.." / "it's not reposted. You
 can never even relight an action card once we are past it by next turn.." / "Please make sure this never ever changes").
 
-Held two ways, beside the locked contract (tests/contract/test_cards_stay_contract.py): the database refuses the write (store's trigger),
-and no SQL of Taskuary's writes a card back to waiting but the store's own two roads (the source, read here). What still applies is a new
-card the agent raises itself. Invented people (Alex Doyle, northwind.example)."""
+Held three ways, beside the locked contract (tests/contract/test_cards_stay_contract.py): the database refuses the write (store's trigger),
+no code holds a road that would make it (the source, read here), and the agent's tools offer none. What still applies is a new card the
+agent raises itself. Invented people (Alex Doyle, northwind.example)."""
 import ast, json, re
 from pathlib import Path
 
@@ -46,6 +46,14 @@ def _code():
         yield f, f.read_text(encoding='utf-8')
 
 
+def test_no_road_of_code_brings_a_card_back():
+    """The roads that did are gone - the agent's keep_card, cardqueue.keep and its records, the question's stepped-back cards that stood again
+    at his answer - and nothing names them again."""
+    gone = re.compile(r"\b(keep_card|stepped_back|again_of|is_again|comes_back)\b|cardqueue\.keep\b")
+    hits = [f'{f.name}:{i}' for f, t in _code() for i, l in enumerate(t.splitlines(), 1) if gone.search(l)]
+    assert not hits, hits
+
+
 def test_no_code_writes_a_card_back_to_waiting():
     """No SQL of Taskuary's moves a review's Status to 'pending' but the store's own two (a held-back card shown, his Try again), and no call
     decides a review 'pending'."""
@@ -63,6 +71,11 @@ def test_no_code_writes_a_card_back_to_waiting():
     assert sorted(set(found)) == ['store.py:review_try_again', 'store.py:unhold_review'], sorted(set(found))
 
 
+def test_the_agent_is_offered_no_tool_that_brings_a_card_back():
+    from taskuary import agenttools
+    assert 'keep_card' not in agenttools.TOOLS and not any('keep_card' in str(v[1]) for v in agenttools.TOOLS.values())
+
+
 from tests.contract.test_cards_stay_contract import w, cards, SHAPES  # noqa: F401  (the contract's world, its cards in every shape)
 
 
@@ -72,8 +85,7 @@ def test_a_card_his_line_greyed_is_still_told_after_the_turn_it_began_ends_a_sec
     import time
     from taskuary import cardqueue
     w.read(); w.types('First something else - then we redo these.', 'l-redo')
-    time.sleep(1.1)      # the sleep is the point: stamps are whole seconds, and the answer must fall in the next one
-    w.post(text='Something else entirely.'); w.says('That is set up.')
+    time.sleep(1.1); w.post(text='Something else entirely.'); w.says('That is set up.')
     assert 'Greyed for good' in cardqueue.screen(w.s, w.tid)
 
 
@@ -199,11 +211,9 @@ def test_a_second_pass_never_runs_beside_the_one_at_work_and_the_one_at_work_goe
         went.append(1); gate.wait(5) if len(went) == 1 else None; at[0] -= 1
     monkeypatch.setattr(chatlog, '_advance', slow)
     th = threading.Thread(target=chatlog.advance, args=(w.s, w.tid)); th.start()
-    from tests.waiting import until
-    assert until(lambda: went)
+    while not went: pass
     other = threading.Thread(target=chatlog.advance, args=(w.s, w.tid)); other.start()
-    assert until(lambda: chatlog._ADVANCING[(id(w.s), int(w.tid))][0]), 'the second caller marks the pass at work to go once more'
-    gate.set(); th.join(5); other.join(5)
+    import time; time.sleep(.2); gate.set(); th.join(5); other.join(5)
     assert len(went) == 2 and not chatlog._ADVANCING, 'the caller that came during it marked it to go once more, and nothing is left behind'
 
 

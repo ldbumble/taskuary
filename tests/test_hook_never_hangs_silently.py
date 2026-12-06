@@ -73,15 +73,12 @@ class TheGateThatCannotAnswer(Base):
 
     def test_a_task_parks_only_so_many_waits_and_the_next_is_refused_at_once(self):
         gate, req = threading.Event(), SimpleNamespace(headers={}, method='POST', url=SimpleNamespace(path='/api/hooks/claude/permit'))
-        async def stand(tid, n):
-            end = time.monotonic() + 10
-            while self.server._PARKED.get(tid, 0) < n and time.monotonic() < end: await asyncio.sleep(0.01)
         async def go():
             parked = [asyncio.ensure_future(self.server.cli_hook_permit({}, self.tid, req)) for _ in range(self.server.PARK_MAX)]
-            await stand(self.tid, self.server.PARK_MAX)
+            await asyncio.sleep(0.2)
             over = await asyncio.wait_for(self.server.cli_hook_permit({}, self.tid, req), 3)
             other = asyncio.ensure_future(self.server.cli_hook_permit({}, self.tid + 1, req))       # ...another task's wait still parks
-            await stand(self.tid + 1, 1); gate.set()
+            await asyncio.sleep(0.2); gate.set()
             return over, await asyncio.gather(*parked), await other
         with self.mock.patch.object(self.server, '_own_task_only'), self.mock.patch.object(hooks, 'permit', side_effect=lambda *a, **k: gate.wait(30) and {'parked': True}):
             over, parked, other = asyncio.run(go())
@@ -90,7 +87,7 @@ class TheGateThatCannotAnswer(Base):
         self.assertEqual(self.server._PARKED, {}, 'every place given back')
 
     def test_a_judging_with_no_answer_in_time_or_that_fails_holds_our_sessions_step(self):
-        slow = lambda *a, **k: time.sleep(1.5) or {}             # the sleep is the point: a judging that outlasts GATE_WAIT (0.3)
+        slow = lambda *a, **k: time.sleep(1.5) or {}
         for why, how in (('no answer in time', {'side_effect': slow}), ('judging it failed', {'side_effect': RuntimeError('a line the gate could not read')})):
             with self.mock.patch.object(hooks, 'browser', **how), self.mock.patch.object(hooks, 'GATE_WAIT', 0.3):
                 d = self.hook(self.push)['hookSpecificOutput']

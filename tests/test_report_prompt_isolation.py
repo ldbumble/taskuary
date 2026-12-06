@@ -40,6 +40,20 @@ class ReportPromptIsolation(unittest.TestCase):
 
 
 class GeneralCheckPromptTests(unittest.TestCase):
+    def test_a_line_about_one_mail_must_add_what_the_mail_does_not(self):
+        """The general check raised "Gail forwarded X with nothing but her signature ... I'd ask her
+        what she wants" about a mail already on the Timeline as an fyi (the owner, 2026-09-07: "Why
+        did assistant triagger on bare email meaning saying the same thing?").
+
+        The rule lives in the CONTRACT, not in the prompt: the prompt is the owner's half - stored on
+        the Assistant report and edited in the app, and this owner's copy is personalised - so a rule
+        put there reaches nobody who has ever touched theirs.
+        """
+        st = MemoryStore(); llm = Spy()
+        assistant.think(st, [], llm)
+        system = llm.calls[-1][0]
+        self.assertIn("A message is already on the owner's work rail with triage's own verdict on it", system)
+        self.assertNotIn("A message is already on the owner's work rail", assistant.PROMPT)      # never the editable half
 
     def test_the_rule_holds_whatever_prompt_the_owner_wrote(self):
         st = MemoryStore(); llm = Spy()

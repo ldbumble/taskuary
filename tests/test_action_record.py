@@ -11,7 +11,6 @@ from unittest import mock
 from taskuary import agenttools, card, events, general, proposals, shellgate as sg, terminal as term, turnend, verdicts
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory, ran_by
-from tests.waiting import until, stays
 
 
 def next_turn(s, tid) -> str: return events.take(s, tid)[0]      # what the agent's next turn is told
@@ -133,6 +132,15 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         proposals.closed_out(self.s, self.tid, 'owner', 'Closed out.')
         self.assertEqual(self.lines(), [], 'the note is their bubble, and the close-out card says it went')
 
+    def test_no_press_the_app_itself_writes_is_left_to_its_bare_name(self):
+        "Every task audit row written in the owner's name, read off the source: a phrase (PRESSES) or said elsewhere (QUIET) - never neither."
+        import re
+        from pathlib import Path
+        rows = re.compile(r"audit\('task',[^,]+,\s*'([a-z_\-]+)',\s*(?:ACTOR|'owner'|'you')\b")
+        bare = sorted({a for fn in Path(general.__file__).parent.glob('*.py') if fn.name not in ('remote_assistant.py', 'devphone.py')
+                       for a in rows.findall(fn.read_text(encoding='utf-8')) if a not in general.PRESSES and a not in general.QUIET})
+        self.assertEqual(bare, [])
+
 
 
 class AMarkThatWasRefusedIsHeard(Acts):
@@ -211,7 +219,8 @@ class APressThatFailed(Acts):
         ses = SimpleNamespace(send_prompt=lambda text, **kw: told.append(text))
         with mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.fail(rv)
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
         self.assertEqual(told, [''], 'woken with no words of its own: its turn is told the events')
         said = next_turn(self.s, self.tid)
         self.assertIn(f"Card rv{rv['ReviewId']}", said); self.assertIn(card.view(self.s, self.s.get_review(rv['ReviewId']))['words'], said); self.assertIn('the token may not comment', said)
@@ -285,9 +294,8 @@ class AnApprovedHeldStepWakesItsAgent(Acts):
         with mock.patch('taskuary.workerstate._live', return_value=None), mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), run, \
              mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.assertTrue(verdicts.decide(self.s, self.rv, verb)['ok'])
-            # ...a yes ends with its agent told, or the task saying nobody was; a no wakes nobody (a bounded look)
-            if verb == 'approve': until(lambda: told or any('No agent is running' in n for n in self.notes()), 5)
-            else: stays(lambda: not told, .3)
+            end = time.time() + (5 if verb == 'approve' else .3)
+            while not told and time.time() < end: time.sleep(.01)
 
     def notes(self): return [c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('Actor') == 'taskuary']
 
@@ -449,7 +457,7 @@ def test_a_yes_its_agent_was_handed_is_said_once_not_again_under_what_the_owner_
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Set up the post - press Approve, then I share its link with Erin.')
     told, kept = [], s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'post it',
                                    'NextStep': 'share its link with Erin'})
-    time.sleep(1.1)                                         # the sleep is the point: the press is stamped a whole second after its card
+    time.sleep(1.1)
     s.decide_review(kept, 'approved', '{}', 'owner')
     with mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, actor='owner', heard=None, **kw: told.append(said) or (heard and heard('told')) or 'told'):
         assert general.approved(s, tid, 'Approve', 'post - {"url": "https://social.example/p/1"}', review=kept) == 'told'
@@ -488,7 +496,7 @@ def test_a_press_with_nothing_after_it_never_wakes_its_agent_and_is_said_once_in
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the reply to Gail.')
     s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Drafted the reply to Gail.'}))
     kept = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'reply'})
-    time.sleep(1.1); s.decide_review(kept, 'approved', '{}', 'owner')   # the sleep is the point: the press is stamped a whole second after its card
+    time.sleep(1.1); s.decide_review(kept, 'approved', '{}', 'owner')
     with mock.patch.object(general, 'to_agent') as to:
         assert general.approved(s, tid, 'Send', 'reply to gail@northwind.example', review=kept) == ''
     to.assert_not_called()

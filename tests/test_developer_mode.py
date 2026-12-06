@@ -63,7 +63,8 @@ class Triage(unittest.TestCase):
         self.assertIn('"kind": "general|task"', seen['system'])
         if seen['want']: self.assertNotIn('coding', json.dumps(seen['want']['schema']['properties']['kind']))
 
-    def test_on_the_schema_keeps_its_coding_option(self):
+    def test_on_the_guide_keeps_its_coding_option(self):
+        self.assertIn('- **coding**', triage.SHIPPED)
         kind = lambda on: json.dumps(triage.verdict_schema(coding=on)['schema']['properties']['kind'])
         self.assertIn('coding', kind(True)); self.assertNotIn('coding', kind(False))
 

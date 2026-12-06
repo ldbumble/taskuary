@@ -335,6 +335,7 @@ def test_triage_lists_no_recipients_for_a_message():
     # the owner, 2026-11-10: "it created reply with nothing in it" - triage's "email to <them>, to draft" stood under the agent's turn with no
     # words. Who else is written to is the agent's to judge; the owner's own typed ask is his to word
     assert 'outputs' not in triage.verdict_schema()['schema']['properties']
+    assert '"outputs"' not in triage.SHIPPED and '**outputs**' not in triage.SHIPPED
 
 
 class Inline:                     # threading.Thread, run where it is started

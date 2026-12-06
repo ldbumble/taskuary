@@ -5,6 +5,7 @@ bump with a full census under store.lock - 1-4 s on a real mailbox, every few se
 route or a funnel_state row (2026-10-28). The census's own inputs now bump a second counter; when it has not
 moved since the last clean census, the generations advance and the pass is skipped. Same inputs, same answer.
 """
+import inspect, re
 
 import pytest
 
@@ -76,6 +77,20 @@ def test_a_conflicted_census_is_never_skipped(store, censuses):
     with store.lock: pm.mark_census(store.cx.cursor(), False); store.cx.execute('UPDATE task SET Status=Status'); store.cx.commit()
     store.reconcile_processing_membership()
     assert len(censuses) == 2
+
+
+def test_every_column_the_census_reads_is_watched(store):
+    """A column the census starts reading but CENSUS_INPUTS leaves out would let a real change skip it."""
+    src = inspect.getsource(pm.reconcile_membership) + inspect.getsource(pm.census_inputs)
+    named = {a or b for a, b in re.findall(r"\['(\w+)'\]|get\('(\w+)'", src)}
+    named -= set(pm.CENSUS_INPUTS['processing_item'])      # read off processing_item rows (Kind, CreatedAt), watched there
+    keys = {'task': 'TaskId', 'message': 'MessageId', 'review': 'ReviewId', 'idea': 'IdeaId', 'attachment': 'AttachmentId', 'run': 'RunId'}
+    for table in keys:
+        cols = {r[1] for r in store.cx.execute(f'PRAGMA table_info({table})')}
+        # another table's id read off that table's rows (run['RunId']) shares a name with a column here (review.RunId)
+        read = cols & named - {k for t, k in keys.items() if t != table and k not in pm.CENSUS_INPUTS[table]}
+        assert read <= set(pm.CENSUS_INPUTS[table]), f'{table}: {read - set(pm.CENSUS_INPUTS[table])} read but not watched'
+    assert set(pm.UNGROUPED_MESSAGE_STATUS) and {'Status', 'TaskId'} <= set(pm.CENSUS_INPUTS['message']), 'ungrouped_message_sql reads these'
 
 
 def test_activation_settles_a_write_the_census_does_not_read_and_refuses_one_it_does(store):

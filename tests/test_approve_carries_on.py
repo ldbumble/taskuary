@@ -9,7 +9,6 @@ from taskuary import (agenttools, card, cardqueue, events, general, landing, pro
                       verdicts, waitroom, workerstate as ws)
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
-from tests.waiting import stays, until
 
 HELD = r'C:\work\ledger'
 SAID = 'https://github.com/northwind/ledger/pull/12#issuecomment-1'
@@ -62,7 +61,8 @@ class HeldStep(unittest.TestCase):
                                prompt=lambda text, brief=False, shown=None, done=None: got.append((text, brief)),
                                say=lambda *a, **k: self.fail('an approval note went in as an owner prompt'))
         with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True): self.approve(sess)      # ...by the one road in (general.to_agent)
-        until(lambda: got, 5)
+        end = time.time() + 5
+        while not got and time.time() < end: time.sleep(.01)
         [(text, brief)] = got
         self.assertTrue(brief, 'drawn as Taskuary\'s brief (_meta.taskuary), never a "You" bubble')
         self.assertIn('The owner approved it', text)
@@ -73,7 +73,8 @@ class HeldStep(unittest.TestCase):
                                tail=lambda n=8: [], status_tail=lambda n=8: [])
         with mock.patch.object(term, 'in_box', return_value=None), mock.patch.object(term, 'SEED_CHUNK_GAP', 0), mock.patch.object(term, 'SEED_ENTER', 0),              mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):      # ...a pane at rest: the waiting room types it in (general.to_agent)
             self.approve(sess)
-            until(lambda: typed, 5)
+            end = time.time() + 5
+            while not typed and time.time() < end: time.sleep(.01)
         line = ''.join(typed)
         steps = sessionrecord.mark_briefs(self.tid, [{'k': 'you', 'text': line.strip()}])
         self.assertEqual([x['k'] for x in steps], ['brief'], steps)
@@ -121,7 +122,8 @@ class EveryYesCarriesOn(unittest.TestCase):
         with mock.patch.object(proposals, 'execute', return_value={'commented': 'northwind/ledger#7'}), \
              mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
         [(text, kw)] = told
         self.assertFalse(kw.get('as_owner', True)); self.assertIn(words(self.s, rv['ReviewId']), told_with(self.s, self.tid, text))
         self.assertFalse(general.follow_up(self.s, self.tid, said='again'), 'once per answer')
@@ -135,9 +137,11 @@ class EveryYesCarriesOn(unittest.TestCase):
             return SimpleNamespace(send_prompt=lambda text, **k: told.append(text))
         with mock.patch.object(general, 'start_session', side_effect=start), mock.patch.object(general, 'handles', return_value=True):
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=sent_card(self.s, self.tid, THEN)), 'woke')
-            until(lambda: self.s.list_comments(self.tid, internal=True)[-1]['CommentId'] not in general._WOKEN, 5)
+            end = time.time() + 5
+            while self.s.list_comments(self.tid, internal=True)[-1]['CommentId'] in general._WOKEN and time.time() < end: time.sleep(.01)
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'the note was posted', review=sent_card(self.s, self.tid, THEN)), 'woke', 'the first woke nobody')
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
         self.assertEqual(len(told), 1); self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, told[0]))
 
     def test_a_send_whose_wake_never_started_is_still_news_to_the_next_turn(self):
@@ -153,21 +157,22 @@ class EveryYesCarriesOn(unittest.TestCase):
              mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []}), \
              mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'):
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'approve')['ok'])
-            until(lambda: tried, 1)       # ...a short look: on this road no start is tried at all, and a wait for one ran out its whole budget
-            self.assertTrue(stays(lambda: words(self.s, rid) in events.take(self.s, self.tid)[0], .1), 'the failed start marked it told')
+            end = time.time() + 5
+            while not tried and time.time() < end: time.sleep(.01)
+            time.sleep(.1)
         self.assertIn(words(self.s, rid), events.take(self.s, self.tid)[0]); self.assertIn('Went to paula@northwind.example', events.take(self.s, self.tid)[0])   # ...still past its cursor: its next turn hears it
     def test_a_second_press_while_the_first_wake_is_starting_rides_in_that_turn(self):
         # two held steps on two cards, pressed a few seconds apart on a resting agent: the second found its answer already woken and no session
         # up yet, so its words went nowhere - and the turn that started answered past it, so the agent never heard it
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Two steps are held for you.')
-        told, second = [], threading.Event()             # the first wake's start is still under way when the second press comes
-        def start(*a, **kw): second.wait(5); return SimpleNamespace(send_prompt=lambda text, **k: told.append((text, k)))
+        told = []
+        def start(*a, **kw): time.sleep(0.3); return SimpleNamespace(send_prompt=lambda text, **k: told.append((text, k)))
         with mock.patch.object(general, 'start_session', side_effect=start), mock.patch.object(general, 'handles', return_value=True):
             self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran `git push origin deploy`.'), 'woke')
             self.assertEqual(general.to_agent(self.s, self.tid, 'The owner approved it and Taskuary ran `git push origin --tags`.'), 'woke')
-            second.set()
-            until(lambda: told, 5)
-            self.assertTrue(stays(lambda: len(told) == 1, .1), told)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
+            time.sleep(0.1)
         [(text, kw)] = told
         self.assertIn('origin deploy', told_with(self.s, self.tid, text)); self.assertIn('origin --tags', told_with(self.s, self.tid, text)); self.assertFalse(kw.get('as_owner', True))
 
@@ -234,7 +239,8 @@ class OneRoadIntoTheAgent(unittest.TestCase):
             t0 = time.time()
             self.assertEqual(general.approved(self.s, self.tid, 'Send', 'the reply was sent', review=sent_card(self.s, self.tid, THEN)), 'told')
             browsergate._tell(self.s, self.tid, "The owner pressed I'm done: they say they finished the step.", wake=True)
-            until(lambda: len(told) >= 2, 5)
+            end = time.time() + 5
+            while len(told) < 2 and time.time() < end: time.sleep(.01)
         self.assertLess(time.time() - t0, 2, "heard at once - never on the waiting room's clock")
         self.assertEqual([kw for _t, kw in told], [{'as_owner': False}] * 2, "one road: the same call for both, never the owner's line")
         self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, *[t for t, _ in told])); self.assertIn("I'm done", told_with(self.s, self.tid, *[t for t, _ in told]))
@@ -283,7 +289,8 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
             t0 = time.time()
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'it ran', review=acted_card(self.s, self.tid)), 'told')
             self.assertLess(time.time() - t0, 2, 'the press answered before the turn it began had run')
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
             turn.set()
             [(text, kw)] = told
             self.assertTrue(kw.get('brief'), "Taskuary's brief in the chat (general.BRIEF_ACTOR) - never the owner's line")
@@ -298,8 +305,9 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
             self.asked(sess)
             landing._save(self.s, self.tid, {'proposal': {'how': 'merge', 'then': 'deploy it'}})
             landing._landed(self.s, self.tid, 'merge', 'Merged the branch into main (f0ce6ca).', 'owner')
-            until(lambda: ''.join(typed).strip(), 5)
-            until(lambda: not self.s.waiting_notes(self.tid) and any(e['Kind'] == 'answered' for e in ws.events(self.s, self.tid)), 5)
+            end = time.time() + 5
+            while not ''.join(typed).strip() and time.time() < end: time.sleep(.01)
+            time.sleep(.3)
             self.after()
         steps = sessionrecord.mark_briefs(self.tid, [{'k': 'you', 'text': ''.join(typed).strip()}])
         self.assertEqual([x['k'] for x in steps], ['brief'], steps)
@@ -555,7 +563,8 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         ses = SimpleNamespace(send_prompt=lambda text, **kw: told.append((text, kw)))
         with mock.patch.object(general, 'start_session', return_value=ses), mock.patch.object(general, 'handles', return_value=True):
             self.press(self.card(tid, 'INSERT INTO ledgr VALUES (1, 2)'))
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
         [(text, kw)] = told
         self.assertFalse(kw.get('as_owner', True)); self.assertIn(words(self.s, tid=tid), told_with(self.s, tid, text))
 
@@ -1056,7 +1065,8 @@ class ASendIsSaidByItsCard(unittest.TestCase):
              mock.patch.object(general, 'handles', return_value=True):
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'it ran', review=quiet), '')
             self.assertEqual(general.approved(self.s, self.tid, 'Approve', 'merged', review=merge), 'woke')
-            until(lambda: told, 5)
+            end = time.time() + 5
+            while not told and time.time() < end: time.sleep(.01)
         self.assertEqual(len(told), 1)
 
 
@@ -1099,6 +1109,7 @@ def test_the_to_do_a_card_does_is_ticked_by_its_press_and_nobody_is_woken_for_it
         agenttools.call(s, tid, 'propose', {'kind': 'routine', 'routine': name, 'todo': todo, 'prompt': 'Day one: the laptop.'}, doors)
     a, b = s._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (tid,))
     assert not card.carries_on(a) and 'todo' not in a['DraftText'], 'the to-do is the card\'s record, never part of what runs'
+    assert 'a wait: check_back' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
     with mock.patch.object(general, 'to_agent', return_value='woke') as told:
         assert verdicts.decide(s, a, 'approve')['ok'] and not done(), 'a card for it still waits'
         assert verdicts.decide(s, b, 'approve')['ok'] and done()
@@ -1112,6 +1123,7 @@ def test_the_card_answer_says_taskuary_reports_what_the_press_did_so_no_after_pr
     doors = {'propose': lambda t, p: {'ok': bool(q := proposals.queue(s, t, p)), 'review': q and q['reviewId']}}
     got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'routine', 'routine': 'Onboarding', 'prompt': 'Day one.', 'after_press': 'tell Erin'}, doors))
     assert 'tell Erin' in got['after_press'] and 'Taskuary tells you' in got['after_press'] and 'failed' in got['after_press']
+    assert 'Taskuary reports what the press did' in agenttools.TOOLS['propose'][2]['properties']['after_press']['description']
 
 
 def test_a_landing_wakes_its_agent_only_where_its_proposal_named_a_step_after_it():

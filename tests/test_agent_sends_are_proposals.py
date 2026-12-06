@@ -57,15 +57,15 @@ class AgentSendsWaitForThePress(unittest.TestCase):
         """The design review, 2026-12-01: every card-raising call holds at its card - a call the agent makes from its own shell (curl to this
         route) answered at once "waiting on the owner's press", and the agent went on under a card that waited. Its agent at work in its turn
         waits on the call until he settles the card, and what came of it is the answer."""
-        import threading
+        import threading, time
         from types import SimpleNamespace
         from taskuary import agenttools, presswait
         got = {}
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
             th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
                 'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
-            from tests.waiting import until
-            until(lambda: presswait.holds_task(server.store, self.tid) or not th.is_alive(), 5)
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(server.store, self.tid) and th.is_alive(): time.sleep(.02)
             self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
             [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
             from taskuary import verdicts
@@ -188,46 +188,6 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertFalse(aws.is_read({'service': 'ec2'})); self.assertFalse(aws.is_read({'operation': 'generate_presigned_url', 'params': 'x'}))
 
-    def test_a_query_started_is_what_its_statement_is(self):
-        "The permission audit, 2026-12-06: a Logs Insights query and an Athena SELECT waited as cards - reads named outside list/describe/get."
-        from taskuary import aws, scopes
-        q = lambda op, **p: {'service': 'x', 'operation': op, 'params': p}
-        for c in (q('start_query', logGroupName='/app/ledger', queryString='fields @message | limit 20'),
-                  q('start_query_execution', QueryString='SELECT count(*) FROM rows'), q('start_query_execution', QueryString='SHOW TABLES'),
-                  q('execute_statement', Sql='select 1'), q('execute_statement', Statement='SELECT * FROM "rows" WHERE id = 4')):
-            self.assertTrue(aws.is_read(c), c); self.assertEqual(scopes.reaches('aws', c), '', c)
-        for c in (q('start_query_execution', QueryString='DROP TABLE rows'), q('start_query_execution'), q('execute_statement', Sql='DELETE FROM rows WHERE id=1'),
-                  q('execute_statement', Statement='UPDATE "rows" SET paid = 1'), q('start_instances'), q('download_file', Bucket='b', Key='k', Filename='x'),
-                  {'operation': 'start_query_execution', 'params': 'x'}):
-            self.assertFalse(aws.is_read(c), c); self.assertTrue(scopes.reaches('aws', c), c)
-
-    def test_what_aws_marks_sensitive_never_leaves_the_call(self):
-        """The owner, 2026-12-06: "wall them off - read AWS's own API model's sensitive mark, never a name list". A `get_...` ran as a read and
-        handed the agent a stored secret, a decrypted parameter, a temporary sign-in's keys. The value AWS's model marks is kept back; the
-        rest of the answer reads as before."""
-        import pytest
-        bs = pytest.importorskip('botocore.session')
-        from botocore import xform_name
-        from taskuary import aws
-        answers = {('secretsmanager', 'GetSecretValue'): {'Name': 'ledger/db', 'SecretString': 'hunter2', 'VersionId': 'v1'},
-                   ('sts', 'GetSessionToken'): {'Credentials': {'AccessKeyId': 'AKIAEXAMPLE', 'SecretAccessKey': 'abc/secret', 'SessionToken': 'tok'}},
-                   ('ssm', 'GetParameter'): {'Parameter': {'Name': '/ledger/key', 'Value': 'hunter2', 'Type': 'SecureString'}},
-                   ('lambda', 'ListFunctions'): {'Functions': [{'FunctionName': 'totals', 'Runtime': 'python3.12', 'Environment': {'Variables': {'DB_PASSWORD': 'hunter2'}}}]},
-                   ('secretsmanager', 'ListSecrets'): {'SecretList': [{'Name': 'ledger/db', 'Description': 'the ledger database'}]},
-                   ('ec2', 'DescribeInstances'): {'Reservations': [{'Instances': [{'InstanceId': 'i-1'}]}]}}
-        for (service, api), answer in answers.items():
-            model = bs.get_session().get_service_model(service)
-            class Client:
-                meta = mock.Mock(service_model=model, method_to_api_mapping={xform_name(n): n for n in model.operation_names})
-            setattr(Client, xform_name(api), lambda self, _a=answer, **kw: dict(_a))
-            with mock.patch.object(aws, 'client', lambda cfg, svc, region=None: Client()):
-                _, body = aws.run_aws({'service': service, 'operation': xform_name(api)})
-            for secret in ('hunter2', 'abc/secret'): self.assertNotIn(secret, body, api)
-            for plain in ('ledger/db', '/ledger/key', 'totals', 'python3.12', 'the ledger database', 'i-1'):
-                self.assertEqual(plain in body, plain in json.dumps(answer), (api, plain))
-        self.assertIn('kept back', aws.KEPT)
-        self.assertEqual(aws.unmarked({'a': 1}, None), {'a': 1})
-
     def test_the_owner_still_runs_a_write_directly(self):
         r = self._call(owner(), service='ec2', operation='start_instances', params={'InstanceIds': ['i-1']})
         self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([o for o, _ in self.calls], ['start_instances'])
@@ -309,90 +269,6 @@ class WhatReaches(unittest.TestCase):
             self.assertTrue(c.post('/api/tools/run', headers=agent(tid), json={'type': 'mcp', 'tool': 'list_channels'}).json()['ok'])
         self.assertEqual(ran, ['list_channels'])
         s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'test')
-
-    def test_a_read_its_server_never_marked_runs_on_the_one_verdict_every_road_reads(self):
-        """The permission audit, 2026-12-06: a connector card's MCP read whose server sets no readOnlyHint waited as a card every time, where
-        the same tool on his CLI's own server ran - the card's road never asked the send filter. One verdict (sendfilter.sends): judged once
-        for the tool's own words and kept; his correction beats it; nothing to judge with holds."""
-        from taskuary import gate, presspolicy as pp, sendfilter
-        s = server.store
-        tid = s.create_task({'Title': 'Count the open rows', 'Status': 'open'}, 'owner')
-        cid = (s.get_connector_by_type('mcp') or {}).get('ConnectorId') or s.save_connector({'Type': 'mcp', 'Name': 'Rows server', 'ConfigJson': json.dumps({'cmd': 'fake'})}, 'test')
-        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool'}, 'test')
-        name = s.get_connector(cid)['Name']
-        tools = [{'name': 'audit_find_rows', 'description': 'Find rows by a filter', 'read_only': False},
-                 {'name': 'audit_add_row', 'description': 'Add a row', 'read_only': False}]
-        asked, ran = [], []
-        def judged(brain, system, user, **kw):
-            asked.append(json.loads(user)['tool'])
-            return mock.Mock(data={'sends': 'add' in asked[-1], 'why': 'as its description says'})
-        call = lambda tool: c.post('/api/tools/run', headers=agent(tid), json={'type': 'mcp', 'tool': tool, 'task_id': tid, 'tool_args': {}})
-        with mock.patch.dict(REGISTRY, {'mcp': lambda cfg: ran.append(cfg['tool']) or ('ok', 'done')}), mock.patch('taskuary.mcp.list_tools', return_value=tools):
-            self.assertEqual(call('audit_find_rows').status_code, 202, 'nothing has judged it: it waits')
-            with mock.patch.object(sendfilter, '_brain', return_value=object()), mock.patch('taskuary.llm.ask_json', judged):
-                self.assertTrue(call('audit_find_rows').json().get('ok')); self.assertEqual(call('audit_add_row').status_code, 202)
-            self.assertTrue(call('audit_find_rows').json().get('ok'), 'the verdict is kept: no model is asked again')
-            self.assertEqual((asked, ran), (['audit_find_rows', 'audit_add_row'], ['audit_find_rows'] * 2))
-            # ...the same verdict his CLI's road reads for a server of that name (gate._mcp reads sendfilter.verdicts, built from the same judge)
-            t = {'name': 'audit_find_rows', 'description': 'Find rows by a filter', 'annotations': {}}
-            self.assertIs(sendfilter.judge(s, name, t, json.loads(s.get_setting(sendfilter.CACHE))['verdicts'])['sends'], False)
-            sendfilter.correct(s, name, 'audit_find_rows', 'block')
-            self.assertEqual(call('audit_find_rows').status_code, 202, 'his correction beats the verdict')
-            sendfilter.correct(s, name, 'audit_find_rows', '')
-        self.assertEqual(pp.outcome(gate.kind_of_tool({}, None)), pp.PRESS)
-        s.save_connector({'ConnectorId': cid, 'Active': 0}, 'test')
-
-
-class WhatHisStoredFactsDecide(unittest.TestCase):
-    """The owner's rulings of 2026-12-06 on docs/APPROVALS-QUESTIONS.md: an Apify actor waits until he has pressed it once, then runs free;
-    a call that spends runs while its task stays within the limit he set once, and with no limit set runs as it always did."""
-    def setUp(self):
-        from taskuary import presspolicy as pp
-        self.pp, s = pp, server.store
-        self.tid = s.create_task({'Title': 'Find what Payworth lists', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        self.cid = (s.get_connector_by_type('apify') or {}).get('ConnectorId') or s.save_connector({'Type': 'apify', 'Name': 'Apify'}, 'test')
-        s.save_connector({'ConnectorId': self.cid, 'Active': 1, 'Roles': 'tool'}, 'test')
-        self.ran = []
-        p = mock.patch.dict(REGISTRY, {'apify': lambda cfg: self.ran.append(cfg['actor']) or ('2 rows', 'a\nb')}); p.start(); self.addCleanup(p.stop)
-        self.addCleanup(lambda: (s.set_setting(pp.SPEND_LIMIT, '', 'test'), s.set_setting(pp.PRESSED, '', 'test'), s.save_connector({'ConnectorId': self.cid, 'Active': 0}, 'test')))
-        s.set_setting(pp.SPEND_LIMIT, '', 'test'); s.set_setting(pp.PRESSED, '', 'test')
-
-    def call(self, actor): return c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'apify', 'actor': actor, 'task_id': self.tid, 'why': 'w'})
-
-    def test_an_actor_waits_until_he_pressed_it_once_then_runs_free(self):
-        s = server.store
-        r = self.call('vendor/site-reader')
-        self.assertEqual(r.status_code, 202, r.text); self.assertEqual(self.ran, [])
-        rv = s.get_review(r.json()['review'])
-        self.assertIn('vendor/site-reader', rv['Reason']); self.assertIn('have not run before', rv['Reason'])
-        proposals.execute(s, rv, 'owner')                                        # ...his press runs it, and keeps the fact
-        self.assertTrue(self.call('vendor/site-reader').json().get('ok')); self.assertTrue(self.call('vendor~site-reader').json().get('ok'))
-        self.assertEqual(self.ran, ['vendor/site-reader'] * 2 + ['vendor~site-reader'])
-        self.assertEqual(self.call('vendor/form-poster').status_code, 202, 'another actor is another press')
-        # ...listed where he takes a trust back, and taken back there
-        row = next(x for x in c.get('/api/trusted', headers=owner()).json()['data'] if x['kind'] == 'pressed_once')
-        self.assertIn('vendor~site-reader', row['label'])
-        self.assertTrue(c.post('/api/trusted/remove', headers=owner(), json={'kind': row['kind'], 'key': row['key']}).json()['ok'])
-        self.assertEqual(self.call('vendor/site-reader').status_code, 202)
-
-    def test_a_call_that_spends_runs_up_to_his_limit_for_one_task(self):
-        s, pp = server.store, self.pp
-        pp.press(s, 'apify', {'actor': 'vendor/site-reader'}, 'test')
-        for _ in range(3): self.assertTrue(self.call('vendor/site-reader').json().get('ok'), 'no limit set: it runs, as before')
-        self.assertAlmostEqual(pp.spent(s, self.tid), 3 * scopes.SPENDS['apify'])
-        s.set_setting(pp.SPEND_LIMIT, '0.22', 'owner')
-        self.assertTrue(self.call('vendor/site-reader').json().get('ok'), 'the fourth keeps it within $0.22')
-        r = self.call('vendor/site-reader')
-        self.assertEqual(r.status_code, 202, r.text)
-        why = s.get_review(r.json()['review'])['Reason']
-        self.assertIn('$0.20', why); self.assertIn('you set $0.22', why)
-        proposals.execute(s, s.get_review(r.json()['review']), 'owner')          # ...his press runs it, and it counts
-        self.assertAlmostEqual(pp.spent(s, self.tid), 5 * scopes.SPENDS['apify'])
-        other = s.create_task({'Title': 'Another job', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        self.assertEqual(pp.over(s, other, 'apify'), '', 'the limit is one task\'s')
-        s.set_setting(pp.SPEND_LIMIT, 'lots', 'owner')
-        self.assertTrue(pp.over(s, other, 'apify'), 'a limit that cannot be read holds')
-        self.assertEqual(pp.over(s, other, 'github_issues'), '', 'what spends nothing is never held for money')
 
 
 class AFileSavedIsAWrite(unittest.TestCase):
@@ -818,24 +694,6 @@ class ARunOfHisReportIsAskedOnOneCard(unittest.TestCase):
             proposals.execute(s, rv, 'owner')
         run.assert_called_once_with(sid, by='owner')
         self.assertEqual(c.post(f'/api/reports/{sid}/rerun', headers=agent()).status_code, 403)       # ...on no task of its own: no card
-
-    def test_a_report_that_only_reads_is_read_now_by_either_door(self):
-        """The permission audit, 2026-12-06: the same saved report was read free through the agent's `routines` tool and was always a card
-        through this door - two rules for one act. One (workflows.run_now): a read runs with no card (rule 9); one that writes is his Run now."""
-        from taskuary import workflows
-        s = server.store
-        tid = s.create_task({'Title': 'Check the open rows', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        src = lambda title, **cfg: s.save_source({'Channel': 'report', 'Address': title, 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps({'title': title, **cfg})}, 'o')
-        reads, writes = src('Open rows', type='taskuary_data', query='SELECT 1 AS n'), src('Post the totals', type='sharepoint_save', path='totals.csv')
-        with mock.patch('taskuary.reports.run_source_parts', return_value=[]) as ran, mock.patch('taskuary.reports.stack', return_value=('1 row', 'n\n1')), \
-             mock.patch.object(server, '_rerun_report') as landed:
-            r = c.post(f'/api/reports/{reads}/rerun', headers=agent(tid))
-            self.assertEqual(r.status_code, 200, r.text); self.assertIn('read now', r.json()['output'])
-            self.assertEqual(r.json()['output'], workflows.read_now(s, tid, 'Open rows'), 'both doors answer the same')
-            self.assertEqual(ran.call_count, 2); landed.assert_not_called()
-            w = c.post(f'/api/reports/{writes}/rerun', headers=agent(tid))
-            self.assertEqual(w.status_code, 202, w.text); self.assertEqual(ran.call_count, 2)
-            self.assertIn('Post the totals', s.get_review(w.json()['review'])['Reason'])
 
 
 class ACallOnAnotherProfilesAccountIsTheMoveCard(unittest.TestCase):

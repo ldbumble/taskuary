@@ -7,19 +7,75 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 CARDS = '[data-tq-review-card], [data-tq-card-view], [data-tq-held-steps], [data-tq-passed], [data-tq-turn-file]'
-MAX_FRAMES = 24000          # ...kept of one task's run (the page itself holds 6000 between two drains: sampler.js CAP)
+MAX_FRAMES = 6000
 
-# THE PAGE, SAMPLED AFTER EVERY PAINT THAT CHANGED IT, AND ITS PROBES (the walks watch website/browser/recorder.mjs's frames for a flicker, a jump, a
-# blank beat; this is that, as data): website/browser/probes/ - plain scripts both runners put into the page as text, this camera over DevTools
-# and CI's demo-world check (rule-checks.mjs) with puppeteer. sampler.js says what a frame holds; the camera drains its frames and his hands'
-# marks (Camera.drain), and the one table of screen rules reads them (evals/screenrules.py). A frame taken while the camera itself moved the
-# page (a shot's scroll, a page's reload) says so (`cam`), and `L` names the page's load: a reload starts a new one.
-def probe(name: str, *arg) -> str:
-    "A probe's source; with `arg`, the call of it (each but the sampler is one function)."
-    src = (REPO / 'website' / 'browser' / 'probes' / f'{name}.js').read_text(encoding='utf-8')
-    return src + (f'({json.dumps(arg[0])})' if arg else '')
+# THE PAGE, SAMPLED ON EVERY CHANGE (the walks watch website/browser/recorder.mjs's frames for a flicker, a jump, a blank beat; this is that, as
+# data): put into the camera's page before anything of the app loads, it writes one compact frame each time the page changes (a mutation, a
+# scroll; at most every 50 ms, and every 250 ms regardless) while a task is open - what the chat holds in order, each card's box and state,
+# whether the agent is drawn at work, the rail row's state and the task header's, the chat's scroll. The camera drains them (Camera.drain) and
+# the scorer reads them (score.frames_rules). A frame taken while the camera itself moved the page (a shot's scroll, a page's reload) says so
+# (`cam`), and `L` names the page's load: a reload starts a new one.
+SAMPLER = r"""(() => {
+  if (window.__tqSampler) return; window.__tqSampler = 1;
+  const F = window.__tqFrames = [], L = Math.random().toString(36).slice(2, 8), R = Math.round;
+  let last = "", due = 0, timer = 0;
+  const top = (e) => !e.parentElement || !e.parentElement.closest("[data-tq-act-state]");
+  const snap = () => {
+    timer = 0; due = Date.now();
+    const m = /task=(\d+)/.exec(location.hash || ""), tid = m ? +m[1] : null;
+    const page = tid && document.querySelector(`[data-tq-task-page="${tid}"]`), vp = page && page.querySelector(".tq-aui-viewport");
+    const f = { task: tid, cam: window.__tqCam ? 1 : 0, items: [], cards: [], work: 0, rail: null, head: null, sc: null };
+    if (tid) {
+      const r = document.querySelector(`[data-tq-tid="${tid}"] [data-tq-status]`); f.rail = r ? r.getAttribute("data-tq-status") : null;
+      const h = page && page.querySelector("[data-tq-task-head] [data-tq-status-pill]"); f.head = h ? h.getAttribute("data-tq-status-pill") : null;
+    }
+    if (vp) {
+      const vr = vp.getBoundingClientRect(), y0 = vr.top - vp.scrollTop;
+      f.sc = [R(vp.scrollTop), R(vp.scrollHeight), R(vp.clientHeight)];
+      for (const e of vp.querySelectorAll("[data-tq-item]")) {
+        if (e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;
+        const b = e.getBoundingClientRect();
+        if (!b.width && !b.height) continue;
+        const kind = e.classList.contains("tq-aui-user") ? "line" : e.hasAttribute("data-tq-turn") ? "turn" : e.classList.contains("tq-aui-press") ? "press" : "item";
+        f.items.push([String(e.getAttribute("data-tq-item")), kind, R(b.top - y0), R(b.height)]);
+      }
+      let i = 0;
+      for (const c of vp.querySelectorAll("[data-tq-act-state]")) {
+        if (!top(c)) continue;
+        const b = c.getBoundingClientRect(); i++;
+        if (!b.width && !b.height) continue;
+        const key = c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || (c.hasAttribute("data-tq-held-steps") ? "held:" + c.getAttribute("data-tq-held-steps") : "") || "#" + i;
+        const it = c.closest("[data-tq-item]"), hd = c.querySelector("[data-tq-card-head]");
+        const tab = c.querySelector('[data-tq-tab-state][aria-selected="true"], [data-tq-tab][aria-selected="true"]');
+        // ...the agent's words in the same turn as this card (its [data-tq-said] blocks, none inside a card)
+        const words = it ? [...it.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).reduce((n, w) => n + (w.innerText || "").trim().length, 0) : 0;
+        f.cards.push({ k: String(key), s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
+                       inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", words,
+                       vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });
+      }
+      f.work = page.querySelector('[data-tq-working], [data-tq-working-line], [data-tq-turn="working"], [data-tq-turn="starting"]') ? 1 : 0;
+    }
+    if (!tid) return;
+    const k = JSON.stringify(f);
+    if (k === last && Date.now() - (F.length ? F[F.length - 1].t * 1000 : 0) < 2000) return;
+    last = k; f.t = Date.now() / 1000; f.L = L;
+    if (F.length < """ + str(MAX_FRAMES) + """) F.push(f);
+  };
+  const soon = () => { if (!timer) timer = setTimeout(snap, Math.max(0, 50 - (Date.now() - due))); };
+  const go = () => {
+    new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    document.addEventListener("scroll", soon, true); addEventListener("hashchange", soon); setInterval(snap, 250); snap();
+  };
+  if (document.documentElement) go(); else addEventListener("DOMContentLoaded", go);
+})()"""
 
 
+# ...a card taller than the chat, scrolled so it spans the chat's top: where its sticky head stands then (walk check: pinned at the chat's top)
+STICKY = f"""(async () => {{ const c = document.querySelectorAll({json.dumps(CARDS)})[$I], v = c && c.closest(".tq-aui-viewport"), h = c && c.querySelector("[data-tq-card-head]");
+  if (!c || !v || !h) return null; const vr = v.getBoundingClientRect(), r = c.getBoundingClientRect(); if (r.height <= vr.height) return null;
+  v.scrollTop += (r.top - vr.top) + r.height / 2 - vr.height / 2; await new Promise((ok) => setTimeout(ok, 250));
+  const b = c.getBoundingClientRect(), hb = h.getBoundingClientRect();
+  return {{ card: c.getAttribute("data-tq-review-card") || "", card_top: Math.round(b.top - vr.top), head_top: Math.round(hb.top - vr.top), pad: parseFloat(getComputedStyle(v).paddingTop) || 0 }}; }})()"""
 LINKS = """(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"), L = "[data-tq-home-path], [data-tq-local-path], [data-tq-turn-file], [data-tq-shown-folder]";
   if (!v) return null;
   const links = [...v.querySelectorAll(L)].map((e) => ({ k: e.hasAttribute("data-tq-home-path") ? "home" : e.hasAttribute("data-tq-local-path") ? "local" : "file",
@@ -27,6 +83,15 @@ LINKS = """(() => { const v = document.querySelector("[data-tq-task-page] .tq-au
   const plain = [...v.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).map((w) => { const c = w.cloneNode(true);
     c.querySelectorAll(L).forEach((x) => x.remove()); return c.textContent || ""; }).join("\\n");
   return { links, plain }; })()"""
+OPEN = """(async () => { const row = document.querySelector('[data-tq-tid="$T"] .card') || document.querySelector('[data-tq-tid="$T"]');
+  if (!row) return { why: 'no row of the task on the rail' };
+  for (let i = 0; i < 40 && document.querySelector('[data-tq-task-page="$T"]'); i++) await new Promise((ok) => setTimeout(ok, 100));
+  if (document.querySelector('[data-tq-task-page="$T"]')) return { why: 'the task stayed open off its page' };
+  const t0 = performance.now(); row.click();
+  while (performance.now() - t0 < 8000) { if (document.querySelector('[data-tq-task-page="$T"] .tq-aui-viewport [data-tq-item]')) return { ms: Math.round(performance.now() - t0) };
+    await new Promise((ok) => requestAnimationFrame(ok)); }
+  return { ms: Math.round(performance.now() - t0), why: 'the chat drew nothing in 8 s' }; })()"""
+
 
 def chrome() -> str:
     named = [os.environ.get('TASKUARY_BROWSER_EXECUTABLE'), os.environ.get('PUPPETEER_EXECUTABLE_PATH')]
@@ -48,8 +113,7 @@ class Camera:
     "One headless Chrome on the app's page. Every method is best effort: a run is never failed by its camera (shots are evidence, `ok` says so)."
     def __init__(self, app, out: Path):
         self.app, self.out, self.proc, self.c, self.shots, self.ok, self.why = app, Path(out), None, None, [], False, ''
-        self.frames, self.marks, self.opens = [], [], []          # ...the page's frames and his hands' marks (sampler.js), and each task opened from its rail row (open_probe)
-        self.probes = {}                          # ...looked at once: the app's first load (home), its links clicked (links), its two themes (themes)
+        self.frames, self.opens = [], []          # ...the page's frames (SAMPLER), and each task opened from its rail row (open_probe)
         self.out.mkdir(parents=True, exist_ok=True)
 
     def start(self):
@@ -72,10 +136,9 @@ class Camera:
             self.c = Cdp(v['webSocketDebuggerUrl'], next(t['id'] for t in tabs if t.get('type') == 'page'), exact=True)
             self.c.call('Page.enable')
             self.c.call('Page.addScriptToEvaluateOnNewDocument', {'source': f'if (window === window.top) localStorage.setItem("taskuary_token", {json.dumps(self.app.token)});'})
-            self.c.call('Page.addScriptToEvaluateOnNewDocument', {'source': probe('sampler')})
+            self.c.call('Page.addScriptToEvaluateOnNewDocument', {'source': f'if (window === window.top) {SAMPLER}'})
             self.c.call('Page.navigate', {'url': self.app.url + '/'}); time.sleep(3)
             self.ok = True
-            self.probes['home'] = self.look('home', None)          # ...what the app's first load selected, before anything is opened
         except Exception as e: self.why = f'the camera did not start: {e}'
         return self
 
@@ -104,7 +167,7 @@ class Camera:
                 # ...clipped: its words run wider than its box; empty: a box with no words and no picture in it (its text read both ways - a LinkedIn
                 # post card read 0 by innerText alone while its words stood on the screen, walk 35)
                 shot['cards'].append({'file': f, 'what': b['what'], 'height': round(b['h']), 'clipped': b['sw'] > b['cw'] + 4, 'empty': b['words'] == 0 and b['h'] > 60,
-                                      **({'sticky': s} if (s := self.c.js(probe('sticky', {'sel': CARDS, 'i': i}))) else {})})
+                                      **({'sticky': s} if (s := self.c.js(STICKY.replace('$I', str(i)))) else {})})
             self.shots.append(shot); return shot
         except Exception as e:
             self.shots.append({'label': label, 'task': tid, 'error': str(e)[:200]}); return {}
@@ -125,59 +188,23 @@ class Camera:
             if self.c.js('location.hash') != f'#task={int(tid)}': self.c.js('window.__tqCam = 1'); self.c.js(f'location.hash = "task={int(tid)}"'); time.sleep(1.2); self.unmark(tid)
         except Exception: pass
 
-    def live(self, conv: dict = None) -> None:
-        """HIS SCREEN, AS IT IS NOW, for whoever watches the walk (the design loop's live page): a JPEG of the camera's view and the task's
-        conversation beside the run's folder, each swapped in whole. A read of the page - nothing on it moves; best effort, never fails a run."""
-        if not self.ok: return
-        try:
-            d = self.out.parent
-            for name, data in (('live.jpg', base64.b64decode(self.c.call('Page.captureScreenshot', {'format': 'jpeg', 'quality': 70}, timeout=10)['data'])),
-                               *((('live.json', json.dumps(conv, ensure_ascii=False, default=str).encode('utf-8')),) if conv else ())):
-                (d / f'{name}.tmp').write_bytes(data); os.replace(d / f'{name}.tmp', d / name)
-        except Exception: pass
-
     def drain(self) -> list:
         "The frames the page wrote since the last drain, kept in order (a reload loses at most what it wrote since)."
         if not self.ok: return []
-        try: got, marks = self.c.js('[(window.__tqFrames || []).splice(0), (window.__tqMarks || []).splice(0)]') or ([], [])
-        except Exception: got, marks = [], []
-        self.frames += got[:max(0, MAX_FRAMES - len(self.frames))]; self.marks += marks[:max(0, 2000 - len(self.marks))]
+        try: got = self.c.js('(window.__tqFrames || []).splice(0)') or []
+        except Exception: got = []
+        self.frames += got[:max(0, MAX_FRAMES * 4 - len(self.frames))]
         return got
 
-    def look(self, name: str, arg) -> dict:
-        "A probe's answer, or {error} - a probe that could not look leaves its row n/a with why, never a failed run."
-        try: got = self.c.js(probe(name, arg))
-        except Exception as e: return {'error': f'the {name} probe did not answer: {e}'[:200]}
-        return got if got is not None else {'error': f'the {name} probe answered nothing'}
-
-    def end_probes(self, tid):
-        """THE LINKS AND THE THEMES, LOOKED AT ONCE THE TASK IS OVER (screen rules truth.links_open, truth.themes_render): every link to a task or a
-        report in its chat clicked where it stands, and the chat drawn in dark and in light. The camera's own moves, marked so."""
-        if not self.ok or not tid: return
-        try:
-            self.drain(); self.c.js('window.__tqCam = 1')
-            self.c.js(f'location.hash = "task={int(tid)}"'); time.sleep(1.6)
-            self.probes['links'] = self.look('links', {})
-            themes = self.probes['themes'] = {}
-            for t in ('dark', 'light'):
-                self.c.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': t}]})
-                self.c.js('location.reload()'); time.sleep(4); self.c.js('window.__tqCam = 1')
-                self.c.js(f'location.hash = "task={int(tid)}"'); time.sleep(1.6)
-                themes[t] = self.look('theme', int(tid))
-            self.c.call('Emulation.setEmulatedMedia', {'features': []})
-        except Exception as e: self.probes.setdefault('themes', {'error': str(e)[:200]})
-        self.unmark(tid)
-
     def open_probe(self, tid) -> dict:
-        """THE TASK OPENED FROM ITS RAIL ROW, timed (screen rule truth.opens_under_1s): the page taken off the task, the task's
-        row on the rail clicked as his mouse does, the time until the task's chat draws its first item, and the reads of the chat it made
-        (website/browser/probes/open.js). -> {task, ms, reads} or {task, why}."""
+        """THE TASK OPENED FROM ITS RAIL ROW, timed (walk check: a rail click to the chat drawn under 1 s): the page taken off the task, the task's
+        row on the rail clicked as his mouse does, and the time until the task's chat draws its first item. -> {task, ms} or {task, why}."""
         if not self.ok or not tid: return {}
         out = {'task': tid, 'at': round(time.time(), 2)}
         try:
             # ...off the task first (a page of Settings: the rail stays, the task's chat goes), then its row pressed
             self.drain(); self.c.js('window.__tqCam = 1'); self.c.js('location.hash = "settings=config"'); time.sleep(1.5)
-            got = self.c.js(probe('open', int(tid)))
+            got = self.c.js(OPEN.replace('$T', str(int(tid))))
             out.update(got if isinstance(got, dict) else {'why': 'the page did not answer'})
         except Exception as e: out['why'] = str(e)[:200]
         self.unmark(tid); self.opens.append(out); return out

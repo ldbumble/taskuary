@@ -8,7 +8,6 @@ import pytest
 from taskuary import chatlog
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 
 def world(kind='general'):
@@ -120,7 +119,6 @@ def test_every_kind_of_card_stands_after_the_step_that_raised_it_never_at_the_to
     elif kind == 'a failure':
         rid = None; chatlog.put(s, tid, 'fail', 'f:1', {'text': 'The push was refused.'}, parent='t:1')
     else: rid = s.add_review({'TaskId': tid, 'Status': 'pending', **f, 'DraftText': f['DraftText'] if isinstance(f['DraftText'], str) else json.dumps(f['DraftText'])})
-    # the sleep is the point: the line after his press must carry a later stamp than the question it follows
     if rid == 'land': time.sleep(.05); chatlog.step(s, tid, 'sid1', 'm-2', {'k': 'said', 'text': 'It is set up for you.'})   # ...what it wrote after his press
     chatlog.advance(s, tid)
     [t] = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
@@ -167,13 +165,10 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run python -m pytest'}, state='in_progress')
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'python -m pytest', 'what': 'Run the tests'})})
     chatlog.advance(s, tid)
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'edit', 'what': 'Wrote totals.py'}, state='completed')
     place = lambda: [(c['review'], c['after']) for c in next(x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn')['cards']]
     assert place() == [(rid, 's:sid1:call-2')], 'the parallel write stands above the card that waits'
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
     assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
 
@@ -220,7 +215,7 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'questions', 'questions': [{'question': 'Send it to Erin?'}]})})
     grows()
     assert seen[-1] == f'r:{rid}' and seen[0].startswith('show:'), seen
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    time.sleep(1.1)
     for ref, st in (('c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ls'}), ('c-sh2', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames clip.mp4'}),
                     ('c-m1', {'k': 'said', 'text': 'Checking the clip while you look.'}), ('c-sub', {'k': 'tool', 'name': 'Task', 'text': 'check the clip'})):
         chatlog.step(s, tid, 'codex1', ref, st, state='completed'); grows()
@@ -231,9 +226,7 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
     assert 'Kept; card' in said and 'nothing drawn' in said, 'its end is kept, never drawn under the card'
     from taskuary import selfclose; selfclose.take_marks(tid)
     assert seen[-1] == f'r:{rid}' and len([x for x in seen if x.startswith('show:')]) == 1, f'nothing new above or under the card that waits: {seen}'
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner')
-    # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'codex1', 'c-m2', {'k': 'said', 'text': 'Sent to Erin.'}); grows()
     assert seen[-1] == 'said:s:codex1:c-m2' and seen[-2] == f'r:{rid}', 'what comes after his press goes under the card'
 
@@ -249,7 +242,7 @@ def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it
     chatlog.step(s, tid, 'cl1', 'propose-1', {'k': 'tool', 'name': 'mcp__taskuary__propose'}, state='in_progress')
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Review', 'text': 'Attached.'})})
     was = _screen(s, tid)
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    time.sleep(1.1)
     for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
     chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='completed')
     assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'], (was, _screen(s, tid))
@@ -409,7 +402,9 @@ def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_
         ingest._spawn(ingest._replan_pass, s, tid, {'message_id': 7}, 'Ray Colton wrote again about the ledger')
         assert general.starting(tid), 'at work from the hand-over'
         go.set(); assert done.wait(10)
-        until(lambda: not general.starting(tid), 5)
+        for _ in range(100):
+            if not general.starting(tid): break
+            time.sleep(0.05)
     assert not general.starting(tid) and not ingest._TYPING.get(tid), 'and no longer once its pass is through'
 
 
@@ -675,7 +670,7 @@ def test_a_step_read_on_two_threads_at_once_has_one_card():
     s, tid = world()
     ws.record(s, tid, 'run1', 'input_needed', request_id='signin:x.example', text='Sign in to X so the post can go out', source='api')
     real, go = proposals.queue, threading.Barrier(2)
-    def slow(*a, **k): time.sleep(0.2); return real(*a, **k)       # the sleep is the point: it holds the first sync inside the queue while the second arrives
+    def slow(*a, **k): time.sleep(0.2); return real(*a, **k)
     with mock.patch.object(proposals, 'queue', side_effect=slow):
         ts = [threading.Thread(target=lambda: (go.wait(), pagestep.sync(s, tid))) for _ in range(2)]
         for x in ts: x.start()
@@ -1076,7 +1071,7 @@ def test_a_reply_raised_empty_and_written_after_his_line_stands_under_the_turn_t
     chatlog.advance_soon(s, tid)
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Which Thursday times are you free?')
     chatlog.settled(); chatlog.read(s, tid)
-    t_.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    t_.sleep(1.1)
     general.wait_line(s, tid, '10-11am or 2-3pm', line_id='l-times'); conversation.hear(s, tid, ['l-times'], turn=True)
     assert wrapup.agent_reply(s, tid, 'Hi Marcus, 10-11am or 2-3pm Thursday. Alex', to='marcus@northwind.example')['review_id'] == rid
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The reply to Marcus is drafted for your Send.')
@@ -1105,7 +1100,7 @@ def test_a_reply_rewritten_in_place_by_the_next_turn_stands_under_that_turn(kind
     rid = wrapup.agent_reply(s, tid, 'Hi Marcus, the harness hands the model its tools. Alex', to='marcus@northwind.example')['review_id']
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I drafted the reply to Marcus.')
     chatlog.settled(); chatlog.read(s, tid)
-    t_.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    t_.sleep(1.1)
     conversation.hear(s, tid, turn=True)
     assert wrapup.agent_reply(s, tid, 'Hi Marcus, the harness hands the model a menu of tools and skills. Alex', to='marcus@northwind.example')['review_id'] == rid
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I updated the reply to Marcus with the skills.')
@@ -1299,6 +1294,7 @@ def test_the_words_it_streamed_stay_its_rows_once_the_answer_is_filed_and_only_t
 def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_agent_thinks():
     """His live chat, 2026-11-25: "I", then 10-20 s of Thinking, then the rest. The message's first token was written at once, the rest of its
     sentence came a beat later and was held for the next thing the agent did - and it reasoned, then wrote a tool call's input, for seconds."""
+    import time
     from taskuary import conversation
     s, tid = world()
     conversation.hear(s, tid, turn=True)
@@ -1308,7 +1304,8 @@ def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_
     say({'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': 'Which sheet is newest?'}})
     said = lambda: [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said']
     assert said() == ['I'], 'the first token is drawn at once'
-    until(lambda: said() == ['I’ll check the vendor sheet first.'], 3)
+    end = time.time() + 3
+    while said() != ['I’ll check the vendor sheet first.'] and time.time() < end: time.sleep(0.05)
     assert said() == ['I’ll check the vendor sheet first.'], 'nothing else came, and the sentence is whole within a beat'
 
 
@@ -1511,7 +1508,7 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     turn('Post on LinkedIn that we closed October in four days.', 'linkedin_post', f'The post is set up. {selfclose.ASK_MARKER} Shall I put it on Bluesky too? | Yes | No')
     post = raised['Post on LinkedIn that we closed October in four days.']
     assert taskstate.open_question(s, tid) and s.get_review(post)['Status'] == 'pending'
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
+    time.sleep(1.1)
     turn('Yes', 'bluesky_post', 'The Bluesky post is set up.')
     mail = raised['Yes']
     # ...HIS ANSWER MOVES THE CHAT ON (the owner, 2026-11-30: "never have action card open after we moved on.."): the post above it is over

@@ -218,7 +218,7 @@ def _join_store_readers(budget=10):
         for t in ts:
             while time.monotonic() < end:
                 try: t.join(max(0.0, end - time.monotonic())); break
-                except RuntimeError: time.sleep(0.005)     # the sleep is the point: a thread listed before it started cannot be joined yet - one beat, then the join waits
+                except RuntimeError: time.sleep(0.005)
 
 
 # The owner token is minted on first run now (guard.ensure_tokens), so every request the suite makes

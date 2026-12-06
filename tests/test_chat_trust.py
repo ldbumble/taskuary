@@ -178,7 +178,7 @@ def test_a_group_member_the_owner_has_answered_is_worked_with():
     _line(s, g, 'Gail Moreno', ch='whatsapp', FromEmail='whatsapp:155'); _mine(s, g, ch='whatsapp')      # weeks ago: she wrote, the owner answered
     _line(s, g, 'Gail Moreno', ch='whatsapp', FromEmail='whatsapp:155', tid=t)
     ok, why = senders.known(s, _msg('Gail Moreno', g, ch='whatsapp', from_email='whatsapp:155'))
-    assert ok and 'Gail Moreno' in why and 'WhatsApp' in why
+    assert ok and why == 'You have answered Gail Moreno on WhatsApp before.'
     assert origin.of_task(s, t)[0] == 'trusted'
 
 def test_answering_someone_else_in_the_room_does_not_vouch_for_them():
@@ -259,7 +259,7 @@ def test_a_teams_colleague_in_the_owner_s_tenant_is_trusted_without_history():
     s, r = _teams_line('oid-7')
     ok, why = senders.known(s, {'channel': 'teams', 'from_email': r['FromEmail'], 'from_name': r['FromName'], 'MailMetaJson': r['MailMetaJson']},
                             exclude_mid=r['MessageId'])
-    assert ok and 'Gail Moreno' in why and 'Teams' in why
+    assert ok and why == 'Gail Moreno is in your own organisation on Teams.'
     assert origin.of_message(s, r)[0] == 'trusted'
 
 def test_a_teams_sender_on_the_owner_s_own_domain_is_trusted():

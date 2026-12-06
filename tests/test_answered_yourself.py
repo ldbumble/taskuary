@@ -217,7 +217,7 @@ class TheReplyHasToSurviveTheTrip(unittest.TestCase):
         card = next(c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('review') == rid)
         self.assertEqual((card['status'], card['was']['text']), ('passed', 'We picked the Harbor Hall.'))
         # ...its buttons greyed and no line saying why on it (the owner, 2026-11-18); the reason is what a press on it and its agent are told
-        self.assertIn('Erin Blake', proposals.passed_why(s, s.get_review(rid)))
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
     def test_an_earlier_owner_line_does_not_retire_a_later_ask(self):
         from taskuary.channels import ingest_own_message
@@ -264,7 +264,7 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
         self.assertEqual(card['status'], 'passed', card)
         self.assertEqual(card.get('was', {}).get('text'), 'Hi Erin, attached.')
         from taskuary import proposals      # ...the reason a press on it and its agent are told (the card itself draws none: the owner, 2026-11-18)
-        self.assertIn('Erin Blake', proposals.passed_why(s, s.get_review(rid)))
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
     def test_the_task_says_it_in_one_line_never_his_words_again_nor_a_draft_removed(self):
         """The note said "You replied from your mailbox on TQ-0001: "Here they are.". I removed the unused draft" - his words a second time
@@ -297,7 +297,7 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
         card = next(c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])
                     if c['review'] == rid)
         from taskuary import proposals      # ...the reason a press on it and its agent are told (the card itself draws none: the owner, 2026-11-18)
-        self.assertIn('Erin Blake', proposals.passed_why(s, s.get_review(rid)))
+        self.assertEqual(proposals.passed_why(s, s.get_review(rid)), 'Not sent - you answered Erin Blake yourself')
 
 
     def test_a_late_press_on_a_taskless_draft_he_answered_says_so(self):
@@ -312,7 +312,7 @@ class TheDraftHisAnswerRetiredStaysWhereItStood(unittest.TestCase):
                                                             'sentDateTime': '2026-11-17T09:00:00'})
         out = verdicts.decide(s, s.get_review(rid), 'approve', 'Yes.')
         self.assertFalse(out['ok'])
-        self.assertIn('Erin Blake', out['send_error'])
+        self.assertEqual(out['send_error'], 'Not sent - you answered Erin Blake yourself')
 
 class AForwardIsNotTheAnswer(unittest.TestCase):
     """Erin asked; a reply to her waited. The owner forwarded her mail to Gail from Outlook - the forward keeps the conversation. Stored with

@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import general, ingest, responder, senders
+from taskuary import general, ingest, responder, senders, triage
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -60,6 +60,25 @@ def reply_task(s):
 
 
 def lines(s, tid): return [c['Body'] for c in s.list_comments(tid)]
+
+
+# ── the guide says what an agent is for (no model call: the words the model reads) ──────────────────────────────────────────
+def test_the_guide_sends_thinking_reviewing_and_opinions_to_the_general_agent():
+    g = ' '.join(triage.SHIPPED.split())
+    assert 'giving the owner a view on something there is to read' in g
+    general_rule = g.split('- **general** -')[1].split('- **task** -')[0]
+    assert 'look up, read, review, research' in general_rule
+    assert 'giving the owner a view on something there is to read' in general_rule
+    reply_rule = g.split('- **reply_only** -')[1].split('- **fyi** -')[0]
+    assert 'a yes or no, a time, a quick fact' in reply_rule and 'judgement or an opinion is a task' in reply_rule
+    assert 'their own opinion or decision that someone asked them for' not in g         # an opinion is no longer the owner's own list
+    assert 'lean general' in g
+
+
+def test_the_guide_keeps_banter_off_the_title():
+    g = ' '.join(triage.SHIPPED.split())
+    assert 'banter or small talk about it' in triage.REFINES and 'keeps its title' in triage.REFINES
+    assert 'Banter about the ask' in g and 'adds nothing to do' in g
 
 
 # ── a long draft-for-feedback mail, judged general, goes to the assistant told its job ends in the reply ────────────────────

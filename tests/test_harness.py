@@ -6,7 +6,6 @@ except ImportError: import tomli as tomllib
 from unittest import mock
 
 import pytest
-from tests.waiting import until
 
 from taskuary import agents, cliinstall, config, harness, llm, relay
 from taskuary.store import MemoryStore
@@ -576,7 +575,9 @@ def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost
     paid = _Said(200, b'data: ok\n\n'); paid.headers = {**paid.headers, 'x-litellm-response-cost': '0.125'}
     for _ in range(2): _call(s, cid, paid)
     _call(s, cid, _Said(200, b'data: ok\n\n'))                     # ...a call that said no cost and no usage is one with no price (walk 29)
-    until(lambda: json.loads(s.get_setting(llm.SPENT.format(cid)) or '{}').get('unpriced'), 2)    # ...priced behind the answer's end, on a thread of its own (relay.metered)
+    for _ in range(100):                                            # ...priced behind the answer's end, on a thread of its own (relay.metered)
+        if json.loads(s.get_setting(llm.SPENT.format(cid)) or '{}').get('unpriced'): break
+        time.sleep(0.02)
     s._exec("INSERT INTO brainroute (At, Job, Pick, Cost) VALUES (?, 'triage', ?, 0.01)", (time.strftime('%Y-%m-%d %H:%M:%S'), f'connector:{cid}'))
     refused = type('R', (), {'status_code': 403, 'text': '{"error": {"message": "Virtual key is not allowed to call this route"}}',
                              'json': lambda self: {'error': {}}})()
@@ -661,8 +662,7 @@ for line in sys.stdin:
     elif meth == "tools/list": send({"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": "ask_owner", "description": "a card",
                                      "inputSchema": {"type": "object", "properties": {}}}]}})
     elif meth == "tools/call":
-        time.sleep(5)        # the sleep is the point: his press comes 5s later, past the code cell's 1s yield
-        send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "He answered: Thursday at ten."}]}})
+        time.sleep(5); send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "He answered: Thursday at ten."}]}})
     elif i is not None: send({"jsonrpc": "2.0", "id": i, "result": {}})
 '''
 

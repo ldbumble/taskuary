@@ -491,9 +491,7 @@ def element_fields() -> dict:
     by = {}
     for t, spec in CAT['types'].items(): by.setdefault(', '.join(p for p in spec if p not in CONTENTS), []).append(t)
     takes = '; '.join(f"{', '.join(ts)}: {ps}" for ps, ts in by.items() if ps)
-    # ...A VIEW'S OWN TYPE IS ONE THAT DRAWS (the design loop, 2026-12-06: `text` stood among them, a view of only words is refused (shown), and
-    # Codex called show {type: text} on three tasks of five - a failed step on his screen each time): words go beside an element, in `elements`
-    return {'type': {'type': 'string', 'enum': [t for t in TYPES if t not in WORDS], 'description': f'{takes}. Examples: find_tools `show`'},
+    return {'type': {'type': 'string', 'enum': list(TYPES), 'description': f'{takes}. Examples: find_tools `show`'},
             **{p: {**props[p], **({'items': _ITEMS[p]} if p in _ITEMS else {}), **({'description': _SAID[p]} if p in _SAID else {})} for p in CONTENTS}}
 def elements_schema() -> dict:
     "The show tool's `elements`: several elements, each shaped as the call's own."
@@ -508,16 +506,7 @@ def _one(spec):
     t, more = spec['type'], spec.get('elements')
     if more is not None and not isinstance(more, list): return spec
     el = {k: v for k, v in _alias(t, spec).items() if k == 'type' or k in TYPES[t] and k not in ('title', 'id')}     # ...a flow's `links` its rows
-    # ...AND CONTENTS ITS TYPE DOES NOT DRAW ARE AN ELEMENT OF THEIR OWN, UNDER IT (the design loop, 2026-12-06: Codex showed {type: checklist,
-    # items, text: where the figures came from}; the words were dropped, the answer said "a checklist of 5 items", and it showed them again as
-    # a view of only words - refused, a failed step on his screen, on three walks of three): read by what they hold, where that draws
-    # ...but never what the element itself already says (a list shown with its one item again as `text` drew the post twice, and the agent
-    # called show again to put that right - refused)
-    says = ' '.join(json.dumps(el, ensure_ascii=False).split())
-    rest = {k: v for k, v in spec.items() if k in CONTENTS and k not in el and v not in (None, '', [])
-            and not (isinstance(v, str) and ' '.join(json.dumps(v, ensure_ascii=False)[1:-1].split()) in says)}
-    beside = [rest] if rest and isinstance(_guess('_', {'props': rest}, ()), dict) else []
-    return {**{k: v for k, v in spec.items() if k not in el and k not in rest and k != 'elements'}, 'elements': [el, *beside, *(more or [])]}
+    return {**{k: v for k, v in spec.items() if k not in el and k != 'elements'}, 'elements': [el, *(more or [])]}
 def _listed(els) -> dict:
     "`elements` as the id map the checks read: a list's items by their own id (else their place), each one's contents as its props."
     # ...an id map is read as it always was, also as the list of one a call's arguments make of it (agenttools.fit)

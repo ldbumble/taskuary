@@ -149,6 +149,7 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(c['id']):
                 _, out, seen = replay(c)
                 self.assertIn('user', seen, f"{c['id']}: the model was not asked")
+                self.assertIn('EVIDENCE', seen['system'], c['id'])
                 for n in c['notes_before']: self.assertIn(n['note'][:40], seen['system'], c['id'])
 
 

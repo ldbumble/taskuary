@@ -115,6 +115,7 @@ class AShortTurnWakesTheAgentOnceTests(unittest.TestCase):
         for want in ('asked the owner for a password', 'needs no password of yours', 'hand_over'): self.assertIn(want, seen['prompts'][1])
         # ...and never told one is saved (design round 6, D8: "Taskuary will sign it in with your saved details", with nothing saved): the
         # line says what Taskuary does, never what the vault holds
+        self.assertIn('Taskuary sign in with what it keeps, else the owner', browserview.SIGNIN_LINE)
         bodies = [str(c['Body']) for c in s.list_comments(tid)]
         self.assertTrue(any('using the browser' in b for b in bodies)); self.assertFalse(any('TASKUARY: your last answer' in b for b in bodies))
         self.assertIn('asks_secret', hooks.ENDED_SYSTEM)

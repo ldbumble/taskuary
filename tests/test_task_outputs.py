@@ -79,13 +79,6 @@ class TaskOutputsTests(unittest.TestCase):
         (self.dir / 'run.log').write_text('x\ny\n', encoding='utf-8')
         self.assertNotIn('lines', outputs.row(self.tid, self.dir / 'run.log', 'run.log'), 'a text file folds by its own lines (TextView)')
 
-    def test_a_short_text_file_carries_its_words_so_it_is_drawn_whole_at_once(self):
-        # a recorded walk, 2026-12-06: a two-line post shown as a file stood 291 px tall while its words were fetched, then 111
-        (self.dir / 'post.txt').write_bytes(b'Meet our new rye loaf.\nCome by today.')
-        self.assertEqual(outputs.row(self.tid, self.dir / 'post.txt', 'post.txt').get('text'), 'Meet our new rye loaf.\nCome by today.')
-        (self.dir / 'long.txt').write_bytes(b'x' * (outputs.TEXT_INLINE + 1)); (self.dir / 'notes.md').write_text('# Notes', encoding='utf-8')
-        for name in ('long.txt', 'notes.md'): self.assertNotIn('text', outputs.row(self.tid, self.dir / name, name), name)
-
     def test_the_folder_is_the_one_the_agent_picked(self):
         self.assertEqual(outputs.folder(17), config.home() / 'scratch' / 'outputs' / 'TQ-0017')
 
@@ -244,6 +237,7 @@ class TaskOutputsTests(unittest.TestCase):
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: seen.append(system) or 'Done.'):
             sess.send_prompt('make the comparison a spreadsheet')
         self.assertIn(str(outputs.folder(self.tid)), seen[0])
+        self.assertIn('YOUR OUTPUTS FOLDER', seen[0])
 
 
 
@@ -422,6 +416,7 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
         got = sharedfiles.turn_ended(self.s, self.research, self.turn(self.research, f'py print_vendors.py "{path}"'), self.t0, [])
         self.assertEqual(got, [(self.pack, 'Q3 board pack working.xlsx')])
         self.assertIn("TQ-%04d's agent just changed Q3 board pack working.xlsx (this task's)" % self.research, self.told[-1][1])
+        self.assertIn('Read it again before you say what it holds', self.told[-1][1])
         # ...and when the pack's agent rebuilds it for 214, the research task that uses it hears - the done task does not
         self.s.audit('task', self.done, sharedfiles.USED, 'taskuary', 'system', {'task': self.pack, 'paths': ['Q3 board pack working.xlsx']})
         self.told.clear()

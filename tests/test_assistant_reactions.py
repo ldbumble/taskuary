@@ -34,7 +34,6 @@ from taskuary.store import MemoryStore
 from taskuary.testing import mailbox
 from taskuary import memory
 from tests.memlines import teaching
-from tests.waiting import until
 from conftest import start_home
 
 
@@ -596,7 +595,9 @@ class ResponseTests(unittest.TestCase):
         self.assertEqual((p['kind'], p['target'], p['label']), ('report.rerun', sid, buttons.label('rerun')))
         with mock.patch('taskuary.reports.run_report_source') as ran:    # queued on a thread, so wait for it
             r = run(s, p)
-            until(lambda: ran.called)
+            for _ in range(50):
+                if ran.called: break
+                import time; time.sleep(0.02)
         self.assertEqual(r.json()['status'], 'done'); self.assertTrue(ran.called, 'the report actually ran')
 
     def test_a_sweep_is_confirmed_then_clears_these_and_nothing_else(self):
@@ -1277,6 +1278,7 @@ class NeverWorkTests(unittest.TestCase):
                                           'from_email': 'nina@ours.com', 'sent_at': ago(0),
                                           'body': 'Any update on the approval?'}, llm=judged)
         self.assertEqual((again['status'], again['task_id']), ('filed', None))
+        self.assertIn('on this very conversation you ruled earlier', seen['sys'].lower())
         reason = s.message_routes(again['message_id'])[-1]['Reason']
         self.assertIn('triage: nothing to do', reason); self.assertNotIn('already ruled', reason)
 
@@ -1574,7 +1576,9 @@ class ApiActionsTests(unittest.TestCase):
         c = self.client(s)
         with mock.patch('taskuary.reports.run_report_source') as run:      # queued on a thread, so wait for it
             r = c.post(f'/api/reports/{sid}/rerun')
-            until(lambda: run.called)
+            for _ in range(50):
+                if run.called: break
+                import time; time.sleep(0.02)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()['title'], 'Nightly export')            # …and it says which report it queued
         self.assertTrue(run.called, 'the report actually ran')

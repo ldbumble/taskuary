@@ -2105,14 +2105,6 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
             : "For reading or listing a bucket there is a simpler source: pick the bucket."}
         </Alert>
       )}
-      {src.type === "reader" && (
-        <Select size="small" value={src.reader_backend || "jina"} inputProps={{ "aria-label": "Reader backend" }}
-          onChange={(e) => onChange({ reader_backend: e.target.value })}
-          sx={{ fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
-          <MenuItem value="jina">Jina Reader</MenuItem>
-          <MenuItem value="monid">Monid (pay per call)</MenuItem>
-        </Select>
-      )}
       {fields.map(([label, key, kind, ph]) => {
         const v = src[key];
         const shown = showValue(v, kind);

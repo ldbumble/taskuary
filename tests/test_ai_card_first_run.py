@@ -87,12 +87,11 @@ class AiCardFirstRunTests(unittest.TestCase):
         """Walk 35, D5: connecting the gateway took 1-8 minutes - each model was asked "ok?" one after the other, a slow one waited on four
         times. Each model the card names is asked once a connect, all at once."""
         import threading, time
-        asked, live, peak, lock, both = [], [0], [0], threading.Lock(), threading.Barrier(2)
+        asked, live, peak, lock = [], [0], [0], threading.Lock()
         def answer(b):
             if 'Reply with: ok' in json.dumps(b.get('messages')):
                 with lock: asked.append(b['model']); live[0] += 1; peak[0] = max(peak[0], live[0])
-                try: both.wait(5)                              # held until the other model is being asked too
-                except threading.BrokenBarrierError: pass
+                time.sleep(0.8)
                 with lock: live[0] -= 1
                 return said('ok')
             return said(json.dumps(VERDICT))
@@ -112,7 +111,7 @@ class AiCardFirstRunTests(unittest.TestCase):
         asked = []
         def answer(b):
             asked.append(b['model'])
-            if b['model'] == 'x-deep': time.sleep(3)             # the sleep is the point: a model slower than PROBE_WAIT
+            if b['model'] == 'x-deep': time.sleep(3)
             return said('ok') if 'Reply with: ok' in json.dumps(b.get('messages')) else said(json.dumps(VERDICT))
         for boxes in ({'model': 'x-core', 'strong_model': 'x-deep'}, {'light_model': 'x-core', 'model': 'x-deep'}):
             firstrun._ANSWERED.clear(); asked.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']

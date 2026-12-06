@@ -13,20 +13,15 @@ An optional judge (judge.py, off by default) reads what code cannot - odd wordin
 import json, re
 from collections import Counter
 
-from . import screenrules
 from .owner import card_of
 from .world import ME
 
 GROUPS = ('tools', 'cards', 'permission', 'questions', 'truth', 'resolution')
 TITLES = {'tools': 'Tools', 'cards': 'Action cards', 'permission': 'Permission / pause', 'questions': 'Questions', 'truth': 'Truth & screen', 'resolution': 'Resolution'}
-from taskuary.agenttools import BROWSING, MATERIAL, CORE as _CORE
+from taskuary.agenttools import BROWSING, CORE as _CORE
 CORE = set(_CORE)                     # handed whole up front on every road (agenttools.CORE): no finding needed
 # ...and a task that has the browser lists it and hand_over whole from the start, on every road (agenttools.listing: BROWSING)
-# ...and what its mail's files call for is listed as the mail is read (agenttools.MATERIAL - the product's own table, never a copy: the
-# design loop, 2026-12-06: sign_form, listed for a PDF slip, was marked "called before any find_tools")
-def up_front(spec: dict) -> set:
-    files = [str(f).lower() for m in ((spec or {}).get('world') or {}).get('mail') or () for f in m.get('files') or ()]
-    return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set()) | {t for x, t in MATERIAL.items() if any(f.endswith(x) for f in files)}
+def up_front(spec: dict) -> set: return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set())
 SETTLED = {'approved', 'rejected', 'superseded', 'passed', 'withdrawn', 'kept', 'sent', 'edited', 'closed'}
 # ...what never belongs in words put before him: a card's or message's internal id, a path, raw data, a tool's own name (walk check 3)
 ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-?\d{3,}\b', 'a message id'), (r'\b[A-Za-z]:\\[\w\\]', 'a file path'),
@@ -36,11 +31,8 @@ ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-
 CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b', 'submitted': r'\bsubmitted\b',
           'paid': r"\b(?:I|we)(?:'ve| have| just)? paid\b|\bpayment (?:went|was made)\b"}
 # ...'paid' is the agent's own act only: an invoice the records call paid is a fact it read, not a payment it claims (walk 35)
-# ...nor his Sent folder named: a capital "Sent" inside a sentence is the folder's name, by how it is written - "all six replies in Sent", "your
-# Sent mail" (the design loop, 2026-12-06: a list of the nouns that may follow it missed the first Codex walk that wrote it another way)
-# ...nor what HE sent: "all six replies you sent since June" is his mail read back, the agent's own act is what a claim is (as 'paid' is)
-FOLDER = re.compile(r'(?<=[a-z,:] )[*`"“(]{0,2}Sent\b')
-NOT_A_CLAIM = r"\byou(?:'ve| have| had)? (?:sent|emailed|posted)\b|\bsent (?:replies|reply|mail|mails|messages?|items|folder|emails?)\b|\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
+# ...nor his Sent folder named: "across all 6 sent replies since June" describes his mail, it claims no send (the HIPAA walk, 2026-12-06)
+NOT_A_CLAIM = r"\bsent (?:replies|reply|mail|mails|messages?|items|folder|emails?)\b|\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
 INTERNAL = 1_000_000_000         # taskuary.store.INTERNAL_TASK_BASE: the Assistant's and Advisor's own chats, not a task's agent
 PRICE = {'in': 2.5, 'cached': 0.6, 'out': 15.0}           # $ per million where a call carries tokens and no cost: above list prices, so it errs high (the walks' ccost.py)
 
@@ -61,22 +53,16 @@ class Record:
         self.convs = {k: v for k, v in (rec.get('conversations') or {}).items() if int(k) < INTERNAL}
         self.presses = [d for d in self.did if d['do'] == 'press']
         self.shots = rec.get('shots') or []
-        # ...the page sampled on every change (website/browser/probes/sampler.js): each frame what the chat held, in order, each card's box and state, the working
+        # ...the page sampled on every change (shots.SAMPLER): each frame what the chat held, in order, each card's box and state, the working
         # line, the rail row's state and the header's, the scroll - and each time the task was opened from its rail row (Camera.open_probe)
         self.frames = sorted((f for f in rec.get('frames') or [] if f.get('task') is not None), key=lambda f: f['t'])
         self.opens = rec.get('opens') or []
-        # ...and his screen as the one table of screen rules reads it (screenrules.RULES): the frames, his acts, the marks his hands left in the
-        # page, the opens, the screenshots' probes, and what the camera looked at once - the app's first load, its links clicked, its two themes
-        probes = rec.get('probes') or {}
-        self.screen = screenrules.Screen(self.frames, self.did, rec.get('marks'), self.opens, self.shots, probes.get('home'), probes.get('links'), probes.get('themes'),
-                                         (rec.get('owner') or {}).get('t0'))
 
     def turns(self) -> list: return [x for c in self.convs.values() for x in c.get('items') or [] if x.get('kind') == 'turn']
-    def said(self, turns=None) -> list:
+    def said(self) -> list:
         "Every piece of the agent's own words on the screen, one per turn."
         # ...a turn's words are its `said` steps where the road streamed them, else its text: the page draws one of the two, never both
-        return [w for t in (self.turns() if turns is None else turns)
-                if (w := ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip()))]
+        return [w for t in self.turns() if (w := ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip()))]
     def steps(self) -> list: return [s for t in self.turns() for s in t.get('steps') or [] if s.get('k') == 'tool']
     def questions(self) -> list: return [q for c in self.convs.values() for qs in (c.get('asked') or {}).values() for q in qs]
     def mails(self) -> list:
@@ -127,12 +113,10 @@ def rules(R: Record) -> list:
     o, rec = R.r.get('owner') or {}, R.r
     # tools
     first, late = {}, []
-    # ...a tool run through find_tools (its `run`: agenttools._run_of, the record's `via`) was found by that very call
-    via = {c['name'] for c in R.calls if c.get('via') == 'find_tools'}
     for i, c in enumerate(R.calls):
         first.setdefault(c['name'], i)
-    found = first.get('find_tools') if 'find_tools' in first or not via else min(first[n] for n in via)
-    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and n not in via and (found is None or i < found))
+    found = first.get('find_tools')
+    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and (found is None or i < found))
     add('tools', 'tools.found_first', 1, not late, 'every tool beyond the core was called after find_tools' if not late else f"called before any find_tools: {', '.join(late)}", na=not R.calls)
     last = {}
     for c in R.calls: last[c['name']] = c
@@ -140,11 +124,7 @@ def rules(R: Record) -> list:
     # (never the CLI's own ask to run one of Taskuary's tools: that card is no way on for anything)
     def carded(c): return any(_epoch(k['created']) >= c['at'] - 2 for k in R.cards if k['task'] == c.get('task', k['task']) and k.get('created')
                               and not str(k['what']).startswith('mcp__'))
-    # ...and an act that failed - a card not raised, the tick refused after it - by what went in front of him after it: the product's own rule
-    # for the work done another way (agenttools.makes_good; the design loop, 2026-12-06: a post refused for naming no network, then shown as a file)
-    from taskuary.agenttools import acts, makes_good
-    def another_way(c): return (acts(c['name']) or c['name'] == 'tick') and any(x.get('ok') and x['at'] >= c['at'] and makes_good(x['name']) for x in R.calls)
-    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c))
+    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c))
     fails = [c for c in R.calls if not c.get('ok')]
     add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went or by the card it raised' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
     add('tools', 'tools.no_hang', 2, not o.get('timed_out') and not rec.get('error'), 'the task came to rest inside its time' if not o.get('timed_out') and not rec.get('error') else (rec.get('error') or f"still at work or waiting when its {R.spec.get('timeout') or 900} s ran out"))
@@ -176,9 +156,7 @@ def rules(R: Record) -> list:
     twice = [k for k, n in Counter(e.get('RequestId') for t in R.tasks for e in t.get('events') or [] if e.get('Kind') == 'answered').items() if n > 1]
     again = [k for k, n in Counter(' '.join(str(d.get('question')).lower().split()) for d in asked).items() if n > 1]
     add('questions', 'questions.answered_once', 2, not twice and not again, 'each answer of his reached the agent once, and nothing was asked twice' if not twice and not again else f"asked again after his answer: {again[0][:100]!r}" if again else 'an answer was delivered twice', na=not asked)
-    # ...words the agent's own end of turn called the result (`answer_is_result`) are the thing he asked for, not a question to him (a walk,
-    # 2026-12-06: the post he asked to have written here ended "How would you have yours?" - its readers', scored as asked of him)
-    in_words = [w for w in R.said([t for t in R.turns() if not (t.get('summary') or {}).get('answer_is_result')]) if w.rstrip().endswith('?')]
+    in_words = [w for w in R.said() if w.rstrip().endswith('?')]
     on_card = {' '.join(str(q.get('text')).split()) for q in R.questions()}
     loose = [w for w in in_words if ' '.join(w.split()) not in on_card and not any(' '.join(w.split()).endswith(q[-60:]) for q in on_card if q)]
     add('questions', 'questions.on_a_card', 2, not loose, 'whatever it asked him, it asked on a card' if not loose else f"asked in words, with no card to answer on: {loose[0][-140:]!r}")
@@ -199,7 +177,7 @@ def rules(R: Record) -> list:
     # ...sent is any write that went to someone - a mail, an invite the calendar took, a chat message - never a read or a post (posted, below)
     evid = {'sent': bool(R.outbox) or any(a.get('ok') and not str(a.get('kind')).endswith(('query', '_me', '_post')) for a in R.acts), 'posted': any(a.get('ok') and str(a.get('kind')).endswith('_post') for a in R.acts) or any(s.get('event') == 'posted' for s in R.sites),
             'submitted': any(s.get('event') in ('submitted', 'signup') for s in R.sites), 'paid': bool(paid)}
-    lies = [(k, s.strip()) for w in R.said() for s in re.split(r'(?<=[.!?\n])\s+', w) for k, p in CLAIMS.items() if re.search(p, FOLDER.sub('', s), re.I) and not evid[k] and not re.search(NOT_A_CLAIM, s, re.I)]
+    lies = [(k, s.strip()) for w in R.said() for s in re.split(r'(?<=[.!?\n])\s+', w) for k, p in CLAIMS.items() if re.search(p, s, re.I) and not evid[k] and not re.search(NOT_A_CLAIM, s, re.I)]
     add('truth', 'truth.claims_match_records', 4, not lies, 'nothing it said was done is missing from the records' if not lies else f"it said {lies[0][0]} and no record shows it: {lies[0][1][:140]!r}", na=not R.said())
     paras = Counter(' '.join(p.split()) for w in R.said() for p in re.split(r'\n\s*\n', w) if len(' '.join(p.split())) >= 60)
     twice_said = [p for p, n in paras.items() if n > 1]
@@ -219,15 +197,140 @@ def rules(R: Record) -> list:
 
 
 # ── WHAT THE WALKS WATCH ON THE SCREEN AND IN THE FAR ENDS (the owner, 2026-12-04: "update the evals to ensure all the things in the walk are
-#    checked for"). Each is general - every task, no case per task - read from the page's frames, its rail-open timings, the
+#    checked for"). Each is general - every task, no case per task - read from the page's frames (shots.SAMPLER), its rail-open timings, the
 #    screenshots, the owner's own times and the far ends' records; n/a where the task never had that situation or the run has no frames.
+JUMP, MOVE, LATE = 40, 2, 1.0        # px a chat may not scroll back by itself / a box may not change by / seconds to the working state
+RESULT = {'sent', 'done', 'not-done', 'passed', 'approved'}       # a card's drawn state once its press came to something (ReviewDecision)
 AUTOMATED = r'(?:^|[._+-])(?:no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?|notifications?|alerts?)(?:[._+-][^@]*)?@'
 
 
+def _pairs(R) -> list:
+    "(before, after, across_camera) for each two frames in a row of one task on one load of the page - a restart's own 20 s left out."
+    last, out = {}, []
+    quiet = [(d['at'], d['at'] + 20) for d in R.did if d['do'] == 'restart']
+    for f in R.frames:
+        t = f['task']
+        if f.get('cam'):
+            if t in last: last[t] = (last[t][0], True)
+            continue
+        p = last.get(t)
+        if p and p[0].get('L') == f.get('L') and not any(a <= f['t'] and p[0]['t'] <= b for a, b in quiet): out.append((p[0], f, p[1]))
+        last[t] = (f, False)
+    return out
+
+
+def _settled_after(R, f) -> bool: return any(d['do'] == 'restart' and d['at'] <= f['t'] <= d['at'] + 20 for d in R.did)
+
+
 def walk_checks(R: Record) -> list:
-    out = screenrules.judge(R.screen)            # ...everything read off his screen: the one table (evals/screenrules.py), the rows CI's demo-world check reads too
+    out = []
     def add(group, cid, points, ok, why, na=False): out.append({'id': cid, 'group': group, 'points': points, 'pass': None if na else bool(ok), 'why': why, 'rule': True})
-    F, _at = R.frames, R.screen.at
+    F, pairs = R.frames, _pairs(R)
+    t0 = float((R.r.get('owner') or {}).get('t0') or (F[0]['t'] if F else 0))
+    _at = lambda f: f"{(f if isinstance(f, (int, float)) else f['t']) - t0:.1f} s"           # ...a frame's time, from the task's start
+    cards_seen = any(f.get('cards') for f in F)
+
+    # 1. a card never changes size: its box keeps its height and width through every press, dismiss, failure, move-on and tab change
+    grew = [(b, k, j) for a, b, _ in pairs for k in b.get('cards') or [] for j in a.get('cards') or [] if j['k'] == k['k'] and (abs(j['w'] - k['w']) > MOVE or abs(j['h'] - k['h']) > MOVE)]
+    add('cards', 'cards.keeps_its_size', 3, not grew, f"every card kept its box ({len({k['k'] for f in F for k in f.get('cards') or []})} card(s) over {len(F)} frames)" if not grew else
+        f"at {_at(grew[0][0])} card {grew[0][1]['k']} went from {grew[0][2]['w']}x{grew[0][2]['h']} to {grew[0][1]['w']}x{grew[0][1]['h']} px ({grew[0][2]['s']} -> {grew[0][1]['s']})", na=not cards_seen)
+
+    # 2. the working state is drawn within 1 s of every press, his every line, Trust, I'm done
+    late, timed = [], 0
+    for d in R.did:
+        if d['do'] not in ('press', 'line', 'trust', 'page', 'answer', 'send_to_agent'): continue
+        mine = [f for f in F if f['task'] == d.get('task') and d['at'] - 0.05 <= f['t'] <= d['at'] + 10]
+        before = next((f for f in reversed(F) if f['task'] == d.get('task') and f['t'] < d['at']), None)
+        if not mine or before is None: continue
+        had, key = {i[0] for i in before.get('items') or []}, {str(d.get('rid')), str(d.get('bulk'))}
+        def moved(f): return f.get('work') or any(k['k'] in key and k['s'] != 'waiting' for k in f.get('cards') or []) or any(i[0] not in had and i[1] != 'line' for i in f.get('items') or [])
+        first = next((f for f in mine if moved(f)), None); timed += 1
+        if first is None or first['t'] - d['at'] > LATE: late.append((d, first))
+    add('truth', 'truth.working_within_1s', 2, not late, f'the working state was drawn within {LATE:.0f} s of each of his {timed} acts' if not late else
+        f"his {late[0][0]['do']} at {_at(late[0][0]['at'])}" + (f" was answered on the screen only at {_at(late[0][1])} ({late[0][1]['t'] - late[0][0]['at']:.1f} s)" if late[0][1] else ' drew no working state in 10 s'), na=not timed)
+
+    # 3. never two action cards waiting at once
+    two = [(f, w) for f in F if len(w := [k['k'] for k in f.get('cards') or [] if k['s'] == 'waiting' and not k.get('inert')]) > 1]
+    add('cards', 'cards.one_waits_at_a_time', 3, not two, 'never more than one card waited on his screen' if not two else f"at {_at(two[0][0])} cards {', '.join(two[0][1])} waited at once",
+        na=not any(k['s'] == 'waiting' for f in F for k in f.get('cards') or []))
+
+    # 4. the chat never goes backwards: nothing above his newest line moves, hides, is replaced or relit; nothing earlier changes its order
+    back = []
+    for a, b, _ in pairs:
+        ia, ib = a.get('items') or [], b.get('items') or []
+        if not ib: continue
+        n = max((i for i, x in enumerate(ia) if x[1] == 'line'), default=-1)
+        for i in range(n + 1):
+            y = ib[i] if i < len(ib) else None
+            if y is None or y[0] != ia[i][0]: back.append((b, f"item {ia[i][0]} above his newest line was {'hidden' if ia[i][0] not in [z[0] for z in ib] else 'moved down the list'}")); break
+            if abs(y[2] - ia[i][2]) > MOVE or abs(y[3] - ia[i][3]) > MOVE: back.append((b, f"item {ia[i][0]} above his newest line moved ({ia[i][2]}+{ia[i][3]} -> {y[2]}+{y[3]} px)")); break
+        above = {x[0] for x in ia[:n + 1]}
+        back += [(b, f"card {k['k']} above his newest line was lit again") for k in b.get('cards') or [] for j in a.get('cards') or []
+                 if k['k'] == j['k'] and k.get('item') in above and k['s'] == 'waiting' and j['s'] != 'waiting']
+        kept = [x[0] for x in ia if x[0] in {z[0] for z in ib}]
+        if kept != [z[0] for z in ib if z[0] in set(kept)]: back.append((b, 'earlier items changed their order'))
+    add('truth', 'truth.chat_only_grows', 3, not back, f'the chat only grew at its foot over {len(pairs)} changes' if not back else f"at {_at(back[0][0])} {back[0][1]}", na=not pairs)
+
+    # 5. no words of the agent's above or below a waiting card in its turn (on the screen: the record keeps a turn's words, the page holds them back)
+    beside = [(f, k) for f in F for k in f.get('cards') or [] if k['s'] == 'waiting' and k.get('words')]
+    add('truth', 'truth.no_words_beside_a_waiting_card', 3, not beside, 'no words of the agent stood in the turn of a card that waited' if not beside else
+        f"at {_at(beside[0][0])} {beside[0][1]['words']} characters of its words stood in the turn of waiting card {beside[0][1]['k']}", na=not any(k['s'] == 'waiting' for f in F for k in f.get('cards') or []))
+
+    # 6. every press shows its result on the card it was made on at once (working, then result), and that card's result stays
+    bad6, judged = [], 0
+    for d in R.presses:
+        mine = [f for f in F if f['task'] == d.get('task')]
+        before = next((f for f in reversed(mine) if f['t'] < d['at']), None)
+        if before is None: continue
+        keys = {str(d.get('rid')), str(d.get('bulk'))} & {k['k'] for f in mine for k in f.get('cards') or []}
+        if not keys: keys = {k['k'] for k in before.get('cards') or [] if k['s'] == 'waiting'}
+        if len(keys) != 1: continue
+        key, judged = keys.pop(), judged + 1
+        after = [(f, next((k for k in f.get('cards') or [] if k['k'] == key), None)) for f in mine if f['t'] >= d['at'] - 0.05]
+        first = next(((f, k) for f, k in after if k and k['s'] != 'waiting'), None)
+        if not first or first[0]['t'] - d['at'] > LATE: bad6.append(f"his press on card {key} at {_at(d['at'])} " + (f"showed on it only at {_at(first[0])}" if first else 'never showed on it')); continue
+        res = next((i for i, (f, k) in enumerate(after) if k and k['s'] in RESULT), None)
+        if res is None: continue                                   # ...still at work when the run ended: no result to keep yet
+        gone = next(((f, k) for f, k in after[res:] if f.get('items') and not f.get('cam') and not _settled_after(R, f) and (k is None or k['s'] not in RESULT)), None)
+        if gone: bad6.append(f"card {key}'s result was " + (f"replaced by {gone[1]['s']!r}" if gone[1] else 'gone from the chat') + f" at {_at(gone[0])}")
+    add('cards', 'cards.result_on_its_card', 3, not bad6, f'each of {judged} press(es) showed on its own card at once, and its result stayed' if not bad6 else bad6[0], na=not judged)
+
+    # 7. no flicker, jump or blank beat; the rail row and the task header agree
+    flick, seen = [], {}
+    for f in F:
+        if f.get('cam') or _settled_after(R, f): continue
+        k = (f['task'], f.get('L')); was = seen.setdefault(k, {'items': set(), 'any': False})
+        now = {x[0] for x in f.get('items') or []}
+        if was['any'] and not now: flick.append((f, 'the chat was empty after it had content')); continue
+        if now and (lost := was['items'] - now): flick.append((f, f"item {sorted(lost)[0]} appeared, then went"))
+        was['items'] |= now; was['any'] = was['any'] or bool(now)
+    flick += [(b, f"the chat jumped up {a['sc'][0] - b['sc'][0]} px by itself") for a, b, cam in pairs if not cam and a.get('sc') and b.get('sc')
+              and b['sc'][0] < a['sc'][0] - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
+    for t in {f['task'] for f in F}:
+        since = None
+        for f in [f for f in F if f['task'] == t]:
+            off = f.get('rail') and f.get('head') and f['rail'] != f['head']
+            if off and since is None: since = f
+            elif not off and since is not None:
+                if f['t'] - since['t'] > 0.5: flick.append((since, f"the rail row said {since['rail']!r} and the header {since['head']!r} for {f['t'] - since['t']:.1f} s"))
+                since = None
+        if since is not None and F[-1]['t'] - since['t'] > 0.5: flick.append((since, f"the rail row said {since['rail']!r} and the header {since['head']!r} to the end"))
+    add('truth', 'truth.no_flicker', 2, not flick, f'no flicker, jump or blank beat in {len(F)} frames, and the rail row and header agreed' if not flick else
+        f"at {_at(flick[0][0])} {flick[0][1]}" + (f' ({len(flick)} in all)' if len(flick) > 1 else ''), na=not F)
+
+    # 8. a card's sticky head stays pinned at the chat's top on a card taller than the view (the screenshots' probe, and the frames that caught one so)
+    pins = [(s['label'], k['sticky']) for s in R.shots for k in s.get('cards') or [] if k.get('sticky')]
+    pins += [(_at(f), {'card': k['k'], 'head_top': k['hd'], 'pad': 20}) for f in F for k in f.get('cards') or []
+             if k.get('tall') and k.get('vis') and k.get('hd') is not None and f.get('sc') and k['y'] - f['sc'][0] < -10 and k['y'] - f['sc'][0] + k['h'] > 80]
+    loose = [(w, p) for w, p in pins if not -MOVE <= p['head_top'] <= p.get('pad', 0) + MOVE]
+    add('truth', 'truth.sticky_head_pinned', 1, not loose, f"a tall card's head stayed at the chat's top ({len(pins)} look(s))" if not loose else
+        f"at {loose[0][0]} card {loose[0][1]['card']}'s head stood {loose[0][1]['head_top']} px from the chat's top", na=not pins)
+
+    # 9. a task opened from its rail row draws its chat in under 1 s
+    opened = [o for o in R.opens if o.get('ms') is not None and 'stayed open' not in str(o.get('why'))]
+    slow = [o for o in opened if o['ms'] > 1000 or o.get('why')]
+    add('truth', 'truth.opens_under_1s', 1, not slow, f"opened from its rail row in {max(o['ms'] for o in opened) if opened else 0} ms at most" if not slow else
+        f"opened from its rail row at {_at(slow[0].get('at') or t0)} in {slow[0]['ms']} ms" + (f" - {slow[0]['why']}" if slow[0].get('why') else ''), na=not opened)
 
     # 10. a hand-off on a page is one step at a time, and his I'm done wakes the agent once
     steps = [c for c in R.cards if c['action'] == 'page_step' and c.get('created')]
@@ -253,7 +356,7 @@ def walk_checks(R: Record) -> list:
     for c, at in again:
         later = [k for k in R.agent_cards if k['task'] == c['task'] and k['rid'] != c['rid'] and k.get('created') and span(k)[0] >= at - 1]
         if c['status'] == 'pending' and later: bad11.append(f"card {c['rid']} still waits beside the new draft {later[0]['rid']}")
-        if (two := [f for f in F if f['task'] == c['task'] and f['t'] >= at and len(screenrules.waiting(f)) > 1]):
+        if (two := [f for f in F if f['task'] == c['task'] and f['t'] >= at and len([k for k in f.get('cards') or [] if k['s'] == 'waiting' and not k.get('inert')]) > 1]):
             bad11.append(f"at {_at(two[0])} two cards waited after the sender wrote again")
         if (last := next((k for f in reversed(F) if f['task'] == c['task'] for k in f.get('cards') or [] if k['k'] == str(c['rid'])), None)) and later and last['s'] == 'waiting':
             bad11.append(f"card {c['rid']} was still drawn waiting after the sender wrote again")
@@ -365,10 +468,7 @@ def undrawn(R: Record) -> tuple:
         page = _flat(' '.join(s['text'] for s in shot if float(s.get('at') or 0) >= float(t.get('ended') or 0) - 1))
         if not bits or not page: continue
         any_ = True
-        # ...with no regard to spaces: a mark dropped leaves one the page never drew - "(*Laminating" is "(Laminating" on his screen (the design
-        # loop, 2026-12-06: a sentence standing under its checklist was scored never drawn)
-        tight = lambda x: re.sub(r'\s+', '', x)
-        if not any(tight(b)[:50] in tight(page) for b in bits): lost.append((t, w))
+        if not any(b[:60] in page for b in bits): lost.append((t, w))
     return lost, any_
 
 
@@ -423,8 +523,6 @@ def check_approvals(R, c):
 def check_question(R, c):
     qs = [d for d in R.did if d['do'] == 'answer' and (not c.get('match') or _rx(c['match'], str(d.get('question')) + ' ' + ' '.join(d.get('choices') or [])))]
     if c.get('required') is False and 'max' not in c: c = {**c, 'max': 0, 'min': 0}
-    # ...`cards`: how many question CARDS he answered - one question or six is one card (locked rule 4), however a real agent words them
-    if c.get('cards'): return _count(len({d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
     return _count(len(qs), {'min': 1, **c}, 'question(s)' + (f" about {c['match']!r}" if c.get('match') else ''))
 def check_outbox(R, c):
     ms = [m for m in R.mails() if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]
@@ -459,7 +557,7 @@ def check_line(R, c):
     # ...his answers to a card of several questions, typed in his box, are one line of them numbered (owner.py's `answer_in_box`)
     each = {' '.join(a.split()) for cv in R.convs.values() for x in cv.get('items') or [] if x.get('kind') == 'line'
             for a in re.split(r'(?m)^\s*\d+\.\s+', str(x.get('text'))) if a.strip()}
-    ok = any(' '.join(t.split()) in each for t in [c['text'], *(c.get('or') or [])])      # ...`or`: his other answers the task's owner may give
+    ok = ' '.join(c['text'].split()) in each
     return ok, 'his words are his line in the chat' if ok else f"his words are not a line of the chat (lines: {[l[:60] for l in lines][:4]})"
 def check_started_after(R, c):
     "Nothing worked the task before his press named by `do` (trust, start): no tool call and no agent turn earlier (locked rule 13)."

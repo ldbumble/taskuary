@@ -181,7 +181,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
     finally:
         if sd: sd.stop.set(); rec['standin'] = sd.log
         if own: rec['owner'] = {'did': own.did, 'polls': own.polls, 'timed_out': own.timed_out, 'error': own.error, 't0': round(own.t0, 2)}
-        if cam: cam.drain(); cam.stop(); rec['shots'], rec['camera'], rec['frames'], rec['opens'], rec['marks'], rec['probes'] = cam.shots, cam.why, cam.frames, cam.opens, cam.marks, cam.probes
+        if cam: cam.drain(); cam.stop(); rec['shots'], rec['camera'], rec['frames'], rec['opens'] = cam.shots, cam.why, cam.frames, cam.opens
         sites = out / 'sites.jsonl'
         rec['sites'] = [json.loads(l) for l in sites.read_text(encoding='utf-8').splitlines() if l.strip()] if sites.is_file() else []
         rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)

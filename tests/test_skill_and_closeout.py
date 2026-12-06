@@ -104,4 +104,4 @@ class OneLine(unittest.TestCase):
         self.assertFalse(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,)))
         concierge.close_task(s, tid, 'owner')
         self.assertEqual(s.get_task(tid)['Status'], 'done', 'his close stands')
-        self.assertFalse(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,)))
+        self.assertFalse(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,))); self.assertFalse(hasattr(proposals, 'hold_for_skill'))

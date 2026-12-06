@@ -4,7 +4,7 @@ question on the rail as a second card).
 
 The ask hook raises the card ask_owner raises (proposals 'questions') and the call waits at it as at every card: his answer, pressed on the card
 or typed in his box, is the tool's answer, once - no form in the terminal, no worker question row, on his own task and a stranger's alike."""
-import json, threading
+import json, threading, time
 from types import SimpleNamespace
 from unittest import mock
 
@@ -13,7 +13,6 @@ import pytest
 from taskuary import general, hooks, presswait, proposals, server, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until
 
 CWD = r'C:\code\repo'
 Q, Q2 = 'Which branch should I base this on?', 'Keep the old export?'
@@ -41,7 +40,9 @@ def asking(w):
     "The hook as Claude's PreToolUse fires it, on its own thread: (thread, {'out': its decision}) once its card stands."
     got = {}
     th = threading.Thread(target=lambda: got.update(out=hooks.ask(payload())), daemon=True); th.start()
-    until(lambda: proposals.asks_waiting(w.s, w.tid) and presswait.task_held(w.s, w.tid), 5)
+    for _ in range(250):
+        if proposals.asks_waiting(w.s, w.tid) and presswait.task_held(w.s, w.tid): break
+        time.sleep(0.02)
     return th, got
 
 

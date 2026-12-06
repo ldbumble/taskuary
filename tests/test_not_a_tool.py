@@ -19,7 +19,7 @@ def test_a_vendor_mcp_server_points_at_its_own_tools():
 
 def test_a_near_miss_offers_the_real_name():
     w = docsync.not_a_tool(MemoryStore(), 'handbook_serch')
-    assert 'handbook_search' in w
+    assert 'did you mean' in w and 'handbook_search' in w
 
 def test_every_answer_carries_what_is_connected_now():
     # the owner, 2026-11-29: "Even connectors should be progressive disclosure" - no brief lists the systems up front, so the wrong call does

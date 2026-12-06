@@ -82,6 +82,7 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(s.get_task(tid)['Status'], 'open')
         # ...a hand-off the phone runs on the words, its own yes (the owner, 2026-11-02: "why can't assistant start an agent. i'm okay with that")
         self.assertTrue(p.get('auto')); self.assertNotIn('nothing happens until you say yes', out['say'].lower())
+        self.assertFalse(hasattr(concierge, 'decide_words'))                        # the phrase table is gone
 
     def test_confirming_runs_it_once_and_a_second_click_is_the_same_receipt(self):
         s, tid, mid, item = asked()

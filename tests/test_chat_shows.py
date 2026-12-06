@@ -68,6 +68,10 @@ class ShowFilesTests(unittest.TestCase):
         with self.assertRaises(ValueError) as e: agenttools.show_files(self.s, self.tid, ['/etc'])
         self.assertIn('etc', str(e.exception))
 
+    def test_the_tool_says_it_takes_a_folder(self):
+        self.assertIn('folder', agenttools.TOOLS['show'][1])
+
+
 class ShownInTheChatTests(unittest.TestCase):
     def setUp(self):
         from taskuary import server

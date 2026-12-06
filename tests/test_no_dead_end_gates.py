@@ -2,8 +2,9 @@
 Codex's sandbox was refused, and the agent ended on "I couldn't verify" with nothing for him to press).
 
 Every step a gate answers is one of three (gate.wall): (a) it runs; (b) it is his one card - anything his yes could allow; (c) a wall no yes
-moves, said by gate.wall() alone, with why and the way on. These walk the cases his yes could allow through the real gates: each is a card, never a refusal."""
-import json
+moves, said by gate.wall() alone, with why and the way on. These find every no a gate writes and fail on one that goes round that road,
+and walk the cases his yes could allow through the real gates: each is a card, never a refusal."""
+import ast, json, os, time
 from pathlib import Path
 from unittest import mock
 
@@ -11,9 +12,91 @@ import pytest
 
 from taskuary import gate, shellgate
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 pytestmark = pytest.mark.acp            # ...the gate reads which CLIs run in a sandbox off clis.ADAPTERS
+PKG = Path(gate.__file__).parent
+DENIES = ('deny', '_deny')
+CARDS = ('HELD', 'HELD_SAID')                       # ...a deny that opens on these is his card (b), raised by the road that holds it
+
+
+def _mods():
+    for p in sorted(PKG.glob('*.py')):
+        yield p.name, ast.parse(p.read_text(encoding='utf-8'), str(p))
+
+
+def _parents(tree):
+    for n in ast.walk(tree):
+        for c in ast.iter_child_nodes(n): c._up = n
+
+
+def _inside(n, test) -> bool:
+    while (n := getattr(n, '_up', None)) is not None:
+        if test(n): return True
+    return False
+
+
+def _fn(n) -> str: return n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else ''
+def _is_wall(n) -> bool: return isinstance(n, ast.Call) and _fn(n.func) in ('wall', 'unjudged')
+
+
+def _gates_no(name, tree) -> set:
+    "The names this module holds gate.NOT_RUN_SAID by (another module's NOT_RUN of its own is another word)."
+    if name == 'gate.py': return {'NOT_RUN_SAID'}
+    return {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == 'gate' for a in n.names if a.name == 'NOT_RUN_SAID'}
+
+
+def _walls(tree) -> set:
+    "A module's own deny helpers that put every no through wall() (floor's stranger floor)."
+    return {f.name for f in tree.body if isinstance(f, ast.FunctionDef) and any(isinstance(c, ast.Call) and _fn(c.func) == 'wall' for c in ast.walk(f))}
+
+
+def _card(a) -> bool:
+    "Words that open on the hold - his card, raised by the road that holds it - with anything after them."
+    while isinstance(a, ast.BinOp): a = a.left
+    return isinstance(a, ast.JoinedStr) and bool(a.values) and isinstance(v := a.values[0], ast.FormattedValue) and _fn(v.value) in CARDS
+
+
+def test_only_wall_writes_the_words_a_no_opens_on():
+    bad = []
+    for name, tree in _mods():
+        _parents(tree)
+        nos = _gates_no(name, tree)
+        for n in ast.walk(tree):
+            if not (isinstance(n, ast.Name) and n.id in nos and isinstance(n.ctx, ast.Load)): continue
+            if name == 'gate.py' and _inside(n, lambda u: isinstance(u, ast.FunctionDef) and u.name == 'wall'): continue
+            # ...reading a no back (apiagent: is this answer a gate's?) writes none
+            if _inside(n, lambda u: isinstance(u, ast.Call) and _fn(u.func) == 'startswith'): continue
+            bad.append(f'{name}:{n.lineno}')
+    assert not bad, f'a no written past gate.wall(), with no way on it must carry: {bad}'
+
+
+def test_every_deny_is_a_wall_his_card_or_a_value_one_of_them_made():
+    """A literal handed to deny() is a no no road checked - the floor's stranger read \"is a protected file\" and stopped there. His own answer
+    delivered through the hook (Reason Network's ask, pressed in Taskuary) is his press's result, not a no; a sign-up's password typed by an
+    agent is answered by Taskuary running that sign-up itself (signin.TYPED_REFUSED + what it did) - the step was done, not refused."""
+    bad = []
+    for name, tree in _mods():
+        own = _walls(tree)
+        for n in ast.walk(tree):
+            if not (isinstance(n, ast.Call) and _fn(n.func) in DENIES and n.args) or _fn(n.func) in own: continue
+            a = n.args[0]
+            if _is_wall(a) or _card(a) or isinstance(a, (ast.Name, ast.Subscript, ast.Attribute)): continue
+            if name == 'reasonnet.py' and isinstance(a, ast.BinOp): continue              # "The owner answered in Taskuary ...: APPROVED"
+            if name == 'browsergate.py' and 'TYPED_REFUSED' in ast.unparse(a): continue
+            bad.append(f'{name}:{n.lineno}')
+    assert not bad, f'deny() handed words no road checked for a way on: {bad}'
+
+
+def test_every_refusal_the_acp_gate_returns_and_every_page_no_goes_through_wall():
+    bad = []
+    for name, tree in _mods():
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Tuple) and len(n.elts) == 2 and _fn(n.elts[0]) == 'REFUSED':
+                if not (_is_wall(x := n.elts[1]) or isinstance(x, (ast.Name, ast.Subscript))): bad.append(f'{name}:{n.lineno}')
+            if isinstance(n, ast.Dict) and name == 'browsergate.py':        # ...a page rule's {'no': why} (post_rule)
+                for k, v in zip(n.keys, n.values):
+                    if isinstance(k, ast.Constant) and k.value == 'no' and not (_is_wall(v) or isinstance(v, ast.Name)): bad.append(f'{name}:{n.lineno}')
+    assert not bad, bad
 
 
 def test_wall_will_not_write_a_no_without_the_way_on():
@@ -149,7 +232,8 @@ def test_a_claude_sessions_outside_tool_call_waits_at_its_card_and_what_his_pres
         rv = s._one("SELECT * FROM review WHERE Kind='action' AND Status='pending'")
         assert out.get('hold') == rv['ReviewId'] and out.get('task') == tid, out
         th = threading.Thread(target=lambda: got.update(out=hooks.pressed(payload, out.get('wait'), out)), daemon=True); th.start()
-        until(lambda: presswait.holding(rv['ReviewId']), 5)
+        end = time.time() + 5
+        while time.time() < end and not presswait.holding(rv['ReviewId']): time.sleep(.02)
         assert th.is_alive() and srv.calls == [], 'the call waits at its card; nothing is called before his press'
         assert verdicts.decide(s, rv, 'approve', actor='owner')['ok']
         th.join(10)

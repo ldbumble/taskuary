@@ -135,7 +135,8 @@ def test_it_signs_with_the_owners_own_name(s):
         seen['system'] = system
         return 'Done.'
     outbox.draft_message(s, 'email', ['erin@northwind.example'], 'tell her', llm=llm)
-    assert 'Alex Doyle' in seen['system'] and 'Head of Operations' in seen['system']
+    assert 'You ARE Alex Doyle' in seen['system']
+    assert 'YOUR NAME, for any signature: Alex Doyle - Head of Operations' in seen['system']
 
 
 def test_a_task_email_with_no_message_behind_it_still_offers_send(s):

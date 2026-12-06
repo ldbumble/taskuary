@@ -4,7 +4,7 @@ Fixed mode is what a fresh install runs (the owner, 2026-10-25: "Auto is OFF on 
 turned on"). So the golden matrix below holds `choose` against the resolvers every caller asked before the router existed, over
 the homes those resolvers were each written for. Fake CLIs only: nothing here starts a real one.
 """
-import json
+import ast, json
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -15,6 +15,19 @@ from taskuary import agents, brainroute, cli_connections as clic, concierge, con
 from taskuary.store import MemoryStore
 from backups_fixture import set_backups
 
+ROOT = Path(__file__).resolve().parents[1] / 'taskuary'
+
+
+def test_every_build_llm_in_the_app_names_its_job():
+    """A call that names no job rides the triage brain without saying so - which is how the owner's replies came to be written
+    by the cheapest model. The job is what the call is FOR, from the closed list, never a word from the mail."""
+    bare = []
+    for p in sorted(ROOT.glob('*.py')):
+        for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
+            if isinstance(n, ast.Call) and getattr(n.func, 'id', getattr(n.func, 'attr', '')) == 'build_llm':
+                job = next((k.value for k in n.keywords if k.arg == 'job'), None)
+                if not (isinstance(job, ast.Constant) and job.value in brainroute.JOBS): bare.append(f'{p.name}:{n.lineno}')
+    assert not bare, f'build_llm without a job= from brainroute.JOBS: {bare}'
 
 
 def test_an_unknown_job_is_a_bug_not_a_guess():

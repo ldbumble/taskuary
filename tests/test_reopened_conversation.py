@@ -44,6 +44,7 @@ class SinceTheSessionTests(unittest.TestCase):
         block = continuity.news_block(s, tid)
         self.assertIn('NEW SINCE YOUR LAST TURN (2026-10-13 15:04:16): 2 messages', block)
         self.assertIn('versus the vendor gateway', block)
+        self.assertIn('from BEFORE them', block)
 
     def test_the_card_says_the_conversation_is_from_before_the_mail_not_that_taskuary_stopped(self):
         s, tid = reopened()

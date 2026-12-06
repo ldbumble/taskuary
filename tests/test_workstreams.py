@@ -102,7 +102,7 @@ def test_triage_is_shown_the_list_and_only_a_workstream_it_was_shown_counts(s):
                '"priority": "regular", "priority_why": "", "sender_class": "person", "workstream": "ledger-app"}'
     msg = {'subject': 'export is greyed', 'body': 'the export button is greyed out', 'from_email': OMAR, 'from_name': 'Omar Keller', 'channel': 'email'}
     v = triage.classify_intent(msg, llm=brain, workstreams=menu)
-    assert v['workstream'] == 'ledger-app' and '- personal: Personal (personal)' in seen['system']
+    assert v['workstream'] == 'ledger-app' and "THE OWNER'S WORKSTREAMS" in seen['system'] and '- personal: Personal (personal)' in seen['system']
     v = triage.classify_intent(msg, llm=lambda system, user, **kw: brain(system, user).replace('ledger-app', 'board-seat'), workstreams=menu)
     assert 'workstream' not in v
     assert 'workstream' not in triage.classify_intent(msg, llm=brain)            # no workstreams, nothing asked

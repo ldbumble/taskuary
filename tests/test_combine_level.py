@@ -84,6 +84,7 @@ class TheLevelReachesTriage(unittest.TestCase):
         s.save_doc('triage', 'Decide task, reply_only or fyi.', 't')
         say(s, 'm1', FIX, '2026-10-28 09:00:00', brain({}, seen))
         self.assertIn(triage.FIELDS['combine'], seen[0][0])
+        self.assertIn('How far to combine', triage.SHIPPED)
 
 
 class AJoin(unittest.TestCase):
@@ -178,6 +179,9 @@ class AnotherChatsTask(unittest.TestCase):
         self.assertTrue(line('whatsapp:120363-ops@g.us')['in_another_chat'])
         self.assertNotIn('in_another_chat', line(ROOM))
 
+    def test_the_guide_keeps_a_chats_own_answer_in_that_chat(self):
+        self.assertIn('A JOIN ACROSS CHATS IS FOR SHARED WORK ONLY', triage.SHIPPED)
+        self.assertIn('in_another_chat', triage.FIELDS['open_work'])
 
 
 class AJoinWidensTheTitle(unittest.TestCase):
@@ -193,7 +197,8 @@ class AJoinWidensTheTitle(unittest.TestCase):
         verdict = {'relationship': 'continues', 'same_problem': True, 'existing_task_id': self.tid, 'title': 'Fix the rates line rounding', **v}
         return say(self.s, 'w2', body, '2026-10-28 10:00:00', brain({body: verdict}, self.seen))[0]
 
-    def test_the_schema_asks_for_it_only_where_a_task_can_be_joined(self):
+    def test_the_guide_and_the_schema_ask_for_it(self):
+        self.assertIn('**task_title**', triage.SHIPPED); self.assertIn('the title naming everything on it together', triage.TASK_TITLE)
         self.assertIn('task_title', triage.verdict_schema(candidates=[])['schema']['properties'])
         self.assertNotIn('task_title', triage.verdict_schema()['schema']['properties'])
 

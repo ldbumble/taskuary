@@ -14,5 +14,5 @@ def test_a_field_is_filled_and_any_other_token_is_left_as_written():
     """A field may be called `name` (the browser guard names the service), and a token the prompt teaches the model - the owner
     documents' own {{owner_first}} - is not a field of the call, so it stays word for word."""
     act = shipped.prompt('browsergate-act', name='LinkedIn')
-    assert 'LinkedIn' in act and '{{' not in act
+    assert 'a page of LinkedIn' in act and '{{' not in act
     assert '{{owner_first}}' in shipped.prompt('histgen-style')

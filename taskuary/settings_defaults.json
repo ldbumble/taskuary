@@ -24,7 +24,6 @@
     "assistant_producers": "followup,promise,prep,cold,idea",
     "default_brain": "",
     "general_agent_hands": "cli",
-    "agents_spend_limit": "",
     "repo_trust_private": "ours",
     "repo_trust_public": "writers",
     "outside_prs": "review",

@@ -135,7 +135,7 @@ def list_tools(cfg) -> list:
     c = _session(cfg)
     try:
         return [{'name': t['name'], 'description': (t.get('description') or '')[:200],
-                 'read_only': kind_of_tool(t) == 'read', 'annotations': t.get('annotations') or {}, 'schema': t.get('inputSchema') or {}}
+                 'read_only': kind_of_tool(t) == 'read', 'schema': t.get('inputSchema') or {}}
                 for t in c.list_tools()]
     finally: c.close()
 

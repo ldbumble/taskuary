@@ -410,7 +410,7 @@ class ProvenOnMailTests(unittest.TestCase):
     def pick(self, verdict=None, error=None, slow=0):
         import time
         def classify(msg, **kw):
-            if slow: time.sleep(slow)                           # the sleep is the point: an AI slower than PROVE_SECONDS
+            if slow: time.sleep(slow)
             if error: raise RuntimeError(error)
             return verdict
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: ''), \

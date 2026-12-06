@@ -115,7 +115,7 @@ def test_a_held_action_fills_its_approve(s):
 def test_the_assistants_turn_reads_the_tasks_own_move_not_an_advisors_pick(s):
     tid = agent_task(s, summary={'about': 'x', 'did': 'y', 'nothing_left': True})
     block = rulebook.block(s, {'key': f'task:{tid}', 'tid': tid})
-    assert 'Mark done' in block and 'ADVISOR' not in block.upper().replace("THE TASK'S", '')
+    assert "THE TASK'S RECOMMENDED MOVE" in block and 'Mark done' in block and 'ADVISOR' not in block.upper().replace("THE TASK'S", '')
 
 
 # ── one field, both pages ───────────────────────────────────────────────────────────────────────────────────────────────────────────

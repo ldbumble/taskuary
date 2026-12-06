@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 
 from taskuary import general, server
 from taskuary.store import MemoryStore
-from tests.waiting import stays, until
 
 
 
@@ -21,7 +20,7 @@ class Brain:
     "The model: answers after `delay`, fails the turns named in `fail`, keeps what each turn was handed."
     def __init__(self, delay=0.0, fail=()): self.delay, self.fail, self.calls = delay, set(fail), []
     def __call__(self, system, user, **k):
-        self.calls.append(user); n = len(self.calls); time.sleep(self.delay)       # the sleep is the point: a model that takes `delay` to answer
+        self.calls.append(user); n = len(self.calls); time.sleep(self.delay)
         if n in self.fail: raise RuntimeError('the model gave up')
         return f'Answer {n}.'
 
@@ -47,6 +46,9 @@ class OwnerLineIsKept(unittest.TestCase):
 
     def test_a_line_typed_mid_turn_is_kept_at_once_with_its_time_and_taken_with_the_next_turn(self):
         # waits for the state, never a fixed sleep: CI's macOS box had not started the first turn 0.3s in, so nothing was held (2026-11-08)
+        def until(ok, secs=10):
+            end = time.time() + secs
+            while not ok() and time.time() < end: time.sleep(0.02)
         first = threading.Thread(target=lambda: general.take_line(self.s, self.tid, 'Compare three tools.')); first.start()
         until(lambda: getattr(general.session_for(self.tid), 'busy', False))
         held = [threading.Thread(target=lambda w=w: general.take_line(self.s, self.tid, w)) for w in ('Make it cheapest first.', 'And add Trainly.')]
@@ -68,21 +70,23 @@ class OwnerLineIsKept(unittest.TestCase):
         """The owner, 2026-11-11: "yes pending should go in when agent ready" - they came back as text in his box, his to send again."""
         from taskuary import conversation, waitroom
         for w in ('And copy Erin Blake.', 'Before Friday.'): general.wait_line(self.s, self.tid, w)    # typed mid-turn; then the process went away
+        self.assertFalse(hasattr(general, 'to_box') or hasattr(server, 'lines_to_box'))
         self.assertNotIn('box', server._assistant_payload(self.tid))
         # ...and the turn the restart cut says so without asking him to type: his lines carry on by themselves
         with mock.patch('taskuary.sessionrecord.cut_turns', return_value=[(self.tid, [])]), mock.patch('taskuary.sessionrecord.keep_turn'):
             general.keep_cut_turns(self.s)
-        self.assertEqual(self.said()[-1][1], general.CUT_ON)
+        self.assertEqual(self.said()[-1][1], general.CUT_ON); self.assertNotIn('type to', general.CUT_ON)
         self.assertEqual([x['text'] for x in conversation.items(self.s, self.tid)['pending']], ['And copy Erin Blake.', 'Before Friday.'])   # ...by the box
         self.brain.delay = 0
         waitroom.tick(self.s)                                                              # the clock: nobody is taking them, so one turn begins
         self.assertFalse(general.run_kept(self.s, self.tid))                               # ...one, not one a tick
-        until(lambda: (general.ASSISTANT_TYPE, 'Answer 1.') in self.said(), 15)
+        end = time.time() + 15
+        while (general.ASSISTANT_TYPE, 'Answer 1.') not in self.said() and time.time() < end: time.sleep(0.05)
         self.assertEqual(self.said()[-3:], [(general.USER_TYPE, 'And copy Erin Blake.'), (general.USER_TYPE, 'Before Friday.'), (general.ASSISTANT_TYPE, 'Answer 1.')])
         self.assertEqual(len(self.brain.calls), 1)                                         # both in one turn, each said once
         self.assertEqual(general.waiting_lines(self.s, self.tid), [])
-        until(lambda: not general.at_work(self.tid)); waitroom.tick(self.s)
-        self.assertTrue(stays(lambda: len(self.brain.calls) == 1, 0.2), self.brain.calls)                                        # ...and nothing left to start another
+        time.sleep(0.2); waitroom.tick(self.s); time.sleep(0.2)
+        self.assertEqual(len(self.brain.calls), 1)                                         # ...and nothing left to start another
 
     def test_a_held_line_behind_a_turn_that_failed_starts_the_agent_again_quietly(self):
         "Bug 10: the held road had no restart - the line came back 'reload the page and ask again'."
@@ -91,18 +95,21 @@ class OwnerLineIsKept(unittest.TestCase):
         first = threading.Thread(target=lambda: c.post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.'})); first.start()
         # waits for the first turn to be working, never a fixed sleep: on CI's Windows box 0.3s in it had not started, so both lines went
         # into the one turn that failed and nothing was held behind it (2026-11-24)
-        until(lambda: getattr(general.session_for(self.tid), 'busy', False))
+        end = time.time() + 10
+        while not getattr(general.session_for(self.tid), 'busy', False) and time.time() < end: time.sleep(0.02)
         r = c.post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Cheapest first, please.'})
         first.join(15)
         self.assertEqual(r.status_code, 200, r.text)
         self.assertTrue(r.json().get('kept'))                                             # a line sent while a turn works is kept and answered at once...
-        until(lambda: (general.ASSISTANT_TYPE, 'Answer 2.') in self.said(), 15)
+        end = time.time() + 15
+        while (general.ASSISTANT_TYPE, 'Answer 2.') not in self.said() and time.time() < end: time.sleep(0.05)
         self.assertIn((general.ASSISTANT_TYPE, 'Answer 2.'), self.said())                 # ...and answered on a fresh session
         self.assertEqual([b for t, b in self.said() if t == general.USER_TYPE].count('Cheapest first, please.'), 1)    # ...the line said once
+        self.assertNotIn('reload the page', general.ENDED)
 
     def test_a_cancelled_line_is_taken_back(self):
         ses = general.start_session(self.s, self.tid)
-        threading.Thread(target=lambda: ses.send_prompt('Compare three tools.'), daemon=True).start(); until(lambda: ses.busy)
+        threading.Thread(target=lambda: ses.send_prompt('Compare three tools.'), daemon=True).start(); time.sleep(0.2)
         cancel = threading.Event(); threading.Timer(0.2, cancel.set).start()
         with self.assertRaises(RuntimeError): ses.send_prompt('Never mind.', cancel=cancel)
         self.assertEqual(general.waiting_lines(self.s, self.tid), [])
@@ -111,6 +118,9 @@ class OwnerLineIsKept(unittest.TestCase):
         """THE SPINE AUDIT, 2026-11-09: the page that sent a line draws it at once and has to know when the conversation has it. It knew by
         the line's words and by counting the owner's lines, so a line from another window retired one the server did not have yet, and "ok"
         sent twice stood once. The page names its line; the name is kept on the waiting row and on the turn it becomes, and comes back on both."""
+        def until(ok, secs=10):
+            end = time.time() + secs
+            while not ok() and time.time() < end: time.sleep(0.02)
         say = lambda w, name: threading.Thread(target=lambda: general.take_line(self.s, self.tid, w, line_id=name))
         first = say('Compare three tools.', 'held-1'); first.start()
         until(lambda: getattr(general.session_for(self.tid), 'busy', False))
@@ -135,7 +145,8 @@ class OwnerLineIsKept(unittest.TestCase):
             self.assertIsNone(general.session_for(self.tid))
             r = TestClient(server.app).post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.', 'line_id': 'l-sync'})
         self.assertEqual(r.status_code, 200, r.text)
-        until(lambda: not general.at_work(self.tid), 15)                              # ...its turn answers in the chat
+        end = time.time() + 15
+        while general.at_work(self.tid) and time.time() < end: time.sleep(0.05)       # ...its turn answers in the chat
         got = conversation.items(self.s, self.tid)['items']
         self.assertEqual([x['id'] for x in got if x['kind'] == 'line'], ['l-sync'])
         self.assertFalse(read.called)
@@ -156,7 +167,8 @@ class OwnerLineIsKept(unittest.TestCase):
         got = conversation.items(self.s, self.tid)
         self.assertEqual([x['id'] for x in got['items'] if x['kind'] == 'line'], ['l-rest'])       # ...heard, its turn under it, before it answers
         hold.set()
-        until(lambda: (general.ASSISTANT_TYPE, 'Answer 1.') in self.said(), 15)
+        end = time.time() + 15
+        while (general.ASSISTANT_TYPE, 'Answer 1.') not in self.said() and time.time() < end: time.sleep(0.05)
         self.assertIn((general.ASSISTANT_TYPE, 'Answer 1.'), self.said())
 
     def test_a_start_that_fails_behind_the_answer_is_said_in_the_chat(self):
@@ -165,7 +177,8 @@ class OwnerLineIsKept(unittest.TestCase):
         with mock.patch.object(general, 'start_session', side_effect=ValueError('No AI is connected')):
             r = TestClient(server.app).post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.', 'line_id': 'l-none'})
             self.assertEqual(r.status_code, 200, r.text)
-            until(lambda: any(x.get('fail') or x.get('state') == 'failed' for x in conversation.items(self.s, self.tid)['items']))
+            end = time.time() + 10
+            while not any(x.get('fail') or x.get('state') == 'failed' for x in conversation.items(self.s, self.tid)['items']) and time.time() < end: time.sleep(0.05)
         turns = [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn']
         self.assertTrue(turns and turns[-1].get('state') == 'failed', turns)
         self.assertIn('No AI', json.dumps(turns[-1]))
@@ -173,7 +186,8 @@ class OwnerLineIsKept(unittest.TestCase):
     def test_the_chats_door_takes_the_name_and_a_long_one_is_cut(self):
         self.brain.delay = 0
         TestClient(server.app).post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.', 'line_id': 'h' * 200})
-        until(lambda: not general.at_work(self.tid), 15)
+        end = time.time() + 15
+        while general.at_work(self.tid) and time.time() < end: time.sleep(0.05)
         out = server._assistant_payload(self.tid)
         out['messages'] += [{'role': 'user', 'line': w.get('line')} for w in out.get('waiting') or []]
         self.assertEqual([m.get('line') for m in out['messages'] if m['role'] == 'user'], ['h' * 80])

@@ -86,6 +86,17 @@ class VoiceTests(unittest.TestCase):
         self.assertNotIn('Standing notes from the owner', sys_)
         self.assertIn('schedules for the whole vendor team', sys_)        # what he confirmed about the person rides as memory (memory.for_task)
 
+    def test_work_that_needs_doing_is_answered_in_the_first_person(self):
+        """The old line told the model "the owner will turn it into a task" - so it wrote a
+        sentence about what somebody else would have to do."""
+        self.assertNotIn('the owner will', responder.NOT_YET)
+        self.assertIn(responder.NEEDS, responder.NOT_YET)            # ...and never a promise to pick it up (2026-10-28)
+
+    def test_a_finished_job_is_reported_as_the_writers_own_work(self):
+        self.assertIn('YOU did this', responder.DONE)
+
+
+
 class WritingFeedbackTests(unittest.TestCase):
     """PW-062: the two documents are separate, and a payload diff is the only way to prove it. What the
     owner says about WRITING must appear in the next draft's payload; what triage learned about ROUTING

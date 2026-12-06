@@ -132,3 +132,5 @@ class SavedIsItsOwnLaneTests(unittest.TestCase):
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             lanes = [i['lane'] for i in processing_unread.build(s, live_state=[], include_read=True)['items'] if i.get('tid') == tid]
         self.assertEqual(lanes, ['saved'])
+        from taskuary import lanes as vocab
+        self.assertEqual(vocab.word('saved'), 'stopped and saved')

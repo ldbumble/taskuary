@@ -220,6 +220,7 @@ class SummarizeMyRail(unittest.TestCase):
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
             out = concierge.say(s, 'summarize my rail', llm=llm)
         self.assertEqual([c['max_tokens'] for c in llm.seen], [concierge.MAX_TOKENS, concierge.SUMMARY_TOKENS])
+        self.assertIn('THE RAIL:', llm.seen[1]['user']); self.assertIn("rail's sections", llm.seen[1]['user'])
         self.assertIn('Erin wants', out['say'])
 
     def test_any_other_look_up_keeps_the_short_budget(self):
@@ -272,6 +273,10 @@ class EachFactGoesWhereItBelongs(unittest.TestCase):
     def test_only_his_two_documents_take_an_appended_line(self):
         with self.assertRaises(ValueError): memory.told(store(), 'job', 'I run AP')
 
+    def test_the_description_names_every_destination(self):
+        d = toolcatalog.describe('memory.remember')
+        for w in ('subject', 'about', 'signature', 'soul', 'counsel', 'SOUL.md', 'COUNSEL.md'): self.assertIn(w, d)
+
 
 class EveryRoadIsOffered(unittest.TestCase):
     def test_the_index_names_every_new_road_and_stays_an_index(self):
@@ -282,6 +287,8 @@ class EveryRoadIsOffered(unittest.TestCase):
             self.assertIn(k, b)
         for k in ('pipe.remove', 'pipe.block', 'pipe.mine', 'rule.change', 'deleted.restore', 'hub.comment', 'hub.vote'):
             self.assertIn(k, operations.KINDS); self.assertEqual(toolcatalog.valid(k, {'select': {'keys': ['m1']}, 'about': 'x', 'what': 'x', 'post': '1', 'text': 't'}), '')
+        self.assertIn('from now on', toolcatalog.describe('pipe.remove')); self.assertIn('and stop them', toolcatalog.describe('pipe.block'))
+        for k in ('send', 'goal', 'dashboard'): self.assertIn(k, toolcatalog.describe('task.create_from_text'))
 
     def test_new_send_something_comes_up_addressed(self):
         s = store()
@@ -396,6 +403,7 @@ class TheBoardAndSearch(unittest.TestCase):
         for k in ('agents.stop(refs|all)', 'page.open(page, query?)'): self.assertIn(k, b)
         for k in ('agents.stop', 'page.open'): self.assertIn(k, operations.KINDS)
         self.assertEqual(toolcatalog.valid('page.open', {'page': 'board'}), ''); self.assertIn('needs page', toolcatalog.valid('page.open', {}))
+        self.assertIn('Stop and save', toolcatalog.describe('agents.stop')); self.assertIn('runs at once', toolcatalog.describe('agents.stop'))
 
 
 if __name__ == '__main__': unittest.main()

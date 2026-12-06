@@ -9,7 +9,7 @@ not proof of trust: the task waits for a manual start with the failure said on i
 remembered per mailbox and address so the mailbox is asked once. The same contract gates both
 worker kinds; a hold affects the unattended start only.
 """
-import json, unittest
+import json, pathlib, unittest
 from unittest import mock
 
 from taskuary import general, ingest, senders
@@ -99,10 +99,10 @@ class RulesTests(unittest.TestCase):
     def test_prior_incoming_history_stays_available_to_the_policy_engine(self):
         """`store.known_sender` still answers the first-time-sender POLICY question; it is only out of the
         unattended-start gate."""
-        s = store(); row(s, 'rita@partner.example')
-        with mock.patch.object(s, 'known_sender', wraps=s.known_sender) as asked, mock.patch.object(senders, 'wrote_to', return_value=False):
-            self.assertFalse(senders.known(s, msg(), deep=True)[0])
-        asked.assert_not_called()
+        s = store()
+        self.assertTrue(hasattr(s, 'known_sender'))
+        src = pathlib.Path(senders.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('known_sender(', src.split('def known(')[1].split('def wrote_to')[0])
 
 
 class BothKindsTests(unittest.TestCase):

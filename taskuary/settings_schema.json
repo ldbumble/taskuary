@@ -255,13 +255,6 @@
       "desc": "What a general (non-coding) agent on a CLI may do. Same as the CLI agent = a shell, files and the connections below, each up to its Authority. Only look things up = read files and search the web, change nothing.",
       "help": "A general agent used to be read-only by inheritance from the brain that reads incoming mail - not by a decision (2026-10-05). It now runs with your CLI agent's own permissions, in Taskuary's scratch folder, unless you choose 'only look things up'.\n\nWhat it may change in your other systems is each connection's Authority, in the table below. Every connection starts at full - what your CLI agent could already do with those credentials - and you narrow the ones you want: at read it can look, and any change becomes a proposal you approve on the task; at write it makes the change itself. A SQL query through a read-level connection is rolled back, whatever it contains.\n\nMail from someone you do not know never starts an agent by itself - general or coding - so these permissions are only used on work you or a trusted sender started."
     },
-    "agents_spend_limit": {
-      "group": "Agent permissions",
-      "label": "Ask me before an agent spends more than (dollars, one task)",
-      "type": "number",
-      "desc": "A picture, a video clip or an Apify run costs money. Within this much on one task they run; past it, the next one is a card you press. Blank = never ask.",
-      "help": "What each call costs is an estimate (about 5 cents a picture or an Apify run, 50 cents a clip) - your provider's bill is the truth. 0 asks before every one."
-    },
     "repo_trust_private": {
       "group": "Agent permissions",
       "label": "Private GitHub repositories",

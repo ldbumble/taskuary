@@ -12,7 +12,6 @@ from unittest import mock
 
 from taskuary import awake, desktop, update, welcome, workflows, workerstate
 from taskuary.store import MemoryStore, task_ref
-from tests.waiting import until
 
 
 def working_store():
@@ -52,7 +51,9 @@ class TheComputerStaysAwakeOnlyWhileWorkRuns(unittest.TestCase):
         calls = []
         with mock.patch.object(awake, 'live', return_value=(1, 0)):
             t = awake.start(MemoryStore(), poll=0.01, setter=calls.append)
-            until(lambda: calls, 2)
+            for _ in range(100):
+                if calls: break
+                time.sleep(0.01)
             awake.stop(); t.join(2)
         self.assertEqual(calls, [awake.ES_CONTINUOUS | awake.ES_SYSTEM_REQUIRED, awake.ES_CONTINUOUS])
 
@@ -74,14 +75,18 @@ class AnUpdateWaitsForRunningWork(unittest.TestCase):
         self.assertTrue(update.when_idle(lambda: live[0], again, poll=0.01)['waiting'])
         live[0] = ''
         self.assertTrue(went.wait(2)); again.assert_not_called()
-        until(lambda: update.QUEUED['at'] is None, 2)
+        for _ in range(100):
+            if update.QUEUED['at'] is None: break
+            time.sleep(0.01)
         self.assertIsNone(update.QUEUED['at'])
 
     def test_a_waiting_update_that_fails_says_why_on_the_card(self):
         live = ['1 routine run']
         update.when_idle(lambda: live[0], mock.Mock(side_effect=RuntimeError('the download stopped short')), poll=0.01)
         live[0] = ''
-        until(lambda: update.QUEUED['at'] is None, 2)
+        for _ in range(200):
+            if update.QUEUED['at'] is None: break
+            time.sleep(0.01)
         self.assertEqual(update.QUEUED['error'], 'the download stopped short')
 
     def test_over_the_api_the_press_waits_and_the_check_says_for_what(self):
@@ -260,7 +265,9 @@ class QuitIsFinal(unittest.TestCase):
         live, go = ['1 running agent'], mock.Mock()
         update.when_idle(lambda: live[0], go, poll=0.01)
         spawn.CLOSING.set(); live[0] = ''            # Quit: final, and the agents it stopped no longer hold the update
-        until(lambda: update.QUEUED['at'] is None, 2)
+        for _ in range(200):
+            if update.QUEUED['at'] is None: break
+            time.sleep(0.01)
         self.assertIsNone(update.QUEUED['at']); go.assert_not_called()
 
     def test_an_updates_exit_is_final_at_once_and_stops_every_child_the_bridge_too(self):

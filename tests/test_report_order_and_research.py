@@ -96,6 +96,19 @@ class ResearchIsAWalkThroughTests(unittest.TestCase):
             s, out = self._proposed(said, 'coding_agent')
             self.assertNotEqual(self._kind(s, out), 'general', said)
 
+    def test_the_brain_is_given_the_walk_through_road_and_the_test_for_it(self):
+        """It had `coding agent` and no way to say "let's talk this through", so reading work had nowhere
+        to go but a checkout. The rule moved from the code's SYSTEM string into COUNSEL's own
+        document (PW-248/256): the code keeps only the coding_agent/regular_agent/setup verbs themselves."""
+        # a blank store loads the shipped template - prove the rule REACHES the model, not just the file
+        system = ' '.join(concierge._system(MemoryStore()).split())
+        # 2026-09-24: research is a HAND-OFF to a regular agent - it was sent to the set-up walk, which the contract's
+        # own WORKERS list contradicted (regular_agent[researcher]), and the model split the difference by asking
+        # ...said now by the tools themselves (COUNSEL cut to facts, 2026-11-27): a regular agent is the one that does not write code
+        from taskuary import toolcatalog
+        self.assertIn('send it to an agent that does not write code', toolcatalog.describe('regular_agent'))
+        self.assertIn('send it to a coding agent', toolcatalog.describe('coding_agent'))
+
     def test_a_walk_through_opens_a_general_task_and_starts_no_agent(self):
         s = MemoryStore()
         with mock.patch('taskuary.ingest._spawn') as spawned:

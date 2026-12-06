@@ -47,6 +47,7 @@ class FindingApartTests(unittest.TestCase):
 
     def test_the_contract_asks_for_them_apart_from_the_finding(self):
         self.assertIn('"whose"', assistant.CONTRACT); self.assertIn('"suggest"', assistant.CONTRACT)
+        self.assertNotIn('the fact and what I would do', assistant.CONTRACT)
 
 
 class KeyTests(unittest.TestCase):

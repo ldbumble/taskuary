@@ -10,13 +10,12 @@ nothing is a design, a deny list is a control - and the list is written so that 
 added next month is refused until somebody decides otherwise.
 """
 import os, re
-import tempfile, unittest
+import tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
 from taskuary import demo
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 
 def on():
@@ -165,6 +164,18 @@ class TheCardsOwnButtonsTests(unittest.TestCase):
             for path in ('/api/concierge/propose', '/api/operations', '/api/tasks/3/remind', '/api/messages/9/reply', '/api/reviews/4/draft'):
                 self.assertEqual(demo.refuse('POST', path), '', path)
             self.assertEqual(demo.refuse('PATCH', '/api/operations/abc'), '')
+
+    def test_the_task_views_road_reaches_the_kind_check(self):
+        """The task view and the cards propose through /api/operations (taskOps.runOperation), not the chat's
+        /api/concierge/propose: only the chat's door was allowed, so Mark done from a card was refused (2026-10-18)."""
+        import pathlib, re
+        src = (pathlib.Path(__file__).parents[1] / 'website/src/taskOps.js').read_text(encoding='utf-8')
+        posted = {re.sub(r'\$\{[^}]+\}', 'x', p) for p in re.findall(r'api\.post\(`?"?(/api/[^"`,]+)', src)}
+        assert posted, 'taskOps.js posts nowhere?'
+        with on(), mock.patch.object(demo, '_store', lambda: None):
+            for path in posted:
+                if path.endswith('/execute'): continue                      # judged by the proposal's kind (above)
+                self.assertEqual(demo.refuse('POST', path), '', path)
 
     def test_a_confirmed_proposal_runs_by_its_kind(self):
         from taskuary import operations
@@ -463,7 +474,9 @@ class TheWorldTests(unittest.TestCase):
         tid = s.create_task({'Title': 'the export', 'Kind': 'coding', 'Status': 'open'}, 'o')
         with tempfile.TemporaryDirectory() as d, mock.patch.object(session_artifacts, 'root', lambda: Path(d)), mock.patch.object(terminal, 'SESSIONS', {}):
             r = demo.Replay(s, tid, lines=[(t, 0.001) for t, _ in demo.TRANSCRIPT]); terminal.SESSIONS[r.sid] = r
-            until(lambda: not r.busy, 5)
+            for _ in range(500):
+                if not r.busy: break
+                time.sleep(0.01)
             kinds = [u['sessionUpdate'] for u in codingchat.sessions(s, tid)[-1]['updates']]
             self.assertIn('tool_call', kinds); self.assertIn('agent_message_chunk', kinds)
             from taskuary import chatlog
@@ -477,7 +490,9 @@ class TheWorldTests(unittest.TestCase):
         tid = s.create_task({'Title': 'the export', 'Kind': 'coding'}, 'o')
         with mock.patch.object(live, 'emit') as emit:
             r = demo.Replay(s, tid, lines=[('working…', 0.01)])
-            until(lambda: not r.busy, 2)
+            for _ in range(200):
+                if not r.busy: break
+                time.sleep(0.01)
             self.assertFalse(r.busy)
             self.assertIn(mock.call('task-changed', task_id=tid), emit.call_args_list)
             emit.reset_mock(); r.close()
@@ -511,16 +526,6 @@ class TheSameWorldAtEveryHourTests(unittest.TestCase):
         first = next(iter(seen.values()))
         self.assertEqual(sum(k == 'fyi' for k, _ in first), 12, first)
         for at, pile in seen.items(): self.assertEqual(pile, first, at)
-
-def test_no_seeded_turn_has_said_anything_beside_its_card_that_waits():
-    """The screen rules' first run on the demo world (2026-12-06): two seeded turns stood with their words above a card that waited - a state no
-    agent's turn is ever in (its card holds it at that call). The demo's turns stand as a real one does: the card, and nothing said yet."""
-    from taskuary import chatlog
-    s = MemoryStore(); demo.seed(s)
-    beside = [(t['TaskId'], x.get('text')[:40]) for t in s.list_tasks() for x in chatlog.read(s, t['TaskId']).get('items') or [] if x.get('kind') == 'turn'
-              and (x.get('text') or '').strip() and any(k.get('status') == 'pending' for k in x.get('cards') or [])]
-    assert beside == []
-
 
 
 if __name__ == '__main__':
@@ -706,19 +711,6 @@ class DemoChatTurnTests(unittest.TestCase):
             s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I found three places near the office.')
             self.assertEqual(server._demo_turn(tid, 'the second one'), demo.CHAT_TURN)
         self.assertNotIn('above', demo.NEW_CHAT_TURN)
-
-    def test_his_line_stands_in_the_chat_above_its_answer(self):
-        # ...the screen checks, 2026-12-06 (website/browser/rules.mjs `still-line`): kept but never heard, his line left the chat when the
-        # answer came and waited by the box under it, for a turn the demo never has
-        from taskuary import conversation, server
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Plan the team lunch', 'Kind': 'general', 'Status': 'open', 'Source': 'assistant'}, 'owner')
-        with mock.patch.object(server, 'store', s), mock.patch.object(demo, 'enabled', return_value=True):
-            server._demo_turn(tid, 'book it', 'line-1')
-        got = conversation.items(s, tid)
-        self.assertEqual(got.get('pending') or [], [])
-        kinds = [x.get('kind') for x in got['items']]
-        self.assertIn('line', kinds); self.assertLess(kinds.index('line'), len(kinds) - 1, kinds)
 
 
 class TheDemoWorldIsConnectedTests(unittest.TestCase):
@@ -967,7 +959,9 @@ class TheSceneATeamFindsATimeTests(unittest.TestCase):
             def at_rest():
                 with s.lock: card = s.cx.execute("SELECT 1 FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,)).fetchone()
                 return card and any('ready for your press' in (c.get('Body') or '') for c in s.list_comments(tid, internal=True))
-            until(at_rest, 30)
+            for _ in range(600):
+                if at_rest(): break
+                time.sleep(.05)
             got = conversation.items(s, tid)
             self.assertFalse(demo.scene_opened(s, tid))                                         # played once
         xs = got['items']

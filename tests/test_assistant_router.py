@@ -548,6 +548,8 @@ class DeskRoutes(unittest.TestCase):
         # the owner, 2026-10-22: "can I build a skill for it?" opened New on Give an agent a job - "this is not skill ui?"
         s = store(); ask = 'when people ask me for their combined leave, can I build a skill for it?'
         self.assertIn('"skill"', concierge.SETUP_SORT_SYSTEM)
+        from taskuary import toolcatalog
+        self.assertIn('a skill', toolcatalog._DECIDE['setup'])
         with mock.patch.object(concierge, '_compose_llm', return_value=lambda *a, **k: json.dumps({'kind': 'skill', 'why': 'a recurring ask'})):
             out, spawn = say(s, ask, None, json.dumps({'kind': 'setup', 'params': {'text': ask}}).join(('CALL: ', '')))
         self.assertEqual({k: out['new'][k] for k in ('kind', 'how', 'text')}, {'kind': 'skill', 'how': '', 'text': ask})

@@ -150,6 +150,7 @@ class PostTests(unittest.TestCase):
         self.assertIn('CONFIGURED SYSTEM CHECKS', seen['user'])
         self.assertIn('Intacct payments (3 payments today)', seen['user'])
         self.assertIn('total=125000', seen['user'])
+        self.assertNotIn('This report has its own summary prompt', seen['user'])
         self.assertIsNone(s.get_source(watched).get('LastPolledAt'))
         self.assertFalse(any(m.get('Channel') == 'report' for m in s.recent_messages(_ago(1), limit=20)))
 
@@ -830,8 +831,7 @@ class WhatItReadsTests(unittest.TestCase):
         _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
         _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
         def llm(system, user, **k):
-            time.sleep(0.2)                # the sleep is the point: a slow model, so the two checks overlap
-            return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'mid': None}]})
+            time.sleep(0.2); return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'mid': None}]})
         outs = []
         ts = [threading.Thread(target=lambda: outs.append(assistant.run(s, llm=llm, force=True))) for _ in range(2)]
         for t in ts: t.start()

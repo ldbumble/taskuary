@@ -85,3 +85,7 @@ def test_the_index_says_opened_is_the_pages_word_and_a_message_to_send_is_new():
     assert 'says "Opened" itself' in b
     assert 'a message to send kind send' in b and 'task.create_from_text(kind, text, channel?, to?)' in b
 
+
+def test_the_page_guide_says_acts_speak_for_themselves():
+    from taskuary import pageview
+    assert 'each move says itself as a step once it is done ("Opened ...", "Pointed at ...")' in pageview.GUIDE

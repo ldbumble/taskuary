@@ -142,12 +142,20 @@ def test_remind_sets_the_owners_reminder_not_the_agents_check_back():
     assert got['ok'] and str(t['RemindAt']).startswith(day) and not t.get('CheckBackAt')
     assert 'remind tool' in agenttools.TOOLS['check_back'][1]
 
+def test_where_the_agent_reads_what_is_learned_it_is_told_how_a_rule_is_kept():
+    """Asked to save a skill, the agent on the real CLI read the learned facts, then wrote a file in the CLI's own memory folder - no card.
+    A fact he tells it is kept with `remember`; a skill is kept by the work itself once the task is over (skill_learn.py), never a card."""
+    said = agenttools.TOOLS['owner_memory'][1]
+    assert '`remember`' in said and 'kind skill' not in said
+
+
 # ── F7: a finished turn is never woken ─────────────────────────────────────────────────────────────────────────────────────────────
 def test_a_turn_its_summary_calls_finished_is_not_judged():
     assert hooks.finished({'nothing_left': True})
     assert not hooks.finished({'on_you': ['Press Send on the reply to Ray']}) and not hooks.finished(None)
     brain = mock.Mock(side_effect=AssertionError('never read'))
     hooks.judge_ended(MemoryStore(), 1, 's1', 'Ready for your Mark done.', brain=brain, wait=True, then=brain, summ={'nothing_left': True})
+    assert 'has to answer, decide, send or press first' in hooks.ENDED_SYSTEM
 
 
 # ── F13: the calendar's Connect link, the chat file in the task folder ─────────────────────────────────────────────────────────────

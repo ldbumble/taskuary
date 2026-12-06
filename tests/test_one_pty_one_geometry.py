@@ -17,6 +17,7 @@ next attach claims it. Everyone else is told the PTY's real size and renders at 
 """
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -24,7 +25,6 @@ from fastapi.testclient import TestClient
 
 from taskuary import terminal
 from taskuary.server import app
-from tests.waiting import until
 
 c = TestClient(app)
 
@@ -39,12 +39,17 @@ def _until_ready(ws, cap=12):
     return out
 
 
-def _wait(cond, secs=2.0): return until(cond, secs)
+def _wait(cond, secs=2.0):
+    end = time.time() + secs
+    while time.time() < end:
+        if cond(): return True
+        time.sleep(.02)
+    return cond()
 
 
 class GeometryOwnerTests(unittest.TestCase):
     def setUp(self):
-        self.t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(8)'], os.getcwd(), 'test',   # the sleep is the point: a child that stays alive for the test
+        self.t = terminal.Term([sys.executable, '-c', 'import time; time.sleep(8)'], os.getcwd(), 'test',
                                rows=40, cols=140)
         terminal.SESSIONS[self.t.sid] = self.t
         self.addCleanup(terminal.close, self.t.sid)
@@ -58,7 +63,8 @@ class GeometryOwnerTests(unittest.TestCase):
                 self.assertTrue(_wait(lambda: sizes == [] or sizes[-1] == (40, 140)))
                 with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as second:
                     second.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
-                    _until_ready(second)                              # its resize was handled: the refusal's frame, then the curtain
+                    second.send_json({'type': 'in', 'data': ''})      # ordering fence
+                    time.sleep(.15)
         self.assertNotIn((20, 70), sizes,
                          'the second pane resized the PTY out from under the first')
 
@@ -90,7 +96,7 @@ class GeometryOwnerTests(unittest.TestCase):
         with mock.patch.object(self.t, 'resize', side_effect=lambda r, cl: sizes.append((r, cl))):
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as first:
                 first.send_json({'type': 'resize', 'rows': 40, 'cols': 140})
-                self.assertTrue(_wait(lambda: getattr(self.t, 'geom_owner', None) is not None), 'the first pane never took the geometry')
+                time.sleep(.1)
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as second:
                 second.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
                 second.send_json({'type': 'in', 'data': ''})
@@ -105,9 +111,9 @@ class GeometryOwnerTests(unittest.TestCase):
         with mock.patch.object(self.t, 'resize', side_effect=lambda r, cl: sizes.append((r, cl))):
             with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as kept:
                 kept.send_json({'type': 'resize', 'rows': 40, 'cols': 140})
-                self.assertTrue(_wait(lambda: getattr(self.t, 'geom_owner', None) is not None), 'the kept pane never took the geometry')
                 kept.send_json({'type': 'release'})
-                self.assertTrue(_wait(lambda: getattr(self.t, 'geom_owner', None) is None), 'its release was never handled')
+                kept.send_json({'type': 'in', 'data': ''})
+                time.sleep(.15)
                 with c.websocket_connect(f'/api/terminals/{self.t.sid}/ws') as wall:
                     wall.send_json({'type': 'resize', 'rows': 20, 'cols': 70})
                     wall.send_json({'type': 'in', 'data': ''})

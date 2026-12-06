@@ -3,15 +3,6 @@
 There are no browser tests: the owner removed them (2026-11-21) - they pinned layouts and broke on every redesign while catching
 nothing the screen did not show. A screen change is checked by looking at it.
 
-The one exception is `rule-checks.mjs` (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"): his standing
-screen rules, checked on the demo world in CI's `rule-checks` job - geometry and timing, never a layout or a word. It judges nothing itself:
-the rules are ONE table, `evals/screenrules.py`, which the walks' scorer reads too (same ids, same numbers, one check each), and what the page
-is asked is ONE set of plain scripts, `probes/` (`sampler.js` - his screen after every paint that changed it - and `home.js`, `open.js`,
-`links.js`, `sticky.js`, `theme.js`), which this runner and the walk's camera (`evals/shots.py`) both put into the page as text. `rule-checks.mjs` plays
-the scenes, writes what the page recorded and runs `python -m evals rules <file>`, whose table and exit code are its own.
-`node browser/rule-checks.mjs [rule id ...] [--out results.json] [--data scenes.json]`; a new ruling is a new row of the table, and a row
-that fails is the product's to fix.
-
 What is here drives the real app for a walk or a recording:
 
 - `real-run.mjs` starts an isolated app (its own `TASKUARY_HOME`, a Vite server, Chrome) and prints `READY <url> <home>`;

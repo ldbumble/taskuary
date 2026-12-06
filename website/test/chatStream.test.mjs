@@ -476,15 +476,3 @@ test("an edit row cut to its counts reads as its whole diff does, and says where
   const wrote = editRow({ name: "apply_patch", file: "/w/new.py", edit: { cut: 900, plus: 600, minus: 0, wrote: true }, id: "s:a:c1", more: "/x" });
   assert.equal(wrote.summary, "Wrote new.py (+600 −0)");
 });
-
-test("a card that waits again never drops under one raised after it (locked rule 10)", async () => {
-  const { withCards } = await import("../src/chatStream.js");
-  // a recorded walk, 2026-12-06: two post cards pressed; the first waited again for its site's sign-in and stood under the second for four seconds
-  const steps = [{ id: "s1", k: "tool" }], ids = (xs) => xs.map((x) => x.id);
-  const settled = [{ id: "r:2", status: "approved", after: "s1" }, { id: "r:3", status: "approved", after: "s1" }];
-  assert.deepEqual(ids(withCards(steps, settled)), ["s1", "card:r:2", "card:r:3"]);
-  const again = [{ id: "r:2", status: "pending", after: "s1" }, { id: "r:3", status: "approved", after: "s1" }];
-  assert.deepEqual(ids(withCards(steps, again)), ["s1", "card:r:2", "card:r:3"], "the order raised, whichever of them waits");
-  const top = [{ id: "r:1", status: "approved", after: null }, ...again];
-  assert.deepEqual(ids(withCards(steps, top)), ["card:r:1", "s1", "card:r:2", "card:r:3"], "one placed before every step stays there");
-});

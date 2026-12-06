@@ -27,6 +27,12 @@ def send(s, rid):
 def comments(s, tid): return ' | '.join(c['Body'] for c in s.list_comments(tid))
 
 
+def test_the_button_is_send_and_says_the_task_stays_open():
+    assert buttons.label('approve') == 'Send' and 'stays open until you Mark done' in buttons.hint('approve')
+    assert buttons.label('approve', 'action') == 'Approve' and buttons.hint('approve', 'action').startswith('Runs only what the agent proposes')
+    assert 'Send & close' not in json.dumps(buttons.VERBS)
+
+
 def test_a_send_leaves_the_task_open(s):
     tid, mid, rid = make_review(s, task_kind='general')
     out = send(s, rid)

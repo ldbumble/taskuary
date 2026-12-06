@@ -64,10 +64,6 @@ def protected() -> list:
     rs += [os.path.join(os.environ[v], *f) for v, f in (('COPILOT_HOME', ('hooks',)), ('APPDATA', ('devin', 'config.json'))) if os.environ.get(v)]
     return list(dict.fromkeys(_norm(r, real=rl) for r in rs for rl in (True, False)))
 
-def signin(path) -> bool:
-    "Is `path` in a place sign-ins are kept (_CREDS) - the one list the shell's gate, the read gate and every card that opens a local file read?"
-    return _under(_norm(path), [_norm(os.path.join('~', c), real=rl) for c in _CREDS for rl in (True, False)])
-
 def kept_secret() -> list:
     "The same places as real paths, the ones that exist: a CLI's own deny list is written from them (reports.web_reads)."
     from pathlib import Path

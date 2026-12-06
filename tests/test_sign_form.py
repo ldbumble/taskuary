@@ -14,7 +14,6 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, BooleanObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
 from taskuary import config, guard, handsign, server, words
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 c = TestClient(server.app)
 SRV = server.cfg['server']
@@ -162,14 +161,15 @@ class SigningASlip(Base):
         """Walk 39: with no saved signature sign_form raised his Add your signature card and answered at once as refused - the agent at work
         went on writing under the card that waited (a locked rule: nothing of the agent's after a waiting card). The call waits at the card
         like every card a call raises; his save settles it, the call signs then, and that is its answer - nobody woken besides."""
-        import threading
+        import threading, time
         from types import SimpleNamespace
         from taskuary import agenttools, general, presswait
         got = {}
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)), \
              mock.patch.object(general, 'to_agent', return_value='woke') as woke:
             th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
-            until(lambda: presswait.holds_task(self.s, self.tid) or not th.is_alive(), 5)
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(self.s, self.tid) and th.is_alive(): time.sleep(.02)
             self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
             [rv] = handsign.waiting(self.s, self.tid)
             self.assertEqual(c.put('/api/hand-signature', json={'data': base64.b64encode(a_png()).decode()}).status_code, 200)
@@ -181,13 +181,14 @@ class SigningASlip(Base):
         self.assertEqual(woke.call_count, 0)
 
     def test_his_dismiss_of_the_card_is_the_calls_refusal(self):
-        import threading
+        import threading, time
         from types import SimpleNamespace
         from taskuary import agenttools, presswait, verdicts
         got = {}
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
             th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
-            until(lambda: presswait.holds_task(self.s, self.tid) or not th.is_alive(), 5)
+            end = time.time() + 5
+            while time.time() < end and not presswait.holds_task(self.s, self.tid) and th.is_alive(): time.sleep(.02)
             self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
             [rv] = handsign.waiting(self.s, self.tid)
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])

@@ -56,19 +56,15 @@ export const mentionsPicture = (body) => /\[(image|cid|inline image)|cid:/i.test
 // `skip`: what the item already draws itself (a report's chart, drawn live from its rows - madeTask.reportView `owns`): never drawn again
 // `bare`: { remote } when the message has no words of its own (mailLinks.bareLine) - a picture-only mail. Its pictures are the message, so
 // a small inline one is drawn, not chipped as a signature's logo; and the panel says what it is, never a blank
-// ...A MESSAGE'S FILES AS LAST READ, drawn at once where it is opened again (two recorded walks, 2026-12-06: the mail he opened stood 155 px,
-// then 212 a beat later as its files' row landed - on every open of the task): the read still goes, and what it brings replaces these
-const lastRead = new Map();
 export const Attachments = ({ messageId, canFetch, dense, original, skip = null, bare = null }) => {
-  const [got, setGot] = useState(() => lastRead.get(messageId) ?? null), items = got && skip ? got.filter((a) => !skip(a)) : got;
-  const setItems = (xs) => { if (xs) lastRead.set(messageId, xs); setGot(xs); };
+  const [got, setItems] = useState(null), items = got && skip ? got.filter((a) => !skip(a)) : got;
   const [big, setBig] = useState(null), [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [saveErr, save, saved] = useSave();
   const load = () => api.get(`/api/messages/${messageId}/attachments`)
-    .then(({ data }) => setItems(data.data || [])).catch(() => setGot((g) => g ?? []));
-  useEffect(() => { setGot(lastRead.get(messageId) ?? null); setBig(null); setOpen(null); setErr(""); load(); }, [messageId]);
+    .then(({ data }) => setItems(data.data || [])).catch(() => setItems([]));
+  useEffect(() => { setItems(null); setBig(null); setOpen(null); setErr(""); load(); }, [messageId]);
   // mail that arrived before Taskuary kept attachments - and the retry after a Graph hiccup
   const fetchNow = async () => {
     setBusy(true); setErr("");

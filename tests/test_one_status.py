@@ -7,13 +7,11 @@ import json, threading, time
 from unittest import mock
 
 import pytest
-from tests.waiting import until
 
 from taskuary import (assistant, chatlog, funnel, general, lanes, presswait, proposals, remote_assistant, rulebook, taskstate, terminal,
                       workerstate as ws)
 from taskuary.store import MemoryStore
 from test_worker_events import live
-from tests.waiting import until
 
 
 @pytest.fixture(autouse=True)
@@ -206,7 +204,9 @@ def test_a_session_waiting_on_its_card_reads_needs_him_and_lets_go_once_the_card
     tok = presswait.new(); push_card(s, tid, token=tok); presswait.card(tok, s, tid)
     got = []; t = threading.Thread(target=lambda: got.append(presswait.wait(tok, 20)), daemon=True); t.start()
     try:
-        until(lambda: presswait.task_held(s, tid), 2)
+        for _ in range(100):
+            if presswait.task_held(s, tid): break
+            time.sleep(.02)
         assert presswait.task_held(s, tid) and taskstate.working(s, tid) is False
         st = surfaces(s, tid)
         assert st['header']['working'] is False and st['header']['key'] != 'working', st['header']

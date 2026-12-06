@@ -436,6 +436,7 @@ class CoreTests(unittest.TestCase):
                           llm=lambda sys_, usr_, **kw: seen.update(sys=sys_, usr=usr_) or 'ok')
         finally:
             REGISTRY.pop('_cap')
+        self.assertIn('never describe a capped or truncated slice as complete', seen['sys'])
         self.assertIn('capped at 20', seen['usr'])
 
     def test_the_digest_model_reads_its_whole_window(self):
@@ -882,6 +883,8 @@ class CoreTests(unittest.TestCase):
             responder.draft_reply(s, tid, resolution='COMPLETE FINAL RESPONSE FROM THE WORK SESSION:\n' + final, pressed=True)
         for n in range(1, 9):
             self.assertIn(f'Issue {n}: completed with result {n}.', seen['user'])
+        self.assertIn('every distinct question', seen['system'])
+        self.assertNotIn('under 60 words', seen['system'])
         self.assertEqual(seen['tokens'], responder.COMPLETE_REPLY_TOKENS)
 
     def test_finishing_with_nobody_to_reply_to_just_closes(self):

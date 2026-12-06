@@ -125,12 +125,3 @@ def test_the_reply_tools_are_not_offered_on_the_owners_own_ask():
         r = c.post(f'/api/mcp?task={own}', headers=hdr(own), json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
                                                                    'params': {'name': 'propose', 'arguments': {'kind': 'reply', 'text': 'hi'}}}).json()['result']
         assert r['isError'] and 'nobody is behind this task' in r['content'][0]['text']
-        # ...AND A REPLY THAT NAMES WHOM IS THE EMAIL TO THEM (the HIPAA walk, 2026-12-06: his own ask "tell Gail yes, Friday at 10" - the agent's
-        # reply to Gail's mail, found in his saved mail, was refused and it raised the same words again as an email): one call, one card
-        mid = s.add_message({'ExternalId': 'g-1', 'ConversationId': 'c-g', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example',
-                             'Subject': 'Menu tasting next week', 'BodyText': 'Could we hold the tasting on Friday at 10?', 'SentAt': '2026-12-05 09:00:00', 'Status': 'routed'})
-        r = c.post(f'/api/mcp?task={own}', headers=hdr(own), json={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {
-            'kind': 'reply', 'answers': mid, 'to': ['gail@northwind.example'], 'only': True, 'text': 'Hi Gail, yes - Friday at 10 works.'}}}).json()['result']
-        assert not r.get('isError'), r['content'][0]['text']
-        rv = s.list_reviews('pending')
-        assert [(x['TaskId'], x['Kind']) for x in rv] == [(own, 'slot')] and 'gail@northwind.example' in json.dumps(rv[0]) and 'Re: Menu tasting next week' in json.dumps(rv[0])

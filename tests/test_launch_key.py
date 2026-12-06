@@ -235,10 +235,9 @@ import os, sys, threading, time
 sys.path.insert(0, {root!r})
 import uvicorn
 from taskuary import launchkey, server, spawn
-from tests.waiting import until
 srv = uvicorn.Server(uvicorn.Config(server.app, host='127.0.0.1', port={port}, lifespan='off', log_level='error'))
 threading.Thread(target=srv.run, daemon=True).start()
-assert until(lambda: srv.started, 30)
+while not srv.started: time.sleep(.05)
 print('UP', flush=True)
 # an agent's own command, as this server starts one (spawn) - with every mark of a session taken out of its environment, as one hiding would
 env = {{k: v for k, v in os.environ.items() if k not in launchkey.MARKERS and k != 'TASKUARY_TOKEN'}}
@@ -246,7 +245,8 @@ rc, out = spawn.output([sys.executable, '-I', {client!r}], timeout=60, env=env)
 print('CHILD ' + ' '.join(out.split()), flush=True)
 # ...and one that outlives the command that started it: its parent is gone by the time it asks
 spawn.output([sys.executable, '-I', {starter!r}], timeout=60, env=env)
-until(lambda: os.path.exists({late!r}), 60)
+end = time.time() + 60
+while not os.path.exists({late!r}) and time.time() < end: time.sleep(.1)
 print('LATE ' + (open({late!r}).read().strip() if os.path.exists({late!r}) else 'nothing'), flush=True)
 sys.stdin.readline()
 srv.should_exit = True
@@ -265,7 +265,7 @@ ORPHAN = r'''
 import os, sys, time
 sys.path.insert(0, {root!r})
 from taskuary import launchkey
-time.sleep(1.5)   # the sleep is the point: it asks after the command that started it has ended
+time.sleep(1.5)
 got = launchkey.remote_link({url!r}, {home!r})
 with open({late!r} + '.tmp', 'w') as f: f.write(got)
 os.replace({late!r} + '.tmp', {late!r})

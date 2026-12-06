@@ -217,6 +217,7 @@ class ConnectionSetupTests(unittest.TestCase):
         kept = json.loads(s.get_connector(cid)['ConfigJson'])
         self.assertEqual(kept, {'workspace': 'northwind', 'refresh_minutes': 5})
         self.assertEqual({k for k in cfg if not pageview.secretish(k)}, set(kept))                  # ...the page's own answer, key for key
+        self.assertFalse(hasattr(concierge, 'SECRET_WORDS'))
 
     def test_an_unnamed_system_is_asked_for_and_a_secret_typed_in_is_not_kept(self):
         s = store()
@@ -282,7 +283,7 @@ class AppPagesTests(unittest.TestCase):
         self.assertIn('APP PAGES', desk)
         for link in ('#connector=intacct', '#cli-agents', '#report=new-agent', '#settings=policies'): self.assertIn(link, desk)
         # setup is the Setup button at the top, never a link the chat opens (the owner, 2026-10-19)
-        self.assertNotIn('#setup', desk)
+        self.assertNotIn('#setup', desk); self.assertIn('the Setup button at the top', desk)
         with concierge.delivering(concierge.PHONE): self.assertNotIn('APP PAGES', concierge._system(s))   # no canvas to open it on
 
 
@@ -293,3 +294,4 @@ def test_the_set_up_sort_sees_each_card_by_its_title_and_a_mailbox_as_one():
     (system, user), = seen
     types = json.loads(user)['connector_types']
     assert types['imap'] == 'Any mailbox (IMAP)' and types['zoho_invoice'] == 'Zoho Invoice'
+    assert 'EMAIL ACCOUNT IS A MAILBOX' in concierge.SETUP_SORT_SYSTEM

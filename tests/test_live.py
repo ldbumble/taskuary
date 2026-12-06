@@ -33,7 +33,7 @@ async def _await_kind(tab, kind, n=1, seconds=2.0):
         got = [m for m in tab.sent if m.get('type') == kind]
         if len(got) >= n:
             return got
-        await asyncio.sleep(0.01)          # the sleep is the point: the poll's step, yielding the loop the fan-out lands on
+        await asyncio.sleep(0.01)
     return [m for m in tab.sent if m.get('type') == kind]
 
 
@@ -306,7 +306,9 @@ class LiveSocketTests(unittest.TestCase):
                 live.emit('run-tail', run_id=3)
                 live.flush()
             threading.Thread(target=poke).start()
-            await _await_kind(tab, 'run-tail')
+            for _ in range(40):
+                await asyncio.sleep(0.01)
+                if any(m.get('type') == 'run-tail' for m in tab.sent): break
         _run(once())
         self.assertIn('run-tail', [m['type'] for m in tab.sent])
 

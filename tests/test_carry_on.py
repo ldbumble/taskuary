@@ -474,8 +474,8 @@ def test_two_mails_of_one_poll_are_typed_into_a_coding_session_in_the_order_they
     try:
         with mock.patch.dict(terminal.SESSIONS, {'s-live': live}), mock.patch.object(ingest, '_said_coding', said), \
              mock.patch('taskuary.waitroom._screen', return_value=''):
-            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The first mail.', 'message_id': 11}); time.sleep(0.3)      # the sleep is the point: the two passes' beats are staggered
-            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The second mail.', 'message_id': 12}); time.sleep(0.3)     # the sleep is the point: ...so the second's beat comes first
+            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The first mail.', 'message_id': 11}); time.sleep(0.3)
+            ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The second mail.', 'message_id': 12}); time.sleep(0.3)
             general.OPENING.discard(tid)               # the session is up: the second pass's beat comes round first
             assert done.wait(5)
     finally: general.OPENING.discard(tid)

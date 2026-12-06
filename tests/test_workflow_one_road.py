@@ -237,6 +237,9 @@ class CardTests(unittest.TestCase):
 
 class ComposerTests(unittest.TestCase):
     def test_the_composer_tells_the_model_every_run_is_a_task_and_never_builds_a_watch(self):
+        self.assertIn('Each run is itself a task', compose.WORKFLOW_SYSTEM)
+        self.assertNotIn('"watch"', compose.WORKFLOW_SYSTEM)
+        self.assertNotIn('files its result', compose.WORKFLOW_SYSTEM)
         s = store()
         def llm(system, user, **kw): return json.dumps({'config': {'type': 'agent', 'title': 'Bumps', 'agent': 'coding', 'prompt': 'bump deps',
                                                                    'cwd': 'C:/work/ledger'}, 'watch': 'when a bump breaks the build'})

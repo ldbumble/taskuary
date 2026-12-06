@@ -9,9 +9,7 @@ from loguru import logger
 from taskuary import server, signin, totp, vault
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until
 from tests.test_signin import AGENT, FakeKeyring, FakePage, PW, USER, on_page
-from tests.waiting import until
 
 c = TestClient(server.app)
 # a key as a site prints it: base32, in groups. Invented - no account anywhere holds it
@@ -118,7 +116,9 @@ class Vaulted(unittest.TestCase):
         return json.dumps(rows, default=str) + '\n'.join(self.logs)
 
     def wait_for(self, pred, secs=5):
-        self.assertTrue(until(pred, secs))
+        end = time.time() + secs
+        while time.time() < end and not pred(): time.sleep(.02)
+        self.assertTrue(pred())
 
     def test_a_key_is_kept_sealed_only_with_a_saved_sign_in(self):
         self.assertFalse(signin.set_key(self.s, 'bank.example', KEY))                    # nothing saved: a key alone is kept for nothing

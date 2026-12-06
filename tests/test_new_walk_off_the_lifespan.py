@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from taskuary import funnel, general, server
 from taskuary.railwalk import KEY as WALK_KEY      # the walk's one setting (railwalk, 2026-10-30)
 from taskuary.store import MemoryStore
-from tests.waiting import stays
 
 
 class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
@@ -33,7 +32,8 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
             t = server._start_new_walk()
             c = TestClient(server.app)
             reader = threading.Thread(target=lambda: got.update(c.get('/api/funnel/pile').json())); reader.start()
-            self.assertTrue(stays(lambda: got == {}, .3), 'the rail was answered from the old walk')
+            time.sleep(.3)
+            self.assertEqual(got, {}, 'the rail was answered from the old walk')
             self.assertEqual(c.get('/api/health').status_code, 200)       # the desktop's "is it up" never waits
             self.gate.set(); t.join(10); reader.join(10)
         self.assertEqual(got, {'walk': 'new chat'})
@@ -66,7 +66,8 @@ class NewWalkIsOffTheWindowsPathTests(unittest.TestCase):
              mock.patch('taskuary.remote_assistant.push_alerts', side_effect=self._once(order)):
             w = server._start_new_walk(); catch = server.catch_up_on_startup()
             chat = threading.Thread(target=lambda: self.assertRaises(SystemExit, server.quick_forever)); chat.start()
-            self.assertTrue(stays(lambda: order == [], .3), 'read before the new chat existed')
+            time.sleep(.3)
+            self.assertEqual(order, [], 'read before the new chat existed')
             self.gate.set(); w.join(10); catch.join(10); chat.join(10)
         self.assertCountEqual(order, [('mail', 'new chat'), ('chat', 'new chat')])
 

@@ -7,7 +7,6 @@ from unittest import mock
 
 from taskuary import calendar as cal, responder
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 
 class NoWordListTests(unittest.TestCase):
@@ -116,7 +115,7 @@ class AgendaTests(unittest.TestCase):
         import time
         d = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
         def get(url, **kw):
-            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb); time.sleep(wait)     # the sleep is the point: a slow Graph, so reading three at once is measured
+            mb = url.split('/users/')[1].split('/')[0]; h = 9 + self.BOXES.index(mb); time.sleep(wait)
             class R:
                 status_code, text = (500, 'server error') if mb == down else (200, '')
                 def json(self): return {'value': [{'subject': f'With {mb}', 'start': {'dateTime': f'{d}T{h:02d}:00:00'},
@@ -240,14 +239,16 @@ class AgendaNeverBlocksThePileTests(unittest.TestCase):
         self.assertLess(waited, 2, f'the pile waited {waited:.1f}s on the calendar')
 
     def test_the_refresh_lands_for_the_next_reader(self):
-        import threading
+        import threading, time
         from taskuary import assistant
         s, started, release = self._store(), threading.Event(), threading.Event()
         with mock.patch('taskuary.calendar.agenda', self._slow(started, release)):
             assistant._agenda(s, block=False)
             self.assertTrue(started.wait(self.STARTED), 'the refresh never ran')
             release.set()
-            self.assertTrue(until(lambda: assistant._AGENDA.get('events')))
+            for _ in range(200):
+                if assistant._AGENDA.get('events'): break
+                time.sleep(.05)
         self.assertEqual([e['subject'] for e in assistant._agenda(s)], ['Budget review'])
 
     def test_a_brief_still_gets_the_meetings_it_is_composing_about(self):

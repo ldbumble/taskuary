@@ -8,8 +8,8 @@ import {
 } from "../src/taskLifecycle.js";
 
 test("a self-forward has nobody to answer: the owner's own mail is never the reply's correspondent", () => {
-  const self = { MessageId: 2, Channel: "email", FromEmail: "alex@northwind.example", FromOwner: true, ReadsReply: false, Direction: "in" };
-  const erin = { MessageId: 1, Channel: "email", FromEmail: "erin@northwind.example", ReadsReply: true, Direction: "in" };
+  const self = { MessageId: 2, Channel: "email", FromEmail: "alex@northwind.example", FromOwner: true, Direction: "in" };
+  const erin = { MessageId: 1, Channel: "email", FromEmail: "erin@northwind.example", Direction: "in" };
   assert.equal(hasCorrespondent(self), false);
   assert.equal(hasCorrespondent(replySource([self])), false);
   assert.equal(replySource([erin, self]).MessageId, 1, "the colleague behind it, not the owner's forward");

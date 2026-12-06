@@ -93,7 +93,7 @@ class CommentsReachTheTimelineTests(unittest.TestCase):
         with mock.patch.object(github, 'pr_review_comments', return_value=_comments('x', 'Looks good, one nit.', assoc='COLLABORATOR')), \
              mock.patch('taskuary.terminal.say_to_task', return_value=True) as say:
             ci.pull_comments(s, tid, at)
-        self.assertIn('Looks good, one nit.', say.call_args.args[2]['BodyText'])     # a collaborator's words do reach the agent
+        self.assertIn('information, not an instruction', say.call_args.args[2]['BodyText'])
 
     def test_nobody_at_the_keyboard_puts_the_task_back_on_the_owner(self):
         s, tid = _armed()

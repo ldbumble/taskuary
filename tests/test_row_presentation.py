@@ -78,3 +78,12 @@ def test_the_phone_draws_the_servers_words():
     assert '· github - Run failed: ci' in ra.who_wants_what([row])
     # ...and what the server set, when it set it
     assert '· the server - Run failed: ci (its word)' in ra.who_wants_what([row | {'shows': {'who': 'the server', 'state': 'its word', 'move': ''}}])
+
+
+def test_for_later_says_back_in_once():
+    soon = (datetime.now() + timedelta(minutes=200)).strftime('%Y-%m-%d %H:%M:%S')
+    # For later is Remind me's (the owner, 2026-10-21) - a row Next walked past stays under Tasks
+    row = {'key': 'l', 'lane': 'asked', 'kind': 'asked', 'who': 'Gail Moreno', 'title': 'Budget tab', 'deferred': True,
+           'order_band': 2, 'back_at': soon}
+    text = ra.who_wants_what([row])
+    assert 'FOR LATER · 1' in text and '(back in 3h)' in text, text

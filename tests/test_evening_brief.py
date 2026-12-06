@@ -318,6 +318,9 @@ class SourceMarkTests(unittest.TestCase):
         self.assertIn('sender=Gail Moreno | src=\U0001f4ac | subject=Ops crew', text)
         self.assertIn('src=\U0001f4cc', text)
 
-    def test_each_channel_has_its_mark(self):
+    def test_the_prompt_asks_for_the_mark_never_a_bracketed_label(self):
         from taskuary.channels import ch_icon
+        self.assertNotIn('[Who or where]', evening.PROMPT)
+        self.assertIn('src mark', evening.PROMPT)
+        self.assertIn('[Who or where]', evening.OLD_PROMPTS[0])       # the stock one before it migrates (store.py)
         self.assertEqual((ch_icon('email'), ch_icon('teams'), ch_icon('nothing-known')), ('✉️', '\U0001f465', '\U0001f517'))

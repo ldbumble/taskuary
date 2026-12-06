@@ -7,7 +7,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import asks, server
+from taskuary import asks, server, toolcatalog
 from taskuary.store import MemoryStore, task_ref
 
 
@@ -39,17 +39,29 @@ class OpenAsksTests(Base):
         self.assertEqual(asks.state(self.s, self.tid, []), ('quiet', ''))
 
 
+class ToolTests(unittest.TestCase):
+    def test_the_index_and_the_tool_say_an_agents_job_starts_at_once(self):
+        d = toolcatalog.describe('task.create_from_text')
+        self.assertIn('STARTS at once', d); self.assertIn('YOUR OPEN ASKS', d)
+        self.assertNotIn('the owner presses its button', d)
+        self.assertIn("Only an agent's job starts at once (YOUR OPEN ASKS)", toolcatalog.block())
+
+
 class LiveAgentTests(Base):
     def setUp(self):
         super().setUp()
         p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
         self.c = TestClient(server.app)
 
-    def test_a_press_on_a_live_agent_is_refused(self):
+    def test_a_press_on_a_live_agent_is_refused_in_plain_words(self):
         server.hub_term.SESSIONS['s1'] = Live(self.tid)
         for body in ({'kind': 'general'}, {'kind': 'coding'}):
             r = self.c.post(f'/api/tasks/{self.tid}/dispatch', json=body)
             self.assertEqual(r.status_code, 409, r.text)
+            detail = r.json()['detail']
+            self.assertIn('Agent is already working on this task', detail)
+            for jargon in ('agent type', 'assistant is', 'session'): self.assertNotIn(jargon, detail)
+        self.assertIn('stop it with the x on its turn', detail)                   # ...the coding press: the way to another agent is a button they have
 
 
 if __name__ == '__main__':

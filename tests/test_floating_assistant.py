@@ -116,6 +116,10 @@ class FloatingAssistantTests(unittest.TestCase):
                                  'SourceRef': general.DOCK_TAG}, 'owner')
         work = store.create_task({'Title': 'Review launch plan', 'Kind': 'general', 'Status': 'open'}, 'owner')
         system, user = general._prompt(store, tid)
+        self.assertIn('HOVERING GUIDE', system)
+        self.assertIn('ACTION SURFACE', system)
+        self.assertNotIn('WALKTHROUGH MODE', system)                          # facts and tools, never a how-to (the owner, 2026-11-23)
+        self.assertIn('[the vendor review](#task=1)', system)                # ...by the line every task agent reads too (words.LINK_LINE)
         self.assertIn('WORKSPACE SNAPSHOT', user)
         self.assertIn(f'TQ-{work:04d}', user)
 

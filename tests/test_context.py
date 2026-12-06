@@ -118,8 +118,8 @@ class PastWorkToolTests(unittest.TestCase):
             user = general._prompt(s, tid)[1]
             text = context.build(s, tid)
             hints = repochoice.block(s, tid, 'C:/scratch/TQ')
-        from tests.waiting import stays
-        self.assertTrue(stays(lambda: 'rank' not in asked, 0.3), asked)            # ...nothing judging behind the turn either
+        import time; time.sleep(0.3)                                               # ...nothing judging behind the turn either
+        self.assertNotIn('rank', asked)
         for said in (text, user, hints):
             self.assertNotIn('Already known about this', said); self.assertNotIn('pay_people', said)
 

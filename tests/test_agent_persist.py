@@ -30,7 +30,7 @@ def answered(s, tid, did, on_you=()):
 
 def test_the_windows_are_large():
     # lean by default, the rest on ask (the owner, 2026-11-05): the brief stays small; answers have room
-    assert general.MAX_CONTEXT <= 40_000
+    assert general.MAX_CONTEXT <= 40_000 and 'reads any mail in full' in general.READ_WHOLE
     assert general.MAX_REPLY_TOKENS >= 8_000 and general.DOCK_REPLY_TOKENS >= 3_000
     assert general.WAIT_TURN is None
 

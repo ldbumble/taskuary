@@ -49,7 +49,7 @@ def test_the_writer_gets_the_whole_pasted_draft_and_the_no_promise_rule(s):
     user, system = ' '.join(calls[0]['user'].split()), calls[0]['system']
     assert all(' '.join(x.split()) in user for x in SECTIONS)            # every section of the pasted draft, none cut
     assert 'Detail on this point' in user.split(SECTIONS[-1])[1]          # ...through to the end of the last one
-    assert 'FEEDBACK' in system
+    assert 'FEEDBACK' in system and 'reading it is not work for later' in system
     assert calls[0]['max_tokens'] == responder.FEEDBACK_TOKENS and len(calls) == 1
 
 
@@ -64,6 +64,7 @@ def test_the_writer_is_asked_once_and_its_words_are_its_judgement(s):
     answer - one call, its text or its NEEDS."""
     llm, calls = writer(GOOD)
     assert responder.draft_reply(s, ask(s), llm=llm) == GOOD and len(calls) == 1
+    assert not hasattr(responder, 'promise_only')
 
 
 def test_an_owner_instruction_is_theirs_even_if_it_promises(s):

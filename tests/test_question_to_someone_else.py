@@ -131,6 +131,14 @@ def test_the_owner_last_with_nobody_else_on_the_thread_is_said_too(s):
     assert ingest.others_on_thread(s, judged(mid, cc=(), body='Great.'), mine={ME}) == {'last_on_thread': 'you', 'last_on_thread_is_you': True}
 
 
+def test_the_guide_says_a_name_nudge_is_that_persons_and_an_answered_follow_up_is_not_the_owners():
+    for doc in (triage.INTENT_SYSTEM, triage.SHIPPED):
+        assert 'A nudge that is only a name' in doc and 'it never asks the owner to add, include or invite them' in doc
+        assert "When the owner's own reply was the last word (`last_on_thread_is_you`)" in doc and 'is not theirs again (fyi, `asks_owner` false)' in doc
+        assert '`last_on_thread_is_you` - who else has sent on it and who spoke last' in doc
+    assert 'last_on_thread_is_you' in triage.FIELDS
+
+
 def test_the_writer_reads_the_owners_last_reply_and_the_name_nudge_rule(s):
     tid = s.create_task({'Title': 'Call today', 'Kind': 'reply', 'Status': 'open', 'Source': 'email'}, 'router')
     scheduling(s, tid)

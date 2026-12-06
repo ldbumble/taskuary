@@ -89,7 +89,7 @@ def test_missing_native_session_falls_back_to_saved_history_and_says_so():
     with mock.patch.object(llm, 'build_llm', side_effect=[failed, restored]):
         session.send_prompt(continuity.RESUME_PROMPT, as_owner=False)
     assert 'August period' in seen['user'] and continuity.RESUME_PROMPT in seen['user']
-    assert session.info()['resume_notice']
+    assert 'Restored from the saved conversation' in session.info()['resume_notice']
     assert store.saved_session(tid)['NativeId'] == 'replacement'
 
 

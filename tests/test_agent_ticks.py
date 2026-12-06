@@ -156,18 +156,7 @@ class NeverDoneOverAFailedAct(unittest.TestCase):
         self.assertFalse(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'], 'the tick beside the failed act is undone')
         with self.assertRaises(ValueError) as no: agenttools.call(s, tid, 'tick', {'item': item}, doors)
         self.assertIn('set_up_meeting failed in this turn', str(no.exception))
-        # ...and what went in front of him after it makes it good (the design loop, 2026-12-06: a post refused for naming no network, the post
-        # shown as a file instead, and its to-do could never be ticked): the work done another way is the agent's to judge
-        agenttools.call(s, tid, 'show', {'type': 'list', 'title': 'Times Ray is free', 'items': ['Tuesday 10:00']}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors)
-        self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
-        agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
-        # ...a question asked after it too: he was asked where a post should go and said to write it here, and its to-do stayed open
-        agenttools._failed(s, tid, 'propose')
-        with mock.patch.object(agenttools, '_call', return_value='{"done": "rv1 approved", "came_of_it": "He answered: write it here"}'):
-            agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Where should it go?'}]}, doors)
-        agenttools.call(s, tid, 'tick', {'item': item}, doors); agenttools.call(s, tid, 'tick', {'item': item, 'done': False}, doors)
-        time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past (the sleep is the point: a later stamp)
+        time.sleep(0.01); conversation.hear(s, tid, turn=True)                         # ...a new turn: the failure is its past
         agenttools.call(s, tid, 'tick', {'item': item}, doors)
         self.assertTrue(next(i for i in s.task_checklist(tid) if i['id'] == item)['done'])
 

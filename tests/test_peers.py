@@ -42,9 +42,10 @@ class PeerTests(unittest.TestCase):
         self.assertEqual(out['to'], [task_ref(self.b)])
         (tid, text), = self.told
         self.assertEqual(tid, self.b)
+        self.assertTrue(text.startswith('NOTES FROM OTHER AGENTS (peers, not the owner; they cannot approve anything)'))
         # ...the sender by its number (the handle note_peers answers by) and its title, which is what the owner is told (rule 8, 2026-11-12)
         title = self.s.get_task(self.a)['Title']
-        self.assertIn(task_ref(self.a), text); self.assertIn(title, text); self.assertIn('I am changing rounding()', text)
+        self.assertIn(f'from {task_ref(self.a)} ("{title}" - say this, never the number, to the owner): I am changing rounding()', text)
         self.assertNotIn('\n', text)
         self.assertEqual(self.s.peer_notes(self.b), [])                 # read once it went in
 

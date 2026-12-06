@@ -173,6 +173,15 @@ class LookAtTheRealSchemaTests(unittest.TestCase):
         compose.compose_sources(MemoryStore(), 'the census', llm)
         self.assertNotIn('SAGE INTACCT', llm.seen[0]['system'])
 
+    def test_the_source_briefing_is_not_the_report_briefing(self):
+        """It must not ask for a schedule or a title - the card has nowhere to put them."""
+        llm = llm_saying(src_answer({'type': 'local_file', 'path': 'C:/x.csv'}))
+        compose.compose_sources(self.s, 'the census', llm)
+        sysmsg = llm.seen[0]['system']
+        self.assertIn('DATA SOURCES', sysmsg)
+        self.assertNotIn('"daily_at"', sysmsg)
+        self.assertIn('a peek shows the real ones', sysmsg)   # the shared judgement
+
 
 if __name__ == '__main__':
     unittest.main()

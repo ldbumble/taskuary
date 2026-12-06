@@ -52,3 +52,8 @@ def test_the_pipe_summary_counts_in_the_counting_word():
     assert '2 report' not in line
 
 
+def test_a_lane_label_still_reads_as_the_row_does():
+    """The label on a card, and the `lanes` array the rail is sent, use the row's own word."""
+    assert lanes.word('report') == 'report'
+
+

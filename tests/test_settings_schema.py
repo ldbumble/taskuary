@@ -1,7 +1,10 @@
 """The settings schema is one file both sides read, so the assistant and the Settings page can never
 disagree about what a knob is called or what it takes (the rule lanes.json already keeps for lanes)."""
 import unittest
+from pathlib import Path
 from taskuary import settings_schema
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class SchemaTests(unittest.TestCase):
@@ -30,6 +33,15 @@ class SchemaTests(unittest.TestCase):
                 self.assertIn(key, owned, f'{key} is drawn as a card but the knob list still offers it')
                 self.assertTrue(knobs.get(key), f'{key} has no schema entry for search, a link or the Assistant to name it by')
 
+
+    def test_every_settings_link_the_app_writes_opens_a_section_that_exists(self):
+        "A section renamed leaves no link behind on its old name: the words the Assistant, the walk and the docs say all land."
+        import re
+        from urllib.parse import unquote
+        files = [*(ROOT / 'taskuary').glob('*.py'), ROOT / 'taskuary' / 'words.json', *(ROOT / 'website' / 'src').glob('*.js*')]
+        groups = {unquote(g) for f in files for g in re.findall(r'settings=config&group=([A-Za-z0-9%&]+?)(?:[&"\')\s]|$)', f.read_text(encoding='utf-8'))}
+        self.assertIn('Which AI does what', groups)
+        self.assertEqual(groups - set(settings_schema.GROUPS), set())
 
     def test_a_stamp_is_never_a_knob(self):
         # the page treats any key ending `_at` as machine state (`setup_walk_at`, `phone_morning_line_at`

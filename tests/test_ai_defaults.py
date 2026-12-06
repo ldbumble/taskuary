@@ -121,6 +121,7 @@ class TheFifthSlotTests(unittest.TestCase):
         self.assertIn('judge_ai', [x['key'] for x in st['slots']])
         judge = next(x for x in st['slots'] if x['key'] == 'judge_ai')
         self.assertEqual(judge['value'], '')                    # blank = the report's own brain
+        self.assertIn('own brain', judge['note'] + judge['desc'])
         self.assertTrue(judge['ready'])                         # nothing to set up: it already works
 
     def test_it_carries_no_model_field(self):
@@ -237,6 +238,7 @@ class ApiTests(unittest.TestCase):
         # "drafting which the agent does now no more drafting ai ... where is general agent??"): the task's agent writes every
         # reply, so the General agent's card stands second, beside the Coding agent's, and nothing reads a drafting AI
         self.assertEqual([s['key'] for s in j['slots']], ['triage_ai', 'assistant_ai', 'default_brain', 'concierge_ai', 'judge_ai'])
+        self.assertEqual([s['label'] for s in j['slots']][:4], ['Sorting new mail', 'Task agents', 'Coding agent', 'Taskuary'])
         from taskuary import agents, aidefaults
         self.assertFalse({'draft_ai', 'draft_model'} & ({*aidefaults.SLOT, *aidefaults.MODEL_OF, *agents.HEALED, *agents.BRAIN_SETTINGS}))
         # ...and each card's RUNS line is the router's own answer for its job (brainroute.runs), with where the choice came from

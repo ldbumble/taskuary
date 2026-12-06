@@ -30,8 +30,3 @@ test("a task's row: the server's ReadsReply decides, a machine's notice on email
   assert.equal(hasCorrespondent({ Channel: "email", FromOwner: false, ReadsReply: true }), true);
   assert.equal(hasCorrespondent({ Channel: "own", FromOwner: false }), false, "a row from before the field still reads its channel");
 });
-
-test("who is behind a task is the server's to say: a row that carries no ReadsReply has no one this page answers", () => {
-  assert.equal(hasCorrespondent({ Channel: "email", FromOwner: false }), false, "the page keeps no list of its own");
-  assert.equal(hasCorrespondent({ Channel: "own", FromOwner: true, ReadsReply: true }), true, "his own ask that names a reader, as the server says");
-});

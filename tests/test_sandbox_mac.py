@@ -23,7 +23,7 @@ def test_profile_denies_then_allows_back_and_escapes():
     assert '/h/.taskuary/scratch' in w and '/h/.taskuary-agent' in w and 'connectors' not in w
     meta = next(l for l in t.splitlines() if l.startswith('(allow file-read-metadata'))
     assert '(literal "/h/.taskuary")' in meta and '(literal "/h")' not in meta
-    assert '(deny appleevent-send)' in t and 'com.apple.pasteboard.1' in t and 'com.apple.SecurityServer' in t
+    assert '(deny process-exec (literal "/usr/bin/security"))' in t and '(deny appleevent-send)' in t and 'com.apple.pasteboard.1' in t and 'com.apple.SecurityServer' in t
 
 AGENT = r'''
 import json, os, socket, subprocess, sys, time
@@ -66,6 +66,7 @@ print(json.dumps(out))
 def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     from taskuary import config, spawn, sandbox
     monkeypatch.setattr(subprocess, 'Popen', _real(subprocess.Popen)); monkeypatch.setattr(subprocess, 'run', _real(subprocess.run))
+    monkeypatch.setattr(spawn, 'popen', spawn._popen_any)         # ...the guard stands in for spawn.popen too: its own road, as popen takes it
     tq, fake, ah = tmp_path / 'tq', tmp_path / 'user', tmp_path / 'agent'
     for d in (tq, fake / '.ssh', fake / 'Documents', ah): d.mkdir(parents=True)
     (tq / 'store.db').write_text('the store'); (fake / '.ssh' / 'id_ed25519').write_text('PRIVATE KEY')

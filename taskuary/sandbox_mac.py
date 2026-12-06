@@ -10,7 +10,7 @@ Seatbelt sees the real path (/private/var/... for /var/..., /private/tmp for /tm
 import os, subprocess
 from pathlib import Path, PurePosixPath
 
-SANDBOX_EXEC = '/usr/bin/sandbox-exec'
+SANDBOX_EXEC, SECURITY = '/usr/bin/sandbox-exec', '/usr/bin/security'
 # the mach services behind the pasteboard and the keychain (securityd answers as SecurityServer; secd/trustd are left: TLS trust needs trustd)
 MACH_DENIED = ('com.apple.pasteboard.1', 'com.apple.SecurityServer', 'com.apple.securityd', 'com.apple.securityd.xpc', 'com.apple.security.agent',
                'com.apple.security.agent.login', 'com.apple.security.authhost', 'com.apple.secd')
@@ -40,7 +40,9 @@ def profile(policy) -> str:
     out = ['(version 1)', '(allow default)']
     if deny: out += [f'(deny file-read* file-write* {_sub(deny)})']
     if steps: out += ['(allow file-read-metadata ' + ' '.join(f'(literal {q(s)})' for s in steps) + ')']
-    out += [f'(allow file-read* {_sub(rd)})', f'(allow file-write* {_sub(rw)})', '(deny appleevent-send)',
+    # ...and the keychain's command: with its services denied, `security add-generic-password` HANGS (phase 0: 90 s and still waiting), and
+    # Claude Code writes its sign-in through it; refused at exec, Claude goes on at once to its .credentials.json in CLAUDE_CONFIG_DIR
+    out += [f'(allow file-read* {_sub(rd)})', f'(allow file-write* {_sub(rw)})', f'(deny process-exec (literal {q(SECURITY)}))', '(deny appleevent-send)',
             '(deny mach-lookup ' + ' '.join(f'(global-name {q(n)})' for n in MACH_DENIED) + ')']
     return '\n'.join(out) + '\n'
 

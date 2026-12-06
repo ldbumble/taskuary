@@ -129,5 +129,5 @@ if claude.exists():
     real = Path(os.path.realpath(claude))
     say('claude binary', ['/bin/sh', '-c', f'file "{real}"; ls -la "{real}"'])
     say('claude strings: keychain + plaintext', ['/bin/sh', '-c', f'strings -n 8 "{real}" | grep -E "find-generic-password|add-generic-password|\\.credentials\\.json|Claude Code-credentials" | sort -u | head -20'], t=120)
-    say('claude strings: fallback', ['/bin/sh', '-c', f'strings -n 8 "{real}" | grep -oiE ".{{0,160}}(plaintext|fallback).{{0,40}}(storage|keychain|credential).{{0,160}}" | sort -u | head -12'], t=120)
+    say('claude strings: fallback', ['/bin/sh', '-c', f'strings -n 8 "{real}" | grep -F ".credentials.json" | grep -oE ".{{0,200}}\\.credentials\\.json.{{0,200}}" | head -6'], t=120)
 print('\nphase 0 done', flush=True)

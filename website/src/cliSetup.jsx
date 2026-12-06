@@ -8,6 +8,7 @@
 // What opens is the CLI, plain. It has an onboarding of its own - recommended settings, then the
 // sign-in - and it asks better than we could ask on its behalf. Nothing is typed for the owner,
 // and nothing here reads what they type back.
+import { label } from "./buttons.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import TerminalIcon from "@mui/icons-material/Terminal";
@@ -106,7 +107,7 @@ export const CliSignin = ({ pane, shown = false, onExit, onCheck }) => {
       {v.ask && <Box component="form" onSubmit={(e) => { e.preventDefault(); if (code.trim()) send(); }} sx={{ display: "flex", gap: 1, width: "100%", maxWidth: 620 }}>
         <TextField size="small" autoFocus fullWidth label="Code from the sign-in page" value={code} onChange={(e) => setCode(e.target.value)}
           autoComplete="off" inputProps={{ spellCheck: false, "data-tq-signin-box": "" }} />
-        <Button type="submit" variant="contained" disableElevation disabled={sending || !code.trim()}>{sending ? "Sending…" : "Continue"}</Button>
+        <Button type="submit" variant="contained" disableElevation disabled={sending || !code.trim()}>{label("signin_code", sending ? "busy" : undefined)}</Button>
       </Box>}
       {err && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{err}</Typography>}
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>

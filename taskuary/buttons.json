@@ -23,6 +23,7 @@
     "stop_agent":      {"label": "Stop and save", "hint": "Stops the work and keeps what it did on the task - the task stays open", "row": []},
     "answer_agent":    {"label": "Answer it", "hint": "Type your answer in the box below - it goes straight to the agent that is waiting", "row": []},
     "continue":        {"label": "Continue", "hint": "Pick the work up where it left off - say what to add, or continue as is", "row": ["continue"]},
+    "signin_code":     {"label": "Continue", "hint": "Type the code from the sign-in page into the CLI", "states": {"busy": "Sending…"}, "row": []},
     "make_report":     {"label": "Make it a report", "hint": "This only reads and sums up - it is drafted as a report from the same reads, nothing saved until you save it", "row": []},
     "report_off":      {"label": "Pause this report", "hint": "Stops this report running on its clock - it stays under Reports, where its switch turns it back on", "row": [],
                         "states": {"dashboard": "Pause this dashboard"},

@@ -815,7 +815,7 @@ def came(store, rids, said: str, base: dict = None) -> str:
     # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06, as left_open): its call answered {"ok": true, "done": "rv1 set
     # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
     aside = [r for r in rows if card.state_of(r) == 'set_aside']
-    st = lambda r: 'never answered' if r in aside else (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
+    st = lambda r: 'never answered (set aside as he wrote his line)' if r in aside else (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
     if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})

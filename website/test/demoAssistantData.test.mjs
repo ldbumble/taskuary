@@ -31,7 +31,7 @@ test("the scripted pipe demonstrates several kinds of work without claiming a li
   const demo = createDemoAssistantState();
   assert.ok(demo.pile.items.length >= 6);
   assert.deepEqual(new Set(demo.pile.items.map((item) => item.kind)),
-    new Set(["todo", "agent", "review", "asked", "idea", "report", "fyi"]));
+    new Set(["todo", "agent", "review", "asked", "idea", "report", "fyi", "wrapup"]));
   assert.ok(demo.pile.items.some((item) => item.lane === "working"));
   assert.ok(demo.pile.items.some((item) => item.lane === "blocked"));
 });

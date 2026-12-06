@@ -1834,3 +1834,24 @@ def test_his_press_reads_under_way_on_its_card_from_its_claim_until_its_act_come
             assert state() == 'pressed', 'his press is not drawn under way on its card while its act runs'
         finally: let_go.set(); press.join(10)
     assert not verdicts.pressing(rid) and state() != 'pressed'
+
+
+# A VIEW WHOSE ANSWER IS LONG IS DRAWN WHOLE (the bakery demo, 2026-12-05): `show`'s answer was capped like any tool's output - its head and
+# tail around "…" - so a plot of more than 3,000 characters (a heatmap's 84 cells) lost the middle of its spec and stood as a folded step
+def test_a_long_view_rides_whole_in_the_chat_while_its_turn_works_and_once_it_is_done():
+    from taskuary import viewspec
+    s, tid = world()
+    rows = [{'day': d, 'hour': h, 'orders': 10 + i} for i, (d, h) in enumerate((d, h) for d in 'MTWRFSU' for h in range(7, 19))]
+    said = viewspec.shown({'root': 'a', 'elements': {'a': {'type': 'plot', 'props': {'title': 'Orders by day and hour', 'spec': {
+        'data': {'values': rows}, 'mark': 'rect', 'encoding': {'x': {'field': 'hour', 'type': 'ordinal'}, 'y': {'field': 'day', 'type': 'ordinal'},
+                                                              'opacity': {'field': 'orders', 'type': 'quantitative'}}}}}}})
+    assert len(said) > 2 * chatlog.OUT_N
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    assert chatlog.shown(s, tid, said)
+    def drawn():
+        [t] = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn']
+        [st] = [x for x in t['steps'] if x.get('name') == 'show']
+        return json.loads(st['output'].partition(viewspec.MARK)[2])      # ...as the page reads it (viewSpec.specIn)
+    assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'at work'
+    s.add_comment(tid, 'assistant', 'assistant_agent', 'The busiest hour is Saturday morning.')
+    assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'its turn over'

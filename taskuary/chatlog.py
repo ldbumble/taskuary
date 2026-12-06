@@ -1169,8 +1169,12 @@ def _count(out: str):
 
 
 def _cut(s: dict, out: str, more: str) -> dict:
-    "What a finished turn's row carries of its output: all of it (capped) where it is short, failed or a refusal - else only its facts."
-    if not more or len(out) <= SHORT or s.get('status') == 'failed' or SHOW.fullmatch(str(s.get('name') or '')): return _capped(out)
+    """What a finished turn's row carries of its output: all of it (capped) where it is short, failed or a refusal - else only its facts. What
+    `show` answered rides WHOLE: its view is drawn from the spec at its end (viewSpec.viewOf), and capped to its head and tail a plot of more than
+    2 x OUT_N characters - a heatmap's 84 cells - lost its middle and stood as a folded step, never drawn (the bakery demo, 2026-12-05). The
+    server's own caps (viewspec CAPS plot, chars) already bound it."""
+    if SHOW.fullmatch(str(s.get('name') or '')): return {'output': out} if out else {}
+    if not more or len(out) <= SHORT or s.get('status') == 'failed': return _capped(out)
     j = out.lstrip()[:1] in '[{' and len(out) <= 2 * OUT_N
     if j and out.lstrip()[:1] == '{':
         try:

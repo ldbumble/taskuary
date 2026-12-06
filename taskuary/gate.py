@@ -46,6 +46,19 @@ def deny(why: str) -> dict:
 def reason(out: dict) -> str: return ((out or {}).get('hookSpecificOutput') or {}).get('permissionDecisionReason') or ''
 
 
+# A HELD CALL HIS PRESS DID IS ANSWERED NO, WITH WHAT CAME OF IT (hooks.pressed, _settled): the CLI then flags the call an error, and the chat drew
+# a push that went as a failed step. Its answer opens with Taskuary's own marker, so the step's state is read from what came of his press
+# (press_state, at chatlog.step - the one place a step's state is written, every road): done, or failed where the act failed
+PRESS_DID, PRESS_FAILED = 'Not run by you - ', 'It failed:'
+def press_did(step: str, said: str, failed: bool = False) -> str:
+    "The answer to a held call `step` (its command, or 'That step') his press did: what came of it, `failed` where the act failed."
+    return f"{PRESS_DID}{step} was the owner's card, and Taskuary did it at his press. {PRESS_FAILED if failed else 'What came of it:'}\n{said}"
+def press_state(text) -> str | None:
+    "A step answered with press_did: 'failed' or 'completed' as its act went - None for any other answer."
+    if (i := str(text or '').find(PRESS_DID)) < 0: return None
+    return 'failed' if PRESS_FAILED in str(text)[i:] else 'completed'
+
+
 # ── THE ONE CHECK POINT ──────────────────────────────────────────────────────────────────────────────────────────────────
 def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 'Bash', about: str = '', argv: list = None,
           paths: list = None, run: bool = False, brain=None, write: bool = False, replaces: bool = False, waits: bool = False) -> dict:
@@ -385,7 +398,8 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     if not said:
         if told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         return acp.pick(params.get('options'), False)
-    return _no(params, iid, held, told, ctx, f"{step} was the owner's card, and Taskuary did it at his press - you do not run it. What came of it:\n{said}")
+    from .card import failed
+    return _no(params, iid, held, told, ctx, press_did(step, said, failed(ctx['store'].get_review(rid) or {})))
 
 
 def _no(params, iid, held, told, ctx, words: str) -> dict:

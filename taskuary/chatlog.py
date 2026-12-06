@@ -221,6 +221,10 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     `turns`: the row is the turn's that last updated it (a plan) - updated after his line, it is drawn anew below it, the old one left as it stood."""
     key = f's:{sid}:{ref}'
     step = with_stat(step)
+    # ...A CALL HIS PRESS DID reads as his press went (gate.press_did): its CLI flags Taskuary's answer an error, never the act
+    if step.get('k') == 'tool' and step.get('status') == 'failed':
+        from .gate import press_state
+        if (st := next((x for f in ('output', 'out', 'why') if (x := press_state(step.get(f)))), None)): step, state = {**step, 'status': st}, st
     # ...A VIEW IS THE CALL TASKUARY TOOK (shown), never the trace's echo of it: one road drew nothing (the stand-in, Codex inside its exec) and
     # one would draw it twice. Only an echo that failed stands, as the try it was
     if step.get('k') == 'tool' and SHOW.fullmatch(str(step.get('name') or '')) and sid != SHOWN and step.get('status') != 'failed': return 0

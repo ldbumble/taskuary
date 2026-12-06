@@ -1906,3 +1906,24 @@ def test_a_card_in_the_chat_carries_its_own_rows_so_the_page_draws_it_from_the_c
     s.decide_review(rid, 'rejected', None, 'owner')
     c = card()
     assert (c['status'], c['row']['Status'], c['view']['mark']) == ('rejected', 'rejected', 'dismissed'), c
+
+
+@pytest.mark.parametrize('road', ['claude log', 'acp'])
+@pytest.mark.parametrize('went', [True, False])
+def test_a_held_call_his_press_did_reads_as_his_press_went_never_as_the_hook_error(road, went):
+    """The coordinator's live shape, 2026-12-06: his press pushed the branch, Taskuary answered the held `git push` with its own "Not run by you -"
+    (gate.press_did), the CLI flagged that answer an error - and the chat drew the push that went as FAILED. Read at the one place a step's
+    state is written (chatlog.step), on every road: done where his press went, failed only where the act failed."""
+    from taskuary import gate
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    said = gate.press_did('`git push -u origin fix`', ' * [new branch] fix -> fix' if went else 'remote: denied', failed=not went)
+    if road == 'claude log':
+        chatlog.steps_of(s, tid, 'sid1', [{'k': 'tool', 'name': 'Bash', 'args': {'command': 'git push -u origin fix'}, 'status': 'failed',
+                                          'output': f'PreToolUse:Bash hook error: {said}'}])
+    else:
+        chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'c1', 'title': 'git push -u origin fix', 'kind': 'execute', 'status': 'pending'})
+        chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': 'c1', 'status': 'failed',
+                                             'content': [{'type': 'content', 'content': {'type': 'text', 'text': said}}]})
+    [st] = chatlog.read(s, tid, 'everything')['items'][0]['steps']
+    assert st['status'] == ('completed' if went else 'failed'), st

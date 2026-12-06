@@ -807,3 +807,16 @@ def test_a_views_own_type_is_one_that_draws():
     offered = agenttools.TOOLS['show'][2]['properties']['type']['enum']
     assert offered and not set(offered) & set(viewspec.WORDS)
     assert 'a list' in viewspec.shown({'type': 'text', 'text': 'Why', 'elements': [{'type': 'list', 'items': ['a']}]})
+
+
+def test_words_given_with_a_view_whose_type_does_not_draw_them_stand_under_it():
+    """The design loop, 2026-12-06 (Codex, three walks of three): a checklist shown with `text` - where its figures came from - lost the words,
+    the answer said only "a checklist", and the agent showed them again as a view of only words: refused, a failed step on his screen.
+    Contents the named type does not draw are an element of their own under it; what draws nothing by itself is left out as before."""
+    from taskuary import viewspec
+    said = viewspec.shown({'type': 'checklist', 'title': 'Croissants', 'text': 'From the Baking School video.', 'items': [{'text': 'Chill 30 min', 'done': False}]})
+    view = json.loads(said.split(viewspec.MARK, 1)[1])
+    assert 'a checklist of 1 item; a text: "From the Baking School video."' in said
+    assert [e['type'] for e in view['elements'].values() if e['type'] != 'grid'] == ['checklist', 'text'] and view['title'] == 'Croissants'
+    one = json.loads(viewspec.shown({'type': 'table', 'label': 'Quotes', 'rows': [{'Vendor': 'Trainly'}]}).split(viewspec.MARK, 1)[1])
+    assert [e['type'] for e in one['elements'].values()] == ['table']

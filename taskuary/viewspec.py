@@ -508,7 +508,12 @@ def _one(spec):
     t, more = spec['type'], spec.get('elements')
     if more is not None and not isinstance(more, list): return spec
     el = {k: v for k, v in _alias(t, spec).items() if k == 'type' or k in TYPES[t] and k not in ('title', 'id')}     # ...a flow's `links` its rows
-    return {**{k: v for k, v in spec.items() if k not in el and k != 'elements'}, 'elements': [el, *(more or [])]}
+    # ...AND CONTENTS ITS TYPE DOES NOT DRAW ARE AN ELEMENT OF THEIR OWN, UNDER IT (the design loop, 2026-12-06: Codex showed {type: checklist,
+    # items, text: where the figures came from}; the words were dropped, the answer said "a checklist of 5 items", and it showed them again as
+    # a view of only words - refused, a failed step on his screen, on three walks of three): read by what they hold, where that draws
+    rest = {k: v for k, v in spec.items() if k in CONTENTS and k not in el and v not in (None, '', [])}
+    beside = [rest] if rest and isinstance(_guess('_', {'props': rest}, ()), dict) else []
+    return {**{k: v for k, v in spec.items() if k not in el and k not in rest and k != 'elements'}, 'elements': [el, *beside, *(more or [])]}
 def _listed(els) -> dict:
     "`elements` as the id map the checks read: a list's items by their own id (else their place), each one's contents as its props."
     # ...an id map is read as it always was, also as the list of one a call's arguments make of it (agenttools.fit)

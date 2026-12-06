@@ -7,13 +7,17 @@
 /* THE TURN'S HEAD IN THE CHAT'S OWN TYPE, as his "You · 11:18 PM" is (the owner, again 2026-11-18): it was 9px monospace capitals */
 .tq-aui-role { padding-top: 8px; color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; line-height: 1.3; }
 .tq-aui-brief > * { grid-column: 1 / -1; }
-.tq-aui-user-bubble { justify-self: start; min-width: 0; max-width: 88%; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
+/* HIS LINE IS ONE RIGHT-SIDE BUBBLE, WHEREVER IT IS DRAWN (the owner, 2026-12-05: "inputs are right side, outputs left side"): typed, a routine's
+   or a report's prompt, the item a task started from, an item's own box (PressedLine) - one rule, never scoped to a surface: scoped to the chat,
+   a line first drawn in an item's box stood left at 88% and kept that width in the chat (09d2c89b7). LOCKED (chatLayout.js) */
+.tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
+.tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
+.tq-aui-user-bubble { min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
 .tq-aui-agent-body { min-width: 0; max-width: 100%; padding: 5px 3px; overflow-wrap: anywhere; word-break: break-word; }
 .tq-aui-agent-body * { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .tq-aui-agent-body p, .tq-aui-agent-body li { max-width: 110ch; }
-/* WHAT A TURN SETS DOWN stands in the one raised frame, --tq-turn-item wide (appTheme.css .tq-turn-frame); a sheet grows to its table, up to
-   the chat's width (the owner, 2026-11-23: "if it requires full page it can") */
-.tq-turn-frame.tq-published-page:has(.tq-published-table) { width: fit-content; min-width: min(100%, var(--tq-turn-item)); max-width: 100%; }
+/* WHAT A TURN SETS DOWN stands in the one raised frame, --tq-turn-item wide (appTheme.css .tq-turn-frame); a sheet wider than it scrolls inside
+   its card (the owner, 2026-12-05: "all artifacts besides dashboards should take up that amount of space") */
 /* ...a view's table by its own layout, as a sheet's is (publishedPages.css): the chat's fixed one squeezed ten columns into the column, a vendor
    broken mid-word ("Payw / orth"), where it should grow to its words and scroll past the chat's width */
 .tq-aui-agent-body .tq-view-table table { width: auto; min-width: 100%; table-layout: auto; }
@@ -132,8 +136,7 @@
    between agent and working on this"). 7px puts it where the turn drawn from the press (PendingTurn) has it */
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
 .tq-aui-chat .tq-aui-message:has(+ .tq-aui-thinking) { margin-bottom: 7px; }
-.tq-aui-chat .tq-aui-user { justify-items: end; }
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble { justify-self: safe end; max-width: 75%; background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
+.tq-aui-chat .tq-aui-user .tq-aui-user-bubble { background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
 .tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 2px 0 14px; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }
@@ -150,7 +153,8 @@
 .tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
 /* ...and the summary keeps its breath under the agent's own words when they are shown over it (AgentSummary's first head has no top margin) */
 .tq-aui-chat .tq-aui-agent-body > div:not(.tq-aui-summary) + .tq-aui-summary[data-tq-summary=open] { margin-top: 12px; }
-.tq-aui-chat .tq-aui-user-head { justify-self: end; color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
+.tq-aui-user-head { justify-self: end; }
+.tq-aui-chat .tq-aui-user-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */
 .tq-aui-chat .tq-aui-message:has(+ .tq-aui-user-more) { margin-bottom: 8px; }
 .tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #8b877e); }

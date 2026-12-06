@@ -75,6 +75,8 @@ const SHAPES = {
   charts: async () => { const t = await task("Invoices this quarter", "Chart the open invoices."); await agent(t, "show", CHARTS); await end(t, "Open invoices are down to 5, most of them Payworth's."); return t; },
   pdf: one("Offsite budget as a PDF", "Make the offsite budget a PDF.", ["offsite-budget.pdf"], "The budget is a two-page PDF."),
   markdown: one("Expense tools write-up", "Write up the three expense tools.", ["expense-tools.md"], "The write-up is ready."),
+  // ...a table far wider than any chat (the owner, 2026-12-05: it ran off the screen): it stays in its card and scrolls inside
+  widemd: one("Vendor renewals write-up", "Write up every vendor renewal.", ["vendor-renewals-wide.md"], "The write-up is ready."),
   pptx: one("Launch deck", "Make a three-slide deck for the launch.", ["ledger-launch.pptx"], "The deck has three slides."),
   xlsx: one("Open invoices workbook", "Put the open invoices in a workbook.", ["open-invoices.xlsx"], "The workbook has two sheets."),
   csv: one("Open invoices as CSV", "Export the open invoices as CSV.", ["open-invoices.csv"], "Four rows exported."),

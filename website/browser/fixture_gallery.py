@@ -76,10 +76,20 @@ def _mp4(p: Path):
                     "-movflags", "+faststart", str(p)], check=True, capture_output=True)
 
 
+# ...A TABLE FAR WIDER THAN ANY CHAT (the owner, 2026-12-05: a write-up's table ran off the screen's right edge): nine columns of long cells, a path
+# with no space in it and a code line longer than the card
+WIDE_MD = "# Vendor renewals, every term\n\n| Vendor | Plan | Seats | Per month | Per year | Renews | Owner | Notice period | What changes at renewal |\n|" + "---|" * 9 + "\n" + "".join(
+    f"| {v} | {p} | {40 + 5 * i} | ${200 + 90 * i} | ${2400 + 1080 * i} | 2027-0{1 + i}-15 | Erin Blake | 60 days, in writing to accounts@vendor.example |"
+    f" Price moves to the {p} list rate and the approval flow gains a second step for anything over the limit |\n"
+    for i, (v, p) in enumerate([("Payworth", "Basic"), ("Trainly", "Team"), ("Spendly", "Free"), ("PhishGuard", "Business")])) + (
+    "\nThe export sits at `C:/Users/alex/Documents/Northwind/finance/vendor-renewals/2027/every-term-and-notice-period-by-vendor-final.xlsx`.\n\n"
+    "```\nselect vendor, plan, seats, per_month, per_year, renews, owner, notice_period, what_changes from renewals where renews between '2027-01-01' and '2027-12-31' order by renews\n```\n")
+
+
 def make(p: Path):
     "One file as an agent's own script would have left it in its folder, by its extension."
     ext, V = p.suffix.lower(), ("Payworth", "Trainly", "Spendly", "PhishGuard")
-    if ext == ".md": p.write_text(MD, encoding="utf-8")
+    if ext == ".md": p.write_text(WIDE_MD if "wide" in p.stem else MD, encoding="utf-8")
     # ...LONG FILES (round 35): a diff, a log, notes and a sheet far longer than their fold
     elif ext == ".diff": p.write_text("--- a/totals.py\n+++ b/totals.py\n" + "".join(f"@@ -{i},3 +{i},3 @@\n-    return round(sum(a{i}))\n+    return round(sum(a{i}), 2)\n context line {i}\n"
                                       for i in range(1, 62)) + " end\n", encoding="utf-8")

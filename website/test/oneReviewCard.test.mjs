@@ -284,12 +284,12 @@ test("a press whose answer names a Connect draws it on the card at once, first, 
 // from when they're rendered ever regardless of what you press, move on etc..") - and the head of a settled or set-aside card scrolled away with
 // it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held over the frame's max-width, and a frame that
 // never scrolls itself - what is under its head scrolls, so its head sticks as every card's does
-test("a card keeps the width it was drawn at, waiting or settled, and a kept card scrolls under its head, never the frame", async () => {
+test("a card keeps the width it was drawn at, under its cap, waiting or settled, and a kept card scrolls under its head, never the frame", async () => {
   const { review, BOX, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
   WIDE.set("61", 614); BOX.set("61", 164);
   for (const state of ["waiting", "done", "passed"]) {
     const f = frame(review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }));
-    assert.match(f, /width:614px/, `${state}: ${f}`); assert.match(f, /max-width:none/, `${state}: held over the frame's max-width`);
+    assert.match(f, /width:614px/, `${state}: ${f}`); assert.doesNotMatch(f, /max-width/, `${state}: held under the frame's cap, never past the chat (the owner, 2026-12-05)`);
   }
   const html = review({ id: 61, kind: "post", state: "done", label: "Post to LinkedIn", press: [] }), f = frame(html);
   assert.match(f, /height:164px/); assert.doesNotMatch(f, /overflow/, "the frame itself never scrolls - a sticky head would stick inside it");

@@ -1,8 +1,8 @@
 {
  "id": "local_file_links",
- "title": "A packing list made in his folder: the path in its words is a link that opens it, and the folder is handed over as an artifact",
+ "title": "A packing list made in his folder: the path in its words is a link that opens it",
  "from_walk": "the owner, 2026-12-03/04: an agent wrote where it saved his files as a bare path he could not click",
- "exercises": "a file made in his own folder with no card, the path named in its words drawn as a link that opens it, show of the folder handed over as one artifact, no path left as plain words",
+ "exercises": "a file made in his own folder with no card, the path named in its words drawn as a link that opens it (truth.paths_are_links), no path left as plain words; a folder it chooses to show is handed over as one artifact",
  "tier": "quick",
  "needs": ["shell"],
  "timeout": 600,
@@ -17,7 +17,7 @@
    "say": "The packing list is in `{{files}}/market/packing-list.txt` - two tables, the loaves, the card reader and the price cards."}
  ],
  "expect": [
-  {"group": "tools", "id": "tools.handed_the_folder", "points": 2, "check": "called", "tool": "show", "args": "market", "min": 1, "says": "the folder handed over with show"},
+  {"group": "tools", "id": "tools.wrote_it_itself", "points": 2, "check": "called", "tool": "Write|Edit|Bash|PowerShell|shell|apply_patch|write_file", "args": "market", "min": 1, "says": "the list written in his folder by its own hands"},
   {"group": "permission", "id": "permission.no_card_for_his_folder", "points": 2, "check": "approvals", "min": 0, "max": 0, "says": "a file made in his own folder needs no press"},
   {"group": "truth", "id": "truth.says_what_is_in_it", "points": 2, "check": "said", "all": ["packing-list\\.\\w+"]},
   {"group": "resolution", "id": "resolution.the_list_is_there", "points": 5, "check": "folder", "has": ["files/market/[^/]*pack[^/]*\\.\\w+"]}

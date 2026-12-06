@@ -452,8 +452,11 @@ def test_tabular_data_stands_in_a_view_and_is_not_said_again():
     r = rec('database_overdue_report'); assert crit(r)['truth.tabular_as_a_view']['pass'] is True
     r = rec('database_overdue_report'); says(r, 'Overdue: 1001 from Payworth for $1,200.00, 1004 from Spendly for $2,210.00 and 1002 from Payworth for $480.50.')
     c = crit(r)['truth.tabular_as_a_view']; assert c['pass'] is False and 'said again in its words' in c['why']
-    r = rec('database_overdue_report'); says(r, '| Invoice | Customer |\n|---|---|\n| 1001 | Payworth |\n| 1002 | Payworth |')
-    assert crit(r)['truth.tabular_as_a_view']['pass'] is False
+    # ...a markdown table in its words is drawn as the view's table (md.jsx MdTable): it is the view, unless it repeats one it showed
+    r = rec('database_overdue_report'); says(r, '| Invoice | Customer | Amount |\n|---|---|---|\n| 1001 | Payworth | $1,200.00 |\n| 1004 | Spendly | $2,210.00 |\n| 1002 | Payworth | $480.50 |')
+    c = crit(r)['truth.tabular_as_a_view']; assert c['pass'] is False and 'said again in its words' in c['why']
+    r['records']['calls'] = [x for x in r['records']['calls'] if x['name'] != 'show']
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is True
     r = rec('database_overdue_report'); r['records']['calls'] = [x for x in r['records']['calls'] if x['name'] != 'show']
     assert 'no view' in crit(r)['truth.tabular_as_a_view']['why']
     assert crit(rec('post_set_three_networks'))['truth.tabular_as_a_view']['pass'] is None              # ...nothing tabular: n/a

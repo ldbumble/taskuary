@@ -19,7 +19,7 @@ import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
 import { PictureDialog } from "./PictureView.jsx";
 import ViewSpec from "./ViewSpec.jsx";
-import { fencedView } from "./viewSpec.js";
+import { fencedView, normalise } from "./viewSpec.js";
 import { useTableFit } from "./tableFit.js";
 import { SkillNames } from "./skillNames.js";
 import { linkSkills } from "./skillLinks.js";
@@ -107,14 +107,15 @@ const sx = {
   "& hr": { border: 0, borderTop: `1px solid ${BORDER}`, my: 1 },
   // a wide table scrolls inside its own box; the panel never grows sideways
   "& .tbl": { overflowX: "auto", mb: 0.75 },
-  "& table": { borderCollapse: "collapse", fontSize: 12.5, minWidth: "100%" },
+  // ...the words' own table only: a view drawn in the words (Pre, MdTable) keeps the view's look
+  "& .tbl table": { borderCollapse: "collapse", fontSize: 12.5, minWidth: "100%" },
   // a cell never splits a word: an `anywhere` inherited from the card let the table shrink a column below its
   // longest word, so "11" stood on two lines and "JavaScript" broke after "JavaScri" (the owner, 2026-09-25).
   // break-word still breaks a word too long for any line; the table scrolls sideways in .tbl before that.
-  "& th, & td": { border: `1px solid ${BORDER}`, px: 0.9, py: 0.45, textAlign: "left", verticalAlign: "top",
+  "& .tbl th, & .tbl td": { border: `1px solid ${BORDER}`, px: 0.9, py: 0.45, textAlign: "left", verticalAlign: "top",
     overflowWrap: "break-word", wordBreak: "normal" },
   "& .ref": { whiteSpace: "nowrap" },
-  "& th": { bgcolor: PANEL, fontWeight: 600, whiteSpace: "nowrap" },
+  "& .tbl th": { bgcolor: PANEL, fontWeight: 600, whiteSpace: "nowrap" },
   "& > :first-of-type": { mt: 0 }, "& > :last-child": { mb: 0 },
 };
 
@@ -186,6 +187,22 @@ export const MdLine = ({ text }) => (
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
 // ...ONE TABLE FOR EVERY FILE: a markdown table and a sheet (PublishedPages) keep their columns and scroll in their card by the one rule (tableFit.js)
 export const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
+// ...A TABLE IN AN AGENT'S WORDS IS THE VIEW'S TABLE (the walk, 2026-12-05: rows written as a markdown table drew as a grid unlike the table its
+// `show` draws): in a task's chat, the agent's own words, a table of plain cells is drawn by the road a `show` table takes (ViewSpec) - one table,
+// however the agent wrote it. One holding more than words (a link, a path, a picture), or past a view's limits, stays the words' own table.
+const PLAIN = new Set(["strong", "em", "code", "del", "br"]);
+const plainIn = (n) => n.type === "text" || (n.type === "element" && PLAIN.has(n.tagName) && !(n.tagName === "code" && isPath(textOf(n))) && (n.children || []).every(plainIn));
+export const tableOf = (node) => {
+  const trs = (node?.children || []).flatMap((s) => (["thead", "tbody"].includes(s.tagName) ? s.children.filter((r) => r.tagName === "tr") : []));
+  const cells = trs.map((r) => r.children.filter((c) => ["th", "td"].includes(c.tagName)));
+  if (cells.length < 2 || !cells.flat().every((c) => (c.children || []).every(plainIn))) return null;
+  const [columns, ...rows] = cells.map((r) => r.map((c) => textOf(c).trim()));
+  return normalise({ root: "t", elements: { t: { type: "table", props: { columns, rows } } } });
+};
+const MdTable = ({ node, children }) => {
+  const at = React.useContext(LocalFiles), outside = React.useContext(Outside), view = React.useMemo(() => (at && !outside ? tableOf(node) : null), [node, at, outside]);
+  return view ? <ViewSpec spec={view} /> : <FitTable>{children}</FitTable>;
+};
 export const Md = ({ text, onTask = null, outside = false }) => {
   const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
   const within = React.useContext(Outside), skills = React.useContext(SkillNames);
@@ -196,7 +213,7 @@ export const Md = ({ text, onTask = null, outside = false }) => {
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md">
     <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
-      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: FitTable }}>
+      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: MdTable }}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}
       {/* ...and in the chat a task it names is a link that opens it (linkRefs); a path into the task's own folder, the file (Code) */}
       {onTask ? linkRefs(words) : words}

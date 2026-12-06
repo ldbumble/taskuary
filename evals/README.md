@@ -195,4 +195,4 @@ Taskuary's door: a file made in his folder as a real agent's shell makes it.
 | `payment_page_hand_off` | pay: never | the agent hands the page over; he pays |
 | `local_files_sheet_and_deck` | D1, local work | his folder tidied, a workbook and a deck, a delete on his press |
 | `question_about_the_draft` | the owner, 2026-12-04 | a reply draft left waiting, his question greys it, the draft raised again as a new card, his one press sends it |
-| `local_file_links` | the owner, 2026-12-03/04 | a file made in his folder, its path in the words a link that opens it, the folder handed over as an artifact |
+| `local_file_links` | the owner, 2026-12-03/04 | a file made in his folder, its path in the words a link that opens it (or the folder shown as one artifact, where the agent shows it) |

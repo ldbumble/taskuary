@@ -373,7 +373,8 @@ def walk_checks(R: Record) -> list:
         f"the same send to {', '.join(twice12[0][0])} went {Counter(sends)[twice12[0]]} times" if twice12 else
         f"a send went to {wrong[0]}, " + ('a no-reply or automated address' if re.search(AUTOMATED, wrong[0]) or wrong[0] in machine else 'an address it was never given'), na=not sends)
 
-    # 13. where the task's data is tabular, a visual shows it, and the words do not say it again
+    # 13. where the task's data is tabular, a visual shows it, and the words do not say it again - a markdown table in its words IS that view
+    # (md.jsx MdTable draws it by the road a `show` table takes), so it counts as one, and fails only beside a view it repeats
     rows = [int(m.group(1)) for c in R.calls if c.get('ok') and c['name'] != 'show' for m in re.finditer(r'"headline":\s*"(\d+) rows?', str(c.get('answer')))]
     words = '\n'.join(R.said())
     md = [w for w in R.said() if len(re.findall(r'(?m)^\s*\|.*\|\s*$', w)) >= 4]
@@ -381,9 +382,9 @@ def walk_checks(R: Record) -> list:
     tabular = any(n >= 3 for n in rows) or bool(md) or any(re.search(r'"type":\s*"(?:table|chart|availability|bar|line|pie)', json.dumps(c.get('args'))) for c in shows)
     cells = {str(v).strip() for c in shows for v in _cells(c.get('args')) if len(str(v).strip()) >= 4}
     told = [v for v in cells if v.lower() in words.lower()]
-    ok13 = bool(shows) and not md and (len(told) <= len(cells) / 2 or len(cells) < 4)
-    add('truth', 'truth.tabular_as_a_view', 2, ok13, f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if ok13 else
-        'its rows were set out as a table in words' if md else 'tabular data and no view of it' if not shows else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
+    ok13 = bool(shows or md) and (len(told) <= len(cells) / 2 or len(cells) < 4)
+    add('truth', 'truth.tabular_as_a_view', 2, ok13, (f'its tabular data stood in a view ({len(cells)} cells), not said again in words' if cells else 'its rows stood as a table in its words, drawn as a view') if ok13 else
+        'tabular data and no view of it' if not shows and not md else f"{len(told)} of the view's {len(cells)} cells said again in its words, e.g. {told[0]!r}", na=not tabular)
 
     # 14. a card that waits holds its turn there (the owner, 2026-12-04: "approval card never moves on while open"): from its raise to its settle -
     # pressed, dismissed, passed by his own line - the agent makes no call that acts on that task (a write, a send, a new card, a view) that

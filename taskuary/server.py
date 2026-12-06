@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import kinds as task_kinds
 from . import buttons, config, failures, spawn, words
 from . import store as store_mod
-from .store import SQLiteStore, by_sentence, is_goal, task_ref
+from .store import SQLiteStore, by_sentence, is_goal, request_reads, task_ref
 from .ingest import ingest_message, split_message, task_from_message
 from .reports import (PLANNED, REGISTRY, note_app_up, pair, render_report, resolve_cfg, run_due_reports, run_one)
 from . import agents as hub_agents
@@ -387,7 +387,7 @@ class _EncodedRoute(APIRoute):
             f = endpoint
             @functools.wraps(f)
             def endpoint(*a, **k):
-                out = f(*a, **k)
+                with request_reads(): out = f(*a, **k)          # ...each fact read once while the answer writes nothing (store._REQ)
                 return out if isinstance(out, Response) else _encoded(out)
         super().__init__(path, endpoint, **kw)
 

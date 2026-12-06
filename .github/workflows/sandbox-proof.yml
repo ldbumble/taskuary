@@ -39,5 +39,5 @@ jobs:
       - name: The wall's behaviour
         shell: bash
         run: |
-          ts=$(ls tests/test_sandbox*.py 2>/dev/null)
+          ts=$(ls tests/test_sandbox*.py 2>/dev/null || true)
           if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no tests yet"; fi

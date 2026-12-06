@@ -145,6 +145,31 @@ def _():
                     ('revoke the grant', lambda: sw.set_ace(str(root), S, sw.REVOKE))):
         t = time.monotonic(); f(); print(f'   {what}: {round((time.monotonic()-t)*1000)} ms')
 
+@step("Codex's own Windows sandbox (mxc), run by the agents' user")
+def _():
+    import shutil
+    root = Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'p0-codex'; home = root / 'home'; work = root / 'work'
+    for d in (home, work): d.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([shutil.which('npm'), 'install', '--silent', '--no-audit', '--no-fund', '--prefix', str(root), '@openai/codex'],
+                       capture_output=True, text=True, timeout=400)
+    print('   npm install:', r.returncode, (r.stderr or '').strip()[-200:])
+    sw.set_ace(str(root), S, sw.GRANT, sw.MODIFY)
+    codex = str(root / 'node_modules' / '.bin' / 'codex.cmd')
+    env = {**os.environ, 'CODEX_HOME': str(home), 'TMP': str(home), 'TEMP': str(home)}
+    for name, extra in (('version', ['--version']), ('sandbox mxc, echo', ['-c', 'windows.sandbox="mxc"', 'sandbox', '--', 'cmd', '/c', 'echo', 'hi']),
+                        ('sandbox mxc, write the work folder', ['-c', 'windows.sandbox="mxc"', 'sandbox', '--', 'cmd', '/c', 'echo hi> made.txt & type made.txt']),
+                        ('sandbox unnamed, echo', ['sandbox', '--', 'cmd', '/c', 'echo', 'hi'])):
+        cmd = ['cmd', '/c', codex, *extra]
+        for who, start in (('as this account', lambda: subprocess.Popen(cmd, cwd=str(work), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                                                    stderr=subprocess.PIPE, text=True)),
+                           ("as the agents' user", lambda: sw.Walled(cmd, WALL, cwd=str(work), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                                  stderr=subprocess.PIPE, text=True, creationflags=0x08000000))):
+            try:
+                p = start(); out, err = p.communicate(timeout=120)
+                print(f'   [{name}] {who}: rc={p.returncode} out={out.strip()[-160:]!r} err={err.strip()[-300:]!r}')
+            except Exception as e: print(f'   [{name}] {who}: {type(e).__name__}: {e}')
+    shutil.rmtree(root, ignore_errors=True)
+
 @step('clean up')
 def _():
     ss = sw.sid_str(S)

@@ -416,8 +416,10 @@ After: run 47664275109, the merged cleanup with master as of 15:00 UTC merged in
 the parts are dealt by file size, so 2,800 fewer lines dealt the heavy files differently (Windows part 5 drew
 `processing/test_cold_rail_after_restart.py`, 289 s by itself, and part 2 drew `test_presses_count_statements.py` at 461 s beside
 the 365 s query corpus); master grew by some forty commits in between; and three full runs shared the runners while this one ran.
-The long tests are the heavy untouched ones, not waits: none of the slowest fifteen in either slow part is a cleaned test waiting out
-its budget. What the cleanup removed is on the order of a minute or two of fixed sleeping across the whole suite - real, but below
+The long tests are the heavy untouched ones, not waits. One cleaned test did wait out its budget
+(`test_approve_carries_on.py::...test_a_send_whose_wake_never_started...`: it waits for a start that this road never tries - 5 s on
+master, 15 s on CI under the helper's CI slack); its look is now 1 s. That is the risk of the shared helper worth knowing: a wait
+for a state that never comes costs three times its budget on CI, and passes. What the cleanup removed is on the order of a minute or two of fixed sleeping across the whole suite - real, but below
 the noise of a run. The honest gain is flake resistance (a wait that scales its budget on CI instead of a guess), not minutes.
 `tools/test_shard.py`'s measured shares are now stale and are the lever for the part times.
 

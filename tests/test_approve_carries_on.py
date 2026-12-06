@@ -153,7 +153,7 @@ class EveryYesCarriesOn(unittest.TestCase):
              mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []}), \
              mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'):
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'approve')['ok'])
-            until(lambda: tried, 5)
+            until(lambda: tried, 1)       # ...a short look: on this road no start is tried at all, and a wait for one ran out its whole budget
             self.assertTrue(stays(lambda: words(self.s, rid) in events.take(self.s, self.tid)[0], .1), 'the failed start marked it told')
         self.assertIn(words(self.s, rid), events.take(self.s, self.tid)[0]); self.assertIn('Went to paula@northwind.example', events.take(self.s, self.tid)[0])   # ...still past its cursor: its next turn hears it
     def test_a_second_press_while_the_first_wake_is_starting_rides_in_that_turn(self):

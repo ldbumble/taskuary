@@ -49,9 +49,10 @@ def test_his_settings_are_copied_one_way_and_his_originals_are_never_written(his
     assert sandboxsetup.tomllib.loads(cfg)['cli_auth_credentials_store'] == 'file'
     assert (h / 'codex' / 'AGENTS.md').read_text() == 'be brief' and not (h / 'codex' / 'auth.json').exists()     # never a copy of his sign-in
     # ...unchanged, nothing is copied again; a change is, alone
-    assert sandboxsetup.sync() == []
+    # ...on the same system (the copy is stamped with it: a Mac's differs, Claude's sandbox off)
+    with mock.patch.object(sandboxsetup.sys, 'platform', 'win32'): assert sandboxsetup.sync() == []
     time.sleep(0.01); (c / 'CLAUDE.md').write_text('# changed\n')
-    assert sandboxsetup.sync() == ['CLAUDE.md'] and (h / 'claude' / 'CLAUDE.md').read_text() == '# changed\n'
+    with mock.patch.object(sandboxsetup.sys, 'platform', 'win32'): assert sandboxsetup.sync() == ['CLAUDE.md'] and (h / 'claude' / 'CLAUDE.md').read_text() == '# changed\n'
 
 
 def test_the_agents_own_sign_in_kept_in_their_claude_json_survives_a_new_copy_of_his_servers(his):

@@ -863,11 +863,11 @@ def test_a_card_raised_the_second_before_its_turns_answer_waits_lit_in_that_turn
         cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three emails, one card.')
         s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (at(0), cid))
         return [(x['kind'], x.get('status'), [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']]
-    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task)
-    assert chat(1) == [('line', None, []), ('turn', None, ['pending'])]
-    # ...and one raised seconds before stands lit too, never greyed - under its turn's words, as every card that waits (waits_last, 2026-11-26:
-    # it stood alone ABOVE them, the turn's answer drawn under a card he had yet to press)
-    assert chat(3) == [('line', None, []), ('turn', None, ['pending'])]
+    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task), lit, where it was raised: no turn row was
+    # written before it, so it stands on its own - never taken into the turn filed after it (one transcript, pass 3: a card's place is written
+    # once), and that turn's words wait under it until he settles it (locked rule 10: nothing of the agent's after a card that waits)
+    assert chat(1) == [('line', None, []), ('card', 'pending', [])]
+    assert chat(3) == [('line', None, []), ('card', 'pending', [])]
 
 
 def test_a_card_raised_during_its_tasks_first_read_stands_in_its_turn():
@@ -1967,3 +1967,30 @@ def test_the_landing_card_is_a_row_written_where_it_was_raised_and_stays_there_o
     assert where() == [('t:1', 's:sid1:call-1')], 'on every read after, where it was raised - never moved into the next turn'
     [c] = [c for x in chatlog.read(s, tid, catch=False)['items'] if x['kind'] == 'turn' for c in x['cards']]
     assert c['status'] == 'passed', 'and its state is its own row, written in place'
+
+
+def test_a_cards_place_is_written_on_its_row_once_and_never_changes():
+    """One transcript, pass 3: a card's place was worked out at every read from steps and clocks (chatlog._read `after`), a card that came up
+    from the queue was deleted and put again under the turn written after it (_under_it), and one raised before its turn's row was taken into
+    that turn when its answer was filed (_adopt). Its place is written on its row as it is put; its row never moves - the store refuses it."""
+    import sqlite3
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run the deploy'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'fly deploy', 'what': 'Deploy the portal'})})
+    chatlog.advance(s, tid)
+    row = lambda: s._one('SELECT Id, Parent, Body FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{rid}'))
+    first = row()
+    assert json.loads(first['Body'])['after'] == 's:sid1:call-1', 'its place is on its row, written as it was put'
+    with pytest.raises(sqlite3.DatabaseError):
+        with s.lock: s.cx.execute('UPDATE chatlog SET Parent=NULL WHERE Id=?', (first['Id'],))
+    s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    chatlog.update(s, tid, 't:1', state='done', text='Deployed.')
+    assert (row()['Id'], row()['Parent']) == (first['Id'], first['Parent']), 'pressed and the turn ended: the same row, the same place'
+    # ...a card raised before any turn row (the API road), then the answer filed: the card stays where it was raised, loose at the foot
+    loose = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Live', 'text': 'It is live.'})})
+    chatlog.put(s, tid, 'line', 'l-2', {'text': 'Tell Erin it is live'})
+    chatlog.advance(s, tid)
+    before = s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}'))
+    chatlog.answered(s, tid, 91, 'assistant', 'The email to Erin is ready for your Send.', time.strftime('%Y-%m-%d %H:%M:%S'))
+    assert s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}')) == before, 'never taken into the turn filed after it'

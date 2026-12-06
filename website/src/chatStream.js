@@ -37,35 +37,12 @@ export const turnSteps = (t) => {
 // among them at its foot. Drawn there at work and after alike, so nothing moves when the turn ends or writes on under it
 export const withCards = (steps, cards) => {
   if (!cards?.length) return steps;
+  // ...EACH AFTER THE STEP ITS ROW SAYS IT CAME AFTER (`after`, written once as the row was put - chatlog.put; one transcript, pass 3), in the
+  // order raised: `null` before every step, and one whose step this level does not draw (or a row with no place) at the turn's foot. Nothing
+  // places it again here: nothing of the agent's is written under a card that waits (chatlog.step)
   const mark = (c) => ({ k: "card", id: `card:${c.id}`, card: c }), at = new Set((steps || []).map((s) => s.id));
-  // ...ONLY ONE THE SERVER PLACED BEFORE EVERY STEP STANDS AT THE TOP (`after: null`): one with no place given (a server before `after`) or a
-  // step not drawn stands at the foot, in the order raised - never jumped to the top (the owner's live app, 2026-12-01: every card at its turn's top)
-  // ...AND ONE THAT WAITS IS THE TURN'S LAST THING (chatlog.read places it after every step while it waits): a step pushed while it waits - work
-  // that goes on under it, its subagents, its own commands (the owner, 2026-12-02) - joins the work above it, never a row under it
-  // ...UNLESS IT STAYS WHERE IT WAS RAISED (`stays`, chatlog.read: what went on under it would be a new row over it): there it stands, and
-  // the work after it is not drawn until it is settled - then it comes under it, at the foot. Never pushed down (the owner, 2026-12-02)
-  const waits = (c) => c.status === "pending" && c.after !== null && !c.stays;
-  // ...AND NO CARD EVER STANDS ABOVE ONE RAISED BEFORE IT (locked rule 10; a recorded walk, 2026-12-06: he pressed two post cards, the first
-  // waited again for its site's sign-in and went to the foot - under the second, already settled - and four seconds on they traded back):
-  // what was raised after a card that waits stands under it, in the order raised
-  const first = (cards || []).findIndex(waits);
-  const foot = (c, i) => waits(c) || c.after === undefined || (c.after !== null && (!at.has(c.after) || (first >= 0 && i > first)));
-  const after = (id) => (cards || []).filter((c, i) => (id === undefined ? foot(c, i) : !foot(c, i) && c.after === id)).map(mark);
-  const held = (cards || []).find((c) => c.stays && c.status === "pending"), cut = held ? (steps || []).findIndex((s) => s.id === held.after) + 1 : 0;
-  const shown = held && cut > 0 ? steps.slice(0, cut) : steps || [];
-  return [...after(null), ...shown.flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
-};
-// ...the words said while a card waited, from the step it was raised after (`raised`) to where it stands: work that went on under it, in its fold
-// above it - never a thing of its own drawn over the card already on screen
-export const underCards = (steps, cards) => {
-  const out = new Set(), ids = (steps || []).map((s) => s.id);
-  for (const c of cards || []) {
-    for (const id of c.under || []) out.add(id);       // ...what it said while a card that stays waited (chatlog.read `under`), settled or not
-    if (c.raised === undefined || (c.raised === c.after && c.status !== "pending")) continue;
-    const from = c.raised === null ? 0 : ids.indexOf(c.raised) + 1, to = c.status === "pending" || c.after === undefined ? ids.length : ids.indexOf(c.after) + 1;
-    if (from > 0 || c.raised === null) (steps || []).slice(from, to).forEach((s) => s.k === "said" && out.add(s.id));
-  }
-  return out;
+  const after = (id) => cards.filter((c) => (id === undefined ? c.after !== null && !at.has(c.after) : c.after === id)).map(mark);
+  return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
 // ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (the visual check, 2026-12-01: "could not ask you" over every card that waited, and a
 // "Running ... push --force" spinner over a force-push still held): a call the card right after it answers - its card the next thing, still

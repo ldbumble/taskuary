@@ -107,10 +107,15 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
 14. **A found tool is not callable at once on his own Codex (rows 6, 7) - open.** The key that makes Codex list a server's tools again
     (`features.mcp_tool_list_changed`) reaches a card's Codex in its `config.toml` (`harness.codex_config`) and his own Codex as a dotted
     key in `CODEX_CONFIG` (`agents.codex_acp_config`): two roads for one setting, and on the second Codex did not list again (walk
-    `design-question_about_the_draft-codex-1`: no `tools/list` after `find_tools`; the agent ran `taskuary --search` in its shell). The
+    `design-question_about_the_draft-codex-1`: no `tools/list` after `find_tools`; the agent ran `taskuary --search` in its shell; on task 3 it read Taskuary's source and called the door by hand). It is intermittent:
+    in one session a `tools/list` followed each `find_tools` within 0.5 s. Nothing in Taskuary notices a list never read again. The
     shell's `taskuary` verbs are themselves a second road to every tool (`cli.py`, kept "for a CLI with no MCP").
 15. **Who is behind a task is decided twice (row 12) - open.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
     `hasCorrespondent` on the page ("the same list").
+
+16. **`show` offers the type it refuses (row: views) - open.** `text`, `note` and `grid` are among a view's own types, and a view of only
+    words is refused (`viewspec.shown`). The refusal is right; offering them at the top is the flaw - they belong only as elements beside
+    a real view.
 
 ## Walk log
 
@@ -148,6 +153,25 @@ One entry per walk: the task, the road, the score, each deviation and its verdic
 DESIGN (tools): nothing said whose decision the set-aside was; fixed e5a20cf6e (the fact says it was Taskuary's rule, not his no, in the
 held call's answer too). Walk 3: its own summary reads "Taskuary set the draft aside when you asked about Friday, so the reply is unsent" -
 and it still ended. AI, and blocked: owner question 1. **Task 1 is not passed on either road (83.3%).**
+
+### Task 2 - `signed_form_with_signature`
+
+**HIPAA AI, walk 1**: 86/86 (85/86 as walked). **Codex, walk 1**: 86/86. Passed on both. The slip read, filled, signed, one reply card
+with the file, sent at his press. One deviation, the scorer's: `sign_form` "called before any find_tools" - DESIGN (two tables: the product
+lists it for a PDF on the mail, `agenttools.MATERIAL`; the scorer kept its own list). Fixed: the scorer reads the product's table.
+Both roads read the PDF with a shell line (pypdf), not a tool - it worked; noted.
+
+### Task 3 - `mailbox_six_months`
+
+**HIPAA AI, walk 1**: 53/53. Passed: one `read_mailbox` call, two examples word for word from the mailbox.
+
+**Codex, walk 1**: 53/55 (49/55 as walked). **Not passed.**
+
+| deviation | verdict | evidence | fix |
+|---|---|---|---|
+| `read_mailbox` found, not callable: it ran `taskuary read_mailbox` in its shell, read Taskuary's own source, then posted `tools/call` to the tool door by hand - a minute | DESIGN - tools, flaw 14 | no `tools/list` after three `find_tools` answers; in Codex walk 2 of task 1 one followed each within 0.5 s | open |
+| `show {type: text}` refused, "a view of only words ... say them there"; it then said them | DESIGN - visual cards, flaw 16 | `show` lists `text` among its types and refuses a view of only words | open |
+| "All six replies in Sent" scored as a send no record shows | DESIGN - the scorer's word list | `NOT_A_CLAIM` grown per example | fixed: the folder's name is read by its shape |
 
 ## Owner questions
 

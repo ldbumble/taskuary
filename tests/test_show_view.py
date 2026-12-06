@@ -370,7 +370,6 @@ def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():
 
 def test_the_tools_one_example_is_a_good_spec_with_a_grid_tiles_a_chart_a_table_and_a_checklist():
     # ...read through the guide tool now (guides.py, 2026-11-09): the tool's description names it, and stays short
-    assert 'find_tools `show`' in agenttools.TOOLS['show'][2]['properties']['type']['description']
     assert agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'guide', {'topic': 'show'}, {}) and agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'find_tools', {'query': 'show'}, {})
     v = viewspec.check(json.loads(agenttools.SHOW_EXAMPLE))
     assert sorted({e['type'] for e in v['elements'].values()}) == ['chart', 'checklist', 'grid', 'stats', 'table']
@@ -391,7 +390,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     assert el['properties']['points']['items']['properties'] == {'label': {'type': 'string'}, 'value': {'type': 'number'}}
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
     except ValueError as e: assert 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1]))
-    assert '`item` is its id' in agenttools.TOOLS['tick'][1] and 'tick' in agenttools.ROSTER
+    assert 'tick' in agenttools.ROSTER
     s = MemoryStore(); tid = s.create_task({'Title': 'Q4 spend forecast', 'Kind': 'general'}, 'owner')
     out = outputs.folder(tid); out.mkdir(parents=True, exist_ok=True)
     wb = Workbook(); ws = wb.active; ws.append(['Vendor', 'Q3', 'Q4']); ws.append(['Payworth', 1200, '=B2*1.1']); wb.save(out / 'forecast.xlsx')

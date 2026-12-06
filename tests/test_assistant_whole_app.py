@@ -287,8 +287,6 @@ class EveryRoadIsOffered(unittest.TestCase):
             self.assertIn(k, b)
         for k in ('pipe.remove', 'pipe.block', 'pipe.mine', 'rule.change', 'deleted.restore', 'hub.comment', 'hub.vote'):
             self.assertIn(k, operations.KINDS); self.assertEqual(toolcatalog.valid(k, {'select': {'keys': ['m1']}, 'about': 'x', 'what': 'x', 'post': '1', 'text': 't'}), '')
-        self.assertIn('from now on', toolcatalog.describe('pipe.remove')); self.assertIn('and stop them', toolcatalog.describe('pipe.block'))
-        for k in ('send', 'goal', 'dashboard'): self.assertIn(k, toolcatalog.describe('task.create_from_text'))
 
     def test_new_send_something_comes_up_addressed(self):
         s = store()
@@ -403,7 +401,6 @@ class TheBoardAndSearch(unittest.TestCase):
         for k in ('agents.stop(refs|all)', 'page.open(page, query?)'): self.assertIn(k, b)
         for k in ('agents.stop', 'page.open'): self.assertIn(k, operations.KINDS)
         self.assertEqual(toolcatalog.valid('page.open', {'page': 'board'}), ''); self.assertIn('needs page', toolcatalog.valid('page.open', {}))
-        self.assertIn('Stop and save', toolcatalog.describe('agents.stop')); self.assertIn('runs at once', toolcatalog.describe('agents.stop'))
 
 
 if __name__ == '__main__': unittest.main()

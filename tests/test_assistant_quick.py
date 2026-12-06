@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import agents, clipool, concierge, general
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 FAKE = os.path.join(os.path.dirname(__file__), 'fake_claude.py')
 
@@ -181,7 +182,6 @@ def test_a_general_agent_killed_mid_turn_reads_stopped_offers_continue_and_conti
     """After its CLI dies part-way through a turn the turn is not sent again - so the session ends, its conversation saved: the task
     reads stopped (taskstate), the detail says how the run ended (runEnded, which draws the bar's Continue: taskWorkspace.barContinues),
     and Continue (/continue-work) picks that same conversation back up on a new process."""
-    import time
     from taskuary import server, taskstate, workerstate
     s = MemoryStore()
     s.upsert_agent('claude', 'general', 'cli', json.dumps({'cmd': 'claude', 'args': ['-p', '--dangerously-skip-permissions', '--output-format', 'stream-json', '--verbose']}))
@@ -197,26 +197,18 @@ def test_a_general_agent_killed_mid_turn_reads_stopped_offers_continue_and_conti
     with pytest.raises(RuntimeError, match='stopped in the middle of its turn'):
         sess.send_prompt('now write it up')
     assert len(_args(fast_fake)) == 1                                # nothing started again, not even as a fresh conversation
-    for _ in range(50):
-        if not sess.alive: break
-        time.sleep(0.05)
+    until(lambda: not sess.alive, 2.5)
     assert not sess.alive and workerstate.ended(s, tid) == 'failed'
     assert taskstate.state(s, s.get_task(tid)) == 'stopped'
     monkeypatch.setattr(server, 'store', s)
     c = TestClient(server.app)
     assert c.get(f'/api/tasks/{tid}').json()['runEnded'] == 'failed'
     assert c.post(f'/api/tasks/{tid}/continue-work', json={}).json()['continued']
-    for _ in range(100):
-        args = _args(fast_fake)
-        if len(args) == 2 and any('"ev": "turn"' in l and '"n": 1' in l for l in fast_fake.read_text().splitlines()[-3:]): break
-        time.sleep(0.05)
+    until(lambda: len(_args(fast_fake)) == 2 and any('"ev": "turn"' in l and '"n": 1' in l for l in fast_fake.read_text().splitlines()[-3:]), 5)
     resumed = _args(fast_fake)[-1]
     assert resumed[resumed.index('--resume') + 1] == sid                # the same conversation, on a new process
-    for _ in range(100):                                                # ...and once its turn is answered, nothing is left live
-        live = general.session_for(tid)
-        if live is None or not live.busy: break
-        time.sleep(0.05)
-    if live: live.close(learn=False)
+    until(lambda: (lv := general.session_for(tid)) is None or not lv.busy, 5)      # ...and once its turn is answered, nothing is left live
+    if (live := general.session_for(tid)): live.close(learn=False)
     general.drop_session(tid)
 
 

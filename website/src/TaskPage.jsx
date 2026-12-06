@@ -101,7 +101,7 @@ import { letterCards, waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { askNote, closeoutOf, decidedAsk, heldGroups, splitHeld } from "./reviewProposal.js";
 import PassedCard from "./PassedCard.jsx";
-import { isPassed, isReplaced, noteRead } from "./cardView.js";
+import { isPassed, isReplaced, noteRead, oneNodeEach } from "./cardView.js";
 import { sentStands, WENT } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -2329,7 +2329,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       went={sentHere?.id === pendingReview.ReviewId ? sentHere : null} toRow={inRow} onSent={sent}
       why={rec?.state === "draft_ready" ? rec.why || "" : ""}
       onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /> }] : [];
-  const turnCards = [...replyNode, ...passedCards, ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, at: rs[0].CreatedAt || "", rid: rs[0].ReviewId, waits: true, steps: true,
+  const turnCards = oneNodeEach([...replyNode, ...passedCards, ...batches.map((rs) => ({ key: `batch:${rs[0].Batch}`, at: rs[0].CreatedAt || "", rid: rs[0].ReviewId, waits: true, steps: true,
       node: <BulkReview rows={rs} tid={t?.TaskId} onChanged={decided} /> })), ...replacedCards, ...unsentCards, ...pressedCards.map((g) => ({ key: g.key, at: g.at, rid: g.reviews[0].ReviewId,
       // ...a card he pressed is the card he pressed (the owner, 2026-12-04: "Keep the cards the same. Never change them."): the one ReviewDecision
       // it was while it waited, under its key, settled - every option greyed - never a summary card swapped in at the press
@@ -2345,7 +2345,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, letter: true,
         node: <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} onChanged={decided} /> })),
     ...allReviews.filter((r) => r.Kind !== "action" && r.Kind !== "slot" && WENT.includes(r.Status) && r.ReviewId !== sentBox?.id)
-      .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <ReviewDecision review={r} went={sentHere?.id === r.ReviewId ? sentHere : null} /> }))];
+      .map((r) => ({ key: `rv:${r.ReviewId}`, at: r.CreatedAt || "", rid: r.ReviewId, node: <ReviewDecision review={r} went={sentHere?.id === r.ReviewId ? sentHere : null} /> }))]);
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
   const sentCarded = !!sentReview && turnCards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
   // ...the reply in it only once it is written (replyCardShown): a reply owed that nobody wrote is the agent's to draft - never an empty box

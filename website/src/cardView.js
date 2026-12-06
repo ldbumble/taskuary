@@ -82,6 +82,10 @@ export const viewOf = (r) => {
   return n && n.asked > at ? n.v : own;
 };
 export const isPassed = (r) => viewOf(r).state === "set_aside";
+// ...AND ONE REVIEW IS ONE NODE, whichever read lit it (the HIPAA walk, 2026-12-06: his line set the waiting reply aside, the chat's read brought
+// its view set_aside while the task's read still held it pending - so the reply's own node and the moved-past node, both `rv:<id>`, stood in the
+// one frame and the card was drawn twice, the turn 374 -> 706 -> 375 px): the first node of each key, the rest never drawn
+export const oneNodeEach = (nodes) => { const seen = new Set(); return (nodes || []).filter((n) => !seen.has(n.key) && seen.add(n.key)); };
 export const isFailed = (r) => viewOf(r).state === "failed";
 export const isReplaced = (r) => viewOf(r).aside === REPLACED_SAID && !!String(r?.DraftText || "").trim();
 // ...a proposal he pressed, kept as its pressed card (PassedCard): approved, dismissed by him, or failed - never a held step or a close-out's

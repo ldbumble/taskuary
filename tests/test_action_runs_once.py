@@ -10,7 +10,7 @@ def test_two_presses_of_one_approve_run_the_action_once():
     tid = s.create_task({'Title': 'Run the monthly export', 'Kind': 'general', 'Status': 'waiting'}, 'router')
     rv = proposals.queue(s, tid, {'action': 'settings', 'changes': [{'name': 'poll_minutes', 'value': '5'}], 'why': 'the export comes in fast'}, 'agent')
     rid, ran, outs = rv['reviewId'], [], []
-    def slow(*a, **k): ran.append(1); time.sleep(.3); return {'said': 'written'}
+    def slow(*a, **k): ran.append(1); time.sleep(.3); return {'said': 'written'}      # sleep is the point: a slow act, still running at the second press
     with mock.patch.object(proposals, 'execute', slow), mock.patch.object(proposals, 'settle'), mock.patch('taskuary.general.approved'):
         ts = [threading.Thread(target=lambda: outs.append(verdicts.decide(s, s.get_review(rid), 'approve'))) for _ in range(2)]
         for t in ts: t.start()

@@ -7,6 +7,7 @@ import os, tempfile, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
+from tests.waiting import until
 
 from taskuary import concierge, demo, faults, server, terminal, workerstate
 from taskuary.store import SQLiteStore
@@ -25,7 +26,7 @@ class AgentStatesAgreeTests(unittest.TestCase):
             demo.seed(cls.s); cls.w = faults.world(cls.s)
         from taskuary import processing_startup
         processing_startup.initialize(cls.s)             # the rail reads the processing inventory, as the app's startup turns it on
-        import time; time.sleep(0.6)                     # the asking replays finish typing and park
+        until(lambda: all(workerstate.status(cls.s, cls.w[f'{k}-asking'])['state'] == 'input_needed' for k in ('coding', 'general')))   # the asking replays finish typing and park
         # what the pages read: the session rows (the header), the task list (its chip and the Board's column), the rail
         with mock.patch.object(server, 'store', cls.s):
             c = TestClient(server.app, base_url='http://127.0.0.1')

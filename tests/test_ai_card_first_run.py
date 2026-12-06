@@ -91,7 +91,7 @@ class AiCardFirstRunTests(unittest.TestCase):
         def answer(b):
             if 'Reply with: ok' in json.dumps(b.get('messages')):
                 with lock: asked.append(b['model']); live[0] += 1; peak[0] = max(peak[0], live[0])
-                time.sleep(0.8)
+                time.sleep(0.8)                              # sleep is the point: a model that takes its time to answer
                 with lock: live[0] -= 1
                 return said('ok')
             return said(json.dumps(VERDICT))
@@ -111,7 +111,7 @@ class AiCardFirstRunTests(unittest.TestCase):
         asked = []
         def answer(b):
             asked.append(b['model'])
-            if b['model'] == 'x-deep': time.sleep(3)
+            if b['model'] == 'x-deep': time.sleep(3)         # sleep is the point: a model slower than PROBE_WAIT
             return said('ok') if 'Reply with: ok' in json.dumps(b.get('messages')) else said(json.dumps(VERDICT))
         for boxes in ({'model': 'x-core', 'strong_model': 'x-deep'}, {'light_model': 'x-core', 'model': 'x-deep'}):
             firstrun._ANSWERED.clear(); asked.clear(); self.s = MemoryStore(); self.cid = self.s.get_connector_by_type('hipaa_ai')['ConnectorId']

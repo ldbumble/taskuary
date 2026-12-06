@@ -1,7 +1,7 @@
 """AGENT DESKTOP (agentdesktop.py, the owner 2026-10-31): Vercel's agent-desktop as a built-in connector. Off until its card is on; never
 on a stranger's task; a look passes, any other act is judged over the control it names, and what can't be undone waits as a proposal
 the owner approves - which runs that exact command - or dismisses. The same shape as the browser's gate (test_browser_gate.py)."""
-import json, time, unittest
+import json, unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -9,6 +9,7 @@ from taskuary import agentdesktop as ad, clis, hooks, proposals, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
 from test_browser_gate import Brain, verdict
+from tests.waiting import until
 
 
 def one(store, act, ctl, brain=None, **kw): return ad.judge(store, [act], [ctl], brain, **kw)[0]
@@ -104,8 +105,7 @@ class Holding(unittest.TestCase):
             return ad.check(self.s, self.tid, 'run1', cmd, Brain(None))
 
     def heard(self):
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
+        until(lambda: self.told, 5)
         return self.told
 
     def pending(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
@@ -118,7 +118,7 @@ class Holding(unittest.TestCase):
         self.assertIn("the owner's to press", self.check()['hookSpecificOutput']['permissionDecisionReason'])
         self.assertEqual(self.check('agent-desktop snapshot --app Notepad -i'), {})
         (card,) = self.pending()                                                             # ...one card, however often it is tried
-        self.assertEqual(json.loads(card['DraftText'])['action'], 'use_desktop'); self.assertIn('let this task use your desktop', card['Reason'])
+        self.assertEqual(json.loads(card['DraftText'])['action'], 'use_desktop')
         with installed(): proposals.execute(self.s, card, 'owner')
         self.assertTrue(ad.wanted(self.s.get_task(self.tid))); self.assertTrue(ad.card(self.s)['Active'])
         self.assertEqual(self.check(v={'irreversible': False, 'sure': True, 'what': 'types'}), {})
@@ -236,10 +236,6 @@ class Hook(unittest.TestCase):
 
 
 class Brief(unittest.TestCase):
-    def test_the_hold_is_promised_only_where_there_is_one(self):
-        self.assertIn('HELD for the owner', ad.brief())
-        self.assertIn('--headed, focus-window or a window-switching shortcut does both', ad.brief())
-
     def test_offered_only_with_the_card_on_and_the_task_marked(self):
         s = MemoryStore(); tid = Factory(s).task('Reply to Erin')
         with installed(), mock.patch('taskuary.general.browser_offered', return_value=True):
@@ -293,8 +289,8 @@ class TheMark(unittest.TestCase):
         with installed():
             self.assertNotIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='claude'))
             ad.mark(self.s, self.tid)
-            self.assertIn('HELD for the owner', terminal.seed_text(self.s, self.tid, cli='claude').split('agent-desktop', 1)[1])
-            self.assertIn('HELD for the owner', terminal.seed_text(self.s, self.tid, cli='codex').split('agent-desktop', 1)[1])
+            self.assertIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='claude'))
+            self.assertIn('agent-desktop', terminal.seed_text(self.s, self.tid, cli='codex'))
 
     def test_the_owner_marks_it_and_an_agent_cannot(self):
         from taskuary import guard

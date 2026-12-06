@@ -451,14 +451,15 @@ _GIT_EXEC = re.compile(r'(?:core\.(?:sshcommand|hookspath|fsmonitor|editor|askpa
                        r'|diff\.external|filter\..*|protocol\..*|uploadpack\..*|url\..*|remote\..*\.(?:url|pushurl|uploadpack|receivepack|proxy|vcs)'
                        r'|sequence\.editor|gpg\..*|ssh\.variant|http\.(?:.*\.)?proxy|.*\.(?:textconv|command|cmd|driver|helper|program|process|tool))')
 _GIT_ENV = re.compile(r'(?<![\w$])(?:export\s+|set\s+"?|\$env:)?(GIT_(?:SSH(?:_COMMAND)?|CONFIG(?:_PARAMETERS|_COUNT|_KEY_\d+|_VALUE_\d+|_GLOBAL|_SYSTEM)?'
-                      r'|EXTERNAL_DIFF|ASKPASS|EDITOR|SEQUENCE_EDITOR|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR))\s*=\s*("[^"]*"|\'[^\']*\'|[^\s;&|]*)', re.I)
+                      r'|EXTERNAL_DIFF|ASKPASS|EDITOR|SEQUENCE_EDITOR|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR))\s*=(\s*"[^"]*"|\s*\'[^\']*\'|[^\s;&|]*)', re.I)
 # ...the key each one stands for, so one set to nothing reads as git's own key set to nothing (_is_off): `GIT_EDITOR=true git rebase --continue`
 _ENV_KEY = {'GIT_EDITOR': 'core.editor', 'GIT_SEQUENCE_EDITOR': 'sequence.editor', 'GIT_SSH': 'core.sshcommand', 'GIT_SSH_COMMAND': 'core.sshcommand',
             'GIT_ASKPASS': 'core.askpass', 'GIT_EXTERNAL_DIFF': 'diff.external', 'GIT_CONFIG_GLOBAL': 'core.hookspath', 'GIT_CONFIG_SYSTEM': 'core.hookspath'}
 
 # ...WHAT TURNS EACH KIND OF KEY OFF: a null device for any; a no-op program where the value IS a program; a false for a switch. Never "false" for a
 # path: core.hooksPath=false is a folder named false, which the agent can fill
-_NULL, _NOOP, _NO = {'', 'nul', '/dev/null'}, {'true', ':'}, {'false', '0', 'no', 'off'}
+_NULL, _NOOP, _NO = {'nul', '/dev/null'}, {'', 'true', ':'}, {'false', '0', 'no', 'off'}
+# ...and never an empty path: core.hooksPath= reads hooks from where git stands, the agent's own folder
 _OFF = [(re.compile(r'core\.hookspath'), _NULL), (re.compile(r'core\.fsmonitor'), _NULL | _NO),
         (re.compile(r'core\.(?:sshcommand|editor|askpass|gitproxy)|sequence\.editor|diff\.external|.*\.(?:textconv|command|cmd|helper|program)'), _NULL | _NOOP)]
 def _is_off(k: str, v: str) -> bool: return any(r.fullmatch(k) and v.strip().strip('"\'').casefold() in vs for r, vs in _OFF)

@@ -318,6 +318,9 @@ def _push(a: dict, cwd: str) -> dict:
     if any(_FORCE.match(f) for f in fl) or any(r.startswith(('+', ':')) for r in refs):
         return {**a, 'kind': 'destroy_repo', 'what': 'force-push or delete a branch on the remote', 'why': pp.why('destroy_repo')}
     if any(f in ('--all', '--tags', '--follow-tags') for f in fl): return a
+    # ...A BRANCH RUNS FREE ONLY TO ITS OWN ORIGIN (the owner's live coding task, 2026-12-06: a branch pushed by URL to another person's fork ran
+    # with no press once a wrongly held setting stopped hiding it): any other remote, URL or folder carries his code off to someone else
+    if a.get('to') != '' and not str(a.get('to') or '').startswith('@'): return a
     br = gate.target(a, cwd)[1]
     # ...and where git could not say which branch is the default, any push ships: a branch unread is never "his to not care about"
     if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(folder(cwd, a.get('to') or ''))) is None or br == d: return a

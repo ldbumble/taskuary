@@ -115,6 +115,10 @@ SHELL = [
     ('git push origin main', pp.PRESS), ('git push origin master', pp.PRESS), ('git push', pp.PRESS), ('gh pr merge 12 --squash', pp.PRESS),
     ('gh release create v1.2.0', pp.PRESS), ('npm publish', pp.PRESS), ('gh pr create --fill', pp.PRESS), ('gh pr comment 3 --body "Done"', pp.PRESS),
     ('gh issue create --title "Totals"', pp.PRESS),
+    # ...a branch goes free only to its own origin (his live task, 2026-12-06: a branch pushed by URL to another person's fork ran unpressed)
+    ('git -c core.hooksPath=NUL push https://github.com/someone-else/ledger.git HEAD:refs/heads/fix', pp.PRESS),
+    ('git push git@github.com:someone-else/ledger.git fix', pp.PRESS), ('git push upstream fix', pp.PRESS), ('git push ../other fix', pp.PRESS),
+    ('git -c core.hooksPath=NUL push -u origin fix/rounding', pp.RUN), ('git -c core.hooksPath=NUL fetch origin master', pp.RUN),
     # destruction
     ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
     ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),

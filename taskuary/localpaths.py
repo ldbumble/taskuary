@@ -70,7 +70,7 @@ def resolve(raw: str, allowed: list, windows: bool = None) -> Path | None:
         if p is None: return None
         p = p.resolve()
     except (OSError, ValueError, RuntimeError): return None
-    # ...each root as the file system names it: Windows hands the temp folder out by its 8.3 short name (C:/Users/ABCDEF~1/...) and
+    # ...each root as the file system names it: Windows hands the temp folder out by its 8.3 short name (its 8.3 form, a ~1 at the end of a folder name) and
     # resolve() spells the path long, so a file in it was never "under" its root - his path drawn as words, no link (walk, 2026-12-05)
     if not any(p == r or p.is_relative_to(r) for r in (_real(x) for x in allowed)): return None
     return p if p.exists() else None

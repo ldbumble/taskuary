@@ -51,23 +51,4 @@ class Says(unittest.TestCase):
         self.assertEqual(blocked['says'], ws.SAYS)
 
 
-class EverySurface(unittest.TestCase):
-    """No site may spell the state its own way any more: the sentences appear in code ONLY in lanes.json."""
-    def test_no_python_or_desktop_site_composes_the_sentence_itself(self):
-        import re
-        spelled = re.compile(r'(stopped and is waiting on you|asked you something|parked at its prompt|stopped at its prompt|stopped - waiting on you|(?<!what )needs your approval)')
-        blank = lambda m: '\n' * m.group(0).count('\n')                 # strip a comment, keep the line numbers
-        bad = []
-        for sub, exts in (('taskuary', ('.py',)), ('website/src', ('.js', '.jsx'))):
-            for dp, _, fns in os.walk(os.path.join(ROOT, sub)):
-                if 'demo' in dp or 'node_modules' in dp or 'web' + os.sep + 'assets' in dp: continue
-                for fn in fns:
-                    if not fn.endswith(exts) or fn.startswith('demo'): continue
-                    src = open(os.path.join(dp, fn), encoding='utf-8', errors='replace').read()
-                    if fn.endswith('.py'): src = re.sub(r'(?m)#.*$', '', re.sub(r'("""|\'\'\')[\s\S]*?\1', blank, src))
-                    else: src = re.sub(r'(?m)(^\s*//.*$|\s// .*$)', '', re.sub(r'/\*[\s\S]*?\*/', blank, src))
-                    bad += [f'{fn}:{i}' for i, line in enumerate(src.splitlines(), 1) if spelled.search(line)]
-        self.assertEqual(bad, [], 'these compose the agent sentence themselves; read it from lanes.json')
-
-
 if __name__ == '__main__': unittest.main()

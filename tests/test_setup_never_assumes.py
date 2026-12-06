@@ -62,7 +62,6 @@ class FreshMachine(unittest.TestCase):
         self.assertFalse(st['brain']['ready']); self.assertEqual(st['brain']['name'], '')
         self.assertEqual(st['step'], 'ai')
         self.assertIsNone(VENDORS.search(st['next']), st['next']); self.assertIsNone(CLAIMS.search(st['next']), st['next'])
-        self.assertIn('pick', st['next'].lower(), 'it asks the person to choose')
 
 
 class NothingIsAssumedTests(FreshMachine):

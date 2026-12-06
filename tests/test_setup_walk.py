@@ -61,7 +61,6 @@ class WalkStartsTests(unittest.TestCase):
         r, _ = post(s, 'set up a weekly refunds report', sessions)
         text, kw = sessions['s'].said[0]
         self.assertFalse(kw.get('as_owner', True), 'the opening turn is an instruction, not the owner speaking')
-        self.assertIn('just asked for this', text)          # a fact about the ask (no "begin the walk" order, 2026-11-27)
         # and the owner is not quoted twice: their ask is said once, and it is their own turn
         said = [c for c in s.list_comments(r.json()['taskId']) if 'refunds report' in (c['Body'] or '')]
         self.assertEqual(len(said), 1)
@@ -198,14 +197,9 @@ class WalkProcedureTests(unittest.TestCase):
         if external: s.tag_task(tid, general.SETUP_EXTERNAL, actor='owner')
         return general._prompt(s, tid)[0]
 
-    def test_a_taskuary_configuration_walk_keeps_the_shipped_procedure(self):
-        self.assertIn('# Taskuary setup walkthrough', self._walk())
-
     def test_a_walk_over_the_owners_own_systems_drops_it_and_says_what_the_job_is(self):
         p = self._walk('log into adp and clock me in', external=True)
         self.assertNotIn('# Taskuary setup walkthrough', p)
-        self.assertIn('PROCEDURE FOR THIS JOB', p)          # still given a shape, just not that one
-        self.assertIn('not about configuring Taskuary', p)
 
     def test_the_sort_is_the_models_reading_and_an_unsure_answer_keeps_the_skill(self):
         s = MemoryStore()
@@ -218,11 +212,6 @@ class WalkProcedureTests(unittest.TestCase):
         self.assertFalse(concierge.walk_is_external(s, 'anything', llm=junk))
         self.assertFalse(concierge.walk_is_external(s, 'anything', llm=blew_up))
         self.assertFalse(concierge.walk_is_external(s, 'anything'))          # no brain: the skill stays
-
-    def test_the_sort_reads_intent_and_carries_no_word_list(self):
-        # standing rule: never route on regex or keywords - the model returns the verdict, code validates
-        self.assertNotIn('adp', concierge.WALK_SORT.lower())
-        self.assertNotIn('re.search', concierge.WALK_SORT)
 
 
 if __name__ == '__main__':

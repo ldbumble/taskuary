@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import acpadapter, agents, cliinstall, clis, guard, server, troubleshoot
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 pytestmark = pytest.mark.acp                     # keeps clis.ADAPTERS (conftest.no_real_acp_adapters)
 PKG, WANT = acpadapter.split(clis.ADAPTERS['claude']['pkg'])
@@ -201,9 +202,7 @@ def test_with_no_global_adapter_the_first_start_fetches_taskuary_s_own_copy_and_
     with mock.patch.object(agents.pathcache, 'which', return_value=None), \
          mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
         assert launch() == ['npx', '-y', f'{PKG}@{WANT}']                      # ...the first start is not held up: npx, the fetch behind it
-        for _ in range(100):
-            if acpadapter.kept(ad): break
-            import time; time.sleep(0.05)
+        assert until(lambda: acpadapter.kept(ad))
         assert launch() == [acpadapter.kept(ad)]                                # ...and the next runs the copy, no npx
     assert len(fetched) == 1 and fetched[0][1:4] == ['install', '--prefix', str(acpadapter._kept_dir(ad))] and fetched[0][-1] == f'{PKG}@{WANT}'
     assert not npm_installs(npm)                                                # ...the owner's global npm untouched

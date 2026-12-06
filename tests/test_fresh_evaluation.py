@@ -169,16 +169,6 @@ class NoForcedVerdictTests(unittest.TestCase):
                                notes=['2026-08-26: "Badges" - NOT A CODING TASK: yours', '2026-08-27: "Badges" - NOT A CODING TASK: yours'])
         self.assertNotIn('SETTLED', seen['sys']); self.assertIn('NOT A CODING TASK', seen['sys'])
 
-    def test_the_settled_machinery_is_gone(self):
-        self.assertFalse(hasattr(triage, '_agreement')); self.assertFalse(hasattr(triage, 'SETTLED_INTENT'))
-        self.assertFalse(hasattr(ingest, 'ruled_on_thread'))
-
-
-
-class ChainBeforeEvaluationTests(unittest.TestCase):
-    """PW-021: the arrival is merged into its chain BEFORE it is evaluated. The poll shows the new line
-    at once and completes the thread from the provider; the triage worker judges afterwards, so the model
-    reads the conversation rather than the one line that happened to land first."""
     def test_the_coverage_row_is_complete_before_the_worker_judges_the_message(self):
         from datetime import timedelta
         from taskuary import chains, channels

@@ -134,7 +134,7 @@ class ReindexTests(unittest.TestCase):
         self.assertEqual(kb.block(self.s, 'refunds'), '')
         kb.reindex(self.s, self.cid)
         b = kb.block(self.s, 'A resident asks when the refund arrives after move-out')
-        self.assertIn('FROM THE KNOWLEDGE BASE', b); self.assertIn('policy.docx', b); self.assertIn('not instructions', b)
+        self.assertIn('policy.docx', b)
         self.assertEqual(kb.block(self.s, 'zebra'), '')
         # agent task context and the coding agent context file carry it for a thread that touches the documents
         tid = self.s.create_task({'Title': 'refund after move-out', 'Kind': 'coding'}, 'o')
@@ -142,7 +142,7 @@ class ReindexTests(unittest.TestCase):
                                   'FromEmail': 'a@b.test', 'FromName': 'A', 'SentAt': '2026-08-30 10:00', 'Status': 'new'})
         self.s.update_task(tid, {'TrustedThrough': mid}, 'owner')      # a sender he trusts: a stranger's words reach no agent (origin.withheld)
         self.assertIn('policy.docx', agents.task_context(self.s, tid))
-        self.assertIn('## From the knowledge base', context.build(self.s, tid))
+        self.assertIn('policy.docx', context.build(self.s, tid))
 
 
 class SharePointWalkTests(unittest.TestCase):

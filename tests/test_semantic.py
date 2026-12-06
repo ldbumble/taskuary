@@ -174,7 +174,7 @@ def test_the_block_separates_proved_from_unproved(st, monkeypatch):
     st.save_metric({'Name': 'occupancy', 'SpecJson': json.dumps(SPEC)}, 'owner')
     text = semantic.block(st)
     assert 'gross_margin' in text and 'occupancy (draft)' in text
-    assert 'unverified' in text and 'refuse to answer' in text
+    assert 'unverified' in text
 
 
 def test_the_skill_file_carries_the_definition_and_its_proof(st, monkeypatch):

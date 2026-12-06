@@ -16,6 +16,7 @@ to use them, which is exactly how this leaked in the first place.
 import json
 import unittest
 from unittest import mock
+from tests.waiting import until
 
 from taskuary import agents, llm, redact, terminal
 from taskuary.store import MemoryStore
@@ -488,9 +489,10 @@ class TheCardHarnessRelayTests(unittest.TestCase):
     def test_agents_streaming_at_once_never_hold_the_apps_own_threads(self):
         """A stream is held while its model thinks. More of them than the server's shared pool has threads (40), each on an endpoint that
         says nothing yet - and a plain read of the app still answers at once."""
-        import threading, time
+        import threading
         from fastapi.testclient import TestClient
         from taskuary import relay, server
+        from tests.waiting import until
         N, s, go, lock, open_ = 45, MemoryStore(), threading.Event(), threading.Lock(), []
         cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Secret': CODE, 'Active': 1,
                                 'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'hydrogen'})}, 't')
@@ -506,8 +508,7 @@ class TheCardHarnessRelayTests(unittest.TestCase):
                     for _ in range(N)]
             try:
                 for t in asks: t.start()
-                end = time.monotonic() + 20
-                while len(open_) < N and time.monotonic() < end: time.sleep(0.05)
+                until(lambda: len(open_) >= N, 20)
                 t = threading.Thread(target=lambda: health.append(c.get('/api/health').status_code), daemon=True); t.start(); t.join(5)
                 self.assertEqual(health, [200], f'the app waited on {len(open_)} streams')
                 self.assertEqual(len(open_), N)

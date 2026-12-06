@@ -133,8 +133,7 @@ def test_a_judge_that_raises_leaves_the_run_unjudged_and_it_reaches_you():
     assert judged({'route': {'alert': {'how': 'ai', 'when': 'x'}}}, boom) == {'alert': True}
 
 
-def test_the_prompt_no_longer_asks_for_a_sentence():
-    assert 'one short sentence' not in reports.JUDGE_SYSTEM
+def test_the_judge_is_sized_for_yes_and_no_only():
     assert reports.JUDGE_TOKENS < 300        # it was sized for four yes/nos AND a sentence each
 
 
@@ -424,7 +423,6 @@ def test_the_alert_line_is_named_for_being_immediate_not_for_a_device():
     """It goes to whichever live channel the owner picked - as often email as WhatsApp (the owner,
     2026-09-17: "why does this say phone if it can go to email?")."""
     assert 'phone' not in reports.LINE_SAYS['alert']
-    assert 'right away' in reports.LINE_SAYS['alert']
 
 
 # ── the Assistant with no rule of its own ───────────────────────────────────────────────

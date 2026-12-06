@@ -86,8 +86,3 @@ def test_with_nothing_recorded_the_section_is_left_out_entirely():
     from taskuary import assistant
     assert 'WHEN TASKUARY WAS RUNNING' not in assistant.inputs(store(), [])
 
-
-def test_the_instruction_warns_against_calling_a_shut_app_a_dead_scheduler():
-    from taskuary import assistant
-    assert 'WHEN TASKUARY WAS RUNNING' in assistant.PROMPT
-    assert 'cannot fire while the app is shut' in assistant.PROMPT

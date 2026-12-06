@@ -509,7 +509,6 @@ def test_an_ask_that_only_pulls_and_summarizes_gets_the_report_verdict_not_steps
     assert out['verdict'] == 'report' and 'config' not in out and 'flow' not in out['report']
     assert out['report']['type'] == 'taskuary' and out['report']['ai_prompt'] == 'Summarize what is open.'
     assert out['explain'].startswith(compose.REPORT_VERDICT) and 'every run of one is a task' in out['explain']
-    assert 'Judge it from what they ask for' in seen['system']
 
 
 def test_drafted_steps_that_only_read_come_back_as_the_report_with_the_same_query(db):

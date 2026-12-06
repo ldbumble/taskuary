@@ -11,6 +11,7 @@ from unittest import mock
 import pytest
 
 import walkworld
+from tests.waiting import until
 
 
 @pytest.fixture
@@ -84,19 +85,20 @@ def test_readers_queued_behind_one_build_share_the_next_one():
     from taskuary.store import MemoryStore
     s, top, calls = MemoryStore(), [1], []
     funnel.invalidate()
-    first_in, release = threading.Event(), threading.Event()
+    first_in, second_in, release, asks, signature = threading.Event(), threading.Event(), threading.Event(), [], funnel.workers_signature
     def slow_build(_store, **kw):
         n = len(calls); calls.append(n)
         top[0] += 1                                             # the agent writes during every build
         if n == 0: first_in.set(); release.wait(5)
-        elif n == 1: time.sleep(.3)                             # the second build runs while the last two ask
+        elif n == 1: second_in.set(); until(lambda: len(asks) >= 4, 5)   # the second build runs while the last two ask
         return {'rev': f'b{n}', 'items': [], 'lanes': [], 'counts': {}}
     answers = []
     read = lambda: answers.append(funnel.pile(s, observed=[], quiet=True)['rev'])
-    with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=slow_build),          mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]):
+    with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=slow_build),          mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]), \
+         mock.patch.object(funnel, 'workers_signature', side_effect=lambda o: asks.append(1) or signature(o)):   # read as each one asks, before it waits its turn
         a = threading.Thread(target=read); a.start(); assert first_in.wait(2)
-        b = threading.Thread(target=read); b.start(); time.sleep(.05)
-        release.set(); time.sleep(.1)                           # b now builds again, with the write made during a's
+        b = threading.Thread(target=read); b.start(); assert until(lambda: len(asks) >= 2)
+        release.set(); assert second_in.wait(5)                 # b now builds again, with the write made during a's
         c, d = threading.Thread(target=read), threading.Thread(target=read)
         c.start(); d.start()
         for t in (a, b, c, d): t.join(5)

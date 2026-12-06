@@ -17,6 +17,7 @@ class GuideTracksTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); self.db = str(Path(self.dir.name) / 't.db')
         self.guide = (Path(triage.__file__).parent / 'templates' / 'triage.md').read_text(encoding='utf-8')
+        self.head = self.guide.strip().splitlines()[0]          # the shipped guide's own first line, whatever it says
 
     def tearDown(self): self.dir.cleanup()
 
@@ -31,14 +32,14 @@ class GuideTracksTests(unittest.TestCase):
     def test_a_shipped_guide_moves_on_with_the_template_and_keeps_the_history(self):
         old = 'Classify one inbound work message. (an earlier guide)'
         doc = self._with(old, 'histgen', last=old)
-        self.assertIn('# How to triage what arrives', doc)
+        self.assertIn(self.head, doc)
         self.assertNotIn('an earlier guide', doc)
         self.assertIn('vendor newsletters', doc)
 
     def test_an_edited_guide_is_left_as_it_was_edited(self):
         doc = self._with('My own way of triaging.', 'histgen', last='Classify one inbound work message. (an earlier guide)')
         self.assertIn('My own way of triaging.', doc)
-        self.assertNotIn('# How to triage what arrives', doc)
+        self.assertNotIn(self.head, doc)
 
     def _unprinted(self, by):
         """A guide put there before the fingerprint was kept: the 2026-10-09 migration wrote it and recorded no sha."""
@@ -53,7 +54,7 @@ class GuideTracksTests(unittest.TestCase):
         """The 10-09 migration put a guide there and kept no sha, so the install froze on it for good (2026-10-15): the
         last writer was the migration itself, so nobody has edited it since."""
         doc = self._unprinted('migration')
-        self.assertIn('# How to triage what arrives', doc); self.assertNotIn('no fingerprint', doc); self.assertIn('vendor newsletters', doc)
+        self.assertIn(self.head, doc); self.assertNotIn('no fingerprint', doc); self.assertIn('vendor newsletters', doc)
 
     def test_an_unfingerprinted_guide_somebody_else_wrote_last_is_left(self):
         """histgen rewrites only the history block, so its name as the last writer can sit over an owner's edit."""

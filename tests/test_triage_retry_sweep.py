@@ -21,7 +21,7 @@ from taskuary.store import MemoryStore
 def ago(**kw): return (datetime.now() - timedelta(**kw)).strftime('%Y-%m-%d %H:%M:%S')
 
 MSG = {'external_id': 'e1', 'channel': 'email', 'from_email': 'someone@partner.example', 'from_name': 'Someone',
-       'conversation_id': 'conv-e1', 'subject': 'Refund for Watson', 'body': 'Please look at the attached history.',
+       'conversation_id': 'conv-e1', 'subject': 'Refund for Hale', 'body': 'Please look at the attached history.',
        'sent_at': ago(minutes=5)}
 
 FYI = lambda *a, **k: '{"intent": "fyi", "why": "an automated notice"}'

@@ -92,7 +92,6 @@ class AssistantDismissTests(unittest.TestCase):
         from taskuary import operations, toolcatalog
         self.assertIn('problems.dismiss', operations.KINDS)
         self.assertIn('problems.dismiss', {k for _, _, ks in toolcatalog.BUCKETS for k in ks})
-        self.assertIn('runs at once, said', toolcatalog.describe('problems.dismiss'))
         self.assertEqual(toolcatalog.valid('problems.dismiss', {}), '')
 
     def test_the_only_problem_is_put_down_and_comes_back_if_it_fails_again(self):

@@ -91,7 +91,7 @@ def pick(options: list, allow: bool) -> dict:
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
 
-    def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
+    def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
         # ...a reply goes to ITS caller by id: a steer (steer) waits beside the turn's own session/prompt, and one shared queue handed
         # each caller the other's reply to drop
@@ -101,8 +101,7 @@ class ACPClient:
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
         try:
-            # ...inside the wall once he set it up (spawn.agent); `task` the one it works, None for a connector started ahead of any
-            self.p = spawn.agent([cmd] + list(args or []), task=task, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.p = spawn.popen([cmd] + list(args or []), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                                  cwd=cwd, env=env, shell=False)
         except PermissionError: raise

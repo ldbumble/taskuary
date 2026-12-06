@@ -21,9 +21,9 @@ test("what went out elsewhere is your own outgoing messages, not a send from her
 });
 test("a reply answers the newest row somebody sent - never a report joined on after them (2026-10-13)", () => {
   const rows = [
-    { MessageId: 1, Channel: "email", Direction: "in", Status: "routed", BodyText: "First" },
-    { MessageId: 2, Channel: "email", Direction: "in", Status: "routed", BodyText: "Wrote again" },
-    { MessageId: 3, Channel: "report", Direction: "in", Status: "routed", BodyText: "End of day checkup" },
+    { MessageId: 1, Channel: "email", Direction: "in", Status: "routed", ReadsReply: true, BodyText: "First" },
+    { MessageId: 2, Channel: "email", Direction: "in", Status: "routed", ReadsReply: true, BodyText: "Wrote again" },
+    { MessageId: 3, Channel: "report", Direction: "in", Status: "routed", ReadsReply: false, BodyText: "End of day checkup" },
   ];
   assert.equal(replySource(rows).MessageId, 2);
   assert.equal(replySource([rows[2]]).MessageId, 3);          // nobody behind any row: its newest, as before

@@ -67,8 +67,8 @@ class ArgvTests(unittest.TestCase):
 class FakeTerm:
     """A pane that never spawns anything. Records anything it was asked to type."""
 
-    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, env=None):
-        self.argv, self.cwd, self.label, self.task_id, self.agent, self.env = argv, cwd, label, task_id, agent, env
+    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None):
+        self.argv, self.cwd, self.label, self.task_id, self.agent = argv, cwd, label, task_id, agent
         self.sid, self.alive, self.keep_transcript, self.seeded = 'fake123', True, True, None
 
     def seed(self, text): self.seeded = text
@@ -149,12 +149,6 @@ class GuardTests(unittest.TestCase):
 
 class SignedOutMessageTests(unittest.TestCase):
     """The sentence a failing run shows. It used to send the owner to a terminal."""
-
-    def test_it_names_the_button_this_app_now_has(self):
-        from taskuary import agents
-        msg = agents.signed_out_msg('coding', 'not logged in', r'C:\n\claude.cmd')
-        self.assertIn('Set it up', msg)
-        self.assertNotIn('Open a terminal', msg)
 
     def test_a_profile_is_mapped_to_its_cli_not_read_as_one(self):
         """Every install ships a profile called `coding agent`; _LOGIN_HOW.get('coding') always missed."""

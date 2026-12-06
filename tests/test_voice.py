@@ -114,8 +114,6 @@ class BuiltinVoiceTests(unittest.TestCase):
             self.assertEqual(voice.ready(s)['builtin'], voice.WINDOWS); self.assertFalse(voice.ready(s)['ready'])
             with self.assertRaises(RuntimeError) as e: voice.transcribe(s, b'RIFF', 'audio/wav', 'clip.wav', mic=True)
             self.assertIn(VOICE, str(e.exception))
-        for gone in ('_windows', 'BUILTIN', 'LIVE', 'listen_start', '_WINRT', 'speech_on', 'set_up_local', '_HEARS'):
-            self.assertFalse(hasattr(voice, gone), f'{gone} is gone: no recogniser of our own, no Local Whisper push')
 
     def test_a_card_still_wins(self):
         s = _voice_store('groq_stt')

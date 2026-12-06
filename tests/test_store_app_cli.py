@@ -32,10 +32,8 @@ class NamingTheStoreCopyTests(unittest.TestCase):
 
 
 class SayingWhatHappenedTests(unittest.TestCase):
-    def test_the_message_denies_the_two_wrong_conclusions_and_names_the_cause(self):
+    def test_the_message_names_the_cause_and_the_command_that_shows_it(self):
         said = agents.denied_msg('codex', r'C:\Program Files\WindowsApps\x\codex.EXE', 'Access is denied.')
-        self.assertIn('never ran', said)
-        self.assertIn('not a sign-in or billing problem', said)
         self.assertIn('Microsoft Store', said)
         self.assertIn('where codex', said)          # the one command that shows which copy is found
 

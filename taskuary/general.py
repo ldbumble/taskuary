@@ -209,9 +209,7 @@ def provider_down(e) -> str:
     A turn cut part-way (clipool.Unfinished: its own limit, a timeout, a stop) is never one: its work may have run, so it is never run again
     by itself (the owner's ruling: a cut turn is not resumed automatically) - it is said once, and his next line carries its conversation on."""
     import requests
-    from . import agents, clipool, harness, llm, sandboxsetup
-    # ...A WALL THAT COULD NOT BE BUILT holds the start once he set it up (sandbox.WallError): queued, its why said, his Retry on the card
-    if (w := sandboxsetup.held(e)): return w
+    from . import agents, clipool, harness, llm
     for e in _chain(e):
         # ...AN AI CARD'S HARNESS NOT RUNNING HERE (harness.NotReady: missing, installing, failing to start) waits for the card's own Install or
         # Update, said in the card's line - never run on the card's endpoint around it (the owner, 2026-12-01)
@@ -239,9 +237,6 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
         harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
-    # ...nor one its wall holds: tried on the clock, and at once at his Set up or Retry (sandboxsetup.ready_again)
-    from . import sandboxsetup
-    if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid)); n = min(n, len(RETRY_WAITS))
     if n > len(RETRY_WAITS):
         store.clear_dispatch(tid)
         return f'{why} - it was tried {n} times. Try again when you want one more try.'

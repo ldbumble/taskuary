@@ -46,7 +46,6 @@ class ConfirmationJoinsWatchTests(unittest.TestCase):
                    'Ticket #4400123 - Give Gail full access to the budget app / Has been submitted',
                    'Hey Gail, we have received your new support request. Our technicians will be working on this shortly.')
         self.assertIn(f'"tid": {tid}', seen[-1], 'the watched request is put in front of triage')
-        self.assertIn('the same people', seen[-1])
         self.assertEqual(r['task_id'], tid)
         self.assertEqual(len(self.s.list_tasks()), 1, 'one row, its thread carrying both')
 

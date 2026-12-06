@@ -18,7 +18,7 @@ class OwnerOneDoorTests(unittest.TestCase):
         soul = s.doc('soul')
         for d in ('soul', 'triage'): self.assertNotIn('John', s.doc(d) or '', d)
         self.assertNotIn(TEMPLATE_OWNER[1], soul); self.assertNotIn('()', soul)
-        self.assertIn('You work for **the owner**', soul); self.assertIn(NO_NAME_YET, soul)
+        self.assertIn(NO_NAME_YET, soul)
         set_owner(s, 'Alex Doyle', 'alex@northwind.example')
         self.assertNotIn(NO_NAME_YET, s.doc('soul')); self.assertIn('**Alex Doyle** (alex@northwind.example)', s.doc('soul'))
 

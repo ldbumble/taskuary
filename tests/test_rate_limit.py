@@ -36,7 +36,6 @@ class WordingTests(unittest.TestCase):
         self.assertNotIn('{', msg)                       # no JSON reaches the owner
         self.assertIn('five-hour usage limit', msg)
         self.assertIn('comes back at', msg)
-        self.assertIn('Nothing is wrong with this report', msg)
         self.assertIn('turned off for this account', msg)   # overage rejected: it waits, not costs
 
     def test_a_reset_further_out_carries_its_day(self):

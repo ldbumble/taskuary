@@ -28,10 +28,10 @@ class ImageTriageTests(unittest.TestCase):
         def llm(system, user, max_tokens=None, images=None):
             if seen is not None: seen.append(images)
             return json.dumps(verdict or {'intent': 'task', 'kind': 'general', 'why': 'they asked for something'})
-        out = ingest_message(s, {'external_id': 'm1', 'channel': 'email', 'subject': 'RE: Avid rec',
-                                 'body': 'This is the file that I imported', 'from_name': 'Tova',
-                                 'from_email': 'tova@corp.example', 'to': ['me@corp.example'],
-                                 'sent_at': '2026-09-02 15:01:00', 'source_name': 'me@corp.example',
+        out = ingest_message(s, {'external_id': 'm1', 'channel': 'email', 'subject': 'RE: Vendor reconciliation',
+                                 'body': 'This is the file that I imported', 'from_name': 'Erin Blake',
+                                 'from_email': 'erin@northwind.example', 'to': ['alex@northwind.example'],
+                                 'sent_at': '2026-09-02 15:01:00', 'source_name': 'alex@northwind.example',
                                  'images': images}, llm=llm)
         return s, out, s._one('SELECT Decision, ParseError FROM route WHERE MessageId=?', (out['message_id'],))
 
@@ -58,10 +58,10 @@ class ImageTriageTests(unittest.TestCase):
         """The wrapper's actual job survives: an exception is caught, recorded and filed."""
         s = _store()
         def llm(system, user, max_tokens=None, images=None): raise RuntimeError('the model is down')
-        out = ingest_message(s, {'external_id': 'm2', 'channel': 'email', 'subject': 'RE: Avid rec',
-                                 'body': 'text', 'from_name': 'Tova', 'from_email': 'tova@corp.example',
-                                 'to': ['me@corp.example'], 'sent_at': '2026-09-02 15:01:00',
-                                 'source_name': 'me@corp.example', 'images': PNG}, llm=llm)
+        out = ingest_message(s, {'external_id': 'm2', 'channel': 'email', 'subject': 'RE: Vendor reconciliation',
+                                 'body': 'text', 'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example',
+                                 'to': ['alex@northwind.example'], 'sent_at': '2026-09-02 15:01:00',
+                                 'source_name': 'alex@northwind.example', 'images': PNG}, llm=llm)
         self.assertEqual(out['status'], 'error')      # PW-036: caught, recorded, and an error with a retry
         route = s._one('SELECT Decision, ParseError FROM route WHERE MessageId=?', (out['message_id'],))
         self.assertEqual(route['Decision'], 'file')

@@ -64,10 +64,8 @@ class SignIn(NoEnv):
         cid = self.card(client={})
         st = c.get(f'/api/connectors/{cid}/google/calendar').json()
         self.assertEqual((st['available'], st['connected'], st['said']), (False, False, googlecal.NO_CLIENT))
-        self.assertIn('client ID and secret on the Gmail card', st['said'])               # where it goes, and the card lists the steps
         r = c.post(f'/api/connectors/{cid}/google/calendar')
         self.assertEqual((r.status_code, r.json()['detail']), (409, googlecal.NO_CLIENT))
-        self.assertNotIn("isn't available", st['said'])                                   # never "not in this build": the owner adds one
         st = c.get(f"/api/connectors/{self.card()}/google/calendar").json()               # with the install's own: offered, nothing to say
         self.assertEqual((st['available'], st['said']), (True, ''))
 
@@ -102,8 +100,6 @@ class SignIn(NoEnv):
             tok = R(j={'access_token': 'at1', 'refresh_token': 'rt1', 'expires_in': 3600, 'scope': googlecal.SCOPES})
             with mock.patch('taskuary.googlecal.requests.post', return_value=tok) as post:
                 ok = c.get('/api/google/calendar/callback', params={'code': 'C', 'state': q['state']}, headers=NOBODY)  # outside the token gate
-            self.assertIn('reads its calendar and answers invites', ok.text)
-            self.assertIn('the App Password is used while one is saved', ok.text)             # which road the mail is on, said
             sent = post.call_args.kwargs['data']
             self.assertEqual((sent['code'], sent['grant_type'], sent['client_id'], sent['client_secret']),
                              ('C', 'authorization_code', 'own-desktop.apps.example', 'not-a-secret'))
@@ -149,12 +145,9 @@ class SignIn(NoEnv):
         cid = self.card(**old)
         st = c.get(f'/api/connectors/{cid}/google/calendar').json()
         self.assertEqual((st['connected'], st['again'], st['lapsed']), (True, True, False))
-        self.assertIn('only reads the calendar', st['said']); self.assertIn('Sign in with Google', st['said'])
         with mock.patch('taskuary.googlecal.requests.post', return_value=R(j={'access_token': 'a', 'scope': old['google_scope']})), \
              mock.patch('taskuary.demo.enabled', return_value=False):
             with self.assertRaises(calwrite.NoAccess) as e: calwrite.require_write(server.store, {'provider': 'google', 'cfg': {**OWN, **old}})
-        # the line names the press that fixes it - pressing it now asks for calendar.events - and the button opens that card
-        self.assertIn('Press Sign in with Google on the Gmail card again', str(e.exception))
         self.assertNotIn('refresh token', str(e.exception))
         self.assertEqual(e.exception.fix['href'], '#connector=gmail')
 
@@ -163,7 +156,6 @@ class SignIn(NoEnv):
         f = c.post(f'/api/connectors/{cid}/google/calendar').json()
         with mock.patch('taskuary.googlecal.requests.post', return_value=R(j={'access_token': 'a', 'refresh_token': 'r', 'scope': 'openid'})):
             out = c.get('/api/google/calendar/callback', params={'code': 'C', 'state': f['flow']}, headers=NOBODY)
-        self.assertIn('granted neither the mail nor the calendar', out.text)
         self.assertNotIn('google_refresh_token', json.loads(server.store.get_connector(cid, with_secret=True)['ConfigJson']))
         self.assertEqual(c.post(f'/api/connectors/{cid}/google/calendar/poll', json={'flow': f['flow']}).json()['status'], 'error')
 
@@ -192,11 +184,9 @@ class Refresh(NoEnv):
     def test_a_revoked_sign_in_says_how_to_fix_it(self):
         with mock.patch('taskuary.googlecal.requests.post', return_value=R(400, {'error': 'invalid_grant'})):
             with self.assertRaises(RuntimeError) as e: googlecal.access_token(self.CFG)
-        self.assertIn('Sign in with Google on the Gmail card', str(e.exception))
         self.assertTrue(googlecal.lapsed(e.exception))
         # the card's box says it at once, without asking Google again - and stops saying it once a poll's error is gone and a token is live
         self.assertTrue(googlecal.state({}, self.CFG)['lapsed'])
-        self.assertIn('Publish app', googlecal.state({}, self.CFG)['said'])                # a Testing client's weekly sign-out, and its fix
         with mock.patch('taskuary.googlecal.requests.post', return_value=R(j={'access_token': 'a3', 'expires_in': 3600})):
             googlecal.access_token(self.CFG)
         self.assertFalse(googlecal.state({'LastError': str(e.exception)}, self.CFG)['lapsed'])

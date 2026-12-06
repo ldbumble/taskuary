@@ -509,3 +509,56 @@ class InventoryCacheIsolationTests(unittest.TestCase):
         Factory(s).message(task=tid, subject='brand new', body='brand new')
         s.reconcile_processing_membership()
         self.assertGreater(len(self._snap(s)['items']), before)
+
+
+class OneReadPerRequestTests(unittest.TestCase):
+    """THE OWNER, 2026-12-06: "reading the same thing a billion times? we fixed this already" - his words on an item read the task 19 times,
+    its mail 19 and its comments 20 in one press. Inside one answer (store.request_reads) a read asked again is the rows it read, until
+    something is written to a table it reads - a trigger's tables counted with its statement - and never kept inside an open transaction."""
+    def setUp(self):
+        from taskuary.store import request_reads
+        self.s, _ = _file_store(); self.req = request_reads
+        self.tid = self.s.create_task({'Title': 'Erin: October close', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.seen = []; self.s.cx.set_trace_callback(self.seen.append)
+        for cx in self.s._readers: cx.set_trace_callback(self.seen.append)
+        if self.s._rail_cx is not None: self.s._rail_cx.set_trace_callback(self.seen.append)
+        import sqlite3; self._connect = sqlite3.connect
+    def tearDown(self): self.s.close()
+    def reads(self, table): return len([q for q in self.seen if q.lstrip().upper().startswith('SELECT') and f'FROM {table} ' in q + ' '])
+
+    def test_a_fact_asked_twice_in_one_answer_is_read_once(self):
+        with self.req():
+            for _ in range(5): self.s.get_task(self.tid)
+        self.assertEqual(self.reads('task'), 1)
+
+    def test_a_write_to_another_table_keeps_it_and_one_to_its_own_reads_it_again(self):
+        with self.req():
+            self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close')
+            self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')       # ...another table: the task's read stands
+            self.s.get_task(self.tid)
+            self.assertEqual(self.reads('task'), 1)
+            self.s.update_task(self.tid, {'Title': 'Gail: October close'}, 'owner')
+            self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close', 'a write to its table is seen at once')
+
+    def test_a_table_a_trigger_writes_is_read_again(self):
+        from taskuary.store import PROCESSING_DIRTY_TABLES
+        self.assertIn('task', PROCESSING_DIRTY_TABLES)
+        q = 'SELECT COALESCE(MAX(Id),0) AS n FROM processing_dirty_row'
+        with self.req():
+            before = self.s._one(q)['n']
+            self.s.update_task(self.tid, {'Title': 'Ray: schema sign-off'}, 'owner')      # ...its trigger writes processing_dirty_row
+            self.assertGreater(self.s._one(q)['n'], before)
+
+    def test_nothing_is_kept_outside_an_answer_or_inside_a_transaction(self):
+        self.s.get_task(self.tid); self.s.get_task(self.tid)
+        self.assertEqual(self.reads('task'), 2)
+        with self.req(), self.s.lock:
+            self.s.cx.execute('BEGIN IMMEDIATE')
+            self.s.get_task(self.tid); self.s.cx.rollback()
+            self.s.get_task(self.tid)
+        self.assertEqual(self.reads('task'), 4, 'a read inside a transaction may yet be rolled back - never kept')
+
+    def test_each_caller_gets_its_own_rows(self):
+        with self.req():
+            self.s.get_task(self.tid)['Title'] = 'changed by a caller'
+            self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close')

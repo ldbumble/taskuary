@@ -174,7 +174,6 @@ class DocSyncTests(unittest.TestCase):
                                     tok='t', llm=llm)
         self.assertIn('bai_import.py', seen['user'])       # the tree reached the model
         self.assertIn('An integration platform.', seen['user'])
-        self.assertIn('what it COVERS', seen['system'])
         self.assertIn('- **o/fan**: Syncs BAI bank files into the ledger.', s.get_doc('soul'))
 
     def test_a_repo_merely_NAMED_elsewhere_in_soul_still_gets_its_description(self):

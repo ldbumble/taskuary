@@ -217,10 +217,6 @@ class FunnelTests(unittest.TestCase):
         it = funnel.from_agents(self.s, live_state=live)[0]
         self.assertIn('approval', it['why'].lower()); self.assertEqual(it['request_kind'], 'approval_needed')
 
-    def test_a_working_run_is_not_a_blocked_item(self):
-        live = [{'taskId': self.tid, 'sid': 'run1', 'agent': 'codex', 'started': '2026-09-06 12:00:00', 'waiting': False, 'idle': 400, 'tail': ['> ']}]
-        self.assertEqual(funnel.from_agents(self.s, live_state=live), [])           # waiting is the worker's word now, not idle time
-
 
 class InfoTests(unittest.TestCase):
     def test_a_sessions_info_reports_the_open_request(self):

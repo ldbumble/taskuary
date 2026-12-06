@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from taskuary import (bulkcard, card, cardqueue, chatlog, conversation, general, handsign, landing, outbound, pagestep, proposals, reports, scopes, server,
                       signin, workerstate as ws)
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 c = TestClient(server.app)
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
@@ -56,8 +57,7 @@ class World:
 
     def press(self, rid: int, verb='approve', text=None) -> dict:
         out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': verb, **({'final_text': text} if text is not None else {})})
-        end = time.time() + .4
-        while time.time() < end and not self.woken: time.sleep(.02)
+        until(lambda: self.woken, .4)
         return out.json()
 
     def lifecycle(self, rid: int, ran: list, wakes: int):
@@ -338,8 +338,7 @@ def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answ
     # ...his one press answers them all - the card as the page drew it, his answers beside it
     answers = ['Locals and visitors to the harbour', 'Home, Menu, Contact', '']
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'shown': json.loads(rv['DraftText']), 'fields': {'answers': answers}}).json()
-    end = time.time() + .4
-    while time.time() < end and not w.woken: time.sleep(.02)
+    until(lambda: w.woken, .4)
     assert out.get('ok') and len(w.woken) == 1, (out, w.woken)
     # ...the card stays where it stood, showing his answers (rule 10), and its agent is told each one in the card's event
     after = w.cards()[rid]; kept = json.loads(w.s.get_review(rid)['FinalText'])['result']['answers']
@@ -489,10 +488,9 @@ def test_a_question_asked_by_a_session_at_work_holds_its_call_and_his_typed_line
     with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
         box = {}
         th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
+        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
         [rv] = asks
-        while time.time() < end and not presswait.holding(rv['ReviewId']): time.sleep(.02)
+        until(lambda: presswait.holding(rv['ReviewId']), 5)
         assert th.is_alive() and presswait.holding(rv['ReviewId']), 'the call waits at its card'
         with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
@@ -514,9 +512,8 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
     with mock.patch.dict(term.SESSIONS, {'run1': live}, clear=True), mock.patch.object(general, 'waits', lambda st, s: False):
         box = {}
         th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
-        while time.time() < end and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
+        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
         with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
             general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
         th.join(10)
@@ -539,9 +536,8 @@ def _held(w, **live):
     box = {}
     with mock.patch.object(general, 'waits', lambda st, x: False):
         th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
-        while time.time() < end and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
+        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
     return asks[0]['ReviewId'], s, th, box
 
 
@@ -566,7 +562,7 @@ def test_his_line_under_a_question_whose_held_call_outlived_its_turn_starts_the_
         rid = _held_then_turn_ends(w)
         with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-            time.sleep(.2)
+            until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['a turn of its own'], (got, w.woken)
     assert w.s.get_review(rid)['Status'] == 'approved', 'his line answers the card where it stands'
     assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'
@@ -581,8 +577,7 @@ def test_his_press_on_a_question_whose_held_call_outlived_its_turn_wakes_the_age
 
 def _answer(w, rid):
     out = c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', 'fields': {'answers': ['Approvals that wait for a press']}}).json()
-    end = time.time() + 2
-    while time.time() < end and not w.woken: time.sleep(.02)
+    until(lambda: w.woken, 2)
     return out
 
 
@@ -647,9 +642,8 @@ def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of
         box = {}
         with mock.patch.object(general, 'waits', lambda st, x: False):
             th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-            stop = time.time() + 5
-            while time.time() < stop and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
-            while time.time() < stop and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+            asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
+            until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
             assert presswait.holding(asks[0]['ReviewId']), f'{road}: the call waits at its card while its turn is at work'
             if how == 'its turn ended with the call open': end()
             elif how == 'its process died': s.alive = False
@@ -661,7 +655,7 @@ def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of
         with mock.patch.object(general, 'waits', lambda st, x: True), \
              mock.patch.object(general, '_start_behind', lambda st, t, task, text, *a: w.woken.append(text)):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
-            time.sleep(.2)
+            until(lambda: w.woken, 5)
     assert not got.get('answered') and w.woken == ['Approvals that wait for a press'], (road, how, got, w.woken)
     assert w.s.get_review(asks[0]['ReviewId'])['Status'] == 'approved', 'his line answers the card where it stands'
     assert general.waiting_lines(w.s, w.tid), 'his line waits for the turn it starts - never swallowed'
@@ -727,9 +721,8 @@ def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gon
          mock.patch.object(Request, 'is_disconnected', left), mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('handed on') or 'started'):
         box = {}
         th = threading.Thread(target=lambda: box.update(out=_tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not (asks := proposals.asks_waiting(w.s, w.tid)): time.sleep(.02)
-        while time.time() < end and not presswait.holding(asks[0]['ReviewId']): time.sleep(.02)
+        asks = until(lambda: proposals.asks_waiting(w.s, w.tid), 5)
+        until(lambda: presswait.holding(asks[0]['ReviewId']), 5)
         with mock.patch.object(general, '_start_behind', lambda *a, **k: w.woken.append('a turn of its own')):
             general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
         th.join(10)

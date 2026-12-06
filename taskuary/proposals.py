@@ -1566,5 +1566,11 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...ON A CONNECTION SWITCHED OFF, HIS PRESS SWITCHES IT ON (the owner, 2026-11-25: "it should find a way around it"): the card said so
         if str(p.get('connector_id') or '').isdigit() and (c := store.get_connector(int(p['connector_id']))) and not c.get('Active'):
             store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1}, actor)
+        # ...and what Taskuary's own executor files (a picture drawn on his press), it files on the card's task
+        from .reports import STORE_BACKED
+        if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
         out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': scopes.kind_of(p['type'], cfg) != 'read'})))
+        # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
+        from . import presspolicy
+        presspolicy.press(store, p['type'], cfg, actor); presspolicy.spend(store, tid, p['type'], actor)
     return out

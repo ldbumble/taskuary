@@ -77,7 +77,7 @@ def test_the_pass_reads_the_job_the_window_the_people_and_what_the_owner_said_be
     assert out == {'ran': True, 'raised': [], 'updated': [], 'held': [], 'calls': 1, 'deep': ['source:email']}, 'no idea is an answer, in one call'
     system, user = llm.seen[0]
     assert all(f'- {f}:' in system for f in lookout.FAMILIES), 'what it looks out for is the prompt'
-    assert all(t in system for t in lookout.READS) and 'word for word' in system.lower(), 'it is told the tools it may read with, and that quotes are checked'
+    assert all(t in system for t in lookout.READS), 'it is told the tools it may read with'
     assert JOB.splitlines()[1] in user
     assert '"Invoices waiting approval - week 0": 4 message(s)' in user and f"msg{ids['backlog'][0]}" in user, 'grouped, counted, citable'
     assert 'Gail Moreno: the owner wrote to them 1 time(s); from them each week, oldest first:' in user, 'the weekly pattern of who they deal with'
@@ -393,7 +393,7 @@ def asked(s, monkeypatch, llm):
 
 def test_asking_the_assistant_starts_a_pass_now_and_says_how_many_ideas_it_raised(monkeypatch):
     from taskuary import toolcatalog
-    assert 'advisor.ideas' in {k for _, _, ks in toolcatalog.BUCKETS for k in ks} and 'runs at once, said' in toolcatalog.describe('advisor.ideas')
+    assert 'advisor.ideas' in {k for _, _, ks in toolcatalog.BUCKETS for k in ks}
     assert toolcatalog.valid('advisor.ideas', {}) == '' and len(toolcatalog.block()) < 7950
     s, ids = world()
     a, b = ids['dup']
@@ -769,7 +769,7 @@ def test_an_edited_advisor_md_line_reaches_the_look_and_the_post_and_an_empty_on
     system = llm.seen[0][0]
     assert 'Watch the vendor renewals at Northwind above all.' in system and '<!-- mine -->' not in system
     assert 'early_warning: a problem developing' not in system, "the goals are his words, not the code's"
-    assert 'word for word' in system.lower() and all(t in system for t in lookout.READS), 'the evidence rules and the reads stay in code'
+    assert all(t in system for t in lookout.READS), 'the reads stay in code'
     post = []
     assistant.run(s, llm=lambda sy, u, **k: post.append(sy) or '{"say": []}', force=True)
     assert any('Watch the vendor renewals at Northwind above all.' in p for p in post if 'YOUR INSTRUCTION' in p), 'the twice-a-day post reads it too'

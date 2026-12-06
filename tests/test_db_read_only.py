@@ -50,3 +50,21 @@ def test_a_read_is_the_databases_own_word_duckdb_reaches_no_file_and_mysql_reads
         db._rows_sqlalchemy('mysql+pymysql://reader@db.northwind.example/books', 'SELECT 1', 5)
     assert made[0]['connect_args']['config']['enable_external_access'] is False and 'connect_args' not in made[1]
     assert ran[-2:] == ['SET TRANSACTION READ ONLY', 'SELECT 1']
+
+
+# WHAT A DATABASE SAYS OF ITSELF IS A READ (the permission audit, 2026-12-06: listing a table's columns was refused as "not a SELECT", so an
+# agent's look at the catalogue was a card): its grammar's own catalogue statements run; one that sets, or explains-and-runs a write, does not
+@pytest.mark.parametrize('q', ['SHOW TABLES', 'show create table invoices', 'SHOW GRANTS', 'DESCRIBE invoices', 'desc invoices',
+                               'EXPLAIN SELECT * FROM invoices WHERE id = 4', 'EXPLAIN ANALYZE select 1', 'PRAGMA table_info(invoices)',
+                               "pragma main.index_list('invoices')", "EXEC sp_help 'dbo.invoices'", "exec sys.sp_columns @table_name = N'invoices'",
+                               "EXECUTE sp_helptext 'dbo.totals'"])
+def test_a_look_at_the_catalogue_reads(q):
+    from taskuary import databases, scopes
+    assert db.read_only(q) == q and databases.kind({'query': q}) == 'read' and not scopes.reaches('postgresql', {'query': q})
+
+@pytest.mark.parametrize('q', ['EXPLAIN ANALYZE DELETE FROM invoices', 'DESCRIBE ANALYZE update t set a=1', 'PRAGMA journal_mode=DELETE', 'PRAGMA user_version = 4',
+                               'PRAGMA writable_schema(1)', 'PRAGMA journal_mode(wal)', "EXEC sp_configure 'xp_cmdshell', 1", 'EXEC sp_help; drop table t',
+                               "exec sp_executesql N'drop table t'", 'EXEC sp_help @x = (select 1 into t2)', 'show tables; drop table t',
+                               'SHOW TABLES ->> DELETE FROM t'])
+def test_a_catalogue_statement_that_sets_or_runs_a_write_is_refused(q):
+    with pytest.raises(ValueError): db.read_only(q)

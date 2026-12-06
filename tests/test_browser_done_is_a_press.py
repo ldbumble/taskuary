@@ -10,6 +10,7 @@ from unittest import mock
 from taskuary import browsergate as bg, browserview, general, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
+from tests.waiting import until, stays
 
 PAY, SITE = 'https://pay.vendor.example/checkout', 'vendor.example'      # the one name of a site (signin.site_name)
 
@@ -28,9 +29,7 @@ class DoneIsAPress(unittest.TestCase):
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': PAY}):
             return browserview.your_turn(self.s, self.tid, 'run1', 'tick the "I\'m not a robot" box', watch=None)
     def heard(self):
-        end = time.time() + 5
-        while not self.told and time.time() < end: time.sleep(.01)
-        return self.told
+        return until(lambda: self.told, 5) or self.told
     def lines(self): return [m['content'][0]['text'] for m in general.press_lines(self.s, self.tid)]
     def said(self): return [c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE]
     def open(self): return [r['RequestId'] for r in ws.open_requests(ws.events(self.s, self.tid))]
@@ -70,8 +69,8 @@ class DoneIsAPress(unittest.TestCase):
         step = pagestep.card_of(self.s, self.tid, rid)['ReviewId']
         got = card.press(self.s, step, 'approve')
         self.assertTrue(got['ok'], got)
-        [(words, _)] = self.heard(); time.sleep(.3)
-        self.assertEqual(len(self.told), 1, 'told once')
+        [(words, _)] = self.heard()
+        self.assertTrue(stays(lambda: len(self.told) == 1), 'told once')
         self.assertEqual(words.count("pressed I'm done"), 1, words)
         self.assertEqual(self.s.get_review(step)['Status'], 'approved', 'the card shows his press')
         self.assertEqual((self.lines(), self.said()), ([], []), 'and nothing is drawn under it')
@@ -88,8 +87,7 @@ class DoneIsAPress(unittest.TestCase):
         self.sess.send_prompt = lambda text, as_owner=True, **k: order.append(('told', text[:20]))
         with mock.patch.object(browserview, 'switch_tab', side_effect=lambda sid, tab: order.append(('tab', sid, tab)) or True):
             ws.answer(self.s, self.tid, rid, '', press=True)
-            end = time.time() + 5
-            while len(order) < 2 and time.time() < end: time.sleep(.01)
+            until(lambda: len(order) >= 2, 5)
         self.assertEqual(order[0], ('tab', 'run1', '5E59148433CDB7E3310EE4A0CD72F41B'))
         self.assertEqual(order[1][0], 'told')
         self.assertTrue(browserview.TAB_REF.fullmatch('5E59148433CDB7E3310EE4A0CD72F41B'))
@@ -108,9 +106,7 @@ class DoneIsAPress(unittest.TestCase):
         self.assertTrue(ws.answer(self.s, self.tid, rid, '', press=True)['delivered'])
         self.assertTrue(general.starting(self.tid), 'at work from the press, before the agent has been told')
         self.assertTrue(begun.wait(5)); go.set(); self.heard()
-        end = time.time() + 5
-        while general.starting(self.tid) and time.time() < end: time.sleep(.01)
-        self.assertFalse(general.starting(self.tid), 'and no longer once it has handed on')
+        self.assertTrue(until(lambda: not general.starting(self.tid), 5), 'and no longer once it has handed on')
 
     def test_a_page_that_moved_on_without_his_press_leaves_his_step_standing_and_his_press_tells_what_it_shows(self):
         # walk 7, 2026-11-23: the page turned into a browser error and the chat read "You did the step on" it - he had pressed nothing. The walk,
@@ -231,8 +227,7 @@ class DoneIsAPress(unittest.TestCase):
         got, self.sess.waiting = {}, lambda: False           # ...its session at work in its turn, inside the call
         t = threading.Thread(target=lambda: got.update(json.loads(agenttools.call(self.s, self.tid, 'hand_over', {'what': what}, {}))), daemon=True)
         t.start()
-        end = time.time() + 5
-        while not self.open() and time.time() < end: time.sleep(.02)
+        until(self.open, 5)
         return t, got
 
     def test_a_step_only_he_can_do_is_one_card_and_the_call_waits_there_until_his_im_done(self):
@@ -243,7 +238,8 @@ class DoneIsAPress(unittest.TestCase):
         from taskuary import signin
         t, got = self.held_hand_over('tick the "I\'m not a robot" box')
         rid = self.open()
-        self.assertEqual(len(rid), 1); time.sleep(.5)
+        self.assertEqual(len(rid), 1)
+        self.assertTrue(until(lambda: __import__('taskuary.presswait', fromlist=['x']).task_held(self.s, self.tid), 5), 'held at its card')
         self.assertTrue(t.is_alive() and not got, 'the call waits at its card'); self.assertEqual(self.told, [], 'nobody is woken')
         ws.answer(self.s, self.tid, rid[0], '', press=True)
         t.join(10)
@@ -276,7 +272,7 @@ class DoneIsAPress(unittest.TestCase):
     def test_a_chat_turn_that_handed_over_its_sign_in_is_not_at_work_on_the_header_or_in_the_chat(self):
         """Walk 37: the rail said "Agent is waiting on you", the header "agent working" and the chat "working 23s" with the step drawn as the
         typing line - a chat's own session (GeneralSession) read its turn as at work, since only a CLI session's requests counted."""
-        import threading, time
+        import threading
         from taskuary import agenttools, pagestep, presswait
         chat = general.GeneralSession.__new__(general.GeneralSession)
         chat.store, chat.task_id, chat.sid, chat.alive, chat.busy, chat.spoke = self.s, self.tid, 'run1', True, True, True
@@ -286,8 +282,7 @@ class DoneIsAPress(unittest.TestCase):
             got = {}
             th = threading.Thread(target=lambda: got.update(out=agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {})), daemon=True)
             th.start()
-            end = time.time() + 5
-            while time.time() < end and not (pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid)): time.sleep(.02)
+            until(lambda: pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid), 5)
             self.assertTrue(th.is_alive(), 'the call waits at his step')
             self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
             self.assertFalse(general.line_state(self.s, self.tid, rows=[])['working'], 'the chat: no turn at work drawn over his step')
@@ -321,8 +316,7 @@ class DoneIsAPress(unittest.TestCase):
                                  'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'})})
         got, started = {}, []
         th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [rid])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not __import__('taskuary.presswait', fromlist=['x']).holding(rid): time.sleep(.02)
+        until(lambda: __import__('taskuary.presswait', fromlist=['x']).holding(rid), 5)
         with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)):
             out = general.take_line(self.s, self.tid, 'Hold the post - name the finance team first.', wait=False)
         th.join(10)
@@ -340,8 +334,7 @@ class DoneIsAPress(unittest.TestCase):
                                  'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'The portal is live.'})})
         got = {}
         th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [rid])), daemon=True); th.start()
-        end = time.time() + 5
-        while time.time() < end and not presswait.holding(rid): time.sleep(.02)
+        until(lambda: presswait.holding(rid), 5)
         mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'e-1', 'ConversationId': 'th-erin', 'Channel': 'email', 'Subject': 'Course fee',
                                   'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'BodyText': 'Use the team card for it, please.', 'Status': 'routed'})
         from taskuary import senders
@@ -370,8 +363,7 @@ class DoneIsAPress(unittest.TestCase):
         rid, done = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'}), threading.Event()
         th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
         try:
-            end = time.time() + 5
-            while time.time() < end and not presswait.holding(rid): time.sleep(.02)
+            until(lambda: presswait.holding(rid), 5)
             with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), \
                     mock.patch.object(chat, 'steer', lambda said=None: steered.append(said) or True, create=True), \
                     mock.patch.object(chat, 'send_prompt', lambda *a, **k: steered.append(a), create=True):

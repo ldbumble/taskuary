@@ -97,7 +97,6 @@ def test_each_mailbox_signs_as_itself(s):
 
 def test_the_writer_never_signs_and_nothing_saved_signs_with_the_owners_name():
     s = MemoryStore()
-    assert 'Do NOT write a sign-off' in responder.email_rule(s)
     assert responder.signature_for(s) == ''
     s.set_setting('owner_name', 'Alex Doyle', 'owner')
     assert responder.signature_for(s) == 'Alex Doyle'

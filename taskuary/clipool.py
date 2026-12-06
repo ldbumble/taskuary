@@ -76,7 +76,7 @@ def ended_early(stop: str) -> str: return ENDED_EARLY['refusal' if stop == 'refu
 class Live:
     def __init__(self, key: str, cmd: list, cwd: str, env: dict, sig: tuple):
         self.key, self.cmd, self.sig = key, cmd, sig
-        self.p = spawn.agent(cmd, task=(env or {}).get('TASKUARY_TASK') or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        self.p = spawn.popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, encoding='utf-8', errors='replace', cwd=cwd, env=env, shell=False)
         self.lines, self.err = queue.Queue(), []
         self.lock = threading.Lock()

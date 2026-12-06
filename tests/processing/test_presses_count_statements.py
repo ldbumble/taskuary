@@ -97,7 +97,10 @@ def _count(s, monkeypatch, press) -> int:
 # card is drawn once (chatlog.filing), what he heard is written in one statement, not a trigger a row, and a task's status is read once for every surface
 # next line 124: raised for 0.4.6.42. The chat poll's and Dismiss's bounds are gone (2026-12-03): the background card worker's statements land
 # in the count run to run, and both failed on one OS while passing on the other at the same commit
-BOUND = {'open': 157, 'send': 340, 'approve': 161, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 300,
+# Open 78, Send 267, Approve 131, Reply 244, his words on an item 496 (2026-12-06, the owner: "reading the same thing a billion times? ... fix
+# this and lock it"): inside one answer a read asked again is the rows it read until a write touches its tables (store.request_reads) - the
+# task was read 19 times in that press, its mail 19, its comments 20. Lowered with his written OK.
+BOUND = {'open': 95, 'send': 300, 'approve': 150, 'rail': 40, 'rebuilt': 10_000, 'search': 165, 'reply': 275,
          'line': 245, 'next line': 124, 'all read': 380, 'cards made': 80, 'item start': 520}
 
 

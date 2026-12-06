@@ -2,7 +2,7 @@
 that names its sources (`[taskuary.messages]`, `[intacct.ap bills due]`) - the owner, 2026-09-20:
 "different cards as data sources, the cards should be Taskuary itself... combine them as much as
 possible", and "insert into the prompt sections by data source", for every report."""
-import json, pathlib, re, unittest
+import unittest
 
 from taskuary import assistant, assistantblocks as B, reports
 from taskuary.store import MemoryStore
@@ -64,17 +64,6 @@ class CardTests(unittest.TestCase):
         self.assertTrue(by['calendar']['live'])                    # the calendar's cost is time
         self.assertEqual(by['work']['tokens'], 0)
         self.assertEqual([k['name'] for k in by['work']['knobs']], ['done_days', 'quiet_days'])
-
-    def test_the_page_and_the_server_name_the_same_cards(self):
-        js = pathlib.Path(__file__).resolve().parents[1] / 'website' / 'src' / 'assistantBlocks.js'
-        text = js.read_text(encoding='utf-8')
-        body = text[text.index('export const TASKUARY_CARDS'):text.index('export const cardsOf')]
-        self.assertEqual(re.findall(r'\{ id: "([a-z_]+)", label', body), [c.id for c in B.CARDS])
-        self.assertEqual(re.findall(r'label: "([A-Z][^"]+)"', body), [c.label for c in B.CARDS])
-        for c in B.CARDS:
-            for n, l, d, _ in c.knobs:
-                self.assertIn(f'{{ name: "{n}", label: "{l}", default: {d} }}', body, f'{c.id}.{n} differs on the page')
-
 
 class SubstituteTests(unittest.TestCase):
     def test_a_named_source_is_placed_and_an_unknown_one_stays_visible(self):

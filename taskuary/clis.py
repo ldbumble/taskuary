@@ -98,9 +98,7 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
             # only for a JetBrains client) - a session it has no name for is titled after its first turn by a model call of its own, on a model
             # it names itself (TITLE_MODEL "gpt-5.6-luna"), which an AI card's gateway refuses (agents._acp_open)
             'codex': {'pkg': '@agentclientprotocol/codex-acp@2.5.0', 'bin': 'codex-acp',
-                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True, 'rename': '/rename {title}',
-                      # `unnested`: its mode where its own sandbox cannot start - inside Taskuary's wall on macOS (sandbox.nests)
-                      'unnested': 'agent-full-access'}}
+                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True, 'rename': '/rename {title}'}}
 
 
 def name_of(cmd: str) -> str:

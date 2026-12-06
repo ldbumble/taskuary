@@ -9,7 +9,7 @@ own context file and reported that the previous day had already handled it (TQ-0
 import json, unittest
 from datetime import datetime, timedelta
 
-from taskuary import context, ingest, triage
+from taskuary import context, ingest
 from taskuary.store import MemoryStore
 
 
@@ -111,10 +111,6 @@ class JudgeSeesItTests(unittest.TestCase):
         self.assertIn('divested', closed[0]['ended'])
         self.assertIn('recently_closed is work on this thread', seen['sys'],
                       'a document that never names the field still gets it explained (triage.FIELDS)')
-
-    def test_the_shipped_instructions_name_it_themselves(self):
-        self.assertIn('recently_closed', triage.INTENT_SYSTEM)
-
 
 if __name__ == '__main__':
     unittest.main()

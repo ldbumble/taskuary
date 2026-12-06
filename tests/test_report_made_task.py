@@ -8,13 +8,13 @@ prompt so the report plus your prompt will be injected together into the agent o
 AS A REPORT, A DASHBOARD OR AN FYI ALL DO (the owner, 2026-11-16: "they should all work the same ... it requires user prompt on the reports/dashboard
 what they want to know about it"): his words go in the box the press opens on the item, and they start the agent on a task whose Came from is the
 report - the press once made an empty task, its agent a line waiting on him."""
-import time
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from taskuary import concierge, demo, funnel, general, operations, server, terminal
 from taskuary.store import MemoryStore
+from tests.waiting import until
 
 
 def _world():
@@ -89,8 +89,7 @@ def test_send_to_agent_on_a_report_starts_its_agent_on_the_report_and_his_words(
             assert prop['label'] == 'Send to agent' and not prop['params'].get('box'), prop
             concierge.run_proposal(s, prop, 'owner')
             tid = s.get_message(it['mid'])['TaskId']
-            end = time.time() + 20
-            while not any(words in a for a in brain.asked) and time.time() < end: time.sleep(0.05)
+            until(lambda: any(words in a for a in brain.asked), 20)
         finally:
             for t in list(terminal.SESSIONS.values()):
                 try: t.close()

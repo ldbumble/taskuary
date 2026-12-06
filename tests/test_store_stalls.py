@@ -48,7 +48,7 @@ class LockEvidence(unittest.TestCase):
     def test_a_long_hold_is_logged_when_it_ends(self):
         s = MemoryStore()
         with mock.patch.object(store_mod, 'LOCK_SLOW_HOLD', 0.05), Logs() as log:
-            with s.lock: time.sleep(0.1)
+            with s.lock: time.sleep(0.1)                       # the sleep is the point: a hold longer than LOCK_SLOW_HOLD
         self.assertTrue(any('held' in l and 'test_a_long_hold_is_logged_when_it_ends' in l for l in log.having('store.lock:')), log.lines)
 
     def test_a_free_lock_logs_nothing_and_stays_reentrant(self):
@@ -159,7 +159,7 @@ class TheLoopStaysFree(unittest.TestCase):
         release = hold(self.s, most=5)
         async def main():
             t0 = time.monotonic(); stuck = asyncio.create_task(self.send(method, path, **kw))
-            await asyncio.sleep(0.3)            # on the loop, the stuck one would hold this sleep, and the health check behind it
+            await asyncio.sleep(0.3)            # the sleep is the point (the window measured): on the loop, the stuck one would hold this sleep, and the health check behind it
             h = await self.send('GET', '/api/health'); took = time.monotonic() - t0 - 0.3
             in_flight = not stuck.done(); release.set()
             r = await asyncio.wait_for(stuck, 10); await r.aread()
@@ -178,7 +178,7 @@ class TheLoopStaysFree(unittest.TestCase):
 
     def test_a_transcription_never_holds_the_loop(self):
         from taskuary import voice
-        def slow(store, data, mime, name, mic=False, **kw): time.sleep(1.0); return {'text': 'call Erin back'}
+        def slow(store, data, mime, name, mic=False, **kw): time.sleep(1.0); return {'text': 'call Erin back'}   # the sleep is the point: a slow service
         with mock.patch.object(voice, 'transcribe', slow):
             r, in_flight, took, health = self.beside('POST', '/api/voice/transcribe', content=b'audio', headers={'content-type': 'audio/webm'})
         self.assertLess(took, 0.6, 'the loop answered while the service was still talking')

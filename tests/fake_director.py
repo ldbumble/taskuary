@@ -41,7 +41,7 @@ def directed(prompt: str, folder: str = None) -> str | None:
     out, end = d / f'{k}.out', time.time() + float(os.environ.get('FAKE_DIRECTOR_WAIT') or 60)
     while time.time() < end:
         if (answer := read_when_ready(out)) is not None: return answer
-        time.sleep(0.02)
+        time.sleep(0.02)                                       # a poll's step in the fake CLI's own process, not a wait: it returns the moment the answer is whole
     return 'Ok.'
 
 

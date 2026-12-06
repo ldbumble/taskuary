@@ -4,12 +4,13 @@ A client on an API card alone - no CLI on the machine - asked its agent to sign 
 told "logging in cannot be done from here - paste the claim information" (2026-11-09). The browser road was there; the API brain had
 no way onto it.
 """
-import json, threading, time, unittest
+import json, threading, unittest
 from pathlib import Path
 from unittest import mock
 
 from taskuary import apiagent, browserview as bv, llm
 from taskuary.store import MemoryStore
+from tests.waiting import until
 from tests.test_linked_documents import pdf
 
 
@@ -713,7 +714,7 @@ class TheSessionTests(unittest.TestCase):
             for line in ('draft the launch posts', 'any luck?'):
                 try: self._down_session(s, tid).send_prompt(line, echo=False)
                 except Exception: pass
-                time.sleep(0.3)
+                time.sleep(0.3)                         # the sleep is the point: each failed try's stamp must differ from the next
         last_try = time.time()
         with self._patched(Up()):
             self._down_session(s, tid).send_prompt(general.RETRY_ASK, as_owner=False, echo=False)
@@ -962,12 +963,9 @@ class TheHandsTests(unittest.TestCase):
     def press(self, verb):
         "His press on the held card while the call waits at the call (presswait)."
         def go():
-            end = time.time() + 20
-            while time.time() < end:
-                if (rows := self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))):
-                    from taskuary import verdicts
-                    return verdicts.decide(self.s, rows[0], verb)
-                time.sleep(.05)
+            from taskuary import verdicts
+            if (rows := until(lambda: self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,)), 20)):
+                verdicts.decide(self.s, rows[0], verb)
         threading.Thread(target=go, daemon=True).start()
 
     def test_a_command_the_cli_would_hold_waits_at_the_call_and_his_no_is_its_answer(self):
@@ -1756,7 +1754,7 @@ class ABrowserThatHangsNeverHoldsTheTurn(unittest.TestCase):
              mock.patch.object(bv, 'close', lambda sid, tid=None: closed.append(sid)), mock.patch.object(apiagent, 'PAGE_WAIT', 0.6), \
              mock.patch.object(apiagent, 'LAUNCH', 0.4):
             t0 = time.monotonic(); said = agenttools.call(s, tid, 'browser', a, {}); took = time.monotonic() - t0
-            release.set(); time.sleep(0.3)
+            release.set(); time.sleep(0.3)              # the sleep is the point: a bounded look - the late act gets its chance to reach the browser, and must not
         return said, took, ran, closed
 
     def test_an_open_onto_a_browser_that_never_answers_is_not_done_within_its_bound_and_the_browser_is_closed(self):

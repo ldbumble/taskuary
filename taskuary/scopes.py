@@ -31,7 +31,7 @@ UNKNOWN_NEEDS = 'write'          # an unclassified verb is never merely a read
 ACTIONS = {
     # ── read: the connection is a window, nothing upstream moves ──────────────────────
     'poll': 'read', 'fetch': 'read', 'search': 'read', 'list': 'read', 'discover': 'read',
-    'image_generate': 'read',      # draws a picture: it spends, but nothing upstream moves
+    'image_generate': 'read',      # draws a picture: it spends (SPENDS), but nothing upstream moves
     'kling_video': 'read', 'runway_video': 'read',     # ...and a clip, the same way
     'sqlite': 'read', 'mssql': 'read', 'database': 'read',
     'taskuary_data': 'read', 'dashboard': 'read',     # a dashboard's own rows and the dashboard: reads (each source is gated on its own card)
@@ -121,8 +121,8 @@ ACTIONS = {
     # search and page-reading: they fetch, nothing upstream moves
     'exa': 'read', 'tavily': 'read', 'firecrawl': 'read', 'reader': 'read',
     'brave_search': 'read', 'serpapi': 'read', 'serper': 'read', 'scrapingbee': 'read',
-    # apify RUNS an actor, which is somebody else's code - but on Apify's machine, under their
-    # account, and what comes back is rows. Nothing in YOUR world moves, so it reads.
+    # apify RUNS an actor, which is somebody else's code - on Apify's machine, under their account, and what comes back is rows. An actor
+    # he has pressed once reads; one he has not waits for that press (ONCE), since some post or send with an account they were given.
     'apify': 'read',
     'rest': 'read',          # run_rest is GET-only by construction
     # Taskuary's own readers and the sheets, lists and files people keep: each only reads (it was named a "quiet write" before)
@@ -219,6 +219,19 @@ OWN_STORE = frozenset({'handbook_write', 'handbook_vote', 'hub_write', 'hub_vote
 NEVER_AGENT = frozenset({'python_script'})
 
 
+# WHAT SPENDS HIS MONEY, each on its own line with about what one call costs in dollars - an estimate, the provider's bill is the truth. An
+# agent's call runs while its task stays within the limit he set (presspolicy.over; none set: it runs, as before). treg_call spends too, and
+# is a write above: every call of it is his card already.
+SPENDS = {
+    'image_generate': 0.05,      # one picture
+    'kling_video': 0.50,         # one short clip
+    'runway_video': 0.50,
+    'apify': 0.05,               # one actor run - most are cents, a long crawl is more
+}
+# ...AND WHAT RUNS SOMEBODY ELSE'S CODE, by the field that names which: each one waits until he has pressed it once (presspolicy.pressed)
+ONCE = {'apify': 'actor'}
+
+
 def _gql_op(query) -> str:
     """A GraphQL document's operation type: the grammar's first word ('{' alone is the query shorthand). Comments are skipped - ended where
     GraphQL ends a line, never where Python's splitlines does (red team round 7: a U+2028 or \\x85 inside a comment made a mutation read as a query)."""
@@ -226,14 +239,24 @@ def _gql_op(query) -> str:
     return 'query' if not q or q.startswith('{') else re.split(r'[\s({]', q, 1)[0].lower()
 
 
-def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
+def kind_of(action, cfg: dict = None, tool: dict = None, store=None, tid=None) -> str:
     """An agent's call to this executor as one kind of the owner's rulebook (presspolicy): a read, Taskuary's own store, his saved script (no
     agent's call reaches it), else a send or write through his connection (locked rule 9). An MCP tool is a read only where its own server
-    marks it read-only (gate.kind_of_tool, fail closed); a GraphQL document only where it is a query; an executor nobody classified is a write."""
+    marks it read-only or its one verdict (`tool['sends']`, sendfilter.sends) is that it only reads (gate.kind_of_tool, fail closed); a GraphQL
+    document only where it is a query; an executor nobody classified is a write.
+    `store`, `tid`: an AGENT'S OWN CALL, on that task - judged by his stored facts too: somebody else's code he has not pressed once is
+    'unknown', and a call that takes its task past his spending limit is 'spend'. Without them it is what its line says: his saved source."""
+    k = _kind(action, cfg, tool)
+    if k != 'read' or store is None: return k
+    from . import presspolicy as pp
+    return 'unknown' if not pp.pressed(store, action, cfg) else 'spend' if pp.over(store, tid, action) else k
+
+
+def _kind(action, cfg, tool) -> str:
     a = (action or '').strip().lower()
     if a == 'mcp':
         from .gate import kind_of_tool
-        return 'read' if kind_of_tool(tool) == 'read' else 'send_connector'
+        return 'read' if kind_of_tool(tool, (tool or {}).get('sends')) == 'read' else 'send_connector'
     if a == 'aws':
         from .aws import is_read
         return 'read' if is_read(cfg) else 'send_connector'
@@ -243,12 +266,14 @@ def kind_of(action, cfg: dict = None, tool: dict = None) -> str:
     return 'agent_script' if a in NEVER_AGENT else 'own_store' if a in OWN_STORE else 'read' if needs(a) == 'read' else 'send_connector'
 
 
-def reaches(action, cfg: dict = None, tool: dict = None) -> str:
+def reaches(action, cfg: dict = None, tool: dict = None, store=None, tid=None) -> str:
     """'' when an agent's call to this executor runs without his press - as presspolicy.decide says of its kind (kind_of) - else what his
     press would do, in words for his card. His saved script is '' here too: no agent's call reaches it, its own refusal says so."""
     from . import presspolicy as pp
-    if pp.decide([pp.act(kind_of(action, cfg, tool), '')])[0] != pp.PRESS: return ''
+    if pp.decide([pp.act(k := kind_of(action, cfg, tool, store, tid), '')])[0] != pp.PRESS: return ''
     a = (action or '').strip().lower()
+    if k == 'spend': return pp.over(store, tid, a)
+    if k == 'unknown' and a in ONCE: return f"runs {(cfg or {}).get(ONCE[a]) or 'one'} on {a.capitalize()}, which you have not run before - {pp.why(k)}; once you have, it runs without asking"
     if a in ('mcp', 'aws', 'graphql'): return REACHES['mcp'] if a == 'mcp' else AWS_ACTS if a == 'aws' else REACHES['graphql']
     if a in REACHES: return REACHES[a]
     from .reports import card_of

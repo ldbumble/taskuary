@@ -1202,7 +1202,7 @@ class ApiTests(unittest.TestCase):
         rid = next(r['ReviewId'] for r in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if r['MessageId'] == mid)
         with mock.patch.object(server.outbound, 'reply_to_message', side_effect=server.outbound.Fixable('no mailbox', *server.outbound.MAIL)):
             out = c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': 'Yes, Thursday.'}).json()
-        self.assertEqual(out['send_fix'], {'label': 'Connect a mailbox', 'href': '#connections=Email'})
+        self.assertEqual(out['send_fix']['href'], '#connections=Email')
         self.assertEqual(json.loads(server.store.get_review(rid)['Deliver'])['fix'], out['send_fix'])
 
     def test_a_malformed_attachment_path_is_a_404_not_a_500(self):

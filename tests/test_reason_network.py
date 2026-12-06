@@ -4,7 +4,7 @@ Every test runs against tests/fake_reason_network.py, a stand-in for the owner's
 Network's README and DESIGN.md document; the real daemon is internet-facing and never runs here. The cast is the
 repository's stand-ins: the owner Alex Doyle (alex), Erin Blake (erin), Ray Colton (ray) - and someone nobody trusts.
 """
-import json, sys, threading, time
+import json, sys, threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +13,7 @@ import pytest
 from taskuary import agents, guard, hooks, reasonnet as rn, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.waiting import until, stays
 
 FAKE = str(Path(__file__).resolve().parent / 'fake_reason_network.py')
 CWD = str(Path(__file__).resolve().parent)
@@ -278,11 +279,9 @@ def test_ask_user_is_the_owners_approval_card_on_the_task(world, pane):
                                                                       'tool_input': {'question': 'Erin asks to deploy api to staging - OK?'}}, wait=10)))
     th.start()
     # wait for the request itself, not only the hold: on a slow CI runner the hold was up before the card was filed (2026-10-22)
-    req = None
-    for _ in range(1000):
-        req = next((r for r in ws.status(world.s, world.tid)['requests'] if r['kind'] == 'approval_needed'), None)
-        if req or not th.is_alive(): break
-        time.sleep(0.02)
+    card = lambda: next((r for r in ws.status(world.s, world.tid)['requests'] if r['kind'] == 'approval_needed'), None)
+    until(lambda: card() or not th.is_alive(), 20)
+    req = card()
     assert req, 'no approval card was filed'
     assert 'Erin asks to deploy api to staging' in req['text'] and req['choices'] == ['Approve', 'Deny']
     ws.answer(world.s, world.tid, req['request_id'], 'Approve')
@@ -369,6 +368,6 @@ def test_the_clock_ends_with_its_lifespan_and_a_new_one_is_not_ended_by_the_old_
     # Windows job timed out creating a MemoryStore (0.3.10.22's first CI)
     monkeypatch.setattr(rn, 'POLL_EVERY', .01); monkeypatch.setattr(rn, 'active', lambda s: None)
     a = rn.watch(None); rn.stop(); a.join(2)
-    b = rn.watch(None); time.sleep(.05)
-    assert not a.is_alive() and b.is_alive()
+    b = rn.watch(None)
+    assert not a.is_alive() and stays(b.is_alive, .05)
     rn.stop(); b.join(2); assert not b.is_alive()

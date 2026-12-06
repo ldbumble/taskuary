@@ -65,7 +65,7 @@ class TheDefaultIsTheCliAgentsOwnHandsTests(unittest.TestCase):
         self.assertNotIn('SQL Server', prompt)
         from taskuary import agenttools
         listed = agenttools.call(store, tid, 'list_systems', {}, {})
-        self.assertIn('SQL Server', listed); self.assertIn('Call one with run_system', listed)
+        self.assertIn('SQL Server', listed)
         self.assertIn('authority read', listed)          # so a write is proposed rather than attempted
 
     def test_look_only_takes_the_hands_away(self):
@@ -184,5 +184,5 @@ class TheBriefNamesRealToolsTests(unittest.TestCase):
         from taskuary import docsync
         store = MemoryStore()
         tooled, shell = docsync.agent_systems(store, True), docsync.agent_systems(store, False)
-        self.assertIn('Call one with run_system', tooled); self.assertNotIn('curl', tooled)
-        self.assertIn('Call one: curl', shell); self.assertNotIn('run_system {', shell)
+        self.assertNotIn('curl', tooled)
+        self.assertIn('curl', shell)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decidedAsk, heldCard, heldGroups, keptHeld, splitHeld } from "../src/reviewProposal.js";
+import { decidedAsk, heldCard, heldGroups, keptHeld } from "../src/reviewProposal.js";
 
 const step = (id, turn, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn, command, about, why: "it leaves this computer", cwd: "C:\work\portal" }), ...extra });
@@ -40,14 +40,6 @@ test("pressed, the card stays in the turn with the press it took and what came o
   const said = (at) => [{ ActorType: "assistant_user", CreatedAt: at }];
   assert.deepEqual(keptHeld([done(1)], said("2026-11-09 10:00:00")).map((r) => r.ReviewId), [1]);
   assert.deepEqual(keptHeld([done(1)], said("2026-11-09 10:10:00")), []);
-  // ...and after that it is still the card, in its own turn (the owner, 2026-11-09: "compact the land") - never a line in its place
-  const ask = { ReviewId: 9, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "save_skill", slug: "x" }) };
-  const { asks, past } = splitHeld([{ ...done(1), CreatedAt: "2026-11-09 09:58:00" }, { ...done(2), CreatedAt: "2026-11-09 09:58:01" }, ask], [ask]);
-  assert.deepEqual(asks.map((g) => g.key), ["rv9"]);
-  assert.deepEqual(past.map((g) => [g.held, g.at, g.reviews.map((r) => r.ReviewId)]), [[true, "2026-11-09 09:58:00", [1, 2]]], "one card, in its turn");
-  // ...while one of its steps still waits the card waits whole, the ones that ran ticked in it
-  const halfway = splitHeld([done(1), step(2, 4, "git push origin master", "Push master")], []);
-  assert.deepEqual([halfway.asks.map((g) => g.reviews.length), halfway.past], [[2], []]);
 });
 
 // WALK 38: a force-push run with `git -C <his checkout>` from the task's work folder read "In TQ-0001" - its In is the checkout it runs in

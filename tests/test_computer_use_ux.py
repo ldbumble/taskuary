@@ -21,6 +21,7 @@ def setUpModule():
         p = mock.patch.object(vault, '_keyring', return_value=FakeKeyring()); p.start(); unittest.addModuleCleanup(p.stop)
 from taskuary.testing import Factory
 from test_general import connect_cli
+from tests.waiting import until
 
 USER = 'alex@northwind.example'
 
@@ -174,7 +175,7 @@ class TheHeldActInWords(unittest.TestCase):
                              'click the "Pay $412.50" button on vendor.example')     # the one name of a site (signin.site_name)
 
     def test_a_slow_verdict_holds_inside_the_hooks_limit(self):
-        slow = lambda *a, **k: time.sleep(2) or {'hold': False, 'what': 'x', 'why': ''}
+        slow = lambda *a, **k: time.sleep(2) or {'hold': False, 'what': 'x', 'why': ''}      # the sleep is the point: a verdict that outlasts the wait
         with mock.patch.object(bg, '_judge', slow):
             t0 = time.time(); [v] = bg.judge(MemoryStore(), bg.acts('agent-browser click @e12'), {'url': 'https://x.example/'}, wait=.2)
         self.assertTrue(v['hold']); self.assertIn('in time', v['why']); self.assertLess(time.time() - t0, 1.5)
@@ -182,13 +183,11 @@ class TheHeldActInWords(unittest.TestCase):
 
     def test_approve_returns_before_the_agents_turn_and_a_failed_tell_is_on_the_task(self):
         s = MemoryStore(); tid = Factory(s).task('Pay')
-        def turn(text, as_owner=True): time.sleep(1); raise RuntimeError('still answering')
+        def turn(text, as_owner=True): time.sleep(1); raise RuntimeError('still answering')      # the sleep is the point: a turn the approve must not wait for
         sess = SimpleNamespace(sid='r1', send_prompt=turn)
         with mock.patch.object(ws, '_live', return_value=sess):
             t0 = time.time(); bg._tell(s, tid, 'The owner approved it.'); self.assertLess(time.time() - t0, .5)
-        end = time.time() + 5
-        while time.time() < end and not any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)): time.sleep(.05)
-        self.assertTrue(any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)))
+        self.assertTrue(until(lambda: any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)), 5))
 
     def test_an_approved_click_the_page_refuses_tells_the_agent_and_says_one_plain_line(self):
         """A click held for a yes landed under a menu the page laid over it: the owner read agent-browser's raw refusal under an Approve that

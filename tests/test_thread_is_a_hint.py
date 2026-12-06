@@ -5,7 +5,7 @@ neither reopened nor retitled by it. A chat room asks the same question through 
 import json, unittest
 from unittest import mock
 
-from taskuary import ingest, triage
+from taskuary import ingest
 from taskuary.store import MemoryStore
 from tests import fake_embed
 
@@ -45,7 +45,6 @@ class ThreadIsAHint(unittest.TestCase):
         mail(s, 'b', 'Any news on this?', brain(seen), at='2026-10-26 10:00:00')
         self.assertEqual(seen[-1][2]['schema'], fresh)
         self.assertIn('new_job', fresh['properties'])
-        self.assertIn('new_job', triage.SHIPPED, 'the guide says when to answer it')
 
     def test_a_different_job_on_the_thread_opens_its_own_task_and_leaves_the_old_one_a_note(self):
         s = MemoryStore(); first = mail(s, 'a', ASK, brain()); tid = first['task_id']

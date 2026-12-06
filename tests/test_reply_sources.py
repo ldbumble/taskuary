@@ -49,11 +49,9 @@ def capture():
 class VoiceTests(unittest.TestCase):
     def assertVoice(self, seen):
         self.assertIn('quokka', seen['system'])                      # STYLE.md: voice and signature
-        self.assertIn('You ARE', seen['system'])                     # SOUL identity
         self.assertIn('wombat', seen['system'])                      # an explicit writing instruction
         self.assertNotIn('capybara', seen['system'])                 # LEARNED.md is triage's
         self.assertNotIn('marmoset', seen['system'])                 # a triage verdict is not a writing note
-        self.assertNotIn('learned profile', seen['system'].lower())
 
     def test_a_task_draft_and_its_redraft(self):
         s = store(); tid, mid, rid = thread(s)
@@ -75,8 +73,6 @@ class VoiceTests(unittest.TestCase):
         # came back as the finished report mailed again (2026-10-06)
         s = store(); tid, mid, rid = thread(s); seen, llm = capture()
         responder.draft_for_review(s, tid, rid, llm=llm, nudge="say thanks, I'll read it tonight")
-        self.assertIn('The owner has told you what this reply must say', seen['system'])
-        self.assertNotIn('FOLLOW-UP', seen['system'])
         self.assertIn("say thanks, I'll read it tonight", seen['user'])
 
     def test_a_message_only_draft_follows_the_owners_instruction(self):

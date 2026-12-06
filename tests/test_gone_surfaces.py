@@ -1,19 +1,7 @@
-"""THE SURFACES THAT ARE GONE are named in no line the server writes (words.json's gone): the Timeline, the Reports tab and the Assistant
-tab outlived their removal in replies, prompts and setting labels, and the model repeated "it is on the Reports tab" to the owner
-(2026-10-19 UI walk). Docstrings and comments are the code's own history and are not read; a bare "Timeline" is a destination key the
-page's router still resolves (problems.py's `where`), not a line."""
-import ast, re, unittest
-from pathlib import Path
+"""THE SURFACES THAT ARE GONE (words.json's gone): words.jargon_in flags a removed surface named in a line - the model repeated
+"it is on the Reports tab" to the owner (2026-10-19 UI walk) - and leaves ordinary English alone."""
+import unittest
 from taskuary import words
-
-PKG = Path(__file__).parent.parent / 'taskuary'
-
-
-def _lines(src: str):
-    t = ast.parse(src)
-    docs = {id(n.body[0].value) for n in ast.walk(t) if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-            and n.body and isinstance(n.body[0], ast.Expr) and isinstance(getattr(n.body[0], 'value', None), ast.Constant)}
-    return [(n.lineno, n.value) for n in ast.walk(t) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
 
 
 class GoneSurfaces(unittest.TestCase):

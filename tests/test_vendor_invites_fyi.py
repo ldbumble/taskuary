@@ -9,7 +9,7 @@ import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import assistant, ingest, triage
+from taskuary import assistant, ingest
 from taskuary.store import MemoryStore
 
 ME = 'alex@northwind.example'
@@ -34,26 +34,6 @@ def verdict(**v):
         return json.dumps({'why': 'scripted', 'title': 'Vendor demo invite', 'summary': 's', 'sender_class': 'person', **v})
     llm.seen = seen
     return llm
-
-
-class TheGuideSaysHowToReadOne(unittest.TestCase):
-    def test_the_model_is_told_an_invitation_is_a_task_unless_it_is_spam(self):
-        # the owner, 2026-11-27: "invites should in general be tasks if not spam" - a colleague's workspace invite was filed fyi twice
-        s = MemoryStore(); s.set_setting('owner_email', ME, 't')
-        llm = verdict(intent='fyi', asks_owner=False)
-        out = arrive(s, llm)
-        self.assertEqual((out['status'], out['task_id']), ('filed', None))
-        said = llm.seen[0]
-        self.assertIn('An invitation is a task unless it is spam', said)
-        self.assertIn('sent to a crowd to sell something', said)
-        self.assertIn('An invitation is a task unless it is spam', triage.SHIPPED)
-
-    def test_a_reminder_that_the_owners_own_event_starts_soon_is_not_an_invitation(self):
-        # a registrant's "your webinar will begin in 1 hour" was filed fyi under the invitation rule and never reached them
-        said = triage.SHIPPED
-        self.assertIn('A reminder that an event they registered for starts today', said)
-        self.assertIn('their own event coming due', said)
-        self.assertIn('on-demand course lapses nothing and stays fyi', said)
 
 
 class TheBriefReadsAsksOwner(unittest.TestCase):

@@ -2,11 +2,9 @@
 text is one is triage's word (its verdict's `wrapper`), never a phrase list in Python or on the screen (the owner, 2026-10-28)."""
 import json, unittest
 from unittest import mock
-from pathlib import Path
 
 from taskuary import triage
 
-ROOT = Path(__file__).resolve().parents[1]
 WRAP = ('This email was sent from outside of Northwind. ** Do not click links or download attachments unless you '
         'know the content is safe.**')
 ASK = 'Did you put in my raise to be effective this paycheck? My hire date was September 4.'

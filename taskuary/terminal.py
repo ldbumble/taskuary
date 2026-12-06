@@ -6,7 +6,7 @@ agent's own TUI, its approval prompts and your typing all go through this.
 
 Windows uses ConPTY via pywinpty; POSIX uses the stdlib pty module.
 """
-import functools, json, logging, os, re, shutil, subprocess, threading, time, uuid
+import json, logging, os, re, shutil, subprocess, threading, time, uuid
 from collections import deque
 from datetime import datetime
 from loguru import logger
@@ -219,7 +219,7 @@ def terminal_host_env(argv, sid: str = '') -> dict:
 
 
 class _WinPty:
-    def __init__(self, argv, cwd, rows, cols, env=None, strict=False, his=False):
+    def __init__(self, argv, cwd, rows, cols, env=None, strict=False):
         try:
             from winpty import PtyProcess
         except ImportError:
@@ -242,47 +242,14 @@ class _WinPty:
         except Exception: pass
 
 
-class _RelayPty:
-    """A WINDOWS PANE INSIDE THE WALL (sandbox.py): a pseudoconsole cannot be handed to a process started as another user, so the agents'
-    user runs a relay that makes the pty itself (ptyrelay) - its output on a pipe, his keys and the pane's size a line each."""
-    def __init__(self, argv, cwd, rows, cols, env=None, strict=False, his=False):
-        import codecs, subprocess
-        from . import ptyrelay, spawn
-        self.say = ptyrelay.line
-        self.p = spawn.agent(ptyrelay.argv(rows, cols, argv), task=(env or {}).get('TASKUARY_TASK') or None, cwd=cwd, env=clean_env(env, strict),
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)       # ...a relay that fails says why in the pane
-        self.dec = codecs.getincrementaldecoder('utf-8')(errors='replace')
-    def read(self):
-        try:
-            while (b := os.read(self.p.stdout.fileno(), 65536)):
-                if (s := self.dec.decode(b)): return s            # ...a glyph cut by the read waits for its other half
-        except (OSError, ValueError): pass
-        return ''
-    def _tell(self, *a):
-        try: self.p.stdin.write(self.say(*a)); self.p.stdin.flush()
-        except (OSError, ValueError): pass                        # ...a pane that has ended
-    def write(self, s): self._tell('w', s)
-    def resize(self, rows, cols): self._tell('r', rows, cols)
-    def alive(self): return self.p.poll() is None
-    def kill(self):
-        from . import spawn; spawn.end(self.p)                 # ...the relay's whole job: the pty, the CLI and the commands it runs
-
-
-def _pty(his: bool):
-    "The pty a pane runs on here. `his`: a command of his own (a CLI's installer), never an agent's - it runs as him, wall or none."
-    if os.name != 'nt': return _UnixPty
-    from . import sandbox
-    return _RelayPty if sandbox.on() and not his else _WinPty
-
-
 class _UnixPty:
-    def __init__(self, argv, cwd, rows, cols, env=None, strict=False, his=False):
+    def __init__(self, argv, cwd, rows, cols, env=None, strict=False):
         import fcntl, pty, struct, termios
         self.fd, slave = pty.openpty()
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
         from . import spawn             # tied: it ends with the app, however it ends (spawn.tie)
-        start = spawn.bare if his else functools.partial(spawn.agent, task=(env or {}).get('TASKUARY_TASK') or None, bare=True)
-        self.p = start(argv, cwd=cwd, stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True, env=clean_env(env, strict))
+        self.p = spawn.bare(argv, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
+                            close_fds=True, start_new_session=True, env=clean_env(env, strict))
         os.close(slave)
         import codecs
         self.dec = codecs.getincrementaldecoder('utf-8')(errors='replace')
@@ -306,7 +273,7 @@ class Term:
     """One live pty session. The reader thread fans output out to every attached socket
     and keeps a scrollback so reopening the tab shows the session as it stands."""
 
-    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, cli='', mode='full', env=None, his=False):
+    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, cli='', mode='full'):
         self.mode = mode                                  # 'full' or 'auto': how the CLI was started (a stranger's task never runs full)
         self.sid = uuid.uuid4().hex[:12]
         self.argv, self.cwd, self.label, self.task_id, self.agent = argv, cwd, label, task_id, agent
@@ -359,9 +326,9 @@ class Term:
         from . import browserview as _bv
         # the pane's browser name, and who this session IS - so `taskuary --note` inside it needs
         # no arguments to know which agent, task and checkout it is speaking for
-        self.pty = _pty(his)(
+        self.pty = (_WinPty if os.name == 'nt' else _UnixPty)(
             argv, cwd, rows, cols, {**terminal_host_env(argv, self.sid), **_bv.env(self.sid),
-                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full'), **(env or {})}, mode != 'full', **({'his': True} if his else {}))
+                                    **session_env(agent or label, task_id, cwd, sid=self.sid, stranger=mode != 'full')}, mode != 'full')
         self.alive = True
         # started LAST, and store comes in through the constructor: a CLI that dies immediately
         # used to reach keep() before the caller had handed the session anywhere to file itself

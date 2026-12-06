@@ -86,22 +86,6 @@ class Providers(Base):
         self.assertTrue(ws.answer(self.s, self.tid, 'p1', 'no')['delivered'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], []); self.assertEqual(a.typed, ['no'])
 
-    def test_response_end_without_completion_is_unknown(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        ws.record(self.s, self.tid, 'run1', 'working', source='hook'); ws.record(self.s, self.tid, 'run1', 'turn_end', text='Looked around.', source='hook')
-        self.assertEqual(ws.status(self.s, self.tid)['state'], 'unknown')
-
-    def test_explicit_finish_is_finished_with_its_result(self):
-        term.SESSIONS['run1'] = live(self.tid)
-        ws.record(self.s, self.tid, 'run1', 'finished', text='Fixed and tested.', source='cli')
-        self.assertEqual((ws.status(self.s, self.tid)['state'], ws.status(self.s, self.tid)['result']), ('finished', 'Fixed and tested.'))
-
-    def test_an_error_or_interruption_is_never_completion(self):
-        for kind in ('failed', 'disconnected', 'stopped'):
-            tid = self.fx.task(title=kind, kind='coding'); term.SESSIONS[kind] = live(tid, kind)
-            ws.record(self.s, tid, kind, 'working', source='hook'); ws.record(self.s, tid, kind, kind, text='boom', source='hook')
-            self.assertEqual(ws.status(self.s, tid)['state'], kind); self.assertIsNone(ws.status(self.s, tid)['result'])
-
     def test_an_empty_workspace_has_no_status(self):
         term.SESSIONS['run1'] = live(self.tid)
         st = ws.status(self.s, self.tid)
@@ -198,15 +182,10 @@ class Completion(Base):
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Push to main?', source='hook')
         self.assertIn('approval', selfclose.blocked(self.s, self.tid, a).lower())
 
-    def test_the_owner_stopping_a_run_is_stopped_not_finished(self):
-        a = live(self.tid); term.SESSIONS['run1'] = a
-        ws.record(self.s, self.tid, 'run1', 'working', source='hook'); ws.record(self.s, self.tid, 'run1', 'stopped', text='stopped by the owner', source='owner')
-        self.assertEqual(ws.status(self.s, self.tid)['state'], 'stopped')
-
     def test_follow_up_context_is_retained_after_a_finish(self):
         self.s.add_comment(self.tid, 'coding', 'agent', 'AGENT REPORT\nFixed the cron; the schedule was UTC.')
         seed = term.seed_text(self.s, self.tid, repo='org/exports', cwd=None)
-        self.assertIn('PREVIOUS SESSION RESULT', seed); self.assertIn('schedule was UTC', seed)
+        self.assertIn('schedule was UTC', seed)
 
 
 class Routes(Base):

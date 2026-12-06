@@ -145,9 +145,6 @@ const saysOf = (review) => String(review?.Reason || "").replace(/^the (agent pro
 // approve" under it - nothing on any card acts before its press, and the press says what it does
 const leadOf = (review) => { const says = saysOf(review); return says ? { lead: upFirst(says), leadWhy: "" } : {}; };
 
-// WHAT A WAITING CARD SAYS OVER ITSELF IN THE CHAT - what its Approve does, in one line: a held act's. Said with the one card, wherever that card
-// stands (a turn of the task's chat, the foot of a walk's)
-export const askNote = (r) => (["browser_act", "desktop_act"].includes(proposalFrom(r)?.action) ? heldActsLine([r]) : "");
 // THE LINE OVER A HELD STEP'S CARD IN THE CHAT, said for what was held: a held delete read "The agent's browser waits for your yes" (2026-11-03)
 export const heldActsLine = (reviews = []) => {
   const kinds = new Set(reviews.map((r) => proposalFrom(r)?.action));
@@ -567,7 +564,7 @@ export const outcomeOf = (review) => {
 // combined"): the shell steps one agent turn had held (shellgate.turn_of - the owner's last line when it held them) are one action. One title,
 // why it waits said once, the folder once, the steps numbered, every command under one "Show the commands", one Approve that runs them in order
 // (the one decide door) and one Dismiss. A step held after the owner wrote again is another turn's card. Each item: { key, reviews }
-const isHeldStep = (r) => proposalFrom(r)?.action === "shell_act";
+export const isHeldStep = (r) => proposalFrom(r)?.action === "shell_act";
 // ...a proposal the owner pressed, kept as its pressed card (PassedCard) - a close-out's press is its own card's (closeoutState)
 // ...and one whose press FAILED (verdicts: settled with its error, the owner 2026-11-16 - no Try again): the error is its line, its agent sets up what goes next
 export const decidedAsk = (r) => decided(r) && !isHeldStep(r) && !closeoutOf(r);
@@ -628,15 +625,4 @@ export const heldCard = (reviews) => {
 export const keptHeld = (reviews, comments) => {
   const last = (comments || []).filter((c) => c.ActorType === "assistant_user").map((c) => String(c.CreatedAt || "")).sort().at(-1) || "";
   return (reviews || []).filter((r) => isHeldStep(r) && r.Status !== "pending" && String(r.DecidedAt || "") > last);
-};
-// ...AND ONCE PRESSED IT IS THE CARD IN THE TURN THAT HELD IT, for good (the owner, 2026-11-09: "compact the land" - after the owner wrote again
-// it gave way to a one-line summary, and the task's comments carry no owner line to tell "since" by): `asks` the cards still waiting - every
-// other ask, and a turn's held steps while any of them waits (the ones that ran ticked in it) - and `past` each turn's pressed card, with when
-// its turn held it (GeneralWorkspace's turn cards)
-// ...AND SO DOES EVERY OTHER PROPOSAL ONCE DECIDED (decidedAsk; the owner, 2026-11-10: "it should stay where it is with buttons grayed out"): an
-// approved skill left its turn at the press, and Taskuary's note to its agent stood where it had been
-export const splitHeld = (reviews, asks) => {
-  const gs = heldGroups([...(reviews || []).filter(isHeldStep), ...(asks || []).filter((r) => !isHeldStep(r))].sort((a, b) => a.ReviewId - b.ReviewId));
-  const waits = (g) => g.reviews.some((r) => r.Status === "pending");
-  return { asks: gs.filter(waits), past: gs.filter((g) => !waits(g)).map((g) => ({ ...g, at: g.reviews[0].CreatedAt || "" })) };
 };

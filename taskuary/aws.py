@@ -236,8 +236,12 @@ def dot_path(data, path):
 
 # WHAT ONLY LOOKS, by the operation's own name - the one line `catalog` marks and the gate reads (scopes.reaches, rule 9). Anything else
 # changes something or sends: SES send_email, EC2 terminate_instances, an S3 put - and ran unpressed while the whole card was classed a read
-READS = ('list_', 'describe_', 'get_', 'head_', 'batch_get_', 'filter_', 'search_', 'lookup_', 'query', 'scan', 'select_')
+# ...A QUERY STARTED IS A READ TOO (the permission audit, 2026-12-06: Logs Insights' start_query and an Athena SELECT waited as cards): the query
+# languages only read - and where the operation carries SQL (Athena, the RDS and Redshift Data APIs, DynamoDB's PartiQL) it is what its statement
+# is, by the one rule every SQL card reads by (db.read_only)
+READS = ('list_', 'describe_', 'get_', 'head_', 'batch_get_', 'filter_', 'search_', 'lookup_', 'query', 'scan', 'select_', 'start_query')
 PRESIGN = 'generate_presigned_url'
+SQL_OPS = {'start_query_execution': 'QueryString', 'execute_statement': ('Sql', 'sql', 'Statement')}
 
 
 def is_read(cfg: dict) -> bool:
@@ -245,7 +249,34 @@ def is_read(cfg: dict) -> bool:
     by whoever holds the link (generate_presigned_post always is). An operation nobody can name is not a read."""
     op, params = str((cfg or {}).get('operation') or ''), (cfg or {}).get('params')
     if op == PRESIGN: op = str(params.get('ClientMethod') or '') if isinstance(params, dict) else ''
+    if op in SQL_OPS:
+        from .db import read_only
+        ks = SQL_OPS[op]
+        try: return bool(read_only(next((params[k] for k in ([ks] if isinstance(ks, str) else ks) if params.get(k)), '') if isinstance(params, dict) else ''))
+        except ValueError: return False
     return op.startswith(READS)
+
+
+# WHAT AWS ITSELF MARKS SENSITIVE NEVER LEAVES THE CALL (the owner, 2026-12-06: "wall them off - read AWS's own API model's sensitive mark, never a
+# name list"): a stored secret's value, a decrypted parameter, a temporary sign-in's keys, a function's environment. Each value its service's
+# model marks `sensitive` is taken out of the answer, whatever operation carried it - so a look at what is there still reads (which secrets
+# exist, a function's settings, an object's body), and the secret itself reaches no agent, report or chat.
+KEPT = "[kept back: AWS marks this value sensitive, and Taskuary hands no agent a secret]"
+def unmarked(v, shape):
+    "`v`, an operation's answer of `shape` (botocore's model of it), with every value the model marks sensitive kept back."
+    if shape is None or v is None: return v
+    if shape.metadata.get('sensitive'): return KEPT
+    kind = shape.type_name
+    if kind == 'structure' and isinstance(v, dict): return {k: unmarked(x, shape.members.get(k)) for k, x in v.items()}
+    if kind == 'list' and isinstance(v, list): return [unmarked(x, shape.member) for x in v]
+    if kind == 'map' and isinstance(v, dict): return {k: unmarked(x, shape.value) for k, x in v.items()}
+    return v
+
+
+def _answer_shape(cl, op: str):
+    "The model's shape of what `op` answers on client `cl` - None where it has none (a presigned URL is made here, no call)."
+    try: return cl.meta.service_model.operation_model(cl.meta.method_to_api_mapping[op]).output_shape
+    except (AttributeError, KeyError, TypeError): return None
 
 
 def run_aws(cfg: dict):
@@ -260,7 +291,7 @@ def run_aws(cfg: dict):
     if not is_read(cfg) and not cfg.get('_write'):
         raise PermissionError(f"{cfg.get('service')} {op} is not a read - it runs only on your press, as a card on a task")
     cl = client(cfg, cfg['service'])
-    out = getattr(cl, op)(**(cfg.get('params') or {}))
+    out = unmarked(getattr(cl, op)(**(cfg.get('params') or {})), _answer_shape(cl, op))
     if isinstance(out, dict): out.pop('ResponseMetadata', None)
     data = dot_path(out, cfg.get('path')) if cfg.get('path') else out
     if isinstance(data, dict) and not cfg.get('path'):

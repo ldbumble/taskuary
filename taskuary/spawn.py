@@ -154,8 +154,9 @@ def _started(f, *args, **kw):
 _TIE_LOCK = threading.RLock()
 _JOB = {'h': None, 'w': None}
 
-def _new_job():
-    "Windows: a new job that ends all in it when its last handle closes - this process holds the only one (0 where Windows refused one)."
+def _job():
+    "Windows: the job every tied child is put in, made once (0 where Windows refused one: children then run untied, as before)."
+    if _JOB['h'] is not None: return _JOB['h']
     import ctypes, ctypes.wintypes as W
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     class BASIC(ctypes.Structure):
@@ -166,24 +167,9 @@ def _new_job():
     k.CreateJobObjectW.restype = W.HANDLE
     h, info = k.CreateJobObjectW(None, None), EXT()
     info.basic.flags = 0x2000 | 0x800           # KILL_ON_JOB_CLOSE | BREAKAWAY_OK
-    return h if h and k.SetInformationJobObject(W.HANDLE(h), 9, ctypes.byref(info), ctypes.sizeof(info)) else 0
-
-def _job():
-    "Windows: the job every tied child is put in, made once (0 where Windows refused one: children then run untied, as before)."
-    if _JOB['h'] is None: _JOB['h'] = _new_job()
+    if not (h and k.SetInformationJobObject(W.HANDLE(h), 9, ctypes.byref(info), ctypes.sizeof(info))): h = 0
+    _JOB['h'] = h or 0
     return _JOB['h']
-
-# A WALLED AGENT HAS A JOB OF ITS OWN (sandbox_win): it runs as the agent user, so this account cannot open its processes by pid - and
-# the secondary logon service may already have put it in a job of its own, where only an empty job can still take it. Its job, kept
-# here by pid, is how ours() knows it and its descendants and how end() stops them all
-_OWN = {}
-def job_pids(job) -> list:
-    "Windows: the pids in `job` now, read from the job itself (no process opened)."
-    import ctypes, struct
-    k, buf = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.create_string_buffer(8 + 8 * 4096)
-    if not (job and k.QueryInformationJobObject(ctypes.c_void_p(job), 3, buf, len(buf), None)): return []
-    n = struct.unpack_from('<I', buf, 4)[0]
-    return list(struct.unpack_from(f'<{n}{"Q" if ctypes.sizeof(ctypes.c_size_t) == 8 else "I"}', buf, 8))
 
 WATCH_SH = ('l=" "; while read op t; do case $op in a) l="$l$t ";; d) l=$(printf %s "$l" | sed "s/ $t / /");; esac; done; '
             'for t in $l; do kill -s TERM -- "$t" 2>/dev/null; done; sleep 2; for t in $l; do kill -s KILL -- "$t" 2>/dev/null; done')
@@ -330,8 +316,13 @@ def ours(pid: int, marks: tuple = ()) -> bool:
     while pid > 0 and pid not in chain and len(chain) < 64: chain.append(pid); pid = up.get(pid, 0)
     if not chain: return False
     if WINDOWS:
-        # ...in a job of ours: read from the job, so a walled agent's process this account cannot open is known too
-        if any(chain[0] in job_pids(j) for j in (_JOB['h'], *_OWN.values()) if j): return True
+        import ctypes, ctypes.wintypes as W
+        k = ctypes.WinDLL('kernel32', use_last_error=True); k.OpenProcess.restype = W.HANDLE
+        if (job := _JOB['h']) and (h := k.OpenProcess(0x1000, False, chain[0])):
+            inside = W.BOOL(False)
+            try:
+                if k.IsProcessInJob(W.HANDLE(h), W.HANDLE(job), ctypes.byref(inside)) and inside.value: return True
+            finally: k.CloseHandle(W.HANDLE(h))
         # ...a parent is older than its child: an older "child" only carries the pid of a parent long gone
         made = {p: int(v or 0) for p, v in _stamps(chain).items()}
         for i, p in enumerate(chain[1:], 1):
@@ -422,8 +413,6 @@ def end(p):
     try:
         pid = int(getattr(p, 'pid', p) or 0)
         if not pid: return
-        if WINDOWS and (j := _OWN.pop(pid, None)):                    # a walled agent: its whole job, which this account can end
-            import ctypes; k = ctypes.WinDLL('kernel32'); k.TerminateJobObject(ctypes.c_void_p(j), 1); k.CloseHandle(ctypes.c_void_p(j)); return
         if WINDOWS: return _end_tree(pid)
         kids = _posix_kids(pid)                          # ...read before the parent goes: its children are re-parented once it does
         for q in (pid, *kids):
@@ -539,15 +528,6 @@ def closing() -> bool: return CLOSING.is_set()
 def popen(*args, **kw):
     if CLOSING.is_set(): raise OSError('Taskuary is closing - nothing new starts now')
     return _popen_any(*args, **kw)
-def agent(argv, task=None, **kw):
-    """An agent's process (an ACP adapter, a CLI, a kept conversation, an API agent's command): inside the OS wall once he has set it up
-    (sandbox.py, docs/plans/agent-sandbox.md), else exactly popen - or bare, for a caller that sets its own flags (`bare`: the POSIX pane).
-    sandbox.WallError where set up but the wall cannot be built."""
-    from . import sandbox
-    own = kw.pop('bare', False)
-    if not sandbox.on(): return (bare if own else popen)(argv, **kw)
-    if CLOSING.is_set(): raise OSError('Taskuary is closing - nothing new starts now')
-    return sandbox.popen(argv, task=task, **kw)
 def _popen_any(*args, **kw):
     f, kw = _popen(kw)
     return _started(f, *args, **flags(**guard(**kw)))

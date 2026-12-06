@@ -1379,6 +1379,16 @@ def _carried(rows) -> set:
     return {f"m:{e.get('mid')}" for r in rows if r.get('Body') for e in json.loads(r['Body'] or '{}').get('earlier') or []}
 
 
+def _mail_row(store, x: dict) -> dict:
+    """A message as its arrival row holds it (general.mail_row) - and WITH ITS FILES (the closing walks, 2026-12-06: the mail he opened stood
+    155 px, then 212 a beat later as a read of its files of its own landed, on every open and reload): the row draws whole at once."""
+    from . import general, mailfiles
+    b = general.mail_row(store, x)
+    # ...each without what it does not hold (an empty field reads the same on the page; `mail` false says a chat's photo is no logo)
+    bare = lambda a: {k: v for k, v in a.items() if k == 'mail' or v not in (None, False, '')}
+    return {**b, 'atts': [bare(a) for a in mailfiles.of_message(store, x)]} if b.get('files') else b
+
+
 def _chain(store, ms: list, foot: float) -> list:
     "The messages `ms` that came in together, as their arrivals: [(message, body)] - the older ones on the next one's `earlier`."
     from . import general
@@ -1388,7 +1398,7 @@ def _chain(store, ms: list, foot: float) -> list:
     out = []
     for x in ms:
         if x['MessageId'] in old and x is not on: continue
-        b = {**general.mail_row(store, x), 'joined': stamp(x['T'])}
+        b = {**_mail_row(store, x), 'joined': stamp(x['T'])}
         if x is on and (e := [general.mail_row(store, y) for y in ms if y['MessageId'] in old and y is not on]): b['earlier'] = e
         out.append((x, b))
     return out
@@ -2002,7 +2012,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         k = f"m:{x['MessageId']}"
         if (x.get('Channel') or '') == OWN or k in drawn: continue
         drawn.add(k)                 # ...once: a forward that rides in twice (its own row and a chain's) is one chip by the box
-        pend.append({'id': k, 'kind': 'arrival', **general.mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
+        pend.append({'id': k, 'kind': 'arrival', **_mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
     pend.sort(key=lambda p: p.pop('_k'))
     live = general._live_of(tid)
     ask = taskstate.asking(store, task, general.session_for(tid) or (live if codingchat._live(tid) else None))

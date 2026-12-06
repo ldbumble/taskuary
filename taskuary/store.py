@@ -57,9 +57,11 @@ class _Writer(sqlite3.Connection):
     _owner = None
     # ...AND IT KNOWS WHAT IT WROTE (request_reads): each table a statement writes - a trigger's tables with it - moves that table's count; a
     # statement whose table cannot be read off its first words (DDL, a script, a WITH) moves every one. Grammar, never meaning.
-    def execute(self, q, *a): self._wrote(q); return super().execute(q, *a)
-    def executemany(self, q, *a): self._wrote(q); return super().executemany(q, *a)
-    def executescript(self, q): self._wrote(None); return super().executescript(q)
+    # ...noted once the statement has run (a read memo'd between the note and the write would hold the rows from before it under the count
+    # after it); from then until its commit the writer is in a transaction, which no memo reads across (SQLiteStore._rows)
+    def execute(self, q, *a): r = super().execute(q, *a); self._wrote(q); return r
+    def executemany(self, q, *a): r = super().executemany(q, *a); self._wrote(q); return r
+    def executescript(self, q): r = super().executescript(q); self._wrote(None); return r
     def cursor(self, factory=None): return super().cursor(factory or _WriterCursor)
     def _wrote(self, q):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
@@ -98,9 +100,9 @@ class _Writer(sqlite3.Connection):
 
 class _WriterCursor(sqlite3.Cursor):
     "A cursor of the writer's, noting what it writes as the writer does (_Writer._wrote)."
-    def execute(self, q, *a): self.connection._wrote(q); return super().execute(q, *a)
-    def executemany(self, q, *a): self.connection._wrote(q); return super().executemany(q, *a)
-    def executescript(self, q): self.connection._wrote(None); return super().executescript(q)
+    def execute(self, q, *a): r = super().execute(q, *a); self.connection._wrote(q); return r
+    def executemany(self, q, *a): r = super().executemany(q, *a); self.connection._wrote(q); return r
+    def executescript(self, q): r = super().executescript(q); self.connection._wrote(None); return r
 
 
 _WRITES = re.compile(r"\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[\"`\[]?(\w+)", re.I)

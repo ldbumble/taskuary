@@ -59,8 +59,9 @@ export const mentionsPicture = (body) => /\[(image|cid|inline image)|cid:/i.test
 // ...A MESSAGE'S FILES AS LAST READ, drawn at once where it is opened again (two recorded walks, 2026-12-06: the mail he opened stood 155 px,
 // then 212 a beat later as its files' row landed - on every open of the task): the read still goes, and what it brings replaces these
 const lastRead = new Map();
-export const Attachments = ({ messageId, canFetch, dense, original, skip = null, bare = null }) => {
-  const [got, setGot] = useState(() => lastRead.get(messageId) ?? null), items = got && skip ? got.filter((a) => !skip(a)) : got;
+// `rows`: the files as the chat's row of the message carries them (chatlog._mail_row) - drawn as they are, never read again here
+export const Attachments = ({ messageId, canFetch, dense, original, skip = null, bare = null, rows = null }) => {
+  const [got, setGot] = useState(() => rows || lastRead.get(messageId) || null), items = got && skip ? got.filter((a) => !skip(a)) : got;
   const setItems = (xs) => { if (xs) lastRead.set(messageId, xs); setGot(xs); };
   const [big, setBig] = useState(null), [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -68,7 +69,7 @@ export const Attachments = ({ messageId, canFetch, dense, original, skip = null,
   const [saveErr, save, saved] = useSave();
   const load = () => api.get(`/api/messages/${messageId}/attachments`)
     .then(({ data }) => setItems(data.data || [])).catch(() => setGot((g) => g ?? []));
-  useEffect(() => { setGot(lastRead.get(messageId) ?? null); setBig(null); setOpen(null); setErr(""); load(); }, [messageId]);
+  useEffect(() => { setGot(rows || lastRead.get(messageId) || null); setBig(null); setOpen(null); setErr(""); if (!rows) load(); }, [messageId, rows]);
   // mail that arrived before Taskuary kept attachments - and the retry after a Graph hiccup
   const fetchNow = async () => {
     setBusy(true); setErr("");

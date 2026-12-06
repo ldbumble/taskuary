@@ -584,6 +584,22 @@ def test_a_card_pressed_after_later_turns_turns_sent_where_it_stood():
     assert s._rows("SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}'))[0] == where, 'nothing moved'
 
 
+def test_a_card_that_settles_a_beat_after_a_read_is_still_in_the_next_read_of_the_task():
+    """The closing walk, 2026-12-06 (HIPAA AI): his Send on the reply, the page read the task, the card settled, and the page's next two reads
+    of the task held the reply nowhere - read as settled by the one (kept), and the settled cards as they were a beat before by the other
+    (cardqueue.fresh, which only a write through _exec let go). The card stood gone 3.3 s, until the turn's end moved the task again."""
+    from taskuary import card
+    s, tid = world()
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'e1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'Slip?', 'BodyText': 'The signed slip? Erin', 'Status': 'routed'})
+    rid = _rv(s, tid, mid, text='Hi Erin, the signed slip is attached. Alex'); chatlog.advance(s, tid)
+    with mock.patch.object(chatlog, 'advance_soon'): s.decide_review(rid, 'approved', 'Hi Erin, the signed slip is attached. Alex', 'owner')
+    assert rid not in {r['ReviewId'] for r in card.kept_rows(s, tid)}         # ...the page's read between his press and the card settling
+    chatlog.advance(s, tid)
+    live, kept = {r['ReviewId'] for r in s.task_detail(tid, live=True)['reviews']}, {r['ReviewId'] for r in card.kept_rows(s, tid)}
+    assert rid in kept and rid not in live, 'the card he pressed is in no read of the task'
+
+
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next_press():
     """Walk 22, 2026-11-25, both homes: X and LinkedIn posts; Post via the browser on the X card; he signs in, says "post without the picture",
@@ -1124,6 +1140,20 @@ def test_a_reply_rewritten_in_place_by_the_next_turn_stands_under_that_turn(kind
     # ...settled like every card the moment it is made (its View): no pass reads it again, and it holds no review, so the live card is not over
     assert s._one('SELECT View FROM chatlog WHERE TaskId=? AND Key=?', (tid, old['id']))['View'] == '{}'
     assert not s._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (rid,))
+
+
+def test_the_mail_he_opens_carries_its_files_in_its_own_row_so_it_draws_whole_at_once():
+    """The closing walks, 2026-12-06, every road: the mail he opened stood 155 px, then 212 a beat later - its files came by a read of their own
+    after its words were drawn, on every open and every reload. Its row carries them, in the shape that read gives (mailfiles.of_message)."""
+    from taskuary import mailfiles
+    s, tid = world()
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'gm1', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'Field trip slip', 'BodyText': 'Sign and send back? Gail', 'Status': 'routed'})
+    s.add_attachment({'MessageId': mid, 'Name': 'field-trip-slip.pdf', 'ContentType': 'application/pdf', 'Size': 2048, 'Inline': 0, 'Path': ''})
+    chatlog.came_in(s, tid)
+    [x] = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival']
+    [want] = mailfiles.of_message(s, s.get_message(mid))
+    assert x['files'] == 1 and [{**want, **a} for a in x['atts']] == [want] and x['atts'][0]['name'] == 'field-trip-slip.pdf', x
 
 
 def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():

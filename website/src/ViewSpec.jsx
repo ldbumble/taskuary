@@ -5,7 +5,7 @@
 // A VIEW IS DRAWN, NEVER ITS JSON (the owner, 2026-11-15): a spec the page cannot read is no view (viewSpec.viewOf - it stays a step), and one
 // that throws while drawing says so in a line - a view never takes the chat down with it.
 import React, { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTableFit } from "./tableFit.js";
+import { markNums, useTableFit } from "./tableFit.js";
 import { Button, MenuItem, Slider, Switch, TextField } from "@mui/material";
 import PickedIcon from "@mui/icons-material/CheckRounded";
 import PlanDone from "@mui/icons-material/CheckBoxRounded";
@@ -66,15 +66,25 @@ function Table({ columns, rows }) {
   const p = useMemo(() => Object.fromEntries(names.map((c, i) => [c, fmts[i] ? placesOf(objs.map((r) => numOf(r[c])), fmts[i]) : places(objs, c)])), [names, objs, fmts]);
   // ...and a cell written with its money's symbol keeps it (round 4, 2026-11-22: "$1,234" read as a number drew as "1,234" - the price lost its "$")
   const show = (r, c, i) => (r[c] == null ? "" : !nums.has(c) ? String(r[c]) : fmts[i] ? fmtAs(numOf(r[c]), fmts[i], p[c]) : withSym(r[c], fmtNum(numOf(r[c]), p[c])));
-  // ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by
-  // the one rule every table fits by (tableFit.js)
-  const ref = useRef(null);
-  useTableFit(ref, [names, objs]);
-  return <div className="tq-view-table" ref={ref}><table>
+  return <TableBox deps={[names, objs]}>
     <thead><tr>{names.map((c) => <th key={c} scope="col" className={nums.has(c) ? "n" : ""}>{c}</th>)}</tr></thead>
     <tbody>{objs.map((r, j) => <tr key={j}>{names.map((c, i) => <td key={c} className={nums.has(c) ? "n" : ""} title={show(r, c, i)}>{show(r, c, i)}</td>)}</tr>)}</tbody>
-  </table></div>;
+  </TableBox>;
 }
+// ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by the
+// one rule every table fits by (tableFit.js); `mark` sets what its drawn cells say of themselves
+function TableBox({ deps, mark = null, children }) {
+  const ref = useRef(null);
+  useTableFit(ref, deps);
+  useLayoutEffect(() => { const t = ref.current?.querySelector("table"); if (mark && t) mark(t); }, deps);    // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="tq-view-table" ref={ref}><table>{children}</table></div>;
+}
+// ...AND A TABLE IN AN AGENT'S WORDS (md.jsx, the walk 2026-12-05: written as markdown it drew as a grid unlike its `show` table): the same frame,
+// card and box, its numbers right-aligned as here, its cells the words' own - a link in one stays a link
+export const WordsTable = ({ children }) => (
+  <Artifact as="section" className="tq-dash tq-view" data-tq-view="" aria-label="A table from the agent">
+    <div className="tq-view-el" data-tq-view-el="table"><section className="tq-view-card flush"><TableBox deps={[children]} mark={markNums}>{children}</TableBox></section></div>
+  </Artifact>);
 
 // ...its cells worked out against the view's values and their own row's columns (lower case, _ for a space: viewSpec.colName)
 function TableNow({ columns, rows }) {

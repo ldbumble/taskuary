@@ -7,6 +7,14 @@ import { useLayoutEffect } from "react";
 
 // a short column - every cell a number, one word (a name, a slug, a link) or a few short words - is never wrapped: it shrinks to fit, the text columns take the rest
 const NUM = /^\s*[-+]?[$€£¥]?\s*[\d.,]+\s*[%kKmMbB]?\s*$/;
+// ...and a column of numbers - every cell that is written one - reads as a report does: right-aligned (`n`, a view table's mark)
+export function markNums(t) {
+  const rows = [...t.rows], n = Math.max(0, ...rows.map((r) => r.cells.length));
+  for (let i = 0; i < n; i++) {
+    const xs = rows.slice(1).map((r) => String(r.cells[i]?.innerText ?? "").trim()).filter(Boolean), on = xs.length > 0 && xs.every((x) => NUM.test(x));
+    rows.forEach((r) => r.cells[i]?.classList.toggle("n", on));
+  }
+}
 export const shortColumn = (cells) => cells.every((c) => { const s = String(c ?? "").trim(); return !s || NUM.test(s) || !/\s/.test(s) || s.length <= 20; });
 
 // ...marked where it is drawn (`wrap`: the table's own box): each short column no-wrap, and whether the table is wider than its box (`scroll`)

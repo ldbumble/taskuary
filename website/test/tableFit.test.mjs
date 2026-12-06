@@ -2,7 +2,7 @@
 // "I hate wrapped text"; 2026-12-05: a write-up's table ran off the screen, then stood cut mid-word at its card's edge with no way to see the rest).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fitIn, shortColumn } from "../src/tableFit.js";
+import { fitIn, markNums, shortColumn } from "../src/tableFit.js";
 
 test("a numeric or short column never wraps; a column of sentences does", () => {
   assert.ok(shortColumn(["1", "2", "15"])); assert.ok(shortColumn(["$1,204", "12%", "3.5k"]));
@@ -22,4 +22,14 @@ test("a fit marks its short columns and whether it scrolls, the same every run, 
   assert.deepEqual(runs, Array(3).fill(["scroll", "true,false"]), "the vendor on one line, the notice wrapped at its words; wider than its box, it scrolls");
   assert.deepEqual([set, t.style], [[], {}], "no width and no font set: the table keeps its columns");
   t.offsetWidth = 600; fitIn(wrap); assert.equal(wrap.dataset.tqFit, "fit");
+});
+
+// a table in an agent's words drawn as a view's (ViewSpec.WordsTable): its money and counts right-aligned as a `show` table's are, its words not
+test("a column of numbers is marked to read as numbers; a column of words, or one with words in it, is not", () => {
+  const cell = (text) => ({ innerText: text, on: null, classList: { toggle(k, v) { cell.seen.push([text, k, v]); } } });
+  cell.seen = [];
+  const rows = [["Product", "Revenue", "Note"], ["Rye", "$7,670.00", "12"], ["Croissant", "$18,150.00", "thin margin"], ["Macarons", "", "62%"]].map((r) => ({ cells: r.map(cell) }));
+  markNums({ rows });
+  const col = (i) => [...new Set(cell.seen.slice(i * 4, i * 4 + 4).map((x) => x[2]))];
+  assert.deepEqual([col(0), col(1), col(2)], [[false], [true], [false]]);
 });

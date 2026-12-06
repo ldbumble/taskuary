@@ -59,15 +59,14 @@ test("a file of the task linked with backslashes opens as the file", async () =>
 });
 
 // THE WALK, 2026-12-05: an agent set its rows out as a markdown table and they drew as a grid unlike the table its `show` draws. In a task's chat
-// the agent's table of plain cells is the view's table (ViewSpec), its money right-aligned; anywhere else, or holding a link, the words' own table
-test("an agent's table of plain cells in its chat is drawn as the view's table; elsewhere, or with a link in it, it is the words' own", async () => {
+// the agent's table is the view's table (ViewSpec.WordsTable) - a link in a cell still a link, so it never changes look as its words stream in;
+// anywhere else the words' own table
+test("an agent's table in its chat is drawn as the view's table, a link in it kept; elsewhere it is the words' own", async () => {
   const { md, mdIn } = await P;
-  const t = "| Invoice | Customer | Amount |\n|---|---|---|\n| 1001 | **Payworth** | $1,200.00 |\n| 1002 | Spendly | $480.50 |";
+  const t = "| Supplier | Price |\n|---|---|\n| **Millbrook** | $31.50 |\n| [Payworth](https://vendor.example/flour) | $29.80 |";
   const html = mdIn(t, 4);
-  assert.match(html, /class="tq-view-table"/);
-  assert.match(html, /<td class="n"[^>]*>\$1,200.00<\/td>/, "a money column reads as the view reads it");
+  assert.match(html, /data-tq-view=""[\s\S]*class="tq-view-card flush"[\s\S]*class="tq-view-table"><table>/);
+  assert.match(html, /<strong>Millbrook<\/strong>/); assert.match(html, /href="https:\/\/vendor.example\/flour"/, "a link in a cell stays a link");
   assert.doesNotMatch(html, /class="tbl"/);
-  assert.match(md(t), /class="tbl"/, "outside a task's chat: the words' own table");
-  assert.doesNotMatch(md(t), /tq-view-table/);
-  assert.match(mdIn(t.replace("Spendly", "[Spendly](https://vendor.example)"), 4), /class="tbl"[\s\S]*href="https:\/\/vendor.example"/, "a link in a cell stays a link");
+  assert.match(md(t), /class="tbl"/, "outside a task's chat: the words' own table"); assert.doesNotMatch(md(t), /tq-view-table/);
 });

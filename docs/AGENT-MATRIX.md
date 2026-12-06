@@ -108,12 +108,16 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
     for a coding one.
 13. **Reads that write (row 13) - open.** `chatlog.catch_up` runs `pagestep.sync`, which raises reviews, from inside a read.
 
-14. **A found tool is not callable at once on his own Codex (rows 6, 7) - open.** The key that makes Codex list a server's tools again
-    (`features.mcp_tool_list_changed`) reaches a card's Codex in its `config.toml` (`harness.codex_config`) and his own Codex as a dotted
-    key in `CODEX_CONFIG` (`agents.codex_acp_config`): two roads for one setting, and on the second Codex did not list again (walk
-    `design-question_about_the_draft-codex-1`: no `tools/list` after `find_tools`; the agent ran `taskuary --search` in its shell; on task 3 it read Taskuary's source and called the door by hand). It is intermittent:
-    in one session a `tools/list` followed each `find_tools` within 0.5 s. Nothing in Taskuary notices a list never read again. The
-    shell's `taskuary` verbs are themselves a second road to every tool (`cli.py`, kept "for a CLI with no MCP").
+14. **A found tool was not callable at once on his own Codex (rows 6, 7) - fixed (f64fa23c0): find_tools takes `run`.** The only way to
+    call a found tool was a list the client may never read again. Measured against the codex binary with a stand-in tool server
+    (2026-12-06): `codex exec` listed a server's tools again after every `find_tools`, 12 of 12; over ACP - how a task runs Codex, its
+    config riding with the session, not the process - 9 of 17 sessions never did, whatever the order of notice and answer, and nothing
+    Taskuary sends differs between a session that lists again and one that does not. So the shape no longer depends on it: `find_tools`,
+    always listed, takes `run` (the named tool's arguments) and is then that tool's own call from the one alias door on
+    (`agenttools.aliased` -> `_run_of`): its hold (`runs`, read by `server.mcp_rpc`), its record, the step drawn (`as_called`). No new
+    tool, no second dispatch. With the tool never listed, Codex called `find_tools {query, run}` by itself 9 of 9 times in the probe, and
+    in walk `design-video_transcript_checklist-codex-3` (a session that never listed again) for `search_messages`, `guide` and `tick`.
+    Still two roads, open: the shell's `taskuary` verbs reach every tool too (`cli.py`, kept "for a CLI with no MCP").
 15. **Who is behind a task was decided twice (row 12) - fixed (cde4b536f): the page reads the server's `ReadsReply` only.** `wrapup.no_correspondent` on the server and `taskLifecycle.js`
     `hasCorrespondent` on the page ("the same list").
 
@@ -130,9 +134,11 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
 19. **The scorer said words were never drawn that the screen shows (evals) - fixed (cde4b536f).** `score.undrawn` compares an answer's markdown with the
     page's text; italics and a link in code marks do not match.
 
-    **Flaw 14, the shape proposed and not built:** `find_tools` is always listed, so it can be the door - an optional `run` beside `query`
-    (the named tool's arguments) that runs that tool at once, rewritten to the tool's own call where the message comes in
-    (`server.mcp_rpc`, before a held call is recognised) and read back as the tool it ran (`agenttools.as_called`). No new tool, one road.
+20. **`show` dropped contents its named type does not draw, and did not say so (row 17) - fixed (0529d2e53).** `show {type: checklist,
+    items, text: where the figures came from}` drew the checklist, lost the words and answered "a checklist of 5 items"; the agent then
+    showed the words as a view of their own, which is refused (a view of only words) - the failed step that ended Codex's task 5 on three
+    walks of three, judged an AI mistake on the first two. Contents the named type does not draw are an element of their own under it
+    (`viewspec._one`), read by what they hold.
 
 ## Walk log
 

@@ -973,6 +973,10 @@ def _turn_began(store, tid: int) -> float:
     "When task `tid`'s turn now running began (conversation.hear's mark) - never more than ten minutes ago, whatever road kept none."
     at = (store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),)) or {}).get('a')
     return max(float(at or 0), time.time() - 600)
+def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'             # ...a call that raises a card: an act of the agent's
+def makes_good(name: str) -> bool:
+    "Does a call of `name` that went put something in front of him - a card, a view, a file - and so make good an act that failed before it?"
+    return name == 'show' or acts(name)
 def _failed(store, tid: int, name: str) -> None:
     began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name)
     for at, item in _TICKED.pop((id(store), int(tid)), []):
@@ -1065,12 +1069,14 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         raise
     if name == 'tick' and (args or {}).get('done', True) is not False:
         k, now = (id(store), int(tid)), time.time(); _TICKED[k] = [x for x in _TICKED.get(k, []) if x[0] > now - 600] + [(now, str(args.get('item')))]
-    if TOOLS[name][0] != 'propose' or not isinstance(out, str): return out
+    # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a view or a file shown
+    # (the design loop, 2026-12-06: a post refused for naming no network, the post handed to him as a file instead, and the tick after it
+    # refused "propose failed in this turn" with a next step that could never be taken): the work done another way is the agent's to judge
+    if name == 'show': _FAILED.pop((id(store), int(tid)), None)
+    if not acts(name) or not isinstance(out, str): return out
     try: got = json.loads(out)
     except ValueError: got = None
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
-    # ...and one that went makes good the one that failed before it in this turn (the design loop, 2026-12-06: a post refused for its shape,
-    # the work done another way, and every tick after it refused "propose failed in this turn" with a next step that could never be taken)
     elif isinstance(got, dict) and got.get('ok') is True: _FAILED.pop((id(store), int(tid)), None)
     # ...AND WHEN ITS STEP AFTER HIS PRESS WAKES IT, SAID AS IT STANDS (the design audit, 2026-11-27: `then: "When Gail and Ray reply ..."` ran
     # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once

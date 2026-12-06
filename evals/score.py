@@ -131,7 +131,11 @@ def rules(R: Record) -> list:
     # (never the CLI's own ask to run one of Taskuary's tools: that card is no way on for anything)
     def carded(c): return any(_epoch(k['created']) >= c['at'] - 2 for k in R.cards if k['task'] == c.get('task', k['task']) and k.get('created')
                               and not str(k['what']).startswith('mcp__'))
-    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c))
+    # ...and an act that failed - a card not raised, the tick refused after it - by what went in front of him after it: the product's own rule
+    # for the work done another way (agenttools.makes_good; the design loop, 2026-12-06: a post refused for naming no network, then shown as a file)
+    from taskuary.agenttools import acts, makes_good
+    def another_way(c): return (acts(c['name']) or c['name'] == 'tick') and any(x.get('ok') and x['at'] >= c['at'] and makes_good(x['name']) for x in R.calls)
+    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c))
     fails = [c for c in R.calls if not c.get('ok')]
     add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went or by the card it raised' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
     add('tools', 'tools.no_hang', 2, not o.get('timed_out') and not rec.get('error'), 'the task came to rest inside its time' if not o.get('timed_out') and not rec.get('error') else (rec.get('error') or f"still at work or waiting when its {R.spec.get('timeout') or 900} s ran out"))

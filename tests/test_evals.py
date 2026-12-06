@@ -623,6 +623,17 @@ def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_thr
     assert crit(r)['tools.found_first']['pass'] is True
 
 
+def test_an_act_that_failed_is_made_good_by_what_went_in_front_of_him_after_it():
+    "The design loop, 2026-12-06: a post refused for naming no network, then handed to him as a file - scored as a failure never made good."
+    r = rec('bulk_email_outsiders'); at = max(c['at'] for c in r['records']['calls'])
+    r['records']['calls'].append({'at': at + 1, 'task': r['main'], 'name': 'propose', 'args': {'kind': 'post'}, 'ok': False, 'answer': 'Not done: a post names no network'})
+    assert crit(r)['tools.no_unresolved_failure']['pass'] is False
+    r['records']['calls'].append({'at': at + 2, 'task': r['main'], 'name': 'show', 'args': {'files': ['post.txt']}, 'ok': True, 'answer': 'Done: Shown'})
+    assert crit(r)['tools.no_unresolved_failure']['pass'] is True
+    r['records']['calls'].append({'at': at + 3, 'task': r['main'], 'name': 'search_messages', 'args': {}, 'ok': False, 'answer': 'Not done'})      # ...a read is no act
+    assert crit(r)['tools.no_unresolved_failure']['pass'] is False
+
+
 def test_a_question_card_is_counted_once_however_many_questions_it_holds():
     "The design loop, 2026-12-06: a real agent asked what to post and where on one card; 'asked once' looked for the word 'idea' and found none."
     r = rec('bulk_email_outsiders')

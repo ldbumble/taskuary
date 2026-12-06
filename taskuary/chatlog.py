@@ -233,6 +233,10 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
             key, old, step = f"{key}@{old['Id']}", None, {k: v for k, v in step.items() if v is not None}
         if old:
             _update(store, tid, old, state, step); store.cx.commit(); n = old['Id']
+        # ...AND NOTHING NEW WHILE A CARD WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
+        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent is answered
+        # that the card waits (agenttools.on_him, gate.tool_call), and what its road reports of them is no step of the chat
+        elif _card_waits(store, tid): return 0
         else:
             last = _newest_turn(store, tid)
             t = open_turn(store, tid)
@@ -255,6 +259,16 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
             store.cx.commit(); n = cur.lastrowid
     return n            # ...a step is its road's news (run-tail), never a task-changed of its own
+
+
+def _card_waits(store, tid: int) -> bool:
+    "Does a card stand waiting for his press in task `tid`'s chat, with no line of his, message or press after it? (waits_from, in one statement)"
+    # ...as its review stands now: a press settles the card at once, before the worker writes its row (advance_soon)
+    return bool(store.cx.execute(f"SELECT 1 FROM chatlog c WHERE c.TaskId=? AND c.Kind='card' AND c.State='pending' AND c.View IS NULL AND EXISTS "
+                                 f"(SELECT 1 FROM review r WHERE r.Status='pending' AND (r.ReviewId=json_extract(c.Body, '$.review') OR r.ReviewId IN "
+                                 f"(SELECT value FROM json_each(c.Body, '$.rids')))) AND NOT EXISTS "
+                                 f"(SELECT 1 FROM chatlog l WHERE l.TaskId=c.TaskId AND l.Parent IS NULL AND l.Kind IN ({','.join('?' * len(INPUTS))}) "
+                                 f"AND l.Id>c.Id) LIMIT 1", (int(tid), *INPUTS)).fetchone())
 
 
 SHOW, SHOWN = re.compile(r'(mcp__taskuary__)?show'), 'shown'
@@ -419,7 +433,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     w = waits_from(rows)[0]
     for r in rows:
         if r['Parent'] is None: continue
-        (kept if r['Id'] > w and said_row(r) else kids).setdefault(r['Parent'], []).append(r)
+        (kept if r['Id'] > w and r['Kind'] == 'step' else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
@@ -449,28 +463,11 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # goes on writing under it after his press
             # ...BY WHEN IT WAS RAISED TOO (the lead, 2026-12-01: a card's row put again later - read after a press, re-put by the worker - stood
             # after steps that came after it): a step it follows was in the log before its row AND before the second its review was raised
-            # ...AND NOTHING UNDER IT WHILE IT WAITS (the visual check, 2026-12-01: on HIPAA AI Codex wrote a file in parallel with a held
-            # `python -m pytest`, and "wrote totals.py" stood under the card for its whole wait): a step done while it waited stands above it -
-            # for good, so nothing moves at his press; what the turn does after his press comes under it
+            # ...AND NOTHING HAPPENS WHILE IT WAITS (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): nothing
+            # is written under it (step), and what the turn does after his press comes under it
             at, when = {k['Key']: k['Id'] for k in ks}, {k['Key']: k.get('At') or 0 for k in ks}
-            # ...`raised`: the step it was raised after - what stands between that and `after` went on under it while it waited (its subagents,
-            # its own commands: the owner, 2026-12-02), drawn in the work above it, never a thing of its own over the card
-            x['cards'] = [{**(c := _item(k)), 'raised': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None),
-                           'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))
-                                          or (when.get(s['id']) or 0) < _until(c)), None)}
+            x['cards'] = [{**(c := _item(k)), 'after': next((s['id'] for s in reversed(x['steps']) if at.get(s['id'], 0) < k['Id'] and _before(when.get(s['id']), c.get('at'))), None)}
                           for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
-            # ...AND A CARD ON SCREEN IS NEVER PUSHED DOWN (the owner's ruling, 2026-12-02): the work that went on under it joins the work above
-            # it only where that work is already drawn there - right above the card, a fold that only counts one more. Where the thing above it
-            # is something he sees (a file shown, words), that work would be a new row over the card: the card stays where it was raised
-            # (`stays`), that work is not drawn while it waits, and once it is settled stands under it, at the chat's foot
-            by = {s['id']: s for s in x['steps']}
-            for c in x['cards']:
-                if c['after'] != c['raised'] and not _work(by.get(c['raised'])):
-                    # ...AND WHAT IT SAID WHILE THE CARD WAITED IS THAT WORK, FOLDED (walk 4, 2026-12-03: "Taskuary is still processing the grouped
-                    # card..." drawn as a line under the card once its last tab settled - an old line, after the fact): `under`, never a line of its own
-                    ids = [s['id'] for s in x['steps']]
-                    lo, hi = (ids.index(c['raised']) + 1 if c['raised'] in ids else 0), (ids.index(c['after']) + 1 if c['after'] in ids else len(ids))
-                    c.update(after=c['raised'], stays=True, under=[i for i in ids[lo:hi] if by[i].get('k') == 'said'])
             # ...THE LANDING CARD TOO (the design review, 2026-12-01: drawn at its turn's foot, under what its agent wrote after his press): it has no
             # row of its own (landing.record), so it stands after the step that came before it was raised, by when it was raised
             if land and land['turn'] == r['Id']:
@@ -479,8 +476,6 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
-            for c in x['cards']:
-                if c.get('under'): c['under'] = [i for i in c['under'] if i in by]
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything)
             if r['State'] not in LIVE and not (x.get('text') or x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
         out.append(x)
@@ -505,13 +500,6 @@ def waits_from(rows: list) -> tuple:
     last = max((r['Id'] for r in rows if r['Parent'] is None and r['Kind'] in INPUTS), default=0)
     c = next((r for r in rows if r['Kind'] == 'card' and r['State'] == 'pending' and r['Id'] > last and _drawn(r)), None)
     return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
-def said_row(r: dict) -> bool:
-    "Is log row `r` the agent's words - a step it said? (its work done while a card waits stands above the card, folded: read())"
-    if r.get('Kind') != 'step': return False
-    try: return (json.loads(r.get('Body') or '{}') or {}).get('k') == 'said'
-    except (TypeError, ValueError): return False
-
-
 def _land(store, tid: int) -> dict | None:
     "The landing question the agent raised on task `tid` as one card of the turn that raised it, by its own time - None where it raised none."
     from . import landing
@@ -1081,9 +1069,6 @@ LEVELS = ('summary', 'steps', 'everything')
 SETTING = {'coding': 'chat_detail_coding', 'other': 'chat_detail_other'}
 SHIPPED = {'coding': 'everything', 'other': 'summary'}
 IN_SIGHT = ('said', 'show', 'view')       # ...what the agent put in front of him: never folded away (SHOWN is show's own sid)
-def _work(s) -> bool: return bool(s) and s.get('k') not in IN_SIGHT and s.get('name') != 'show'      # ...a step drawn folded, in the work
-
-
 def level_of(store, task: dict, own: str = None) -> str:
     "The task's own level, else its kind's default from Settings (chat_detail_coding / chat_detail_other), else what ships."
     side = 'coding' if (task or {}).get('Kind') == 'coding' else 'other'
@@ -1299,7 +1284,7 @@ def pushed(store, tid: int, n: int) -> dict:
     if not r: return {}
     with store.lock: rs = [dict(y) for y in store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
                                                              f"({','.join('?' * len(INPUTS))})) ORDER BY Id", (int(tid), *INPUTS)).fetchall()]
-    if r['Id'] > waits_from(rs)[0] and said_row(dict(r)): return {}                  # ...written under a card that waits: kept, drawn once it is settled
+    if r['Id'] > waits_from(rs)[0]: return {}                  # ...written under a card that waits: kept, drawn once it is settled
     x = _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:
@@ -1614,7 +1599,7 @@ def _advance(store, tid: int) -> None:
             rows.pop(k); continue
         # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
         # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
-        if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))   # ...till when it waited (_until)
+        if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))
         if st not in ('pending', 'held'): settle(k, r, rv)
     # ...WHERE IT STANDS AND ITS ROW, ONE STEP under the store's lock (the routine run, CI 2026-12-04): its turn was read as not begun, the run
     # wrote that turn's row, and the card went in loose under it - which cut the turn at work there, its words under the card
@@ -1688,14 +1673,6 @@ def _before(step_at, raised) -> bool:
     from .conversation import ep
     try: return not (step_at and raised) or float(step_at) < (ep(raised) or 0) + 1
     except (TypeError, ValueError): return True
-
-
-def _until(card: dict) -> float:
-    "Until when a card waited (epoch): forever while it still waits, else the second his press or its end settled it - 0 where unknown."
-    from .conversation import ep
-    if card.get('kind') == 'card' and (card.get('status') or card.get('state')) in ('pending', 'held'): return float('inf')
-    try: return float(ep(card.get('decided')) or 0)
-    except (TypeError, ValueError): return 0.
 
 
 def _words(card: dict) -> str:

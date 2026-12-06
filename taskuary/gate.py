@@ -290,9 +290,17 @@ def _paths(tc: dict, cwd: str):
     return readgate.listed(ps) if t['name'] in readgate.LIST_TOOLS else ps
 
 
+def _front(store, tid):
+    from .agenttools import front
+    return front(store, tid)
 def tool_call(tc: dict, ctx: dict) -> tuple:
     "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
     t, store = tool_of(tc), ctx.get('store')
+    # ...WHILE A CARD WAITS FOR HIS PRESS NOTHING RUNS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING
+    # SHOULD HAPPEN"; locked rule 3): the CLI's own command, edit or outside tool is answered that the card waits - Taskuary's own tools say it
+    # themselves (agenttools.on_him)
+    if not own_tool(t['server'] or '') and store is not None and (c := _front(store, ctx.get('task_id'))):
+        return REFUSED, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press - nothing runs until he settles it"
     if t['server']:
         raw = _raw(tc)
         return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)

@@ -213,9 +213,10 @@ product: fix the code, never the test.
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
    that's clear then move on"); what came of it is that call's answer, and nobody is woken. Where its
    calls do not block it (a code cell that answers "running"), the hold is Taskuary's: while the card
-   waits, every call of that turn that draws or does something is answered that the card waits for his
-   press; its work underneath - its commands, its subagents - goes on, drawn in the work above the card
-   (the owner, 2026-12-02: "if there are subagents they can keep on working that's fine"). What wakes
+   waits, every call of that turn is answered that the card waits for his press, and does nothing: no
+   command runs, no subagent starts, and nothing is written to the chat above or below the card until he
+   settles it (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD
+   HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."). What wakes
    the agent is its job, never the card (the owner, 2026-12-02: "the card is not waking the agent but the
    job is.. if job is to respond to email and it creates draft then you hit send nothing should happen
    after. If we went on side quest, it should go back and wake up until complete.."). A card no call

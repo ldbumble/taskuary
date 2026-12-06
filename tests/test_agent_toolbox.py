@@ -424,7 +424,7 @@ class TheServer(unittest.TestCase):
         self.assertEqual(self.s.get_setting('email_signature'), 'Alex Doyle', 'nothing changed before his press')
         [rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
         self.assertEqual(json.loads(rv['DraftText'])['changes'][0]['value'], 'Best,\nAlex')
-        proposals.execute(self.s, rv, 'owner', None)
+        proposals.execute(self.s, rv, 'owner', None); self.s.decide_review(rv['ReviewId'], 'approved', None, 'owner')
         self.assertEqual(self.s.get_setting('email_signature'), 'Best,\nAlex')
         # ...and a sentence is no sign-off block: refused to the agent, nothing held
         text, err = tool(self.tid, 'remember', note='Training spend needs sign-off from Marcus Reed. Email signature: Alex Doyle, Operations Lead.' * 2, signature=True)
@@ -1039,7 +1039,7 @@ class NewTaskTool(unittest.TestCase):
                          script='print("vendor totals")', daily_at='08:00')
         self.assertFalse(err, said)
         rv = self.s.get_review(json.loads(said)['review'])
-        out = proposals.execute(self.s, rv, 'owner')
+        out = proposals.execute(self.s, rv, 'owner'); self.s.decide_review(rv['ReviewId'], 'approved', None, 'owner')
         sid = out['source']; self.assertEqual(out['link'], f'#report={sid}')
         raw = tool(self.tid, 'search_tasks', words='Monday vendor totals')[0]
         hits = json.loads(raw[raw.index('['):raw.rindex(']') + 1])
@@ -1123,6 +1123,8 @@ class NewTaskTool(unittest.TestCase):
             said, err = tool(self.tid, 'propose_email', to='erin@northwind.example', subject='Renewal', text='Notes attached.', cc='ray@northwind.example')
             self.assertNotIn('p, a', said); self.assertNotIn('r, a, y', said)
             self.assertEqual(json.loads(self.s.get_review(json.loads(said)['review_id'])['Deliver']).get('cc'), ['ray@northwind.example'])
+            # ...his no settles both cards: while one waits for his press its agent waits, and nothing runs (locked rule 3)
+            for r in self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)): self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
             said, err = tool(self.tid, 'read_attachment', id='attachment 77')
             self.assertTrue(err); self.assertIn('no attachment 77', said)
             said, err = tool(self.tid, 'search_messages', limit='ten')
@@ -2090,6 +2092,8 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
             for k in writes[:1]:
                 ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
                 if ran: missing[cat['type']] = f'its write {k} ran with no press'
+            # ...his no settles its card: while one waits for his press its agent waits, and nothing runs (locked rule 3)
+            for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
 
 

@@ -5,7 +5,7 @@ A whole task's timeline through the real routes - his line, the agent's turn wit
 press, a second press, the sender writing again, a restart, a reload - and after every step the task's chat is read as the page reads it
 (/api/tasks/<id>/conversation). Each read begins with exactly the read before it: the same things, in the same order, with the same content.
 What is new comes only at its foot. The one change allowed to a thing already drawn is the state of a card, where it stands (waiting, then
-pressed, dismissed, set aside or what came of it). Nothing is removed, reordered, merged or written again. No browser, no model; invented
+pressed, dismissed, set aside or what came of it). Nothing is removed, reordered, merged or written again, and while a card waits nothing is written at all. No browser, no model; invented
 people (Alex Doyle, Erin Blake, northwind.example)."""
 import json
 from unittest import mock
@@ -13,7 +13,8 @@ from unittest import mock
 import pytest
 
 from taskuary import cardqueue, chatlog, conversation, general, store as store_mod, workerstate as ws
-from tests.contract.test_cards_stay_contract import OWNER, World, c
+from taskuary import guard
+from tests.contract.test_cards_stay_contract import OWNER, SRV, World, c
 
 STEP = ('k', 'text', 'name', 'what')
 ITEM = ('kind', 'words', 'text', 'who', 'subject')
@@ -21,10 +22,8 @@ ITEM = ('kind', 'words', 'text', 'who', 'subject')
 
 def transcript(w, working=False) -> list:
     """The chat top to bottom as the page draws it, one entry a thing drawn: (what, its id, its content). A turn's things in its own order:
-    each thing it said or showed, each run of its work as the one fold the page draws it as (locked rule 3: work that went on under a card that
-    waits joins the fold above it - a fold that counts one more), each card after the step it came after, its answer. A card is
-    ('card', review, its content, its state), and its content is what draws it: the review it carries in its own row (`row`) - the page draws a
-    card from its row in the transcript, never from a second read."""
+    each step, each card after the step it came after, its answer. A card is ('card', review, its content, its state), and its content is what
+    draws it: the review it carries in its own row (`row`) - the page draws a card from its row in the transcript, never from a second read."""
     with mock.patch.object(general, 'working', return_value=working):
         got = c.get(f'/api/tasks/{w.tid}/conversation', headers=OWNER).json()
     card = lambda k: ('card', k['review'], json.dumps([k.get('what'), (k.get('row') or {}).get('ReviewId')]), k['status'])
@@ -37,11 +36,17 @@ def transcript(w, working=False) -> list:
         cards = x.get('cards') or []
         out += [card(k) for k in cards if k.get('after') is None]
         for s in x.get('steps') or []:
-            work = s.get('k') not in ('said',) and s.get('name') != 'show'
-            if not (work and out[-1][0] == 'work'): out.append(('work', s['id'], '') if work else ('step', s['id'], json.dumps({k: s.get(k) for k in STEP}, sort_keys=True)))
+            out.append(('step', s['id'], json.dumps({k: s.get(k) for k in STEP}, sort_keys=True)))
             out += [card(k) for k in cards if k.get('after') == s['id']]
         if x.get('tail') or x.get('text') and not x.get('steps'): out.append(('answer', x['id'], x.get('tail') or x.get('text')))
     return out
+
+
+def said_to(w, name, **args) -> str:
+    "What one tool call of the task's agent was answered, as its CLI reads it."
+    hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}
+    r = c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})
+    return r.json()['result']['content'][0]['text']
 
 
 def grows_at_its_foot(was: list, now: list, when: str) -> None:
@@ -84,9 +89,15 @@ def test_the_chat_is_one_transcript_that_only_grows_at_its_foot_through_a_whole_
     first = look('the card raised in the turn', working=True)
     assert ('card', rid) in [r[:2] for r in first], 'the card is drawn'
     look('a poll while the card waits', working=True)
-    # ...its work goes on while the card waits (a helper, its own command - the owner, 2026-12-02): what it does is written where it happens
+    # ...WHILE THE CARD WAITS THE AGENT WAITS AND NOTHING HAPPENS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
+    # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): its calls are answered that the card waits and do
+    # nothing - a read, a file shown, a note kept - and what its road reports of its own command is written nowhere
+    before = transcript(w, True)
+    for name, args in (('my_task', {}), ('show', {'text': 'The preview.'}), ('remember', {'fact': 'Alex posts on LinkedIn.'})):
+        said = said_to(w, name, **args)
+        assert 'waits for his press' in said, f'{name} while the card waits: {said}'
     chatlog.step(w.s, w.tid, 'run1', 'c-2', {'k': 'tool', 'name': 'shell', 'what': 'Checked the post preview'}, state='completed')
-    look('work done while the card waits', working=True)
+    assert look('the agent tried work while the card waits', working=True) == before, 'nothing was written above or below the waiting card'
 
     assert w.press(rid).get('ok') is not False
     look('his press', working=True)

@@ -707,17 +707,22 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
 # it until it is settled (cardqueue.state: every card queues). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 def on_him(store, tid, name: str):
-    """THE CARD THAT HOLDS TASK `tid`'S AGENT, for a call of `name` - None where none does (the owner's live app, 2026-12-02, Codex: its model
-    asked from a code cell that answered "running" a second later, and went on to show a video and end its turn under the question). The
-    card in front of the line, waiting for his press, holds every call that would draw in the chat - a file shown, the turn's end - its turn at
-    work or not (the owner's ruling, 2026-12-02: "a card that waits is never pushed down"). A card it raises meanwhile is kept behind the one
-    that waits and drawn at the foot once that is settled (cardqueue.state), so it pushes nothing; its reads and its work (its commands, its
-    subagents, its browser) go on, folded above. On a road whose calls block it is never met - Codex among them,
-    its tools called directly (harness.DIRECT)."""
-    if name not in DRAWS or not str(tid or '').isdigit(): return None
+    """THE CARD THAT HOLDS TASK `tid`'S AGENT, for a call of `name` - None where none does. WHILE A CARD WAITS FOR HIS PRESS THE AGENT WAITS, AND
+    NOTHING HAPPENS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE
+    WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): the card in front of the line holds every call - a read, a file shown, a command,
+    a page - which is answered that the card waits and does nothing. Only a call about its cards goes on (ON_CARDS): a card, kept behind the one
+    that waits and drawn at the foot once that is settled (cardqueue.state; locked rule 8: every card queues), a take-back, a tick held at its
+    card, and the turn's end, kept and drawn nothing. On a road whose calls
+    block it is never met - Codex among them, its tools called directly (harness.DIRECT)."""
+    return None if name in ON_CARDS or TOOLS.get(name, ('',))[0] == 'propose' else front(store, tid)
+def front(store, tid):
+    "The card in front of task `tid`'s line that waits for his press - None where none does."
+    if not str(tid or '').isdigit(): return None
     from . import card
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
-DRAWS = ('show', 'end_turn')       # ...the agent's own calls that draw in the chat where it stands - the rest is a card (queued) or work
+# ...the agent's own calls about its cards, which do nothing in the chat while one waits: its end (kept), a question (a card, queued), a take-back,
+# a tick (held at the card it is tied to, done at his press)
+ON_CARDS = ('end_turn', 'ask_owner', 'withdraw_draft', 'tick')
 HELD_FOR = 7 * 24 * 3600        # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
     """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with
@@ -1610,7 +1615,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         keep = {k: a[k] for k in ('name', 'about', 'did', 'on_you', 'nothing_left', 'answer_is_result', 'retry', 'corrections') if k in a}
         # ...UNDER A CARD THAT WAITS ITS FACTS ARE KEPT AND NOTHING IS DRAWN (the owner's ruling, 2026-12-02: "a card that waits is never pushed
         # down"): whether its job is met still decides who his press wakes (card.unmet); its words stay off the chat (chatlog.read: `held`)
-        if (c := on_him(store, tid, 'end_turn')):
+        if (c := front(store, tid)):
             selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({**keep, 'held': True}))
             return f"Kept; card {c['id']} ({c['what'] or 'a card'}) still waits for his press - nothing drawn."
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))

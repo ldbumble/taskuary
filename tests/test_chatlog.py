@@ -153,15 +153,16 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
-    assert t['folded'] == 1 and [x['what'] for x in t['steps']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
-    # ...and the card on screen is never pushed down (the owner's ruling, 2026-12-02): nothing stood above it, so it stays first and the work
-    # done while it waits is counted, never drawn over it
-    assert [(c['id'], c['after'], c.get('stays')) for c in t['cards']] == [('r:7', None, True)], 'it stays where it was raised'
+    # ...and nothing is written while it waits (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER.")
+    assert t['steps'] == [] and t['level'] == 'live', 'at work: nothing written while the card waits'
+    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', None)], 'it stays where it was raised'
 
 
 def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing_moves_at_his_press():
     """The visual check, 2026-12-01: on HIPAA AI Codex wrote a file in parallel with a held `python -m pytest`, and "wrote totals.py" stood
-    under the card for its whole wait. A step done while a card waits stands above it, for good; what comes after his press goes under it."""
+    under the card for its whole wait. The owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN.
+    NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER." - a step reported while it waits is written nowhere; what comes after his press
+    goes under it."""
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run python -m pytest'}, state='in_progress')
@@ -170,12 +171,13 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'edit', 'what': 'Wrote totals.py'}, state='completed')
     place = lambda: [(c['review'], c['after']) for c in next(x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn')['cards']]
-    assert place() == [(rid, 's:sid1:call-2')], 'the parallel write stands above the card that waits'
+    assert place() == [(rid, 's:sid1:call-1')] and not chatlog.get(s, tid, 's:sid1:call-2'), 'nothing written above or below the card that waits'
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
-    assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
+    assert place() == [(rid, 's:sid1:call-1')], 'his press moved nothing, and what came after it is under the card'
+    assert chatlog.get(s, tid, 's:sid1:m-1'), 'after his press the turn writes again'
 
 
 def _screen(s, tid) -> list:
@@ -238,10 +240,10 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
     assert seen[-1] == 'said:s:codex1:c-m2' and seen[-2] == f'r:{rid}', 'what comes after his press goes under the card'
 
 
-def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it_and_the_main_call_stays_held():
-    """The owner, 2026-12-02: "if there are subagents they can keep on working that's fine ... it waits when asking for approval but underneath
-    it can work on sub agents". Claude's main call is held at its card; the subagent it started before goes on - its steps join the work above
-    the card, nothing appears under it, and the card is the agent's next thing until his press."""
+def test_while_a_card_waits_its_agent_waits_and_nothing_it_starts_is_written_or_done():
+    """The owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR
+    BELOW.. EVER EVER EVER." Claude's main call is held at its card; what its subagent reports meanwhile is written nowhere, and every call of
+    its turn but a card or its end is answered that the card waits."""
     from taskuary import agenttools
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
@@ -249,11 +251,9 @@ def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it
     chatlog.step(s, tid, 'cl1', 'propose-1', {'k': 'tool', 'name': 'mcp__taskuary__propose'}, state='in_progress')
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Review', 'text': 'Attached.'})})
     was = _screen(s, tid)
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
-    chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='completed')
-    assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'], (was, _screen(s, tid))
-    assert agenttools.on_him(s, tid, 'my_task') is None and agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read goes on; a show waits'
+    assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'] and not chatlog.get(s, tid, 's:cl1:sub-0'), (was, _screen(s, tid))
+    assert agenttools.on_him(s, tid, 'my_task')['rids'] == agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read waits; a show waits'
     assert agenttools.on_him(s, tid, 'propose') is None, 'a second card is kept behind the first (cardqueue), never drawn under it'
 
 
@@ -1641,13 +1641,13 @@ def test_a_card_stays_where_it_was_raised_whatever_comes_after_it():
     chatlog.put(s, tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at Reddit again.'})
     with mock.patch.object(general, 'working', return_value=True): got = chat(s, tid)
-    # ...locked rule 10: nothing of the agent's is drawn after a card that waits - what it says then is kept, and drawn under it once it is settled
-    assert got == [ask, 'Three posts are set up.', card('pending')], got
+    # ...locked rules 3 and 10: while a card waits nothing of the agent's is written, above it or below
+    assert got == [ask, 'Three posts are set up.', card('pending')] and not chatlog.get(s, tid, 's:sid1:m-1'), got
     chatlog.update(s, tid, 't:9', state='done')
     for r in (x, reddit, li): s.decide_review(r, 'rejected', None, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'All three were turned down.')
     got = chat(s, tid)
-    assert got == [ask, 'Three posts are set up.', card('rejected'), 'Looking at Reddit again.', 'All three were turned down.'], got
+    assert got == [ask, 'Three posts are set up.', card('rejected'), 'All three were turned down.'], got
     assert chat(s, tid) == got, 'and the same on the next read: a refresh, the phone'
 
 

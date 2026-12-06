@@ -1,4 +1,4 @@
-"""python -m evals list | run | score | side | compare   (evals/README.md)"""
+"""python -m evals list | run | score | side | compare | rules   (evals/README.md)"""
 import argparse, json, sys
 from pathlib import Path
 
@@ -28,7 +28,12 @@ def main(argv=None) -> int:
     d.add_argument('runs', nargs='+'); d.add_argument('--out', default='')
     c = sub.add_parser('compare', help='what regressed since a baseline; exits 1 when anything did')
     c.add_argument('run'); c.add_argument('baseline')
+    u = sub.add_parser('rules', help="the screen rules (evals/screenrules.py) on what CI's demo-world check recorded (website/browser/rule-checks.mjs); exits 1 when a row fails")
+    u.add_argument('file'); u.add_argument('ids', nargs='*', help='only these rows'); u.add_argument('--out', default='', help='each row\'s verdict and why, as JSON')
     a = ap.parse_args(argv)
+    if a.cmd == 'rules':
+        from .screenrules import rules_cli
+        return rules_cli(a.file, a.ids, a.out)
     if a.cmd == 'list':
         from .run import load
         for t in load(real=True): print(f"{t['id']:<26} {t.get('tier', 'quick'):<6} {('needs ' + ','.join(t['needs'])) if t.get('needs') else '':<16} {t['title']}\n{'':<26} exercises: {t.get('exercises', '')}")

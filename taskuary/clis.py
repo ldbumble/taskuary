@@ -15,6 +15,9 @@ from loguru import logger
 # `acp`: how this CLI is launched as an Agent Client Protocol server - the ARGUMENTS, never a
 # boolean, so claude or codex can be added later by pointing a profile at their adapter without
 # touching code. Only native implementations ship with it; see docs/acp-transport.md.
+# ...and what its ACP server needs beside them, as data (agents.acp_launch): `acp_env` its environment, `acp_model_arg` '' where it takes
+# no model on its command line (the session's model option sets it), `acp_mcp` False where it does not start the servers session/new
+# hands it (agenttools.acp_servers) - so its agent has none of our tools, and writes its acts as marks (general.marker_lines).
 KNOWN = [
     {'name': 'claude', 'cmd': 'claude', 'label': 'Claude Code',
      # --dangerously-skip-permissions: headless claude otherwise blocks on approvals forever.
@@ -31,7 +34,9 @@ KNOWN = [
     # and finds it): ~/.gemini/tmp/<sha256 of the project root>/chats, and ~/.cursor/chats/**/<id>.
     # Read from their documentation, not from a machine that ran them - see sessionfiles.
     {'name': 'gemini', 'cmd': 'gemini', 'label': 'Gemini CLI',
-     'args': ['-p', '--yolo'], 'resume_args': ['--resume'], 'acp': ['--acp']},
+     'args': ['-p', '--yolo'], 'resume_args': ['--resume'], 'acp': ['--acp'],
+     # ...its MCP servers start only in a folder it trusts, and a task's own folder is one it was never asked about (gemini 0.62)
+     'acp_env': {'GEMINI_CLI_TRUST_WORKSPACE': 'true'}},
     # Qwen Code 0.23.4: stdin selects headless mode; -p requires a string, so leave it out.
     # Its stream-json uses the assistant/tool/result events already parsed by run_cli.
     {'name': 'qwen', 'cmd': 'qwen', 'label': 'Qwen Code',
@@ -40,7 +45,7 @@ KNOWN = [
     {'name': 'opencode', 'cmd': 'opencode', 'label': 'OpenCode (DeepSeek, GLM, MiniMax)',
      'description': 'Use /connect to add a provider, then /models to choose it. Task execution only; choose another provider for triage and reports.',
      'args': ['run', '--format', 'json', '--auto'],
-     'resume_args': ['--session']},
+     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': ''},
     # Kimi Code 0.43.1 requires an explicit --prompt string; run_cli supplies it.
     # Print mode already grants tools and rejects --auto/--yolo alongside --prompt.
     {'name': 'kimi', 'cmd': 'kimi', 'label': 'Kimi Code (Moonshot AI)',
@@ -74,7 +79,9 @@ KNOWN = [
     # answers initialize, session/new (an id like 'relieved-radiator') and session/prompt, streaming
     # thought, message and tool_call updates - verified with acp.ACPClient on the owner's box 2026-09-20.
     {'name': 'devin', 'cmd': 'devin', 'label': 'Devin CLI',
-     'args': ['--permission-mode', 'dangerous', '--respect-workspace-trust=false', '-p'], 'acp': ['acp']},
+     # ...but devin 3000.10.21 starts none of the MCP servers its session/new is handed (it says mcpCapabilities http: false, and a stdio
+     # one was never started either - tried 2026-12-06); its own project file (.devin/mcp_config.local.json) is read, with the token in it
+     'args': ['--permission-mode', 'dangerous', '--respect-workspace-trust=false', '-p'], 'acp': ['acp'], 'acp_mcp': False},
 ]
 
 # CLAUDE AND CODEX SPEAK ACP THROUGH AN ADAPTER, not natively (docs/acp-transport.md): an npm package that drives the CLI the
@@ -97,7 +104,10 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
             # `rename`: its own command that names a session, answered by the adapter itself (2.5.0: `/rename <name>`; its _session/rename is
             # only for a JetBrains client) - a session it has no name for is titled after its first turn by a model call of its own, on a model
             # it names itself (TITLE_MODEL "gpt-5.6-luna"), which an AI card's gateway refuses (agents._acp_open)
-            'codex': {'pkg': '@agentclientprotocol/codex-acp@2.5.0', 'bin': 'codex-acp',
+            # `own_mcp`: our server rides CODEX_CONFIG (agenttools.codex_args), not session/new's mcpServers - codex-acp 2.5.0 maps an entry
+            # there to its url and headers alone (toCodexMcpServerConfig), and a call held at his card needs Codex's tool_timeout_sec, which
+            # only its config says; handed both, it starts neither ("the Codex config already defines an MCP server with this name")
+            'codex': {'pkg': '@agentclientprotocol/codex-acp@2.5.0', 'bin': 'codex-acp', 'own_mcp': True,
                       'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True, 'rename': '/rename {title}',
                       # `unnested`: its mode where its own sandbox cannot start - inside Taskuary's wall on macOS (sandbox.nests)
                       'unnested': 'agent-full-access'}}
@@ -108,6 +118,11 @@ def name_of(cmd: str) -> str:
     command or its key, never "claude (on this computer)" beside "Claude Code" on the next screen. A CLI Taskuary does not know is its command."""
     b = _base(cmd or '')
     return next((k['label'] for k in KNOWN if b in (k['cmd'], k['name'])), str(cmd or ''))
+
+def row(cmd: str) -> dict:
+    "The KNOWN row of the CLI `cmd` runs - by its name or command, a path or a .exe alike - {} for one Taskuary does not know."
+    b = {'cursor-agent': 'cursor'}.get(_base(cmd), _base(cmd))
+    return next((k for k in KNOWN if b in (k['name'], k['cmd'])), {})
 
 def acp_adapter(cmd: str) -> dict:
     "The adapter row for a CLI that speaks ACP only through one ({} for every other CLI)."

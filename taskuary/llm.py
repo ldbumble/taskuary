@@ -561,9 +561,10 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
     # and its only way to act alone is the bypass) works on the held road, its look and its hands alike (the owner, 2026-11-16: Codex quick
     # work listed his Documents folder without asking): over ACP every read outside the task asks and every gated act holds (gate), and
     # where that road cannot start nothing runs on the command line instead (agents.run_cli, `held_only`)
-    from . import clis as clis_mod
-    if task_id and keep and stranger_mode not in ('auto', 'look') and not clis_mod.confines(prof['cmd']) and clis_mod.acp_adapter(prof['cmd']):
-        prof['acp_ok'] = prof['held_only'] = True
+    # ...AND ONE WHOSE TOOLS OF OURS COME ONLY OVER ACP (agenttools.acp_servers): its command line would run it told of tools it does not have
+    from . import clis as clis_mod, agenttools
+    held = not clis_mod.confines(prof['cmd']) and clis_mod.acp_adapter(prof['cmd']) or agenttools.acp_only(hub_agents.cli_of(prof, agent_name))
+    if task_id and keep and stranger_mode not in ('auto', 'look') and held: prof['acp_ok'] = prof['held_only'] = True
     if extra_args:
         from .clis import preset_args
         prof['args'] = list(prof.get('args') or preset_args(prof['cmd']) or ['-p']) + list(extra_args)

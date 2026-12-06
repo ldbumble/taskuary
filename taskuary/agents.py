@@ -1414,7 +1414,10 @@ def _acp_road(profile: dict) -> bool:
     if not profile.get('acp_ok'): return False
     # ...never a stranger's run, whatever acp_ok says: its trimmed environment (strict_env) marks the floor argv carries (llm.make_cli_llm)
     if profile.get('strict_env'): return False
-    return bool(profile.get('acp') or profile.get('acp_cmd') or clis_mod.acp_adapter(profile.get('cmd') or ''))
+    return bool(_acp_args(profile) or profile.get('acp_cmd') or clis_mod.acp_adapter(profile.get('cmd') or ''))
+def _acp_args(profile: dict) -> list:
+    "The arguments its CLI speaks ACP on: the profile's own, else its KNOWN row's - an AI card's harness names none of its own (harness.row)."
+    return list(profile.get('acp') or clis_mod.row(profile.get('cmd') or '').get('acp') or [])
 
 
 # A HEADLESS CLAUDE'S ARGV, AS WHAT THE ADAPTER TAKES. Everything make_cli_llm put on the command line still has to reach the run:
@@ -1490,15 +1493,17 @@ def acp_launch(profile: dict) -> dict:
     """How this profile's CLI is started as an ACP agent: {'cmd', 'env', 'mode', 'meta', 'adapter'}.
     A native CLI is its own binary with its ACP arguments (`gemini --acp`); claude and codex are their adapter (clis.ADAPTERS)
     driving the binary the owner already has - the one _resolve_cmd finds, so it is the same login, settings and hooks."""
-    name, family = profile['cmd'], _cli_name(profile['cmd'])
+    name, family, known = profile['cmd'], _cli_name(profile['cmd']), clis_mod.row(profile['cmd'])
     ad = {} if profile.get('acp') else clis_mod.acp_adapter(name)
     if not ad:
-        cmd = _resolve_cmd(name) + list(profile.get('acp') or [])
-        if profile.get('model'):
+        cmd = _resolve_cmd(name) + _acp_args(profile)
+        arg = known.get('acp_model_arg', profile.get('model_arg') or '--model')
+        if profile.get('model') and arg:
             from .climodels import split_pick
             model, _ = split_pick(profile['model'])
-            if model: cmd += [profile.get('model_arg') or '--model', model]
-        return {'cmd': cmd, 'env': {}, 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card')}
+            if model: cmd += [arg, model]
+        return {'cmd': cmd, 'env': dict(known.get('acp_env') or {}), 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card'),
+                'mcp': known.get('acp_mcp', True)}
     # the adapter's own command when it is installed (`npm i -g` puts it on PATH: ~2.3 s a start quicker, measured), else npx, pinned
     own = pathcache.which(ad['bin'])
     # ...but only the PINNED one (acpadapter.runs_pinned): a global left by an older release speaks what that release spoke, so npx
@@ -1515,7 +1520,7 @@ def acp_launch(profile: dict) -> dict:
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
     meta, dirs = None, []
     if family == 'claude':
-        opts = claude_acp_options(args)
+        opts = claude_acp_options(_ours_off(args))
         if opts: meta = {'claudeCode': {'options': opts}}
     elif family == 'codex':
         from .harness import OWNER_CLI_OFF, OFF_KEYS          # ...his own Codex starts with ChatGPT's apps and plugins off and no bundled skills - his -c keys after
@@ -1528,7 +1533,18 @@ def acp_launch(profile: dict) -> dict:
     from . import sandbox
     mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
     return {'cmd': cmd, 'env': env, 'mode': mode, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
-            'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card')}
+            'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp')}
+
+
+def _ours_off(args: list) -> list:
+    "claude's argv without the --mcp-config file of ours (agenttools.claude_config): over ACP our server is session/new's (agenttools.acp_servers)."
+    from . import config
+    mine = str(config.home() / 'agent-tools')
+    out, it = [], iter(list(args or []))
+    for a in it:
+        if a == '--mcp-config' and str(nxt := next(it, '')).startswith(mine): continue
+        out += [a] if a != '--mcp-config' else [a, nxt]
+    return out
 
 
 def _long(cwd):
@@ -1652,6 +1668,8 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
     t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
+    from .agenttools import acp_servers
+    mcp = acp_servers(env) if launch.get('mcp') else []          # ...the task's own, before a spare's base environment stands in for it
     spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude'
     if spare:
         own = {k: v for k, v in env.items() if base.get(k) != v}
@@ -1671,14 +1689,14 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         at['connect'] = time.time()
         try:
             if resume and (caps.get('loadSession') or client.can_resume()):
-                try: client.load_session(resume, cwd, meta=launch['meta'], dirs=launch.get('dirs'))
+                try: client.load_session(resume, cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'))
                 except acp_mod.ACPAgentError as e:
                     if not fresh_if_gone or _SIGNED_OUT.search(str(e)): raise
                     logger.info(f'acp: {name} could not reopen {resume} ({str(e)[:160]}) - a fresh conversation instead')
-                    client.new_session(cwd, meta=launch['meta'], dirs=launch.get('dirs')); client.fresh_from = resume      # the caller says it once (said_afresh)
+                    client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs')); client.fresh_from = resume      # the caller says it once (said_afresh)
             else:
                 if resume: trace('progress', 'acp', f'{name} cannot reload a session; starting a fresh one')
-                client.new_session(cwd, meta=launch['meta'], dirs=launch.get('dirs'))
+                client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'))
         except acp_mod.ACPAgentError as e:
             # a CLI that is not signed in answers session/new in its own words: said as a sign-in, not as a broken app (2026-10-25)
             if f := failure_of(name, str(e), launch['cmd'][0], card=launch.get('card')): raise f from e

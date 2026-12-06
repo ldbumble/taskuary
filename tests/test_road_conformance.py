@@ -38,15 +38,14 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          'codex-acp': {'cli': 'codex', 'acp': True},
          **{k['name']: {'cli': k['name'], 'acp': bool(k.get('acp'))} for k in clis.KNOWN if k['name'] not in ('claude', 'codex')},
          'card-codex': {'cli': 'codex', 'acp': True, 'card': True},
-         'card-opencode': {'cli': 'opencode', 'acp': False, 'card': True}}
+         'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
 # (an AI card's own loop, apiagent, is not a road here: the owner, 2026-12-06, ruled it deleted - an API card always runs on a harness)
 
 # ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
-# (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. A finding, held here until it is wired
-UNWIRED = ("handed no Taskuary tool server: agenttools.session_args wires only general.REPLY_TOOL_CLIS = ('claude', 'codex'), "
-           "agents._acp_open opens its ACP session with no mcpServers, and harness.opencode_config names none - its acts are marker lines "
-           "in its answer (general.marker_lines), so find_tools/propose/ask_owner/end_turn are never its tools")
-WIRED = ('claude', 'codex')
+# (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours in its
+# session/new (agenttools.acp_servers); these are the CLIs with no ACP to hand it on (kimi, muse) or that start none it is handed (devin)
+UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`), or starts none of the servers session/new hands it "
+           "(`acp_mcp` False) - its acts are marker lines in its answer (general.marker_lines)")
 # ...and the road whose own binary the launch reads before anything runs: no stand-in can take its place without faking the launch away
 VENDOR = {'card-codex': "harness.row builds an AI card's Codex from Codex's own binary - `codex debug models --bundled` for its model catalogue "
                         "and its version check (harness.MIN) - before the session starts; its session is codex-acp's (the codex-acp case), "
@@ -55,25 +54,27 @@ VENDOR = {'card-codex': "harness.row builds an AI card's Codex from Codex's own 
 
 class Unwired(AssertionError):
     "The road's agent was handed none of Taskuary's tools - the finding UNWIRED, and only it: any other failure on such a road still fails."
-def unwired(road) -> bool: return ROADS[road]['cli'] not in WIRED or road == 'card-opencode'
+def unwired(road) -> bool: return not agenttools.wired(ROADS[road]['cli'])
 
 
 # ── what a road hands its CLI: the server its launch names, read off the launch itself ───────────────────────────────────────────────
 def handed(store, road, tid) -> str:
     """The URL of Taskuary's tool server in what `road`'s launch hands its CLI - its argv (agenttools.session_args), its ACP session's
-    options (agents.acp_launch: claude-agent-acp's _meta, codex-acp's CODEX_CONFIG) - '' where none is."""
+    mcpServers (agents._acp_open: agenttools.acp_servers) or the adapter's own config (codex-acp's CODEX_CONFIG) - '' where none is."""
+    from taskuary import guard
     r = ROADS[road]
-    if r.get('card') and r['cli'] == 'opencode':
-        from taskuary import harness
-        return agenttools.url(tid) if 'mcp' in json.dumps(harness.opencode_config('Northwind AI', 'http://127.0.0.1:1/v1', 'm', 'm')) else ''
     args = list(clis.preset_args(r['cli']) or [])
     args = agenttools.insert(['', *args], agenttools.session_args(store, r['cli'], tid, args))[1:]
     seen = json.dumps(args) + ''.join(Path(args[i + 1]).read_text(encoding='utf-8') for i, a in enumerate(args[:-1]) if a == '--mcp-config')
     if r['acp']:
+        # ...an AI card's harness as harness.row starts it: the CLI and its preset alone, its ACP arguments its KNOWN row's
+        prof = {'cmd': r['cli'], 'args': args, 'card': 1} if r.get('card') else {'cmd': r['cli'], 'args': args, 'acp_cmd': FAKE + ['--acp']}
         with mock.patch.object(agents, '_resolve_cmd', lambda name: [FAKE[0]]):
-            launch = agents.acp_launch({'cmd': r['cli'], 'args': args, 'acp_cmd': FAKE + ['--acp']})
+            assert agents._acp_road({**prof, 'acp_ok': True}), f'{road} does not run over ACP'
+            launch = agents.acp_launch(prof)
         mcp = ((((launch['meta'] or {}).get('claudeCode') or {}).get('options') or {}).get('extraArgs') or {}).get('mcp-config')
-        seen += json.dumps(launch['env']) + (Path(mcp).read_text(encoding='utf-8') if mcp else '')
+        env = {'TASKUARY_TASK': str(tid), guard.AGENT_ENV: 'pytest-agent-token'}
+        seen = json.dumps(launch['env']) + (Path(mcp).read_text(encoding='utf-8') if mcp else '') + (json.dumps(agenttools.acp_servers(env)) if launch['mcp'] else '')
     url = agenttools.url(tid)
     return url if url in seen or url.replace('"', '\\"') in seen else ''
 

@@ -1696,8 +1696,19 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
     idle = unused(k, a)
     if k == 'reply' and no_correspondent(store, tid):
-        raise ValueError(refusal('nobody is behind this task to read a reply - it is the owner\'s own ask, or a machine\'s notice',
-                                 'an email to someone is kind email with `to`; anything else for his press is its own kind'))
+        # ...A REPLY THAT NAMES WHOM IS THE EMAIL TO THEM (locked rule 1: the agent supplies the content, Taskuary picks the road; the HIPAA walk,
+        # 2026-12-06: on his own ask "tell Gail yes" the agent's reply to Gail's mail was refused, and it raised the same words again as an
+        # email): `to`, else the person who wrote the mail it `answers` - a mail this task may read, from someone who reads a reply
+        from . import mailsearch
+        from .wrapup import reads_reply_row
+        m = store.get_message(int(a['answers'])) if a.get('answers') and not a.get('to') and mailsearch.message(store, a['answers'], tid) else None
+        to = a.get('to') or (m and reads_reply_row(store, m) and m.get('FromEmail'))
+        if not to: raise ValueError(refusal("nobody is behind this task to read a reply - it is the owner's own ask, or a machine's notice",
+                                            'an email to someone is kind email with `to`; anything else for his press is its own kind'))
+        subject = str(a.get('subject') or (m or {}).get('Subject') or '').strip()
+        a = {**{x: v for x, v in a.items() if x not in ('answers', 'only', 'why_to')}, 'to': to if isinstance(to, list) else [to],
+             'subject': subject if not m or a.get('subject') or subject.lower().startswith('re:') else f'Re: {subject}'}
+        k = 'email'
     if k == 'reply':
         who = {x: a[x] for x in ('answers', 'only', 'cc', 'why_to') if a.get(x) not in (None, '')}
         if str(a.get('from') or '').strip(): who['mailbox'] = str(a['from'])

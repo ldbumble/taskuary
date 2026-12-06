@@ -184,7 +184,8 @@ export const MdLine = ({ text }) => (
   <ReactMarkdown remarkPlugins={PLUGINS} components={{ a: A, img: Img, p: ({ children }) => <>{children}</> }}>{plainCitations(text || "")}</ReactMarkdown>
 );
 // ...every table fits by the one rule (tableFit.js): its frame widens, then its font steps down, then it wraps at words, then it scrolls
-const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
+// ...ONE TABLE FOR EVERY FILE: a markdown table and a sheet (PublishedPages) keep their columns and scroll in their card by the one rule (tableFit.js)
+export const FitTable = ({ children }) => { const ref = React.useRef(null); useTableFit(ref, [children]); return <div className="tbl" ref={ref}><table>{children}</table></div>; };
 export const Md = ({ text, onTask = null, outside = false }) => {
   const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
   const within = React.useContext(Outside), skills = React.useContext(SkillNames);

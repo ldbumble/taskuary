@@ -3,6 +3,7 @@
 // email, a reply, a post, a GitHub comment, a held step, sent or waiting - stand in this one raised frame (appTheme.css .tq-turn-frame).
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
+import { keptWidth } from "./chatLayout.js";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
@@ -72,10 +73,11 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
 // again, stands at that height too - the every-card recording, 2026-12-03: a pressed act came back 76 px tall where it had stood 164
 const BOX = new Map();
 // ...AND ITS WIDTH FROM ITS FIRST DRAW (walk 42: the browser pane opened beside the chat and every card went from 614 px to 265, and back as it
-// closed): WIDE, card id -> the width it was drawn at, held inline over the frame's `max-width: 100%` - the chat scrolls sideways, the card never
-// reflows. One rule for every card, waiting or settled, and for one drawn again by another component
+// closed): WIDE, card id -> the width it was drawn at, held inline UNDER its frame's cap (chatLayout.keptWidth) - never past the chat: held over
+// it, a card first drawn in a wider window ran off the screen (the owner, 2026-12-05: "this should never go off the screen"). One rule for
+// every card, waiting or settled, and for one drawn again by another component
 export const WIDE = new Map();
-export const keptWidth = (w) => (w ? { width: w, maxWidth: "none", flexShrink: 0 } : {});
+export { keptWidth };
 export { BOX };
 // ...AND FROM HIS FIRST TOUCH OF IT (`free`: never - a bulk card's rows open and fold at his own press): measured while it only stands there (a
 // picture still loading may grow it), held from the moment he presses or types in it - the row of buttons a press takes away took 8 px with it

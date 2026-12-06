@@ -12,7 +12,7 @@ import api from "./api.js";
 import { attUrl, fileError, useSave } from "./fileSave.js";
 import { label as btn } from "./buttons.js";
 import { copyText } from "./CopyCorner.jsx";
-import { Md } from "./md.jsx";
+import { FitTable, Md } from "./md.jsx";
 import { useOverlay } from "./overlays.js";
 import { csvRows, fitSvg, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
 import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
@@ -79,10 +79,10 @@ function SheetPreview({ page }) {
         </div>
       )}
       {head ? (
-        <div className="tq-published-table"><table>
+        <div className="tq-published-table"><FitTable>
           <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
-        </table></div>
+        </FitTable></div>
       ) : <div className="tq-published-note">This sheet is empty.</div>}
       {cut && <div className="tq-published-note">The first {cut} are shown - Download it for the whole sheet.</div>}
     </div>
@@ -105,9 +105,9 @@ function DocPreview({ page }) {
   return (
     <div className="tq-published-md" data-tq-doc-preview="">
       {got.blocks.map((b, i) => b.rows ? (
-        <div key={i} className="tq-published-table"><table><tbody>
+        <div key={i} className="tq-published-table"><FitTable><tbody>
           {b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{c}</td>)}</tr>)}
-        </tbody></table></div>
+        </tbody></FitTable></div>
       ) : b.heading ? <h3 key={i}>{b.text}</h3> : <p key={i}>{b.text}</p>)}
       {got.more && <div className="tq-published-note">The first {got.max_blocks} parts are shown - Download it for the whole document.</div>}
     </div>
@@ -176,10 +176,10 @@ export function Preview({ page }) {
   if (table) {
     const [head, ...rows] = csvRows(body);
     return (
-      <div className="tq-published-table" data-tq-natural="" data-tq-fit={fit || ""}><table>
+      <div className="tq-published-table" data-tq-natural="" data-tq-fit={fit || ""}><FitTable>
         <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} title={c.length > 40 ? c : undefined}>{c}</td>)}</tr>)}</tbody>
-      </table></div>
+      </FitTable></div>
     );
   }
   return isHtml(page)

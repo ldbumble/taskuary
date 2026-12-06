@@ -2010,16 +2010,15 @@ def later_until(store, now: datetime = None, hours: float = None) -> tuple:
     return back, f"I'll bring it back {day}at {clock(back)}."
 
 
-def reset_walk(store, keep: bool = False):
-    """A new chat. Read stays read - a mail you saw yesterday is not new again because the conversation is - but an alert put down in
-    the old chat may speak once more in this one, and the walk starts again from the top (railwalk.reset; the Walk button's start).
-    `keep`: a relaunch's - the row on his screen stays on it (railwalk.reset)."""
+def reset_walk(store):
+    """A new chat - his, or a relaunch's. Read stays read - a mail you saw yesterday is not new again because the conversation is - but an alert
+    put down in the old chat may speak once more in this one, and the walk starts again from the top (railwalk.reset; the Walk button's start)."""
     # ...but a notice the owner put down stays down: a new chat does not raise a finished agent again (PW-166)
     for k, st in store.funnel_states().items():
         if k.startswith('notice:') and st.get('Status') == 'ack': store.clear_funnel_state(k)
     store.clear_funnel_states(('ack',))
     from . import railwalk
-    railwalk.reset(store, keep)
+    railwalk.reset(store)
     invalidate()
 
 

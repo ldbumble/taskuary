@@ -1,20 +1,8 @@
-// A TABLE NEVER WRAPS WHILE THERE IS ROOM (the owner, 2026-11-24, a trending-repositories report in the 640px frame: "elementalsoul/s" broken
-// mid-word, "What it is" in tall rows, half the screen empty - "I hate wrapped text ... make font smaller or make the report a little bigger").
+// A TABLE KEEPS ITS COLUMNS AND SCROLLS IN ITS CARD (the owner, 2026-11-24, a trending-repositories report: "elementalsoul/s" broken mid-word -
+// "I hate wrapped text"; 2026-12-05: a write-up's table ran off the screen, then stood cut mid-word at its card's edge with no way to see the rest).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fitIn, fitTable, shortColumn, SMALLER } from "../src/tableFit.js";
-
-test("a table takes the frame's room first, then the chat's, then a smaller font, and only then wraps - and scrolls last", () => {
-  const at = (need, least = 400) => fitTable({ need, least, room: 620, chat: 1000, font: 13.5 });
-  assert.deepEqual(at(600), { width: 0, font: 13.5, wrap: false, scroll: false }, "fits as it is");
-  assert.deepEqual(at(940), { width: 940, font: 13.5, wrap: false, scroll: false }, "the frame widens to it before anything wraps");
-  const small = at(1100);
-  assert.equal(small.font, SMALLER); assert.equal(small.wrap, false); assert.ok(small.width <= 1000, "one notch down and it fits whole");
-  const wraps = at(1800, 700);
-  assert.deepEqual([wraps.width, wraps.font, wraps.wrap, wraps.scroll], [1000, SMALLER, true, false], "then it wraps at its words, at the chat's width");
-  assert.equal(at(3000, 1400).scroll, true, "too wide even wrapped: it scrolls inside its frame");
-  assert.equal(fitTable({ need: 1100, room: 620, chat: 1000, font: 12 }).font, 12, "never below the one notch");
-});
+import { fitIn, shortColumn } from "../src/tableFit.js";
 
 test("a numeric or short column never wraps; a column of sentences does", () => {
   assert.ok(shortColumn(["1", "2", "15"])); assert.ok(shortColumn(["$1,204", "12%", "3.5k"]));
@@ -23,16 +11,15 @@ test("a numeric or short column never wraps; a column of sentences does", () => 
   assert.ok(!shortColumn(["A terminal UI for watching your agents work", "Rust"]), "words wrap at their spaces");
 });
 
-// THE FLICKER (the owner's recording, 2026-11-24: the whole chat flickered, a report's table in its frame narrow then wide every frame). A frame
-// is 640 wide unless the fit gives it more (appTheme.css: max(--tq-turn-item, --tq-fit-w)); the fit run again on the frame it widened must give
-// the same answer - read back as room, it put the frame back, found it too narrow, and widened it again
-test("a fit run again on the frame it widened gives the same width: the frame never swings back", () => {
-  globalThis.getComputedStyle ??= () => ({ fontSize: "13px" });
-  const vars = {}, chat = { clientWidth: 1100 }, frameW = () => Math.min(chat.clientWidth, Math.max(640, parseFloat(vars["--tq-fit-w"] || 0)));
-  const frame = { parentElement: chat, style: { setProperty: (k, v) => { vars[k] = v; } }, get offsetWidth() { return frameW(); }, get clientWidth() { return frameW(); } };
-  const t = { rows: [], style: {}, get offsetWidth() { return this.style.width === "max-content" ? 900 : this.style.width === "min-content" ? 500 : frameW(); } };
-  const wrap = { dataset: {}, offsetLeft: 0, querySelector: () => t, closest: () => frame, get clientWidth() { return frameW(); } };
-  const widths = Array.from({ length: 4 }, () => { fitIn(wrap); return frameW(); });
-  assert.deepEqual(widths, [900, 900, 900, 900], "widened to the table once, and stays there");
-  assert.equal(wrap.dataset.tqFit, "fit");
+// THE FLICKER (the owner's recording, 2026-11-24: a report's table in its frame narrow then wide every frame), and OFF THE SCREEN (the owner,
+// 2026-12-05): the fit marks the table - its short columns, whether it scrolls - and never sets a width or a font, on it or its frame
+test("a fit marks its short columns and whether it scrolls, the same every run, and never sizes its frame or its font", () => {
+  const set = [], frame = { style: { setProperty: (k, v) => set.push([k, v]) } }, cell = (text) => ({ innerText: text, toggleAttribute(k, on) { this.short = on; } });
+  const rows = [["Vendor", "Notice"], ["Payworth", "60 days, in writing to accounts@vendor.example"], ["Trainly", "30 days, in writing to billing@vendor.example"]]
+    .map((r) => ({ cells: r.map(cell) }));
+  const t = { rows, style: {}, offsetWidth: 900 }, wrap = { dataset: {}, clientWidth: 620, querySelector: () => t, closest: () => frame };
+  const runs = Array.from({ length: 3 }, () => { fitIn(wrap); return [wrap.dataset.tqFit, rows[1].cells.map((c) => c.short).join()]; });
+  assert.deepEqual(runs, Array(3).fill(["scroll", "true,false"]), "the vendor on one line, the notice wrapped at its words; wider than its box, it scrolls");
+  assert.deepEqual([set, t.style], [[], {}], "no width and no font set: the table keeps its columns");
+  t.offsetWidth = 600; fitIn(wrap); assert.equal(wrap.dataset.tqFit, "fit");
 });

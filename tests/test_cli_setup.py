@@ -67,8 +67,8 @@ class ArgvTests(unittest.TestCase):
 class FakeTerm:
     """A pane that never spawns anything. Records anything it was asked to type."""
 
-    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None):
-        self.argv, self.cwd, self.label, self.task_id, self.agent = argv, cwd, label, task_id, agent
+    def __init__(self, argv, cwd, label, task_id=None, agent=None, rows=32, cols=110, store=None, env=None):
+        self.argv, self.cwd, self.label, self.task_id, self.agent, self.env = argv, cwd, label, task_id, agent, env
         self.sid, self.alive, self.keep_transcript, self.seeded = 'fake123', True, True, None
 
     def seed(self, text): self.seeded = text

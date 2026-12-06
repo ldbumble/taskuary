@@ -10362,6 +10362,20 @@ def cli_setup(body: CliSetupBody):
     except (ValueError, RuntimeError, OSError) as e:
         raise HTTPException(422, f'{name} could not be opened in a live pane - {e}')
 
+@app.get('/api/cli/wall')
+def cli_wall():
+    "The AI CLI agents card's one line about the OS wall around agents, and its press (sandboxsetup.card)."
+    from . import sandboxsetup
+    return sandboxsetup.card()
+
+@app.post('/api/cli/setup/wall')
+def cli_setup_wall():
+    """His Set up / Retry for the wall (sandboxsetup.set_up): on Windows the one admin prompt. On guard.DENIED under /api/cli/setup."""
+    from . import sandboxsetup
+    out = sandboxsetup.set_up(store, cfg)
+    store.audit('setting', 0, 'sandbox_set_up', ACTOR, detail={'walled': out['walled'], 'error': out.get('error', '')})
+    return out
+
 @app.get('/api/setup')
 def setup_state():
     """What still stands between this install and a working funnel, read off real state - so a

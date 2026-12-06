@@ -1,0 +1,43 @@
+name: sandbox-proof
+# The OS wall around agents (docs/plans/agent-sandbox.md), proven on real runners: phase-0 measurements, then a stand-in agent started through
+# spawn.agent must NOT read a test home's store, a fake ~/.ssh key or the owner token, and MUST write its task folder and reach localhost and
+# the internet. These tests make an OS user and change ACLs: they run only here (SANDBOX_PROOF=1 on a GitHub runner), never on a laptop.
+on:
+  workflow_dispatch:
+  push: { branches: [agent-sandbox, 'sandbox-*'] }
+
+permissions: { contents: read }
+
+concurrency:
+  group: sandbox-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, wall: mac }
+          - { os: windows-latest, wall: win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      SANDBOX_PROOF: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - run: pip install -e .[dev]
+      - name: Phase 0 - measure
+        shell: bash
+        continue-on-error: true
+        run: |
+          f=tools/sandbox_phase0_${{ matrix.wall }}.py
+          if [ -f "$f" ]; then python "$f"; else echo "no $f yet"; fi
+      - name: The wall's behaviour
+        shell: bash
+        run: |
+          ts=$(ls tests/test_sandbox*.py 2>/dev/null || true)
+          if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no tests yet"; fi

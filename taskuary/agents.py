@@ -1525,7 +1525,9 @@ def acp_launch(profile: dict) -> dict:
         # with no writable roots but the session's additionalDirectories, so the -c key above never reached the sandbox - a script writing the
         # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in
         dirs = [os.path.normpath(r) for r in (cfg.get(ROOTS) if isinstance(cfg.get(ROOTS), list) else []) if os.path.isabs(os.path.normpath(r))]
-    return {'cmd': cmd, 'env': env, 'mode': ad['mode'], 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
+    from . import sandbox
+    mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card')}
 
 
@@ -1578,13 +1580,17 @@ def _spare_key(cmd, env: dict, timeout=None) -> str:
     return hashlib.sha1(json.dumps([list(cmd), sorted(env.items())]).encode('utf-8')).hexdigest()[:16]
 
 
+def _ahead_cwd() -> str:
+    "Where a connector started ahead of any task runs: Taskuary's home - or, inside the wall, which shuts the home off, the agent home."
+    from . import config, sandbox
+    return str(sandbox.agent_home() if sandbox.on() else config.home())
+
+
 def _acp_ready(cmd, env: dict, timeout) -> None:
     "Start and initialise the next connector for this launch, in the background."
     key = _spare_key(cmd, env, timeout)
     def go():
-        try:
-            from . import config
-            c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=str(config.home()), env=env, timeout=timeout); c.connect()
+        try: c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=_ahead_cwd(), env=env, timeout=timeout); c.connect()
         except Exception as e: logger.debug(f'acp: no connector started ahead - {e}'); return
         with _ACP_SPARE_LOCK: old = _ACP_SPARE.pop(key, None); _ACP_SPARE[key] = c
         if old: old.close()
@@ -1606,7 +1612,6 @@ PRIME_AFTER = 20
 def prime_adapters(wait: float = PRIME_AFTER) -> list:
     "Start and close each installed ACP adapter once (clis.ADAPTERS), so his first real start finds them warm. -> the ones primed."
     time.sleep(wait)
-    from . import config
     done = []
     for name in clis_mod.ADAPTERS:
         try:
@@ -1625,7 +1630,7 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
             if name == 'claude':
                 _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120); done.append(name)
                 logger.info(f'acp: {name} connector started ahead - the first task takes it ready'); continue
-            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=str(config.home()), env={**os.environ, **l['env']}, timeout=120)
+            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env={**os.environ, **l['env']}, timeout=120)
             try: c.connect(); done.append(name); logger.info(f'acp: {name} adapter primed in {time.time() - t0:.1f}s - the first task start finds it warm')
             finally: c.close()
         except Exception as e: logger.debug(f'acp: {name} adapter not primed - {e}')
@@ -1646,7 +1651,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     ahead where there is one) and the task's own part rides with its session."""
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
-    t0 = time.time(); at = {}
+    t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
     spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude'
     if spare:
         own = {k: v for k, v in env.items() if base.get(k) != v}
@@ -1654,7 +1659,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
                                                     'options': {**(((launch['meta'] or {}).get('claudeCode') or {}).get('options') or {}), 'env': own}}}}
         client, env = _acp_spare(launch['cmd'], base, timeout), base
     else: client = None
-    try: client = client or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout)
+    try: client = client or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid)
     except PermissionError as e:
         if launch['adapter']: raise acp_mod.ACPStartError(f"{launch['adapter']} was refused: {e}") from e   # the adapter, not the CLI
         raise FileNotFoundError(denied_msg(name, launch['cmd'][0], e)) from e
@@ -1755,9 +1760,18 @@ NO_GOES_ON = 8                   # turns one prompt may go on for after a no of 
 # card (gate.outside - the command is remembered on its task here), whose press runs it in its folder and keeps a server up (serve.py)
 SANDBOX = re.compile(r'No credentials are available in the security package|SEC_E_NO_CREDENTIALS|0x8009030E|WSAEACCES|(?:WinError|os error) 10013\b'
                      r'|\b(?:listen|bind|connect) E(?:ACCES|PERM)\b|sandbox denied', re.I)
+# ...AND A PUSH INSIDE TASKUARY'S OWN WALL (sandbox.py), which holds none of his sign-ins: git's own messages for a credential it could not read
+# or that was refused, said as that and the way on - Taskuary's git tool, whose press pushes with his sign-in
+WALL_GIT = re.compile(r"could not read (?:Username|Password) for '[^']*'|Authentication failed for '[^']*'|Permission denied \(publickey")
 def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
     "What an ACP update says when a command it reports met its sandbox's own refusal - '' for any other."
-    if not (m := SANDBOX.search(json.dumps(u, ensure_ascii=False, default=str))): return ''
+    from . import sandbox
+    said = json.dumps(u, ensure_ascii=False, default=str)
+    if sandbox.on() and (m := WALL_GIT.search(said)):
+        return (f"That command ran inside the wall Taskuary runs its agents in, which holds none of the owner's sign-ins: \"{m[0]}\" is git's answer "
+                "for want of one, not the remote's. A push or a pull request goes through Taskuary's git tool - propose with kind git and how push "
+                "or pr - whose press runs it with his sign-in.")
+    if not (m := SANDBOX.search(said)): return ''
     return (f"That command ran inside {cli}'s sandbox, which carries no network, no port to listen on and none of the owner's sign-in: \"{m[0]}\" "
             "is the sandbox's answer, not the server's - nothing outside it was reached. The same command asked to run outside the sandbox is his "
             "one card: his press runs it in this folder, and one that keeps listening (a server) stays up for this task, its link on that card; "
@@ -1808,11 +1822,12 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # ...and a command Codex's sandbox refused (sandbox_fact) is said so INTO the turn at work (its steering), else at its next turn by the one
     # road - off the reader's thread, which the steer's own answer comes in on - and remembered on its task: the same command asked again,
     # outside the sandbox, is his one card (gate.outside)
-    if _cli_name(name) == 'codex':
+    from . import sandbox
+    if _cli_name(name) == 'codex' or sandbox.on():
         def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
             if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            if not (fact := sandbox_fact(u)): return
+            if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
             gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
             if once: return
             once.append(fact)
@@ -2015,9 +2030,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # rides here just as it does in a PTY; merge it over the real process environment so PATH,
         # login homes, and every configured CLI keep working.
         env = spawn_env(profile, extra_env)
-        p = spawn.popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             text=True, encoding='utf-8', errors='replace', cwd=cwd, shell=False,
-                             env=env)
+        p = spawn.agent(cmd, task=env.get('TASKUARY_TASK') or None, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        text=True, encoding='utf-8', errors='replace', cwd=cwd, shell=False, env=env)
         with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.add(p)
     except PermissionError as e:
         # which() found something that cannot be executed from here. "Not installed" sent people

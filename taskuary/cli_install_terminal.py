@@ -90,7 +90,7 @@ def start(store, name, verb='install', actor='owner'):
             {'Title': title, 'Kind': 'setup', 'Status': 'in_progress',
              'Tags': f'cli-install:{name}', 'Summary': 'CLI installer running in an interactive terminal.'}, actor)
         try:
-            term = terminal.Term(argv, str(config.home()), f'{verb} {name}', tid, None, 32, 110, store)
+            term = terminal.Term(argv, str(config.home()), f'{verb} {name}', tid, None, 32, 110, store, his=True)     # his installer, not an agent
         except Exception:
             from . import concierge
             concierge.close_task(store, tid, actor, save=False)

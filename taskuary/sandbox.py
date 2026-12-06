@@ -105,6 +105,8 @@ def popen(argv, task=None, **kw):
     if (why := why_not()): raise WallError(why)
     kw['env'] = walled_env(kw.get('env'))
     for d in ('claude', 'codex', 'agent-browser', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
+    from . import sandboxsetup
+    sandboxsetup.sync()                  # ...his settings, skills and MCP servers there, where they changed since the last start
     if platform() == 'mac':
         from . import sandbox_mac
         return sandbox_mac.popen(argv, policy(), task=task, **kw)

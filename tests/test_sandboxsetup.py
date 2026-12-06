@@ -83,7 +83,7 @@ def test_his_mcp_servers_that_need_his_secrets_or_his_own_keys_are_named(his):
 
 def _cfg(tmp_path, monkeypatch):
     c = {}
-    monkeypatch.setattr(config, 'load', lambda: c); monkeypatch.setattr(config, 'save', lambda x: c.update(x))
+    monkeypatch.setattr(config, 'load', lambda: c); monkeypatch.setattr(config, '_read', lambda: c); monkeypatch.setattr(config, 'save', lambda x: c.update(x))
     return c
 
 

@@ -18,9 +18,9 @@ WIN_INSTALL = ('-m', 'taskuary.sandbox_win', 'install')
 WAITING: set = set()                   # tasks whose start a wall that could not be built holds (general.queue_retry): tried again at the press
 
 def cli_env() -> dict:
-    "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his."
+    "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
     h = sandbox.agent_home()
-    return {'CLAUDE_CONFIG_DIR': str(h / 'claude'), 'CODEX_HOME': str(h / 'codex')}
+    return {k: str(h / d) for k, d in sandbox._HOMES if k in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME')}
 
 # --- his settings, copied one way when they changed
 

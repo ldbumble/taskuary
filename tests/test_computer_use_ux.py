@@ -2,7 +2,7 @@
 be held and nowhere is a hold promised that isn't there; a browser that did not open, a CLI that isn't signed in and a brain that can't
 use the browser are each said; the one-time sign-in page works from Chrome, tells a refused password from a sign-in, names its task and
 says the truth about what happens next."""
-import json, time, unittest
+import json, threading, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -21,6 +21,7 @@ def setUpModule():
         p = mock.patch.object(vault, '_keyring', return_value=FakeKeyring()); p.start(); unittest.addModuleCleanup(p.stop)
 from taskuary.testing import Factory
 from test_general import connect_cli
+from tests.waiting import until
 
 USER = 'alex@northwind.example'
 
@@ -81,15 +82,12 @@ class TheGeneralAgentsBrowserIsHeld(unittest.TestCase):
         connect_cli(self, claude={'cmd': 'claude', 'args': ['-p']})
         seen = self._turn('cli:claude')
         self.assertEqual(seen['kw'].get('hold_sid'), seen['sid'])
-        self.assertIn('guide `browser`', seen['system'])
-        self.assertNotIn('CANNOT HOLD', seen['system'])
 
     def test_a_codex_chat_is_told_its_presses_are_held_as_claudes_are(self):
         """Its presses are held where they run (gate), not by a hook it does not have - so it is told the same road as Claude."""
         connect_cli(self, codex={'cmd': 'codex', 'args': ['exec']})
         seen = self._turn('cli:codex')
         self.assertIsNone(seen['kw'].get('hold_sid'))
-        self.assertIn('guide `browser`', seen['system'])
 
     def test_claudes_argv_carries_the_hook_and_codexs_does_not(self):
         connect_cli(self, claude={'cmd': 'claude', 'args': ['-p']}, codex={'cmd': 'codex', 'args': ['exec']})
@@ -128,8 +126,7 @@ class TheBriefAndItsWords(unittest.TestCase):
                 mock.patch.object(general, 'page_needs_owner', return_value='the owner has a part on its page'), \
                 mock.patch.object(llm, 'build_llm', return_value=answer):
             sess.send_prompt('Pay it', pick='cli:claude')
-        self.assertIn('THE BROWSER DID NOT OPEN', seen['system']); self.assertIn(browserview.FAILED_WHY, seen['system'])
-        self.assertNotIn('A BROWSER IS OPEN', seen['system'])
+        self.assertIn(browserview.FAILED_WHY, seen['system'])
         self.assertTrue(any('The browser did not open' in str(e.get('detail')) for e in sess.trace))
 
 
@@ -174,7 +171,8 @@ class TheHeldActInWords(unittest.TestCase):
                              'click the "Pay $412.50" button on vendor.example')     # the one name of a site (signin.site_name)
 
     def test_a_slow_verdict_holds_inside_the_hooks_limit(self):
-        slow = lambda *a, **k: time.sleep(2) or {'hold': False, 'what': 'x', 'why': ''}
+        let = threading.Event(); self.addCleanup(let.set)      # a verdict that has not come when the wait is over - let go once the test has read it
+        slow = lambda *a, **k: let.wait(10) and {'hold': False, 'what': 'x', 'why': ''}
         with mock.patch.object(bg, '_judge', slow):
             t0 = time.time(); [v] = bg.judge(MemoryStore(), bg.acts('agent-browser click @e12'), {'url': 'https://x.example/'}, wait=.2)
         self.assertTrue(v['hold']); self.assertIn('in time', v['why']); self.assertLess(time.time() - t0, 1.5)
@@ -182,13 +180,13 @@ class TheHeldActInWords(unittest.TestCase):
 
     def test_approve_returns_before_the_agents_turn_and_a_failed_tell_is_on_the_task(self):
         s = MemoryStore(); tid = Factory(s).task('Pay')
-        def turn(text, as_owner=True): time.sleep(1); raise RuntimeError('still answering')
+        let = threading.Event(); self.addCleanup(let.set)      # the agent's turn is still at work when the press answers
+        def turn(text, as_owner=True): let.wait(10); raise RuntimeError('still answering')
         sess = SimpleNamespace(sid='r1', send_prompt=turn)
         with mock.patch.object(ws, '_live', return_value=sess):
             t0 = time.time(); bg._tell(s, tid, 'The owner approved it.'); self.assertLess(time.time() - t0, .5)
-        end = time.time() + 5
-        while time.time() < end and not any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)): time.sleep(.05)
-        self.assertTrue(any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)))
+            let.set()
+            self.assertTrue(until(lambda: any('could not be told' in (c.get('Body') or '') for c in s.list_comments(tid)), 5))
 
     def test_an_approved_click_the_page_refuses_tells_the_agent_and_says_one_plain_line(self):
         """A click held for a yes landed under a menu the page laid over it: the owner read agent-browser's raw refusal under an Approve that

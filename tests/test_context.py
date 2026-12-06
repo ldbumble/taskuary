@@ -10,6 +10,7 @@ from pathlib import Path
 from taskuary import context, terminal, wrapup
 from taskuary.store import MemoryStore
 from tests import fake_embed
+from tests.waiting import stays
 
 ME, DANA = 'owner@ours.com', 'dana@vendor.com'
 def _ago(days=0): return (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
@@ -118,8 +119,7 @@ class PastWorkToolTests(unittest.TestCase):
             user = general._prompt(s, tid)[1]
             text = context.build(s, tid)
             hints = repochoice.block(s, tid, 'C:/scratch/TQ')
-        import time; time.sleep(0.3)                                               # ...nothing judging behind the turn either
-        self.assertNotIn('rank', asked)
+        self.assertTrue(stays(lambda: 'rank' not in asked, 0.3), asked)            # ...nothing judging behind the turn either
         for said in (text, user, hints):
             self.assertNotIn('Already known about this', said); self.assertNotIn('pay_people', said)
 

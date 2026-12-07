@@ -198,9 +198,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const [sendErr, setSendErr] = useState("");       // approved, but the channel refused it
   // ...a pick's press that failed is pressed again by his next pick (questionsCard.pickSends)
   useEffect(() => { if (err || sendErr) picks.current.again(); }, [err, sendErr]);
-  // ...and after a reload the review says so itself (savedSendFailure) - until the owner closes the line, or presses again
-  const [shutErr, setShutErr] = useState(false);
-  useEffect(() => { setShutErr(false); }, [r.ReviewId, r.DecidedAt]);
+  // ...and after a reload the review says so itself (savedSendFailure) - until he presses again
   const [interrupt, setInterrupt] = useState(null); // PW-239: the click that did not send
   const [compare, setCompare] = useState(null);     // the refreshed draft, shown beside the owner's edit
   // A NEW DRAFT UNDER THE OPEN CARD IS SHOWN (editAfterRefile, 2026-11-04): the Assistant's rewrite landed and an emptied box stayed empty,
@@ -473,7 +471,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   useVerbs(`decision:${r.ReviewId}`, past ? [] : moves.map((v) => ({ ...v, card: true })), toRow);
   // A FAILED SEND'S FIX IS A BUTTON ON THE ROW, not directions in the error ("add one under Connections" with nothing to press,
   // 2026-10-17) - and an ordinary row verb, so the Advisor can pick it like any other
-  const failure = sendErr || (!busy && !shutErr && savedSendFailure(r)) || null;
+  const failure = sendErr || (!busy && savedSendFailure(r)) || null;
   const fix = sendFix(r, failure);
   useVerbs(`fix:${r.ReviewId}`, fix && !past ? [{ id: no("fix"), group: "decide", tone: "s", label: fix.label, title: "Opens where this is fixed",
     run: () => openAppLink(fix.href) }] : [], !!fix && toRow);
@@ -638,7 +636,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
             ))}</Box> : null}>{coFail || blocked ? <b>Not now - nothing is merged or sent. </b> : null}{text}</Alert>;
         })()}
         {said && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setSaid("")}>{said}. Press {btn("approve", "action")} again once the checks pass.</Alert>}
-        {failure && <Alert data-tq-send-failed="" severity="error" sx={{ mt: 1 }} onClose={() => { setSendErr(""); setShutErr(true); }}>
+        {/* ...and it stays said until a press goes, never closed away: closed, he stood before Send and Dismiss with no why (locked rule 2) */}
+        {failure && <Alert data-tq-send-failed="" severity="error" sx={{ mt: 1 }}>
           <b>{failureHead(failure, !!proposal)}</b> {failureWhy(failure)}
           {/* a proposal's failure is the act's own sentence: no reply, no draft, nothing to send again */}
           {(failure.unknown || !proposal) && <Box sx={{ mt: 0.5, fontSize: 11.5 }}>

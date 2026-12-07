@@ -89,21 +89,27 @@ export const useKeptWidth = (el, id) => {
   useLayout(() => { const n = !wide && el.current?.offsetWidth; if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
 };
-const useKeptBox = (waits, id, free = false) => {
+// ...AND A PRESS THAT FAILED GROWS IT ONCE, TO SAY WHY (locked rule 2: "a failed execution stays on its card, with the way past it" - held at the
+// height it waited at, the reason stood cut off under Send and Dismiss, and the card was taller the next time the task was opened): `grows`, its
+// box is at least what it had and as tall as what it says, and never shorter again - what it grew to is the height it keeps from there on
+const useKeptBox = (waits, id, free = false, grows = false) => {
   const el = useRef(null), k = String(id), h = useRef(waits ? 0 : BOX.get(k) || 0), [kept, setKept] = useState(h.current), [touched, setTouched] = useState(false);
   const wide = useKeptWidth(el, id);
   waits = waits && !touched;
   useEffect(() => { const e = el.current; if (!e || free || touched) return undefined;
     const on = () => setTouched(true), EV = ["pointerdown", "keydown", "click"]; EV.forEach((n) => e.addEventListener(n, on, true));
     return () => EV.forEach((n) => e.removeEventListener(n, on, true)); }, [free, touched]);
+  const measures = waits || grows;
   useLayout(() => {
     const e = el.current;
-    if (!e || !waits) { setKept(h.current || BOX.get(k) || 0); return undefined; }
-    setKept(0);
-    const fit = () => { if (e.offsetHeight) { h.current = e.offsetHeight; if (id !== "") BOX.set(k, h.current); } }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    if (!e || !measures) { setKept(h.current || BOX.get(k) || 0); return undefined; }
+    if (waits) setKept(0);
+    const fit = () => { const n = e.offsetHeight; if (!n) return;
+      h.current = waits ? n : Math.max(h.current, n); if (id !== "") BOX.set(k, h.current); if (!waits) setKept(h.current); };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect();
-  }, [waits]);
-  return [el, kept, wide];
+  }, [measures]);
+  return [el, kept, wide, !waits && grows];
 };
 // ...AND A CARD WITH NOTHING TO PRESS WHILE IT WAITS (a question asked in words: the box answers it) HOLDS THE ROW ITS RESULT WILL STAND IN:
 // unseen, the height of the one mark it settles with - else "✓ Answered" grew it a row, or stood cut off under the box it kept
@@ -125,14 +131,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
     ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
   // ...`hold`: a press of his said something on it (it failed, it could not go) - said in the box it has
-  const [box, kept, wide] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk");
+  const [box, kept, wide, grows] = useKeptBox(state === "waiting" && !after && !failed && !hold, id, kind === "bulk", !!(failed || hold));
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03; walk 42: a settled or set-aside card's head scrolled away - its kept box scrolled
     // the frame itself, and a sticky head sticks inside the box that scrolls): the frame never scrolls, what is under its head does
     <Artifact frameRef={box} data-tq-review-card={id} data-tq-review-kind={kind} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
-      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide), ...(kept ? { boxSizing: "border-box", height: kept, display: "flex", flexDirection: "column" } : {}) }}>
+      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide), ...(kept ? { boxSizing: "border-box", [grows ? "minHeight" : "height"]: kept, display: "flex", flexDirection: "column" } : {}) }}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0 }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
@@ -142,7 +148,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
       </Box>}
-      <Box data-tq-card-body="" style={kept ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" } : { display: "contents" }}>
+      <Box data-tq-card-body="" style={kept && !grows ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" } : { display: "contents" }}>
       <CardWhy text={note.words} />
       {before}
       {fields.filter((f) => f.type !== "choice" && !f.hide).map((f) => <Field key={f.key} f={f} onView={onView} />)}

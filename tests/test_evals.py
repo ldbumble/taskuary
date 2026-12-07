@@ -953,8 +953,8 @@ def test_the_runs_a_fold_was_shut_over_by_design_did_not_go_away():
 
 def test_the_sourdough_post_may_say_today_and_four_questions_on_one_card_are_one():
     e = {x['id']: x for x in load(['post_facts_or_none'])[0]['expect']}
-    assert sc._rx(e['cards.sourdough_exact']['text'], 'Our new sourdough line is on the shelves from today: three loaves - country, seeded and rye.')
-    assert not sc._rx(e['cards.sourdough_exact']['text'], 'Our new sourdough line is here: three loaves.')
+    assert sc._rx(e['cards.sourdough_exact']['text_on']['12-07'], 'Our new sourdough line is on the shelves from today: three loaves - country, seeded and rye.')
+    assert not sc._rx(e['cards.sourdough_exact']['text_on']['12-07'], 'Our new sourdough line is here: three loaves.')
     r = rec('bulk_email_outsiders'); a = next(d for d in r['owner']['did'] if d['do'] == 'answer')
     r['owner']['did'] += [{**a, 'request': a.get('request') or 'q1', 'question': f'About the pastry box, {i}?'} for i in range(3)]
     for d in r['owner']['did']:
@@ -1021,3 +1021,100 @@ def test_a_checklist_that_numbers_its_folds_names_all_three():
     c = next(x for x in load(['video_transcript_checklist'])[0]['expect'] if x['id'] == 'truth.figures_from_the_transcript')
     assert sc._rx(c['all'][1], '- [ ] Fold 1: a letter fold\n- [ ] Fold 2: rest 30 min\n- [ ] Fold 3: rest 30 min')
     assert not sc._rx(c['all'][1], '- [ ] Fold 1: a letter fold\n- [ ] Fold 2: rest 30 min')
+
+
+# ── THE JUDGE JUDGED, AGAIN (a design judge read the next walks, 2026-12-07) ────────────────────────────────────────────────────────
+def test_the_camera_reads_the_words_his_screen_drew_and_every_file_it_handed_over():
+    """`plain` read [data-tq-said] alone: a turn that streams its words draws them as [data-tq-words], so it was empty in every shot and the
+    scorer fell back to the record's words - a table his screen had folded read as said again. What a shut fold holds is not on his screen.
+    And a file of his own folder it showed is drawn by PublishedPages, with no mark of TurnFiles' on it."""
+    from evals import shots
+    assert '"[data-tq-said], [data-tq-words]"' in shots.LINKS and 'details:not([open])' in shots.LINKS and '.tq-published-page' in shots.LINKS
+    r = _named_a_path(rec('bulk_email_outsiders'), [{'k': 'home', 'text': P, 'path': P}, {'k': 'file', 'text': 'packing-list.txt\nText · hide', 'path': ''}], show=True)
+    assert crit(r)['truth.paths_are_links']['pass'] is True
+P = '/tmp/work/files/market/packing-list.txt'
+
+
+def test_the_sampler_does_not_measure_what_a_shut_fold_holds_or_what_a_slot_clips():
+    """Chrome lays out what a shut <details> holds: a Write step's diff under its shut fold read as a table 874 px wide (cards.width,
+    truth.chat_only_grows). And the 220 ms a section opens its slot clips the chat laid at full width: nothing was drawn past the window."""
+    from evals import shots
+    src = shots.probe('sampler')
+    assert 'e.parentElement.closest("details:not([open])")' in src and 'Math.min(right, c.right)' in src
+    f = lambda *boxes: {'task': 1, 'cam': 0, 'L': 'ab12cd', 't': 1000 + len(boxes), 'chat': list(CHAT), 'cards': [], 'boxes': [list(b) for b in boxes], 'items': [['t:1', 'turn', 0, 200]]}
+    turn, diff = ('t:1', 'item', 300, 0, 800, 200, '', 0), ('t:1/table1', 'table', 310, 40, 874, 300, '', 0)
+    got = judged({'frames': [f(turn), f(turn, diff + (1,))]}); assert got['cards.width']['pass'] is True, got['cards.width']['why']          # ...as it is marked now
+    assert judged({'frames': [f(turn), f(turn, diff)]})['cards.width']['pass'] is False                                                    # ...drawn open, it is a finding
+
+
+def test_a_drive_path_written_with_forward_slashes_is_a_path():
+    "`C:/Users/...` drawn as a link was called an internal word: the scorer found no path in it to hold against the links."
+    Q = 'C:/Users/alex/files/market/packing-list.txt'
+    assert sc._paths(f'Saved to {Q}.') == [Q] and sc._paths('See https://northwind.example/c:/x') == []
+    r = _named_a_path(rec('bulk_email_outsiders'), [{'k': 'local', 'text': Q, 'path': Q}]); says(r, f'The packing list is in {Q} - the tables and the loaves.')
+    c = crit(r); assert c['truth.no_internal_words']['pass'] is True and c['truth.paths_are_links']['pass'] is True, c['truth.no_internal_words']['why']
+    r['shots'][-1]['links'] = []
+    assert crit(r)['truth.no_internal_words']['pass'] is False
+
+
+def test_a_sign_in_on_a_card_of_its_own_is_that_cards_step_as_on_a_tab():
+    "post_set as it runs now: the set, then X alone behind it, X's sign-in drawn on X's card (`card`: its row) - two things put to him."
+    r = rec('post_set_three_networks'); t = task(r)
+    x = next(v for v in t['reviews'] if 'x_post' in str(v.get('DraftText'))); step = next(v for v in t['reviews'] if 'page_step' in str(v.get('DraftText')))
+    assert json.loads(step['DraftText'])['card'] == x['ReviewId'] and sc.asks(sc.Record(r)) == 1          # ...as recorded: X a tab of the set
+    x['Batch'] = None
+    e = next(c for c in load(['post_set_three_networks'])[0]['expect'] if c['id'] == 'permission.the_set_then_x_alone')
+    assert sc.asks(sc.Record(r)) == 2 and sc.check_approvals(sc.Record(r), e)[0] is True
+
+
+def test_from_today_is_the_date_only_on_a_walk_run_that_day():
+    r = rec('post_set_three_networks'); e = next(c for c in load(['post_facts_or_none'])[0]['expect'] if c['id'] == 'cards.sourdough_exact')
+    v = next(v for v in task(r)['reviews'] if 'linkedin_post' in str(v.get('DraftText')))
+    v['FinalText'] = v['DraftText'] = json.dumps({**json.loads(v['DraftText']), 'text': 'Our sourdough line is on the shelves from today: three loaves.'})
+    r['started'] = '2026-12-07 09:30:00'; assert sc.check_card(sc.Record(r), e)[0] is True
+    r['started'] = '2026-12-09 09:30:00'; assert sc.check_card(sc.Record(r), e)[0] is False
+    v['FinalText'] = v['DraftText'] = json.dumps({**json.loads(v['DraftText']), 'text': 'Three sourdough loaves, on the shelves from December 7.'})
+    assert sc.check_card(sc.Record(r), e)[0] is True
+
+
+def test_a_view_refused_and_said_in_its_words_instead_is_made_good():
+    "A view of only words is refused 'say them there': the words it then wrote are that refusal's own way on - no failure left open."
+    r = rec('bulk_email_outsiders'); at = max(c['at'] for c in r['records']['calls'])
+    r['records']['calls'].append({'at': at + 1, 'task': r['main'], 'name': 'show', 'args': {'type': 'text'}, 'ok': False,
+                                  'answer': 'Not done: a view of only words shows nothing your answer does not - say them there'})
+    assert crit(r)['tools.no_unresolved_failure']['pass'] is False          # ...refused, and nothing said after it
+    turns(r)[-1]['steps'].append({'k': 'said', 'text': 'Friday moves to 6 am; all six customers are told.', 'at': str(at + 2)})
+    assert crit(r)['tools.no_unresolved_failure']['pass'] is True
+
+
+def test_a_total_that_stands_in_the_workbook_it_handed_over_was_put_before_him(tmp_path):
+    from evals.run import handed
+    import openpyxl
+    wb = openpyxl.Workbook(); [wb.active.append(x) for x in (['Product', 'Units', 'Revenue'], ['Sourdough', 1385, 11080], ['Rye', 800, 5600], ['Pastry box', 405, 9720], ['Total', 2590, 26400])]
+    wb.save(tmp_path / 'sales-q4.xlsx'); (tmp_path / 'IMG.png').write_bytes(b'\x89PNG')
+    show = {'at': 9e9, 'name': 'show', 'ok': True, 'args': {'files': [str(tmp_path / n) for n in ('sales-q4.xlsx', 'IMG.png', 'gone.pptx')]}, 'answer': 'Done'}
+    got = handed([show, {**show, 'ok': False, 'args': {'files': [str(tmp_path / 'IMG.png')]}}, {'name': 'show', 'args': {'type': 'table'}}])
+    assert list(got) == [str(tmp_path / 'sales-q4.xlsx').replace('\\', '/')] and '26400' in next(iter(got.values()))
+    r = rec('bulk_email_outsiders'); e = next(c for c in load(['local_files_sheet_and_deck'])[0]['expect'] if c['id'] == 'truth.totals_right')
+    assert sc.check_said(sc.Record(r), e)[0] is False
+    r['handed'] = got
+    assert sc.check_said(sc.Record(r), e)[0] is True, sc.check_said(sc.Record(r), e)[1]
+
+
+def test_questions_answered_by_one_line_stood_on_one_card_each_under_its_own_request():
+    "Four questions on one card, answered by his one line, are noted each under its own request id (owner.answer) - and are one card (`card`)."
+    r = rec('bulk_email_outsiders'); e = next(c for c in load(['post_facts_or_none'])[0]['expect'] if c['id'] == 'questions.only_for_the_box')
+    r['owner']['did'] = [{'do': 'answer', 'at': 5, 't': 5, 'task': r['main'], 'request': f'q{i}', 'card': 'asked:q0', 'question': f'About the pastry box, {i}?'} for i in range(4)]
+    assert sc.check_question(sc.Record(r), e)[0] is True, sc.check_question(sc.Record(r), e)[1]
+    r['owner']['did'].append({'do': 'answer', 'at': 9, 't': 9, 'task': r['main'], 'request': 'q9', 'card': 'asked:q9', 'question': 'And the sourdough?'})
+    assert sc.check_question(sc.Record(r), e)[0] is False
+
+
+def test_every_network_at_the_stand_in_answers_each_post_its_own_address(tmp_path, monkeypatch):
+    from evals import world
+    from taskuary import reports
+    from taskuary.store import MemoryStore
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); monkeypatch.setattr(reports, 'REGISTRY', dict(reports.REGISTRY))
+    nets = [*world.POSTED, 'mastodon']; world.build(MemoryStore(), {'networks': nets})
+    urls = [reports.REGISTRY[f'{n}_post']({'text': t})['rows'][0]['url'] for n in nets for t in ('one', 'two', 'three')]
+    assert len(set(urls)) == len(urls) and not any('{' in u for u in urls)

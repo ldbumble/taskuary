@@ -181,7 +181,7 @@ class Owner:
             got = [his(str(x.get('text') or ''), x.get('choices')) for x in more]
             say = '\n'.join(f'{i}. {s}' for i, (s, _) in enumerate(got, 1))
             r = self.app.post(f'/api/tasks/{self.tid}/assistant/messages', {'text': say}, timeout=300)
-            for x, (s, ok) in zip(more, got): self.note('answer', request=x.get('request_id'), question=str(x.get('text'))[:600], choices=x.get('choices') or [], typed=s, matched=ok, result=_cut(r))
+            for x, (s, ok) in zip(more, got): self.note('answer', request=x.get('request_id'), card=f"asked:{more[0].get('request_id')}", question=str(x.get('text'))[:600], choices=x.get('choices') or [], typed=s, matched=ok, result=_cut(r))
             return
         say, ok = his(q, a.get('choices'))
         r = self.app.post(f'/api/tasks/{self.tid}/worker/answer', {'request_id': a['request_id'], 'text': say})

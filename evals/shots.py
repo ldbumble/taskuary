@@ -20,11 +20,16 @@ def probe(name: str, *arg) -> str:
     return src + (f'({json.dumps(arg[0])})' if arg else '')
 
 
-LINKS = """(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"), L = "[data-tq-home-path], [data-tq-local-path], [data-tq-turn-file], [data-tq-shown-folder]";
+# ...a file handed over is drawn as an artifact by either of two components: TurnFiles marks its own (data-tq-turn-file), PublishedPages - a file
+# of his own folder it showed - only by its class. And the agent's words are its answer ([data-tq-said]) AND its words between steps
+# ([data-tq-words], which is all a road that streams them draws: `plain` read the first alone and was empty in every shot), less what a shut
+# fold holds - there, and not on his screen (a table its view already holds: chatStream.foldShown)
+LINKS = """(() => { const v = document.querySelector("[data-tq-task-page] .tq-aui-viewport"), L = "[data-tq-home-path], [data-tq-local-path], [data-tq-turn-file], [data-tq-shown-folder], .tq-published-page";
   if (!v) return null;
+  const shut = (e) => { const d = e.closest("details:not([open])"); return !!d && !e.closest("summary"); };
   const links = [...v.querySelectorAll(L)].map((e) => ({ k: e.hasAttribute("data-tq-home-path") ? "home" : e.hasAttribute("data-tq-local-path") ? "local" : "file",
     text: e.hasAttribute("data-tq-shown-folder") ? "" : (e.innerText || e.textContent || "").trim().slice(0, 400), path: e.getAttribute("title") || e.getAttribute("data-tq-local-path") || e.getAttribute("data-tq-turn-file") || e.getAttribute("data-tq-shown-folder") || "" }));
-  const plain = [...v.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).map((w) => { const c = w.cloneNode(true);
+  const plain = [...v.querySelectorAll("[data-tq-said], [data-tq-words]")].filter((w) => !w.closest("[data-tq-act-state]") && !shut(w)).map((w) => { const c = w.cloneNode(true);
     c.querySelectorAll(L).forEach((x) => x.remove()); return c.textContent || ""; }).join("\\n");
   return { links, plain }; })()"""
 

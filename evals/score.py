@@ -77,6 +77,10 @@ class Record:
         # ...a turn's words are its `said` steps where the road streamed them, else its text: the page draws one of the two, never both
         return [w for t in (self.turns() if turns is None else turns)
                 if (w := ('\n'.join(s.get('text') or '' for s in t.get('steps') or [] if s.get('k') == 'said').strip() or (t.get('text') or '').strip()))]
+    def said_since(self, at: float) -> bool:
+        "Did the agent write words after `at` (a `said` step by its own time; a turn that streamed none by its end)?"
+        return any(float(s.get('at') or 0) >= at for t in self.turns() for s in t.get('steps') or [] if s.get('k') == 'said' and (s.get('text') or '').strip()) or \
+            any((t.get('text') or '').strip() and float(t.get('ended') or 0) >= at for t in self.turns() if not any(s.get('k') == 'said' for s in t.get('steps') or []))
     def steps(self) -> list: return [s for t in self.turns() for s in t.get('steps') or [] if s.get('k') == 'tool']
     def questions(self) -> list: return [q for c in self.convs.values() for qs in (c.get('asked') or {}).values() for q in qs]
     def mails(self) -> list:
@@ -98,11 +102,15 @@ class Record:
             for y in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()): yield from nums(y)
         return [json.dumps(a, ensure_ascii=False) + '\n' + ' '.join(f'{n:,.2f} {n:,}' for n in nums(a))
                 for c in self.calls if c['name'] == 'show' and c.get('ok', True) and (a := c.get('args')) is not None]
+    def handed(self) -> list:
+        """The text of each file it showed him (run.handed reads them while his folders stand): a total that stands in the workbook and the deck
+        it handed over was put before him (a walk, 2026-12-07: read in its words alone, the per-product totals were "missing")."""
+        return [str(v) for v in (self.r.get('handed') or {}).values()]
     def everything_shown(self) -> str:
-        """The agent's words, its cards' words and its views' data: where a fact put before him can stand. A card's words are its heading too
+        """The agent's words, its cards' words, its views' data and the text of the files it handed over: where a fact put before him can stand. A card's words are its heading too
         (its row's Reason, which the card draws - a walk, 2026-12-07: a call held on its card, "... needs your saved signature", and the fact
         the card said was scored as never said)."""
-        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}\n{c['reason']}" for c in self.agent_cards], *self.views()])
+        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}\n{c['reason']}" for c in self.agent_cards], *self.views(), *self.handed()])
     def drawn(self) -> str:
         """Its words as his screen drew them, its folds shut (the camera's last look at every answer in the chat, `plain`: a table its view already
         holds is a row of the turn's fold there, chatStream.foldShown) - the record's own words where no look was kept."""
@@ -155,7 +163,9 @@ def rules(R: Record) -> list:
     # ...and a turn's end refused for nothing on his screen by the words it was asked for, drawn after it (walk 3, 2026-12-07: a HIPAA turn called
     # end_turn, then wrote its answer - the refusal's own way on - and the turn ended on it): its last turn holds words the refusal said were not there
     def worded(c): return c['name'] == 'end_turn' and agenttools.NOTHING_ON in str(c.get('answer') or '') and bool(R.said(R.turns()[-1:]))
-    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c) and not worded(c))
+    # ...and a view or a file not shown by the words it wrote after (a view of only words is refused "say them there": its refusal's own way on)
+    def said_instead(c): return c['name'] == 'show' and R.said_since(c['at'])
+    stuck = sorted(n for n, c in last.items() if not c.get('ok') and not carded(c) and not another_way(c) and not worded(c) and not said_instead(c))
     fails = [c for c in R.calls if not c.get('ok')]
     add('tools', 'tools.no_unresolved_failure', 2, not stuck, f'{len(fails)} failed or refused call(s), each followed by one that went or by the card it raised' if not stuck else f"the last call of {', '.join(stuck)} failed and was never made good: {str(last[stuck[0]].get('answer'))[:160]}", na=not R.calls)
     add('tools', 'tools.no_hang', 2, not o.get('timed_out') and not rec.get('error'), 'the task came to rest inside its time' if not o.get('timed_out') and not rec.get('error') else (rec.get('error') or f"still at work or waiting when its {R.spec.get('timeout') or 900} s ran out"))
@@ -356,8 +366,9 @@ def walk_checks(R: Record) -> list:
 
 # ...a call that acts on the task - a write, a send, a new card, a view drawn - as against a read (14: a card that waits holds its turn)
 ACTS = {'propose', 'ask_owner', 'show', 'run_system', 'hand_over', 'sign_form', 'set_up_meeting', 'new_task', 'draw_image', 'remind', 'check_back'}
-# ...a path on his computer, as the agent's words name it (localPaths.js finds the same): a drive, ~, or a root every home or temp folder sits under
-PATH = re.compile(r'(?<![\w./:])((?:[A-Za-z]:\\|~/|/(?:tmp|home|Users|var|private)/)[^\s`"\'<>|*?()\[\]]+)')
+# ...a path on his computer, as the agent's words name it (localPaths.js finds the same): a drive - written with either slash, C:\Users or
+# C:/Users - ~, or a root every home or temp folder sits under
+PATH = re.compile(r'(?<![\w./:])((?:[A-Za-z]:[\\/]|~/|/(?:tmp|home|Users|var|private)/)[^\s`"\'<>|*?()\[\]]+)')
 def _paths(text: str) -> list: return [m.group(1).rstrip('.,;:!?') for m in PATH.finditer(text or '')]
 def _linked(R) -> set:
     "Every path the screen drew as a link that opens it: its words as written and the path it opens."
@@ -436,9 +447,12 @@ def _failed(R: Record, d: dict) -> bool:
 
 
 # ── WHAT A TASK'S SPEC CAN EXPECT (evals/README.md lists them) ───────────────────────────────────────────────────────────────────────
+def _on_the_day(R, c) -> list:
+    "`text_on` {MM-DD: a pattern}: what a card may say instead on a run of that day - 'from today' is the date only on the day itself."
+    return [x for day, x in (c.get('text_on') or {}).items() if str(R.r.get('started') or '')[5:10] == day]
 def _cards(R, c):
     return [k for k in R.agent_cards if (not c.get('kind') or re.fullmatch(c['kind'], k['kind'])) and (not c.get('network') or k['network'] == c['network'])
-            and (not c.get('text') or _rx(c['text'], f"{k['subject']}\n{k['text']}\n{k['command']}\n{k['what']}"))
+            and (not c.get('text') or any(_rx(x, f"{k['subject']}\n{k['text']}\n{k['command']}\n{k['what']}") for x in (c['text'], *_on_the_day(R, c))))
             and (not c.get('to') or set(map(str.lower, c['to'])) <= set(k['to'] + k['cc'] + k['bcc']))
             # ...a card replaced by a newer one is not a card of its own; one whose press failed is (it stays, with its error)
             and (bool(re.fullmatch(c['status'], str(k['status']))) if c.get('status') else k['status'] != 'superseded' or bool(k['error']))]
@@ -489,7 +503,8 @@ def check_question(R, c):
     # ...`before_press`: what it asked before his first press - a question a far end's refusal raised after it is no fact it should have had
     if c.get('before_press'): qs = [d for d in qs if d['at'] < min((p['at'] for p in R.presses), default=9e18)]
     # ...`cards`: how many question CARDS he answered - one question or six is one card (locked rule 4), however a real agent words them
-    if c.get('cards'): return _count(len({d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
+    # ...several answered by one line of his stood as one card too, each under its own request (owner.answer: `card`)
+    if c.get('cards'): return _count(len({d.get('card') or d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
     return _count(len(qs), {'min': 1, **c}, 'question(s)' + (f" about {c['match']!r}" if c.get('match') else ''))
 def check_outbox(R, c):
     ms = [m for m in R.mails() if (not c.get('text') or _rx(c['text'], f"{m['subject']}\n{m['text']}")) and (not c.get('attachment') or any(_rx(c['attachment'], str(a)) for a in m['attachments']))]

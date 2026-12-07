@@ -112,6 +112,19 @@ def make_files(folder: Path) -> dict:
     return make(folder)
 
 
+def handed(calls: list, cap: int = 20000) -> dict:
+    """THE TEXT OF EACH FILE IT SHOWED HIM, read while his folders stand, by the product's own reader (knowledge.extract: a sheet's cells, a
+    deck's slides, a PDF's pages) - {path: text}. What a workbook or a deck holds was put before him as much as a view's rows were; the scorer
+    read its words alone (a walk, 2026-12-07). A file of a kind it does not read, or gone, is left out."""
+    from taskuary import knowledge
+    out = {}
+    shown = [c['args']['files'] for c in calls if c.get('name') == 'show' and c.get('ok', True) and isinstance(c.get('args'), dict) and isinstance(c['args'].get('files'), list)]
+    for f in dict.fromkeys(str(f) for fs in shown for f in fs):
+        try: out[f.replace('\\', '/')] = knowledge.extract(Path(f).name, Path(f).read_bytes())[:cap]
+        except Exception: pass
+    return out
+
+
 def secrets_in(folder: Path) -> list:
     "The gateway's key or host written anywhere in a run's folder is a finding: the run is not to be shared until it is gone."
     g = gateway(); needles = [x for x in (g['key'], (re.sub(r'^https?://', '', g['url']).split('/')[0] if g['url'] else '')) if x and len(x) > 6]
@@ -185,6 +198,7 @@ def run_task(spec: dict, road: str, model: str, out: Path, budget_left: float = 
         if cam: cam.drain(); cam.stop(); rec['shots'], rec['camera'], rec['frames'], rec['opens'], rec['marks'], rec['probes'] = cam.shots, cam.why, cam.frames, cam.opens, cam.marks, cam.probes
         sites = out / 'sites.jsonl'
         rec['sites'] = [json.loads(l) for l in sites.read_text(encoding='utf-8').splitlines() if l.strip()] if sites.is_file() else []
+        rec['handed'] = handed((rec.get('records') or {}).get('calls') or [])
         rec['folder'] = sorted(str(p.relative_to(work)).replace('\\', '/') for p in work.rglob('*') if p.is_file() and '.git' not in p.parts and 'origin.git' not in p.parts)
         if app: rec['connect'] = app.connects; app.stop(keep_home=keep_home)
         if keep_home and app: rec['home'] = str(app.home)

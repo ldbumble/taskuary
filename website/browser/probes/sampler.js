@@ -8,9 +8,12 @@
      task, hash, theme, L (this load of the page: a reload starts a new one), t (epoch s), cam (1 while the runner itself moved the page)
      items  [id, kind (line | turn | press | item), top, height]            - what the chat holds, in order
      cards  {k, s, w, h, y, item, inert, tab, words, vis, hd, tall}          - each card: key, state, box, its turn, the agent's words beside it
-     chat   [left, right] of the chat's own column;  over - px that run past the window
+     chat   [left, right] of the chat's own column;  over - px that run past the window, as drawn: what a box over the chat clips is not past it
+            (the 220 ms a section opens, its slot clips the chat laid at its full width - TaskPage SLOT - and read "412 px ran past the window")
      boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard), hid]
-            hid - 1 (else left out) where something over it clips it whole: there, and not drawn (a fold shut over it, a tab's pane slid off its card)
+            hid - 1 (else left out) where something over it clips it whole or a shut <details> holds it: there, and not drawn (a fold shut over
+            it - Chrome still measures what a shut fold holds: a walk, 2026-12-07, a Write step's diff read as "a table 874 px wide" - a tab's
+            pane slid off its card)
      fold   the ids of the items a shut fold holds ("Earlier runs (1)"): put away by design, never gone
      work   1 while the agent is drawn at work;  wk - [left, top] of the working indicator, wo 1 where it is laid over the chat's foot;  rail, head - the rail row's state, the header's
      sc     [scrollTop, scrollHeight, clientHeight]
@@ -47,13 +50,15 @@
       const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop, n = {}, clips = new Map();
       // ...what clips its insides, and where (read once a frame)
       const clip = (p) => { if (!clips.has(p)) { const o = getComputedStyle(p); clips.set(p, o.overflowX !== "visible" || o.overflowY !== "visible" ? p.getBoundingClientRect() : null); } return clips.get(p); };
-      const hid = (e, b) => { for (let p = e.parentElement; p && p !== vp; p = p.parentElement) { const c = clip(p);
+      const hid = (e, b) => { const d = e.parentElement && e.parentElement.closest("details:not([open])"); if (d && vp.contains(d) && !e.closest("summary")) return true;
+        for (let p = e.parentElement; p && p !== vp; p = p.parentElement) { const c = clip(p);
         if (c && (b.right <= c.left || b.left >= c.right || b.bottom <= c.top || b.top >= c.bottom)) return true; } return false; };
       const fold = [...vp.querySelectorAll("details:not([open]) [data-tq-item]")].map((e) => String(e.getAttribute("data-tq-item")));
       if (fold.length) f.fold = fold;
       f.sc = [R(vp.scrollTop), R(vp.scrollHeight), R(vp.clientHeight)];
       f.chat = [R(vr.left + parseFloat(cs.paddingLeft)), R(vr.right - parseFloat(cs.paddingRight))];
-      f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(vr.right - innerWidth));
+      let right = vr.right; for (let p = vp.parentElement; p; p = p.parentElement) { const c = clip(p); if (c) right = Math.min(right, c.right); }
+      f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(right - innerWidth));
       for (const e of vp.querySelectorAll("[data-tq-item], .tq-turn-frame, .tq-aui-user-bubble, table")) {
         const item = e.closest("[data-tq-item]"), id = String(item ? item.getAttribute("data-tq-item") : ""), own = e === item;
         if (own && e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;

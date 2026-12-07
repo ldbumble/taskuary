@@ -2,6 +2,63 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.0 - 2026-12-07
+
+- A settled card is in every read of its task; the mail he opens carries its files in its own row
+- Every ACP agent is handed Taskuary's tools in its session/new: one function, one place that opens a session
+- acp-transport: which road hands each CLI Taskuary's tools
+- While a card waits for his press its agent waits, and nothing happens
+- A card in the chat draws from its own row
+- A walled agent's held command runs on his press as him, its true result on the card and in the call's answer; git in his folders under the wall
+- A walled agent's held push, pressed, runs by the one road every press takes
+- Settled cards' reviews ride only on the chat; a question waits behind a card
+- A walled agent's gh reads its own config, not the owner's sign-in
+- A held call his press did reads as his press went, never as the hook's error
+- Every AI CLI's sign-in on its card: Taskuary opens the link in his browser, a code goes in a box there, a code to enter stands big
+- The sign-in card's Continue reads its words from buttons.json, like every button
+- One transcript, pass 2: a read of a task writes nothing, the landing card included
+- One transcript, pass 3: a card's place is written once, as it is raised, and never moved
+- One transcript, pass 4: each word the agent says is written once, by one writer
+- One transcript, pass 5: "working" is one answer, never said again by a second payload
+- Evals: the sender writes again while a draft waits, a press pressed twice, and memory read where it helps
+- One rule for what moves the chat past a waiting card: only his own acts
+- Trust covers her next mail on the thread; the hold line stands by the box; no redraft wake while a card waits
+- A card raised before its turn began stands in the turn it begins; a stale working turn is read over at its level
+- A step-on-a-page card whose ask is open nowhere stays in the waiting list
+- A sign-in his line set aside is not raised again by the turn that ends on its page
+- Evals: the new tasks start from a plain mail, and 'Sent has 6 messages' reads as the folder
+- Evals: the new tasks' word boundaries are regex, not backspaces
+- Evals: her change of time may be put to him as one question
+- A card's own turn has a key of its own; his press's calendar card is his
+- A walled agent's push goes with his sign-in, on every CLI
+- A push run as him for a walled agent runs nothing the agent planted
+- A card keeps its size waiting and settled, and a press draws nothing into its turn
+- A press that failed says why, whole, on its card
+- A turn that ends its job unmet, its card never answered, is not ended "Kept."
+- A failed press keeps its card's size again (revert 5105f9e41's growth)
+- Evals: a walled run, a mail never answered is a dead end, and "three single (letter) folds" counts
+- Every agent runs inside the wall, with no way to run one without it
+- Evals: every run's agents are walled - the wall key is copied into each task's home
+- One shell for every card: the same rows and box in every state, a failure said in its row
+- A walled call the OS refused at a folder raises that folder's card; a coding start before Set up waits in the queue
+- A wall refusal is read on every road: one function turns it into the folder's card
+- Every view and file frame is drawn at its final size from its first frame
+- The screen rules count the agent's words beside a card, whatever item holds them
+- Agent tools tell the truth: nothing owed ends unsaid, a reply lands on its thread, his typed answer arrives whole, a card is born with its note
+- Tests start agents unwalled for the whole session; no words or gist beside a waiting card
+- Tests read the truthful tool answers and the one state; a card he settled after an unmet turn is not his move
+- A step's line is its own and reads its outcome, on every road
+- Calendar switched off is answered not done, with the way on
+- The working dots stand over the chat's foot, never inside a turn
+- A turn that ends over what it owes wakes its agent once with it
+- Evals: a post the agent says is 'in my message above' with nothing above is not his answer
+- Every step is said by what its tool is, never by a guessed kind
+- The server writes no step line of its own: the page is the one namer
+- Nothing that comes and goes in any chat's flow: one overlay for every chat
+- The sampler sees the working sign wherever it stands, over the chat's foot too
+- Agent tools: a refusal shows a call that works, a search skips its own task, answers say what happened, a question card has real picks
+- A reply card he answered past with his own mail is not owed; mid-turn mail tests read the wake it now gets
+
 ## 0.4.7.4 - 2026-12-06
 
 - The agent sandbox, on its own: agents run as a Windows user of their own (a Seatbelt profile on macOS), walled off from his secrets and Taskuary's store, after one Set up press

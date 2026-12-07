@@ -93,7 +93,12 @@ def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
                          'ORDER BY m.MessageId, a.AttachmentId', (int(tid),))
         rs += [m['Path'] for m in ms if m.get('Path')] + [config.home() / 'attachments' / str(int(m)) for m in dict.fromkeys(m['MessageId'] for m in ms)]
     rs += sorted(WROTE.get(int(tid), ())) if wrote and str(tid or '').isdigit() else []
-    return [_n(r) for r in dict.fromkeys(map(str, rs + checkouts(store) + named(store, tid))) if r]
+    return [_n(r) for r in dict.fromkeys(map(str, rs + work_folders(store, tid))) if r]
+
+
+def work_folders(store, tid) -> list:
+    "His folders task `tid` works in, by his own spelling: every checkout and the folders he named on it - its work area of his (own)."
+    return list(dict.fromkeys(map(str, checkouts(store) + named(store, tid))))
 
 
 # A FOLDER THE OWNER NAMES IS HIS GO-AHEAD (design round 3, 2026-11-18: "fix the rounding bug - my checkout is at <path>" from New, and the

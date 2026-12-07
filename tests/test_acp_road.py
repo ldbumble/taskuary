@@ -839,6 +839,38 @@ def test_a_writable_root_named_by_its_short_name_reaches_codex_by_its_long_one(t
     assert os.path.normcase(root) == os.path.normcase(Path(os.path.realpath(d)).as_posix()) and '~' not in root
 
 
+def _short(p) -> str:
+    "`p` by its 8.3 short name where this volume keeps one, else as it is."
+    if os.name != 'nt': return str(p)
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024); ctypes.windll.kernel32.GetShortPathNameW(str(p), buf, 1024)
+    return buf.value or str(p)
+
+
+def test_every_folder_of_his_a_task_works_in_is_a_root_of_codexs_own_sandbox(tmp_path):
+    """The walled walk, 2026-12-07: a general task on a card's Codex, told "in my checkout at <path>" (his TEMP, by its 8.3 short name), ran
+    `git status` there - "fatal: this operation must be run in a work tree" - and `git -C <path> status` - "cannot change to: Permission
+    denied". Codex's MXC sandbox, the one inside the wall, lets a command change only into its writable roots, and git changes to its top
+    folder before it reads anything. The folders he named on the task and those he let agents in are its roots, by their long names, on the
+    argv road and over ACP alike; a folder he never gave is not."""
+    from taskuary import agenttools, sandboxsetup
+    co, kept, other = (tmp_path / n for n in ('ledger checkout', 'shared books', 'elsewhere'))
+    for d in (co, kept, other): d.mkdir()
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Keep cents in totals', 'Kind': 'general', 'Source': 'manual', 'OriginBase': 'owner',
+                         'Summary': f'In my checkout at {_short(co)}: totals.py rounds to whole dollars - fix it on a branch.'}, 'owner')
+    s.set_setting(sandboxsetup.FOLDERS, json.dumps({str(kept): 'read'}), 'owner')
+    args = agenttools.session_args(s, 'codex', tid)
+    [roots] = [agents._toml_value(a.split('=', 1)[1]) for a in args if str(a).startswith(agents.ROOTS + '=')]
+    norm = lambda p: os.path.normcase(Path(os.path.realpath(p)).as_posix())
+    have = {os.path.normcase(r) for r in roots}
+    assert norm(co) in have and norm(kept) in have, roots
+    assert norm(other) not in have and not any('~' in r for r in roots), roots
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+        dirs = agents.acp_launch({'cmd': 'codex', 'args': args, 'acp_cmd': ['codex-acp']})['dirs']
+    assert {os.path.normcase(os.path.realpath(d)) for d in dirs} >= {os.path.normcase(os.path.realpath(p)) for p in (co, kept)}, dirs
+
+
 def test_a_command_the_windows_sandbox_failed_for_want_of_his_sign_in_is_said_as_the_sandboxs_with_the_ways_on():
     """His live log, 2026-11-30: sqlcmd with Windows sign-in, run inside Codex's Windows sandbox, answered "SSL Provider: No credentials are
     available in the security package", and the agent told him it could not connect to a server he reads every day. The update that carries

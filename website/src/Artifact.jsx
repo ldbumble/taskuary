@@ -88,7 +88,8 @@ export { BOX };
 // beside the chat for a sign-in and his line above it wrapped from two lines to three, moving everything under it): the same rule, one map
 export const useKeptWidth = (el, id) => {
   const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
-  useLayout(() => { const n = !wide && el.current?.offsetWidth; if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...its exact width, rounded UP: offsetWidth rounds, and a bubble kept a fraction narrower than its words broke "go" over two rows
+  useLayout(() => { const n = !wide && Math.ceil(el.current?.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
 };
 const useKeptBox = (waits, id, free = false) => {

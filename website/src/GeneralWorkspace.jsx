@@ -166,7 +166,13 @@ export const subjectOf = (x, prev) => { const sub = String(x?.subject || "").tri
    where they are cut - one toggle that opens the whole message where it stands, whatever channel it came on */
 export const ArrivedWords = ({ words }) => {
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
-  React.useLayoutEffect(() => { const e = el.current; if (e && !open) setCut(e.scrollHeight > e.clientHeight + 1); }, [words, open]);
+  // ...measured again whenever its box changes size: measured once, a card first drawn before its width settled read "not cut" for good, and
+  // its words stood clipped with no way to read them (the owner, 2026-12-07: "where is read more on email input prompt???")
+  React.useLayoutEffect(() => {
+    const e = el.current; if (!e || open) return undefined;
+    const fit = () => setCut(e.scrollHeight > e.clientHeight + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    fit(); ro?.observe(e); return () => ro?.disconnect();
+  }, [words, open]);
   return <><span ref={el} className={`tq-aui-arrived-words${open ? " tq-aui-arrived-open" : ""}`} dir="auto">{words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };

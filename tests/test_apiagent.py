@@ -54,6 +54,21 @@ class OneRoundTripTests(unittest.TestCase):
         self.assertEqual(heard[1][-1], {'role': 'tool', 'tool_call_id': 'c1', 'content': 'Done: PAGE https://portal.example/\n- button "Denials" [ref=e3]'})
         self.assertEqual([e[0] for e in trace], ['tool_call', 'tool_result'])
 
+    def test_words_written_beside_a_call_are_a_step_before_the_call_runs(self):
+        # the HIPAA walk 3, 2026-12-07: the post and end_turn in one answer - the post was drawn after end_turn, which read nothing on his screen
+        steps = iter([{'role': 'assistant', 'content': 'Fresh out of the oven: our new rye loaf.',
+                       'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'browser_open', 'arguments': '{"url": "a.example"}'}}]},
+                      {'role': 'assistant', 'content': None,
+                       'tool_calls': [{'id': 'c2', 'type': 'function', 'function': {'name': 'browser_open', 'arguments': '{"url": "b.example"}'}}]},
+                      {'role': 'assistant', 'content': 'Done.'}])
+        class Brain:
+            def chat(self, msgs, tools, max_tokens, **kw): return next(steps)
+        trace = []
+        with mock.patch.object(apiagent, 'run_tool', return_value='PAGE'):
+            apiagent.turn(Brain(), MemoryStore(), 1, 's', 'sys', 'go', 500, trace=lambda *e: trace.append(e[:3]))
+        self.assertEqual([e[0] for e in trace], ['progress', 'tool_call', 'tool_result', 'tool_call', 'tool_result'])     # ...no words, no step: never a call's arguments
+        self.assertEqual(trace[0], ('progress', 'agent', 'Fresh out of the oven: our new rye loaf.'))
+
     def test_a_cards_picture_reaches_the_model_after_its_step_and_is_not_kept_in_the_conversation(self):
         from taskuary.agenttools import Pictured
         steps = iter([{'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'propose', 'arguments': '{}'}}]},

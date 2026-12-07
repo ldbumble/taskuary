@@ -12,6 +12,9 @@
     else await new Promise((ok) => requestAnimationFrame(ok)); }
   if (ms === null) return { ms: R(performance.now() - t0), why: "the chat drew nothing in 8 s" };
   await nap(Math.max(0, 1500 - ms));
-  const path = new RegExp(`/api/tasks/${tid}/(open|conversation)$`);
-  return { ms, reads: performance.getEntriesByType("resource").filter((e) => e.startTime >= t0 && e.startTime - t0 <= 1000).map((e) => new URL(e.name).pathname).filter((p) => path.test(p)) };
+  // ...a turn at work is read as it moves (GeneralWorkspace.useConversation, every 600 ms): past the first draw, only an idle chat's reads are the
+  // open's own (walk 3, 2026-12-07: a Codex task opened mid-turn counted its live read as a second read of the open)
+  const busy = !!document.querySelector(`[data-tq-task-page="${tid}"] [data-tq-working]`), path = new RegExp(`/api/tasks/${tid}/(open|conversation)$`);
+  return { ms, busy, reads: performance.getEntriesByType("resource").filter((e) => e.startTime >= t0 && e.startTime - t0 <= (busy ? ms : 1000))
+    .map((e) => new URL(e.name).pathname).filter((p) => path.test(p)) };
 })

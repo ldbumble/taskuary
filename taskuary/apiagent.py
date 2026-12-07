@@ -890,6 +890,9 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
             if not calls and hears(True, m): continue
             if not calls: return said(m)
             msgs.append({'role': 'assistant', **{k: v for k, v in m.items() if v is not None}})          # as sent: a Gemini model's thought signature rides on it
+            # ...ITS WORDS BESIDE ITS CALLS ARE A STEP BEFORE THEM, as a CLI streams them (the HIPAA walk 3, 2026-12-07: the post written in the
+            # same answer as end_turn was drawn after it, so end_turn read nothing on his screen and failed a turn that had done its job)
+            if trace and (t := llm.said_text({'content': m.get('content')}).strip()): trace('progress', 'agent', t)
             new, pics = False, []
             for j, c in enumerate(calls):
                 f = c.get('function') or {}

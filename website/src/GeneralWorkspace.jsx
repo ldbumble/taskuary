@@ -288,7 +288,7 @@ const TurnWorkView = ({ data, now, k }) => {
   if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
-  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={wholeTables(p.text, now && p === parts.at(-1))} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={wholeTables(p.text, now && p === parts.at(-1))} data-tq-words="" /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
     : p.type === "card" ? <CardPart key={p.id} p={p} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)

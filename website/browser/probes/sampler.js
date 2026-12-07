@@ -60,8 +60,15 @@
         if (!b.width && !b.height) continue;
         const it = c.closest("[data-tq-item]"), hd = c.querySelector("[data-tq-card-head]");
         const tab = c.querySelector('[data-tq-tab-state][aria-selected="true"], [data-tq-tab][aria-selected="true"]');
-        // ...the agent's words in the same turn as this card (its [data-tq-said] blocks, none inside a card)
-        const words = it ? [...it.querySelectorAll("[data-tq-said]")].filter((w) => !w.closest("[data-tq-act-state]")).reduce((n, w) => n + (w.innerText || "").trim().length, 0) : 0;
+        // ...THE AGENT'S WORDS OF THE SAME TURN AS THIS CARD, WHATEVER ITEM HOLDS THEM (an eval, 2026-12-06: "I'll put the confirmation to Gail on a
+        // reply card for your approval." stood over a waiting card and read 0 - its words a step of the turn, drawn unmarked): its answer
+        // ([data-tq-said]) and its steps' words ([data-tq-words]) in the card's own item and in the items just above and below it of the same turn
+        // (one turn's items share the id before its "+"), none inside a card
+        const turnOf = (e) => String(e && e.getAttribute("data-tq-item") || "").split("+")[0];
+        const near = it ? [it.previousElementSibling, it.nextElementSibling].map((x) => x && (x.matches("[data-tq-item]") ? x : x.querySelector && x.querySelector("[data-tq-item]")))
+          .filter((x) => x && x.hasAttribute("data-tq-turn") && turnOf(x) === turnOf(it)) : [];
+        const words = it ? [it, ...near].flatMap((x) => [...x.querySelectorAll("[data-tq-said], [data-tq-words]")]).filter((w) => !w.closest("[data-tq-act-state]"))
+          .reduce((n, w) => n + (w.innerText || "").trim().length, 0) : 0;
         f.cards.push({ k: key, s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
                        inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", words,
                        vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });

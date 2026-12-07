@@ -192,7 +192,8 @@ export const FitTable = ({ children }) => { const ref = React.useRef(null); useT
 // ...IN A TASK'S CHAT, AN AGENT'S TABLE IS DRAWN AS A VIEW'S (ViewSpec.WordsTable): one table, whether it was written or shown
 const MdTable = ({ children }) => { const at = React.useContext(LocalFiles), outside = React.useContext(Outside);
   return at && !outside ? <WordsTable>{children}</WordsTable> : <FitTable>{children}</FitTable>; };
-export const Md = ({ text, onTask = null, outside = false }) => {
+// ...`rest`: what the box says of itself (data-tq-words: the agent's own words in its turn, as the screen's rules read them)
+export const Md = ({ text, onTask = null, outside = false, ...rest }) => {
   const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
   const within = React.useContext(Outside), skills = React.useContext(SkillNames);
   // ...and HIS SKILL NAMED IN AN AGENT'S WORDS opens it (skillLinks.linkSkills) - never in someone else's (Outside)
@@ -200,7 +201,7 @@ export const Md = ({ text, onTask = null, outside = false }) => {
   // ...and a path on his computer in an agent's words (localPaths.linkPaths) - never in someone else's (Outside)
   const words = at && !outside && !within ? linkPaths(skilled) : skilled;
   return (
-  <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md">
+  <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md" {...rest}>
     <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
       components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: MdTable }}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}

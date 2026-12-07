@@ -650,10 +650,12 @@ def area_block(store, aid: str, ms: list) -> tuple:
 
 def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
     """(the prompt's user text, the ids it shows, the areas it read deep). ONE context, facts only: the owner (JOB, SOUL, his memory), what
-    was raised before and what he did with it, the light pass (since the last pass, what is owed, people, tasks), the money and repeats
+    was raised before and what he did with it, the light pass (since the last pass, what is owed, people, tasks), what already runs for him
+    (his routines, reports and dashboards), the money and repeats
     code counted (pointers) and the deep look at the areas `pick` chose. Each block bounded; the whole cut at WINDOW_CHARS from the end,
     the deep look and the people last."""
     from .triage import job_doc
+    from .workflows import setups
     wide = _rows(store, max(days, WEEKS * 7))                     # the people's weeks reach further back than the window
     rows = [m for m in wide if str(m['SentAt']) >= _ago(days=days)]
     (ll, _), (ol, _), (tl, _) = light(store, rows), owed(store), tasks(store)
@@ -674,6 +676,9 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
              f"SINCE YOUR LAST LOOK - mail in and the owner's own sent mail ({len(ll)}):\n" + ('\n'.join(ll) or '- nothing'),
              "WHAT IS OWED, EITHER WAY (the hub's own facts):\n" + ('\n'.join(ol) or '- nothing'),
              "TASKS:\n" + '\n'.join(tl),
+             # ...and what already runs for him, as every list of them says it (workflows.setups) - the window named none, so a report he has was
+             # a thing to build (his live app, 2026-12-07)
+             "HIS ROUTINES, REPORTS AND DASHBOARDS:\n" + ('\n'.join(f"- {x['line']}" for x in setups(store)) or '- none'),
              "MONEY AND WHAT REPEATS, COUNTED BY CODE over his whole mail:\n" + '\n'.join(pointers(store)),
              f"THE DEEP LOOK THIS TIME ({len(deep)} of {len(xs)} parts of the work; the rest get theirs on later passes"
              + (f": {', '.join(others[:30])}" if others else '') + "):\n" + ('\n\n'.join(t for t, _ in blocks) or '- nothing in the window'),
@@ -754,8 +759,13 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
             m = store.get_message(int(hit.group(2)))
             if not m or m.get('Channel') == 'assistant': return f'read_message {ref}: no such message'
             att = [f"{x.get('Name')} (att{x['AttachmentId']})" for x in store.list_attachments(m['MessageId']) if not x.get('Inline')][:8]
+            # ...AND WHO IT WENT TO (his live app, 2026-12-07: an idea to show his manager a weekly report's overdue items, the manager on
+            # that report's own list) - by the one road every surface says recipients (ingest.row_recipients)
+            from .ingest import recipients_said, row_recipients
+            to = recipients_said(row_recipients(store, m))
             text = (f"{ref} {str(m.get('SentAt'))[:16]} " + ('the owner wrote' if (m.get('Direction') or 'in') == 'out' else f"from {m.get('FromName') or m.get('FromEmail') or '?'}")
-                    + f" [{m.get('SourceName') or m.get('Channel') or 'message'}]\nSubject: {m.get('Subject') or ''}\n{str(m.get('BodyText') or '')[:READ_CHARS]}"
+                    + f" [{m.get('SourceName') or m.get('Channel') or 'message'}]" + (f"\nSent {to}" if to else '')
+                    + f"\nSubject: {m.get('Subject') or ''}\n{str(m.get('BodyText') or '')[:READ_CHARS]}"
                     + (f"\nAttachments: {', '.join(att)}" if att else ''))
         elif t == 'read_attachment':
             text = f'{ref}: ' + _attachment(store, int(hit.group(2)))
@@ -1055,7 +1065,11 @@ def land(store, x: dict, window: str = '') -> tuple:
         a, new = old['act'], [r for r in x['refs'] if r not in {e.get('ref') for e in old['act'].get('evidence') or []}]
         if old.get('Status') not in ('open', 'snoozed') or not new: return 'repeat', old
         ev = (a.get('evidence') or []) + [e for e in _evidence(store, x) if e['ref'] in new]
-        act = a | _said(x) | {'evidence': ev, 'subjects': sorted(set(a.get('subjects') or []) | set(subs)), 'window': window, 'whole': True} \
+        # ...WHAT IT IS ABOUT STAYS WHAT IT WAS RAISED ON (his live app, 2026-12-07): the subjects grew with each update, so an idea on a
+        # recurring failure that once cited a weekly report matched the next look's idea on that report alone - a different idea, landed
+        # on the old row and shown weeks old. New evidence adds to an idea; it never widens what later ideas are matched against (same)
+        own = a.get('subjects') or subjects(store, [e['ref'] for e in a.get('evidence') or [] if e.get('ref')]) or subs
+        act = a | _said(x) | {'evidence': ev, 'subjects': own, 'window': window, 'whole': True} \
             | _about(store, [e['ref'] for e in ev])
         store._exec('UPDATE idea SET Text=?, ActionJson=?, LastSaid=? WHERE IdeaId=?', (x['title'], json.dumps(act), _ts(_now()), old['IdeaId']))
         store.audit('idea', old['IdeaId'], 'lookout_updated', 'advisor', 'agent', {'family': x['family'], 'new': new})

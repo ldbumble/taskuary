@@ -507,6 +507,35 @@ def test_new_evidence_updates_the_idea_in_place_and_a_new_angle_is_a_new_idea():
     assert again['raised'] == again['updated'] == [] and s.get_idea(old)['Status'] == 'done', 'handled: not said again'
 
 
+def test_an_idea_is_one_thing_for_life_its_update_never_widens_what_it_is_about():
+    """His live app, 2026-12-07: an early warning on a recurring failure took, in a later look, one cite of a weekly report; its subjects grew
+    to both, and the next look's idea on the report alone landed on that row - a new idea shown weeks old under the old one's key. The idea
+    keeps the subjects it was raised on; a different idea is a row of its own, with its own first day."""
+    s, ids = world()
+    x, y = ids['backlog'][0], ids['dup'][0]
+    old = lookout.tick(s, brain({'ideas': [idea('early_warning', 'The approvals backlog never drains', [f'msg{x}'])]}), force=True)['raised'][0]
+    s._exec('UPDATE idea SET FirstSeen=? WHERE IdeaId=?', (ago(days=20), old))
+    up = lookout.tick(s, brain({'ideas': [idea('early_warning', 'The approvals backlog never drains, and 4471 sits in it', [f'msg{x}', f'msg{y}'])]}), force=True)
+    assert up['updated'] == [old], 'the same subject with one more beside it is the same idea, updated'
+    new = lookout.tick(s, brain({'ideas': [idea('early_warning', 'Vendor billing sent invoice 4471 twice', [f'msg{y}'])]}), force=True)
+    assert new['updated'] == [] and len(new['raised']) == 1, 'an idea on the other subject alone is a new idea'
+    assert s.get_idea(old)['Text'] == 'The approvals backlog never drains, and 4471 sits in it'
+    assert s.get_idea(new['raised'][0])['FirstSeen'] > ago(days=1), 'its own first day'
+
+
+def test_the_look_sees_what_already_runs_for_him_and_who_a_mail_went_to():
+    """His live app, 2026-12-07: the Advisor proposed building, for his manager, what a weekly report mail already gives - the manager on its
+    own list. Facts, not words: the window names his routines, reports and dashboards, and a message read says who it went to."""
+    s, ids = world()
+    s.save_source({'Channel': 'report', 'Address': 'Invoices waiting approval', 'Owner': 'owner', 'Active': 1,
+                   'ConfigJson': json.dumps({'title': 'Invoices waiting approval', 'daily_at': '08:00', 'ai_prompt': 'Summarize the queue'})}, 'owner')
+    assert '- Invoices waiting approval (#' in lookout.window(s)[0]
+    mid = Factory(s).message(from_email='reports@northwind.example', from_name='Payworth', subject='Invoices waiting approval - week 9',
+                             RecipientsJson=json.dumps({'to': [ALEX, GAIL], 'cc': [PAULA]}), sent_at=ago(days=1))
+    said = lookout.read(s, rd('read_message', id=f'msg{mid}'), {}, {})
+    assert 'gail' in said.lower() and 'cc' in said.split('Subject:')[0], said
+
+
 # ── THE OWNER, 2026-11-23: 2-3 GOOD IDEAS A DAY, ROTATING THROUGH THE SYSTEMS, NEVER THE SAME THING TWICE ─────────────────────────────────
 def busy_week():
     """Alex's week, invented: two expense tools billing for the same job, an ask of his Gail never answered, and the nightly ledger

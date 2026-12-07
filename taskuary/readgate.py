@@ -33,6 +33,13 @@ _ENV_REF = re.compile(r'''(?:os\.environ(?:\.get)?|os\.getenv|process\.env|Deno\
 
 
 def _n(p) -> str: return os.path.normcase(resolved(os.path.expanduser(str(p))))
+def at(p, cwd: str = '') -> str | None:
+    """THE ONE READING OF A PATH AS WRITTEN, for every road (a shell line's word, a file tool's argument, the path an operating system's refusal
+    names): `~` his home, a rooted path itself, a relative one in `cwd` - the folder its shell is in (the session's own, or where the line has
+    `cd`-ed to) - and None where that folder is not known. Never Taskuary's own process folder: a card named the app's checkout for a folder
+    the command never touched (the HIPAA walk, 2026-12-07)."""
+    p = os.path.expanduser(str(p))
+    return p if os.path.isabs(p) else os.path.join(cwd, p) if cwd else None
 def _in(p: str, root: str) -> bool: return bool(root) and (p == root or p.startswith(root.rstrip('\\/') + os.sep))
 
 
@@ -308,15 +315,25 @@ def wall_refused(out) -> str:
     return next((next(g for g in m.groups() if g) for t in texts(out) if (m := WALL_REFUSED.search(t))), '')
 
 
-def refused(store, tid, sid, out, write: bool = False, waits: bool = False) -> dict:
+def refused(store, tid, sid, out, write: bool = False, waits: bool = False, cmd: str = '', cwd: str = '') -> dict:
     """WHAT CAME OF A WALLED AGENT'S CALL, ON EVERY ROAD (an ACP update, a hook's PostToolUse, an API agent's run_command): where the operating
     system refused it at a folder of his, that folder's card - raised as a gate raises one (shellgate.check), his yes opening it to every agent
     (sandboxsetup.let_in) - or the fact, where the wall keeps that place from every agent. -> a gate's answer: {} nothing to hold (no refusal in
     it, or a folder he already let in, opened again in case its ACE went), else the card's or the fact's (gate.reason). `waits`: the call
-    holds for his press (presswait)."""
+    holds for his press (presswait). `cmd`, `cwd`: the line that was refused and the folder its shell was in - a refusal that names only a
+    leaf (.NET's "Access to the path 'market' is denied") is the path of that line that ends in it, read or written as the line does; else
+    what is there by that name in its shell's folder; else no folder is known, and none is named."""
     from . import sandbox, sandboxsetup, shellgate
-    if store is None or not str(tid or '').isdigit() or not sandbox.on() or not (at := wall_refused(out)): return {}
-    p = resolved(os.path.expanduser(at))
+    if store is None or not str(tid or '').isdigit() or not sandbox.on() or not (said := wall_refused(out)): return {}
+    if not os.path.isabs(p := os.path.expanduser(said)):
+        ws, tail = [], os.sep + os.path.normcase(os.path.normpath(p))
+        rs = command_paths(cmd, cwd, env_for(store, tid, cwd), writes=ws) if cmd else []
+        named = [x for x in ws + rs if x]                 # ...what it writes first: a path kept in a variable is read where it is set, too
+        hit = next((x for x in named if os.path.normcase(os.path.normpath(x)).endswith(tail)), None)
+        # ...a write as the line writes it - one of its writes nobody could place (None) may be this one: asked once, as a write
+        p, write = hit or at(p, cwd), write or any(hit is w for w in ws) or None in ws
+        if not p or not (hit or os.path.lexists(p)): return {}
+    p = resolved(p)
     folder, name = (p, '') if os.path.isdir(p) else (os.path.dirname(p), os.path.basename(p))
     if (why := sandboxsetup.walled_off(folder)): return shellgate._deny(why)
     kept = next((w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))), '')
@@ -527,7 +544,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # `cd` into his repo, joined to it as the drive's root - and the read was walled as Taskuary's own data, which sits under that root)
             near = here != cwd and here and x and not re.match(r'^-|^[\\/]|^[A-Za-z]:', x) and os.path.exists(os.path.join(here, x))
             # ...and a plain name that is a link somewhere else is read where it leads (`ln -s ../../.taskuary/config.toml c; cat c`)
-            near = near or bool(x) and not x.startswith('-') and _linked(os.path.join(here or cwd or os.getcwd(), x))
+            near = near or bool(x) and not x.startswith('-') and _linked(at(x, here or cwd) or '')
             # ...a file:// address is the file it names (`curl file://$TASKUARY_HOME/config.toml`)
             if re.match(r'^file:', x, re.I): x = re.sub(r'^/(?=[A-Za-z]:)', '', unquote(re.sub(r'^file:(//(localhost)?)?', '', x, flags=re.I)))
             # ...a rooted path is the place it comes to: `/dev/../<home>/config.toml` is no device (red team round 5)
@@ -536,13 +553,13 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # of its own API was held as "a path it builds from a variable", a card each time the agent looked (the roads audit, 2026-11-19)
             if not x or '://' in x or _OWN.match(x) or re.match(r'^/\w$', x) or re.match(r'^(/dev/|\d$)', x) or not (near or _pathish(x) or tool not in _PRINTS and _filled(x, here, env)): continue
             e = sp.expand(x, env)
+            if e is not None: e = at(re.sub(r'^/([A-Za-z])(?=/|$)', r'\1:', e) if os.name == 'nt' else e, here)
+            # ...and a relative one with no folder to read it in is as unknown as a variable nobody can read (at): a write there waits
             if e is None:
                 if not code:                         # ...in a script's text a name it does not know is mostly not a path at all
-                    out.append(None)
+                    (writes if to and writes is not None else out).append(None)
                     if unread is not None: unread.append('$(...)' if raw == '$' else raw)
                 continue
-            e = re.sub(r'^/([A-Za-z])(?=/|$)', r'\1:', e) if os.name == 'nt' else e
-            if not os.path.isabs(e): e = os.path.join(here or os.getcwd(), e)
             # ...a rooted token whose first folder does not exist is a pattern or an API path, not a file (`grep /api/ x`). A glob stays
             # whole: judge reads the folder it lists, and whether it can reach a sign-in place
             parts = Path(_cut(e)).parts
@@ -566,12 +583,7 @@ def tool_paths(inp: dict, locations=None, cwd: str = '') -> list:
     inp = inp if isinstance(inp, dict) else {}
     ps = [str(inp[k]) for k in _KEYS if isinstance(inp.get(k), str) and inp[k].strip() and (k != 'pattern' or _pathish(inp[k]))]
     ps += [str(l.get('path') if isinstance(l, dict) else l) for l in locations or [] if (l.get('path') if isinstance(l, dict) else l)]
-    out = []
-    for p in ps:
-        p = os.path.expanduser(p)
-        if not os.path.isabs(p): p = os.path.join(cwd or os.getcwd(), p)
-        out.append(p)
-    return out
+    return [at(p, cwd) for p in ps]         # ...None (judge: unknown) for a relative one whose session's folder is not known
 
 
 def env_for(store, tid, cwd: str = '') -> dict:

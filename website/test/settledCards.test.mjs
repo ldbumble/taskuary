@@ -271,8 +271,7 @@ test("a press adds nothing to the turn of its card: no working dots under a card
   assert.equal(dots(drawn("working", "pending")), 0, "a card that waits: no dots under it");
   assert.equal(dots(drawn("working", "approved")), 0, "pressed, its agent back at work: still none under it");
   assert.equal(dots(drawn("working", "rejected")), 0, "dismissed: none");
-  // ...its next step is where the dots come back, under that step
+  // ...nor under its next step: the dots are never in a turn - they stand over the chat's foot (test/transientOverlay.test.mjs)
   const next = turn({ ...at, state: "working", steps: [...at.steps, { id: "s2", k: "said", text: "Sent. Now the calendar." }], cards: [{ id: 5, after: "s1", status: "approved" }] }, { 5: "the reply card" });
-  assert.equal(dots(next), 1, "under its next step, the dots");
-  assert.ok(next.indexOf("data-tq-working") > next.indexOf("Now the calendar"), "at the turn's foot");
+  assert.equal(dots(next), 0, "under its next step, none in the turn either");
 });

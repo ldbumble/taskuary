@@ -50,10 +50,15 @@
 .tq-aui-step summary { min-height: 26px; }
 .tq-aui-tool-complete summary em { display: none; }
 .tq-aui-tool-running summary em { color: var(--tq-warning, #8a6d1f); white-space: nowrap; }
-.tq-aui-thinking { display: flex; align-items: center; gap: 5px; margin: 0 0 10px; }
-/* ...and a drop of room over the dots where the turn has said or done something (the owner, 2026-11-11: "the ... are too close to the line
-   above it"): they sat on the last line of its words, 0px under it - the same under words and under steps */
-.tq-aui-agent-body > * + .tq-aui-thinking { margin-top: 10px; }
+.tq-aui-thinking { display: flex; align-items: center; gap: 5px; }
+/* THE DOTS OVER THE CHAT'S FOOT, JUST ABOVE THE BOX (GeneralWorkspace DotsSlot): a host of no height, the dots standing over it - they take no
+   room, so nothing in the chat moves as they come and go. The chat keeps a strip of that room at its foot, always, so they never cover a line */
+.tq-dots-host { position: relative; height: 0; }
+.tq-dots-host > .tq-aui-thinking { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 1; min-height: 22px; overflow: hidden; pointer-events: none; }
+[data-tq-canvas-item] .tq-dots-host > .tq-aui-thinking { bottom: calc(100% + 8px); }
+.tq-dots-under > .tq-aui-thinking { top: 0; bottom: auto; }
+.tq-dots-host > .tq-aui-thinking .tq-aui-working-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tq-conv { padding-bottom: 28px; }
 /* ...and EACH MESSAGE OF A TURN IS A PARAGRAPH (the owner, 2026-11-11, over three messages of one working turn: stacked as consecutive lines,
    0px between): a block of its words keeps a paragraph's room under it whatever comes next - more words, its steps, its answer - at work
    and at rest, in a fold too. The room is a paragraph's own inside one message (md.jsx `& p`) */
@@ -134,7 +139,6 @@
    turn's 18px foot were a band between them, and the spin dropped by it as the thread took the turn over (the owner, 2026-11-10: "remove this space
    between agent and working on this"). 7px puts it where the turn drawn from the press (PendingTurn) has it */
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
-.tq-aui-chat .tq-aui-message:has(+ .tq-aui-thinking) { margin-bottom: 7px; }
 .tq-aui-chat .tq-aui-user .tq-aui-user-bubble { background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */

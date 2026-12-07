@@ -46,7 +46,7 @@ export const sampler = (names, owner = "Alex") => {
       const pend = [...document.querySelectorAll("[data-tq-task-page] [data-tq-pending-item]")].map((e) => e.getAttribute("data-tq-pending-item"))
         .concat([...document.querySelectorAll("[data-tq-task-page] [data-tq-pending-ids]")].flatMap((e) => e.getAttribute("data-tq-pending-ids").split(" ").filter(Boolean)));
       watch(vp);
-      const f = { items, pend, ...(window.__dropped?.length ? { dropped: [...window.__dropped] } : {}), top: Math.round(vp.scrollTop), h: vp.scrollHeight, ch: vp.clientHeight, ...(under == null ? {} : { under }), working: !!vp.querySelector("[data-tq-working]"), cards: vp.querySelectorAll("[data-tq-turn-cards] button:not([disabled])").length };
+      const f = { items, pend, ...(window.__dropped?.length ? { dropped: [...window.__dropped] } : {}), top: Math.round(vp.scrollTop), h: vp.scrollHeight, ch: vp.clientHeight, ...(under == null ? {} : { under }), working: !!(vp.closest("[data-tq-task-page]") || document).querySelector("[data-tq-working]"), cards: vp.querySelectorAll("[data-tq-turn-cards] button:not([disabled])").length };
       // WORDS THAT NAME A BUTTON, AND THE BUTTON (the owner: never "press X" with nothing to press): the newest thing in the chat, where it is
       // the agent's answer - an older one named a button he has pressed since
       const shown = [...document.querySelectorAll("[data-tq-task-page] button")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => [b.innerText.trim().replace(/\s+/g, " "), !b.disabled]);
@@ -118,8 +118,8 @@ export const sampler = (names, owner = "Alex") => {
       if (his >= 0 && cardsOf.some((c) => c.querySelector("button:not([disabled])") && hostAt(c) >= 0 && hostAt(c) < his)) f.liveAbove = items[his][0];
       f.cardN = cardsOf.length;
       // ...and the one live line beside a turn's dots: what it does, or what we wait for (workingLine)
-      const doing = vp.querySelector("[data-tq-working-line]")?.textContent || ""; if (doing) f.doing = doing;
-      if (vp.querySelector("[data-tq-working]") && !doing && !vp.querySelector("[data-tq-compacting]")) f.bareDots = true;
+      const doing = (vp.closest("[data-tq-task-page]") || document).querySelector("[data-tq-working-line]")?.textContent || ""; if (doing) f.doing = doing;
+      if ((vp.closest("[data-tq-task-page]") || document).querySelector("[data-tq-working]") && !doing && !(vp.closest("[data-tq-task-page]") || document).querySelector("[data-tq-compacting]")) f.bareDots = true;
       f.hint = document.querySelector("[data-tq-task-page] .tq-aui-input")?.getAttribute("placeholder") || "";
       // THE AGENT'S WORDS, WHAT CODE CAN SEE OF THEM (conversation.odd_words, rule 8): an id this app mints, the owner named to his face, and
       // the turn's own card said again above it - read once the turn is at rest, structure only
@@ -215,7 +215,7 @@ export function check(frames) {
   return bad;
 }
 const frames =(page) => page.evaluate(() => window.__frames);
-const working = (page) => page.evaluate(() => !!document.querySelector("[data-tq-task-page] .tq-aui-viewport [data-tq-working]"));
+const working = (page) => page.evaluate(() => !!document.querySelector("[data-tq-task-page] [data-tq-working]"));
 // at rest by the SERVER's word and the page's both - the two disagreeing for long is a finding (said when it ends)
 export async function rest(page, tid, timeout = 300000, settle = 4000) { const end = Date.now() + timeout; let calm = 0, split = 0, how = "";
   while (Date.now() < end) { const dom = await working(page), list = await api(`/api/tasks/${tid}/conversation`), srv = list.working;

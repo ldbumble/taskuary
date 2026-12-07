@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { noteChat } from "./chatRows.js";
 import { landingKey } from "./landing.js";
 import { says, subState } from "./laneSays.js";
@@ -449,6 +450,14 @@ const useWaitClock = (on) => {
   useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
   return on ? now : 0;
 };
+/* A SIGN THAT COMES AND GOES IS NEVER IN THE TRANSCRIPT (walk 2, 2026-12-07: the working dots under the agent's words went as its turn ended, and
+   the turn shrank 27 px while the next item drew): the chat holds only what stays. The dots and what the agent is doing stand over the chat's
+   foot, just above the box - a host of no height (`DotsSlot`) they are drawn into, taking no room, so their coming and going moves nothing.
+   The newest turn at work draws them there; where no host is given, nothing */
+export const DotsSlot = React.createContext(null);
+// ...`under`: the host stands under what it serves (PressedLine, an item's own box further down), the dots hanging below it
+const useDotsHost = (under = false) => { const [slot, setSlot] = useState(null);
+  return [slot, <div className={`tq-dots-host${under ? " tq-dots-under" : ""}`} data-tq-dots-host="" ref={setSlot} />]; };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
 export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
@@ -478,7 +487,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   const doing = live ? workingLine(parts, stepLabel, { starting: t.state === "starting" || !!t.opening, later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
-  const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`);
+  const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
   if (quiet) return null;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
@@ -500,13 +509,12 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
       {ask}
       {/* ...what it left on him, at its FOOT, under its cards (design round 5, I3): said once they are pressed, it stood up over them - a line
           drawn in the middle of what was already there */}
-      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line that keeps its place (workingLine) -
-          LAST in the turn, under what it has made and asked so far: a chat's newest word is at its foot (the owner, 2026-11-18) */}
-      {/* ...and never right under its card, waiting or pressed (an eval's frames, 2026-12-06: at his Send the dots came into the card's turn for
-          one frame, then went as what he released drew under it): the card says what its press is doing; the dots come back under its next step */}
-      {live && !(drawn.at(-1)?.type === "card" && !said) && <div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
+      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), over the chat's foot (DotsSlot) -
+          never while its card is the newest thing it drew (an eval's frames, 2026-12-06): the card says what its press is doing */}
+      {live && newest && !!slot && !(drawn.at(-1)?.type === "card" && !said) && createPortal(<div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+        data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
         ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
-        : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div>}
+        : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div>, slot)}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
           answered on it or in the box, and kept there with his answer (chatlog.asked_in) */}
       {!!asked?.length && <div data-tq-turn-asked=""><AskedCard qs={asked} onAnswer={asked.some((q) => q.open) ? onAnswer : null} /></div>}
@@ -542,10 +550,11 @@ const ConvLine = ({ x, more }) => {
 /* HIS LINE AND THE TURN IT BEGINS, AT HIS PRESS, where no chat holds them yet - an item's own box (ItemSections ItemAsk), its task still being
    made (the owner's rule, ~10x: after he sends a line the working indicator shows under it at once, no gap through a slow start). The chat's own
    rows, so the task that takes over draws the same two in the same place. `line`: { id, text, files, at, came } */
-export const PressedLine = ({ line, name = "Agent" }) => <div className="tq-aui-thread" data-tq-pressed-line={line.id}>
-  <ConvLine x={line} />
-  <ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} />
-</div>;
+export const PressedLine = ({ line, name = "Agent" }) => { const [slot, host] = useDotsHost(true);
+  return <><div className="tq-aui-thread" data-tq-pressed-line={line.id}>
+    <ConvLine x={line} />
+    <DotsSlot.Provider value={slot}><ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} newest /></DotsSlot.Provider>
+  </div>{host}</>; };
 /* A DRAFT HE SAID NO TO says what he pressed, with its words, in its own place (answered cards stay greyed saying what was pressed) */
 const NotSent = ({ c }) => <Artifact box={c.review} className="tq-conv-past" data-tq-past-card={c.status} data-tq-past-review={c.review} role="note">
   {/* ...a letter is not sent; a step he turned down (a read of a folder, a push) is a no, never a send (walk 5: "Not sent - you said don't send ·
@@ -578,7 +587,7 @@ function SkillLine({ x, tid, onChanged, more }) {
 /* `items`: the server's list, with this page's own lines the server has not answered for yet (`mine`) already merged in by their names.
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is. */
-function Conversation({ items, drawCard = null, next = null, landing = null, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
+export function Conversation({ items, drawCard = null, next = null, landing = null, name, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null }) {
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
@@ -683,6 +692,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
   const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
+  const [dotsAt, dotsHost] = useDotsHost();
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
@@ -851,8 +861,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {!!list && !merged.items.length && !empty && !(chat && reading) && <div className="tq-aui-welcome"><TaskuaryMark size={22} /><div>
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
-            <RetryCtx.Provider value={retry}><StopTriesCtx.Provider value={stopTries}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
+            <RetryCtx.Provider value={retry}><StopTriesCtx.Provider value={stopTries}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
+              landing={landNode} name={turnName} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></StopTriesCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
@@ -870,6 +880,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
           </div>
         </ThreadPrimitive.Viewport>
           <div className="tq-aui-footer">
+            {dotsHost}
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}

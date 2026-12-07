@@ -687,7 +687,7 @@ def _install_fresh_routes(app, store):
     def fixture_chat_step(body: dict = Body(...)):
         """One step of a turn at work, as its agent's trace and tools write it (browser/order-rec.mjs - the owner's live app, 2026-12-02: a page
         shown, then a question, then a video made while it waited): `start` a task with his line and a turn at work; `show` a picture of the
-        task's folder handed over by the show tool; `ask` its question card; `say` its words; `work` a command it ran. His answer goes by the page's own route (/api/reviews/{id}/decide)."""
+        task's folder handed over by the show tool; `ask` its question card; `say` its words; `work` a command it ran; `end` the turn. His answer goes by the page's own route (/api/reviews/{id}/decide)."""
         import base64, json, time
         from taskuary import agenttools, chatlog, general, outputs, proposals
         if body.get("start"):
@@ -710,6 +710,9 @@ def _install_fresh_routes(app, store):
             return {"ok": True}
         if op == "work":
             chatlog.step(store, tid, "fx-run", f"c-{time.time_ns()}", {"k": "tool", "name": "Bash", "detail": body.get("detail") or "ffmpeg -i frames clip.mp4"}, state="completed")
+            return {"ok": True}
+        if op == "end":       # ...the turn ends, as its agent's last call files it (transientOverlay: nothing in the chat moves as it does)
+            chatlog.put(store, tid, "turn", "t:1", {"ended": time.time()}, state="done")
             return {"ok": True}
         return {"ok": False, "why": f"no op {op!r}"}
 

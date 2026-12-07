@@ -16,11 +16,15 @@ FRESH = 1.0                     # seconds one read of a task's line serves the r
 
 
 # ...ONE READ OF A PAGE ASKS IT ONCE (tests/test_big_task_opens_fast: the task's open, its state, what waits on him and its pill each asked
-# the line again): kept for a second, and only while this store has written nothing since
+# the line again): kept for a second, and only while this store has written nothing since - and nothing to a card's own tables by ANY road
+# (the closing walk, 2026-12-06: a card settled through chatlog.keep's own statements, which never moved the store's _exec count, and the
+# task's next reads held its settled cards as they were before it - the card he pressed was in none of them for 3.3 s)
+CARD_TABLES = ('kept', 'review')
 _SEEN: dict = {}
 def fresh(store, key, fn):
     w = getattr(store, '_writes', None)
     if w is None: return fn()
+    if hasattr(cx := getattr(store, 'cx', None), 'read_gen'): w = (w, cx.read_gen(CARD_TABLES))
     k, now = (id(store), key), time.monotonic()
     # ...and only for this very store: a store gone and a new one at its address (a test's) is another store
     if (got := _SEEN.get(k)) and got[3]() is store and got[0] == w and now - got[1] < FRESH: return got[2]
@@ -468,8 +472,8 @@ def _waits(u: dict) -> list:
 
 
 SCREEN_HEAD = ("WHAT THE OWNER'S SCREEN SHOWS ON THIS TASK NOW, AND WHAT CAME OF EACH CARD (Taskuary's record - a card it does not name is not "
-               'on his screen; his own line greys what waited - never his answer to your question - a message only the cards to its sender or on '
-               'its thread, and a greyed card stays greyed where it stood unless you keep it):')
+               'on his screen; only his own line or mail greys what waited - never his answer to your question - and a greyed card stays greyed '
+               'where it stood unless you keep it):')
 NOTHING = 'Nothing waits for his press.'
 SETTLED = 6                     # the settled cards told, newest last: enough that a sent letter is never drafted again
 

@@ -277,7 +277,7 @@ class DoneIsAPress(unittest.TestCase):
         chat = general.GeneralSession.__new__(general.GeneralSession)
         chat.store, chat.task_id, chat.sid, chat.alive, chat.busy, chat.spoke = self.s, self.tid, 'run1', True, True, True
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), mock.patch.object(chat, 'waiting', lambda: False, create=True):
-            self.assertTrue(general.working(self.s, self.tid)); self.assertTrue(general.line_state(self.s, self.tid, rows=[])['working'])
+            self.assertTrue(general.working(self.s, self.tid))
             # ...the hand-over's call holds at its card (agenttools.held) until his I'm done - as the agent's own CLI makes it, on a thread
             got = {}
             th = threading.Thread(target=lambda: got.update(out=agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {})), daemon=True)
@@ -285,7 +285,7 @@ class DoneIsAPress(unittest.TestCase):
             until(lambda: pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid), 5)
             self.assertTrue(th.is_alive(), 'the call waits at his step')
             self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
-            self.assertFalse(general.line_state(self.s, self.tid, rows=[])['working'], 'the chat: no turn at work drawn over his step')
+            self.assertFalse(general.at_work(self.tid), 'the chat: no turn at work drawn over his step')
             ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
             th.join(10)
             self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])

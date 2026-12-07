@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import bulkcard, card, cardqueue, conversation, events, general, github, outbound, proposals, server, taskstate, verdicts
+from taskuary import bulkcard, card, cardqueue, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, verdicts
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
@@ -487,6 +487,8 @@ def test_a_bulk_card_kept_behind_another_and_written_past_is_never_drawn():
 
 def test_a_bulk_card_that_waited_its_turn_then_stood_and_went_stays_where_it_stood():
     s, tid = world()
+    # ...raised by a turn at work, as every agent's card is (one transcript, pass 3: a card's place is written as it is raised, in that turn)
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
     with mock.patch.object(server, 'store', s):
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='First', text='Gail - the letters go out next.')['review_id']
         bulk = call(tid, 'propose_email', items=emails(5))

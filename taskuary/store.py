@@ -57,9 +57,11 @@ class _Writer(sqlite3.Connection):
     _owner = None
     # ...AND IT KNOWS WHAT IT WROTE (request_reads): each table a statement writes - a trigger's tables with it - moves that table's count; a
     # statement whose table cannot be read off its first words (DDL, a script, a WITH) moves every one. Grammar, never meaning.
-    def execute(self, q, *a): self._wrote(q); return super().execute(q, *a)
-    def executemany(self, q, *a): self._wrote(q); return super().executemany(q, *a)
-    def executescript(self, q): self._wrote(None); return super().executescript(q)
+    # ...noted once the statement has run (a read memo'd between the note and the write would hold the rows from before it under the count
+    # after it); from then until its commit the writer is in a transaction, which no memo reads across (SQLiteStore._rows)
+    def execute(self, q, *a): r = super().execute(q, *a); self._wrote(q); return r
+    def executemany(self, q, *a): r = super().executemany(q, *a); self._wrote(q); return r
+    def executescript(self, q): r = super().executescript(q); self._wrote(None); return r
     def cursor(self, factory=None): return super().cursor(factory or _WriterCursor)
     def _wrote(self, q):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
@@ -98,9 +100,9 @@ class _Writer(sqlite3.Connection):
 
 class _WriterCursor(sqlite3.Cursor):
     "A cursor of the writer's, noting what it writes as the writer does (_Writer._wrote)."
-    def execute(self, q, *a): self.connection._wrote(q); return super().execute(q, *a)
-    def executemany(self, q, *a): self.connection._wrote(q); return super().executemany(q, *a)
-    def executescript(self, q): self.connection._wrote(None); return super().executescript(q)
+    def execute(self, q, *a): r = super().execute(q, *a); self.connection._wrote(q); return r
+    def executemany(self, q, *a): r = super().executemany(q, *a); self.connection._wrote(q); return r
+    def executescript(self, q): r = super().executescript(q); self.connection._wrote(None); return r
 
 
 _WRITES = re.compile(r"\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[\"`\[]?(\w+)", re.I)
@@ -674,6 +676,9 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 -- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 DROP INDEX IF EXISTS one_live_card;
+-- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
+CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
+  BEGIN SELECT RAISE(ABORT, 'a card row keeps its place in the chat'); END;
 CREATE TABLE IF NOT EXISTS chatlog_task (TaskId INTEGER PRIMARY KEY, Rev INTEGER NOT NULL DEFAULT 0, Migrated TEXT);
 -- ...and which review each settled card holds (chatlog.keep, with its View): "is this card over" read by its own column, never out of every View
 CREATE TABLE IF NOT EXISTS kept (ReviewId INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Card INTEGER NOT NULL);
@@ -1757,6 +1762,8 @@ class SQLiteStore:
                 self.cx.execute('DELETE FROM setting WHERE Name=?', (old,))
             for k, v in DEFAULT_SETTINGS.items():
                 self.cx.execute('INSERT OR IGNORE INTO setting (Name, Value) VALUES (?,?)', (k, v))
+            from . import chatlog                 # ...each card row's place on it, once (chatlog.place_old)
+            chatlog.place_old(self.cx); chatlog.said_old(self.cx)
             # BACKUPS ARE SET PER LEVEL (the owner, 2026-12-04): the two lists - every job's (triage_backup_ai) and a coding session's
             # (backup_brains, CLI names; '*' was no list, every other one) - become each level's backups, in that order, where a level has
             # none of its own yet. Once: the old rows go with it
@@ -6203,7 +6210,7 @@ class SQLiteStore:
         only those that carried words; False, an answer with none too (an invite's Accept - rulebook.went_after)."""
         where, values = ["(rv.DeliveryState='sent' OR (rv.DeliveryState IS NULL AND rv.Status IN ('approved','edited','sent')))", "rv.Kind<>'action'", "rv.Kind<>'slot'",
                          *(["COALESCE(NULLIF(rv.FinalText,''), rv.DraftText, '')<>''"] if words else [])], []
-        if message_id is not None: where.append('rv.MessageId=?'); values.append(message_id)
+        if message_id is not None: where.append('COALESCE(rv.AnswersMid, rv.MessageId)=?'); values.append(message_id)      # ...the mail it answers, never its freshness pin
         elif task_id is not None: where.append('rv.TaskId=?'); values.append(task_id)
         elif conversation_id: where.append('m.ConversationId=?'); values.append(conversation_id)
         else: return []

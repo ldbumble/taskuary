@@ -985,7 +985,7 @@ class TheSceneATeamFindsATimeTests(unittest.TestCase):
         self.assertEqual(conversation.flow_breaks(got), [])
         # ...it ends on the invite for the hour the view's last state makes its best, as a card - and nothing went
         last = [x for x in xs if x['kind'] == 'turn'][-1]
-        self.assertIn('ready for your press', last['text'])
+        self.assertIn('ready for your press', ' '.join(x['text'] for x in last['steps'] if x.get('k') == 'said'))     # ...its words: its said rows
         self.assertEqual([(c['what'], c['status']) for c in last['cards']], [('outbound', 'pending')])
         rv = [r for r in s.list_reviews(status='pending') if r.get('TaskId') == tid]
         self.assertEqual(len(rv), 1)

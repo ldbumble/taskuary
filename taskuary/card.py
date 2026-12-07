@@ -199,6 +199,11 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
         line, h = waiting(store, tid, asks=False, trust=False), origin.keeps_him(store, tid) if trust and not watch.watching(store.get_task(tid)) else None
         out = [{'id': f'trust:{tid}', 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
                 'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h else []
+        # ...A STEP ON A PAGE IS ONE CARD (pagestep): its ask (`on_page`) where asks are read, never its review's card beside it as well
+        if asks:
+            from .pagestep import _cards
+            pg = {r['ReviewId'] for r in _cards(store, tid)}
+            line = [x for x in line if not (x.get('rids') and set(x['rids']) <= pg)]
         return out + line + (_asks(store, tid) if asks else [])
     out, st = [], cq.state(store, tid)
     for i, u in enumerate(st['units']):
@@ -481,6 +486,9 @@ def kept(store, tid) -> dict:
 def kept_rows(store, tid) -> list:
     "Every review of task `tid` whose card settled, as it settled (its View's `row`), with its view: the page draws these, never the review."
     return [{**v['row'], 'view': shown(v)} for v in _kept(store, tid).values() if v.get('row')]
+def bare(r: dict) -> dict:
+    "Review row `r` with a field that holds nothing (none, '', 0) left out - as a chat's card carries it (chatlog._serve)."
+    return {k: x for k, x in r.items() if x not in (None, '', 0)}
 
 
 # A POST'S CARD (a tool a catalogue card declares an action view for - a post, a tracker comment: connectorcatalog.action_for): what ActionCard

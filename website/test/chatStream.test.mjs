@@ -183,8 +183,9 @@ test("a turn that showed a view draws no summary words under it; its own words a
   const did = "Looked into both runs. Nightly: missed a file.", sum = { about: "Erin asked why the runs failed.", did };
   assert.equal(answerOf({ text: did, summary: sum }, shown), "", "the summary filed as its answer is not drawn under the view");
   assert.equal(answerOf({ text: "", summary: sum }, shown), "", "nor drawn from the summary itself");
-  assert.equal(answerOf({ text: "Rerun it tonight.", summary: sum }, shown), "Rerun it tonight.", "its own words stand beside the view");
-  assert.equal(answerOf({ text: did, summary: sum }, plain), did, "no view: the summary answers, as before");
+  // ...its own words are its said rows, drawn where they were said (one transcript, pass 4): never again as an answer, and a turn's text never
+  assert.equal(answerOf({ text: "Rerun it tonight.", summary: sum }, [...shown, { type: "said", id: "s:1", text: "Rerun it tonight." }]), "", "its own words stand beside the view, as their rows");
+  assert.equal(answerOf({ text: did, summary: sum }, plain), answerOf({ summary: sum }, plain), "no view: the summary answers, its text never drawn");
   assert.equal(answerOf({ text: "", summary: sum }, plain), `${sum.about}\n\n${did}`);
 });
 
@@ -335,29 +336,23 @@ test("a turn's card stands among its parts after the step it came after, and not
 // them, with no press. Each thing stands where it was shown, and what goes on under a card that waits (its commands, a subagent, words pushed
 // as they come) joins the work above it: frame after frame, what was on screen keeps its order and only grows at the foot
 test("a file shown stands at its step, and work pushed while a card waits joins the work above it - the screen only ever grows at its foot", async () => {
-  const { withCards, underCards, eventsOf, turnParts, runsOf } = await import("../src/chatStream.js");
+  const { withCards, eventsOf, turnParts, runsOf } = await import("../src/chatStream.js");
   const { FILES_MARK } = await import("../src/viewSpec.js");
   const show = (id, n, name) => ({ id, k: "tool", name: "show", status: "completed",
     output: `Shown in the owner's chat at this step: ${name}. ${FILES_MARK}${JSON.stringify([{ id: n, name, path: `shown:${n}`, kind: "shown", content_type: "text/html", size: 9, url: `/api/task-artifacts/${n}` }])}` });
   const tool = (id, name) => ({ id, k: "tool", name, status: "completed" }), said = (id, text) => ({ id, k: "said", text });
   // ...the screen as the page draws a turn: each run of work one fold (by its first part), each word, file and card its own thing
-  const screen = (steps, cards) => { const under = underCards(steps, cards);
-    const parts = turnParts(eventsOf(withCards(steps, cards), true), { live: true }).map((p) => (p.type === "said" && under.has(p.id) ? { ...p, fold: true } : p));
+  const screen = (steps, cards) => { const parts = turnParts(eventsOf(withCards(steps, cards), true), { live: true });
     return runsOf(parts).map((r) => (r.fold ? `fold:${r.id}` : r.parts[0].type === "files" ? `file:${r.parts[0].files[0].name}` : r.parts[0].type === "card" ? `card:${r.parts[0].card.review}` : r.parts[0].type)); };
   const grows = (was, now) => assert.deepEqual(now.slice(0, was.length), was, `reordered what was on screen: ${was} -> ${now}`);
   const s1 = [show("s:show", 1, "vendor-review.html"), tool("s:read", "Read"), tool("s:ask", "ask_owner")];
   const f1 = screen(s1, []);
   assert.deepEqual(f1, ["file:vendor-review.html", "fold:s:read"], "the page stands where it was shown");
-  const q = { id: "r:9", review: 9, status: "pending", raised: "s:ask", after: "s:ask" };
+  const q = { id: "r:9", review: 9, status: "pending", after: "s:ask" };
   const f2 = screen(s1, [q]); grows(f1, f2);
   assert.deepEqual(f2.at(-1), "card:9", "the question under the page it came after");
-  // ...the cell went on: commands and a subagent pushed live (the server has not placed the card again yet), then words, then a read placed it
-  const s3 = [...s1, tool("s:sh1", "Bash"), tool("s:sub", "Task"), said("s:m1", "Still checking the clip while you look.")];
-  const f3 = screen(s3, [q]); grows(f2, f3);
-  assert.deepEqual(f3, f2, "work pushed under a card that waits joins the work above it: nothing new on screen");
-  const f4 = screen(s3, [{ ...q, after: "s:m1" }]); assert.deepEqual(f4, f3, "the read that places it after them draws the same");
-  // ...his answer settles it: what comes after goes under it
-  const f5 = screen([...s3, said("s:m2", "Sent to Erin.")], [{ ...q, status: "approved", after: "s:m1" }]); grows(f4, f5);
+  // ...nothing is written while it waits (chatlog.step); his answer settles it, and what comes after goes under it - where it stood
+  const f5 = screen([...s1, tool("s:sh1", "Bash"), said("s:m2", "Sent to Erin.")], [{ ...q, status: "approved" }]); grows(f2, f5);
   assert.deepEqual(f5.at(-1), "said", "after his press: under the card");
 });
 
@@ -412,12 +407,13 @@ test("a call held at its card reads as waiting for his press, never failed or ru
   assert.equal(done.find((s) => s.tool).status, "done");
 });
 
-test("a card that stays where it was raised is never pushed down: the work under it waits, then comes under it", async () => {
+test("a card is drawn where its row says it was raised, waiting or settled - nothing places it again", async () => {
   const { withCards } = await import("../src/chatStream.js");
-  const steps = [{ id: "s:show", k: "tool", name: "show" }, { id: "s:sh1", k: "tool", name: "Bash" }, { id: "s:sh2", k: "tool", name: "Bash" }];
-  const card = { id: "r:1", review: 1, raised: "s:show", after: "s:show", stays: true };
-  assert.deepEqual(withCards(steps, [{ ...card, status: "pending" }]).map((s) => s.id), ["s:show", "card:r:1"], "while it waits: nothing new over it or under it");
-  assert.deepEqual(withCards(steps, [{ ...card, status: "approved" }]).map((s) => s.id), ["s:show", "card:r:1", "s:sh1", "s:sh2"], "settled: the work comes under it");
+  // one transcript, pass 3: the old page put a card that waited at its turn's foot, and moved it back to its step once settled - a jump at his press
+  const steps = [{ id: "s:show", k: "tool", name: "show" }, { id: "s:m1", k: "said", text: "The page is ready." }];
+  const card = { id: "r:1", review: 1, after: "s:show" };
+  assert.deepEqual(withCards(steps, [{ ...card, status: "pending" }]).map((s) => s.id), ["s:show", "card:r:1", "s:m1"], "while it waits: where it was raised");
+  assert.deepEqual(withCards(steps, [{ ...card, status: "approved" }]).map((s) => s.id), ["s:show", "card:r:1", "s:m1"], "settled: the same place");
 });
 
 // THE CHAT FOLLOWS WHAT IS DRAWN AT ITS FOOT (2026-12-03): held at the end of a chat at rest, a card drawn under a short reply was left half under
@@ -441,26 +437,6 @@ test("held at the foot, what is drawn under it is seen whole, a thing taller tha
   const working = { ...root, querySelector: () => ({}) };
   view.scrollHeight = 2500;
   assert.equal(endAt(view, working, 1300), 1900, "a turn at work is followed to its last word");
-});
-
-// A TURN THAT ENDS ON A CARD IS NEVER WITHDRAWN while the page catches up (the evals' frames, 2026-12-04: the turn at work was drawn, it
-// ended on a question card, and for one read the chat listed the card while the task's reviews did not yet hold it - the turn had nothing to
-// draw and went for ~110 ms, then came back). A card the chat lists and the page has not read is still coming; one it has read is drawn or not
-// by its own rules. Invented ids.
-test("a card listed before its row is read is still coming, never nothing", async () => {
-  const { unread } = await import("../src/chatStream.js");
-  const ask = { id: "r:1", kind: "card", review: 1, what: "action", status: "pending" };
-  assert.ok(unread(ask, { nodes: [], posts: [], reviews: [] }), "the chat names it, the reviews read is behind: it is coming");
-  assert.ok(!unread(ask, { nodes: [{ rid: 1, key: "rv:1" }], posts: [], reviews: [] }), "its node is here: drawn by its own rules");
-  assert.ok(!unread(ask, { nodes: [], posts: [], reviews: [{ ReviewId: 1 }] }), "its row is read: nothing still coming");
-  const set = { id: "r:2", kind: "card", review: 2, what: "batch", status: "pending" };
-  assert.ok(unread(set, { nodes: [], reviews: [{ ReviewId: 2 }] }), "a set waits for its own whole card");
-  assert.ok(!unread(set, { nodes: [{ rid: 2, steps: true }] }), "its whole card is here");
-  assert.ok(!unread({ ...ask, status: "superseded", was: "Hi" }, {}), "a card moved past draws from its own words");
-  // ...and the turn that holds it is drawn through that beat (GeneralWorkspace ConvTurn: `behind` keeps it from going quiet)
-  const src = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /!marks\.length && !behind &&/, "a turn whose card is still coming is not quiet");
-  assert.match(src, /behind=\{\(x\.cards \|\| \[\]\)\.some\(\(c\) => unread\(c,/, "each turn is told whether a card of it is still coming");
 });
 
 // A FINISHED TURN'S LONG DIFF IS FETCHED WHEN HE OPENS IT (chatlog._edit_cut, 2026-12-04: a turn of an AI card's agent rode with the whole file
@@ -487,4 +463,16 @@ test("a card that waits again never drops under one raised after it (locked rule
   assert.deepEqual(ids(withCards(steps, again)), ["s1", "card:r:2", "card:r:3"], "the order raised, whichever of them waits");
   const top = [{ id: "r:1", status: "approved", after: null }, ...again];
   assert.deepEqual(ids(withCards(steps, top)), ["card:r:1", "s1", "card:r:2", "card:r:3"], "one placed before every step stays there");
+});
+
+test("the agent's words are its turn's rows, drawn once: the summary only where it said nothing, the copy all it said", async () => {
+  const { answerOf, saidOf } = await import("../src/chatStream.js");
+  // ...one transcript, pass 4: a Claude-road turn's closing words were its `text` AND its last step - drawn twice
+  const t = { id: "t:1", kind: "turn", state: "done", summary: { did: "Pushed the branch." },
+    steps: [{ k: "tool", id: "s:1", name: "shell", status: "completed" }, { k: "said", id: "s:2", text: "The branch is on GitHub." }, { k: "said", id: "s:3", text: "Nothing is left." }] };
+  const parts = [{ type: "said", id: "s:2", text: "The branch is on GitHub." }, { type: "said", id: "s:3", text: "Nothing is left." }];
+  assert.equal(answerOf(t, parts), "", "its words are drawn as their rows, never again as an answer");
+  assert.equal(saidOf(t), "The branch is on GitHub.\n\nNothing is left.");
+  assert.equal(answerOf({ ...t, steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn that said nothing: its summary");
+  assert.equal(answerOf({ ...t, text: "The branch is on GitHub.", steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn's text is never drawn");
 });

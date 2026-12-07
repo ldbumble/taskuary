@@ -35378,8 +35378,6 @@
   "38:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -35672,8 +35670,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -35886,7 +35882,6 @@
     {
      "started": 1796525741.8026516,
      "sid": "34df9ce6800c",
-     "text": "Even without the holiday cake orders, November ran well ahead of last year - the Riverside order is the part that keeps going after December.",
      "ended": 1796525741.8026516,
      "answer": "comment-43",
      "id": "t:34df9ce6800c:0",
@@ -35934,9 +35929,13 @@
        "id": "s:shown:1796525741813193300",
        "line": "Used show",
        "output": "Shown in the owner's chat - on his screen now: a flow \"Where the quarter's money came from and went\" of 10 links. TASKUARY-VIEW {\"root\":\"a\",\"elements\":{\"a\":{\"type\":\"flow\",\"props\":{\"rows\":[{\"source\":\"Café counter\",\"target\":\"Revenue\",\"value\":96400},{\"source\":\"Wholesale\",\"target\":\"Revenue\",\"value\":71200},{\"source\":\"Catering\",\"target\":\"Revenue\",\"value\":38600},{\"source\":\"Online pre-orders\",\"target\":\"Revenue\",\"value\":22300},{\"source\":\"Revenue\",\"target\":\"Ingredients\",\"value\":72900},{\"source\":\"Revenue\",\"target\":\"Staff\",\"value\":68400},{\"source\":\"Revenue\",\"target\":\"Rent & utilities\",\"value\":21600},{\"source\":\"Revenue\",\"target\":\"Packaging & delivery\",\"value\":12800},{\"source\":\"Revenue\",\"target\":\"Equipment & repairs\",\"value\":7300},{\"source\":\"Revenue\",\"target\":\"Profit\",\"value\":45500}],\"format\":\"currency\",\"title\":\"Where the quarter's money came from and went\"}}}}"
+      },
+      {
+       "k": "said",
+       "text": "Even without the holiday cake orders, November ran well ahead of last year - the Riverside order is the part that keeps going after December.",
+       "id": "s:said:t:34df9ce6800c:0"
       }
      ],
-     "tail": "Even without the holiday cake orders, November ran well ahead of last year - the Riverside order is the part that keeps going after December.",
      "cards": [],
      "ran": 0,
      "folded": 4,
@@ -35953,7 +35952,6 @@
     {
      "started": 1796525741.8169286,
      "sid": "34df9ce6800c",
-     "text": "Saturday's late-morning peak is one person short. Macarons are the only product that is both small and thin - almond flour is most of it.",
      "ended": 1796525741.8169286,
      "answer": "comment-45",
      "id": "t:34df9ce6800c:1",
@@ -35983,9 +35981,13 @@
        "id": "s:shown:1796525741819516700",
        "line": "Used show",
        "output": "Shown in the owner's chat - on his screen now: a plot \"Which products earn their keep\" (rule, text, circle). TASKUARY-VIEW {\"root\":\"a\",\"elements\":{\"a\":{\"type\":\"plot\",\"props\":{\"spec\":{\"height\":230,\"data\":{\"values\":[{\"product\":\"Sourdough loaf\",\"line\":\"Bread\",\"revenue\":31200,\"margin\":64},{\"product\":\"Seeded rye\",\"line\":\"Bread\",\"revenue\":9800,\"margin\":52},{\"product\":\"Croissant\",\"line\":\"Pastries\",\"revenue\":23500,\"margin\":49},{\"product\":\"Cinnamon bun\",\"line\":\"Pastries\",\"revenue\":14300,\"margin\":67},{\"product\":\"Macarons\",\"line\":\"Pastries\",\"revenue\":4100,\"margin\":17},{\"product\":\"Celebration cake\",\"line\":\"Cakes\",\"revenue\":27900,\"margin\":41},{\"product\":\"Pumpkin loaf\",\"line\":\"Cakes\",\"revenue\":6200,\"margin\":63},{\"product\":\"Flat white\",\"line\":\"Coffee & drinks\",\"revenue\":21400,\"margin\":78},{\"product\":\"Ham & cheese\",\"line\":\"Sandwiches\",\"revenue\":12600,\"margin\":34}]},\"layer\":[{\"data\":{\"values\":[{\"margin\":55,\"say\":\"Average 55%\"}]},\"layer\":[{\"mark\":{\"type\":\"rule\",\"strokeDash\":[3,3]},\"encoding\":{\"y\":{\"field\":\"margin\",\"type\":\"quantitative\"}}},{\"mark\":{\"type\":\"text\",\"align\":\"right\",\"dy\":12,\"fontSize\":10},\"encoding\":{\"x\":{\"value\":\"width\"},\"y\":{\"field\":\"margin\",\"type\":\"quantitative\"},\"text\":{\"field\":\"say\"}}}]},{\"mark\":{\"type\":\"circle\",\"size\":110,\"opacity\":0.9},\"encoding\":{\"x\":{\"field\":\"revenue\",\"type\":\"quantitative\",\"title\":\"Revenue this quarter\",\"axis\":{\"format\":\"$~s\"},\"scale\":{\"domain\":[0,40000]}},\"y\":{\"field\":\"margin\",\"type\":\"quantitative\",\"title\":\"Gross margin %\",\"scale\":{\"domain\":[0,90]}},\"color\":{\"field\":\"line\",\"type\":\"nominal\",\"scale\":{\"domain\":[\"Bread\",\"Pastries\",\"Cakes\",\"Coffee & drinks\",\"Sandwiches\"]},\"legend\":{\"title\":null}},\"tooltip\":[{\"field\":\"product\"},{\"field\":\"revenue\",\"type\":\"quantitative\",\"format\":\"$,\"},{\"field\":\"margin\",\"type\":\"quantitative\",\"title\":\"Margin %\"}]}},{\"mark\":{\"type\":\"text\",\"align\":\"left\",\"dx\":8,\"fontSize\":11},\"encoding\":{\"x\":{\"field\":\"revenue\",\"type\":\"quantitative\",\"title\":\"Revenue this quarter\",\"axis\":{\"format\":\"$~s\"},\"scale\":{\"domain\":[0,40000]}},\"y\":{\"field\":\"margin\",\"type\":\"quantitative\",\"title\":\"Gross margin %\",\"scale\":{\"domain\":[0,90]}},\"text\":{\"field\":\"product\"}}}]},\"title\":\"Which products earn their keep\"}}}}"
+      },
+      {
+       "k": "said",
+       "text": "Saturday's late-morning peak is one person short. Macarons are the only product that is both small and thin - almond flour is most of it.",
+       "id": "s:said:t:34df9ce6800c:1"
       }
      ],
-     "tail": "Saturday's late-morning peak is one person short. Macarons are the only product that is both small and thin - almond flour is most of it.",
      "cards": [],
      "ran": 0,
      "folded": 2,
@@ -36002,7 +36004,6 @@
     {
      "started": 1796525741.8457825,
      "sid": "34df9ce6800c",
-     "text": "The butter rise is the one to act on first: it lands before the holiday orders are collected.",
      "ended": 1796525741.8457825,
      "answer": "comment-47",
      "id": "t:34df9ce6800c:2",
@@ -36027,9 +36028,13 @@
        "id": "s:shown:1796525741847294900",
        "line": "Used show",
        "output": "Shown in the owner's chat - on his screen now: a table \"To watch, December to February\" of 4 rows (Watch, When, Act if, Then). TASKUARY-VIEW {\"root\":\"a\",\"elements\":{\"a\":{\"type\":\"table\",\"props\":{\"columns\":[\"Watch\",\"When\",\"Act if\",\"Then\"],\"rows\":[[\"Butter +9%\",\"From Dec 1\",\"Margin under 18%\",\"Pastries +20¢\"],[\"Saturday 9-11 rush\",\"Every Saturday\",\"Queue over 6 min\",\"Add a third on till\"],[\"Macarons\",\"January menu\",\"Margin under 20%\",\"Reprice or drop\"],[\"Riverside renewal\",\"Due Jan 31\",\"No reply by Jan 15\",\"Call their kitchen\"]],\"title\":\"To watch, December to February\"}}}}"
+      },
+      {
+       "k": "said",
+       "text": "The butter rise is the one to act on first: it lands before the holiday orders are collected.",
+       "id": "s:said:t:34df9ce6800c:2"
       }
      ],
-     "tail": "The butter rise is the one to act on first: it lands before the holiday orders are collected.",
      "cards": [],
      "ran": 0,
      "folded": 2,
@@ -36099,8 +36104,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -36305,7 +36308,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free.",
      "ended": 1796525741,
      "answer": "comment-40",
      "summary": {
@@ -36316,8 +36318,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7976327,
-     "steps": [],
-     "tail": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free.",
+       "id": "s:said:a:c40"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -36456,8 +36463,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -36662,7 +36667,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password.",
      "ended": 1796525741,
      "answer": "comment-32",
      "summary": {
@@ -36673,8 +36677,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7739422,
-     "steps": [],
-     "tail": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password.",
+       "id": "s:said:a:c32"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -36683,7 +36692,6 @@
     },
     {
      "started": 1796525741,
-     "text": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay.",
      "ended": 1796525741,
      "answer": "comment-35",
      "summary": {
@@ -36694,8 +36702,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7759547,
-     "steps": [],
-     "tail": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay.",
+       "id": "s:said:a:c35"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -36710,7 +36723,6 @@
     },
     {
      "started": 1796525741,
-     "text": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed.",
      "ended": 1796525741,
      "answer": "comment-37",
      "summary": {
@@ -36722,8 +36734,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7844944,
-     "steps": [],
-     "tail": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed.",
+       "id": "s:said:a:c37"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -36861,8 +36878,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -37067,7 +37082,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days' notice to change the count. Drafted the answer to Ruth.",
      "ended": 1796525741,
      "answer": "comment-27",
      "summary": {
@@ -37083,8 +37097,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7661586,
-     "steps": [],
-     "tail": "Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days' notice to change the count. Drafted the answer to Ruth.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days' notice to change the count. Drafted the answer to Ruth.",
+       "id": "s:said:a:c27"
+      }
+     ],
      "cards": [
       {
        "id": "r:13",
@@ -37128,7 +37147,6 @@
     },
     {
      "started": 1796525741,
-     "text": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**.",
      "ended": 1796525741,
      "answer": "comment-30",
      "summary": {
@@ -37140,8 +37158,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.77243,
-     "steps": [],
-     "tail": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**.",
+       "id": "s:said:a:c30"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -37240,8 +37263,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -37446,7 +37467,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)",
      "ended": 1796525741,
      "answer": "comment-25",
      "summary": {
@@ -37460,8 +37480,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7561023,
-     "steps": [],
-     "tail": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)",
+       "id": "s:said:a:c25"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -37564,8 +37589,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -37770,7 +37793,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Built **[Vendor spend, weekly](#report=11)** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. The last 7 days came to **$44,620**; Alvarez Supply is the biggest vendor, **36%** of all spend. She asked on Teams, so it is set up to share with her there.",
      "ended": 1796525741,
      "answer": "comment-23",
      "summary": {
@@ -37781,8 +37803,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.755068,
-     "steps": [],
-     "tail": "Built **[Vendor spend, weekly](#report=11)** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. The last 7 days came to **$44,620**; Alvarez Supply is the biggest vendor, **36%** of all spend. She asked on Teams, so it is set up to share with her there.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Built **[Vendor spend, weekly](#report=11)** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. The last 7 days came to **$44,620**; Alvarez Supply is the biggest vendor, **36%** of all spend. She asked on Teams, so it is set up to share with her there.",
+       "id": "s:said:a:c23"
+      }
+     ],
      "cards": [
       {
        "id": "r:15",
@@ -37972,8 +37999,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38191,7 +38216,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Totalled September overtime by site: 1,821 hours, $65,820. Fairhaven is a third of it (596 h, $22,350) - two night-shift vacancies covered since 8 September. Made `September overtime by site.xlsx`.",
      "ended": 1796525741,
      "answer": "comment-18",
      "summary": {
@@ -38207,8 +38231,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.6498134,
-     "steps": [],
-     "tail": "Totalled September overtime by site: 1,821 hours, $65,820. Fairhaven is a third of it (596 h, $22,350) - two night-shift vacancies covered since 8 September. Made `September overtime by site.xlsx`.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Totalled September overtime by site: 1,821 hours, $65,820. Fairhaven is a third of it (596 h, $22,350) - two night-shift vacancies covered since 8 September. Made `September overtime by site.xlsx`.",
+       "id": "s:said:a:c18"
+      }
+     ],
      "cards": [
       {
        "id": "r:12:v16",
@@ -38255,7 +38284,6 @@
     },
     {
      "started": 1796525741,
-     "text": "Put August beside September: overtime is up **165 hours (10%)** and **$6,200 (10.4%)**. Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `Overtime by site - August and September.xlsx` and redrafted the reply.",
      "ended": 1796525741,
      "answer": "comment-21",
      "summary": {
@@ -38271,8 +38299,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.7051969,
-     "steps": [],
-     "tail": "Put August beside September: overtime is up **165 hours (10%)** and **$6,200 (10.4%)**. Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `Overtime by site - August and September.xlsx` and redrafted the reply.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Put August beside September: overtime is up **165 hours (10%)** and **$6,200 (10.4%)**. Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `Overtime by site - August and September.xlsx` and redrafted the reply.",
+       "id": "s:said:a:c21"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -38449,8 +38482,6 @@
      "after": "comment-16"
     }
    ],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38655,7 +38686,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart.",
      "ended": 1796525741,
      "answer": "comment-16",
      "summary": {
@@ -38666,8 +38696,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.254739,
-     "steps": [],
-     "tail": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart.",
+       "id": "s:said:a:c16"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -38792,8 +38827,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -38998,15 +39031,19 @@
    "items": [
     {
      "started": 1796525740,
-     "text": "Six things came in, four are handled. What is actually yours:\n\n- **TQ-0006 - month-end short by 4,180.** An agent is on it; it found the four transfers between our own companies that the export leaves out.\n- **TQ-0005 - AP cutover Thursday.** Ruth needs a yes or a date. A reply is drafted in its chat.\n- **TQ-0010 - Sam wants the Q3 numbers.** Also drafted.\n\nThe newsletter, the thank-you and the maintenance notice are filed. Nothing there needs you.",
      "ended": 1796525740,
      "answer": "comment-7",
      "id": "a:c7",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.861148,
-     "steps": [],
-     "tail": "Six things came in, four are handled. What is actually yours:\n\n- **TQ-0006 - month-end short by 4,180.** An agent is on it; it found the four transfers between our own companies that the export leaves out.\n- **TQ-0005 - AP cutover Thursday.** Ruth needs a yes or a date. A reply is drafted in its chat.\n- **TQ-0010 - Sam wants the Q3 numbers.** Also drafted.\n\nThe newsletter, the thank-you and the maintenance notice are filed. Nothing there needs you.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Six things came in, four are handled. What is actually yours:\n\n- **TQ-0006 - month-end short by 4,180.** An agent is on it; it found the four transfers between our own companies that the export leaves out.\n- **TQ-0005 - AP cutover Thursday.** Ruth needs a yes or a date. A reply is drafted in its chat.\n- **TQ-0010 - Sam wants the Q3 numbers.** Also drafted.\n\nThe newsletter, the thank-you and the maintenance notice are filed. Nothing there needs you.",
+       "id": "s:said:a:c7"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -39015,15 +39052,19 @@
     },
     {
      "started": 1796525740,
-     "text": "Thursday is safe if the export lands first. The reconciliation is done - the four rows are explained and flagged - so the August close can be signed Wednesday night. That was the only thing the cutover was waiting on.\n\nOne caveat worth telling Ruth: the AP importer still has a setup step to do on the server (an agent left that on the wall yesterday). If that is not done by Wednesday, Thursday slips a day.\n\nWant me to say that in the draft?",
      "ended": 1796525740,
      "answer": "comment-9",
      "id": "a:c9",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.8627107,
-     "steps": [],
-     "tail": "Thursday is safe if the export lands first. The reconciliation is done - the four rows are explained and flagged - so the August close can be signed Wednesday night. That was the only thing the cutover was waiting on.\n\nOne caveat worth telling Ruth: the AP importer still has a setup step to do on the server (an agent left that on the wall yesterday). If that is not done by Wednesday, Thursday slips a day.\n\nWant me to say that in the draft?",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Thursday is safe if the export lands first. The reconciliation is done - the four rows are explained and flagged - so the August close can be signed Wednesday night. That was the only thing the cutover was waiting on.\n\nOne caveat worth telling Ruth: the AP importer still has a setup step to do on the server (an agent left that on the wall yesterday). If that is not done by Wednesday, Thursday slips a day.\n\nWant me to say that in the draft?",
+       "id": "s:said:a:c9"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -39089,8 +39130,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39295,15 +39334,19 @@
    "items": [
     {
      "started": 1796525740,
-     "text": "The month-end difference is the four inter-company transfers the export drops. I can fix the export, or file it for the close to handle - say which.",
      "ended": 1796525740,
      "answer": "comment-5",
      "id": "a:c5",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.8581517,
-     "steps": [],
-     "tail": "The month-end difference is the four inter-company transfers the export drops. I can fix the export, or file it for the close to handle - say which.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "The month-end difference is the four inter-company transfers the export drops. I can fix the export, or file it for the close to handle - say which.",
+       "id": "s:said:a:c5"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -39372,8 +39415,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39664,8 +39705,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -39930,8 +39969,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40196,8 +40233,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40500,8 +40535,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -40772,8 +40805,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41038,8 +41069,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41330,8 +41359,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41596,8 +41623,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -41888,8 +41913,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42154,8 +42177,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42432,8 +42453,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42704,8 +42723,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -42996,8 +43013,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43327,8 +43342,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43533,7 +43546,6 @@
    "items": [
     {
      "started": 1796525741,
-     "text": "Checked your calendar: it clashes with Quarter-end planning 9:00 AM-12:00 PM. The first free hour after it is **Mon Dec 7, 12:00-1:00 PM**, so I set up a new time with a short note - or accept or decline it instead.",
      "ended": 1796525741,
      "answer": "comment-49",
      "summary": {
@@ -43549,8 +43561,13 @@
      "kind": "turn",
      "state": "done",
      "at": 1796525741.8609512,
-     "steps": [],
-     "tail": "Checked your calendar: it clashes with Quarter-end planning 9:00 AM-12:00 PM. The first free hour after it is **Mon Dec 7, 12:00-1:00 PM**, so I set up a new time with a short note - or accept or decline it instead.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Checked your calendar: it clashes with Quarter-end planning 9:00 AM-12:00 PM. The first free hour after it is **Mon Dec 7, 12:00-1:00 PM**, so I set up a new time with a short note - or accept or decline it instead.",
+       "id": "s:said:a:c49"
+      }
+     ],
      "cards": [
       {
        "id": "r:14",
@@ -43655,8 +43672,6 @@
     }
    ],
    "cards": [],
-   "working": true,
-   "turnStarted": 1796525750.876064,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -43955,8 +43970,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44271,8 +44284,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44548,8 +44559,6 @@
   "9:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -44775,8 +44784,6 @@
   "8:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45002,8 +45009,6 @@
   "7:assistant": {
    "messages": [],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45298,8 +45303,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45518,15 +45521,19 @@
    "items": [
     {
      "started": 1796525740,
-     "text": "Reading the August export and the bank feed side by side. The export has 1,284 rows; 4 of them have no matching line in the bank feed.",
      "ended": 1796525740,
      "answer": "comment-2",
      "id": "a:c2",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.640068,
-     "steps": [],
-     "tail": "Reading the August export and the bank feed side by side. The export has 1,284 rows; 4 of them have no matching line in the bank feed.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Reading the August export and the bank feed side by side. The export has 1,284 rows; 4 of them have no matching line in the bank feed.",
+       "id": "s:said:a:c2"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -45535,15 +45542,19 @@
     },
     {
      "started": 1796525740,
-     "text": "Those four are transfers between our own companies. The export leaves them out because there is no outside party on them, and the bank feed keeps them. Together they come to 4,180 - the whole difference.",
      "ended": 1796525740,
      "answer": "comment-3",
      "id": "a:c3",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.640996,
-     "steps": [],
-     "tail": "Those four are transfers between our own companies. The export leaves them out because there is no outside party on them, and the bank feed keeps them. Together they come to 4,180 - the whole difference.",
+     "steps": [
+      {
+       "k": "said",
+       "text": "Those four are transfers between our own companies. The export leaves them out because there is no outside party on them, and the bank feed keeps them. Together they come to 4,180 - the whole difference.",
+       "id": "s:said:a:c3"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -45552,15 +45563,19 @@
     },
     {
      "started": 1796525740,
-     "text": "I have listed the four on the task, flagged rather than folded in, so the close can see them. Want me to draft a note to Marcus saying the 4,180 is explained?",
      "ended": 1796525740,
      "answer": "comment-4",
      "id": "a:c4",
      "kind": "turn",
      "state": "done",
      "at": 1796525740.642645,
-     "steps": [],
-     "tail": "I have listed the four on the task, flagged rather than folded in, so the close can see them. Want me to draft a note to Marcus saying the 4,180 is explained?",
+     "steps": [
+      {
+       "k": "said",
+       "text": "I have listed the four on the task, flagged rather than folded in, so the close can see them. Want me to draft a note to Marcus saying the 4,180 is explained?",
+       "id": "s:said:a:c4"
+      }
+     ],
      "cards": [],
      "ran": 0,
      "folded": 0,
@@ -45629,8 +45644,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -45940,8 +45953,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46242,8 +46253,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46544,8 +46553,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],
@@ -46810,8 +46817,6 @@
     }
    ],
    "cards": [],
-   "working": false,
-   "turnStarted": null,
    "waiting": [],
    "demo": true,
    "earlier": [],

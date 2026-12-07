@@ -59,7 +59,7 @@ def test_a_turn_his_line_began_runs_from_his_press_and_its_clock_never_moves(wor
     seen, done = [], threading.Event()
     def watch():
         while not done.is_set():
-            if (v := general.line_state(s, tid)['turnStarted']): seen.append(v)
+            if general.at_work(tid) and (v := general.turn_started(tid)): seen.append(v)
             time.sleep(0.005)                # the sleep is the point: the watcher's sampling pace
     w = threading.Thread(target=watch, daemon=True); w.start()
     pressed = time.time(); general.take_line(s, tid, 'Comment the totals function.', line_id='l-one')

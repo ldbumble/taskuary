@@ -85,6 +85,9 @@ def world(tmp_path, monkeypatch, request):
 def read(kind, c, tid) -> dict:
     "The payload the page polls, as {lines: [the owner's lines in order], after: [what the agent said after the last of his], working, at}."
     if kind in ('general', 'api'):
+        # ...whether a turn works, and its clock, are the chat's one answer - read BEFORE the lines: a turn that ends between the two reads is
+        # still at work in this one, its answer not yet in what was read
+        w = c.get(f'/api/tasks/{tid}/conversation').json()
         d = c.get(f'/api/tasks/{tid}/assistant').json()
         msgs = d['messages']
         said = [m for m in msgs if m['role'] == 'user' and not m.get('brief')]
@@ -103,7 +106,7 @@ def read(kind, c, tid) -> dict:
         after = [w for x in items[last + 1:] if x['kind'] == 'turn' and (w := words(x))] if last is not None else []
         before = []
         return {'lines': lines, 'after': after, 'before': before, 'working': d['working'], 'at': d['started']}
-    return {'lines': lines, 'after': after, 'before': before, 'working': d['working'], 'at': d['turnStarted']}
+    return {'lines': lines, 'after': after, 'before': before, 'working': w['working'], 'at': w['started']}
 
 
 def answered(r) -> bool: return any(a.strip() and ('heard:' in a or 'Looking.' not in a) for a in r['after'])     # a chat's answer; an ACP turn's last words

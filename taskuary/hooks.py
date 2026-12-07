@@ -960,8 +960,9 @@ def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = ''
         from .agenttools import wait_for
         said = wait_for(t.store, t.task_id, [held['hold']], gone=lambda: getattr(t, 'alive', True) is False) if t is not None and getattr(t, 'store', None) else None
         if not said: return bare
-        came = f"Not run by you - it was the owner's card, and Taskuary did it at his press. What came of it:\n{said}"     # ...his press's result, not a no
-        return gate.deny(came)
+        from .card import failed                                  # ...his press's result, not a no (gate.press_did)
+        cmd = str((payload.get('tool_input') or {}).get('command') or '')
+        return gate.deny(gate.press_did(f"`{cmd[:200]}`" if cmd else 'That step', said, failed(t.store.get_review(held['hold']) or {})))
     got, said = presswait.wait(token, PRESS_WAIT - 30, gone=lambda: t is not None and getattr(t, 'alive', True) is False)
     if got == presswait.APPROVED:
         if str(payload.get('tool_name') or '') in readgate.WRITE_TOOLS:        # ...what it was let write is its own work (readgate.wrote)

@@ -2500,6 +2500,10 @@ class GeneralSession:
             # ...the END is the turn's news, never the answer to the press that started it: the turn runs in that request's context (live.TAB),
             # and a wake-up naming his tab as its writer made that tab's rail wait out its own writes' window (~1.5 s) over a finished turn
             if flipped: handraise.moved(int(tid)) if self.busy else contextvars.Context().run(handraise.moved, int(tid))
+            # ...and a session that let go leaves its chat at rest: what came in under the turn, the cards, written by the one worker (chatlog.rest)
+            if flipped and not self.busy and (st := self.__dict__.get('store')) is not None:
+                from . import chatlog
+                chatlog.advance_soon(st, int(tid), whole=chatlog.REST)
         except Exception as e: logger.debug(f'general: run-tail not sent for task {tid}: {e}')
     label = 'Agent'                     # how a task's agent is named everywhere (kinds.SHOWN)
     agent = 'assistant'
@@ -3782,7 +3786,7 @@ def _opening_moved(tid):
 OPENING = _Opening()
 # ...EVERY KIND'S START IN FLIGHT, one mark (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there
 # should be no difference"): a coding task's reopening held a set of its own (ingest's CODING_OPENING), and the pages read neither the same way
-PRESSED = {}                 # task id -> when the owner pressed the line that started the turn in flight: that turn's clock (line_state)
+PRESSED = {}                 # task id -> when the owner pressed the line that started the turn in flight: that turn's clock (turn_started)
 STOP_ASKED = {}              # task id -> when: his Stop on a turn still starting (stop_turn, send_prompt) - a new press of his clears it
 STOP_KEEPS = 120             # ...seconds such a stop is kept for the turn it was pressed on
 def stop_asked(tid: int) -> bool:
@@ -3918,19 +3922,6 @@ def turn_started(tid: int):
     "The clock of the turn at work: from the press that began it (PRESSED), else the session's own start of it."
     s = _live_of(tid)
     return PRESSED.get(tid) or getattr(s, 'turn_at', 0) or (getattr(s, 'last', 0) if getattr(s, 'busy', False) else 0) or None
-
-
-def line_state(store, tid: int, rows: list = None, was: bool = False) -> dict:
-    """WHAT EVERY CHAT DRAWS OF THE OWNER'S LINES AND THE TURN THEY ASKED FOR, for every kind of agent - one function, both payloads (the owner,
-    2026-11-10: "IT should not say waiting on top of the prompt only under it and it should happen right away"): `working` - a start in flight
-    for an accepted line (OPENING) or a turn at work; `turnStarted` - that turn's clock, from the press (PRESSED) where a press began it; and
-    `waiting` - the lines kept for the agent (wait_line) that no turn has taken, each once. `rows`: the lines already read by the caller, read
-    BEFORE what a turn turns them into (send_prompt's take, a session's record) - a line moves from one to the other, never through neither.
-    `was`: at_work read BEFORE the caller read the conversation - a turn that ended between the two reads is still at work in this one, its
-    answer not in what was read: read only after, the payload drew his line with no answer under it and nothing at work (CI, 2026-11-10)."""
-    s = _live_of(tid)
-    at = PRESSED.get(tid) or (getattr(s, 'turn_at', 0) or getattr(s, 'last', 0) if _at_work(s) else 0) or None
-    return {'working': was or starting(tid) or _at_work(s), 'turnStarted': at, 'waiting': waiting_lines(store, tid) if rows is None else rows}
 
 
 def kept_held(ref: str, out) -> str:

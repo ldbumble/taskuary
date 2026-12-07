@@ -1796,7 +1796,9 @@ def _play_scene(store, tid: int):
             rest(.9); chatlog.feed(store, tid, SCENE_SID, 'trace', {'type': 'prompt'}); chatlog.at_work(store, tid, SCENE_SID); told()
             rest(.9); show(i + 1)
             if i == len(SCENE) - 1:
-                rest(2.2)                   # ...the view as it now stands has its beat before the invite and the last words come under it
+                # ...the view as it now stands has its beat, then its last words, then the invite under them: nothing is written under a card
+                # that waits (one transcript) - the answer filed after it says nothing they did not (chatlog.said_rest)
+                rest(2.2); chatlog.step(store, tid, SCENE_SID, 'said-last', {'k': 'said', 'text': words(i)}, state='completed'); told()
                 d, a, b = SCENE_SLOT
                 calwrite.meeting(store, tid, [_scene_addr(w) for w, *_ in SCENE], SCENE_ABOUT, 60, start=f'{days[d]} {a}', end=f'{days[d]} {b}',
                                  note='One hour on the new product ideas - bring one each.')

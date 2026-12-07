@@ -11,6 +11,11 @@ from taskuary.store import MemoryStore
 from tests.waiting import until
 
 
+def words(t) -> str:
+    "What turn `t` said: its said rows, each written once (one transcript, pass 4) - a served turn carries no `text` of its own."
+    return '\n\n'.join(str(x.get('text') or '') for x in t.get('steps') or [] if x.get('k') == 'said')
+
+
 def world(kind='general'):
     s = MemoryStore()
     return s, s.create_task({'Title': 'Vendor review for Erin', 'Kind': kind, 'Status': 'in_progress'}, 'owner')
@@ -41,11 +46,12 @@ def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
     t = chatlog.put(s, tid, 'turn', 't:1', {'started': 101.0, 'text': ''}, state='working')
     assert chatlog.put(s, tid, 'line', 'l-1', {'text': 'Send Erin the review', 'at': 100.0}) == a, 'the same key is the same row'
     r0 = chatlog.rev(s, tid)
+    chatlog.said_rest(s, tid, t, 'Sent it to Erin.')                   # ...its words, by their one writer
     chatlog.update(s, tid, 't:1', state='done', text='Sent it to Erin.')
     assert chatlog.rev(s, tid) > r0
     got = chatlog.read(s, tid, 'everything')['items']
     assert [(x['id'], x['kind'], x.get('state')) for x in got] == [('l-1', 'line', None), ('t:1', 'turn', 'done')]
-    assert got[1]['text'] == 'Sent it to Erin.' and got[1]['started'] == 101.0
+    assert words(got[1]) == 'Sent it to Erin.' and got[1]['started'] == 101.0
     assert s._rows('SELECT Id FROM chatlog WHERE Key=?', ('t:1',))[0]['Id'] == t, 'an update never moves it'
 
 
@@ -153,15 +159,16 @@ def test_a_card_raised_before_any_step_stands_first_and_a_turn_at_work_keeps_its
     chatlog.put(s, tid, 'card', 'r:7', {'review': 7}, parent='t:1', state='pending')
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'what': 'Read the vendor sheet'}, state='completed')
     t = chatlog.read(s, tid, 'everything')['items'][0]
-    assert t['folded'] == 1 and [x['what'] for x in t['steps']] == ['Read the vendor sheet'] and t['level'] == 'live', 'at work: its work counted, shut'
-    # ...and the card on screen is never pushed down (the owner's ruling, 2026-12-02): nothing stood above it, so it stays first and the work
-    # done while it waits is counted, never drawn over it
-    assert [(c['id'], c['after'], c.get('stays')) for c in t['cards']] == [('r:7', None, True)], 'it stays where it was raised'
+    # ...and nothing is written while it waits (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER.")
+    assert t['steps'] == [] and t['level'] == 'live', 'at work: nothing written while the card waits'
+    assert [(c['id'], c['after']) for c in t['cards']] == [('r:7', None)], 'it stays where it was raised'
 
 
 def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing_moves_at_his_press():
     """The visual check, 2026-12-01: on HIPAA AI Codex wrote a file in parallel with a held `python -m pytest`, and "wrote totals.py" stood
-    under the card for its whole wait. A step done while a card waits stands above it, for good; what comes after his press goes under it."""
+    under the card for its whole wait. The owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN.
+    NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER." - a step reported while it waits is written nowhere; what comes after his press
+    goes under it."""
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
     chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run python -m pytest'}, state='in_progress')
@@ -170,12 +177,13 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'call-2', {'k': 'tool', 'name': 'edit', 'what': 'Wrote totals.py'}, state='completed')
     place = lambda: [(c['review'], c['after']) for c in next(x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn')['cards']]
-    assert place() == [(rid, 's:sid1:call-2')], 'the parallel write stands above the card that waits'
+    assert place() == [(rid, 's:sid1:call-1')] and not chatlog.get(s, tid, 's:sid1:call-2'), 'nothing written above or below the card that waits'
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
     # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     time.sleep(1.1); chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'The tests pass.'})
-    assert place() == [(rid, 's:sid1:call-2')], 'his press moved nothing, and what came after it is under the card'
+    assert place() == [(rid, 's:sid1:call-1')], 'his press moved nothing, and what came after it is under the card'
+    assert chatlog.get(s, tid, 's:sid1:m-1'), 'after his press the turn writes again'
 
 
 def _screen(s, tid) -> list:
@@ -238,10 +246,10 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
     assert seen[-1] == 'said:s:codex1:c-m2' and seen[-2] == f'r:{rid}', 'what comes after his press goes under the card'
 
 
-def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it_and_the_main_call_stays_held():
-    """The owner, 2026-12-02: "if there are subagents they can keep on working that's fine ... it waits when asking for approval but underneath
-    it can work on sub agents". Claude's main call is held at its card; the subagent it started before goes on - its steps join the work above
-    the card, nothing appears under it, and the card is the agent's next thing until his press."""
+def test_while_a_card_waits_its_agent_waits_and_nothing_it_starts_is_written_or_done():
+    """The owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR
+    BELOW.. EVER EVER EVER." Claude's main call is held at its card; what its subagent reports meanwhile is written nowhere, and every call of
+    its turn but a card or its end is answered that the card waits."""
     from taskuary import agenttools
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
@@ -249,11 +257,9 @@ def test_a_claude_subagent_works_on_under_a_card_that_waits_in_the_fold_above_it
     chatlog.step(s, tid, 'cl1', 'propose-1', {'k': 'tool', 'name': 'mcp__taskuary__propose'}, state='in_progress')
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Review', 'text': 'Attached.'})})
     was = _screen(s, tid)
-    time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and what comes next must be stamped after what stands
     for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
-    chatlog.step(s, tid, 'cl1', 'task-1', {'k': 'tool', 'name': 'Task', 'text': 'read the vendor sheets'}, state='completed')
-    assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'], (was, _screen(s, tid))
-    assert agenttools.on_him(s, tid, 'my_task') is None and agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read goes on; a show waits'
+    assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'] and not chatlog.get(s, tid, 's:cl1:sub-0'), (was, _screen(s, tid))
+    assert agenttools.on_him(s, tid, 'my_task')['rids'] == agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read waits; a show waits'
     assert agenttools.on_him(s, tid, 'propose') is None, 'a second card is kept behind the first (cardqueue), never drawn under it'
 
 
@@ -264,7 +270,7 @@ def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():
     s, tid = world()
     chatlog.put(s, tid, 'turn', 't:1', {'started': 100.0, 'ended': 175.0, 'text': 'Posted it; checking it went up.'}, state='done')
     for i, at in enumerate((150.0, 260.0, 400.0)): chatlog.put(s, tid, 'step', f's:1:{i}', {'k': 'tool', 'name': 'Bash', 'text': 'look'}, parent='t:1', at=at)
-    chatlog.put(s, tid, 'turn', 't:2', {'started': 400.0, 'ended': 430.0, 'text': 'It is up.'}, state='done')
+    chatlog.said_rest(s, tid, chatlog.put(s, tid, 'turn', 't:2', {'started': 400.0, 'ended': 430.0, 'text': 'It is up.'}, state='done'), 'It is up.', 430.0)
     chatlog.put(s, tid, 'turn', 't:3', {'started': 500.0}, state='working')
     got = {x['id']: x for x in chatlog.read(s, tid, 'everything')['items']}
     assert (got['t:1']['ran'], got['t:2']['ran']) == (300.0, 30.0), 'to its last step, never to the answer alone'
@@ -324,7 +330,7 @@ def test_the_roads_write_the_log_as_they_hand_over_a_mid_turn_line_and_its_answe
     items = chatlog.read(s, tid, 'everything')['items']
     assert [(x['kind'], x.get('state')) for x in items] == [('turn', 'done'), ('line', None), ('turn', 'done')]
     assert items[1]['id'] == 'l-paula' and items[1]['text'] == 'Paula says use the March export'
-    assert items[2]['text'].startswith('Totals from the March export') and items[2]['steps'][0]['files'] == ['march-totals.csv']
+    assert words(items[2]).startswith('Totals from the March export') and items[2]['steps'][0]['files'] == ['march-totals.csv']
     assert conversation.hear(s, tid, ['l-paula']) == 0 and len(chatlog.read(s, tid, 'everything')['items']) == 3, 'told once, written once'
 
 
@@ -394,7 +400,7 @@ def test_his_line_under_a_held_turn_keeps_the_turn_drawn_under_it_when_the_next_
     chatlog.step(s, tid, 'sid2', 'call-1', {'k': 'tool', 'what': 'Drafted the reply to Gail again'})
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Friday is the day Gail asked for.')
     end = chatlog.read(s, tid, 'everything')['items']
-    assert [x['kind'] for x in end] == ['turn', 'line', 'turn'] and end[-1]['id'] == under['id'] and end[-1]['text'].startswith('Friday is')
+    assert [x['kind'] for x in end] == ['turn', 'line', 'turn'] and end[-1]['id'] == under['id'] and words(end[-1]).startswith('Friday is')
 
 
 def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_is_through():
@@ -582,6 +588,22 @@ def test_a_card_pressed_after_later_turns_turns_sent_where_it_stood():
     first = next(x for x in items if x['kind'] == 'turn')
     assert [(c['review'], c['status']) for c in first['cards']] == [(rid, 'approved')]
     assert s._rows("SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}'))[0] == where, 'nothing moved'
+
+
+def test_a_card_that_settles_a_beat_after_a_read_is_still_in_the_next_read_of_the_task():
+    """The closing walk, 2026-12-06 (HIPAA AI): his Send on the reply, the page read the task, the card settled, and the page's next two reads
+    of the task held the reply nowhere - read as settled by the one (kept), and the settled cards as they were a beat before by the other
+    (cardqueue.fresh, which only a write through _exec let go). The card stood gone 3.3 s, until the turn's end moved the task again."""
+    from taskuary import card
+    s, tid = world()
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'e1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'Slip?', 'BodyText': 'The signed slip? Erin', 'Status': 'routed'})
+    rid = _rv(s, tid, mid, text='Hi Erin, the signed slip is attached. Alex'); chatlog.advance(s, tid)
+    with mock.patch.object(chatlog, 'advance_soon'): s.decide_review(rid, 'approved', 'Hi Erin, the signed slip is attached. Alex', 'owner')
+    assert rid not in {r['ReviewId'] for r in card.kept_rows(s, tid)}         # ...the page's read between his press and the card settling
+    chatlog.advance(s, tid)
+    live, kept = {r['ReviewId'] for r in s.task_detail(tid, live=True)['reviews']}, {r['ReviewId'] for r in card.kept_rows(s, tid)}
+    assert rid in kept and rid not in live, 'the card he pressed is in no read of the task'
 
 
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
@@ -847,11 +869,11 @@ def test_a_card_raised_the_second_before_its_turns_answer_waits_lit_in_that_turn
         cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three emails, one card.')
         s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (at(0), cid))
         return [(x['kind'], x.get('status'), [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']]
-    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task)
-    assert chat(1) == [('line', None, []), ('turn', None, ['pending'])]
-    # ...and one raised seconds before stands lit too, never greyed - under its turn's words, as every card that waits (waits_last, 2026-11-26:
-    # it stood alone ABOVE them, the turn's answer drawn under a card he had yet to press)
-    assert chat(3) == [('line', None, []), ('turn', None, ['pending'])]
+    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task), lit, where it was raised: no turn row was
+    # written before it, so it stands on its own - never taken into the turn filed after it (one transcript, pass 3: a card's place is written
+    # once), and that turn's words wait under it until he settles it (locked rule 10: nothing of the agent's after a card that waits)
+    assert chat(1) == [('line', None, []), ('card', 'pending', [])]
+    assert chat(3) == [('line', None, []), ('card', 'pending', [])]
 
 
 def test_a_card_raised_during_its_tasks_first_read_stands_in_its_turn():
@@ -1126,6 +1148,20 @@ def test_a_reply_rewritten_in_place_by_the_next_turn_stands_under_that_turn(kind
     assert not s._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (rid,))
 
 
+def test_the_mail_he_opens_carries_its_files_in_its_own_row_so_it_draws_whole_at_once():
+    """The closing walks, 2026-12-06, every road: the mail he opened stood 155 px, then 212 a beat later - its files came by a read of their own
+    after its words were drawn, on every open and every reload. Its row carries them, in the shape that read gives (mailfiles.of_message)."""
+    from taskuary import mailfiles
+    s, tid = world()
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'gm1', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'Field trip slip', 'BodyText': 'Sign and send back? Gail', 'Status': 'routed'})
+    s.add_attachment({'MessageId': mid, 'Name': 'field-trip-slip.pdf', 'ContentType': 'application/pdf', 'Size': 2048, 'Inline': 0, 'Path': ''})
+    chatlog.came_in(s, tid)
+    [x] = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival']
+    [want] = mailfiles.of_message(s, s.get_message(mid))
+    assert x['files'] == 1 and [{**want, **a} for a in x['atts']] == [want] and x['atts'][0]['name'] == 'field-trip-slip.pdf', x
+
+
 def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():
     """The coordinator's live shape (2026-11-25): Marcus's mail came in while nothing worked and was drawn at the foot; the turn begun next never
     heard it - it was typed into the session once that turn ended, and began the second, and nothing said what began it. What is drawn never
@@ -1135,7 +1171,8 @@ def test_a_turn_a_message_began_after_another_turn_keeps_why_it_began():
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'mr9', 'Channel': 'email', 'FromName': 'Marcus Reed', 'FromEmail': 'marcus@northwind.example',
                          'ToEmail': 'alex@northwind.example', 'Subject': 'Harness', 'BodyText': 'One more question. Marcus', 'Status': 'routed'})
     chatlog.came_in(s, tid)
-    chatlog.put(s, tid, 'turn', 't:first', {'started': 1.0, 'text': 'Looked up the tools.'}, state='done')     # ...a turn that never heard it
+    n = chatlog.put(s, tid, 'turn', 't:first', {'started': 1.0, 'text': 'Looked up the tools.'}, state='done')     # ...a turn that never heard it
+    chatlog.said_rest(s, tid, n, 'Looked up the tools.')
     assert [x['kind'] for x in chatlog.read(s, tid)['items']] == ['arrival', 'turn']
     conversation.hear(s, tid, turn=True)
     items = chatlog.read(s, tid)['items']
@@ -1293,7 +1330,7 @@ def test_the_words_it_streamed_stay_its_rows_once_the_answer_is_filed_and_only_t
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Payworth is cheapest at $40 a seat.\n\nShall I draft the reply to Erin?')
     t = chatlog.read(s, tid, 'summary')['items'][-1]
     assert [x['id'] for x in t['steps']] == live and [x['k'] for x in t['steps']] == ['said', 'tool', 'said'], 'the same rows, in place'
-    assert t['tail'] == '' and t['text'].startswith('Payworth'), 'the answer is not drawn a second time; its words are still the turn\'s'
+    assert 'text' not in t and 'tail' not in t, 'the answer is not drawn a second time: its words are the rows it streamed'
 
 
 def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_agent_thinks():
@@ -1438,6 +1475,7 @@ def test_a_check_back_made_as_the_turn_filed_is_said_under_that_turn():
     when = (dt.datetime.now() + dt.timedelta(days=2)).replace(hour=7, minute=0, second=0, microsecond=0).strftime('%Y-%m-%d %H:%M:%S')   # ...always ahead: a fixed date went past
     call = [{'type': 'tool_call', 'name': 'mcp__taskuary__check_back', 'detail': {'args': {'when': when, 'what': 'Dana sent the corrected quote'}}}]
     late = agenttools.made_late(s, tid, call, set())
+    chatlog.said_rest(s, tid, chatlog._row(s, tid, 't:1')['Id'], 'The Thursday check-back is therefore not scheduled.')
     chatlog.update(s, tid, 't:1', state='done', text='The Thursday check-back is therefore not scheduled.')      # ...its answer ends the turn (general._file)
     chatlog.made_late(s, tid, late); chatlog.made_late(s, tid, late)
     cb = checkback.of_task(s.get_task(tid))
@@ -1475,14 +1513,13 @@ def test_an_answer_filed_a_beat_after_a_read_ended_its_turn_is_that_turns_words_
     s, tid = world()
     general.wait_line(s, tid, 'Post the weekend baker job', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
     conversation.items(s, tid)
-    words = 'I drafted the post as one card with a tab each.\n\nThe X version is shortened to fit.'
-    chatlog.step(s, tid, 'sid1', 'm1', {'k': 'said', 'text': words})
+    w = 'I drafted the post as one card with a tab each.\n\nThe X version is shortened to fit.'
+    chatlog.step(s, tid, 'sid1', 'm1', {'k': 'said', 'text': w})
     chatlog.update(s, tid, chatlog.open_turn(s, tid)['Key'], state='done')       # ...the read that found its session idle
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words)
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, w)
     got = chatlog.read(s, tid, 'everything')['items']
     assert [x['kind'] for x in got] == ['line', 'turn'], [x['id'] for x in got]
-    drawn = ' '.join([*(x['text'] for x in got[1]['steps'] if x['k'] == 'said'), got[1].get('tail') or ''])
-    assert drawn.count('shortened to fit') == 1 and got[1]['text'] == words
+    assert words(got[1]).count('shortened to fit') == 1 and 'text' not in got[1]
     # ...a later answer, after his next line, is still a turn of its own
     general.wait_line(s, tid, 'Thanks', line_id='l-2'); conversation.hear(s, tid, ['l-2'])
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The X version is shortened to fit.')
@@ -1611,13 +1648,13 @@ def test_a_card_stays_where_it_was_raised_whatever_comes_after_it():
     chatlog.put(s, tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': 'Looking at Reddit again.'})
     with mock.patch.object(general, 'working', return_value=True): got = chat(s, tid)
-    # ...locked rule 10: nothing of the agent's is drawn after a card that waits - what it says then is kept, and drawn under it once it is settled
-    assert got == [ask, 'Three posts are set up.', card('pending')], got
+    # ...locked rules 3 and 10: while a card waits nothing of the agent's is written, above it or below
+    assert got == [ask, 'Three posts are set up.', card('pending')] and not chatlog.get(s, tid, 's:sid1:m-1'), got
     chatlog.update(s, tid, 't:9', state='done')
     for r in (x, reddit, li): s.decide_review(r, 'rejected', None, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'All three were turned down.')
     got = chat(s, tid)
-    assert got == [ask, 'Three posts are set up.', card('rejected'), 'Looking at Reddit again.', 'All three were turned down.'], got
+    assert got == [ask, 'Three posts are set up.', card('rejected'), 'All three were turned down.'], got
     assert chat(s, tid) == got, 'and the same on the next read: a refresh, the phone'
 
 
@@ -1675,19 +1712,18 @@ def test_a_turn_that_wrote_only_its_opening_reads_what_it_did_as_its_answer(road
     word after its first step. Its road hands over all it said (acp.prompt), so the chat kept "I'll check..." as the answer over the card: a
     promise of work already done, what it found nowhere. The answer is what the turn says after its work - here, its summary's `did`."""
     t = _filed(road, turn(), OPENING)
-    assert t['text'] == DID and t['tail'] == DID, (t['text'], t.get('tail'))
-    assert [x['text'] for x in t['steps'] if x['k'] == 'said'] == [OPENING], 'what it said as it began stays where it was said'
+    assert [x['text'] for x in t['steps'] if x['k'] == 'said'] == [OPENING, DID], 'what it said as it began stays where it was said; its answer under it'
 
 
 @pytest.mark.parametrize('road,turn', [('acp', _acp_turn), ('trace', _trace_turn)])
 def test_a_turns_own_closing_words_stay_its_answer(road, turn):
     "Words after its work began are its answer, the card and end_turn after them, summary or none - and an opening with nothing after it and no summary is all it said."
     closing = 'Two calendars combine today, and the draft asks Erin which one it stopped on.'
-    assert _filed(road, turn(closing), closing)['text'] == closing
-    assert _filed(road, turn(closing), f'{OPENING}\n\n{closing}')['text'] == f'{OPENING}\n\n{closing}', 'a road that hands over both keeps both'
-    assert _filed(road, turn(), OPENING, summary=False)['text'] == OPENING, 'nothing else was said: its words are never thrown away'
+    assert words(_filed(road, turn(closing), closing)).count(closing) == 1
+    assert words(_filed(road, turn(closing), f'{OPENING}\n\n{closing}')) == f'{OPENING}\n\n{closing}', 'a road that hands over both keeps both'
+    assert words(_filed(road, turn(), OPENING, summary=False)) == OPENING, 'nothing else was said: its words are never thrown away'
     said_only = [e for e in turn() if e.get('sessionUpdate') == 'agent_message_chunk' or e.get('name') == 'text']
-    assert _filed(road, said_only, OPENING)['text'] == OPENING, 'a turn that did no work said its answer'
+    assert words(_filed(road, said_only, OPENING)) == OPENING, 'a turn that did no work said its answer'
 
 
 def test_every_turn_set_done_says_when_it_ended():
@@ -1858,3 +1894,131 @@ def test_a_long_view_rides_whole_in_the_chat_while_its_turn_works_and_once_it_is
     assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'at work'
     s.add_comment(tid, 'assistant', 'assistant_agent', 'The busiest hour is Saturday morning.')
     assert drawn()['elements']['a']['props']['spec']['data']['values'] == rows, 'its turn over'
+
+
+def test_a_card_in_the_chat_carries_its_own_rows_so_the_page_draws_it_from_the_chat_alone():
+    """One transcript, pass 1 (the closing walk, 2026-12-05: a settled card was gone from the chat for 3.3 s - the page drew it from the
+    task's reviews, a second read that lagged the chat's): every card the chat lists carries its reviews as they stand, each with its view,
+    waiting and settled alike. Invented people."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'gail@northwind.example', 'subject': 'Agenda', 'text': 'Below.'})})
+    def card():
+        from taskuary import cardqueue
+        cardqueue._SEEN.clear(); chatlog.advance(s, tid)
+        return next(c for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('review') == rid)
+    c = card()
+    assert (c['row']['ReviewId'], c['row']['Status'], c['view']['state']) == (rid, 'pending', 'pending') and c['rows'] == [], c
+    s.decide_review(rid, 'rejected', None, 'owner')
+    c = card()
+    assert (c['status'], c['row']['Status'], c['view']['mark']) == ('rejected', 'rejected', 'dismissed'), c
+
+
+@pytest.mark.parametrize('road', ['claude log', 'acp'])
+@pytest.mark.parametrize('went', [True, False])
+def test_a_held_call_his_press_did_reads_as_his_press_went_never_as_the_hook_error(road, went):
+    """The coordinator's live shape, 2026-12-06: his press pushed the branch, Taskuary answered the held `git push` with its own "Not run by you -"
+    (gate.press_did), the CLI flagged that answer an error - and the chat drew the push that went as FAILED. Read at the one place a step's
+    state is written (chatlog.step), on every road: done where his press went, failed only where the act failed."""
+    from taskuary import gate
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    said = gate.press_did('`git push -u origin fix`', ' * [new branch] fix -> fix' if went else 'remote: denied', failed=not went)
+    if road == 'claude log':
+        chatlog.steps_of(s, tid, 'sid1', [{'k': 'tool', 'name': 'Bash', 'args': {'command': 'git push -u origin fix'}, 'status': 'failed',
+                                          'output': f'PreToolUse:Bash hook error: {said}'}])
+    else:
+        chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'c1', 'title': 'git push -u origin fix', 'kind': 'execute', 'status': 'pending'})
+        chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': 'c1', 'status': 'failed',
+                                             'content': [{'type': 'content', 'content': {'type': 'text', 'text': said}}]})
+    [st] = chatlog.read(s, tid, 'everything')['items'][0]['steps']
+    assert st['status'] == ('completed' if went else 'failed'), st
+
+
+def test_a_read_of_a_task_writes_nothing_a_handed_step_raises_no_card_there_and_what_came_in_is_the_writers():
+    """One transcript, pass 2 (AGENT-MATRIX flaw 13): reading a task wrote its chat - the first open caught the log up, and that pass raised the
+    card of a step handed to him on a page (pagestep.sync) and appended mail. A read draws what was written; the card of a step is raised where
+    the step is asked (workerstate.record), and what came in is written by the one worker its own write queued."""
+    from taskuary import browserview, workerstate
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='done')
+    # ...a step on a page recorded on its own (an older build, another process) - its card was never raised where it was asked
+    s.add_worker_event({'TaskId': tid, 'Sid': 'sid1', 'Kind': 'input_needed', 'RequestId': f'{browserview.TURN_PREFIX}pay', 'Text': 'Pay the invoice', 'Source': 'api'})
+    reviews = lambda: s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (tid,))
+    rows = lambda: s._rows('SELECT Id, State, Body FROM chatlog WHERE TaskId=? ORDER BY Id', (tid,))
+    before = rows()
+    chatlog.serve(s, tid); chatlog.serve(s, tid, 'everything')
+    assert reviews() == [] and rows() == before, 'a read wrote nothing: no card raised, no row written'
+    # ...where the step IS asked, its card is raised once
+    workerstate.record(s, tid, 'sid1', 'input_needed', f'{browserview.TURN_PREFIX}fill', 'Fill the form', source='taskuary')
+    assert len(reviews()) == 2, 'each step asked has its card, raised where it was asked'
+
+
+def test_the_landing_card_is_a_row_written_where_it_was_raised_and_stays_there_on_every_read():
+    """One transcript, pass 2 (flaw 11): the landing question had no row - every read placed it again by the clock (chatlog._land), in the
+    newest turn begun by its second, so his line and the turn it began within that second took the card down into the next turn on a reload."""
+    from taskuary import landing
+    s, tid = world()
+    t0 = time.time()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': t0 - 5}, state='working', at=t0 - 5)
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'propose_land', 'what': 'Raise the landing'}, state='completed')
+    landing._save(s, tid, {'start': 'abc', 'cwd': '.', 'base': 'master', 'proposal': {'how': 'pr', 'why': 'ship it', 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'raised': time.time()}})
+    chatlog.advance(s, tid)
+    where = lambda: [(x['id'], c['after']) for x in chatlog.read(s, tid, 'everything', catch=False)['items'] if x['kind'] == 'turn' for c in x['cards'] if c.get('what') == 'land']
+    assert where() == [('t:1', 's:sid1:call-1')], 'a row of its own, in the turn that raised it'
+    landing.pass_over(s, tid, time.time() + 1)                   # ...his line moved the chat past it, and the turn it began came that same second
+    chatlog.put(s, tid, 'line', 'l-2', {'text': 'Leave it for now, Erin will look first'})
+    chatlog.put(s, tid, 'turn', 't:2', {'started': time.time()}, state='working')
+    chatlog.advance(s, tid)
+    assert where() == [('t:1', 's:sid1:call-1')], 'on every read after, where it was raised - never moved into the next turn'
+    [c] = [c for x in chatlog.read(s, tid, catch=False)['items'] if x['kind'] == 'turn' for c in x['cards']]
+    assert c['status'] == 'passed', 'and its state is its own row, written in place'
+
+
+def test_a_cards_place_is_written_on_its_row_once_and_never_changes():
+    """One transcript, pass 3: a card's place was worked out at every read from steps and clocks (chatlog._read `after`), a card that came up
+    from the queue was deleted and put again under the turn written after it (_under_it), and one raised before its turn's row was taken into
+    that turn when its answer was filed (_adopt). Its place is written on its row as it is put; its row never moves - the store refuses it."""
+    import sqlite3
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'Run the deploy'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'fly deploy', 'what': 'Deploy the portal'})})
+    chatlog.advance(s, tid)
+    row = lambda: s._one('SELECT Id, Parent, Body FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{rid}'))
+    first = row()
+    assert json.loads(first['Body'])['after'] == 's:sid1:call-1', 'its place is on its row, written as it was put'
+    with pytest.raises(sqlite3.DatabaseError):
+        with s.lock: s.cx.execute('UPDATE chatlog SET Parent=NULL WHERE Id=?', (first['Id'],))
+    s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    chatlog.update(s, tid, 't:1', state='done', text='Deployed.')
+    assert (row()['Id'], row()['Parent']) == (first['Id'], first['Parent']), 'pressed and the turn ended: the same row, the same place'
+    # ...a card raised before any turn row (the API road), then the answer filed: the card stays where it was raised, loose at the foot
+    loose = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Live', 'text': 'It is live.'})})
+    chatlog.put(s, tid, 'line', 'l-2', {'text': 'Tell Erin it is live'})
+    chatlog.advance(s, tid)
+    before = s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}'))
+    chatlog.answered(s, tid, 91, 'assistant', 'The email to Erin is ready for your Send.', time.strftime('%Y-%m-%d %H:%M:%S'))
+    assert s._one('SELECT Id, Parent FROM chatlog WHERE TaskId=? AND Key=?', (tid, f'r:{loose}')) == before, 'never taken into the turn filed after it'
+
+
+@pytest.mark.parametrize('road', ['streamed', 'filed only', 'more filed than streamed'])
+def test_the_agents_words_are_written_once_and_a_step_is_never_its_prose_said_again(road):
+    """One transcript, pass 4 (a Claude-road task, live: the turn's closing words "The branch is now on GitHub ... nothing is left on this
+    task." were the turn's `text` AND its last step's text in /conversation - drawn twice). Each word the agent says is one row, written once:
+    what streamed as it came, and of the filed answer only what that did not say - never the answer again beside its steps."""
+    from taskuary import conversation
+    s, tid = world()
+    closing = 'The `ledger-fix` branch is now on GitHub, and Erin has the link. Nothing is left on this task.'
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid1', 'call-1', {'k': 'tool', 'name': 'shell', 'what': 'git push origin ledger-fix', 'status': 'completed'})
+    if road != 'filed only': chatlog.step(s, tid, 'sid1', 'm-1', {'k': 'said', 'text': closing})
+    filed = closing + ('\n\nThe review is on Gail.' if road == 'more filed than streamed' else '')
+    chatlog.answered(s, tid, 91, 'assistant', filed, time.strftime('%Y-%m-%d %H:%M:%S'))
+    [t] = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
+    said = [st['text'] for st in t['steps'] if st.get('k') == 'said']
+    served = json.dumps(t)
+    assert served.count('Nothing is left on this task.') == 1, f'said once, as one row: {served}'
+    assert 'text' not in t and 'tail' not in t, 'the turn carries no second copy of its words'
+    assert ''.join(said).count('The review is on Gail.') == (road == 'more filed than streamed'), 'what only the answer said is its own row'
+    assert all(st.get('k') != 'said' for st in t['steps'][:1]), 'a step is a tool call'

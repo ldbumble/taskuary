@@ -433,16 +433,16 @@ def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the
     assert w.net.posted == ['A second post about the portal.'], 'its press ran what it showed'
 
 
-def test_a_question_card_queues_like_any_card_and_one_card_waits_on_every_surface(w):
-    from taskuary import cardqueue
+def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_every_surface(w):
+    """Locked rule 4: no card waits beside a question, and none is raised under one; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT
+    SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits is answered that the card waits, and raises nothing."""
     from tests.contract.test_cards_stay_contract import SRV, c
     from taskuary import guard
     a = w.post()
     hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}
-    c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
-        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}})
-    rid = max(w.waiting())
-    assert rid != a and rid in cardqueue.queued(w.s, w.tid)
+    said = c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}}).json()
+    assert 'waits for his press' in json.dumps(said) and w.waiting() == [a], said
     assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
     assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
     assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'

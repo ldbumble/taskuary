@@ -37,35 +37,12 @@ export const turnSteps = (t) => {
 // among them at its foot. Drawn there at work and after alike, so nothing moves when the turn ends or writes on under it
 export const withCards = (steps, cards) => {
   if (!cards?.length) return steps;
+  // ...EACH AFTER THE STEP ITS ROW SAYS IT CAME AFTER (`after`, written once as the row was put - chatlog.put; one transcript, pass 3), in the
+  // order raised: `null` before every step, and one whose step this level does not draw (or a row with no place) at the turn's foot. Nothing
+  // places it again here: nothing of the agent's is written under a card that waits (chatlog.step)
   const mark = (c) => ({ k: "card", id: `card:${c.id}`, card: c }), at = new Set((steps || []).map((s) => s.id));
-  // ...ONLY ONE THE SERVER PLACED BEFORE EVERY STEP STANDS AT THE TOP (`after: null`): one with no place given (a server before `after`) or a
-  // step not drawn stands at the foot, in the order raised - never jumped to the top (the owner's live app, 2026-12-01: every card at its turn's top)
-  // ...AND ONE THAT WAITS IS THE TURN'S LAST THING (chatlog.read places it after every step while it waits): a step pushed while it waits - work
-  // that goes on under it, its subagents, its own commands (the owner, 2026-12-02) - joins the work above it, never a row under it
-  // ...UNLESS IT STAYS WHERE IT WAS RAISED (`stays`, chatlog.read: what went on under it would be a new row over it): there it stands, and
-  // the work after it is not drawn until it is settled - then it comes under it, at the foot. Never pushed down (the owner, 2026-12-02)
-  const waits = (c) => c.status === "pending" && c.after !== null && !c.stays;
-  // ...AND NO CARD EVER STANDS ABOVE ONE RAISED BEFORE IT (locked rule 10; a recorded walk, 2026-12-06: he pressed two post cards, the first
-  // waited again for its site's sign-in and went to the foot - under the second, already settled - and four seconds on they traded back):
-  // what was raised after a card that waits stands under it, in the order raised
-  const first = (cards || []).findIndex(waits);
-  const foot = (c, i) => waits(c) || c.after === undefined || (c.after !== null && (!at.has(c.after) || (first >= 0 && i > first)));
-  const after = (id) => (cards || []).filter((c, i) => (id === undefined ? foot(c, i) : !foot(c, i) && c.after === id)).map(mark);
-  const held = (cards || []).find((c) => c.stays && c.status === "pending"), cut = held ? (steps || []).findIndex((s) => s.id === held.after) + 1 : 0;
-  const shown = held && cut > 0 ? steps.slice(0, cut) : steps || [];
-  return [...after(null), ...shown.flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
-};
-// ...the words said while a card waited, from the step it was raised after (`raised`) to where it stands: work that went on under it, in its fold
-// above it - never a thing of its own drawn over the card already on screen
-export const underCards = (steps, cards) => {
-  const out = new Set(), ids = (steps || []).map((s) => s.id);
-  for (const c of cards || []) {
-    for (const id of c.under || []) out.add(id);       // ...what it said while a card that stays waited (chatlog.read `under`), settled or not
-    if (c.raised === undefined || (c.raised === c.after && c.status !== "pending")) continue;
-    const from = c.raised === null ? 0 : ids.indexOf(c.raised) + 1, to = c.status === "pending" || c.after === undefined ? ids.length : ids.indexOf(c.after) + 1;
-    if (from > 0 || c.raised === null) (steps || []).slice(from, to).forEach((s) => s.k === "said" && out.add(s.id));
-  }
-  return out;
+  const after = (id) => cards.filter((c) => (id === undefined ? c.after !== null && !at.has(c.after) : c.after === id)).map(mark);
+  return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
 // ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (the visual check, 2026-12-01: "could not ask you" over every card that waited, and a
 // "Running ... push --force" spinner over a force-push still held): a call the card right after it answers - its card the next thing, still
@@ -200,12 +177,14 @@ export const runsOf = (parts) => (parts || []).reduce((out, p) => {
 // end_turn `did` - the record's summary, there for the rail and the phone - and a turn that showed a view or files would say what it showed
 // twice ("the availability view shows the two windows" under the view). The summary stands in for an answer only where nothing was shown
 export const VISUALS = ["view", "files"];
+// ...AND WHAT IT SAID IS ITS ROWS, each written once (chatlog.said_rest - one transcript, pass 4): the summary stands in only where it said nothing
 export const answerOf = (t, parts) => {
-  const sum = t?.summary, own = String(t?.text || "").trim() && String(t.text).trim() !== String(sum?.did || "").trim();
-  if (own) return t.text;
-  if ((parts || []).some((p) => VISUALS.includes(p.type))) return "";
-  return t?.text || (sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "");
+  if ((parts || []).some((p) => VISUALS.includes(p.type) || (p.type === "said" && String(p.text || "").trim()))) return "";
+  const sum = t?.summary;
+  return sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "";
 };
+// ...and what he copies is all it said, its rows in their order
+export const saidOf = (t) => (t?.steps || []).filter((s) => s.k === "said").map((s) => String(s.text || "").trim()).filter(Boolean).join("\n\n");
 // ...AND A TABLE IN ITS WORDS THAT ITS VIEW ALREADY HOLDS IS A ROW OF ITS FOLD (walk 32: a view drawn, then the same rows again as a markdown
 // table under it): read by the table's grammar and the view's own cells, never by what the words mean - a table whose every row, its head
 // among them, is at least half cells the view holds. Kept in the fold, never deleted. -> {parts, answer}
@@ -321,15 +300,7 @@ const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards ||
 // ...AND NOTHING OF TASKUARY'S IS DRAWN AFTER A CARD THAT WAITS (locked rule 10; the owner, 2026-11-27): while one does, the page's own pieces
 // under the chat - its trailing block, a start's why, the queued line - are not drawn; only his own line may come after the card
 export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending"));
-// ...and whether the page holds no card of a review he said no to (GeneralWorkspace `one`): then, and only then, the plain "you said no" note
-export const noCard = (review, nodes, posts) => !(nodes || []).some((n) => n.rid === review) && !(posts || []).some((p) => p.ReviewId === review);
 export const hasParts = (parts) => (parts || []).some((p) => p.type !== "said" || p.text);
-// ...AND A CARD THE CHAT LISTS BEFORE THE PAGE HAS READ ITS ROW (the evals' frames, 2026-12-04: a turn at work was drawn, its turn ended on a card,
-// and for the ~100 ms until the task's reviews were read again it had nothing to draw - so it went, then came back with its card): the chat's
-// log and the task's reviews are two reads, and a card one names that the other has not caught up with is still coming, never nothing to draw
-export const unread = (c, { nodes, posts, reviews } = {}) => !!c && c.what !== "land" && !isPastCard(c)
-  && (c.what === "batch" ? !(nodes || []).some((n) => n.rid === c.review && n.steps)
-    : noCard(c.review, nodes, posts) && !(reviews || []).some((r) => r.ReviewId === c.review));
 
 // WHICH AGENT a task's chat is typed to: a coding task, or any task with a coding CLI live on it, is its CLI's; every other the general agent's.
 // The chat itself is the same either way (the owner, 2026-11-25: "exactly the same") - one list, one payload; this picks only the default

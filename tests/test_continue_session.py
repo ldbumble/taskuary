@@ -81,7 +81,7 @@ class OneRoadTests(unittest.TestCase):
              mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=lambda: held.append(target))):
             TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'note': 'look at the south office first'})
             self.assertEqual([w['text'] for w in general.waiting_lines(s, tid)], ['look at the south office first'], 'kept before the turn runs')
-            self.assertTrue(general.line_state(s, tid)['working'], 'and at work from the answer on')
+            self.assertTrue(general.at_work(tid), 'and at work from the answer on')
             held[0]()
         self.assertIsNotNone(session.send_prompt.call_args.kwargs['waiting'], 'and the turn does not write it a second time')
         general.OPENING.discard(tid)

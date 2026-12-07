@@ -10,6 +10,8 @@ from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from tests.waiting import next_second, until
 
+said = lambda t: '\n\n'.join(str(x.get('text') or '') for x in t.get('steps') or [] if x.get('k') == 'said')     # ...a turn's words: its said rows
+
 
 class Brain:
     """The model: answers `Answer n.` (or `said[n]`), and keeps what each turn was handed - system and user. A `delay` of 30 holds every
@@ -71,6 +73,18 @@ class TheList(unittest.TestCase):
         self.assertTrue(until(lambda: not self.list()['working'] and not general.waiting_lines(self.s, self.tid)
                               and not general.working(self.s, self.tid)), self.kinds())
 
+    def test_working_is_one_fact_the_chat_and_the_status_read_alike(self):
+        """One transcript, pass 5: "working" was read three ways - the chat's list (chatlog.serve), the task's status every header and rail row
+        draws (taskstate), and the /assistant payload's own `working` and `turnStarted` (general.line_state), each off the session at its own
+        moment. One answer: the payload carries none of its own, and the chat and the status say the same at rest, at work and after."""
+        from taskuary import server, taskstate
+        same = lambda: self.assertEqual(bool(self.list()['working']), bool((taskstate.status_of(self.s, self.tid) or {}).get('working')), self.kinds())
+        same()
+        self.brain.delay = HOLD; self.say('Suggest two.', 'l-one', wait=False); self.at_work(); same()
+        with mock.patch.object(server, 'store', self.s): got = server._assistant_payload(self.tid)
+        self.assertFalse({'working', 'turnStarted'} & set(got), 'the payload says no working of its own')
+        self.brain.delay = 0; self.rest(); same()
+
     def test_a_start_that_did_not_happen_says_why_in_the_chat_with_the_way_on(self):
         """Recorded on the real CLI, 2026-11-15: with "start an agent by itself" switched off, a new mail's task read "waiting to start" over
         a chat that held only the mail - no reason, no button. The reason was written on the task (ingest.not_started) and drawn nowhere.
@@ -104,7 +118,7 @@ class TheList(unittest.TestCase):
                 got = self.list()
                 self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-4:-1]], [('l-one', None), (k, 'failed'), ('l-two', None)], when)
                 self.assertEqual(got['items'][-3]['fail'], "The AI provider didn't answer.", when)
-            self.assertIsNone(got['items'][-3].get('fix')); self.assertEqual(got['items'][-1]['text'], 'Answer 2.')
+            self.assertIsNone(got['items'][-3].get('fix')); self.assertEqual(said(got['items'][-1]), 'Answer 2.')
 
     def test_a_line_at_rest_is_heard_at_the_press_with_its_turn_under_it_and_keeps_its_names(self):
         self.brain.delay = HOLD
@@ -116,7 +130,7 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0; self.rest()
         got = self.list()
         self.assertEqual([(x['id'], x.get('state')) for x in got['items'][-2:]], [('l-one', None), (live, 'done')])      # the turn that ends redraws in place
-        self.assertEqual(got['items'][-1]['text'], 'Answer 1.')
+        self.assertEqual(said(got['items'][-1]), 'Answer 1.')
 
     def test_a_line_steered_into_a_turn_has_only_what_came_after_it_under_it(self):
         """The owner, 0.4.0.26: "when i type in prompt the agent is typing on top of it then under it". A line typed while the turn writes goes
@@ -871,19 +885,21 @@ class TheList(unittest.TestCase):
         got = self.list()
         self.assertEqual([(c['review'], c['status'], c['was']['text'][:25]) for c in got['items'][-1]['cards']], [(rid2, 'withdrawn', 'Hi Gail, Leeds it is. Alex'[:25])])
 
-    def test_under_a_reply_draft_the_senders_newer_mail_greys_it_and_the_turn_that_hears_her_drafts_under_her_mail(self):
-        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail, live. Walk 42: on HIPAA AI and
-        Codex it stood lit, set aside on Claude CLI alone - her newer mail on the thread is the reply's end on every road (proposals.bears),
-        greyed at once, and set aside as she arrives (ingest._carry_on), so she is heard and never kept behind it (2026-12-03's dead end).
-        The turn that hears her drafts anew, its last thing, under her."""
+    def test_under_a_reply_draft_the_senders_newer_mail_waits_by_the_box_and_his_line_moves_past_it(self):
+        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail. The owner, 2026-12-06: "WHILE CARD
+        AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN" - only his own acts move the chat past a card (proposals.bears): her mail
+        waits by the box, the reply still his to press, nothing woken and nothing drawn under it. His line moves past it - greyed for good - and
+        the turn that hears them both drafts anew, its last thing, under her mail and his line."""
         from taskuary import proposals, wrapup
         self.say('Draft it.', 'l-one'); self.rest()
         rid = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, which city? Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
-        next_second()
-        self.mail('Actually - can we make it Leeds?')
+        next_second(); calls = len(self.brain.calls)
+        mid = self.mail('Actually - can we make it Leeds?')
         got = self.list()
-        self.assertNotIn((rid, 'pending'), [(c['review'], c['status']) for x in got['items'] for c in x.get('cards') or []], 'greyed at once')
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid})
+        self.assertIn((rid, 'pending'), [(c['review'], c['status']) for x in got['items'] for c in x.get('cards') or []], 'still his to press')
+        self.assertEqual(proposals.written_past(self.s, self.tid), set())
+        self.assertIn(f'm:{mid}', [x['id'] for x in got['pending']], 'her mail waits by the box')
+        self.assertEqual(len(self.brain.calls), calls, 'nobody woken while the card waits')
         self.brain.delay = HOLD; self.say('Answer her.', 'l-two', wait=False); self.at_work()
         self.assertTrue(proposals.passed(self.s.get_review(rid)))
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds is fine. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']

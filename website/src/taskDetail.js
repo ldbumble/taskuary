@@ -1,3 +1,4 @@
+import { noteChat } from "./chatRows.js";
 import { noteStatus, statusOf } from "./railStatus.js";
 // SWAP, NEVER CLEAR (the 2026-10-19 UI walk, G8): a task view put on the table mounted empty and asked for its task only then, so
 // between the press and the answer the canvas held a bordered shell with a spinner and the row held a lone Next - 2-9 frames on
@@ -26,8 +27,9 @@ export const prefetchTask = (api, tid) => {
   // none of them again while this read is the newest word (openRead)
   const all = api.get(`/api/tasks/${id}/open`).then(({ data }) => data || {});
   // ...a GOAL's steps with it: they were read only after the view mounted, and "no steps yet" stood over a goal with five (G8)
-  rec.p = all.then(({ task: data }) => {
+  rec.p = all.then(({ task: data, conversation: conv }) => {
     if (!data?.task) throw new Error("no task");
+    if (Array.isArray(conv?.items)) noteChat(id, conv.items);      // ...its settled cards' reviews ride on its chat (chatRows), told first
     rec.data = data; noteRead(id, data, asked);
     if (data.task.DoneWhen) api.get(`/api/tasks/${id}/steps`).then(({ data: d }) => { rec.steps = d?.steps || []; }).catch(() => {});
     return data;

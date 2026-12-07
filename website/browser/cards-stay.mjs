@@ -81,11 +81,17 @@ try {
   said.push(`approve LinkedIn: ${await press(/^Post to /)}`); await sleep(3500); said.push(`  still on: ${await at()}`); await shot("a6-linkedin-posted-stays");
   await api("/api/fixture/agent-says", { taskId, text: "LinkedIn is posted." }); await sleep(3000); await shot("a7-words-after-settled-card");
   await sum("A after the refresh");
-  // ...THE NET, on its own beat: something that still arrives while a card waits (a failed press's turn, a message's) is never under the card
-  const net = await api("/api/fixture/review-rows", { title: "One post", connect: ["linkedin"], ask: "Post the fix on LinkedIn.", answer: "The post is set up.", rows: [row(POSTS[2])] });
+  // ...THE NET, on its own beat: a mail from the thread's sender that arrives by the real arrival road while the card waits is never under the
+  // card - it waits by the box, and once his press settles the card it stands under it, at the foot (the owner, 2026-12-06: "NOTHING SHOULD BE
+  // WRITTEN ABOVE OR BELOW.. EVER")
+  const net = await api("/api/fixture/review-rows", { title: "One post", connect: ["linkedin"], conversation: "th-one-post", ask: "Post the fix on LinkedIn.", answer: "The post is set up.", rows: [row(POSTS[2])] });
   await api(`/api/tasks/${net.taskId}/trust`, {}); await open(net.taskId); await watch();
-  await api("/api/fixture/agent-says", { taskId: net.taskId, text: "A message came in on this while the post waits." }); await sleep(3000); await shot("a8-the-net-what-arrives-is-never-under-a-waiting-card");
-  await sum("A8 the net (the card is set down under what arrived: it moves here, by design)"); await rec.stop({ sheet: 16 });
+  said.push(`A8 mail in: ${JSON.stringify(await api("/api/fixture/incoming", { from_email: "erin@northwind.example", from_name: "Erin Blake", conversation: "th-one-post",
+    subject: "RE: Vendor plans", body: "Also mention the export fix in the post, please. Erin", verdict: { intent: "task", kind: "general", why: "Erin follows up on the post.", new_job: null } }))}`);
+  await sleep(3000); await shot("a8-a-mail-in-while-the-card-waits-waits-by-the-box");
+  said.push(`A8 by the box: ${await page.evaluate(() => [...document.querySelectorAll("[data-tq-task-page] [data-tq-pending-item], [data-tq-task-page] [data-tq-pending-ids]")].map((x) => x.getAttribute("data-tq-pending-item") || x.getAttribute("data-tq-pending-ids")).join(" ") || "nothing")}`);
+  said.push(`A8 post: ${await press(/^Post to /)}`); await sleep(3500); await shot("a9-pressed-then-the-mail-under-the-card");
+  await sum("A8 a mail arrives while the card waits (by the box, never under the card; under it once pressed)"); await rec.stop({ sheet: 16 });
   said.push(`A reviews: ${JSON.stringify(reviewIds)}`);
 
   // ── B. a routine change and a post: a call each, so a card each - one after another ──

@@ -847,26 +847,25 @@ class TheChatMovedOn(unittest.TestCase):
         self.assertTrue(conversation.heard(self.s, self.tid, 'mail', [paula]))
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-gail', 'Channel': 'email', 'Subject': 'RE: Deploy',
                             'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid}, "Gail wrote again on her thread: the reply to her is over, the close-out stands")
+        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Gail wrote again on her thread: nothing moves past while it waits (2026-12-06)")
         general.wait_line(self.s, self.tid, 'hold everything', line_id='l-hold')                    # ...his own line redirects the whole task
         self.assertEqual(proposals.written_past(self.s, self.tid), {rid, act})
 
-    def test_the_senders_newer_mail_sets_her_reply_aside_as_it_arrives_and_reaches_the_agent_at_once(self):
-        """Walk 42: a reply draft stood lit under the sender's newer mail on HIPAA AI and Codex, and was set aside on Claude CLI alone (its
-        prompt hook). One road, at the mail's arrival: the draft is over - greyed, his edits kept - so no card waits and the mail is passed to
-        the agent, which raises a new reply if one is still owed."""
+    def test_the_senders_newer_mail_waits_by_the_box_while_her_reply_waits_for_his_press(self):
+        """Walk 42 set a reply aside under the sender's newer mail; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
+        NOTHING SHOULD HAPPEN". Only his own acts move the chat past a card: the reply stays his to press, his edit on it, and her mail waits by
+        the box - no agent is handed it until the card is settled."""
         from taskuary import ingest
         rid = self.reply_to_gail()
         self.s.hold_review_edit(rid, {'text': 'Hi Gail - Thursday, as planned.'})
         mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-gail', 'Channel': 'email', 'Subject': 'RE: Deploy',
                                   'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
-        with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None), \
-             mock.patch.object(ingest, '_pass_in', return_value=True) as passed_in:
+        with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None),              mock.patch.object(ingest, '_pass_in', return_value=True) as passed_in:
             self.assertTrue(ingest._carry_on(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage'))
         r = self.s.get_review(rid)
-        self.assertTrue(proposals.passed(r), 'the reply to the mail before hers is over')
+        self.assertEqual(r['Status'], 'pending', 'the reply still waits for his press')
         self.assertIn('Thursday, as planned', r.get('OwnerEdit') or '', 'his edit is kept on it')
-        self.assertEqual(passed_in.call_count, 1, 'nothing waits: her mail goes to the agent at once')
+        self.assertEqual(passed_in.call_count, 0, 'her mail waits by the box while the card waits')
 
     # ONE SENTENCE FOR A GREYED CARD ON EVERY SURFACE (2026-11-17): his own answer to the sender read "you wrote again", and a press on a card
     # the sender's new mail moved past was refused with "set aside when you moved on" - the chat, the press and the page said three things

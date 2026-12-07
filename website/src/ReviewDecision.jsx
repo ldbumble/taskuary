@@ -599,12 +599,14 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         <ApprovalInterrupt it={interrupt} onResolve={(choice) => {
           const res = resolveInterrupt(interrupt, choice, { [r.ReviewId]: value });
           setText(res.edits[r.ReviewId] ?? value); setCompare(res.compare); setInterrupt(null);
-        }} />
+        }} /></>}
+        {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
+            question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.75 }}>
             {proposal.page ? !past && r.Status === "pending" && <PageLine fill={proposal.fill} tid={r.TaskId} /> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{r.Reason}</Typography>}
-        {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}</>}
+        {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
         {meta.kind === "zoho_invoice" && <InvoiceLine meta={meta} />}
         {/* !!: the task detail carries the raw row, where Stale is the NUMBER 0 - and React draws a 0 */}
         {!shut && !!r.Stale && !delivery.frozen && <Alert severity="warning" sx={{ mb: 1 }}>
@@ -615,7 +617,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           <Typography variant="body2" data-tq-draft-needs="" sx={{ color: DIM, mb: 1 }}>{draftState(r).line}</Typography>}
         {!proposal && <Inbound r={r} />}
         {meta.share?.report != null && <SharedDashboard report={meta.share.report} title={meta.share.title} />}</>}
-      files={!proposal && !isCal && (!shut || deliveryFiles(filedDelivery).length > 0) && <ReplyFiles reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
+      files={!proposal && !isCal && <ReplyFiles reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
         channel={r.Channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut} />}
       under={shut ? null : <>
         {connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75 }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}

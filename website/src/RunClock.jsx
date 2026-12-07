@@ -12,6 +12,8 @@ export const when = (at) => {
 };
 
 // THE TURN'S HEAD, FROM THE PRESS: its time and how long it has run, counting - the same element before the agent's first word and after it
+// ...its x taking no height of the line (an eval's frames, 2026-12-06: as a pressed card's turn went back to work its head grew 2 px, and the
+// card under it moved down by that)
 // ...and the ONE way to stop an agent mid-run, on the turn it stops (the owner, 2026-11-10: "we should have x button for agent to stop in middle
 // of the work"): the chat's own stop road (onStop), nothing else
 export const StopCtx = React.createContext(null);
@@ -26,5 +28,5 @@ export const RunClock = ({ start, at = null }) => {
   return <span data-tq-ran="" data-tq-run-clock="" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500, marginLeft: 8 }}>
     {start == null ? "· working" : `· ${when(at || new Date(start))} · working ${elapsedText(Math.max(0, now - start))}`}
     {stop && <IconButton size="small" data-tq-stop-run="" aria-label="Stop the agent" title="Stops this turn - the chat stays, and what you type next carries on"
-      onClick={stop} sx={{ ml: 0.5, p: 0.25, verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>}</span>;
+      onClick={stop} sx={{ ml: 0.5, p: 0.25, my: "-6px", verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>}</span>;
 };

@@ -65,7 +65,7 @@ export default function ReplyFiles({ reviewId, files = [], promised = false, sho
   useVerbs(`attach:${reviewId}`, [{ id: "attach", group: "more", tone: "s", label: label("attach", files.length ? "more" : null), disabled: disabled || busy === "adding",
     run: () => pick.current?.click(), title: hint("attach") }], toRow && mail);
   return (
-    <Box sx={{ mb: 0.75 }}>
+    <Box data-tq-reply-files="" sx={{ mb: 0.75 }}>
       <FileDialog file={viewing} onClose={() => setViewing(null)} />
       {/* ...ON A PHONE the press to add one drops under the files, and two files share the card's width (the card gallery, 2026-11-25: in a card
           180px wide the second attachment was cut away whole - an email read as carrying one file) */}

@@ -14,7 +14,8 @@ const page = async () => {
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
       import ReviewDecision, { AskedCard } from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx"; import BulkReview from "./src/BulkCard.jsx";
-      import { ReviewCard } from "./src/Artifact.jsx";
+      import { ReviewCard } from "./src/Artifact.jsx"; import { ConvTurn } from "./src/GeneralWorkspace.jsx";
+      export const turn = (t, cards) => renderToStaticMarkup(<ConvTurn t={t} name="Agent" cards={new Map(Object.entries(cards).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))} />);
       export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);
       export const asked = (qs, onAnswer) => renderToStaticMarkup(<AskedCard qs={qs} onAnswer={onAnswer} />);
       export const held = (rs) => renderToStaticMarkup(<HeldSteps reviews={rs} />);
@@ -220,4 +221,58 @@ for (const [what, draw] of Object.entries(SETTLED)) test(`settled, one success m
   assert.equal(successes(html).length, 1, `exactly one result mark, got: ${JSON.stringify(successes(html))}`);
   assert.deepEqual(secondMarks(html), [], "its pressed button stays greyed like the rest - never a second green or ✓");
   assert.doesNotMatch(strip(html), /data-tq-ask-said=/, "never a tick per question beside it");
+});
+
+// A CARD KEEPS ITS BOX FOR LIFE, WHEREVER IT IS DRAWN (the owner, 2026-12-03/04: a card never changes size; settled is the same body greyed). An
+// eval's frames, 2026-12-06: an answered question card stood at 248 px while the page that answered it was open and at 224 px the next time
+// the task was opened - its lead ("1 question · your pick goes to the agent") was taken away on the press, only the kept box hid it. Read by
+// what the box is made of, top to bottom: its head, its lead, each question, its one row of presses or its result - the same rows waiting and
+// settled, so the same height drawn fresh. Invented people.
+const rows = (html) => [...strip(html).matchAll(/data-tq-(card-head|held-lead|review-reason|ask|field-row|reply-files|press-row|after|mark-room)="/g)]
+  .map((m) => (["press-row", "after", "mark-room"].includes(m[1]) ? "row" : m[1]));
+const leadOf = (html) => decode(/data-tq-held-lead=""[^>]*>([\s\S]*?)<\/span>/.exec(strip(html))?.[1] || "").replace(/<[^>]+>/g, "");
+
+test("a card is drawn with the same rows waiting and settled - its lead stays, every kind", async () => {
+  const { card, asked } = await P;
+  const ans = (Q, a) => ({ Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: Q.questions.map((q, i) => ({ question: q.question, answer: a[i] })) } }) });
+  const PICK = { action: "questions", questions: [{ question: "Does 11 work on Friday?", choices: ["Yes, 11 works", "No, keep it at 10"] }] };
+  const BOX = { action: "questions", questions: [{ question: "What should the toast say?" }] };
+  const POST = { action: "run_tool", type: "linkedin_post", connector_id: 3, text: "Gas rose 4 cents.", visibility: "CONNECTIONS", publish: "now", why: "you asked for the weekly post" };
+  const pairs = {
+    "a question picked": [card(act(PICK)), card(act(PICK, ans(PICK, ["Yes, 11 works"])))],
+    "a question dismissed": [card(act(PICK)), card(act(PICK, { Status: "rejected" }))],
+    "a question the box answered": [card(act(BOX)), card(act(BOX, ans(BOX, ["Well done, Gail"])))],
+    "a post posted": [card(act(POST)), card(act(POST, { Status: "approved", FinalText: JSON.stringify({ ...POST, result: { url: "https://www.linkedin.com/feed/update/x" } }) }))],
+    "a reply with its why, sent": [card(reply({ Reason: "Erin asked for the plans" })), card(reply({ Reason: "Erin asked for the plans", Status: "approved", FinalText: "Thanks Erin - the plans are attached." }))],
+    "a question asked in words": [asked([{ request_id: "r1", text: "Which room?", choices: [], open: true, answer: "" }], async () => {}),
+      asked([{ request_id: "r1", text: "Which room?", choices: [], open: false, answer: "North" }], null)],
+    "a question asked in words, set aside": [asked([{ request_id: "r2", text: "Which room?", choices: [], open: true, answer: "" }], async () => {}),
+      asked([{ request_id: "r2", text: "Which room?", choices: [], open: false, answer: "" }], null)],
+  };
+  for (const [what, [waits, done]] of Object.entries(pairs)) {
+    assert.deepEqual(rows(done), rows(waits), `${what}: the same rows`);
+    assert.equal(rows(waits).filter((r) => r === "row").length, 1, `${what}: one row its presses or its result stand in`);
+  }
+  assert.equal(leadOf(pairs["a question picked"][1]), "1 question · your pick goes to the agent", "the answered card keeps its lead");
+  // ...a sent email's subject read in the box it was typed in - its padding and its rule - never a bare line 6 px shorter
+  const pad = (html) => /data-tq-(?:subject|act-line-read="subject")[^>]*class="([^"]*)"|class="([^"]*)"[^>]*data-tq-(?:subject|act-line-read="subject")/.test(strip(html));
+  assert.ok(pad(pairs["a reply with its why, sent"][0]) && pad(pairs["a reply with its why, sent"][1]));
+  assert.match(pairs["a reply with its why, sent"][1], /data-tq-act-line-read="subject"/);
+});
+
+// ...AND A PRESS DRAWS NOTHING INTO THE TURN THAT RAISED THE CARD (an eval's frames, 2026-12-06: at his Send the turn grew 28 px for one frame -
+// the agent's dots under the card, as it went back to work - and was back 0.1 s later, the dots gone under what his press released below it).
+// The card says what its press is doing; the turn is the same rows before and after the press, until the agent writes its next step.
+test("a press adds nothing to the turn of its card: no working dots under a card, waiting or pressed", async () => {
+  const { turn } = await P;
+  const at = { id: "t:9", started: 1796600000, at: "2026-12-06 09:00:00", steps: [{ id: "s1", k: "said", text: "I drafted the reply to Erin." }] };
+  const drawn = (state, status) => turn({ ...at, state, cards: [{ id: 5, after: "s1", status }] }, { 5: "the reply card" });
+  const dots = (html) => (html.match(/data-tq-working=""/g) || []).length;
+  assert.equal(dots(drawn("working", "pending")), 0, "a card that waits: no dots under it");
+  assert.equal(dots(drawn("working", "approved")), 0, "pressed, its agent back at work: still none under it");
+  assert.equal(dots(drawn("working", "rejected")), 0, "dismissed: none");
+  // ...its next step is where the dots come back, under that step
+  const next = turn({ ...at, state: "working", steps: [...at.steps, { id: "s2", k: "said", text: "Sent. Now the calendar." }], cards: [{ id: 5, after: "s1", status: "approved" }] }, { 5: "the reply card" });
+  assert.equal(dots(next), 1, "under its next step, the dots");
+  assert.ok(next.indexOf("data-tq-working") > next.indexOf("Now the calendar"), "at the turn's foot");
 });

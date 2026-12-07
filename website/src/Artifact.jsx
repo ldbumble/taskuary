@@ -105,6 +105,9 @@ const useKeptBox = (waits, id, free = false) => {
   }, [waits]);
   return [el, kept, wide];
 };
+// ...AND A CARD WITH NOTHING TO PRESS WHILE IT WAITS (a question asked in words: the box answers it) HOLDS THE ROW ITS RESULT WILL STAND IN:
+// unseen, the height of the one mark it settles with - else "✓ Answered" grew it a row, or stood cut off under the box it kept
+const MarkRoom = () => <Box aria-hidden="true" data-tq-mark-room="" sx={{ display: "flex", mt: 1, visibility: "hidden" }}><PressedButton pressed="approved" label="✓" /></Box>;
 // ...ITS PRESS ROW AS IT WAITED, BY CARD (the owner, 2026-12-04: a settled card keeps every option it had, greyed): a caller that draws no press
 // once settled still shows the buttons it had
 const PRESSES = new Map();
@@ -148,9 +151,10 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       {children}
       <CardSources sources={note.sources} />
       {/* ...settled by a press with no `after` of its own (`settled`: its mark), its result is said by the same one mark, where every card says it */}
-      {after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} bare={bulk} /> : over ? keptPress.length > 0 && <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /></Box>
-        : !bulk && (press.length > 0 || tail) && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
+      {after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} bare={bulk} /> : over ? keptPress.length > 0 ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /></Box> : !bulk && <MarkRoom />
+        : !bulk && !press.length && !tail ? state === "waiting" && <MarkRoom />
+        : !bulk && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap ? "nowrap" : "wrap", ...(nowrap ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
         {tail}
@@ -404,7 +408,9 @@ function Field({ f, onView }) {
     ? <OneLine f={f} data-tq-act-line={f.key} {...(f.key === "subject" ? { "data-tq-subject": "" } : {})} placeholder={f.placeholder || (f.optional ? "none" : f.label)}
         sx={{ ...FOCUS_RING, flex: 1, minWidth: 0, borderBottom: "1px dashed var(--tq-border, #d9e0d6)", fontSize: 13, fontWeight: 600, color: INK, py: 0.25,
           "&:focus": { borderBottomColor: "var(--tq-border-strong, #6f8a6e)" } }} />
-    : <Typography variant="body2" sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{f.value}</Typography>}</Row>;
+    // ...read once it went, in the same box it was typed in (its padding and its rule, unseen): a sent email's subject stood 6 px shorter
+    : <Box data-tq-act-line-read={f.key} sx={{ ...INLINE, flex: 1, minWidth: 0, borderBottom: "1px solid transparent", fontSize: 13, fontWeight: 600, color: INK, py: 0.25,
+        overflowWrap: "anywhere" }}>{f.value}</Box>}</Row>;
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went, three lines and the rest a press away
   const long = String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260;

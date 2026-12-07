@@ -128,7 +128,7 @@ class OwnerLineIsKept(unittest.TestCase):
         """The owner's live task, 2026-11-12: his agent at rest with no process left, a chat poll holding its lock - the start waited 45 s on
         it, was refused, and his line came back red with that glued to it. And 2026-11-16: the turn then went on under "The newest mail could
         not be read first" - about mail, on a line he typed. His line is kept and heard at once, nothing is fetched or said first."""
-        from taskuary import conversation
+        from taskuary import chatlog, conversation
         self.brain.delay = 0
         refused = mock.patch.object(server, '_refresh_chat_context', side_effect=RuntimeError('messages are still syncing; I did not use stale chat context - try again in a moment'))
         with refused as read:
@@ -140,7 +140,7 @@ class OwnerLineIsKept(unittest.TestCase):
         self.assertEqual([x['id'] for x in got if x['kind'] == 'line'], ['l-sync'])
         self.assertFalse(read.called)
         self.assertEqual([x['text'] for x in got if x['kind'] == 'note'], [])
-        self.assertEqual([x['text'] for x in got if x['kind'] == 'turn'], ['Answer 1.'])
+        self.assertEqual([chatlog.turn_words(x) for x in got if x['kind'] == 'turn'], ['Answer 1.'])
         self.assertNotIn('syncing', json.dumps(got))
 
     def test_a_line_to_an_agent_at_rest_is_answered_once_kept_and_its_turn_answers_in_the_chat(self):
@@ -434,7 +434,10 @@ def test_a_line_typed_while_the_agent_asks_answers_its_question_and_nothing_says
     ws.record(s, tid, 'run1', 'input_needed', request_id='signin:board.example', text='Sign in to board.example', source='api')
     with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0, 'state': 'working'}):
         general.take_line(s, tid, 'Erin and Paula, one email each.', None, 'owner')
-    left = [r['request_id'] for r in ws.status(s, tid)['requests']]
-    assert left == ['signin:board.example'], 'a sign-in is closed by his press or the page, never by a line'
+    # ...and the sign-in's card, his step on the page, is one his line moved past (locked rules 4 and 10): greyed for good, its request closed
+    # in Taskuary's words - never as his no (proposals.set_aside_drafts)
+    from taskuary.proposals import STEP_PASSED
+    assert ws.status(s, tid)['requests'] == []
+    assert [e['Text'] for e in ws.events(s, tid, 'run1') if e['Kind'] == 'answered' and e['RequestId'] == 'signin:board.example'] == [STEP_PASSED]
     from taskuary import events
     assert 'other board members' not in events.take(s, tid)[0], 'nothing says it still waits'

@@ -475,9 +475,14 @@ def set_aside(store, tid: int, sid: str) -> bool:
     ends with the page still on its sign-in does not put it back in front of him by itself (recorded on a real site, 2026-11-15: "leave
     it for today", the agent left it - and the page was shown him again, "sign in to continue"). The agent may still ask, in its own words."""
     from . import workerstate as ws
+    from .proposals import STEP_PASSED
     evs = ws.events(store, tid, sid)
-    spoke = max((i for i, e in enumerate(evs) if e['Kind'] == 'working' and e.get('Text') != ws.WAKE), default=-1)
-    return spoke >= 0 and any(str(r.get('RequestId') or '').startswith(PREFIX) for r in ws.open_requests(evs[:spoke]))
+    spoke = [i for i, e in enumerate(evs) if e['Kind'] == 'working' and e.get('Text') != ws.WAKE]
+    if not spoke: return False
+    # ...open as he wrote, or set aside by that very line (proposals.set_aside_drafts: its step's card greyed, its request closed in Taskuary's words)
+    since = evs[spoke[-2] + 1 if len(spoke) > 1 else 0:spoke[-1]]
+    return any(str(r.get('RequestId') or '').startswith(PREFIX) for r in ws.open_requests(evs[:spoke[-1]])) or \
+        any(e['Kind'] == 'answered' and e.get('Text') == STEP_PASSED and str(e.get('RequestId') or '').startswith(PREFIX) for e in since)
 
 
 # ONE PAGE READER (the code judge, 2026-12-02: each classifier of one page step opened its own DevTools connection): `looking` opens one and

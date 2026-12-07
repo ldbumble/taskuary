@@ -42,6 +42,11 @@
 /* ...A TABLE OR A PAGE OF WORDS IS AS TALL AS IT IS (round 36: a 4-row CSV in the fixed body, 221px of it blank), never past that body: its wait
    holds its lines' room (taskOutputs.linesFit), and a long one scrolls inside, as it always did */
 .tq-published[data-tq-turn-files] .tq-published-page > [data-tq-fit], .tq-published[data-tq-turn-files] .tq-published-page > [data-tq-fit-wait] { box-sizing: border-box; max-height: min(60vh, 360px); overflow: auto; }
+/* ...and a workbook's sheet in its rows' room: its tabs stay put, the sheet under them scrolls */
+[data-tq-sheet-preview][data-tq-box] { box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+[data-tq-sheet-preview][data-tq-box] > .tq-published-table { flex: 1 1 auto; min-height: 0; max-height: none; }
+/* ...in one row's room, as its count says (outputs.lines; taskOutputs PER_LINE) */
+[data-tq-sheet-preview][data-tq-box] > .tq-published-tabs { flex: none; box-sizing: border-box; height: 27.8px; padding-top: 0; align-items: flex-end; }
 .tq-published[data-tq-turn-files] .tq-published-picture:not([data-tq-natural]) { display: flex; align-items: center; justify-content: center; }
 .tq-published[data-tq-turn-files] .tq-published-picture:not([data-tq-natural]) img { max-height: 100% !important; max-width: 100%; object-fit: contain; }
 .tq-published[data-tq-turn-files] .tq-published-picture[data-tq-natural] img { display: inline-block; vertical-align: top; max-width: 100%; }

@@ -204,7 +204,7 @@ export const mediaFit = (f) => {
 };
 
 // A TABLE OR A PAGE OF WORDS AT ITS OWN HEIGHT (round 36: a 4-row CSV stood in the turn's fixed 360px file body, 221px of it blank): its lines,
-// counted by the server (outputs.lines), reserve its room before it loads - a table's rows, a page's lines - never more than the turn's file body
+// counted by the server (outputs.lines), reserve its room before it loads - a table's rows, a workbook's sheet's, a page's lines - never more than the turn's file body
 // (FILE_H), past which it scrolls inside, as a long one always did. null where they are not known: that one waits in the fixed body
 export const FILE_H = "min(60vh, 360px)";
 const PER_LINE = { table: 27.8, md: 17 }, EDGE = { table: 1, md: 21 };

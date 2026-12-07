@@ -55,8 +55,13 @@ const label = (p) => isImage(p) && (isOutput(p) || p.kind === "shown") ? "pictur
   : isOutput(p) || p.preview ? (OUTPUT_LABEL[p.preview] || (/\.xlsm?$/i.test(p.name) ? "spreadsheet" : "file"))
   : (p.kind === "shown" ? (/csv/.test(type(p)) ? "table" : isText(p) ? "text" : "page") : "published page");
 
+// ...THE ROOM ITS LINES HOLD (taskOutputs.linesFit), the same on its wait, on why it could not be read and on its body: one box from its first frame
+const room = (fit, as = { "data-tq-fit": fit }) => (fit ? { "data-tq-natural": "", ...as, "data-tq-box": fit, style: { height: fit } } : {});
+
 // a workbook's sheet as the server read it (outputs.sheet): capped rows and columns, a tab per sheet
-function SheetPreview({ page }) {
+// ...IN ITS ROWS' ROOM (a recorded walk, 2026-12-07: a 4-row sheet stood in the turn's fixed file body, the rest of it blank; on another road the
+// box grew as it loaded): `fit`, counted by the server as a table's is - its tabs stay, the sheet under them scrolls (publishedPages.css)
+function SheetPreview({ page, fit }) {
   const [sheet, setSheet] = useState(""), [got, setGot] = useState(null), [err, setErr] = useState("");
   React.useEffect(() => {
     let live = true;
@@ -66,12 +71,11 @@ function SheetPreview({ page }) {
       .catch(async (e) => { const why = await fileError(e, "This workbook could not be previewed - Download it to open it."); if (live) setErr(why); });
     return () => { live = false; };
   }, [page.url, sheet]);
-  if (err) return <div className="tq-published-note">{err}</div>;
-  if (!got) return <div className="tq-published-note"><CircularProgress size={12} /></div>;
+  if (err || !got) return <div className="tq-published-note" {...room(fit, { "data-tq-fit-wait": "table" })}>{err || <CircularProgress size={12} />}</div>;
   const [head, ...rows] = got.rows || [];
   const cut = [got.more_rows && `${got.max_rows} rows`, got.more_cols && `${got.max_cols} columns`].filter(Boolean).join(" and ");
   return (
-    <div data-tq-sheet-preview="">
+    <div data-tq-sheet-preview="" {...room(fit, {})}>
       {got.sheets?.length > 1 && (
         <div className="tq-published-tabs" role="tablist">
           {got.sheets.map((n) => <button key={n} type="button" role="tab" aria-selected={n === got.sheet}
@@ -140,7 +144,7 @@ export function Preview({ page }) {
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
   const media = isMedia(page), none = isOutput(page) && !page.preview && !media;
   // ...a table or a page of words is as tall as it is (linesFit): its lines' room held while it loads, its own height once it has
-  const table = page.preview === "table" || /csv/.test(type(page)), fits = table ? "table" : /markdown/.test(type(page)) ? "md" : "", fit = fits && linesFit(page, fits);
+  const table = page.preview === "table" || /csv/.test(type(page)), fits = table || sheet ? "table" : /markdown/.test(type(page)) ? "md" : "", fit = fits && linesFit(page, fits);
   React.useEffect(() => {
     if (sheet || doc || media || none) return undefined;
     if (own != null) { setBody(own); return undefined; }
@@ -163,14 +167,14 @@ export function Preview({ page }) {
       });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [page.url, page.version, picture, pdf, sheet, doc, media, none, own]);
-  if (sheet) return <SheetPreview page={page} />;
+  if (sheet) return <SheetPreview page={page} fit={fit} />;
   if (doc) return <DocPreview page={page} />;
   if (none) return <div className="tq-published-note" data-tq-no-preview="">There is no preview for this kind of file here - Download it to open it.</div>;
   if (media) return <MediaPlayer key={page.url} page={page} />;
   // ...ITS WAIT, ITS BODY AND WHY IT COULD NOT BE READ STAND IN ONE BOX (the owner, 2026-12-03: nothing drawn changes size): a text file's folded
   // lines (TextWait), a table's or a page's counted lines (linesFit), else the turn's fixed file body - never the wait's own height, then its own
   if (text && (err || body == null)) return <TextWait said={err} />;
-  if (err || body == null) return <div className="tq-published-note" {...(fit ? { "data-tq-natural": "", "data-tq-fit-wait": fits, "data-tq-box": fit, style: { height: fit } } : {})}>
+  if (err || body == null) return <div className="tq-published-note" {...room(fit, { "data-tq-fit-wait": fits })}>
     {err || <CircularProgress size={12} />}</div>;
   // ...THE PAGE ITSELF, fitted to the frame's width - never the viewer's page list beside it (the owner, 2026-11-23: "show the full pdf not with
   // the side bar"); its toolbar stays for zoom, print and download
@@ -183,7 +187,7 @@ export function Preview({ page }) {
   if (table) {
     const [head, ...rows] = csvRows(body);
     return (
-      <div className="tq-published-table" {...(fit ? { "data-tq-natural": "", "data-tq-fit": fit, "data-tq-box": fit, style: { height: fit } } : {})}><FitTable>
+      <div className="tq-published-table" {...room(fit)}><FitTable>
         <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} title={c.length > 40 ? c : undefined}>{c}</td>)}</tr>)}</tbody>
       </FitTable></div>
@@ -191,7 +195,7 @@ export function Preview({ page }) {
   }
   return isHtml(page)
     ? <PageFrame title={page.name} html={shut(isImage(page) ? fitSvg(body) : body)} />
-    : <div className="tq-published-md" {...(fit ? { "data-tq-natural": "", "data-tq-fit": fit, "data-tq-box": fit, style: { height: fit } } : {})}><Md text={body} /></div>;
+    : <div className="tq-published-md" {...room(fit)}><Md text={body} /></div>;
 }
 
 // ...ITS BOX IS ITS LINES (the owner's screenshot, round 35: a 247-line diff folded to 12 stood in the turn's fixed-height file body, a blank

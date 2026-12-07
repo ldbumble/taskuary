@@ -282,14 +282,39 @@ def _track(f) -> list | None:
 
 # A TABLE OR A PAGE OF WORDS AT ITS OWN HEIGHT (round 36: a 4-row CSV stood in the turn's fixed 360px file body, 221px of it blank): the page
 # reserves its lines' room before it loads (taskOutputs.linesFit). Counted off the file's first 64 KB - its box is capped far below that
+# ...A WORKBOOK TOO (a recorded walk, 2026-12-07: a 4-row sheet stood in that fixed body, the rest of it blank): the rows its preview draws
 LINES_READ = 64 * 1024
 def lines(p) -> int | None:
-    "How many lines a CSV or markdown file `p` holds, counted in its first 64 KB - None for any other kind, or one that cannot be read."
-    if not re.search(r'csv|markdown', content_type(Path(str(p)).name)): return None
+    """How many lines the preview of `p` draws, counted in its first 64 KB: a CSV's or a markdown file's lines, a workbook's first sheet's rows
+    (and its row of tabs, where it has several sheets) - None for any other kind, or one that cannot be read."""
+    try: st = os.stat(p)
+    except OSError: return None
+    return _lines(str(p), st.st_size, st.st_mtime_ns)
+
+@lru_cache(maxsize=2048)
+def _lines(p: str, size: int, mtime: int) -> int | None:
+    "...once per file as it stands, as _reads_as_text: a list a page polls never opens the same book twice."
+    name = Path(p).name
+    if PREVIEW.get(Path(name).suffix.lower()) == 'sheet': return _sheet_lines(p)
+    if not re.search(r'csv|markdown', content_type(name)): return None
     try:
         with open(p, 'rb') as f: b = f.read(LINES_READ)
     except OSError: return None
     return b.count(b'\n') + (1 if b and not b.endswith(b'\n') else 0)
+
+def _sheet_lines(p) -> int | None:
+    "...a workbook's, off the head of its first sheet's own XML - no book is loaded: the last row it names, capped as its preview is (ROWS)."
+    import zipfile
+    tags = lambda b, tag: [dict(re.findall(rb'([\w:]+)="([^"]*)"', t)) for t in re.findall(rb'<' + tag + rb'\b[^>]*>', b)]
+    try:
+        with zipfile.ZipFile(p) as z:
+            head = lambda n: z.open(n).read(LINES_READ)
+            sheets = [s[b'r:id'] for s in tags(head('xl/workbook.xml'), b'sheet')]
+            at = next(r[b'Target'] for r in tags(head('xl/_rels/workbook.xml.rels'), b'Relationship') if r[b'Id'] == sheets[0]).decode()
+            rows = tags(head(at.lstrip('/') if at.startswith('/') else f'xl/{at}'), b'row')
+        n = max(len(rows), int(rows[-1].get(b'r', 0))) if rows else 1          # ...an empty sheet says so in one line
+        return min(n, ROWS) + (len(sheets) > 1)
+    except (OSError, KeyError, IndexError, ValueError, StopIteration, zipfile.BadZipFile): return None
 
 
 # ...AND A SHORT TEXT FILE CARRIES ITS WORDS (a recorded walk, 2026-12-06: a two-line post shown as a file stood 291 px tall while its words

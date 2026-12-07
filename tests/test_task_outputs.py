@@ -79,6 +79,21 @@ class TaskOutputsTests(unittest.TestCase):
         (self.dir / 'run.log').write_text('x\ny\n', encoding='utf-8')
         self.assertNotIn('lines', outputs.row(self.tid, self.dir / 'run.log', 'run.log'), 'a text file folds by its own lines (TextView)')
 
+    def test_a_workbook_carries_the_rows_its_preview_draws_so_the_page_reserves_them(self):
+        # a recorded walk, 2026-12-07: a 4-row sheet stood in the turn's fixed body, the rest of it blank - and on another road its box grew as it loaded
+        from openpyxl import Workbook
+        def book(name, rows, sheets=1, gap=0):
+            wb = Workbook(); ws = wb.active
+            for i in range(rows): ws.append([f'r{i}', i])
+            if gap: ws.cell(row=rows + gap, column=1, value='Total')
+            for i in range(1, sheets): wb.create_sheet(f'More {i}').append(['x'])
+            wb.save(self.dir / name); return self.dir / name
+        for name, rows, sheets, gap in (('short.xlsx', 4, 1, 0), ('gap.xlsx', 4, 1, 3), ('tabs.xlsx', 4, 3, 0), ('long.xlsm', outputs.ROWS + 50, 1, 0), ('empty.xlsx', 0, 1, 0)):
+            f = book(name, rows, sheets, gap); drawn = outputs.sheet(f)
+            self.assertEqual(outputs.row(self.tid, f, name).get('lines'), max(len(drawn['rows']), 1) + (sheets > 1), f'{name}: the rows its preview draws, and its tabs')
+        (self.dir / 'broken.xlsx').write_bytes(b'not a workbook')
+        self.assertNotIn('lines', outputs.row(self.tid, self.dir / 'broken.xlsx', 'broken.xlsx'), 'one that cannot be read waits in the fixed body, and no error')
+
     def test_a_short_text_file_carries_its_words_so_it_is_drawn_whole_at_once(self):
         # a recorded walk, 2026-12-06: a two-line post shown as a file stood 291 px tall while its words were fetched, then 111
         (self.dir / 'post.txt').write_bytes(b'Meet our new rye loaf.\nCome by today.')

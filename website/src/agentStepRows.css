@@ -32,7 +32,7 @@
 .tq-aui-step em { color: var(--tq-warning, #8a6d1f); font-size: 11px; font-style: normal; white-space: nowrap; }
 .tq-aui-step.tq-aui-tool-error em { color: var(--tq-danger, #9a4e53); }
 /* ...a step the agent retried and got through (agentSteps `recovered`): a quiet note, never the failure's red */
-.tq-aui-step.tq-aui-tool-recovered em, .tq-aui-step.tq-aui-tool-none em { color: var(--tq-muted, #858078); }
+.tq-aui-step.tq-aui-tool-recovered em, .tq-aui-step.tq-aui-tool-refused em, .tq-aui-step.tq-aui-tool-none em { color: var(--tq-muted, #858078); }
 .tq-aui-step-thought summary, .tq-aui-step-thought .tq-aui-step-line { font-style: italic; color: var(--tq-muted, #858078); }
 .tq-aui-step pre { margin: 2px 0 6px 21px; padding: 8px 10px; max-height: 220px; overflow-x: hidden; overflow-y: auto; border-radius: 7px;
   background: var(--tq-inset, #f1ede5); color: var(--tq-text, #3f423c); font: 10.5px/1.45 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }

@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { wholeTables, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -276,21 +276,12 @@ const CardPart = ({ p }) => { const got = React.useContext(CardsCtx)?.get(p.card
 const TurnWorkView = ({ data, now, k }) => {
   const at = React.useContext(WorkCtx);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
-  // ...AND A TURN THAT ENDED HAS NOTHING STILL AT WORK (the owner, 2026-11-05: a step kept its spinner under the answer): a call that never got
-  // its result before the answer was filed is drawn done, never circling. IN A CHAT A STEP IS NEVER "FAILED" (the owner, 2026-11-05: "it's just a
-  // internal thought failure, for the user the task is getting done. failure means nothing") - a TURN that failed says so in its own words
-  const calm = (st) => (!now && st.status === "running" ? { ...st, status: "done", alongside: false }
-    : chat && (st.status === "error" || st.status === "recovered") ? { ...st, status: "done" } : st);
-  // ...AND A TRY THE AGENT MADE GOOD IS FOLDED INTO THE TRY THAT WORKED (the real-Claude walk, 2026-11-19: a Write refused for a file not read
-  // yet, then made, stood twice - its error the agent's to read, the owner's only the step that worked)
-  const parts = (data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []))
-    .map((p) => (p.type === "work" ? { ...p, steps: p.steps.filter((st) => !(chat && st.status === "recovered")).map(calm) } : p))
-    .filter((p) => p.type !== "work" || p.steps.length);
+  const parts = calmParts(data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []), now, chat);
   // ...where nothing sums a turn up (the dock), its trail as ever: one line a step, its edits among them
   if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
-  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={wholeTables(p.text, now && p === parts.at(-1))} data-tq-words="" /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={p.text} data-tq-words="" /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
     : p.type === "card" ? <CardPart key={p.id} p={p} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
@@ -463,7 +454,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
   const sum = t.summary, words = answerOf(t, base), copy = saidOf(t) || words;
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
   const skills = React.useContext(SkillNames), parts = useMemo(() => skillTurn(base, copy, skills, live), [base, copy, skills, live]);
-  const { parts: drawn, answer } = useMemo(() => foldShown(parts, words), [parts, words]);
+  const { parts: drawn, answer } = useMemo(() => foldShown(parts, words, live), [parts, words, live]);
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
   const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !ask && !asked?.length;
   // ...and never under the turn's own open question (the audit, 2026-11-15: "What is your plate number?" in its words, then "For you to do:
@@ -489,7 +480,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
     {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
-      {!!said && <SaidText text={wholeTables(said, live)} mid={key} />}
+      {!!said && <SaidText text={said} mid={key} />}
       {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
           again" (the 2026-11-18 walks) - pressed, it is his line "Try again." and the agent goes on */}
       {owes && !live && sum?.retry && !!again && <div style={{ marginTop: 8 }}><AgainButton again={again} /></div>}

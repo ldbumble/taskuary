@@ -402,12 +402,16 @@ const API_HANDS = {
   browsersignup: () => ({ kind: "page", summary: "Sent the sign-up form", browser: true }),
   findtools: () => ({ kind: "plan", summary: "Looked for the right tool" }),
 };
-// A REFUSED CALL IS THE AGENT'S, NEVER A ROW OF HIS CHAT (locked rule 1: a bad card is never shown; HIPAA walk 6: a `show` refused for its spec
-// read "showed you 'Print Run Cost Comparison'"; the hold probe, 2026-12-01, and walk 3, 2026-12-03: "could not set up the step for your yes",
-// "could not show you 'Payworth payroll schedule'" over what the agent fixed at once). One of Taskuary's own tools that answered with a refusal
-// - {ok: false}, an error - did nothing: the agent was told the exact fix, and his chat shows only what was done. One never answered is no refusal
+// A ROW ONCE DRAWN IS NEVER TAKEN AWAY (locked rule 10; the design judge, 2026-12-07: a second `propose` stood as a row over a waiting card, was
+// refused after his press and vanished, and the card moved up 26 px). One of Taskuary's own tools that answered with a refusal - {ok: false}, an
+// error - did nothing, and its row says so where it stands, quietly (`refused`: "not run"): never "failed", never the act it would have been
+// (HIPAA walk 6: a refused `show` read "showed you 'Print Run Cost Comparison'"). The exact fix is the agent's. One never answered is no refusal
 const CARD_CALLS = new Set(["propose", "proposereply", "proposeemail", "proposepost", "askowner", "handover"]);
-const refused = (s) => s.status === "error" && !s.never && s.own;
+// ...the calls whose answer is a card (chatStream.eventsOf: the one of a turn's open calls that raised the card they are held at)
+export const raisesCard = (name) => CARD_CALLS.has(key(String(name || "").split("__").pop()));
+// ...in the present, never the past of an act that did not happen: "Showing you 'Run sheet'" beside "not run"
+const failedAs = (s) => { if (!s.own || s.never) return "error"; s.summary = s.doing || present(s.summary); return "refused"; };
+const idle = (s) => s.status === "notdone" || s.status === "refused";
 // ...said for what it is, never what it would do (the visual check, 2026-12-01: "clicked on the page" over a held Submit that had not clicked)
 export const HELD_SAY = "Held for your press";
 const refusedOwn = (out) => { try { const j = JSON.parse(String(out || "")); return !!j && typeof j === "object" && j.ok === false; } catch { return false; } };
@@ -491,7 +495,8 @@ const ING = { Read: "Reading", Searched: "Searching", Wrote: "Writing", Edited: 
   Checked: "Checking", Went: "Going", Reloaded: "Reloading", Scrolled: "Scrolling", Closed: "Closing", Pressed: "Pressing", Ticked: "Ticking",
   Unticked: "Unticking", Chose: "Choosing", Uploaded: "Uploading", Saved: "Saving", Started: "Starting", Drafted: "Drafting", Marked: "Marking",
   Filled: "Filling", Asked: "Asking", Showed: "Showing", Deleted: "Deleting", Moved: "Moving", Renamed: "Renaming", Copied: "Copying",
-  Thought: "Thinking", Laid: "Laying" };
+  Thought: "Thinking", Laid: "Laying", Kept: "Keeping", Took: "Taking", Brought: "Bringing", Set: "Setting", Left: "Leaving", Told: "Telling",
+  Signed: "Signing", Sent: "Sending", Drew: "Drawing", Added: "Adding" };
 export const present = (s) => { const t = String(s || ""), m = /^([A-Z][a-z]+)\b/.exec(t); return m && ING[m[1]] ? ING[m[1]] + t.slice(m[1].length) : t; };
 // the row's words: what it is doing while it runs, what it did once done
 export const stepLabel = (s) => (s?.status === "running" ? s.doing || present(s.summary) : s?.summary || "");
@@ -605,11 +610,11 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       if (step.erred) continue;
       if (e.detail?.never) step.never = true;
       // ...one held at its card waits for his press - never failed, never done before he pressed (chatStream.eventsOf)
-      // ...but a call that raised that card itself did what it says (walk 38: "held for your press" over a question): only a step Taskuary held is held
-      if (e.detail?.held) { if (CARD_CALLS.has(key(String(step.tool || "").split("__").pop()))) step.status = "done"; else [step.status, step.summary] = ["held", HELD_SAY]; continue; }
+      // ...but the call that raised that card itself did what it says (walk 38: "held for your press" over a question): only a step Taskuary held is held
+      if (e.detail?.held) { if (e.detail.held === "raised") step.status = "done"; else [step.status, step.summary] = ["held", HELD_SAY]; continue; }
       // a step Taskuary HELD for the owner's yes (shellgate, browsergate) did not fail: it waits - red "failed" over a held delete read
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
-      step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");
+      step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : failedAs(step));
       if (step.status === "held") step.summary = HELD_SAY;
       // A STEP'S LINE IS ITS OUTCOME (the tools judge, 2026-12-06: "Looked at your calendar" over "Not done: no calendar is connected, so nothing
       // was read"): one of Taskuary's own that answered it did nothing reads what it said, never the act it would have been
@@ -633,9 +638,9 @@ export function stepsOf(trace, { keepStart = true } = {}) {
     } else if (e.type === "error") {
       // ...A FAILED CALL IS ITS OWN STEP, FAILED: one plain line, its output folded under it (design round 4, 2026-11-19: a filed turn kept the
       // failure as a note of its own, "⚠ Exit code 127 ⏎ which: no python3 in (...a PATH 600 characters long)", red under "Ran which python3")
-      const call = e.name && [...byId.values()].reverse().find((s) => s.tool === e.name && s.status !== "error");
+      const call = e.name && [...byId.values()].reverse().find((s) => s.tool === e.name && !["error", "refused"].includes(s.status));
       // ...whichever comes first: the chat hands a turn's results in after its calls (chatStream.turnParts), so the result never undoes it
-      if (call) { call.status = "error"; call.erred = String(e.detail?.result || e.error || ""); call.output = call.erred || call.output; continue; }
+      if (call) { call.status = failedAs(call); call.erred = String(e.detail?.result || e.error || ""); call.output = call.erred || call.output; continue; }
       // ...A TOOL'S REFUSAL IS THE AGENT'S (design round 5, 2026-11-19: a tick refused for a missing argument stood in the chat as "⚠ ``` `item`
       // was not given Next: call tick again ... The input schema is: {...}"): one a call of this turn names - a plumbing call no row stands
       // for, or one already failed - reaches the agent only; he sees at most its row, retried
@@ -644,7 +649,6 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       steps.push({ id: `error-${steps.length}`, kind: "error", summary: `⚠ ${forOwner(e.detail?.result || e.error, ownTool(e.name)) || "Taskuary could not answer."}`, detail: "", status: "error" });
     }
   }
-  for (let i = steps.length - 1; i >= 0; i -= 1) if (refused(steps[i])) steps.splice(i, 1);
   // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered.
   // A failed call the same step later did without error is `recovered` - a quiet word; red stays for a failure nothing made good
   steps.forEach((s, i) => { if (s.status === "error" && "raw" in s
@@ -686,7 +690,8 @@ const together = (run) => {
 const statusOf = (run) => run.some((s) => s.status === "running") ? "running" : run.some((s) => s.status === "error") ? "error"
   : run.some((s) => s.status === "held") ? "held" : run.some((s) => s.status === "refused") ? "refused" : run.some((s) => s.status === "recovered") ? "recovered" : run.every((s) => s.status === "none") ? "none"
   : run.every((s) => s.status === "notdone") ? "notdone" : "done";
-const detailOf = (s) => [s.raw, s.output && `→ ${s.output.length > 1500 ? `${s.output.slice(0, 1500)}…` : s.output}`].filter(Boolean).join("\n");
+// ...a refusal's words - the exact fix, the agent's next step - are the agent's (stepWhy): its row is its one line, nothing behind it
+const detailOf = (s) => (s.status === "refused" ? "" : [s.raw, s.output && `→ ${s.output.length > 1500 ? `${s.output.slice(0, 1500)}…` : s.output}`].filter(Boolean).join("\n"));
 // A ROW WHOSE OUTPUT THE CHAT LEFT OUT (chatlog._cut: a finished turn's long output, fetched when he opens the row) carries where it is fetched
 // (`more`) and each call it stands for (`outs`); `withOutputs` is its detail once the outputs came - the same words detailOf says of a whole one
 const cutOf = (run) => (run.some((x) => x.cut) ? { more: run.find((x) => x.more)?.more, outs: run.map((x) => ({ id: x.id, raw: x.raw, output: x.output })) } : {});
@@ -714,7 +719,7 @@ function group(steps) {
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
                || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))
            // ...and a call that did nothing never joins one that did: each reads its own outcome
-           && (steps[j].status === "notdone") === (s.status === "notdone")) j += 1;
+           && idle(steps[j]) === idle(s)) j += 1;
     const run = steps.slice(i, j);
     const summary = run.length > 1 ? together(run) : null;
     // ...and a run still under way is doing its NEWEST call: "Reading 3 files" said less than "Reading BudgetTable.js"

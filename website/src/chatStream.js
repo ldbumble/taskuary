@@ -5,7 +5,7 @@
 //   as sessionrecord reads it, an ACP session's updates as conversation.acp_steps does), read into trace events (eventsOf).
 // Trace events are the one currency: turnParts reads them into a turn's parts - its words, its work (agentSteps.stepsOf, one line a step),
 // each edit its own row with its diff ("Edited budget.py (+12 −3)"), its plan a checklist. Whatever drew them, a turn is those parts.
-import { baseName, describeCall, isWork, present, stepsOf } from "./agentSteps.js";
+import { baseName, describeCall, isWork, present, raisesCard, stepsOf } from "./agentSteps.js";
 import { editHunks, stat } from "./diffView.js";
 import { isSignin } from "./browserSplit.js";
 import { liveTerminal } from "./taskLayout.js";
@@ -45,10 +45,18 @@ export const withCards = (steps, cards) => {
   return [...after(null), ...(steps || []).flatMap((s) => [s, ...after(s.id)]), ...after(undefined)];
 };
 // ...AND ONE HELD AT ITS CARD IS NEITHER RUNNING NOR OVER (the visual check, 2026-12-01: "could not ask you" over every card that waited, and a
-// "Running ... push --force" spinner over a force-push still held): a call the card right after it answers - its card the next thing, still
-// waiting, its answer not come - is held, and its card says the rest
-const heldAt = (steps, i, s, output) => steps[i + 1]?.k === "card" && steps[i + 1].card?.status === "pending" && !OVER.includes(s.status) && !output;
-export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) => {
+// "Running ... push --force" spinner over a force-push still held): EVERY call still open - its answer not come - when a card of its turn waits
+// is held at that card (locked rule 3), not only the one right over it (the design judge, 2026-12-07: a second `propose` of the same message read
+// "asked for your yes" as done over the card it was held at, nothing asked yet). The one that raised the card reads as what it raised - the first
+// of them that is a card's own call: calls are answered in the order made - and every other as held for his press. -> Map(step -> "raised" | "held")
+const heldAt = (steps) => { const out = new Map(); let open = [];
+  for (const s of steps) {
+    if (s.k === "tool" && !OVER.includes(s.status) && !String(s.output || "").trim()) open.push(s);
+    else if (s.k === "card" && s.card?.status === "pending") { const by = open.find((x) => raisesCard(x.name)); open.forEach((x) => out.set(x, x === by ? "raised" : "held")); open = []; }
+  }
+  return out; };
+// ...and a log's newest call is the last STEP: the card it is held at, drawn after it, is no step that came after
+export const eventsOf = (steps, running, tail = true, held = heldAt(steps), last = steps.findLastIndex((s) => s.k !== "card")) => steps.flatMap((s, i) => {
   const id = s.id || `t${i}`, output = String(s.output || "").trim();
   if (s.k === "tool") return [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args: argsOf(s), output,
       ...(s.parent ? { parent: s.parent } : {}), ...(s.edit ? { edit: s.edit } : {}), ...(s.file ? { file: s.file } : {}),
@@ -57,8 +65,8 @@ export const eventsOf = (steps, running, tail = true) => steps.flatMap((s, i) =>
       ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
       // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
       ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}), ...(s.cut ? { cut: s.cut, more: s.more } : {}) } },
-    ...(heldAt(steps, i, s, output) ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: true } }]
-      : runs(s, running, tail && i === steps.length - 1) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output), ...(s.count !== undefined ? { count: s.count } : {}) } }])];
+    ...(held.has(s) ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: held.get(s) } }]
+      : runs(s, running, tail && i === last) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output), ...(s.count !== undefined ? { count: s.count } : {}) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
   if (s.k === "said") return [{ type: "progress", name: "text", detail: s.text, ...(s.id ? { id: s.id } : {}) }];
@@ -141,6 +149,13 @@ export function turnParts(events, { keepStart = false, live = false } = {}) {
   // ...and its plan is the one row the agent keeps replacing (chatlog: one per plan, in place) - never a filter keeping the last of several
   return parts.map((p, i) => ({ ...p, id: p.id || `p${i}` }));
 }
+// ...AND A TURN THAT ENDED HAS NOTHING STILL AT WORK (the owner, 2026-11-05: a step kept its spinner under the answer): a call that never got
+// its result before the answer was filed is drawn done, never circling. IN A CHAT A STEP IS NEVER "FAILED" (the owner, 2026-11-05: "it's just a
+// internal thought failure, for the user the task is getting done. failure means nothing") - a TURN that failed says so in its own words.
+// ...AND EVERY ROW STAYS (locked rule 10; the design judge, 2026-12-07): a try the agent made good was taken out once its retry worked - it is
+// the row it was, said quietly (`recovered`: "retried - worked"). Only what a row says changes here, never which rows there are
+export const calmParts = (parts, live, chat) => (parts || []).map((p) => (p.type !== "work" ? p : { ...p, steps: p.steps.map((st) =>
+  (!live && st.status === "running" ? { ...st, status: "done", alongside: false } : chat && st.status === "error" ? { ...st, status: "done" } : st)) }));
 // A VIEW NAMED IS ONE VIEW, AND IT STAYS UP TO DATE IN THE CHAT (the owner, 2026-11-26: the renderer draws a view again from new input, and
 // never keeps an old one above): ANY view - a chart, a table, an availability - the agent shows again under the same `id` (viewspec.check) is
 // drawn once, at its newest call, as it now is; its earlier places draw nothing, and a turn that held only one of them draws nothing at all.
@@ -185,9 +200,13 @@ export const answerOf = (t, parts) => {
 };
 // ...and what he copies is all it said, its rows in their order
 export const saidOf = (t) => (t?.steps || []).filter((s) => s.k === "said").map((s) => String(s.text || "").trim()).filter(Boolean).join("\n\n");
-// ...AND A TABLE IN ITS WORDS THAT ITS VIEW ALREADY HOLDS IS A ROW OF ITS FOLD (walk 32: a view drawn, then the same rows again as a markdown
-// table under it): read by the table's grammar and the view's own cells, never by what the words mean - a table whose every row, its head
-// among them, is at least half cells the view holds. Kept in the fold, never deleted. -> {parts, answer}
+// ONE FATE FOR A TABLE IN ITS WORDS, DECIDED ONCE (walk 32: a view drawn, then the same rows again as a markdown table under it; an eval's
+// frames, 2026-12-06: a table streamed in row by row, its frame growing as each came; the design judge, 2026-12-07: a table drawn as it streamed
+// was folded away at the turn's end - the streaming hold and the filed fold each decided it). While its turn still writes it (`live`: the words
+// end in its rows, or in the heading over them) it is held back, whole. Once the words go past it, or the turn ends, it is a row of the fold
+// where a view shown BEFORE it holds its cells - a table whose every row, its head among them, is at least half cells of `held` - with the
+// heading directly over it; else it is drawn. Never decided again: a table drawn stays drawn, whatever is shown after it. Read by the table's
+// grammar and the view's own cells, never by what the words mean. -> the words in their order: [{text} | {table}]
 const MD_HEAD = /^\s*(#{1,6}\s+\S.*|\*\*[^*]+\*\*:?)\s*$/;
 const MD_ROW = /^\s*\|.*\|\s*$/, MD_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?$/;
 // ...a figure is its number, however it is written ("$8,060" in the words, 8060 with its format in the view)
@@ -195,10 +214,19 @@ const cellOf = (x) => { const s = String(x ?? "").replace(/[*_`]/g, "").replace(
   return /^-?\d+(\.\d+)?$/.test(n) ? String(+n) : s; };
 const cellsIn = (o, out = new Set()) => { if (o && typeof o === "object") Object.values(o).forEach((v) => cellsIn(v, out));
   else if (["string", "number"].includes(typeof o) && cellOf(o)) out.add(cellOf(o)); return out; };
-export const tablesOut = (text, held) => {
-  const lines = String(text || "").split("\n"), keep = [], tables = [];
+const NO_CELLS = new Set();
+export const tablePieces = (text, held = NO_CELLS, live = false) => {
+  let lines = String(text || "").split("\n");
+  if (live) {
+    let i = lines.length; while (i && !lines[i - 1].trim()) i -= 1;
+    let j = i; while (j && /^\s*\|/.test(lines[j - 1])) j -= 1;
+    let k = j; while (k && !lines[k - 1].trim()) k -= 1;
+    if (k && MD_HEAD.test(lines[k - 1])) j = k - 1;
+    if (j < i) lines = lines.slice(0, j).join("\n").replace(/\s+$/, "").split("\n");
+  }
+  const out = [], keep = [], said = () => { if (keep.join("").trim()) out.push({ text: keep.join("\n") }); keep.length = 0; };
   for (let i = 0; i < lines.length;) {
-    if (!(MD_ROW.test(lines[i]) && MD_RULE.test(lines[i + 1] || ""))) { keep.push(lines[i]); i += 1; continue; }
+    if (!(held.size && MD_ROW.test(lines[i]) && MD_RULE.test(lines[i + 1] || ""))) { keep.push(lines[i]); i += 1; continue; }
     let j = i + 2; while (j < lines.length && MD_ROW.test(lines[j])) j += 1;
     const rows = [lines[i], ...lines.slice(i + 2, j)].map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map(cellOf).filter(Boolean));
     if (rows.every((cs) => cs.filter((c) => held.has(c)).length * 2 >= cs.length)) {
@@ -206,20 +234,24 @@ export const tablesOut = (text, held) => {
       let k = keep.length; while (k > 0 && !keep[k - 1].trim()) k -= 1;
       const head = k > 0 && MD_HEAD.test(keep[k - 1]) ? [keep[k - 1], ""] : [];
       if (head.length) keep.length = k - 1;
-      tables.push([...head, ...lines.slice(i, j)].join("\n"));
+      said(); out.push({ table: [...head, ...lines.slice(i, j)].join("\n") });
     } else keep.push(...lines.slice(i, j));
     i = j;
   }
-  return [keep.join("\n").replace(/\n{3,}/g, "\n\n").trim(), tables];
+  said();
+  // ...words no table was taken out of are as they were written
+  return out.some((x) => x.table) ? out.map((x) => (x.table ? x : { text: x.text.replace(/\n{3,}/g, "\n\n").trim() })) : [{ text: lines.join("\n") }];
 };
-export const foldShown = (parts, answer) => {
-  const held = cellsIn((parts || []).filter((p) => p.type === "view").map((p) => p.spec?.elements));
-  if (!held.size) return { parts: parts || [], answer };
-  const folded = (id, tables) => ({ type: "said", text: tables.join("\n\n"), id, fold: true });
-  const out = (parts || []).flatMap((p) => { if (p.type !== "said") return [p];
-    const [kept, tables] = tablesOut(p.text, held); return tables.length ? [...(kept ? [{ ...p, text: kept }] : []), folded(`${p.id}:table`, tables)] : [p]; });
-  const [kept, tables] = tablesOut(answer, held);
-  return tables.length ? { parts: [...out, folded("answer:table", tables)], answer: kept } : { parts: out, answer };
+// ...a turn's parts with each table at its fate: `live`, its last part is still being written. A table of the fold is a part of its own where
+// it stood among the words (`fold`: runsOf keeps it in the fold), the words after it a part after it - so what is written on never moves it
+export const foldShown = (parts, answer, live = false) => {
+  const held = new Set(), all = parts || [];
+  const out = all.flatMap((p, i) => {
+    if (p.type === "view") cellsIn(p.spec?.elements, held);
+    return p.type !== "said" ? [p] : tablePieces(p.text, held, live && i === all.length - 1)
+      .map((x, k) => (x.table ? { type: "said", text: x.table, id: `${p.id}:${k}`, fold: true } : { ...p, text: x.text, id: k ? `${p.id}:${k}` : p.id }));
+  });
+  return { parts: out, answer: tablePieces(answer, NO_CELLS, live)[0].text };
 };
 // ...and a fold is drawn round its steps, or round its words where it holds only words
 export const folding = (parts) => workCount(parts) > 0 || (parts || []).some((p) => p.type === "said" && String(p.text || "").trim());
@@ -264,7 +296,7 @@ const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids
 const workRows = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? [p] : p.type === "work" ? withKids(p.steps) : []));
 // ...AND ITS ONE LINE SAYS THE ROWS IT OPENS ON (the real-Claude walk, 2026-11-19: "3 steps - ran 2 commands, used a tool" opened on two rows,
 // and "1 step - used a tool" named nothing): counted from those rows, in their own words - the first few, then how many more
-const FEW = 3, LEADS = "skill";
+const FEW = 3, LEADS = "skill", NOT_RUN = "not run";
 const lower = (t) => String(t || "").replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
 // ...EVERY ROW SAID BY ITS OWN LINE (agentSteps, from what its tool is and what it answered), a line said twice said once, counted - never a word
 // of a guessed kind counted in its place (the design judge, walk 2, 2026-12-07: two web searches read "searched files 2 times", reads of the
@@ -277,7 +309,8 @@ export const foldLine = (parts) => {
   const rows = workRows(parts), n = rows.reduce((t, r) => t + callsOf(r), 0);
   if (!n) { const k = (parts || []).filter((p) => p.type === "said" && String(p.text || "").trim()).length; return k ? plural(k, "note") : ""; }
   const kinds = [], by = new Map();
-  for (const r of rows) { const k = r.type === "edit" ? "edit" : r.kind; if (!by.has(k)) { by.set(k, []); kinds.push(k); } by.get(k).push(r); }
+  // ...and a call that was not run (agentSteps `refused`) is counted as that, never said as the act it would have been
+  for (const r of rows) { const k = r.type === "edit" ? "edit" : r.status === "refused" ? NOT_RUN : r.kind; if (!by.has(k)) { by.set(k, []); kinds.push(k); } by.get(k).push(r); }
   // ...AND THE SKILL IT USED LEADS (walk 25, 2026-11-26: which skill did a job was said by one AI in its own words and by the others not at
   // all): his skill read by name (agentSteps `skill`) is named first, wherever in the turn it was read - never lost in "and 3 more"
   kinds.sort((x, y) => (y === LEADS) - (x === LEADS));
@@ -285,6 +318,7 @@ export const foldLine = (parts) => {
   const words = kinds.flatMap((k) => { const rs = by.get(k), once = new Map();
     // ...a call still at work in its present - "opening youtube.com", never "opened" over one that never finished (another owner's screen, 2026-11-29)
     for (const r of rs) { const w = r.code ? "" : lower(r.status === "running" ? r.doing || present(r.summary) : r.summary); once.set(w, (once.get(w) || 0) + callsOf(r)); }
+    if (k === NOT_RUN) { const c = rs.reduce((t, r) => t + callsOf(r), 0); return [[c === n ? NOT_RUN : `${c} ${NOT_RUN}`, c]]; }
     return [...once].map(([w, c]) => [w || `ran ${plural(c, "command")}`, c]); }).filter(([w]) => w);
   const said = words.slice(0, words.length > FEW ? FEW - 1 : FEW), more = n - said.reduce((t, [, c]) => t + c, 0);
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
@@ -540,14 +574,3 @@ export const onYouTurn = (items, { askAt = "", lettersAt = "", landAt = "" } = {
 // ...(a question the agent asked before is no wait while it works: the recorded walk, 2026-11-12, read "Waiting for your answer" over a turn
 // already at work on his answer - only a step it is stopped at, or a sign-in on the page, holds a turn at work)
 export const waitingOn = (list) => (isSignin(list?.asking) ? (list.asking.named ? list.asking.text : "Waiting for you to sign in") : "");      // ...a step the agent named, by its name
-
-// A TABLE IS DRAWN WHOLE, ONCE (an eval's frames, 2026-12-06: an agent's table streamed in row by row, its frame growing 98 -> 134 px as each row
-// came): while its turn still writes, words that end in table rows hold those rows back - the table is drawn once the words go past it or the
-// turn ends. Markdown's own grammar (a line that starts with "|"), never meaning
-export const wholeTables = (text, live) => {
-  if (!live) return text;
-  const ls = String(text || "").split("\n");
-  let i = ls.length; while (i && !ls[i - 1].trim()) i--;
-  let j = i; while (j && /^\s*\|/.test(ls[j - 1])) j--;
-  return j < i ? ls.slice(0, j).join("\n").replace(/\s+$/, "") : text;
-};

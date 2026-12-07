@@ -198,22 +198,25 @@ test("a markdown table the turn's view already holds is folded into its steps, i
   const shown = turnParts([{ type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "v1", args: view } },
     { type: "tool_result", name: "v1", detail: { tool_call_id: "v1", result: `Shown in the owner's chat. ${MARK}${JSON.stringify(view)}` } }]);
   const table = "| Day | High |\n|---|---|\n| **Mon** | 13 °C |\n| Tue | 11 °C |", other = "| Site | Owner |\n| --- | --- |\n| Ledger | Erin Blake |";
-  const { parts, answer } = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}` }], `${table}\n\nMonday is warmest.\n\n${other}`);
-  assert.equal(answer, `Monday is warmest.\n\n${other}`, "the view's rows leave the answer; another table stays");
-  assert.deepEqual(parts.filter((p) => p.type === "said").map((p) => [p.text, !!p.fold]), [["The week:", false], [table, true], [table, true]], "kept, in the fold");
+  const { parts } = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}\n\nMonday is warmest.\n\n${other}` }], "");
+  assert.deepEqual(parts.filter((p) => p.type === "said").map((p) => [p.id, p.text, !!p.fold]),
+    [["m1", "The week:", false], ["m1:1", table, true], ["m1:2", `Monday is warmest.\n\n${other}`, false]], "the view's rows are a row of the fold where they stood; another table stays");
   const runs = runsOf(parts);
-  assert.ok(runs.filter((r) => r.fold).every((r) => r.parts.every((p) => p.type === "said")), "the tables are a fold's rows");
+  assert.ok(runs.filter((r) => r.fold).every((r) => r.parts.every((p) => p.type === "said")), "the table is a fold's row");
   assert.ok(!runs.some((r) => !r.fold && r.parts[0].text === table), "never drawn standing");
+  const said = (text, before = shown) => foldShown([...before, { type: "said", id: "m1", text }], "").parts.filter((p) => p.type === "said");
   const cost = { root: "t", elements: { t: { type: "table", props: { columns: ["Vendor", "Total"], rows: [["Trainly", 8060]] } } } };
-  assert.equal(foldShown([{ type: "view", id: "v", spec: cost }], "| Vendor | Total |\n|---|---|\n| Trainly | $8,060 |").answer, "", "a figure is its number");
+  assert.deepEqual(said("| Vendor | Total |\n|---|---|\n| Trainly | $8,060 |", [{ type: "view", id: "v", spec: cost }]).map((p) => !!p.fold), [true], "a figure is its number");
   assert.deepEqual(foldShown([{ type: "said", id: "m1", text: table }], table), { parts: [{ type: "said", id: "m1", text: table }], answer: table }, "no view: as said");
   // ...and its heading goes with it (walk 33, Neon: the table folded, its heading left standing alone over the next section)
   for (const h of ["### The week", "**The week**"]) {
-    const got = foldShown(shown, `Here it is.\n\n${h}\n\n${table}\n\n### Notes\nMonday is warmest.`);
-    assert.equal(got.answer, "Here it is.\n\n### Notes\nMonday is warmest.", h);
-    assert.equal(got.parts.at(-1).text, `${h}\n\n${table}`, h);
+    const got = said(`Here it is.\n\n${h}\n\n${table}\n\n### Notes\nMonday is warmest.`);
+    assert.deepEqual(got.map((p) => p.text), ["Here it is.", `${h}\n\n${table}`, "### Notes\nMonday is warmest."], h);
   }
-  assert.equal(foldShown(shown, `The week is mild:\n\n${table}`).answer, "The week is mild:", "a sentence over it is prose, and stands");
+  assert.deepEqual(said(`The week is mild:\n\n${table}`).map((p) => p.text), ["The week is mild:", table], "a sentence over it is prose, and stands");
+  // ...ONE FATE, DECIDED ONCE (the design judge, 2026-12-07): a table said BEFORE its view was drawn stays drawn - never folded away after
+  const early = foldShown([{ type: "said", id: "m0", text: table }, ...shown, { type: "said", id: "m1", text: table }], "").parts.filter((p) => p.type === "said");
+  assert.deepEqual(early.map((p) => [p.id, !!p.fold]), [["m0", false], ["m1:0", true]], "the one before the view stands; the one after it is the fold's");
 });
 
 // ...AND WHAT HE NEEDS TO PRESS IS ON THE CARD: the agent's why for it, wherever its kind keeps it
@@ -479,11 +482,15 @@ test("the agent's words are its turn's rows, drawn once: the summary only where 
 
 // ...A TABLE STREAMED IN ROW BY ROW IS DRAWN ONCE, WHOLE (an eval's frames, 2026-12-06: its frame grew 98 -> 134 px as each row came)
 test("a turn still writing holds back the table its words end in, and draws it whole once the words go past it or the turn ends", async () => {
-  const { wholeTables } = await import("../src/chatStream.js");
+  const { tablePieces } = await import("../src/chatStream.js");
+  const whole = (t, live) => tablePieces(t, undefined, live).map((x) => x.text).join("");
   const head = "Six months of mail from Erin:\n\n| Month | Mails |\n|---|---|\n| June | 4 |";
-  assert.equal(wholeTables(head, true), "Six months of mail from Erin:", "its rows held while the turn writes them");
-  assert.equal(wholeTables(`${head}\n| July | 6 |\n`, true), "Six months of mail from Erin:", "the next row too");
-  assert.equal(wholeTables(`${head}\n\nThe busiest month was July.`, true), `${head}\n\nThe busiest month was July.`, "the words went past it: whole");
-  assert.equal(wholeTables(head, false), head, "the turn ended: whole");
-  assert.equal(wholeTables("No table here.", true), "No table here.");
+  assert.equal(whole(head, true), "Six months of mail from Erin:", "its rows held while the turn writes them");
+  assert.equal(whole(`${head}\n| July | 6 |\n`, true), "Six months of mail from Erin:", "the next row too");
+  assert.equal(whole(`${head}\n\nThe busiest month was July.`, true), `${head}\n\nThe busiest month was July.`, "the words went past it: whole");
+  assert.equal(whole(head, false), head, "the turn ended: whole");
+  assert.equal(whole("No table here.", true), "No table here.");
+  // ...and the heading over it waits with it: it is the table's title wherever the table goes (the fold, or the words)
+  assert.equal(whole("Here it is.\n\n### By month", true), "Here it is.", "a heading the words end in is not drawn until what is under it is known");
+  assert.equal(whole("Here it is.\n\n### By month\n\n| Month |", true), "Here it is.");
 });

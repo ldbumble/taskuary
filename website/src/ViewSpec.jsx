@@ -80,9 +80,11 @@ function TableBox({ deps, mark = null, children }) {
   return <div className="tq-view-table" ref={ref}><table>{children}</table></div>;
 }
 // ...AND A TABLE IN AN AGENT'S WORDS (md.jsx, the walk 2026-12-05: written as markdown it drew as a grid unlike its `show` table): the same frame,
-// card and box, its numbers right-aligned as here, its cells the words' own - a link in one stays a link
+// card and box, its numbers right-aligned as here, its cells the words' own - a link in one stays a link. It is part of the words, so it is as
+// wide as they are and every row stands (the owner, 2026-12-07, a report's table held to a card's width and two fifths of the chat, both ways
+// scrolled: "make this one fix not to cut things off") - only a table wider than the words scrolls sideways, by the one rule (tableFit.js)
 export const WordsTable = ({ children }) => (
-  <Artifact as="section" className="tq-dash tq-view" data-tq-view="" aria-label="A table from the agent">
+  <Artifact as="section" wide className="tq-dash tq-view tq-words-table" data-tq-view="" aria-label="A table from the agent">
     <div className="tq-view-el" data-tq-view-el="table"><section className="tq-view-card flush"><TableBox deps={[children]} mark={markNums}>{children}</TableBox></section></div>
   </Artifact>);
 

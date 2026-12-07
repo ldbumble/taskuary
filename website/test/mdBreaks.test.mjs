@@ -70,3 +70,14 @@ test("an agent's table in its chat is drawn as the view's table, a link in it ke
   assert.doesNotMatch(html, /class="tbl"/);
   assert.match(md(t), /class="tbl"/, "outside a task's chat: the words' own table"); assert.doesNotMatch(md(t), /tq-view-table/);
 });
+
+// the owner, 2026-12-07: a report's table stood in a box a card wide and two fifths of the chat tall, scrolled both ways - a table in the words
+// is part of them: as wide as they are (the frame's wide road, as a dashboard's), every row standing (no --v-body hold), sideways only past them
+test("an agent's table in its words is as wide as the words and stands whole, never held in a box", async () => {
+  const { mdIn } = await P, fs = await import("node:fs");
+  const rows = Array.from({ length: 25 }, (_, i) => `| ${i + 1} | northwind/ledger-${i} | ${1000 + i} | A long sentence saying what this repository does, in words |`).join("\n");
+  const html = mdIn(`| # | Repo | Stars | What |\n|---|---|---|---|\n${rows}`, 4);
+  assert.match(html, /class="tq-turn-frame tq-turn-wide tq-dash tq-view tq-words-table[ "]/, "the words' width, not a card's");
+  const css = fs.readFileSync(new URL("../src/viewSpec.css", import.meta.url), "utf8");
+  assert.match(css, /\.tq-words-table \.tq-view-table \{ max-height: none; \}/, "every row stands");
+});

@@ -101,10 +101,12 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
 
 def _after(store, turn: int, raised) -> str | None:
     """The step of turn row `turn` a card raised at `raised` (its review's stamp, or epoch) came after: the newest step of it in the log that came
-    before then - None before them all. Under the store's lock."""
-    for r in store.cx.execute("SELECT Key, At FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),)):
-        if _before(r['At'], raised): return r['Key']
-    return None
+    before then - None before them all. And where no call above that raised it, the newest step a call that raises a card, logged after its stamp
+    (its road told of the call late: _unraised): that call, right above it. Under the store's lock."""
+    rs = store.cx.execute("SELECT Key, At, Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),)).fetchall()
+    place = next((r['Key'] for r in rs if _before(r['At'], raised)), None)
+    late = rs[0] if rs and rs[0]['Key'] != place and _raises(json.loads(rs[0]['Body'] or '{}')) else None
+    return late['Key'] if late and _calls_short(store, turn, None, place) else place
 
 
 def place_old(cx) -> None:
@@ -241,6 +243,13 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
             key, old, step = f"{key}@{old['Id']}", None, {k: v for k, v in step.items() if v is not None}
         if old:
             _update(store, tid, old, state, step); store.cx.commit(); n = old['Id']
+        # ...THE CALL THAT RAISED A CARD READS ABOVE IT, HOWEVER LATE ITS ROAD REPORTS IT (the owner's live app, 2026-12-07, Codex over ACP: its
+        # tool ran and raised the card before the adapter told of the call, which stood under the card - "shouldn't this be on top of card??")
+        elif (c := _unraised(store, tid, step)):
+            cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
+                                   (int(tid), key, 'step', c['Parent'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
+            _update_(store, tid, c, None, {'after': key}); store.cx.commit(); n = cur.lastrowid
+            return _poke(store, tid) or n             # ...the card's place changed: the page reads it again
         # ...AND NOTHING NEW WHILE A CARD WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
         # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent is answered
         # that the card waits (agenttools.on_him, gate.tool_call), and what its road reports of them is no step of the chat
@@ -277,6 +286,31 @@ def _card_waits(store, tid: int) -> bool:
                                  f"(SELECT value FROM json_each(c.Body, '$.rids')))) AND NOT EXISTS "
                                  f"(SELECT 1 FROM chatlog l WHERE l.TaskId=c.TaskId AND l.Parent IS NULL AND l.Kind IN ({','.join('?' * len(HIS))}) "
                                  f"AND l.Id>c.Id) LIMIT 1", (int(tid), *HIS)).fetchone())
+
+
+def _raises(step: dict) -> bool:
+    "Is `step` a call whose answer is a card - an act, a question, a hand-over (agentSteps.raisesCard)?"
+    from .agenttools import acts, aliased
+    return step.get('k') == 'tool' and (acts(n := aliased(str(step.get('name') or ''), {})[0]) or n in ('ask_owner', 'hand_over'))
+
+
+def _calls_short(store, turn: int, upto: int, place) -> bool:
+    """Do the cards of turn row `turn` up to row `upto` (and one about to be put there, where `upto` is None) outnumber the card calls drawn
+    above the newest of them - the steps up to `place`? Then that card stands with no call that raised it. Under the store's lock."""
+    rows = store.cx.execute("SELECT Id, Key, Kind, Body FROM chatlog WHERE Parent=? ORDER BY Id", (int(turn),)).fetchall()
+    cut = next((r['Id'] for r in rows if r['Key'] == place), 0) if place else 0
+    calls = sum(1 for r in rows if r['Kind'] == 'step' and r['Id'] <= cut and _raises(json.loads(r['Body'] or '{}')))
+    return calls < sum(1 for r in rows if r['Kind'] == 'card' and (upto is None or r['Id'] <= upto)) + (upto is None)
+
+
+def _unraised(store, tid: int, step: dict):
+    """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the newest row of task `tid`'s log, a card not yet settled, nothing under it, that has
+    no call that raised it above it - the step goes right above it (its `after`). None where `step` raises no card, or none is owed one. Under
+    the store's lock."""
+    if not _raises(step): return None
+    c = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+    if not c or c['Kind'] != 'card' or c['View'] or c['Parent'] is None: return None
+    return dict(c) if _calls_short(store, c['Parent'], c['Id'], json.loads(c['Body'] or '{}').get('after')) else None
 
 
 SHOW, SHOWN = re.compile(r'(mcp__taskuary__)?show'), 'shown'
@@ -438,9 +472,10 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         side = also() if also else None
     kids, kept, out, turns = {}, {}, [], {}
     w = waits_from(rows)[0]
+    by = _above(rows, w)            # ...the call it was raised by, told of after it (_unraised), stands above it: never kept
     for r in rows:
         if r['Parent'] is None: continue
-        (kept if r['Id'] > w and r['Kind'] == 'step' else kids).setdefault(r['Parent'], []).append(r)
+        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
@@ -509,6 +544,10 @@ def waits_from(rows: list) -> tuple:
     c = next((r for r in rows if r['Kind'] == 'card' and r['State'] == 'pending' and r['Id'] > last and _drawn(r)), None)
     return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
 
+
+def _above(rows: list, w) -> str | None:
+    "The step card row `w` of `rows` stands right under (its `after`) - None where there is none."
+    return next((json.loads(r['Body'] or '{}').get('after') for r in rows if r['Id'] == w), None)
 
 
 def run_of(turn: dict, kids: list) -> float:
@@ -1280,7 +1319,8 @@ def pushed(store, tid: int, n: int) -> dict:
     if not r: return {}
     with store.lock: rs = [dict(y) for y in store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
                                                              f"({','.join('?' * len(HIS))})) ORDER BY Id", (int(tid), *HIS)).fetchall()]
-    if r['Id'] > waits_from(rs)[0]: return {}                  # ...written under a card that waits: kept, drawn once it is settled
+    w = waits_from(rs)[0]          # ...written under a card that waits: kept, drawn once it is settled - but the call it was raised by (_read)
+    if r['Id'] > w and r['Key'] != _above(rs, w): return {}
     x = _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:

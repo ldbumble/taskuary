@@ -246,6 +246,39 @@ def test_while_a_codex_question_waits_what_it_shows_or_ends_is_not_done_and_its_
     assert seen[-1] == 'said:s:codex1:c-m2' and seen[-2] == f'r:{rid}', 'what comes after his press goes under the card'
 
 
+def _in_turn(s, tid) -> list:
+    "The newest turn's steps and cards in the order the page draws them (chatStream.withCards: each card right after the step its row names)."
+    t = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn'][-1]
+    cs = t.get('cards') or []
+    return [c['id'] for c in cs if c['after'] is None] + [i for st in t['steps'] for i in [st['id'], *(c['id'] for c in cs if c['after'] == st['id'])]]
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize('late', ['after its row', 'after its stamp'])
+def test_the_call_that_raised_a_card_reads_above_it_however_late_its_road_tells_of_it(late):
+    """The owner's live app, 2026-12-07 (Codex over ACP): its email tool ran and raised a Reply card before the adapter reported the call, and
+    "1 step - asked for your yes" stood UNDER the card - "shouldn't this be on top of card??". The call came before the card: logged after the
+    card's row was put, or after its stamp and before the row, it stands right above it - while it waits and after his press alike - and
+    nothing else the agent does while it waits is written."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    chatlog.step(s, tid, 'codex1', 'c-read', {'k': 'tool', 'name': 'Read', 'file': 'thread.md'}, state='completed')
+    with mock.patch.object(chatlog, 'advance_soon'):
+        rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps(
+            {'action': 'send_email', 'to': 'erin@northwind.example', 'subject': 'Re: vendor review', 'text': 'Thanks Erin - attached.'})})
+        if late == 'after its row': chatlog.advance(s, tid)
+        time.sleep(1.1)            # the sleep is the point: stamps are whole seconds, and the late report must be stamped after the card's
+        call = {'k': 'tool', 'name': 'mcp__taskuary__propose_reply', 'text': 'Reply to Erin'}
+        chatlog.step(s, tid, 'codex1', 'c-mail', call, state='in_progress')
+        chatlog.advance(s, tid)
+    assert _in_turn(s, tid) == ['s:codex1:c-read', 's:codex1:c-mail', f'r:{rid}'], _in_turn(s, tid)
+    chatlog.step(s, tid, 'codex1', 'c-sh', {'k': 'tool', 'name': 'Bash', 'detail': 'ls'}, state='completed')
+    assert _in_turn(s, tid)[-1] == f'r:{rid}', 'nothing else is written under the card that waits'
+    s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    chatlog.step(s, tid, 'codex1', 'c-mail', {**call, 'output': 'asked for your yes - sent'}, state='completed')
+    assert _in_turn(s, tid) == ['s:codex1:c-read', 's:codex1:c-mail', f'r:{rid}'], 'its answer after his press stays above the card'
+
+
 def test_while_a_card_waits_its_agent_waits_and_nothing_it_starts_is_written_or_done():
     """The owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR
     BELOW.. EVER EVER EVER." Claude's main call is held at its card; what its subagent reports meanwhile is written nowhere, and every call of

@@ -461,6 +461,8 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             x.pop('text', None)
             # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
             if any(s.get('took') for s in x['steps']): x.pop('summary', None)
+            # ...nor one filed under a card that waits (its words kept with it, waits_from): its summary would say them beside the card
+            if kept.get(r['Id']): x.pop('summary', None)
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press

@@ -1012,7 +1012,7 @@ def makes_good(name: str) -> bool:
     "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"
     return name in ('show', 'ask_owner') or acts(name)
 def _failed(store, tid: int, name: str) -> None:
-    began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name)
+    began = _turn_began(store, tid); _FAILED[(id(store), int(tid))] = (time.time(), name, _ref(store))
     for at, item in _TICKED.pop((id(store), int(tid)), []):
         if at >= began:
             try: store.tick_checklist_item(int(tid), item, False, 'taskuary')
@@ -1020,7 +1020,12 @@ def _failed(store, tid: int, name: str) -> None:
 def _failed_now(store, tid: int) -> str:
     "The act that failed in task `tid`'s turn now running, by its tool's name - '' for none."
     got = _FAILED.get((id(store), int(tid)))
-    return got[1] if got and got[0] >= _turn_began(store, tid) else ''
+    # ...of THIS store: a store gone leaves its id to the next (CI, 2026-12-07: a later test's tick refused for an act another store's agent failed)
+    return got[1] if got and got[2]() is store and got[0] >= _turn_began(store, tid) else ''
+def _ref(store):
+    import weakref
+    try: return weakref.ref(store)
+    except TypeError: return lambda: store
 
 
 # A POST IS ONE THING THAT GOES TO ONE OR MORE NETWORKS (the owner, 2026-11-27: "if it's one thing 3 times on different systems they should be

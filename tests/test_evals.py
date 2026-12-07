@@ -1112,9 +1112,10 @@ def test_questions_answered_by_one_line_stood_on_one_card_each_under_its_own_req
 
 def test_every_network_at_the_stand_in_answers_each_post_its_own_address(tmp_path, monkeypatch):
     from evals import world
-    from taskuary import reports
+    from taskuary import linkedin, reports
     from taskuary.store import MemoryStore
     monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); monkeypatch.setattr(reports, 'REGISTRY', dict(reports.REGISTRY))
+    for f in ('whoami', 'days_left'): monkeypatch.setattr(linkedin, f, getattr(linkedin, f))          # ...the world stands in for LinkedIn's own calls: put back after
     nets = [*world.POSTED, 'mastodon']; world.build(MemoryStore(), {'networks': nets})
     urls = [reports.REGISTRY[f'{n}_post']({'text': t})['rows'][0]['url'] for n in nets for t in ('one', 'two', 'three')]
     assert len(set(urls)) == len(urls) and not any('{' in u for u in urls)

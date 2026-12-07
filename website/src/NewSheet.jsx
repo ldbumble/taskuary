@@ -46,6 +46,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { madeRow } from "./funnelPile.js";
 import SwitchAi from "./SwitchAi.jsx";
 import { usePicks } from "./SuggestChips.jsx";
+import { Transient, useDotsHost } from "./Transient.jsx";
 
 // what the card IS, as its title: New's own box asks, and a card the Assistant wrote from it says what it made of the words
 const TITLE = { chat: "What do you need?", agent: "An agent's job", workflow: "A routine", report: "A report", dashboard: "A dashboard",
@@ -185,6 +186,17 @@ const AboutField = React.memo(forwardRef(function AboutField({ kind, how, onRead
 // drawn in the conversation's own width instead of a dialog over the page. Without it the dialog stays for any other door.
 // `line`: the Assistant's line that wrote this card (concierge._new)
 // `initialChannel` / `initialTo`: Send something already addressed - a People hit's Message them (SearchEverything, trust audit F6)
+// HIS LINE SENT FROM NEW, as the chat draws his line - its own bubble, in the chat's one column (walk 8, 2026-11-20: outside the chat the message
+// grid's 66 px gutter took it, and his ask stood one word wide down the page) - and its "Working…" hanging under it, taking no room: a sign that
+// comes and goes is never in a chat's flow (Transient.jsx)
+export function SentLine({ text }) {
+  const [slot, host] = useDotsHost(true);
+  return <Box data-tq-new-sent="" sx={{ mt: 1.25 }}>
+    <div className="tq-aui-chat"><div className="tq-aui-message tq-aui-user" data-tq-chat-line="new"><div className="tq-aui-user-bubble" dir="auto">{text}</div></div></div>
+    {host}<Transient slot={slot}><div className="tq-aui-thinking" role="status" data-tq-working="" style={{ gap: 8, color: DIM, fontSize: 13 }}>
+      <CircularProgress size={12} sx={{ color: "inherit" }} />Working…</div></Transient></Box>;
+}
+
 export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,
   initialChannel = "", initialTo = "", initialMeeting = null }) {
   const [kind, setKind] = useState(initialKind);
@@ -472,12 +484,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi} extra={!noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {!!sentLine && <Box data-tq-new-sent="" sx={{ mt: 1.25 }}>
-            {/* ...as the chat draws his line - its own bubble, in the chat's one column (walk 8, 2026-11-20: outside the chat the message grid's 66 px
-                gutter took it, and his ask stood one word wide down the page) */}
-            <div className="tq-aui-chat"><div className="tq-aui-message tq-aui-user" data-tq-chat-line="new"><div className="tq-aui-user-bubble" dir="auto">{sentLine}</div></div></div>
-            <Box data-tq-working="" sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.75, color: DIM, fontSize: 13 }}>
-              <CircularProgress size={12} sx={{ color: "inherit" }} />Working…</Box></Box>}
+          {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
               onClick={(e) => { e.preventDefault(); onClose?.(); openAppLink(place("ai").href); }} sx={{ color: "inherit", fontWeight: 600 }}>connect one</Box>.</Typography>}

@@ -9,6 +9,7 @@
 // hover previews, click pins). Past chats slide over; New chat starts a fresh conversation.
 // Everything durable lives on the server; this file only draws and pushes buttons.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
@@ -1166,6 +1167,25 @@ function WorkingFor() {
   return line ? <span className="tq-working" data-tq-working="">{line}</span> : null;
 }
 
+// THE ANSWER ON ITS WAY (tq-pending, assistantView.css): only what will STAY is in the chat - its words as they stream, its steps, its work. What
+// comes and goes - the "…", how long it has been at it, its Stop - stands over the chat's foot in `slot`, taking no room (Transient.jsx; walk 2,
+// 2026-12-07: nothing transient in a chat's flow)
+export function PendingAnswer({ on, busy, words, steps = [], work = [], timed = false, slot = null, onStop }) {
+  const streaming = busy && !!words;
+  if (!on) return null;
+  return <>{(streaming || (busy && !!steps.length) || !!work.length) && <div className="tq-msg tq-pending"><div className="avatar"><AssistantMark /></div>
+    <div className="body">{streaming && <div className="tq-words" data-tq-words="">{looksMd(words) ? <Md text={words} /> : words.split("\n").map((p, i) => <p key={i}>{p}</p>)}</div>}
+      {busy && !!steps.length && <AgentSteps data={{ steps }} />}
+      {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}</div></div>}
+    {(!streaming || timed) && <Transient slot={slot}><div className="tq-aui-thinking tq-pending-sign" role="status" aria-label="The answer is on its way" data-tq-working="">
+      {!streaming && <span className="tq-typing"><i /><i /><i /></span>}
+      {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
+      {timed && <WorkingFor />}
+      {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}
+      {timed && <button type="button" className="tq-chip" style={{ marginLeft: 8 }} title="Stops the answer being written and gives you the chat back." onClick={onStop}>Stop</button>}
+    </div></Transient>}</>;
+}
+
 export default function AssistantView({ onOpenTask, onNavigate, active = true, request = null }) {
   const [state, setState] = useState(null);           // /api/concierge: the dock task, its turns, the AI choices
   // A set-up walk-through, running HERE. The conversation binds to that task's own session - which
@@ -1937,16 +1957,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ...and the "…" of a move in flight is no line said (the owner, 2026-11-05: "try to smooth"): read as one after the card, a Send and close or
   // Mark done threw the body to its end the moment the dots came - the card jumped up 50px, then the next one drew back at the top. The dots
   // wait under the card's floor (assistantView.css .tq-canvas-live) and the card holds still until the next one draws in its place
-  const lastSaid = (el) => [...el.querySelectorAll(".tq-msg:not(.tq-welcome-msg):not(.receipt):not(.tq-walk-dots)")].pop() || null;
+  const lastSaid = (el) => [...el.querySelectorAll(".tq-msg:not(.tq-welcome-msg):not(.receipt)")].pop() || null;
   const saidAfter = (live, said) => !!live && !!said && !live.contains(said) && !!(live.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING);
   // A CARD PUT ON THE TABLE IS PUT THERE, not slid there (the owner, 2026-11-05: "try to smooth"): the body scrolls smoothly for the owner's
   // reading, and the next task drew a line low under the one put down, then slid up to its place - the card's own placing goes at once
   const placeAt = (el, top) => { el.style.scrollBehavior = "auto"; el.scrollTop = top; el.style.scrollBehavior = ""; };
   const toEnd = (el) => {
     const live = [...el.querySelectorAll(".tq-canvas-live")].pop(), box = el.getBoundingClientRect(), r = live?.getBoundingClientRect(), said = lastSaid(el);
-    // ...the walk's dots under the card count for nothing there either: with them the end lay a line below the card, and the body went to it
-    const dots = el.querySelector(".tq-walk-dots"), slack = dots ? dots.getBoundingClientRect().height + 24 : 0;
-    const top = r && !saidAfter(live, said) && box.bottom + (el.scrollHeight - el.scrollTop - el.clientHeight) - r.bottom < 48 + slack;
+    const top = r && !saidAfter(live, said) && box.bottom + (el.scrollHeight - el.scrollTop - el.clientHeight) - r.bottom < 48;
     if (top) placeAt(el, el.scrollTop + r.top - box.top); else el.scrollTop = el.scrollHeight;
     stuck.current = !top;
     // ...and on a phone the newest line stands clear of the chat box under it, whatever lies over the body's foot
@@ -3521,6 +3539,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const popPending = winOn && (busy || phoneBusy) && !flight;
   const [boxOpen, setBoxOpen] = useState(false);
   const popRef = useRef(null), popBodyRef = useRef(null), boxRef = useRef(null), winOnRef = useRef(false);
+  const [popDots, popHost] = useDotsHost(), [tableDots, tableHost] = useDotsHost(true);
   winOnRef.current = winOn;
   // ...MINIMIZED, IT IS PUT AWAY, NOT ENDED (the owner, 2026-10-28: a "collapse" beside the ×, and "getting back is obvious"): the pill
   // says the conversation can be continued and counts the answers that came while it was away; this tab remembers it over a reload
@@ -3647,24 +3666,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     fit(); window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [popOpen, isMini, phone, popH, boxH]);
-  // ...a line of its own that stands under the card on the table only while the answer is on its way (tq-pending, assistantView.css) -
-  // or in the pop-up over it, where the answer it waits for will be
-  const pendingLine = <>{(busy || phoneBusy || nextComing || walkDots) && (
-            <div className={`tq-msg tq-pending${(nextComing || walkDots) && !(busy && words) ? " tq-walk-dots" : ""}`}><div className="avatar"><AssistantMark /></div>
-              <div className="body">{busy && words ? <div className="tq-words" data-tq-words="">{looksMd(words) ? <Md text={words} /> : words.split("\n").map((p, i) => <p key={i}>{p}</p>)}</div>
-                : <span className="tq-typing"><i /><i /><i /></span>}
-                {/* ...and how long it has been at it, where the dots alone were silent: its own clock, so the chat does not redraw each second */}
-                {busy && answering.current && !DEMO && <WorkingFor />}
-                {/* an answer that hangs had no way out: New chat is refused while one is being written (dock/new 409) */}
-                {busy && answering.current && !DEMO && (
-                  <button type="button" className="tq-chip" style={{ marginLeft: 8 }} title="Stops the answer being written and gives you the chat back."
-                    onClick={() => { api.post("/api/concierge/stop").catch(() => {}); stopRef.current?.abort(); }}>Stop</button>
-                )}
-                {busy && !!steps.length && <AgentSteps data={{ steps }} />}
-                {!!work.length && <div className="tq-work">{work.map((w, i) => <div key={i}>{w}</div>)}</div>}
-              </div>
-            </div>
-          )}</>;
+  // ...the answer on its way, under the card on the table or in the pop-up over it, where the answer it waits for will be: only what will STAY is
+  // in the chat - its words as they stream, its steps, its work (tq-pending, assistantView.css). What comes and goes - the "…", how long it has
+  // been at it, its Stop - stands over the chat's foot, taking no room (Transient.jsx; walk 2, 2026-12-07: nothing transient in a chat's flow)
+  const pendingLine = <PendingAnswer on={busy || phoneBusy || nextComing || walkDots} busy={busy} words={words} steps={steps} work={work}
+    timed={busy && answering.current && !DEMO} slot={popPending ? popDots : tableDots}
+    onStop={() => { api.post("/api/concierge/stop").catch(() => {}); stopRef.current?.abort(); }} />;
   const errLine = err && <Typography component="div" data-tq-err-line="" sx={{ color: "var(--tq-danger, #7a2f3c)", fontSize: 12, mb: 1 }}>{err}<ReportLink text={err} /></Typography>;
   // THE CHAT IS ITS OWN UNIT ON A DESK (the owner, 2026-10-29: "it looks weird coming out of the bottom bar"): from 760px wide the box
   // leaves the bar - the bar ends before it, a gap between them - and stands alone in the corner as a small pill, like any app's chat
@@ -3870,6 +3877,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
             </div>
           )}
           {!popPending && pendingLine}
+          {tableHost}
           {!popOpen && errLine}
           {/* the floor's Next is the filled button under the chat - no line telling the owner to press it (the owner, 2026-10-15: "Don't be
               dumb like saying click next to move on if it's obvious") */}
@@ -3911,6 +3919,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                 {popPending && pendingLine}
                 {popOpen && errLine}
               </div>
+              {popHost}
             </div>
           )}
           <RetryVerbs item={currentItem} failed={(pile?.items || []).filter((i) => i.lane === "unjudged").length}

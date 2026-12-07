@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { DotsSlot, Transient, useDotsHost } from "./Transient.jsx";
 import { noteChat } from "./chatRows.js";
 import { landingKey } from "./landing.js";
 import { says, subState } from "./laneSays.js";
@@ -450,14 +450,8 @@ const useWaitClock = (on) => {
   useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
   return on ? now : 0;
 };
-/* A SIGN THAT COMES AND GOES IS NEVER IN THE TRANSCRIPT (walk 2, 2026-12-07: the working dots under the agent's words went as its turn ended, and
-   the turn shrank 27 px while the next item drew): the chat holds only what stays. The dots and what the agent is doing stand over the chat's
-   foot, just above the box - a host of no height (`DotsSlot`) they are drawn into, taking no room, so their coming and going moves nothing.
-   The newest turn at work draws them there; where no host is given, nothing */
-export const DotsSlot = React.createContext(null);
-// ...`under`: the host stands under what it serves (PressedLine, an item's own box further down), the dots hanging below it
-const useDotsHost = (under = false) => { const [slot, setSlot] = useState(null);
-  return [slot, <div className={`tq-dots-host${under ? " tq-dots-under" : ""}`} data-tq-dots-host="" ref={setSlot} />]; };
+// ...THE WORKING DOTS STAND OVER THE CHAT'S FOOT, never in a turn (Transient.jsx): the newest turn at work draws them there
+export { DotsSlot };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
 export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
@@ -511,10 +505,10 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
           drawn in the middle of what was already there */}
       {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), over the chat's foot (DotsSlot) -
           never while its card is the newest thing it drew (an eval's frames, 2026-12-06): the card says what its press is doing */}
-      {live && newest && !!slot && !(drawn.at(-1)?.type === "card" && !said) && createPortal(<div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+      {live && newest && !!slot && !(drawn.at(-1)?.type === "card" && !said) && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
         data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
         ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
-        : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div>, slot)}
+        : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div></Transient>}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
           answered on it or in the box, and kept there with his answer (chatlog.asked_in) */}
       {!!asked?.length && <div data-tq-turn-asked=""><AskedCard qs={asked} onAnswer={asked.some((q) => q.open) ? onAnswer : null} /></div>}

@@ -57,6 +57,7 @@
 .tq-dots-host > .tq-aui-thinking { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 1; min-height: 22px; overflow: hidden; pointer-events: none; }
 [data-tq-canvas-item] .tq-dots-host > .tq-aui-thinking { bottom: calc(100% + 8px); }
 .tq-dots-under > .tq-aui-thinking { top: 0; bottom: auto; }
+.tq-dots-host button { pointer-events: auto; }          /* ...its Stop still pressed (the Assistant's answer on its way) */
 .tq-dots-host > .tq-aui-thinking .tq-aui-working-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tq-conv { padding-bottom: 28px; }
 /* ...and EACH MESSAGE OF A TURN IS A PARAGRAPH (the owner, 2026-11-11, over three messages of one working turn: stacked as consecutive lines,

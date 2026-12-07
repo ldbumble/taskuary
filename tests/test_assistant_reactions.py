@@ -1158,13 +1158,13 @@ class PipeTruthTests(unittest.TestCase):
         self.assertEqual([i['kind'] for i in rows], ['review'])            # one row, and it is the draft
         self.assertEqual(rows[0]['more'], 1)                               # ...which says how much it stands for
 
-    def test_a_draft_written_before_her_follow_up_is_set_aside_as_she_writes(self):
-        # ...written before her follow-up: her newer mail ends the reply that waited for her earlier one (walk 42), greyed as her mail
-        # lands so no card waits and her mail goes to the agent at once - never a draft left lit answering what is no longer her last word
+    def test_a_draft_written_before_her_follow_up_still_waits_for_his_press(self):
+        # ...written before her follow-up: only his own acts move the chat past a card (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE
+        # AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN") - her mail waits by the box, and the draft is still his to press
         s, tid, rid, rows = self._drafted_then_followed(drafted_h=4)
-        self.assertEqual(s.get_review(rid)['Status'], 'superseded')
-        self.assertEqual(proposals.written_past(s, tid), set())            # ...nothing still lit that she wrote past
-        self.assertNotIn('review', [i['kind'] for i in rows])
+        self.assertEqual(s.get_review(rid)['Status'], 'pending')
+        self.assertEqual(proposals.written_past(s, tid), set())
+        self.assertEqual([i['kind'] for i in rows], ['review'])
 
     def test_a_stopped_agent_gives_the_task_back(self):
         s, tid, mid, item = ResponseTests()._asked()

@@ -885,19 +885,21 @@ class TheList(unittest.TestCase):
         got = self.list()
         self.assertEqual([(c['review'], c['status'], c['was']['text'][:25]) for c in got['items'][-1]['cards']], [(rid2, 'withdrawn', 'Hi Gail, Leeds it is. Alex'[:25])])
 
-    def test_under_a_reply_draft_the_senders_newer_mail_greys_it_and_the_turn_that_hears_her_drafts_under_her_mail(self):
-        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail, live. Walk 42: on HIPAA AI and
-        Codex it stood lit, set aside on Claude CLI alone - her newer mail on the thread is the reply's end on every road (proposals.bears),
-        greyed at once, and set aside as she arrives (ingest._carry_on), so she is heard and never kept behind it (2026-12-03's dead end).
-        The turn that hears her drafts anew, its last thing, under her."""
+    def test_under_a_reply_draft_the_senders_newer_mail_waits_by_the_box_and_his_line_moves_past_it(self):
+        """The rail walk, 2026-11-12: the sender wrote again, and the draft to refresh stood ABOVE her new mail. The owner, 2026-12-06: "WHILE CARD
+        AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN" - only his own acts move the chat past a card (proposals.bears): her mail
+        waits by the box, the reply still his to press, nothing woken and nothing drawn under it. His line moves past it - greyed for good - and
+        the turn that hears them both drafts anew, its last thing, under her mail and his line."""
         from taskuary import proposals, wrapup
         self.say('Draft it.', 'l-one'); self.rest()
         rid = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, which city? Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']
-        next_second()
-        self.mail('Actually - can we make it Leeds?')
+        next_second(); calls = len(self.brain.calls)
+        mid = self.mail('Actually - can we make it Leeds?')
         got = self.list()
-        self.assertNotIn((rid, 'pending'), [(c['review'], c['status']) for x in got['items'] for c in x.get('cards') or []], 'greyed at once')
-        self.assertEqual(proposals.written_past(self.s, self.tid), {rid})
+        self.assertIn((rid, 'pending'), [(c['review'], c['status']) for x in got['items'] for c in x.get('cards') or []], 'still his to press')
+        self.assertEqual(proposals.written_past(self.s, self.tid), set())
+        self.assertIn(f'm:{mid}', [x['id'] for x in got['pending']], 'her mail waits by the box')
+        self.assertEqual(len(self.brain.calls), calls, 'nobody woken while the card waits')
         self.brain.delay = HOLD; self.say('Answer her.', 'l-two', wait=False); self.at_work()
         self.assertTrue(proposals.passed(self.s.get_review(rid)))
         rid2 = wrapup.agent_reply(self.s, self.tid, 'Hi Gail, Leeds is fine. Alex', 'assistant', sid=general.session_for(self.tid).sid)['review_id']

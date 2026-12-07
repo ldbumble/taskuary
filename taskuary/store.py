@@ -6210,7 +6210,7 @@ class SQLiteStore:
         only those that carried words; False, an answer with none too (an invite's Accept - rulebook.went_after)."""
         where, values = ["(rv.DeliveryState='sent' OR (rv.DeliveryState IS NULL AND rv.Status IN ('approved','edited','sent')))", "rv.Kind<>'action'", "rv.Kind<>'slot'",
                          *(["COALESCE(NULLIF(rv.FinalText,''), rv.DraftText, '')<>''"] if words else [])], []
-        if message_id is not None: where.append('rv.MessageId=?'); values.append(message_id)
+        if message_id is not None: where.append('COALESCE(rv.AnswersMid, rv.MessageId)=?'); values.append(message_id)      # ...the mail it answers, never its freshness pin
         elif task_id is not None: where.append('rv.TaskId=?'); values.append(task_id)
         elif conversation_id: where.append('m.ConversationId=?'); values.append(conversation_id)
         else: return []

@@ -44,3 +44,39 @@ def test_words_written_while_a_card_waits_are_kept_and_drawn_under_it_once_it_is
     while w.waiting(): w.press(w.waiting()[0], 'reject')
     got = said(w)
     assert got.count(WORDS) >= 1, 'drawn once the card is settled'
+
+
+def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_once_after_his_press(w):
+    """WHILE A CARD WAITS NOTHING HAPPENS (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER"; locked rule 3). The shape of
+    cards-stay A8: a post waits for his press, and the sender of the thread writes again by the real arrival road. Her mail moves nothing past
+    the card - only his own acts do - so the card stays lit and pressable, nothing is drawn under it, her mail waits by the box and nobody is
+    woken. His press runs the post; then her mail stands under the card, at the foot, and the agent is woken once and hears it."""
+    from taskuary import conversation, ingest, proposals
+    w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+    first = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                     'ToEmail': 'alex@northwind.example', 'Subject': 'The ledger portal', 'ConversationId': 'th-portal',
+                     'BodyText': 'Could you announce the ledger portal? Erin', 'Status': 'routed'})
+    a = w.post(); w.says('The post is set up.')          # ...raised before the chat was ever read: its thread is not written yet (A8's order)
+    before = rows(w.read())
+    assert ('arrival', f'm:{first}') in before[:before.index(('card', a, 'pending'))], f'the thread the card was raised on stands above it: {before}'
+    verdict = lambda *x, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'Erin follows up on the portal post.', 'new_job': None})
+    with w.wakes(), mock.patch.object(ingest, '_spawn', lambda f, *x, **k: f(*x, **k)):
+        mid = ingest.ingest_message(w.s, {'external_id': 'eb-2', 'channel': 'email', 'conversation_id': 'th-portal', 'subject': 'RE: The ledger portal',
+                                          'body': 'Also mention the export fix, please. Erin', 'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example',
+                                          'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}, llm=verdict)['message_id']
+        chatlog.catch_up(w.s, w.tid)
+    assert w.s.get_message(mid)['TaskId'] == w.tid, 'her mail joined the task'
+    assert w.woken == [], 'nobody is woken while the card waits'
+    got = w.read()
+    assert w.s.get_review(a)['Status'] == 'pending' and a not in proposals.written_past(w.s, w.tid), 'her mail moves nothing past the card'
+    assert rows(got) == before, f'nothing written above or below the waiting card: {rows(got)}'
+    assert f'm:{mid}' in [p['id'] for p in got.get('pending') or []], 'her mail waits by the box'
+    assert chatlog.card_waits(w.s, w.tid) and chatlog._card_waits(w.s, w.tid), 'every road reads the card waiting: nothing the agent writes is drawn'
+    out = w.press(a)
+    assert out.get('ok') is not False and w.net.posted == ['The ledger portal is live.'], f'the press runs the post as shown: {out}'
+    assert len(w.woken) == 1, f'woken once, by the settle: {w.woken}'
+    conversation.hear(w.s, w.tid, turn=True)                      # ...the turn the wake began takes what waited
+    got = rows(w.read())
+    at, m = next(i for i, r in enumerate(got) if r[:2] == ('card', a)), got.index(('arrival', f'm:{mid}'))
+    assert got[:at] == [r for r in before if r[:2] != ('card', a)][:at] and m > at, f'her mail at the foot, under the settled card: {got}'
+    assert ('mail', str(mid)) in {(r['Kind'], r['Ref']) for r in w.s._rows('SELECT Kind, Ref FROM heard WHERE TaskId=?', (w.tid,))}, 'the agent heard it'

@@ -472,8 +472,8 @@ def _waits(u: dict) -> list:
 
 
 SCREEN_HEAD = ("WHAT THE OWNER'S SCREEN SHOWS ON THIS TASK NOW, AND WHAT CAME OF EACH CARD (Taskuary's record - a card it does not name is not "
-               'on his screen; his own line greys what waited - never his answer to your question - a message only the cards to its sender or on '
-               'its thread, and a greyed card stays greyed where it stood unless you keep it):')
+               'on his screen; only his own line or mail greys what waited - never his answer to your question - and a greyed card stays greyed '
+               'where it stood unless you keep it):')
 NOTHING = 'Nothing waits for his press.'
 SETTLED = 6                     # the settled cards told, newest last: enough that a sent letter is never drafted again
 

@@ -1008,7 +1008,7 @@ def passed(rv: dict | None) -> bool:
 
 
 def greyed_by_input(rv: dict | None) -> bool:
-    "Whether review `rv` was set aside by an input that moved the chat past it (his line, a message) - the input's doing, never its agent's."
+    "Whether review `rv` was set aside by an input that moved the chat past it (his line, his own mail) - the input's doing, never its agent's."
     return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') == SET_ASIDE
 
 
@@ -1065,28 +1065,18 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
 
 
 def bears(store, r: dict, m: dict | None, reach=None) -> bool:
-    """DOES AN INPUT BEAR ON CARD `r` - what it greys (the owner, 2026-11-23, narrowing 11-16's "any input greys every waiting card": a chat
-    line from one colleague greyed another's ready reply, and its agent redrafted it for nothing). His own line on the task (`m` None) bears on
-    every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on.."; it
-    replaced walk 23's exception) - and what still applies is a new card of its agent's. A message of his own bears only on a card to
-    someone it went to, or on a card written on its own thread; anybody else's only on a reply draft to its own thread. Structure, never meaning. `reach`: the card's (reached)."""
+    """DOES AN INPUT MOVE THE CHAT PAST CARD `r` - THE ONE RULE, every road (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD
+    WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER"): only his own acts do. His line on the task (`m` None)
+    bears on every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved
+    on..") - and what still applies is a new card of its agent's. His own mail is his answer: it bears on a card to someone it went to, or on
+    one written on its own thread. Anybody else's message never does (the owner, 2026-12-03): it waits by the box while the card waits, the
+    card goes on his press as shown, and its agent hears it once the card is settled (ingest.asked, verdicts._row_ended). The chat's log
+    reads the same rule off its rows (chatlog.HIS). Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
-    # ...AND NOBODY ELSE'S MESSAGE MOVES THE CHAT PAST A CARD (the owner, 2026-12-03: what comes in while a card waits is a pending input by
-    # the box, and the card goes on his press as shown - ingest.asked): it greyed the card it bore on while it waited by the box, so the
-    # card could not be pressed, its settling never came, and the agent was never woken. Only what he wrote himself moves it
-    # ...SAVE THE REPLY IT ANSWERS (walk 42: a reply draft stood lit under the sender's newer mail on HIPAA AI and Codex, and was set aside on
-    # Claude CLI alone): a reply written to a thread its sender has written on since answers what is no longer the last word - it is over,
-    # greyed with his edits kept, and its agent, woken by her mail, raises a new one if one is still owed (rules 10, 11). Set aside as the
-    # mail arrives (ingest._carry_on), on every road, so nothing waits and the mail is heard at once
-    from .conversation import DRAFTS
-    if not m.get('Own') and r.get('Kind') not in DRAFTS: return False
+    if not m.get('Own'): return False
     to, conv = reach or reached(store, r)
-    on_thread = bool(m.get('ConversationId')) and m['ConversationId'] == conv
-    if not m.get('Own'):           # ...her own, never another on it - and newer than the one it answers, never that one joined late
-        from .continuity import answers
-        return on_thread and str(m.get('FromEmail') or '').strip().lower() in to and int(m.get('MessageId') or 0) > int(answers(r) or 0)
     from .context import _recipients
-    return bool({a.lower() for a in _recipients(m)} & to) or on_thread
+    return bool({a.lower() for a in _recipients(m)} & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
 def reached(store, r: dict) -> tuple:
     "(the addresses card `r` goes to, the thread of the message it answers) - what a message bears on it by (bears), read once a card."
     from .continuity import addressees, answers
@@ -1151,21 +1141,19 @@ def _older(store, tid: int, inputs) -> dict:
 
 
 def inputs_since(store, tid: int, after: float = 0.) -> list:
-    """THE INPUTS NO AGENT HAS HEARD YET, newer than `after`, as (when, the message - None for his line, his line's comment): a line he typed (waiting, or kept for
-    a turn not begun), a message that joined the thread - never his own Send come back from his Sent folder, nor a stranger's words held
-    behind trust (origin.hold), which moved nothing on (recorded on the real CLI, 2026-11-15)."""
-    from . import conversation, general, origin
+    """HIS OWN INPUTS NO AGENT HAS HEARD YET, newer than `after` - what can move the chat past a card (bears) - as (when, the message - None for
+    his line, his line's comment): a line he typed (waiting, or kept for a turn not begun), a mail of his own that joined the thread - never his
+    own Send come back from his Sent folder (recorded on the real CLI, 2026-11-15), nor anybody else's message."""
+    from . import conversation, general
     led = {(r['Kind'], r['Ref']) for r in store._rows("SELECT Kind, Ref FROM heard WHERE TaskId=?", (int(tid),))}
     out = [(t, None, x) for x in store.list_comments(int(tid), internal=True)
            if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE) and not general.is_brief(x) and x.get('Actor') == 'owner'
            and (x.get('ActorType') == general.WAITING_TYPE or x.get('LineId') and ('line', str(x['LineId'])) not in led)
            and (t := conversation.ep(x['CreatedAt'])) > after]
-    mail = [x for x in conversation._mail(store, int(tid)) if x['T'] > after and ('mail', str(x['MessageId'])) not in led]
+    mail = [x for x in conversation._mail(store, int(tid)) if x.get('Own') and x['T'] > after and ('mail', str(x['MessageId'])) not in led]
     if not mail: return out
     mine = general.went_from_here(store, int(tid))
-    # ...the hold judged only where a sender's mail could be held: his own Send come back (Own) is no stranger's (a Send judged it again, ~20 reads)
-    held = {str(m) for m in (origin.hold(store, int(tid)) or {}).get('mids') or ()} if any(not x.get('Own') for x in mail) else set()
-    return out + [(x['T'], x, None) for x in mail if not (mine(x) if x.get('Own') else str(x['MessageId']) in held)]
+    return out + [(x['T'], x, None) for x in mail if not mine(x)]
 
 
 def moved_on(store, tid: int, after: float = 0.) -> float:
@@ -1177,8 +1165,8 @@ def moved_on(store, tid: int, after: float = 0.) -> float:
 def written_past(store, tid: int) -> set: return set(moved_past(store, tid))
 def moved_past(store, tid: int) -> dict:
     """THE CARDS THE CHAT HAS MOVED PAST - ONE FUNCTION FOR EVERY SURFACE (the owner, 2026-11-16: "it should be one code that action cards are no
-    longer useful once the chat moves on. It should gray out immediately, but don't go away"): every pending card older than an input no agent
-    has heard yet (moved_on, _older). From the moment the line is sent or the message joins, the chat draws it greyed where it stood
+    longer useful once the chat moves on. It should gray out immediately, but don't go away"): every pending card older than an input of his own no agent
+    has heard yet (inputs_since, bears). From the moment his line is sent or his own mail joins, the chat draws it greyed where it stood
     (conversation.items) and what waits on his press leaves it out (store.waiting_reviews / card.waiting_row: the pill, the rail, the board,
     the phone); `hear` settles it for good as its agent takes the input (set_aside_drafts, by this same rule). -> {review id: (its row, the
     input that moved past it)}."""

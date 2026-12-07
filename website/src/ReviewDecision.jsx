@@ -855,7 +855,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     : st.going ? { working: true, label: st.said || w.busy }
     : !st.live && !st.failed ? viewOf(row).mark === "aside" ? { mark: "aside", label: viewOf(row).aside || ASIDE_SAID } : { mark: "dismissed", label: `✗ ${st.said}` } : null;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
       face={post ? faceOf(row) : ""} label={post ? postHead(row) : headOf(act, shown) || act.title}
       fields={fields} press={stepRow || pressRow} connect={past || gone || row?.connect ? null : fix} after={after} aside={aside} failed={failed || (stepRow && err) || ""} onView={setViewing}

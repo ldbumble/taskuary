@@ -11,7 +11,7 @@ import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
-import { ASIDE_SAID, asLive, hearViews, viewOf, viewsHeard } from "./cardView.js";
+import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
 import Artifact, { FailLine } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { CODE } from "./codeBox.js";
@@ -37,11 +37,14 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   };
   // ...one the chat moved past is settled as set aside, its reason its one mark (ReviewCard's `passed`)
   const pressed = past ? "aside" : c.pressed, says = (!busy && (!pressed || pressed === "failed") && c.error) || err, id = (v) => `${c.steps[0]?.id}:${v}`, live = !pressed;
+  // ...HIS PRESS IS WORKING ON THE CARD AT ONCE, WHEREVER IT WAS PRESSED (locked rule 2; a recorded walk, 2026-12-07: pressed, the card read
+  // waiting until its step had run): here (`busy`) or as the server says a step's act runs (heldCard's `going`) - the one card state, as every card's
+  const going = live && (!!busy || c.going), running = going && busy !== "reject";
   useVerbs(`held:${c.steps[0]?.id}`, live && !past ? [
-    { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: !!busy, run: () => go("approve"), card: true },
-    { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: !!busy, run: () => go("reject"), card: true }] : [], toRow);
+    { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
+    { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
   return (<MovedPast on={past}>
-    <Artifact data-tq-held-steps={n} data-tq-act-state={pressed || "waiting"} sx={{ px: 1.5, py: 1.25 }}>
+    <Artifact data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} sx={{ px: 1.5, py: 1.25 }}>
       <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{c.title}</Typography>
       <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 11.5, color: FAINT }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
         <Box component="span" sx={{ color: DIM, fontWeight: 600 }}>{c.folder}</Box></Typography>
@@ -57,10 +60,10 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n")}</Box>}
       <Box data-tq-held-row="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: says ? "nowrap" : "wrap", "& > button": { flexShrink: 0 } }}>
         {live ? <>
-          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={!!busy} onClick={() => go("approve")}
-            startIcon={busy === "approve" ? <CircularProgress size={12} color="inherit" /> : null}>
-            {busy === "approve" ? "running…" : btn("approve", "action")}</Button>
-          <Button size="small" disabled={!!busy} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
+          <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}
+            startIcon={running ? <CircularProgress size={12} color="inherit" /> : null}>
+            {running ? "running…" : btn("approve", "action")}</Button>
+          <Button size="small" disabled={going} data-tq-held-dismiss="" onClick={() => go("reject")} sx={{ color: ALERT_INK }}>Dismiss</Button>
           {!says && !!c.said && <Typography sx={{ fontSize: 11.5, color: FAINT }}>{c.said}</Typography>}
         </> : <>
           {/* ...its buttons as they stood, greyed, the one he took marked - then the press it took and what came of it on the same line */}

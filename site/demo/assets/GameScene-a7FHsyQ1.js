@@ -1,8 +1,12 @@
 <<<<<<<< HEAD:site/demo/assets/GameScene-a7FHsyQ1.js
+<<<<<<<< HEAD:site/demo/assets/GameScene-a7FHsyQ1.js
 import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,eC as xc}from"./index-B8FgIsPe.js";/**
 ========
 import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,eC as xc}from"./index-C1xZqlwt.js";/**
 >>>>>>>> cfe8a2bbe (Rebuild the page bundles):site/demo/assets/GameScene-CBa4KJVQ.js
+========
+import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,eC as xc}from"./index-lU0Vc9Od.js";/**
+>>>>>>>> 9156bd1d8 (Lock the preview and press matrices; rebuild the bundles):site/demo/assets/GameScene-XfxAOEkB.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

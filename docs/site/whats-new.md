@@ -2,6 +2,17 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.3 - 2026-12-07
+
+- Setting up an AI app is a pane on its card, never a task
+- A CLI picked at a coding task's head is the one its next start runs
+- A kept line is never narrower than its words, and a cut email always offers Show all
+- A Claude coding session's settings file is one the wall lets it read
+- The call that raised a card reads above it, however late its road reports it
+- The wall goes on his folders in the background, never inside the admin prompt
+- Whether the wall is still going on is asked of Windows' own module only on Windows
+- Whether the wall is still going on is the shared sandbox module's fact, never Windows' own module's
+
 ## 0.4.8.2 - 2026-12-07
 
 - A task he started stays his on every turn; end_turn says what he sees; one writer for agent files

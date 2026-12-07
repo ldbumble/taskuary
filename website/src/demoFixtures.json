@@ -1,14 +1,14 @@
 {
  "/api/version": {
-  "version": "0.4.8.2",
+  "version": "0.4.8.3",
   "started": "2026-12-05 21:55:39",
   "cli_installer_revision": 2,
   "log": "C:\\Users\\dana\\AppData\\Local\\Temp\\taskuary-demo\\taskuary.log"
  },
  "/api/build": {
   "asset": "index-u1DcBirM.js",
-  "version": "0.4.8.2",
-  "disk_version": "0.4.8.2"
+  "version": "0.4.8.3",
+  "disk_version": "0.4.8.3"
  },
  "/api/demo": {
   "demo": true,

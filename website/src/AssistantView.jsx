@@ -3286,7 +3286,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ...and during setup, the task or message opened over it (overSetup): the newest card, drawn alone like a page (W2)
   const setupCard = firstRun && overSetup && !browsing ? [...shown].reverse().find((m) => m.card && !m.card.background_event) || null : null;
   const setupCovered = useRef(false);
-  setupCovered.current = !!(firstRun && (browsing || setupCard));
+  const setupOver = !!(firstRun && (browsing || setupCard));
+  setupCovered.current = setupOver;
   // THE TABLE, ONE RECORD (tableState.js): folded by its X or under a page opened over it, the item keeps its key - and the Advisor
   // keeps quiet, its button never acting on what nobody can see. The strip speaks only for the item on the table, at rest.
   const drawn = old || firstRun || current || cardKey ? null : drawnKey(shown, (c) => showsTask(c, cardFor(c)));
@@ -4017,7 +4018,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         onSection={walkSection} onMoreFyi={moreFyi} onCurrent={() => backToTable()} moved={movedTo} presses={presses} /></>}
       stage={chat}
       onPull={(r, o) => pull(keyForRow(r), o?.quiet ? null : `Tell me about “${r.Subject || r.Title || "this"}”`, null, !!o?.back)} onPress={pressRow}
-      railOnNarrow={railOpen} setupMode={firstRun} setupRail={firstRun ? <SetupSteps /> : null} />
+      railOnNarrow={railOpen} setupMode={firstRun} setupOver={setupOver} setupRail={firstRun ? <SetupSteps /> : null} />
     </>
   );
 }

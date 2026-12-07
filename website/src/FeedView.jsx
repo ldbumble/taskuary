@@ -33,6 +33,7 @@ import NewSheet from "./NewSheet.jsx";
 import AddIcon from "@mui/icons-material/Add";
 import { processingErrorMessage, processingTransportLimit, unreadProcessingRows } from "./processingAll.js";
 import { fyiTail, pileRows } from "./funnelPile.js";
+import { pageLayout } from "./pageLayout.js";
 
 // All and Unread are the only Timeline views. Kind and source remain independent filters.
 // The pill row is a fixed set of CATEGORIES - it must not grow as connections do (a
@@ -194,7 +195,7 @@ function NextIn({ atRef, render }) {
   return render(atRef.current ? Math.max(0, Math.round((atRef.current - Date.now()) / 1000)) : null);
 }
 
-export default function FeedView({ onOpenTask, active = true, top = null, stage = null, onPull = null, railOnNarrow = false, onInventoryFilter = null, unreadInventory = null, onGo = null, onPress = null, navOn = "", openNew = 0, setupMode = false, setupRail = null }) {
+export default function FeedView({ onOpenTask, active = true, top = null, stage = null, onPull = null, railOnNarrow = false, onInventoryFilter = null, unreadInventory = null, onGo = null, onPress = null, navOn = "", openNew = 0, setupMode = false, setupOver = false, setupRail = null }) {
   // below md there is no stage beside the rail; whatever is opened slides over it instead, so a
   // tap on a row is never a tap that did nothing
   const narrow = useMediaQuery("(max-width:899.95px)");
@@ -205,9 +206,10 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
   // sidebar and no rail while setting up - the stage takes the width, its steps a strip across its top (setupRail). The rail stays mounted, hidden
   // ...and NEVER for a chat's browser (design round 6, D8: it folded while a page waited on the owner, and his task list went with it - twice):
   // the page sits beside the chat, inside the task
-  const folded = setupMode;
-  const railShown = !folded && (!narrow || !visibleStage || railOnNarrow);
-  const stageShown = setupMode || !narrow || (!!visibleStage && !railOnNarrow);
+  // ...and ONLY setup's own screen folds it (the owner, 2026-12-07: "i hit back in setup mode and it went back to task without the rail???
+  // that's dumb.."): a task or a page drawn over setup (`setupOver` - Back, Next, a row, a link, search) is the app's page like any other,
+  // its rail beside it and the steps still across the top
+  const { folded, railShown, stageShown } = pageLayout({ setupMode, setupOver, narrow, stage: !!visibleStage, railOnNarrow });
   const calEvents = useCalToday();
   // The filter dock is a fixed flex sibling of the scroller. Rows never fade at its top edge;
   // the only visual fade belongs to the true bottom edge of the rail.
@@ -666,7 +668,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
           sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden",
           // no top padding under the pipe: a sticky heading sticks at the padding edge, and rows showed through above it
           position: "relative", pl: "2px", pr: 1, pt: 0, pb: 3 }}>
-          {setupRail ? null : top}
+          {folded ? null : top}
         </Box>
         {/* ...down to the card's inner edge: a pixel short of it, the top of a row scrolled to a fractional offset showed through under the fade
             as a dark sliver on the card's bottom border (the scenario run, 2026-11-06); the card's own rounded clip keeps the corners */}

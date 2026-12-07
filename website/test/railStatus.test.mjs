@@ -255,6 +255,6 @@ test("a working row whose model answers slowly says so, and goes back to its own
   const slow = "HIPAA AI's hard model (gemini-4-neon) is answering slowly right now - about 47 s a call, usually 3 s";
   const row = { lane: "working", tid: 4021, why: "An agent is working on this", State: { key: "working", word: "agent working", spins: true, rev: 1, slow } };
   assert.equal(rowWhy(row, null), slow);
-  assert.equal(rowWhy({ ...row, State: { key: "working", word: "agent working", spins: true, rev: 2 } }, null), row.why);
+  assert.equal(rowWhy({ ...row, State: { key: "working", word: "agent working", spins: true, rev: 2 } }, null), "agent working", "the status' word, as the header says it");
   forgetStatuses();
 });

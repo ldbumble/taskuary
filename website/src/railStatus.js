@@ -3,7 +3,7 @@
 // cannot disagree. The spinning ring is an agent at work; a hand or a flag on the logo is the owner's move; every other state is the
 // plain logo, its words in the icon's label.
 // Pure, so node --test reads it.
-import { KIND_META, rowMeta, taskStateMeta } from "./funnelPile.js";
+import { KIND_META, LANE_META, STATE_META, rowMeta, taskStateMeta } from "./funnelPile.js";
 
 // THE ONLY BADGES (the owner, 2026-10-22: too many emojis on the rail): the hand of somebody - or an agent - waiting on you, which
 // waves, and the flag of a reply ready to send. Every other state is the plain logo; its words are the icon's label and hover.
@@ -27,6 +27,8 @@ const UNSENDABLE = "unsendable";
 // (task 1536, 2026-12-02: the row read "An agent is working on this" over a push waiting for his press). The rail's own words stand otherwise.
 const AGENT_LANES = new Set(["working", "blocked"]);
 // ...a row that wears its task's State reads its one status (statusOf) instead: nothing is taken back over it
+// ...WEARS IT: the row carries its task's State and no send the server refused stands over it - asked once, by its status, its line and the header
+const wears = (item) => !!item?.State?.key && !item.not_sent;
 export const agentGone = (item, page) => !!page && !item?.State?.key && AGENT_LANES.has(item?.lane) && !page.working && !!page.state
   && page.state !== item.lane && !!taskStateMeta(page.state);
 // A REPLY OWED WITH NO DRAFT YET is no flag and no "ready to send" (the owner, 2026-10-27): the rail, the header and the phone said
@@ -59,7 +61,7 @@ const railStatus_ = (item, cantSend = false, page = null) => {
   // refused says so over it
   // ...ONE STATUS PER TASK (the recorded walks, 2026-12-02: the rail waved while the header said "agent working" after his press, and spun while
   // the header waved after a card): the newest the server said of it (statusOf), whichever read brought it - the row's and the header's alike
-  if (item.State?.key && !item.not_sent) return fromServer(statusOf(item.tid, item.State));
+  if (wears(item)) return fromServer(statusOf(item.tid, item.State));
   if (owedNoDraft(item)) return said(OWED, { ...rowMeta(item), ...KIND_META[OWED] }, false);
   const copy = cantSend && !item.not_sent && item.lane === "approve" && item.kind === "review";
   // ...a FINISHED run's row (processing_unread: lane yours, `finished`) is the agent's finish, as its line says: the pill read "on you"
@@ -76,8 +78,15 @@ const railStatus_ = (item, cantSend = false, page = null) => {
 export const unlitWhy = (rec) => (rec && !rec.verb && rec.why) || "";
 // ...AND A ROW WHOSE AGENT LANE A NEWER READ TOOK BACK SAYS THAT READ'S OWN SENTENCE, never what its state means (walk 31: a row read "a reply, an
 // action or a task's finish on GitHub or a tracker ... waits for your yes" - lanes.json's definition of the lane, under its own status pill)
-// ...and A WORKING ROW WHOSE MODEL ANSWERS SLOWER THAN ITS USUAL SAYS THAT (taskstate `slow`, aiusage.pace) - the chat's working line says the same
-export const rowWhy = (item, page = null) => (agentGone(item, page) ? unlitWhy(page.rec) : statusOf(item?.tid, item?.State)?.slow || unlitWhy(item?.recommended) || item?.why || "");
+// ...AND A ROW THAT WEARS ITS TASK'S STATE SAYS THAT STATE ON ITS LINE TOO (the design judge, 2026-12-07: the header read "waiting for your input"
+// over a delete card, the row under it "waiting for their input" - the rail's own `why`, written for the lane it was built in, before the chaser
+// was answered): the status' own line where it has one (a slow model, what a watch waits for - never its lane's definition, walk 31), else its
+// word, the header chip's. The rail's `why` is the line only of a row with no State of its task's (an arrival's own words, an idea, a goal)
+const MEANS = new Set([LANE_META, STATE_META, KIND_META].flatMap((m) => Object.values(m).map((x) => x.hint)));
+const ownHint = (s) => (s.hint && !MEANS.has(s.hint) ? s.hint : "");
+export const rowWhy = (item, page = null) => { if (agentGone(item, page)) return unlitWhy(page.rec);
+  const s = wears(item) ? railStatus(item) : null;
+  return (s && statusOf(item.tid, item.State).slow) || unlitWhy(item?.recommended) || (s ? ownHint(s) || s.word : item?.why || ""); };
 // a TASK'S STATE (taskstate.py: a lane, or `theirs`, `agentdone`, `closed`, `dropped`) - the Tasks list's row, and a task with no rail row
 export const stateStatus = (key) => {
   const m = key && taskStateMeta(key);
@@ -126,7 +135,7 @@ const taskStatus_ = ({ live = null, rail = null, state = null, closed = false, c
   // server said "agent stopped", the page drew "waiting on you" off the live session): at work is the live session's to say, the freshest fact;
   // at rest, the task's one state (taskstate.status) - "waiting on you" only where the server reads it so
   // ...A ROW THAT WEARS ITS TASK'S STATE IS THE HEADER'S: the one status of the task (statusOf), read by the same function
-  if (rail?.State?.key && !rail.not_sent && !closed) return railStatus(rail, cantSend);
+  if (wears(rail) && !closed) return railStatus(rail, cantSend);
   if (live?.alive && !live.waiting) return railStatus({ lane: "working" });
   const own = fromServer(server) || stateStatus(state);
   if (live?.alive && state === "agentdone") return chatDone(stateStatus(state));

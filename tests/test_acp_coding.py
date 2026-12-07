@@ -437,12 +437,14 @@ class Pane:
 
 def test_an_adapter_that_will_not_start_runs_nothing_and_the_task_says_why(world, monkeypatch):
     "No terminal takes its place - there no step is asked for before it runs: the task says why and the way on, and is nobody's work."
+    from taskuary import clisetup
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: None)      # ...the CLI's own sign-in unknown: whatever this machine has installed
     monkeypatch.setattr(terminal, 'Term', mock.Mock(side_effect=AssertionError('no terminal may open')))
     t = open_(s, tid, repo)
     assert isinstance(t, acpcoding.ACPCoding)
-    assert until(lambda: t.sid not in terminal.SESSIONS and not t.alive)
+    assert until(lambda: t.sid not in terminal.SESSIONS and not t.alive and any("couldn't start" in (c.get('Body') or '') for c in s.list_comments(tid)))
     assert not [x for x in terminal.SESSIONS.values() if x.task_id == tid]
     said = [c.get('Body') or '' for c in s.list_comments(tid)]
     assert any("couldn't start" in b and 'nothing ran' in b and 'Try again' in b for b in said) and not any('terminal' in b for b in said)

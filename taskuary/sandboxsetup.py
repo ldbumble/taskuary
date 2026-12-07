@@ -196,7 +196,7 @@ def set_up(store=None) -> dict:
 
 def building() -> str:
     "'' unless the wall is still going on his folders (Windows: sandbox_win.build) - then that fact."
-    if sandbox.platform() != 'win': return ''
+    if os.name != 'nt' or sandbox.platform() != 'win': return ''     # ...its module is Windows' own: never imported elsewhere
     from . import sandbox_win
     return sandbox_win.building()
 

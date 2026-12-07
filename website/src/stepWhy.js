@@ -16,6 +16,14 @@ export const forOwner = (text, own = false) => {
   const s = String(text || ""), ls = s.split(LINES);
   return own ? (ls.at(-1).trim().startsWith(NEXT_STEP) ? ls.slice(0, -1) : ls).map((l) => l.replace(LABEL, "")).join("\n").trim() : s;
 };
+// WHAT A TASKUARY TOOL SAID IT DID NOT DO (agenttools.answer: its "Not done: " line, or a JSON answer's `not_done`), where it says it did nothing
+// - an answer with a "Done: " part did something - else "". The one reading of a step's outcome its line is chosen by (agentSteps.stepsOf)
+export const notDoneOf = (text) => {
+  const s = String(text || ""); let j = null; try { j = JSON.parse(s); } catch { /* text */ }
+  if (j && typeof j === "object") return !j.done && typeof j.not_done === "string" ? j.not_done.trim() : "";
+  const ls = s.split(LINES).map((l) => l.trim());
+  return ls.some((l) => l.startsWith(marks.done)) ? "" : (ls.find((l) => l.startsWith(marks.not_done)) || "").slice(marks.not_done.length).trim();
+};
 const BAD = /error|exception|denied|refused|not found|no such|cannot|can't|failed|invalid|timed out|permission/i;
 export const whyFailed = (detail, own = false) => {
   const ls = forOwner(detail, own).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

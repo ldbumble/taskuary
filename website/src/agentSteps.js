@@ -13,7 +13,7 @@ import { forScreen } from "./agentMarkers.js";
 import { plural } from "./timeWords.js";
 import stepKinds from "../../taskuary/stepkinds.json" with { type: "json" };
 import ownTools from "../../taskuary/owntools.json" with { type: "json" };
-import { forOwner } from "./stepWhy.js";
+import { forOwner, notDoneOf } from "./stepWhy.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 const flat = (s) => String(s || "").split(/\s+/).join(" ").trim();
@@ -611,8 +611,12 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       // as something gone wrong (the desktop stress test, 2026-11-03); a call the server marked as put to the owner says how it stands (`state`)
       step.status = e.detail?.state || (!e.detail?.is_error && !(step.own && refusedOwn(step.output)) ? "done" : /Taskuary held this for the owner/.test(step.output) ? "held" : foundNone(step) ? "none" : "error");
       if (step.status === "held") step.summary = HELD_SAY;
+      // A STEP'S LINE IS ITS OUTCOME (the tools judge, 2026-12-06: "Looked at your calendar" over "Not done: no calendar is connected, so nothing
+      // was read"): one of Taskuary's own that answered it did nothing reads what it said, never the act it would have been
+      const nd = step.status === "done" && step.own && notDoneOf(step.output);
+      if (nd) [step.status, step.summary, step.doing] = ["notdone", nd.replace(/^./, (c) => c.toUpperCase()), undefined];
       // ...read off its answer - or, where the chat left a long answer out (chatlog._cut), the count the server read off it
-      if (step.kind === "mail" && step.q !== undefined) { const n = e.detail?.count ?? countOf(step.output); if (n !== null) step.count = n; }
+      if (step.kind === "mail" && step.q !== undefined && step.status !== "notdone") { const n = e.detail?.count ?? countOf(step.output); if (n !== null) step.count = n; }
     } else if (e.type === "progress" && e.detail) {
       const name = String(e.name || "");
       // ...A MODEL'S PRIVATE REASONING IS NO STEP (the owner, 2026-11-23: "Locating account menu", "Awaiting final approval" in italics among what
@@ -675,7 +679,8 @@ const together = (run) => {
   return run.every((s) => s.summary === run[0].summary) ? `${run[0].summary} (${n} times)` : null;
 };
 const statusOf = (run) => run.some((s) => s.status === "running") ? "running" : run.some((s) => s.status === "error") ? "error"
-  : run.some((s) => s.status === "held") ? "held" : run.some((s) => s.status === "refused") ? "refused" : run.some((s) => s.status === "recovered") ? "recovered" : run.every((s) => s.status === "none") ? "none" : "done";
+  : run.some((s) => s.status === "held") ? "held" : run.some((s) => s.status === "refused") ? "refused" : run.some((s) => s.status === "recovered") ? "recovered" : run.every((s) => s.status === "none") ? "none"
+  : run.every((s) => s.status === "notdone") ? "notdone" : "done";
 const detailOf = (s) => [s.raw, s.output && `→ ${s.output.length > 1500 ? `${s.output.slice(0, 1500)}…` : s.output}`].filter(Boolean).join("\n");
 // A ROW WHOSE OUTPUT THE CHAT LEFT OUT (chatlog._cut: a finished turn's long output, fetched when he opens the row) carries where it is fetched
 // (`more`) and each call it stands for (`outs`); `withOutputs` is its detail once the outputs came - the same words detailOf says of a whole one
@@ -700,7 +705,9 @@ function group(steps) {
            // in its own words, never merged into ours ("Read a.ts, b.ts and 2 more"): only the same title again is "(2 times)"
            && (["read", "search", "web", "page", "edit"].includes(s.kind) && !s.titled && !steps[j].titled
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
-               || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))) j += 1;
+               || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))
+           // ...and a call that did nothing never joins one that did: each reads its own outcome
+           && (steps[j].status === "notdone") === (s.status === "notdone")) j += 1;
     const run = steps.slice(i, j);
     const summary = run.length > 1 ? together(run) : null;
     // ...and a run still under way is doing its NEWEST call: "Reading 3 files" said less than "Reading BudgetTable.js"

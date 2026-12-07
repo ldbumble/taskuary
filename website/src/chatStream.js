@@ -267,8 +267,10 @@ const workRows = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? [p
 const FEW = 3, LEADS = "skill";
 const lower = (t) => String(t || "").replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
 // ...and rows of one kind say it once, counted (walk 5: "read 3 web pages, read 4 web pages" - two runs of reads cut by a sentence)
+// ...where the kind's own word is the count of what each did; every other row is said by its OWN line (agentSteps), the same row by row or
+// folded - never a kind's word in its place (the tools judge, 2026-12-06: three mailbox reads were "searched your mail", one "Read your mailbox")
 const KIND_SAID = { read: (k) => `read ${plural(k, "file")}`, page: (k) => `read ${plural(k, "web page")}`, run: (k) => `ran ${plural(k, "command")}`,
-  edit: (k) => `changed ${plural(k, "file")}`, search: (k) => `searched files ${k} times`, web: (k) => `searched the web ${k} times`, mail: () => "searched your mail" };
+  edit: (k) => `changed ${plural(k, "file")}`, search: (k) => `searched files ${k} times`, web: (k) => `searched the web ${k} times` };
 const calls = (r) => r.n || 1;
 // ...ONE COUNTING UNIT (the judge's walk, 2026-11-19: "1 step - ..., and 2 more" - the head counted rows, the tail counted calls): every
 // number is of calls - a row folding three calls is three steps - and "and N more" is the steps the named words did not cover
@@ -284,8 +286,11 @@ export const foldLine = (parts) => {
   // ...and a row that is its command (agentSteps `code`) is counted, never quoted: the line read "1 step - ran $p = '..\..\attachments…'" (walk 18)
   const words = kinds.flatMap((k) => { const rs = by.get(k), c = rs.reduce((t, r) => t + callsOf(r), 0);
     // ...a call still at work in its present - "opening youtube.com", never "opened" over one that never finished (another owner's screen, 2026-11-29)
-    return (rs.length > 1 || rs.some((r) => r.code)) && KIND_SAID[k] ? [[KIND_SAID[k](c), c]]
-      : rs.map((r) => [lower(r.status === "running" ? r.doing || present(r.summary) : r.summary), callsOf(r)]); }).filter(([w]) => w);
+    if ((rs.length > 1 || rs.some((r) => r.code)) && KIND_SAID[k]) return [[KIND_SAID[k](c), c]];
+    // ...a line said twice is said once, its calls counted with it
+    const once = new Map();
+    for (const r of rs) { const w = lower(r.status === "running" ? r.doing || present(r.summary) : r.summary); once.set(w, (once.get(w) || 0) + callsOf(r)); }
+    return [...once]; }).filter(([w]) => w);
   const said = words.slice(0, words.length > FEW ? FEW - 1 : FEW), more = n - said.reduce((t, [, c]) => t + c, 0);
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
 };

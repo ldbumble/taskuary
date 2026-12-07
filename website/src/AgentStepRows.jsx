@@ -38,7 +38,7 @@ const Mark = ({ step }) => { const I = iconOf(step); return I ? <I aria-hidden c
 // ...a failure the agent made good by trying again (`recovered`, agentSteps.stepsOf) says so quietly; red is for one it did not
 // ...and one Taskuary held for the owner's yes (`held`) waits, quietly - its card below says what Approve runs
 // ...and a look whose non-zero exit was its answer (`none`: `ls notes*`, nothing there) found none - plainly, no red
-const STATUS_WORD = { running: "working", recovered: "retried - worked", held: "waits for your yes", refused: "not run", none: "found none", error: "failed" };
+const STATUS_WORD = { running: "working", recovered: "retried - worked", held: "waits for your yes", refused: "not run", none: "found none", notdone: "not done", error: "failed" };
 import { whyFailed } from "./stepWhy.js";
 // ...a command shown as itself (agentSteps `code`) sits in a code span inside its words: "Ran `git log --oneline -10`"
 // ...and HIS SKILL'S NAME on its row opens it (skillLinks.skillTurn `slug`): Reports -> Skills, that one - never a toggle of the row it sits in

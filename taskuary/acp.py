@@ -88,6 +88,16 @@ def pick(options: list, allow: bool) -> dict:
     return {'outcome': 'selected', 'optionId': o['optionId']} if o else {'outcome': 'cancelled'}
 
 
+def _why(err) -> str:
+    """An error reply in words: its message, and the reason its `data` carries. An adapter's SDK answers any throw as a bare "Internal error",
+    the throw's own words in data.details (a settings file the wall would not let it open: "EPERM: operation not permitted, open ...") -
+    without them the owner read "Internal error" and nothing he could act on."""
+    if not isinstance(err, dict): return str(err)
+    msg, d = str(err.get('message') or err), err.get('data')
+    why = str((d.get('details') or d.get('message') or '') if isinstance(d, dict) else d or '').strip()
+    return f'{msg} - {why}' if why and why not in msg else msg
+
+
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
 
@@ -209,7 +219,7 @@ class ACPClient:
                 if method == 'session/prompt': logger.warning(f"acp: died mid-turn - {err or 'the agent exited'}"); raise DiedMidTurn(MID_TURN, self.session_id)
                 raise ACPAgentError(f'the agent stopped during {method}' + (f': {err[-300:]}' if err else ''))
             if 'error' in m:
-                e = ACPAgentError(f"{method}: {m['error'].get('message', m['error'])}"); e.method = method; raise e   # ...read by agents.prompt_failure
+                e = ACPAgentError(f"{method}: {_why(m['error'])}"); e.method = method; raise e   # ...read by agents.prompt_failure
             return m.get('result')
         finally: self._waiters.pop(mine, None)            # a reply to a request we gave up on is dropped by the pump
 

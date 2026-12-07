@@ -46,3 +46,18 @@ class SecondInstanceTests(unittest.TestCase):
     def test_it_never_writes_the_user_wide_files(self):
         with mock.patch('os.path.expanduser', side_effect=AssertionError('touched the user home')):
             self.assertFalse(hooks.install_user('claude', base='http://127.0.0.1:1', token='t'))
+
+
+class WalledReadTests(unittest.TestCase):
+    """The owner's live app, 2026-12-07: the session's --settings file sat at the root of Taskuary's home, which the wall denies - and
+    claude-agent-acp opens that file itself as a session starts, so every Claude coding session failed "session/new: Internal error" (EPERM).
+    Whatever instance and theme, the file is in a part of the home the wall gives back to its agents."""
+    def test_the_settings_file_is_where_a_walled_agent_may_read(self):
+        from pathlib import Path
+        from taskuary import sandbox
+        s = MemoryStore()
+        for wide in (True, False):
+            with mock.patch.object(hooks, 'user_wide', return_value=wide):
+                for own in ('dark', 'catppuccin-mocha'):
+                    f = Path(terminal.claude_theme_args(s, own=own)[1]).resolve()
+                    self.assertTrue(any(f.is_relative_to(Path(p).resolve()) for p, _ in sandbox.back()), f)

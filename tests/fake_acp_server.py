@@ -9,6 +9,7 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_FAIL=init     it dies at initialize, as an adapter that cannot start does
   FAKE_ACP_SPAWN=<secs>  it takes that long to start before it reads anything, as npx fetching an adapter does
   FAKE_ACP_THINK=<secs>  each turn takes that long before its first word, as a model thinking does
+  FAKE_ACP_FAIL=new      session/new fails as claude-agent-acp's SDK answers a throw: a bare "Internal error", the reason in data.details
   FAKE_ACP_FAIL=turn     its first turn answers with an error after a word, as an overloaded model's does
   FAKE_ACP_RESUME=1      it offers session/resume (no replay) beside session/load
   FAKE_ACP_GONE=1        it no longer has the session it is asked to reopen, as the CLI after its own cleanup says
@@ -123,6 +124,8 @@ for line in sys.stdin:
         reply(mid, {'protocolVersion': msg['params'].get('protocolVersion', 1), 'agentCapabilities': caps,
                     'agentInfo': {'name': 'fake-acp', 'version': '0'}, 'authMethods': [],
                     **({'_meta': {'steering': {'supported': True}}} if os.environ.get('FAKE_ACP_STEER') == '1' else {})})
+    elif method == 'session/new' and os.environ.get('FAKE_ACP_FAIL') == 'new':
+        send({'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32603, 'message': 'Internal error', 'data': {'details': "EPERM: operation not permitted, open 'settings.json'"}}})
     elif method == 'session/new':
         # the cwd we were given is echoed back so a test can prove the run was placed correctly
         os.environ['FAKE_ACP_CWD'] = str(msg['params'].get('cwd') or '')

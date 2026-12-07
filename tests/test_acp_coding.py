@@ -812,3 +812,20 @@ def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_wh
     assert until(ended), 'his turn never ended - it still reads as waiting to start'
     said = json.dumps(chatlog.serve(s, tid))
     assert "isn't signed in" in said and 'Set it up' in said, said[-600:]
+
+
+def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(world, monkeypatch):
+    """The owner's live app, 2026-12-07: every Claude coding start ended "session/new: Internal error" - claude-agent-acp's SDK answers any throw
+    so, the throw's own words in data.details (its read of a --settings file the wall denied: EPERM). His chat line carries that reason."""
+    from taskuary import clisetup
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_FAIL', 'new')
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: True)
+    chatlog.starting(s, tid)
+    open_(s, tid, repo, seed='what is the bug here?')
+    def ended():
+        rows = list(s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,)))
+        return rows and rows[0]['State'] not in chatlog.LIVE
+    assert until(ended), 'his turn never ended'
+    said = json.dumps(chatlog.serve(s, tid))
+    assert 'EPERM: operation not permitted' in said, said[-600:]

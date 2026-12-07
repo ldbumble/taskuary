@@ -95,6 +95,10 @@ def restarted(home, tmp_path, monkeypatch):
     s = SQLiteStore(path)
     monkeypatch.setattr(server, 'store', s)
     monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    # ...a home past Setup, its agent sandbox up - as every home a press is made on is (2026-12-07: with no wall a start waits on Setup's
+    # step, and his line was counted queueing a start that a set-up home never queues)
+    from taskuary import sandbox
+    monkeypatch.setattr(sandbox, 'why_not', lambda: '')
     funnel.invalidate(); forget_stamps()
     yield s, home[1]
     funnel.invalidate(); forget_stamps()

@@ -465,10 +465,10 @@ def test_an_agents_calendar_tool_reads_only_its_own_profiles_calendars(two):
     day = lambda cfg, sec, boxes, start, end, tz: [{'start': f'{start + timedelta(days=1):%Y-%m-%d} 10:00', 'end': f'{start + timedelta(days=1):%Y-%m-%d} 11:00',
                                                     'who': [], 'all_day': False, 'status': 'busy', 'where': '', 'subject': f'Standup of {boxes[0]}'}]
     with mock.patch.object(calendar, 'outlook_events', day):
-        said = agenttools.call(two, hb, 'calendar', {'days': 7}, {})
+        said = agenttools.call(two, hb, 'calendar', {}, {})
         assert f'Standup of {box}' in said and NW_BOX not in said
         W.remove(two, 'harbor-bakery')                                                # one profile: every calendar is read, as before
-        said = agenttools.call(two, hb, 'calendar', {'days': 7}, {})
+        said = agenttools.call(two, hb, 'calendar', {}, {})
         assert f'Standup of {box}' in said and f'Standup of {NW_BOX}' in said
 
 

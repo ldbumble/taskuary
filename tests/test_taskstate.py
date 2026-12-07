@@ -209,7 +209,7 @@ def _chat(s, title):
     tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open'}, 'owner')
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Get the vendor numbers.')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Done my part.')
-    s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Asked for the numbers', 'on_you': [], 'nothing_left': False}))
+    s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Asked for the numbers', 'on_you': [], 'nothing_left': True}))
     ws.record(s, tid, 'sid1', 'working', source='api'); ws.record(s, tid, 'sid1', 'turn_end', text='Done my part.', source='api')
     return tid
 
@@ -255,19 +255,17 @@ class StandingTests(unittest.TestCase):
         for k in ('brief', 'advisor', 'assistant'): self.assertIn('no input awaited from anyone', quiet[k], k)
         self.assertNotIn('waiting for', quiet['triage'])
 
-    def test_steps_its_turn_listed_for_him_wait_on_nobody_a_card_or_its_question_does(self):
-        """Walk 21: a turn ended with steps in its summary's `on_you` and asked nothing, set up no card - and every surface read "waiting for
-        your input" (the owner, 2026-11-25: only a card waiting for his press or the agent's question to him is waiting for his input)."""
+    def test_steps_its_turn_listed_for_him_wait_on_him_as_a_card_or_its_question_does(self):
+        """A turn ended with its job unmet (`nothing_left` false) and steps in its summary's `on_you`: never "agent done" - it waits on him with
+        those steps (tests/contract/test_nothing_owed_left_unsaid_contract.py), as a card set up for his press or its question to him does."""
         import json
         from taskuary import general, workerstate as ws
         s = self.s
         tid = _chat(s, 'Rotate the keys')
         s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Listed the keys', 'nothing_left': False,
                                                                         'on_you': ['Paste the new key into the vault']}))
-        got = self.surfaces(tid)
-        self.assertEqual(taskstate.standing(s, tid)['waits_on'], None)
-        for k in ('header', 'phone', 'brief', 'advisor', 'assistant'): self.assertNotIn('waiting for your input', got[k], k)
-        self.assertNotEqual(got['rail'][1], 'waiting for your input')
+        st = taskstate.standing(s, tid)
+        self.assertEqual((st['waits_on'], st['what']), ('you', ['Paste the new key into the vault']))
         # ...a card set up for his press is
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'save the new key',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'save the new key'})})

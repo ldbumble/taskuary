@@ -269,7 +269,7 @@ def test_a_chart_is_drawn_in_the_chat(road):
     s, tid, _ = world({}, ask='Chart what we billed each week in October.')
     def plan():
         got = yield [('show', CHART)]
-        assert viewspec.MARK in got[0], got
+        assert viewspec.MARK not in got[0] and got[0].startswith(("Done: Shown", "Shown")), got      # ...what the view holds, never its spec (F8)
         yield 'Billing peaked in week 4.'
     run(road, s, tid, plan)
     views = [a for a in s.list_task_artifacts(tid) if a.get('Kind') == session_artifacts.VIEW]
@@ -384,7 +384,7 @@ class TestTheCliRoadsReachTheSameTools:
             return r.json()['result']['content'][0]['text']
         with mock.patch.object(server, 'store', s):
             # ...the view first: a card holds its agent, and nothing of its turn is drawn after it while it waits (locked rule 3)
-            assert viewspec.MARK in call('show', CHART)
+            assert viewspec.MARK not in (got := call('show', CHART)) and 'Shown' in got      # ...what the view holds, never its spec (F8)
             call('propose_email', {'to': 'erin@northwind.example', 'subject': 'Re: October invoice', 'text': 'Attached.', 'attach': ['Invoice INV-2026-10.docx']})
         assert [carries(c, 'Invoice INV-2026-10.docx') for c in emails(s, tid)] == [True]
         assert [a['Kind'] for a in s.list_task_artifacts(tid)] == [session_artifacts.VIEW]

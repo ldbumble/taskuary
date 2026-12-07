@@ -271,13 +271,15 @@ class AnAICardThatCanDrawTests(unittest.TestCase):
 
 class NothingToDrawWithTests(unittest.TestCase):
     def test_the_agents_tool_answers_with_one_connect_card_and_draws_nothing(self):
-        from taskuary import agenttools, viewspec, words
+        from taskuary import agenttools, session_artifacts, viewspec, words
         s = MemoryStore(); tid = s.create_task({'Title': 'a poster for the fair'}, 'owner')
         with tempfile.TemporaryDirectory() as d, mock.patch.dict('os.environ', {'TASKUARY_HOME': d}), \
              mock.patch.object(images.requests, 'post', side_effect=AssertionError('nothing may be drawn')):
             said = agenttools._call(s, tid, 'draw_image', {'prompt': 'a poster'}, {})
-        self.assertIn('Nothing was drawn', said)
-        view = json.loads(said.partition(viewspec.MARK)[2])
+            # ...the agent is answered what the card holds, never its spec: the view drawn is Taskuary's own copy (show, F8 2026-12-06)
+            a = [a for a in s.list_task_artifacts(tid) if a.get('Kind') == session_artifacts.VIEW][-1]
+            view = json.loads(session_artifacts.confined(a['Path']).read_text(encoding='utf-8'))
+        self.assertIn('Nothing was drawn', said); self.assertNotIn(viewspec.MARK, said)
         buttons = [e for e in view['elements'].values() if e['type'] == 'button']
         self.assertEqual(len(buttons), 1)
         self.assertEqual(buttons[0]['props'], {'label': 'Connect an image model', 'open': words.href('images')})

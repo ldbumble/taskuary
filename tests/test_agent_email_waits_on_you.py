@@ -73,14 +73,15 @@ def test_the_tasks_status_and_its_words_are_said_once_by_the_server():
     assert taskstate.status(r, r.get_task(t), key='queued', queued={'State': 'failed'})['key'] == 'start_failed'
 
 
-def test_a_turn_that_only_listed_a_step_for_him_reads_done_on_the_rail_as_in_the_header():
+def test_a_turn_that_only_listed_a_step_for_him_reads_the_same_on_the_rail_as_in_the_header():
     """The walk, 2026-11-21: a chat turn ended with a step for the owner in its summary's on_you; the header and the rail's row read it two
-    ways. With no card and no question to him it waits on nobody (the owner, 2026-11-25): both read the agent done. Invented people."""
+    ways. Its job unmet, it waits on him with that step (tests/contract/test_nothing_owed_left_unsaid_contract.py) - read the same on both,
+    never "agent done". Invented people."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Lease summary', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The lease lets either side break it after a year.')
     s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Summarised the lease', 'on_you': ['Confirm which party holds the break'], 'nothing_left': False}))
     live = {'taskId': tid, 'agent': 'assistant', 'sid': 'g1', 'mode': 'assistant', 'waiting': True, 'state': 'parked', 'line': '', 'tail': []}
-    assert taskstate.state(s, s.get_task(tid), session={**live, 'alive': True}) == 'agentdone'
+    assert taskstate.state(s, s.get_task(tid), session={**live, 'alive': True}) == 'blocked'
     row = funnel.from_agents(s, live_state=[live])[0]
-    assert row['lane'] != 'blocked' and row.get('chat_done'), row
+    assert row['lane'] == 'blocked' and not row.get('chat_done'), row

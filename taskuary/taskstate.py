@@ -202,9 +202,20 @@ def _left(store, tid: int) -> list:
     "What an ended turn left on him: each thing owed - else, where it said its job is not met, the steps it left him (on_you) or that fact."
     from . import card, general
     from .agenttools import owed
-    unmet = card.met(store, tid) is False
+    unmet = card.met(store, tid) is False and not _settled_since(store, tid)
     if (o := owed(store, tid, met=not unmet)): return [x['what'] for x in o]
     return ([str(x) for x in general._last_said(store, tid)[1].get('on_you') or [] if str(x).strip()] or ['the agent said its job is not met']) if unmet else []
+
+
+def _settled_since(store, tid: int) -> bool:
+    """Did his press or Dismiss settle a card after the turn that left its job unmet ended (walk 13: he declined the card its turn named, and
+    every surface still read the post as waiting on him)? Pressed, its agent is woken where its job is not met; dismissed, his no is told to
+    it - neither is his move any more. A card raised before that end and settled before it is not this."""
+    from . import general
+    last, _ = general._last_said(store, tid)
+    at = str((last or {}).get('CreatedAt') or '')
+    return bool(at) and bool(store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND DecidedAt IS NOT NULL AND (DecidedAt>? OR CreatedAt>=?) LIMIT 1",
+                                         (int(tid), at, at)))
 
 
 def said(st: dict) -> str:

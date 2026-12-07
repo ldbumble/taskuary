@@ -20,6 +20,9 @@ const PLAIN = { border: 0, margin: 0, padding: 0, minWidth: 0 }, GREY = { ...PLA
 export const MovedPast = ({ on, children }) => { const inside = React.useContext(Within); return inside ? children
   : <Within.Provider value={!!on}><fieldset {...(on ? { disabled: true, inert: "", "data-tq-moved-past": "", "aria-disabled": "true" } : {})} style={on ? GREY : PLAIN}>{children}</fieldset></Within.Provider>; };
 
+// ...AS TALL AS THE BUTTONS IT STANDS BESIDE AND TAKES THE PLACE OF (the design judge, 2026-12-07: a tab's row grew 30 -> 31 px as its press
+// settled, and its frame with it): a small button's own line (theme.jsx MuiButton: 12.5 px at 1.75), whatever the mark's own type size
+const PRESS_LINE = `${12.5 * 1.75}px`;
 // the press a card took, drawn pressed: "approved" | "dismissed" (| "failed", the held steps') - or any other with its own `label` (a reply's
 // "✓ Sent", a landing's "✓ Pushed"). A MARK, NEVER A BUTTON (the owner, 2026-11-11: "a card that cannot be pressed shows no button" - the card
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
@@ -27,7 +30,7 @@ export const MovedPast = ({ on, children }) => { const inside = React.useContext
 export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed); return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
   <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: 1.75, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 
 // A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..

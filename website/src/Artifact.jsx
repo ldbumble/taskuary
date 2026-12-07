@@ -462,13 +462,17 @@ function Field({ f, onView }) {
 // ...A BULK JOB IS THE SAME CARD WITH ITS ROWS (taskuary/bulkcard.py): whom or what each goes to, its one line, what to check, its tick box, and
 // the first few open in their own card to review. THE FILES A TURN MADE ARE THE SAME ROWS (TurnFiles): its name a press that shows it in the one
 // preview under them (`onPick`, `picked`), its kind and size the line, its Download the row's `tail`
+const LEAD = 22;      // ...a small tick box with its padding
 export const Items = ({ items }) => (
   <Box component="ul" data-tq-review-items="" sx={{ listStyle: "none", m: 0, p: 0, maxHeight: listCap(items), overflowY: "auto" }}>
     {items.map((x, i) => <Box component="li" key={x.id} data-tq-bulk-row={x.id} {...(x.picked ? { "data-tq-picked": "" } : {})}
       sx={{ borderTop: i ? `1px solid ${BORDER}` : "none", py: 0.5, ...(x.onPick ? { px: 0.75, borderRadius: "4px", bgcolor: x.picked ? "var(--tq-inset, #eef2f5)" : "transparent" } : {}) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-        {x.onCheck ? <Checkbox size="small" checked={!!x.checked} disabled={!!x.locked} onChange={x.onCheck} sx={{ p: 0.25 }} inputProps={{ "aria-label": `Include ${x.target}` }} />
-          : x.mark != null && <Box component="span" sx={{ width: 26, textAlign: "center", color: x.mark === "✓" ? "var(--tq-ok, #3d7a4f)" : FAINT }}>{x.mark}</Box>}
+        {/* ...ITS TICK BOX AND THE MARK IT SETTLES WITH STAND IN ONE BOX (the design judge, 2026-12-07: at Send every row's words stepped 4 px right -
+            the mark was drawn 26 px wide where the box had stood 22): the row's leading slot, the same size waiting, going and done */}
+        {(x.onCheck || x.mark != null) && <Box component="span" data-tq-row-lead="" sx={{ width: LEAD, height: LEAD, flexShrink: 0, display: "grid", placeItems: "center",
+          color: x.mark === "✓" ? "var(--tq-ok, #3d7a4f)" : FAINT }}>{x.onCheck
+          ? <Checkbox size="small" checked={!!x.checked} disabled={!!x.locked} onChange={x.onCheck} sx={{ p: 0.25 }} inputProps={{ "aria-label": `Include ${x.target}` }} /> : x.mark}</Box>}
         <Typography {...(x.onPick ? { ...pressable(x.onPick), "aria-current": x.picked ? "true" : undefined, "data-tq-pick": x.id } : {})} sx={{ fontSize: 13, color: INK,
           flexShrink: 0, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: x.struck ? "line-through" : "none",
           ...(x.onPick ? { ...FOCUS_RING, cursor: "pointer", fontWeight: x.picked ? 700 : 400, "&:hover": { textDecoration: "underline" } } : {}) }}>{x.target}</Typography>

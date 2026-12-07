@@ -75,7 +75,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return deny(wall(never, instead(never)))
     reads = [*reads, *outside(tid, cmd, cwd)]
-    if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return {}
+    if pp.decide([*reads, *(shellgate.acts(cmd, cwd, shellgate.began(store, tid)) if cmd else [])])[0] == pp.RUN: return shellgate.walled(store, tid, cmd, cwd)
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=reads, argv=argv, waits=waits)
 
 
@@ -328,7 +328,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if never: return REFUSED, wall(never, instead(never))
     out_ = outside(tid, t['command'], cwd)
     todo = pp.held((shellgate.acts(t['command'], cwd, shellgate.began(store, tid)) if t['command'] else []) + reads + out_)
-    if not todo: return ALLOWED, ''
+    if not todo: return did(shellgate.walled(store, tid, t['command'], cwd)) if store is not None and str(tid or '').isdigit() else (ALLOWED, '')
     if store is None or not str(tid or '').isdigit():
         return REFUSED, wall(f"{'; '.join(dict.fromkeys(a['what'] for a in todo))} waits for the owner's press, and this session has no task to "
                              "put his card on", 'Run it from a task, where it is his one card.')
@@ -341,8 +341,16 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
                 waits=bool(ctx.get('waits')) and not out_)
     if not out: return ALLOWED, {'trusted': 'a repo the owner trusts to act on its own'}.get(
         how, 'the owner approved the same earlier in this task')
+    if press_state(r := reason(out)) or shellgate.LONE in r: return did(out)
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)
+
+
+DID = 'did'                      # ...a walled agent's push Taskuary ran as him (shellgate.walled): the call answered with what came of it
+def did(out: dict) -> tuple:
+    "tool_call's (answer, why) for shellgate.walled's answer: ALLOWED where it let the step run, DID where it ran the push, else REFUSED."
+    r = reason(out)
+    return (ALLOWED, '') if not out else (DID if press_state(r) else REFUSED, r)
 
 
 def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
@@ -357,6 +365,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         finally: presswait.RAISED.reset(tok)
         out = acp.pick(params.get('options'), answer == ALLOWED)
         iid, t = str(tc.get('toolCallId') or ''), tool_of(tc)
+        if answer == DID: return _no(params, iid, held, told, ctx, why)
         # ...A CALL THAT RAISED HIS CARD WAITS AT IT (hooks.browser says why): a held click, an outside tool - his press does it, once
         if answer == HELD and not c.get('wait') and raised and str(ctx.get('task_id') or '').isdigit() and ctx.get('store') is not None:
             if held is not None: held[iid] = why

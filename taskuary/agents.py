@@ -1793,8 +1793,8 @@ def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
     said = json.dumps(u, ensure_ascii=False, default=str)
     if sandbox.on() and (m := WALL_GIT.search(said)):
         return (f"That command ran inside the wall Taskuary runs its agents in, which holds none of the owner's sign-ins: \"{m[0]}\" is git's answer "
-                "for want of one, not the remote's. A push or a pull request goes through Taskuary's git tool - propose with kind git and how push "
-                "or pr - whose press runs it with his sign-in.")
+                "for want of one, not the remote's. Propose with kind git and how push: Taskuary pushes this checkout's branch with his sign-in - "
+                "at once, or at his press where the push waits for it (the default branch).")
     if not (m := SANDBOX.search(said)): return ''
     return (f"That command ran inside {cli}'s sandbox, which carries no network, no port to listen on and none of the owner's sign-in: \"{m[0]}\" "
             "is the sandbox's answer, not the server's - nothing outside it was reached. The same command asked to run outside the sandbox is his "

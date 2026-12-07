@@ -6776,7 +6776,7 @@ def agent_propose(body: AgentProposeBody, request: Request):
     # ...a push, a deploy, a land or a pull request on a task with work in a checkout: the landing card's buttons (landing.from_proposal)
     from . import landing
     try:
-        if (out := landing.from_proposal(store, body.task_id, p)): return {**out, 'queued': True}
+        if (out := landing.from_proposal(store, body.task_id, p)): return {'queued': True, **out}
     except ValueError as e: raise HTTPException(422, str(e))
     q = proposals.queue(store, body.task_id, p, 'agent', refused=(miss := []))
     if not q: raise HTTPException(422, proposals.refusal_line(miss[0] if miss else ''))

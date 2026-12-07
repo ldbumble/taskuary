@@ -536,7 +536,11 @@ def from_proposal(store, tid: int, p: dict) -> dict | None:
     "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has no branch of its own to land."
     a = str((p or {}).get('action') or '').strip()
     if a not in GIT_ACTS: return None
-    if a == 'push_direct': raise ValueError(PUSHED_BY_SHELL)
+    if a == 'push_direct':
+        # ...BUT FROM INSIDE THE WALL its shell has none of his sign-ins: Taskuary pushes it, as him (shellgate.push_for)
+        from . import sandbox, shellgate
+        if not sandbox.on(): raise ValueError(PUSHED_BY_SHELL)
+        return shellgate.push_for(store, tid, str(p.get('cwd') or '') or checkout(store, tid))
     s = state(store, tid)
     if not (s and s['own'] and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
     return propose(store, tid, 'pr', str(p.get('why') or ''))

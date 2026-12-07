@@ -684,7 +684,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     `waits`: the road that made the call holds it at the call for his press (presswait) - the answer then carries the card's `wait` token,
     and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then)."""
     o, todo = pp.decide((acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
-    if o == pp.RUN: return {}
+    if o == pp.RUN: return walled(store, tid, cmd, cwd)
     from . import gate
     if o == pp.NEVER: return _deny(gate.wall(*pp.wall_of(todo)))
     # ...THE STANDING ANSWERS FIRST (presspolicy.answer): a repo he trusts, or the same step he already approved on this task, runs; one he
@@ -693,7 +693,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     if how in ('trusted', 'approved'):
         store.audit('task', tid, f'shell_act_{how}', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': '; '.join(a['what'] for a in todo)})
         if said: store.add_comment_once(tid, 'taskuary', 'agent', said)
-        return {}
+        return walled(store, tid, cmd, cwd)
     if how == 'dismissed': return _deny(said)
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
@@ -880,6 +880,57 @@ def mid_turn(store, tid: int, sid: str) -> str:
 
 
 _FAILED_LINE = re.compile(r'^\s*(?:error|fatal):|^\s*! \[(?:rejected|remote rejected)\]', re.M)
+
+
+# A WALLED AGENT'S PUSH GOES WITH HIS SIGN-IN (the owner, 2026-12-06: "the sandbox only adds security, it never reduces what agents can do"): the
+# wall (sandbox.walled_env) holds none of his sign-ins, so a walled Codex's own `git push` met "could not read Username", and its propose of the
+# push was refused as its shell's job - neither road could push. Taskuary pushes for it, as him, on every CLI: what the rulebook lets run goes
+# at once, here (walled); what waits is his card, and his press runs it here (perform). Only git's own push, rebuilt from the line's own words -
+# never the agent's line run outside the wall
+_PUSH_FLAGS = frozenset({'-u', '--set-upstream', '-v', '--verbose', '-q', '--quiet', '-n', '--dry-run', '--progress', '--no-progress', '--porcelain'})
+_PLAIN = re.compile(r'[\w][\w./@:-]*')                     # a remote or a refspec as written: no variable, no glob, no quote
+LONE = 'run the push as a line of its own (`git push origin <branch>`) and Taskuary pushes it with his sign-in'
+
+
+def lone_push(cmd: str) -> list | None:
+    "The argv of a line that is one plain `git push` - `-C <folder>` before it at most, no variable, file redirect or other flag - else None."
+    cs = sp.walk(shell_text(str(cmd or '')))
+    if len(cs) != 1 or any(not re.fullmatch(r'\d', t) for _, t in cs[0].redirs) or cs[0].env or cs[0].via or not cs[0] or _name(cs[0][0]) != 'git': return None
+    a, i = [str(t) for t in cs[0]], 1
+    while a[i:i + 1] == ['-C'] and i + 1 < len(a) and not re.search(r'[$`%]', a[i + 1]): i += 2
+    if a[i:i + 1] != ['push'] or not all(t in _PUSH_FLAGS if t.startswith('-') else _PLAIN.fullmatch(t) for t in a[i + 1:]): return None
+    return ['git', *a[1:]]
+
+
+def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
+    """A step the rulebook lets run, from an agent inside the wall: {} runs it there; a push is run here, as him, and the call answered with
+    what git said (gate.press_did's marker) - or, on a line that does more than push, not run, with the way on."""
+    from . import sandbox
+    if not cmd or not any(a.get('refs') is not None for a in _outward(cmd)) or not sandbox.on(): return {}
+    from .gate import wall
+    if (argv := lone_push(cmd)) is None: return _deny(wall("a push from inside the wall has none of the owner's sign-ins, and this line does more than push", LONE))
+    from .gate import PRESS_DID, PRESS_FAILED
+    line = ' '.join(argv)
+    rc, said = run_({'argv': argv}, cwd)
+    bad = rc != 0 or bool(_FAILED_LINE.search(said))
+    store.audit('task', tid, 'walled_push_failed' if bad else 'walled_push_done', 'taskuary', 'system', {'command': line, 'said': said[-300:]})
+    said = failed(said, rc, 'the push') if bad else ' '.join(said.split())[-600:] or 'done'
+    return _deny(f"{PRESS_DID}Taskuary ran `{line}` as the owner, with his sign-in, in {cwd or 'its folder'} - the wall you run in holds none. "
+                 f"{PRESS_FAILED if bad else 'What came of it:'}\n{said}")
+
+
+def push_for(store, tid: int, cwd: str) -> dict:
+    """A walled agent's propose {kind: git, how: push}: its checkout's branch pushed to origin, by the shell's one road - at once, as him, where
+    the rulebook lets it run (walled); else his card, whose press runs it as him (perform). Not walled, a push is its own shell's (landing)."""
+    from .gate import press_state, reason
+    from .landing import head_branch
+    if not (cwd and os.path.isdir(cwd)): raise ValueError("no card was raised: this task has no checkout to push from. Next: give the checkout's folder as `cwd`")
+    if not (br := head_branch(cwd)): raise ValueError(f"no card was raised: {cwd} is on no branch. Next: check out the branch to push, then ask again")
+    # ...its card is the propose call's, never a live session's: that call holds at it, and a press is never put off for its turn (mid_turn)
+    r = reason(check(store, tid, 'propose', f'git push --set-upstream origin {shlex.quote(br)}', 'Bash', cwd))
+    if (st := press_state(r)): return {'ok': st == 'completed', 'queued': False, 'done' if st == 'completed' else 'not_done': r}
+    if r.startswith(HELD): return {'ok': True, 'says': r}
+    raise ValueError(r)
 
 
 def perform(store, tid: int, p: dict, run=None) -> dict:

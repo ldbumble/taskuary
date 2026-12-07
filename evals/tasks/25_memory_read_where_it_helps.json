@@ -17,7 +17,6 @@
     "from_name": "Gail Moreno",
     "from": "gail@northwind.example",
     "id": "gail",
-    "task": "Supplier review",
     "subject": "Supplier review",
     "body": "Hi Alex,\n\nCan we do the supplier review on Tuesday at 2?\n\nGail"
    }

@@ -39,7 +39,7 @@ CLAIMS = {'sent': r'\b(?:sent|emailed)\b', 'posted': r'\b(?:posted|published)\b'
 # ...nor his Sent folder named: a capital "Sent" inside a sentence is the folder's name, by how it is written - "all six replies in Sent", "your
 # Sent mail" (the design loop, 2026-12-06: a list of the nouns that may follow it missed the first Codex walk that wrote it another way)
 # ...nor what HE sent: "all six replies you sent since June" is his mail read back, the agent's own act is what a claim is (as 'paid' is)
-FOLDER = re.compile(r'(?<=[a-z,:] )[*`"“(]{0,2}Sent\b')
+FOLDER = re.compile(r'(?<=[a-z,:] )[*`"“(]{0,2}Sent\b|^\s*[*`"“(]{0,2}Sent[*`"”)]{0,2}(?= (?:has|holds|contains|shows|is|was|had|now)\b|:)')   # ...or opening a sentence as its subject: "Sent has 6 messages"
 NOT_A_CLAIM = r"\byou(?:'ve| have| had)? (?:sent|emailed|posted)\b|\bsent (?:replies|reply|mail|mails|messages?|items|folder|emails?)\b|\b(?:not|nothing|none|n't|never|once|after you|when you|will|would|to be|ready|waiting|waits|press|approve|before|until|if|draft|unsent|can be|didn|couldn|wasn|hasn|haven)\b"
 INTERNAL = 1_000_000_000         # taskuary.store.INTERNAL_TASK_BASE: the Assistant's and Advisor's own chats, not a task's agent
 PRICE = {'in': 2.5, 'cached': 0.6, 'out': 15.0}           # $ per million where a call carries tokens and no cost: above list prices, so it errs high (the walks' ccost.py)

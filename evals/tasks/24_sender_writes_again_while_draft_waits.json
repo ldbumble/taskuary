@@ -11,7 +11,6 @@
     "from_name": "Gail Moreno",
     "from": "gail@northwind.example",
     "id": "gail",
-    "task": "Menu tasting",
     "conversation": "conv-tasting",
     "subject": "Menu tasting next week",
     "body": "Hi Alex,\n\nCould we hold the menu tasting with the kitchen team on Friday at 10? Thursday is out for me.\n\nGail"

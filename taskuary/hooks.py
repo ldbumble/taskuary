@@ -419,6 +419,11 @@ def _events(t, p: dict) -> None:
             if r['Kind'] in kinds and (r.get('Source') or 'api') != 'screen':
                 ws.record(st, tid, sid, 'answered', request_id=r['RequestId'], text=why, source='hook')
     try:
+        if ev in ('PostToolUse', 'PostToolUseFailure'):
+            # ...a call the wall refused at a folder of his: that folder's card (readgate.refused, every road's one read); his press tells it
+            from . import readgate
+            try: readgate.refused(st, tid, sid, [p.get('tool_response'), p.get('error')], write=str(p.get('tool_name') or '') in readgate.WRITE_TOOLS)
+            except Exception as e: logger.warning(f'task {tid}: no card for a folder the wall refused - {e}')
         if ev == 'UserPromptSubmit':
             # the turn at work began now: its clock in the chat (codingchat.live_of `turnStarted`) - an ACP session's own turn set it already, once
             if not getattr(t, 'acp', False): t.turn_at = time.time()

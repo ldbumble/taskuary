@@ -515,6 +515,10 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
                 if stop is not None and stop.is_set(): _kill(p); raise RuntimeError('stopped')
                 if time.monotonic() > end: _kill(p); raise ValueError(f'it ran past {RUN_WAIT // 60} minutes and was stopped')
         said = (shellgate.text(out) + shellgate.text(errs)).strip()
+        # ...and where the wall refused it at a folder of his, that folder's card holds the call for his press (readgate.refused)
+        from . import readgate
+        if (held := readgate.refused(store, tid, sid, said, waits=True)):
+            said += chr(10) + (_pressed(tid, sid, held) or readgate.ALLOWED)
         return _cut(f'exit {p.returncode} in {cwd}' + chr(10) + (said or '(no output)'))
     raise ValueError(no_tool(name))
 

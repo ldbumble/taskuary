@@ -289,23 +289,39 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
 
 
 def ask(folder: str, names: list, write: bool, kind: str) -> dict:
-    "THE ONE FOLDER STEP his card asks about, on both roads that raise it: a gate's judge (This computer off), and the wall's refusal (wall_card)."
+    "THE ONE FOLDER STEP his card asks about, on both roads that raise it: a gate's judge (This computer off), and the wall's refusal (refused)."
     verb = 'write' if write else 'read'
     return pp.act(kind, _said(folder, names, verb), tool=verb, where=folder, folder=folder)
 
 
-def wall_card(store, tid, sid, path, write: bool = False) -> str:
-    """A walled agent's call the operating system refused at `path` (agents.wall_refused): the folder's card, raised as a gate's is
-    (shellgate.check) - his yes opens it to every agent (sandboxsetup.let_in) and the agent is told. -> '' once raised, or the fact where the
-    wall keeps that place from every agent. A folder he already let in is opened again (its ACE gone missing), unless the call wanted more."""
-    from . import sandboxsetup, shellgate
-    p = resolved(os.path.expanduser(str(path)))
+# A CALL THE WALL'S OWN OPERATING SYSTEM REFUSED AT A PATH (the owner, 2026-12-06: "if it needs something it asks for permission once then it
+# should be fine"): the path read off each runtime's own error format - .NET's "Access to the path '...' is denied", Python's "[Errno 13]
+# Permission denied: '...'", node's "EPERM|EACCES: ..., <syscall> '...'", a POSIX tool's "<tool>: <path>: Permission denied" - never words judged
+WALL_REFUSED = re.compile(r"Access to the path '([^']+)' is denied|\[Errno 13\] Permission denied: '([^']+)'"
+                          r"|(?<![A-Za-z])E(?:PERM|ACCES): [^,'\n]*, \w+ '([^']+)'|^[\w.-]+: ((?:/|[A-Za-z]:[\\/])[^:\n]+): Permission denied", re.M)
+def wall_refused(out) -> str:
+    "The path a walled call met the operating system's refusal at, read off what came of it (any shape: text, a dict, a list) - '' for any other."
+    def texts(x):
+        if isinstance(x, str): yield x
+        elif isinstance(x, dict): yield from (t for v in x.values() for t in texts(v))
+        elif isinstance(x, (list, tuple)): yield from (t for v in x for t in texts(v))
+    return next((next(g for g in m.groups() if g) for t in texts(out) if (m := WALL_REFUSED.search(t))), '')
+
+
+def refused(store, tid, sid, out, write: bool = False, waits: bool = False) -> dict:
+    """WHAT CAME OF A WALLED AGENT'S CALL, ON EVERY ROAD (an ACP update, a hook's PostToolUse, an API agent's run_command): where the operating
+    system refused it at a folder of his, that folder's card - raised as a gate raises one (shellgate.check), his yes opening it to every agent
+    (sandboxsetup.let_in) - or the fact, where the wall keeps that place from every agent. -> a gate's answer: {} nothing to hold (no refusal in
+    it, or a folder he already let in, opened again in case its ACE went), else the card's or the fact's (gate.reason). `waits`: the call
+    holds for his press (presswait)."""
+    from . import sandbox, sandboxsetup, shellgate
+    if store is None or not str(tid or '').isdigit() or not sandbox.on() or not (at := wall_refused(out)): return {}
+    p = resolved(os.path.expanduser(at))
     folder, name = (p, '') if os.path.isdir(p) else (os.path.dirname(p), os.path.basename(p))
-    if (why := sandboxsetup.walled_off(folder)): return why
+    if (why := sandboxsetup.walled_off(folder)): return shellgate._deny(why)
     kept = next((w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))), '')
-    if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return ''
-    shellgate.check(store, tid, sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')])
-    return ''
+    if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return {}
+    return shellgate.check(store, int(tid), sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')], waits=waits)
 
 
 def skills_folder():

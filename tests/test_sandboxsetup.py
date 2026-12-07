@@ -249,38 +249,73 @@ def test_a_folder_of_his_is_copied_over_its_copy_in_place_even_where_the_old_one
 
 SHARED, BS = ('D:/Shared' if os.name == 'nt' else '/srv/shared'), chr(92)
 
+def _walled(): return mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value='')
+def _pending(s, tid): return s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+
+
 def test_a_walled_call_the_os_refused_at_a_folder_raises_that_folders_card_and_his_yes_opens_it(his):
     """The owner, 2026-12-06: "if it needs something it asks for permission once then it should be fine". A walled command failed with access
     denied on <Shared>/plans.xlsx: the folder card a gate raises (readgate.ask, shellgate.check) is raised for <Shared>, his press opens the wall
-    for it (sandboxsetup.let_in) and the agent is told to try again."""
-    from taskuary import agents, readgate, shellgate, verdicts
+    for it (sandboxsetup.let_in) and the agent is told."""
+    from taskuary import gate, readgate, shellgate, verdicts
     s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
     u = {'toolCallId': 'c1', 'status': 'failed', 'rawOutput': {'output': f"PermissionError: [Errno 13] Permission denied: '{SHARED}/plans.xlsx'"}}
-    at = agents.wall_refused(u)
-    assert at == f'{SHARED}/plans.xlsx'
-    assert agents.wall_refused({'rawOutput': {'output': f"Access to the path '{SHARED}{BS}plans.xlsx' is denied."}}) == f'{SHARED}{BS}plans.xlsx'
-    assert agents.wall_refused({'rawOutput': {'output': f"Error: EPERM: operation not permitted, open '{SHARED}/plans.xlsx'"}}) == f'{SHARED}/plans.xlsx'
-    assert agents.wall_refused({'rawOutput': {'output': 'fatal: not a git repository'}}) == ''
-    assert readgate.wall_card(s, tid, 'sid-1', at) == ''
-    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    assert readgate.wall_refused(u) == f'{SHARED}/plans.xlsx'
+    assert readgate.wall_refused({'rawOutput': {'output': f"Access to the path '{SHARED}{BS}plans.xlsx' is denied."}}) == f'{SHARED}{BS}plans.xlsx'
+    assert readgate.wall_refused(f"Error: EPERM: operation not permitted, open '{SHARED}/plans.xlsx'") == f'{SHARED}/plans.xlsx'
+    assert readgate.wall_refused({'rawOutput': {'output': 'fatal: not a git repository'}}) == ''
+    with mock.patch.object(sandbox, 'platform', lambda: ''): assert readgate.refused(s, tid, 'sid-1', u) == {} and not _pending(s, tid)   # ...no wall here, no card
+    w1, w2 = _walled()
+    with w1, w2: assert gate.HELD_SAID in gate.reason(readgate.refused(s, tid, 'sid-1', u))
+    [rv] = _pending(s, tid)
     card = json.loads(rv['DraftText'])
     assert card['reads'] == [os.path.realpath(SHARED)] and card['what'] == 'read plans.xlsx in Shared'.replace('Shared', os.path.basename(SHARED))
     fake, m1, m2 = _acls(); told = []
-    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), m1, m2, \
-         mock.patch.object(shellgate, '_tell', side_effect=lambda st, t, said, **k: told.append(said)):
+    with w1, w2, m1, m2, mock.patch.object(shellgate, '_tell', side_effect=lambda st, t, said, **k: told.append(said)):
         assert verdicts.decide(s, rv, 'approve')['ok']
         fake.grant.assert_called_once_with(os.path.realpath(SHARED), False)
         # ...asked once: the next refusal there raises no second card, and opens the wall again in case its ACE went
-        assert readgate.wall_card(s, tid, 'sid-1', at) == ''
+        assert readgate.refused(s, tid, 'sid-1', u) == {}
     assert told and 'from now on' in told[0] and os.path.realpath(SHARED) in told[0]
-    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    assert not _pending(s, tid)
 
 
 def test_a_refusal_inside_what_the_wall_keeps_from_every_agent_is_the_fact_never_a_card(his):
-    from taskuary import readgate
+    from taskuary import gate, readgate
     s = MemoryStore(); tid = Factory(s).task(title='Look around', kind='general', status='in_progress')
-    assert 'which the wall keeps from every agent' in readgate.wall_card(s, tid, 'sid-1', str(config.home() / 'config.toml'))
-    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+    w1, w2 = _walled()
+    with w1, w2: said = gate.reason(readgate.refused(s, tid, 'sid-1', f"[Errno 13] Permission denied: '{config.home() / 'config.toml'}'"))
+    assert 'which the wall keeps from every agent' in said and not _pending(s, tid)
+
+
+def test_an_api_agents_command_the_wall_refused_waits_on_the_folders_card_and_hears_his_yes(his):
+    "The same refusal on the API road (apiagent run_command): its call holds on the one card, and what his press did is its answer."
+    from taskuary import apiagent, gate, presswait, readgate, verdicts
+    s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
+    proc = mock.Mock(returncode=1); proc.communicate.return_value = (b'', f"Access to the path '{SHARED}{BS}plans.xlsx' is denied.".encode())
+    fake, m1, m2 = _acls(); w1, w2 = _walled()
+    real = presswait.wait
+    def press(token, **k):              # ...his press comes while the call waits on the card
+        [rv] = _pending(s, tid); assert json.loads(rv['DraftText'])['reads'] == [os.path.realpath(SHARED)]
+        assert verdicts.decide(s, rv, 'approve')['ok']
+        return real(token, timeout=5)
+    with w1, w2, m1, m2, mock.patch.object(gate, 'check', return_value={}), mock.patch.object(spawn, 'agent', return_value=proc),          mock.patch.object(apiagent, 'workdir', return_value=str(his[2])), mock.patch.object(apiagent, 'env_of', return_value={}),          mock.patch.object(presswait, 'wait', side_effect=press):
+        said = apiagent.run_tool(s, tid, 'sid-api', 'run_command', {'command': f'Get-Content {SHARED}/plans.xlsx', 'why': 'read the plans'})
+    fake.grant.assert_called_once_with(os.path.realpath(SHARED), False)
+    assert 'exit 1' in said and 'is denied' in said and said.rstrip().endswith(readgate.ALLOWED)
+
+
+def test_a_hooked_clis_command_the_wall_refused_raises_the_folders_card(his):
+    "The same refusal on the hook road (a CLI's PostToolUseFailure): the one card, nothing else."
+    import types
+    from taskuary import hooks
+    s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
+    t = types.SimpleNamespace(store=s, task_id=tid, sid='sid-hook', bg={}, launching=0, acp=False)
+    w1, w2 = _walled()
+    with w1, w2: hooks._events(t, {'hook_event_name': 'PostToolUseFailure', 'tool_name': 'Bash', 'tool_input': {'command': f'cat {SHARED}/plans.xlsx'},
+                                   'error': f'cat: {SHARED}/plans.xlsx: Permission denied'})
+    [rv] = _pending(s, tid)
+    assert json.loads(rv['DraftText'])['reads'] == [os.path.realpath(SHARED)]
 
 
 def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and_starts_at_set_up(his):

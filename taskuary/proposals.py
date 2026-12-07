@@ -742,7 +742,7 @@ def refusal_line(why) -> str:
     return f"the proposal was refused: {why or 'it did not validate'}. Fix that and propose it again."
 
 
-from .databases import STATEMENT_KEYS as SQL_KEYS     # every field a call names its statement by - one list, databases'
+from .databases import READS, RUNS, SQL, clause, code, statement, with_statement
 def tool_words(store, p: dict) -> str:
     from . import reports, scopes, trackers
     t = str(p.get('type') or '')
@@ -759,15 +759,13 @@ def tool_words(store, p: dict) -> str:
     # ...a call that is not the read its executor is classed as (an AWS operation that changes something) is said as what it runs
     if verb == 'read' and scopes.reaches(t, p): verb = 'run'
     where = next((str(p[k]) for k in WHERE_KEYS if p.get(k)), '')
-    # ...A QUERY IS NAMED BY WHAT IT DOES, read off its own grammar (databases.statement): a DELETE is never "read this query" - whichever field
-    # names the statement (walk 36: a DELETE sent as `sql` headed its card "Read postgresql")
-    from .databases import READS, clause, statement
-    # ...and THE CODE ITSELF ONCE, IN THE CARD'S BODY (walk 38: "Run this DELETE: DELETE FROM invoices ..." headed a card whose box held the same SQL)
-    q = next((str(p[x]) for x in SQL_KEYS if str(p.get(x) or '').strip()), '')
+    # ...A SQL STATEMENT IS NAMED BY WHAT IT DOES, read off its own grammar in its leading clause ("delete from invoices"): a DELETE is never
+    # "read this query", whichever field names it (databases.code, the one reader) - and the code itself stands once, in the card's body
+    kq = RUNS.get(t) or next((x for x in ('query', 'script') if str(p.get(x) or '').strip()), '')
+    q = code(p) if t in RUNS else kq
     op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
-    # ...in its own leading clause, plainly (walk 39: "Run a DELETE on <the database>" - the keyword shouted, the table unsaid)
-    if (k := statement(q) if q else '') and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
-    else: what = where or ('a query' if q else 'a script' if str(p.get('script') or '').strip() else op or t.replace('_', ' '))
+    if t in SQL and (k := statement(q)) and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
+    else: what = where or (f'a {kq}' if q else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None
     on = (c or {}).get('Name') or ''
@@ -790,9 +788,6 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             if origin.of_task(store, task_id)[0] == 'stranger': raise skillshare.Refused('a skill is not added from work a stranger started')
             p = {**p, ADDS: skillshare.again(p.get(ADDS))}
         except skillshare.Refused as e: skill_why = f'{e} - no card was raised'
-    # ...a SQL card's statement under the one field its executor runs and its card names (databases.with_statement): `sql` drew "read" and ran nothing
-    from .databases import SQL, with_statement
-    if p.get('action') == 'run_tool' and p.get('type') in SQL: p = with_statement(p)
     # ...a close-out is what this task closes, read now and marked by Taskuary (closing) - never a pull request its asker names itself,
     # whoever files it (red team round 7: a mark in an answer was filed under 'assistant' or the CLI's name, and merged any repo's PR)
     if p.get('action') in CLOSEOUT and not p.get('closeout'):
@@ -811,6 +806,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # credential or a program of its own - which the owner's Approve ran, the body winning over the card (resolve_cfg). A workflow's
     # write is the owner's own saved step and keeps what he saved
     several = ''
+    if p.get('action') == 'run_tool' and p.get('type') in RUNS:      # ...a card that runs code holds it once, under the field its executor runs - or is never shown
+        try: p = with_statement(p, must=True)
+        except ValueError as e: several = f'{e} - no card was raised'
     if p.get('action') == 'run_tool' and actor != 'workflow':
         from .connectorcatalog import action_for, keyed
         from .reports import REGISTRY, query_only, tool_card

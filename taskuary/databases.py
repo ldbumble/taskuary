@@ -79,19 +79,25 @@ def clause(query) -> str:
     return f"{' '.join(c.group(1).lower().split())} {c.group(2)}" if c else statement(q)
 
 
-# EVERY EXECUTOR THAT RUNS A SQL STATEMENT, and every field a call names its statement by (walk 36: a Postgres DELETE sent as `sql` ran with no
-# card - the write check knew two types and one field). The executors read `query`; `sql` or `statement` is folded into it once (with_statement),
-# so what is judged is exactly what runs.
+# EVERY EXECUTOR THAT RUNS CODE ITS CALL CARRIES, by the one field it reads, and THE ONE READER OF THAT CODE whichever field named it: that field, `sql`,
+# `statement` or the card's own words, `text`. Its card's head, the rulebook, the route and the press read only this (a DELETE as `text` was headed "Read").
 SQL = frozenset({*ENGINES, 'mssql', 'database', 'sqlite'})
-STATEMENT_KEYS = ('query', 'sql', 'statement')
+RUNS = {**dict.fromkeys(SQL, 'query'), 'graphql': 'query', 'winrm': 'script'}
+NAMES = ('sql', 'statement', 'text')
 _DESTROYS = re.compile(r'\b(delete|drop|truncate)\b', re.I)
-def _stmts(cfg) -> list: return list(dict.fromkeys(str(cfg[k]) for k in STATEMENT_KEYS if str((cfg or {}).get(k) or '').strip()))
+def _key(cfg) -> str: return RUNS.get((cfg or {}).get('type'), 'query')
+def stated(cfg) -> list: return list(dict.fromkeys(str(cfg[k]) for k in (_key(cfg), *NAMES) if str((cfg or {}).get(k) or '').strip()))
+def code(cfg) -> str: return '; '.join(stated(cfg))          # ...in words: every piece it names
 
 
-def with_statement(cfg: dict) -> dict:
-    "The call with its statement under `query`, whichever field named it; two different ones stay both, joined - one statement they are not."
-    rest = {k: v for k, v in (cfg or {}).items() if k not in STATEMENT_KEYS}
-    return {**rest, 'query': '; '.join(qs)} if (qs := _stmts(cfg)) else rest
+def with_statement(cfg: dict, must: bool = False) -> dict:
+    "The call with its code under the one field its executor runs. Two that differ are not one statement, nor is none for a card (`must`): ValueError, with the fix."
+    k, qs = _key(cfg), stated(cfg)
+    if len(qs) > 1 or must and not qs:
+        raise ValueError(f"{(cfg or {}).get('type') or 'this'} runs the one piece of code its call carries, and this call carries "
+                         f"{'none' if not qs else 'different ones under ' + ', '.join(f'`{x}`' for x in (k, *NAMES) if str(cfg.get(x) or '').strip())}"
+                         f" - give it once, as `{k}`{'' if not qs else '; a note to him about it is `why`'}")
+    return {**{x: v for x, v in (cfg or {}).items() if x not in (k, *NAMES)}, **({k: qs[0]} if qs else {})}
 
 
 def kind(cfg: dict) -> str:
@@ -100,7 +106,7 @@ def kind(cfg: dict) -> str:
     No statement at all runs nothing - its executor says so."""
     from .db import _QUOTED, read_only
     bad = []
-    for q in _stmts(cfg):
+    for q in stated(cfg):
         try: read_only(q)
         except ValueError: bad.append(q)
     if not bad: return 'read'

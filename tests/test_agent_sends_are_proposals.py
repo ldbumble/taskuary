@@ -947,14 +947,14 @@ class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
     def test_a_write_in_any_field_on_any_sql_card_is_his_card_and_runs_nothing(self):
         from taskuary import databases
         for t in sorted(databases.SQL):
-            for k in databases.STATEMENT_KEYS:
+            for k in ('query', *databases.NAMES):
                 for q in ('DELETE FROM invoices WHERE id IN (9001, 9002);', 'update invoices set status = 1', 'SELECT 1; DROP TABLE invoices',
                           'EXPLAIN ANALYZE DELETE FROM invoices'):
                     r = self._call(t, **{k: q})
                     self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json()['queued'], (t, k, q))
                     self.assertEqual(self.ran, [], (t, k, q))
                     p = json.loads(server.store.get_review(r.json()['review'])['DraftText'])
-                    self.assertEqual(p['query'], q, (t, k)); self.assertFalse({'sql', 'statement'} & set(p), (t, k))
+                    self.assertEqual(p['query'], q, (t, k)); self.assertFalse(set(databases.NAMES) & set(p), (t, k))
                     server.store.decide_review(r.json()['review'], 'dismissed', None, 'owner')
         # ...and his press runs exactly the statement the card showed
         r = self._call('postgresql', sql='DELETE FROM invoices WHERE id = 9001')
@@ -964,7 +964,7 @@ class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
     def test_a_read_in_any_field_runs_as_the_statement_its_executor_runs(self):
         from taskuary import databases
         for t in sorted(databases.SQL):
-            for k in databases.STATEMENT_KEYS:
+            for k in ('query', *databases.NAMES):
                 del self.ran[:]
                 r = self._call(t, **{k: "select * from invoices where note = 'delete me'"})
                 self.assertTrue(r.json().get('ok'), (t, k, r.text))

@@ -28,7 +28,7 @@ from datetime import datetime
 from loguru import logger
 
 from .timewords import plural
-from . import redact, workerstate
+from . import databases, redact, workerstate
 from .store import task_ref
 from . import processing_order as po
 from . import shipped
@@ -180,7 +180,8 @@ SQL_KEYS = ('query', 'filter')
 RESERVED = ('inputs', 'run', 'mail')           # names the run keeps for itself - never a step's
 SQL_PASTE = ("the query cannot have an earlier step's output pasted into it - what a step read could rewrite the query. Keep the query "
              'fixed, and judge its rows in an AI step or with "only if"')
-def pasted_sql(s: dict) -> list: return [r for k in SQL_KEYS for r in _refs(s.get(k)) if r not in ('inputs', 'run')]
+def pasted_sql(s: dict) -> list:         # ...a SQL step's statement whichever field names it (databases.stated, the one reader)
+    return [r for v in (*(s.get(k) for k in SQL_KEYS), *(databases.stated(s) if s.get('type') in databases.SQL else ())) for r in _refs(v) if r not in ('inputs', 'run')]
 
 
 def writes(t: str, step: dict = None) -> bool:

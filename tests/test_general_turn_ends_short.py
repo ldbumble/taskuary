@@ -119,9 +119,9 @@ class AShortTurnWakesTheAgentOnceTests(unittest.TestCase):
         self.assertTrue(any('using the browser' in b for b in bodies)); self.assertFalse(any('TASKUARY: your last answer' in b for b in bodies))
         self.assertIn('asks_secret', hooks.ENDED_SYSTEM)
         # ...and the ask it took back is a step of the work, never an answer standing in the chat above the page it then opened
-        from taskuary import conversation
+        from taskuary import chatlog, conversation
         turns = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
-        self.assertEqual([x['text'] for x in turns], ['', 'There is no connection for Payworth, so I am using the browser.'])
+        self.assertEqual([chatlog.turn_words(x) for x in turns], ['', 'There is no connection for Payworth, so I am using the browser.'])
         self.assertEqual([st.get('text') for st in turns[0]['steps'] if st.get('k') == 'note'], [conversation.TOOK_BACK])
         self.assertNotIn(asked, str(turns))
         self.assertNotIn('summary', turns[0], "the taken-back answer's summary goes with its words (the recorded walk, 2026-11-12)")

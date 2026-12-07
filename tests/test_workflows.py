@@ -260,12 +260,13 @@ class ReplaceRunsTests(unittest.TestCase):
         Q, T = "What idea would you like today's posts to focus on?", time.time()
         stamp = lambda t: datetime.fromtimestamp(t).isoformat(sep=' ', timespec='seconds')
         def first_run_ends(tid):
-            chatlog.put(s, tid, 'turn', 't:run-1:0', {'text': f'Today needs a topic. {Q}', 'started': T - 100}, state='done', at=T - 100)
+            # ...its words its own step, as a run's last words are written (one transcript, pass 4: chatlog.said_rest)
+            chatlog.said_rest(s, tid, chatlog.put(s, tid, 'turn', 't:run-1:0', {'started': T - 100}, state='done', at=T - 100), f'Today needs a topic. {Q}', T - 100)
             ws.record(s, tid, 'run-1', 'input_needed', request_id=ws.request_id_for(Q), text=Q, source='api')
             s._exec('UPDATE worker_event SET CreatedAt=? WHERE TaskId=?', (stamp(T - 50), tid))
         (one, two), _ = self._runs(s, sid, between=first_run_ends)
         tid = two['task_id']
-        chatlog.put(s, tid, 'turn', 't:run-2:0', {'text': f"Today's drafts wait on your topic. {Q}", 'started': T - 10}, state='done', at=T - 10)
+        chatlog.said_rest(s, tid, chatlog.put(s, tid, 'turn', 't:run-2:0', {'started': T - 10}, state='done', at=T - 10), f"Today's drafts wait on your topic. {Q}", T - 10)
         ws.record(s, tid, 'run-2', 'input_needed', request_id=ws.request_id_for(Q), text=Q, source='api')
         turns = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'turn']
         asked = chatlog.asked_in(s, tid, turns)
@@ -313,8 +314,9 @@ class StepsRunTests(unittest.TestCase):
         xs = conversation.items(s, out['task_id'])['items']
         self.assertEqual((xs[0]['id'], xs[0]['head']), (f"s:{out['task_id']}", 'From the routine Duplicate bill check'))
         turns = [x for x in xs if x['kind'] == 'turn']
-        self.assertEqual([(t['state'], len(t['steps'])) for t in turns], [('done', 2)])
-        self.assertTrue(turns[0]['text'].startswith('Ran 2 steps in'))
+        # ...its last word written once, as its own step at the turn's foot (one transcript, pass 4: chatlog.said_rest)
+        self.assertEqual([(t['state'], [x['k'] for x in t['steps']][2:]) for t in turns], [('done', ['said'])])
+        self.assertTrue(turns[0]['steps'][-1]['text'].startswith('Ran 2 steps in'))
 
 
 class ProcedureTests(unittest.TestCase):

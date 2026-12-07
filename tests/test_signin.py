@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from loguru import logger
 
-from taskuary import browserview, config, selfclose, server, signin, vault, workerstate as ws
+from taskuary import browserview, chatlog, config, selfclose, server, signin, vault, workerstate as ws
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
@@ -364,7 +364,7 @@ class Asking(unittest.TestCase):
         last = lambda: next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn'), None)
         self.wait_for(lambda: (last() or {}).get('steps'), secs=15)
         turn = last()
-        self.assertEqual((turn['text'], [st['text'] for st in turn['steps']][-1]), ('', 'Signed in to bank.example with the saved sign-in.'))
+        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signed in to bank.example with the saved sign-in.'))
         self.assertEqual(typed, [('sess1', 'bank.example', USER, PW)])
         self.assertEqual(raised, [('open while typing', None)])
         self.assertIsNone(signin.pending(self.s, self.tid))
@@ -424,10 +424,10 @@ class Asking(unittest.TestCase):
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read the balance.')
             self.assertTrue(typing.wait(10))
             turn = last()
-            self.assertEqual((turn['text'], [st['text'] for st in turn['steps']][-1]), ('', 'Signing in to bank.example with the saved sign-in.'))
+            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Signing in to bank.example with the saved sign-in.'))
             go.set(); self.wait_for(lambda: sess.said)
             self.wait_for(lambda: [st['text'] for st in last()['steps']][-1] == 'Signed in to bank.example with the saved sign-in.', secs=15)
-        self.assertEqual(last()['text'], '')
+        self.assertEqual(chatlog.turn_words(last()), '')
 
     def test_an_answer_taken_back_on_a_chat_already_in_its_log_is_a_step_and_says_how_it_ended(self):
         """The chat is its log (chatlog): a task already drawn once never reads the old list again, so the take-back is written there - the
@@ -441,12 +441,12 @@ class Asking(unittest.TestCase):
             conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=since, ahead=True)
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I have no saved sign-in for it. Once the sign-in is done I will read it.')
             turns = lambda: [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn']
-            self.assertEqual((turns()[-1]['text'], [st['text'] for st in turns()[-1]['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
-            self.assertEqual(turns()[0]['text'], 'Looking at the toll account first.', 'only the answer after the mark is taken back')
+            self.assertEqual((chatlog.turn_words(turns()[-1]), [st['text'] for st in turns()[-1]['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
+            self.assertEqual(chatlog.turn_words(turns()[0]), 'Looking at the toll account first.', 'only the answer after the mark is taken back')
             conversation.take_back(self.s, self.tid, why='Signed in to bank.example with the saved sign-in.', since=since, ahead=True)
             self.assertEqual([st['text'] for st in turns()[-1]['steps']], ['Signed in to bank.example with the saved sign-in.'], 'one line, ended in place')
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The balance is $12.')
-            self.assertEqual(turns()[-1]['text'], 'The balance is $12.', 'the next answer is an answer')
+            self.assertEqual(chatlog.turn_words(turns()[-1]), 'The balance is $12.', 'the next answer is an answer')
 
     def test_an_answer_filed_while_the_take_back_reads_the_record_is_still_taken_back(self):
         """macOS CI, 2026-12-01: the saved sign-in's thread read the record a beat before the answer was filed, and marked the next answer to
@@ -467,7 +467,7 @@ class Asking(unittest.TestCase):
                 conversation.take_back(self.s, self.tid, why='Signing in to bank.example with the saved sign-in.', since=time.time(), ahead=True)
             files[0].join(5)
             turn = [x for x in conversation.items(self.s, self.tid)['items'] if x['kind'] == 'turn'][-1]
-            self.assertEqual((turn['text'], [st['text'] for st in turn['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
+            self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']]), ('', ['Signing in to bank.example with the saved sign-in.']))
 
     def test_while_the_saved_sign_in_is_typed_the_task_is_at_work_not_done(self):
         """Seen in the browser round (2026-11-14): for the seconds a saved sign-in was typed the agent's turn had ended and nothing of its
@@ -550,7 +550,7 @@ class Asking(unittest.TestCase):
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
         with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
             turn = next(x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn')
-        self.assertEqual((turn['text'], [st['text'] for st in turn['steps']][-1]), ('', 'Made the code page of bank.example ready for you.'))
+        self.assertEqual((chatlog.turn_words(turn), [st['text'] for st in turn['steps']][-1]), ('', 'Made the code page of bank.example ready for you.'))
         self.assertNotIn('took the saved sign-in', signin.pending(self.s, self.tid)['text'], 'nothing was typed: no word says it was')
         self.assertFalse(any('asked to sign in again' in r['Body'] for r in self.s._rows('SELECT Body FROM comment WHERE TaskId=?', (self.tid,))))
         self.assertEqual(len(sess.said), 1)

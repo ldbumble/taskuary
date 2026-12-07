@@ -100,6 +100,7 @@ def test_a_turn_whose_cli_died_part_way_keeps_its_steps_and_its_failure_where_it
 def _died_part_way(case):
     from unittest import mock
     from taskuary import clipool, conversation, terminal
+    from taskuary.chatlog import turn_words
     from test_general_turn_ends_short import researcher
     s = MemoryStore(); tid = researcher(s)
     def dies(profile, prompt, trace, resume=None, **kw):
@@ -114,13 +115,13 @@ def _died_part_way(case):
     now = turns()
     # ...its words where it said them, after its read, and not again under it (chatlog.read: the words that streamed are its rows, `tail` the rest)
     assert len(now) == 1 and now[0]['state'] == 'failed' and [x['k'] for x in now[0]['steps']] == ['tool', 'said'] and not now[0].get('tail'), now
-    assert now[0]['text'] == "Gail's note asks for the renewal terms." and 'middle of its turn' in now[0]['fail'], now
+    assert turn_words(now[0]) == "Gail's note asks for the renewal terms." and 'middle of its turn' in now[0]['fail'], now
     # ...and once he writes again, it still says so, where it happened - and the next turn's clock is its own
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Carry on, please')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The reply to Gail is drafted.')
     later = turns()
     assert later[0]['id'] == now[0]['id'] and later[0]['state'] == 'failed' and later[0]['fail'] == now[0]['fail'], later
-    assert later[0]['text'] == now[0]['text'] and later[1]['text'] == 'The reply to Gail is drafted.', later
+    assert turn_words(later[0]) == turn_words(now[0]) and turn_words(later[1]) == 'The reply to Gail is drafted.', later
     assert later[1]['started'] is None or later[1]['started'] >= now[0]['ended'] - 1, later
 
 

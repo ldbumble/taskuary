@@ -96,11 +96,14 @@ class Run:
         self.snap(label or f'turn: {say[:40]}')          # ...named by what it said: a stopped turn's prompt may or may not have come
 
     def kept(self, say: str) -> bool:
-        "Are the agent's words `say` in the task's chat log, written under a card that waits - kept there, not drawn yet (chatlog.waits_from)?"
-        from taskuary import chatlog
+        """Are the agent's words `say` in the task's chat log, written under a card that waits - kept there, not drawn yet (chatlog.waits_from)?
+        Or did its session end its turn under that card with nothing of it written - what a road streams while a card waits is no step of the
+        chat (chatlog.step; the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW")?"""
+        from taskuary import chatlog, general
         rows = self.s._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (self.tid,))
         w, bit = chatlog.waits_from(rows)[0], json.dumps(say.strip()[:40])[1:-1]
-        return w != float('inf') and any(bit in str(r.get('Body') or '') for r in rows if r['Kind'] in ('turn', 'step'))
+        return w != float('inf') and (any(bit in str(r.get('Body') or '') for r in rows if r['Kind'] in ('turn', 'step'))
+                                      or not getattr(general._live_of(self.tid), 'busy', False))
 
     def turn(self, say: str, *calls, label: str = None, secs=40) -> str:
         "The agent's next turn, whole: its prompt, its `calls` while at work, its answer `say`, its end. -> the prompt it was given."

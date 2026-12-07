@@ -703,7 +703,7 @@ class TheSessionTests(unittest.TestCase):
         since the last answer, a try that failed in the outage and filed nothing new (the one failure line stands in place). Each try that
         failed ends there: the turn that answers counts from its own try."""
         import time
-        from taskuary import conversation, general
+        from taskuary import chatlog, conversation, general
         class Down:
             def chat(self, *a, **kw): raise llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='Gemini 4'))
         class Up:
@@ -719,7 +719,7 @@ class TheSessionTests(unittest.TestCase):
         with self._patched(Up()):
             self._down_session(s, tid).send_prompt(general.RETRY_ASK, as_owner=False, echo=False)
         turn = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn'][-1]
-        self.assertEqual(turn['text'], 'The posts are drafted.')
+        self.assertEqual(chatlog.turn_words(turn), 'The posts are drafted.')
         self.assertGreaterEqual(turn['started'], last_try - 0.05)
 
     def test_a_failed_turn_brings_no_card_back_by_itself_and_says_it_is_trying_again(self):

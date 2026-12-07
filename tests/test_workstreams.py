@@ -412,11 +412,14 @@ def test_an_agents_own_tools_read_no_other_profiles_mail_thread_or_file(two, tmp
     aid = two.add_attachment({'MessageId': theirs, 'Name': 'payroll.txt', 'ContentType': 'text/plain', 'Path': str(note)})
     said = agenttools.call(two, hb, 'search_messages', {'words': 'invoice'}, {})
     assert 'Flour invoice' in said and 'Payroll' not in said
+    pend = lambda: two._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (hb,))
     for name, args in (('read_message', {'id': theirs}), ('read_attachment', {'id': aid})):
         with pytest.raises(ValueError) as e: agenttools.call(two, hb, name, args, {})
         assert 'Northwind' in str(e.value) and 'nothing was run' in str(e.value) and 'salaries' not in str(e.value)
-    cards = two._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (hb,))
-    assert [json.loads(r['DraftText'])['action'] for r in cards] == ['move_profile']             # never a flat no: the one card, however often
+        assert [json.loads(r['DraftText'])['action'] for r in pend()] == ['move_profile']          # never a flat no: the one card
+        held = agenttools.call(two, hb, name, args, {})                                             # ...and while it waits, every call waits
+        assert 'waits for his press' in held and 'salaries' not in held and len(pend()) == 1
+        two.decide_review(pend()[0]['ReviewId'], 'rejected', None, 'owner')
     read = agenttools.call(two, hb, 'read_message', {'id': mine}, {})
     assert 'the invoice for flour' in read and 'Payroll' not in read                              # ...its own, without the other mailbox's part of the thread
     assert [h['subject'] for h in mailsearch.message(two, mine, hb)['messages']] == ['Flour invoice']

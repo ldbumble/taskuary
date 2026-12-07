@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { bareAddresses, deliveryCc,deliveryFiles, deliveryMeta, drawnEnvelope, deliveryTo, needsAddress, replyContext, sentTo } from "../src/replyDelivery.js";
+import { bareAddresses, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, drawnEnvelope, deliveryTo, needsAddress, replyContext, sentTo } from "../src/replyDelivery.js";
 
 const deliver = (obj) => ({ Deliver: JSON.stringify(obj) });
 
@@ -119,4 +119,15 @@ test("versions of one card's words are a pick on it by their labels: the box hol
   const put = (t) => `${t}\n\nAlex Doyle`, [signed] = versionPick(vs, "No - Friday.\n\nAlex Doyle", true, (t) => { picked = t; }, put);
   assert.equal(signed.value, 1); signed.onChange(0); assert.equal(picked, "Yes - Thursday.\n\nAlex Doyle");
   assert.deepEqual(versionPick([], "x", true, () => {}), []);
+});
+
+// the owner's live app, 2026-12-07: an email the agent set up on a chat's task was drawn as that chat's reply - To alone, no Cc row, no Bcc,
+// under "Send, copying 1". The card is the road its press takes: a reply goes back where its message came, anything else by its envelope
+test("an email set up on a chat's or a report's task is an email card; a reply is its message's channel", () => {
+  assert.equal(deliveryChannel({ Channel: "assistant", ...deliver({ channel: "email", to: ["erin@northwind.example"], cc: ["gail@northwind.example"] }) }), "email");
+  assert.equal(deliveryChannel({ Channel: "whatsapp", ...deliver({ channel: "email", to: ["erin@northwind.example"] }) }), "email");
+  assert.equal(deliveryChannel({ Channel: "Email", ...deliver({ kind: "reply", to: ["erin@northwind.example"] }) }), "email");
+  assert.equal(deliveryChannel({ Channel: "teams", ...deliver({ kind: "reply", channel: "email" }) }), "teams");
+  assert.equal(deliveryChannel({ Channel: "slack" }), "slack");
+  assert.equal(deliveryChannel({}), "");
 });

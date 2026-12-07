@@ -63,8 +63,13 @@ const ROOMS = ["whatsapp", "teams", "slack", "telegram", "discord", "imessage"];
 const APP = { teams: "Teams", slack: "Slack", telegram: "Telegram", discord: "Discord", imessage: "iMessage" };
 // ...and AN EMAIL OF ITS OWN BY ITS OWN ENVELOPE (the walks, 2026-11-18): set up on a chat's task it read "To Erin Blake", the chat's sender, and
 // went to gail@ - the envelope's channel is the one the send takes
+// ...THE CHANNEL A CARD'S PRESS SENDS ON, the one fact every surface reads it from (verdicts._send_snapshot): a reply goes back on the message it
+// answers; anything else by its envelope's channel. An email set up on a chat's or a report's task read the task's channel, and was drawn as
+// a chat's reply - "To" alone, read-only, no Cc row and no Bcc, under a button "copying 1" (the owner's live app, 2026-12-07)
+export const deliveryChannel = (review) => { const m = deliveryMeta(review);
+  return String((m.kind === "reply" ? review?.Channel || m.channel : m.channel || review?.Channel) || "").toLowerCase(); };
 export const replyContext = (review) => {
-  const channel = String(deliveryMeta(review).channel || review?.Channel || "").toLowerCase();
+  const channel = deliveryChannel(review);
   if (!ROOMS.includes(channel)) return deliveryTo(review);
   // ...by the person's name: a chat's address is a phone or chat id ("Ray Colton <15550000332@s.whatsapp.net>"), nothing a person reads;
   // and a one-to-one chat is named after them, so it is no room to name ("Ray Colton in Ray Colton", the stress run 2026-11-05)
@@ -77,7 +82,7 @@ export const replyContext = (review) => {
 export const sentTo = (review) => { const cc = deliveryCc(review); return `${replyContext(review)}${cc.length ? `, copying ${cc.join(", ")}` : ""}`; };
 // ...and THE SENT CARD OF A REVIEW, one reading wherever it is drawn (SentCard: in its turn, or the card itself once its Send went, 2026-11-17).
 // `text`: the words that went where the review has not been read again yet
-export const sentCardOf = (review, text = "") => ({ id: review.ReviewId, text: text || review.FinalText || review.DraftText, channel: review.Channel || "",
+export const sentCardOf = (review, text = "") => ({ id: review.ReviewId, text: text || review.FinalText || review.DraftText, channel: deliveryChannel(review),
   done: pressWords(review).sentAs, to: sentTo(review), subject: deliverySubject(review), at: review.DecidedAt });
 // THE VERSIONS OF A CARD'S WORDS ITS AGENT GAVE FOR HIM TO PICK FROM (agenttools.versions_of: `versions` [{label, text}] on a reply, an email or
 // a post - walk 22, 2026-11-25; 2026-11-27): its own list, [] for words of one. And the pick the card draws for them - VISIBLE CHOICES, a

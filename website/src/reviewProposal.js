@@ -2,6 +2,7 @@ import { label } from "./buttons.js";
 import { decided, notDone, stepState, viewOf } from "./cardView.js";
 import { whyFailed } from "./stepWhy.js";
 import { asksLine, asksOf, asksTitle, isAsks } from "./questionsCard.js";
+import { deliveryChannel } from "./replyDelivery.js";
 
 export const proposalFrom = (review) => {
   if (review?.Kind !== "action") return null;
@@ -38,7 +39,7 @@ export const cardWhy = (r) => { const w = String(r?.DraftWhy || proposalFrom(r)?
 // headed by its act (walk 32: a meeting invite set up on a mail's thread was headed "Reply" over Send invite)
 const BY = { email: "by email", outlook: "by email", gmail: "by email", whatsapp: "on WhatsApp", teams: "on Teams", slack: "on Slack", telegram: "on Telegram",
   sms: "by text", github: "on GitHub" };
-export const cardHead = (r, meta = {}, email = false) => { const by = BY[String(r?.Channel || meta.channel || "").toLowerCase()];
+export const cardHead = (r, meta = {}, email = false) => { const by = BY[deliveryChannel(r)];
   return meta.share ? `Share ${meta.share.title || "a dashboard"}` : meta.kind === "calendar" ? (meta.act === "schedule" ? "Meeting invite" : "Answer to an invite")
     : r?.Kind === "slot" || (email && !r?.MessageId) ? "Email" : `Reply${by ? ` ${by}` : ""}`; };
 

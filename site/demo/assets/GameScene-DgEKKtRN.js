@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:site/demo/assets/GameScene-DgEKKtRN.js
 import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,eB as xc}from"./index-D3LvzIXH.js";/**
+========
+import{r as Xe,j as be,B as Ke,Y as $s,$ as Dh,a1 as _c,a3 as Zr,T as ci,X as jr,t as vc,eB as xc}from"./index-DeXWLpHM.js";/**
+>>>>>>>> 1e8eb698d (An email card on a chat's or a report's task is drawn as the email it sends: Cc and Bcc on it, editable):site/demo/assets/GameScene-sI6O6Rqr.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

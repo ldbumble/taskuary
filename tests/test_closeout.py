@@ -350,6 +350,23 @@ class OnePressTests(unittest.TestCase):
         self.assertEqual(say.call_args[0][3], 'Thanks - approving.')
         self.assertEqual((s.get_review(reply)['Status'], s.get_task(tid)['Status']), ('approved', 'waiting'))
 
+    def test_an_email_reply_sent_with_the_close_out_goes_with_the_cc_and_bcc_he_left_on_it(self):
+        """The owner, 2026-12-07: a reply card read "copying 1" with nowhere to see who, or to add a Bcc. His Send on a reply whose task
+        waits on a close-out runs the merge first - and the reply rode on with his Cc alone, his Bcc and subject dropped on the way."""
+        from taskuary import outbound
+        s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
+        mid = s.add_message({'TaskId': tid, 'ExternalId': 'graph:E7', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Subject': 'Export',
+                             'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'BodyText': 'is it fixed?', 'Status': 'routed'})
+        reply = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Fixed - merging now.'})
+        seen = {}
+        def sent(store, msg, body, to=None, cc=None, attachments=None, bcc=None, subject=None):
+            seen.update(cc=cc, bcc=bcc, subject=subject); return {'channel': 'email', 'to': ['erin@northwind.example'], 'cc': cc or []}
+        with mock.patch.object(github, 'pr', return_value=OPEN), mock.patch.object(github, 'checks', return_value=GREEN),              mock.patch.object(github, 'merge_pr', return_value='m'), mock.patch.object(outbound, 'reply_to_message', side_effect=sent):
+            out = verdicts.decide(s, s.get_review(reply), 'approve', 'Fixed - merged.', cc=['gail@northwind.example'],
+                                  bcc=['ray@northwind.example'], subject='Re: Export - fixed')
+        self.assertTrue(out['ok'], out)
+        self.assertEqual(seen, {'cc': ['gail@northwind.example'], 'bcc': ['ray@northwind.example'], 'subject': 'Re: Export - fixed'})
+
     def test_the_phone_shows_the_reply_a_finished_agent_wrote(self):
         """`draft_reply` (the agent's own) was never read, so WhatsApp asked for a yes to a reply it did not show."""
         from taskuary import remote_assistant

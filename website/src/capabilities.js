@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import api from "./api";
 import { onLive } from "./live.js";
 import { covers, seqOf } from "./liveSeq.js";
+import { deliveryChannel } from "./replyDelivery.js";
 
 export const ASSUMED = { coding: true, ai: true, ai_for: {}, mail: true, send: {}, known: false };
 let asked = null, last = ASSUMED, seen = null;      // seen: the write stamp the answer in hand was read at (liveSeq.js)
@@ -25,7 +26,7 @@ export const draftCanSend = (caps, r) => {
   if (!r || r.CanSend === false) return false;
   let env = {};
   try { env = JSON.parse(r.Deliver || "{}") || {}; } catch { /* not an envelope */ }
-  return env.kind === "zoho_invoice" || env.kind === "calendar" || canSend(caps, r.Channel || env.channel);   // outbound.OWN_ROAD
+  return env.kind === "zoho_invoice" || env.kind === "calendar" || canSend(caps, deliveryChannel(r));   // outbound.OWN_ROAD
 };
 // IS THERE AN AI FOR THIS JOB (capabilities.has_ai, one answer per job on the server's one resolver): `general` an agent works a task,
 // `assistant` the Assistant answers and plans a goal, `triage` the mail is read. A sheet asked triage's answer and a list of its own, and

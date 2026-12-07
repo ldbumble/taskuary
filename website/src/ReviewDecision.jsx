@@ -20,7 +20,7 @@ import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { timeAgo, cleanText, splitQuoted } from "./ui.jsx";
 import { usePromptImages } from "./promptImages.jsx";
-import { deliveryBcc, deliveryCc, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
+import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
 import { fmtDateTime } from "./dates.js";
 import { acted, announce, useLit, useVerbs } from "./actionRow.js";
@@ -231,7 +231,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // the subject the card shows: the owner's, else the envelope's (an agent's email), else "Re:" the mail it answers
   const subjFiled = deliverySubject(r), subjNow = delivery.frozen ? deliverySubject(filedDelivery) : subj ?? subjFiled;
   const meta = deliveryMeta(r);
-  const isEmail = String(r.Channel || meta.channel || "").toLowerCase() === "email";     // the one email card: To, CC, BCC, Subject, files
+  const channel = deliveryChannel(r), isEmail = channel === "email";     // the one email card: To, CC, BCC, Subject, files
   // ...whose To holds no address asks for one, and nothing sends until it has it (slots.address_for found nobody)
   const needsTo = isEmail && !proposal && !delivery.frozen && meta.kind !== "calendar" && needsAddress(r);
   const isCal = meta.kind === "calendar";             // an invite answered or a meeting booked: its note may be empty
@@ -268,11 +268,11 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // A CHAT REPLY THAT PROMISES A FILE (U17): WhatsApp and the other chats carry words only, so a send went out with the promise and
   // without the file. The move becomes answering by email with the file; sending the words alone stays beside it.
   const chatFile = !proposal && !co && !isSlot && !r.Stale && !delivery.frozen && canSendIt
-    && String(r.Channel || "email").toLowerCase() !== "email" && (deliveryFiles(filedDelivery).length > 0 || filesPromised(r));
+    && (channel || "email") !== "email" && (deliveryFiles(filedDelivery).length > 0 || filesPromised(r));
   // ...what its one word does, said under it in every state (the card's rows never change); its press's own title only while it can be pressed
   const thenSaid = simulated ? "This approves the fictional reply and completes the demo task. No email is sent."
     : co ? `${co.approveLabel} ${co.then}${sendable ? `, then sends your reply to ${replyContext(r)}` : ""} - and only that; ${stays}.`
-    : chatFile ? `A ${r.Channel} message cannot carry a file. Reply by email with the file, or send the words alone.`
+    : chatFile ? `A ${channel} message cannot carry a file. Reply by email with the file, or send the words alone.`
     : isCal && !r.Stale ? `${sendWord} tells the calendar, with the note above if there is one - ${stays}.`
     : onTask && !r.Stale && canSendIt ? `${sendWord} sends this to ${replyContext(r)} - ${stays}.` : "";
   const thenLine = delivery.frozen ? "" : thenSaid;
@@ -293,7 +293,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     setBusy(true); setErr(""); setSendErr(""); setCoFail(null);
     try {
       const out = await press(api, closeout.ReviewId,
-        { verb, reply_text: verb !== "reject" && sendable && words.trim() ? value : null, cc: sendable ? ccNow : null }), data = out.data;
+        { verb, reply_text: verb !== "reject" && sendable && words.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
       // no answer in a minute: the review's own delivery state says where it stands (press.js `unknown`) - never a line of ours
       if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // refused before anything happened is not "approved, but it did not send"
@@ -350,7 +350,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       else if (data.ok && (verb === "approve" ? landedSend(data) : verb === "close_unsent" && r.Kind !== "slot") && onSent) {
         // ...with what went and where (`said`): the chat keeps the sent card in place, marked (TaskPage SentHere)
         setSent(verb === "approve"); setBusy(false); await onSent({
-          said: verb === "approve" ? { text: value, channel: r.Channel || "", to: sentTo(r), subject: deliverySubject(r), id: r.ReviewId, done: pw.sentAs } : null }); return;
+          said: verb === "approve" ? { text: value, channel, to: sentTo(r), subject: deliverySubject(r), id: r.ReviewId, done: pw.sentAs } : null }); return;
       }
       // ...and a send with no page behind it - one of the task's emails - is Sent from its answer on too: its Send and Don't send lit again
       // until the re-read came (the walk, 2026-11-17)
@@ -445,7 +445,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         attrs: { "data-tq-draft-copy": "" }, run: () => { try { navigator.clipboard?.writeText(value); setCopied(true); } catch { /* the words stay on the card */ } } },
     ] : chatFile ? [
       { id: no("email-file"), label: "Reply by email with the file", tone: "p", disabled: off, run: byEmail,
-        title: `A ${r.Channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },
+        title: `A ${channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },
       { id: no("approve"), label: busy ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !words.trim(), why: words.trim() ? "" : "write the reply first",
         run: () => decide("approve"), title: `Sends only the words to ${replyContext(r)} - no file goes with them` },
     ] : [
@@ -635,7 +635,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {!proposal && <Inbound r={r} />}
         {meta.share?.report != null && <SharedDashboard report={meta.share.report} title={meta.share.title} />}</>}
       files={!proposal && !isCal && <ReplyFiles reviewId={r.ReviewId} files={deliveryFiles(filedDelivery)} promised={filesPromised(r)} short={filesShort(filedDelivery, deliveryFiles(filedDelivery))}
-        channel={r.Channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
+        channel={channel} onChanged={onChanged} toRow={toRow} disabled={off || delivery.frozen || shut} over={shut || past} />}
       failed={rowSays}
       under={<>
         {!shut && connect && <Typography data-tq-not-connected="" variant="body2" sx={{ color: DIM, mt: 0.75 }}>{connect.says} - {connect.waits || "the draft waits here until it is"}.</Typography>}

@@ -104,6 +104,22 @@ def test_every_road_files_a_turns_end_the_same(shape):
     assert all(x['put_away'] == (want[r] == 'done') for r, x in runs.items()), runs
 
 
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_that_ends_over_a_card_he_wrote_past_wakes_its_agent_once_with_it_on_every_road(road):
+    """Walk 2, 2026-12-07: his line "why did you say Friday?" set the reply aside; the agent answered him, its end_turn failed with the fact, and
+    it stopped - nothing moved. Every road's turn end wakes it once with what it owes, as a press does; the same owed again wakes nobody."""
+    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    rid = fx.review(tid, status='pending', kind='draft', draft='Hi Erin - Friday works.')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'why did you say Friday?')
+    proposals.set_aside_drafts(s, tid, before=time.time() + 1)
+    told = []
+    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'),          mock.patch.object(general, 'is_dock', return_value=False), mock.patch('taskuary.browserview.done_with', lambda st, t, sid: False):
+        for said in ('Friday was her own pick. The card closed when you wrote back.', 'The card closed when you wrote back.'):
+            ROADS[road](s, tid, said, [])
+    assert told == [tid], f'woken once on {road}, with what it owes (rv{rid})'
+
+
 def test_a_cut_turn_is_one_record_on_every_road():
     s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin')
     for road in ('api', 'acp', 'hook'): turnend.cut(s, tid, f'r-{road}', road, 'stopped')

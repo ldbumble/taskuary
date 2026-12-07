@@ -48,12 +48,27 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
+    woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     end = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
     # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -
     # stood open until the next turn began, if one ever did) - where a card or a step still waits only its stray tabs go (browserview.done_with)
     if end == 'done': threading.Thread(target=browserview.done_with, args=(store, tid, sid), daemon=True, name=f'tidy-end-{tid}').start()
     elif cards and sid: browserview.LEFT[int(tid)] = sid             # ...under a card: it closes once his press ends the row (browserview.row_over)
     return {'end': end, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
+
+
+def owes(store, tid: int, summ) -> bool:
+    """A TURN THAT ENDED OVER WHAT IT OWES IS WOKEN ONCE WITH IT (walk 2, 2026-12-07: his line set the reply aside, end_turn failed with the fact
+    and the way on, and the agent stopped - the reply never went, and nothing moved): with nothing waiting on him, what agenttools.owed reads
+    goes to its agent as a press's word does (events.note `wake`, general.to_agent) - each set of facts once, so a turn that ends over the same
+    again wakes nobody, and the task reads waiting on him with it (taskstate._left). `summ`: its end_turn's, whose job met excuses a set-aside card."""
+    import hashlib
+    from . import agenttools, events, general
+    if general.is_dock(store.get_task(tid)) or not (o := agenttools.owed(store, tid, met=isinstance(summ, dict) and summ.get('nothing_left') is True)): return False
+    said = '\n'.join(x['fact'] for x in o)
+    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(said.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
+    try: return bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
+    except Exception as e: return logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
 
 
 def opening(steps: list) -> bool:

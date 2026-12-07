@@ -203,7 +203,7 @@ def _left(store, tid: int) -> list:
     from . import card, general
     from .agenttools import owed
     unmet = card.met(store, tid) is False and not _settled_since(store, tid)
-    if (o := owed(store, tid, met=not unmet)): return [x['what'] for x in o]
+    if (o := owed(store, tid, met=card.met(store, tid) is True)): return [x['what'] for x in o]
     return ([str(x) for x in general._last_said(store, tid)[1].get('on_you') or [] if str(x).strip()] or ['the agent said its job is not met']) if unmet else []
 
 

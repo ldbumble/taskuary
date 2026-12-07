@@ -125,14 +125,15 @@ end;
   course?"): the in-app Set up press's own code (taskuary/sandboxsetup.py main -> set_up), run by the build just swapped in. As HIM
   (ExecAsOriginalUser, never as Setup's own elevated account on an install for all users - which may be another admin's): it seals the wall's
   key for his account, then asks Windows for the one admin yes for the agents' user (sandboxsetup._elevate: ShellExecuteEx, verb runas). It
-  asks nothing where the wall is up already, and never on a quiet update; a declined prompt leaves the install whole, and the app asks at the
+  asks nothing where the wall is up already; on an update he pressed it asks too (the owner, 2026-12-07: "when you update it should show it
+  while updating of course") - quiet means no wizard pages, never no wall. A declined prompt leaves the install whole, and the app asks at the
   first agent start. Here, after the swap, not in [Run]: there the step could run before the build it starts is in place. }
 procedure SetUpWall(App: String);
 var
   Code: Integer;
 begin
-  if WizardSilent then exit;
-  WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt)...';
+  if not WizardSilent then
+    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt)...';
   if ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code) then
     Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');

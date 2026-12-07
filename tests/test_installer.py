@@ -231,15 +231,16 @@ class TheInstallerScript(unittest.TestCase):
     def test_it_packs_the_folder_the_spec_builds(self):
         self.assertIn(r'..\dist\onedir\Taskuary\*', self.s)
 
-    def test_it_sets_the_wall_up_with_the_apps_own_set_up_after_the_swap_as_him_and_never_on_a_quiet_update(self):
+    def test_it_sets_the_wall_up_with_the_apps_own_set_up_after_the_swap_as_him_on_an_update_too(self):
         """The owner, 2026-12-06: "will you add the admin press in the install of setupTaskuary.exe of course?" - one step, the in-app Set up
         press's own code (sandboxsetup.main), run by the build just swapped in, as him (its key sealed for his account; the one admin prompt is
-        its own ShellExecuteEx runas), skipped on /SILENT and /VERYSILENT. The install itself stays for this user."""
+        its own ShellExecuteEx runas). On the update he pressed too, which runs /VERYSILENT (the owner, 2026-12-07: "when you update it should show it
+        while updating of course"): quiet hides the wizard's pages, never the wall. The install itself stays for this user."""
         from taskuary import desktop, sandboxsetup
         code = self.s.split('[Code]', 1)[1]
         self.assertIn('PrivilegesRequired=lowest', self.s)
         wall = code.split('procedure SetUpWall', 1)[1].split('\nend;', 1)[0]
-        self.assertIn('if WizardSilent then exit;', wall)
+        self.assertNotIn('exit;', wall, 'a quiet update sets it up too')
         self.assertRegex(wall, r"ExecAsOriginalUser\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code\)")
         self.assertNotIn('runascurrentuser', self.s)
         post = code.split('procedure CurStepChanged', 1)[1]

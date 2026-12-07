@@ -24,7 +24,7 @@ export const MovedPast = ({ on, children }) => { const inside = React.useContext
 // "✓ Sent", a landing's "✓ Pushed"). A MARK, NEVER A BUTTON (the owner, 2026-11-11: "a card that cannot be pressed shows no button" - the card
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
 // screen reader): the same look, said as the card's status. ONE mark for every card that was pressed
-export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed"].includes(pressed); return (
+export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed); return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
   <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
     px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: 1.75, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
@@ -39,7 +39,7 @@ export const tookOf = (press, mark) => {
   // ...a press that is not the card's act (a questions card's Send: his picks were its press) is never the one marked - its result mark says it
   const rows = (press || []).filter((v) => v && !v.hidden && v.marks !== false);
   if (["dismissed", "discard"].includes(mark)) return rows.find((v) => DROPS.includes(last(v.id)))?.id ?? null;
-  if (!mark || mark === "moved") return null;
+  if (!mark || mark === "moved" || mark === "aside") return null;
   return (rows.find((v) => v.tone === "p" && !DROPS.includes(last(v.id))) || rows.find((v) => !DROPS.includes(last(v.id))))?.id ?? null;
 };
 // ...the row a press list keeps once its card settled: its words and looks, never what it ran

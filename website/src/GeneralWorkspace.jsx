@@ -19,7 +19,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { wholeTables, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -288,7 +288,7 @@ const TurnWorkView = ({ data, now, k }) => {
   if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
-  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={p.text} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={wholeTables(p.text, now && p === parts.at(-1))} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
     : p.type === "card" ? <CardPart key={p.id} p={p} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
@@ -485,7 +485,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
     {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
-      {!!said && <SaidText text={said} mid={key} />}
+      {!!said && <SaidText text={wholeTables(said, live)} mid={key} />}
       {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
           again" (the 2026-11-18 walks) - pressed, it is his line "Try again." and the agent goes on */}
       {owes && !live && sum?.retry && !!again && <div style={{ marginTop: 8 }}><AgainButton again={again} /></div>}

@@ -476,3 +476,14 @@ test("the agent's words are its turn's rows, drawn once: the summary only where 
   assert.equal(answerOf({ ...t, steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn that said nothing: its summary");
   assert.equal(answerOf({ ...t, text: "The branch is on GitHub.", steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn's text is never drawn");
 });
+
+// ...A TABLE STREAMED IN ROW BY ROW IS DRAWN ONCE, WHOLE (an eval's frames, 2026-12-06: its frame grew 98 -> 134 px as each row came)
+test("a turn still writing holds back the table its words end in, and draws it whole once the words go past it or the turn ends", async () => {
+  const { wholeTables } = await import("../src/chatStream.js");
+  const head = "Six months of mail from Erin:\n\n| Month | Mails |\n|---|---|\n| June | 4 |";
+  assert.equal(wholeTables(head, true), "Six months of mail from Erin:", "its rows held while the turn writes them");
+  assert.equal(wholeTables(`${head}\n| July | 6 |\n`, true), "Six months of mail from Erin:", "the next row too");
+  assert.equal(wholeTables(`${head}\n\nThe busiest month was July.`, true), `${head}\n\nThe busiest month was July.`, "the words went past it: whole");
+  assert.equal(wholeTables(head, false), head, "the turn ended: whole");
+  assert.equal(wholeTables("No table here.", true), "No table here.");
+});

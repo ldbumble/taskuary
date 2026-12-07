@@ -11,6 +11,8 @@ const PASSED = ["set aside when you moved on", "not needed - the agent finished 
 const FAILED = ["it failed - the agent was told and goes on from there", "not run - a step before it failed"];
 const REPLACED = "superseded - a later turn's reply took its place";
 export const REPLACED_SAID = "Replaced by the agent's later reply";
+// ...one set aside with no why of its own, in the server's words (card._aside)
+export const ASIDE_SAID = "Greyed - the chat moved past it";
 const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", sent: "yes", edited: "edited", rejected: "no", no_reply: "no", closed_unsent: "no" };
 const MARKS = { failed: "failed", handed: "handed", set_aside: "aside", withdrawn: "withdrawn" };
 const parse = (v) => { try { return (typeof v === "string" ? JSON.parse(v || "{}") : v) || {}; } catch { return {}; } };

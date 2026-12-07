@@ -536,3 +536,14 @@ export const onYouTurn = (items, { askAt = "", lettersAt = "", landAt = "" } = {
 // ...(a question the agent asked before is no wait while it works: the recorded walk, 2026-11-12, read "Waiting for your answer" over a turn
 // already at work on his answer - only a step it is stopped at, or a sign-in on the page, holds a turn at work)
 export const waitingOn = (list) => (isSignin(list?.asking) ? (list.asking.named ? list.asking.text : "Waiting for you to sign in") : "");      // ...a step the agent named, by its name
+
+// A TABLE IS DRAWN WHOLE, ONCE (an eval's frames, 2026-12-06: an agent's table streamed in row by row, its frame growing 98 -> 134 px as each row
+// came): while its turn still writes, words that end in table rows hold those rows back - the table is drawn once the words go past it or the
+// turn ends. Markdown's own grammar (a line that starts with "|"), never meaning
+export const wholeTables = (text, live) => {
+  if (!live) return text;
+  const ls = String(text || "").split("\n");
+  let i = ls.length; while (i && !ls[i - 1].trim()) i--;
+  let j = i; while (j && /^\s*\|/.test(ls[j - 1])) j--;
+  return j < i ? ls.slice(0, j).join("\n").replace(/\s+$/, "") : text;
+};

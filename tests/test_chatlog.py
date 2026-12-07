@@ -869,11 +869,11 @@ def test_a_card_raised_the_second_before_its_turns_answer_waits_lit_in_that_turn
         cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Three emails, one card.')
         s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (at(0), cid))
         return [(x['kind'], x.get('status'), [c.get('status') for c in x.get('cards') or []]) for x in chatlog.serve(s, tid)['items']]
-    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task), lit, where it was raised: no turn row was
-    # written before it, so it stands on its own - never taken into the turn filed after it (one transcript, pass 3: a card's place is written
-    # once), and that turn's words wait under it until he settles it (locked rule 10: nothing of the agent's after a card that waits)
-    assert chat(1) == [('line', None, []), ('card', 'pending', [])]
-    assert chat(3) == [('line', None, []), ('card', 'pending', [])]
+    # ...under his ask, the line that started the task (the owner's rule 12: his words start the task), lit, in the turn it began (chatlog._own_turn):
+    # the answer filed after it ends that turn, its words kept under the card until he settles it (locked rule 10: nothing of the agent's after a
+    # card that waits) - never a turn of their own under it, which his press would bring out as a new row (tests/contract: the same rows)
+    assert chat(1) == [('line', None, []), ('turn', None, ['pending'])]
+    assert chat(3) == [('line', None, []), ('turn', None, ['pending'])]
 
 
 def test_a_card_raised_during_its_tasks_first_read_stands_in_its_turn():

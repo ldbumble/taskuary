@@ -242,7 +242,7 @@ def test_a_saved_report_that_writes_runs_on_schedule_only_where_he_always_approv
     chatlog.settled(10)                 # ...the run's last turn is filed by the chatlog worker: read the chat once it has landed (Windows CI)
     items = conversation.items(s, out['task_id'])['items']
     xs = [x for x in items if x['kind'] == 'turn']
-    assert [str(x.get('text') or '').split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
+    assert [chatlog.turn_words(x).split(' ')[0] for x in xs] == ['Waiting', 'Ran'] and [x['state'] for x in xs] == ['done', 'done'], xs
     card = next(i for i, x in enumerate(items) for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['review'] == rv['ReviewId'])
     assert card < items.index(xs[1]) and not xs[1].get('cards'), items
     # ...each turn ends no earlier than it started: the run's span counted from its whole-second stamp, the wait for his yes in it (Windows CI,

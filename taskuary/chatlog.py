@@ -409,21 +409,22 @@ _BUILT: dict = {}
 BUILT_KEEP = 8
 
 
-def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, name: str = None) -> dict:
-    """`name`: the chat's name as the caller read it before this read (stamp) - the same name read before is the same chat, built then."""
+def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, name: str = None, over: bool = False) -> dict:
+    """`name`: the chat's name as the caller read it before this read (stamp) - the same name read before is the same chat, built then.
+    `over`: nothing works - a turn the log still holds at work is drawn over (_serve)."""
     import pickle
-    k = (id(store), int(tid), level or '', bool(ending))
+    k = (id(store), int(tid), level or '', bool(ending), bool(over))
     if name and not catch and (hit := _BUILT.get(k)) and hit[0] == name and hit[2]() is store:
         with store.pinned_read(): side = also() if also else None
         return {**pickle.loads(hit[1]), **({'also': side} if also else {})}
-    got = _read(store, tid, level, ending, also, catch)
+    got = _read(store, tid, level, ending, also, catch, over)
     if name and not catch:
         if len(_BUILT) >= BUILT_KEEP and k not in _BUILT: _BUILT.pop(next(iter(_BUILT)))
         _BUILT[k] = (name, pickle.dumps({x: y for x, y in got.items() if x != 'also'}, protocol=5), weakref.ref(store))
     return got
 
 
-def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True) -> dict:
+def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, over: bool = False) -> dict:
     """`level`: how much of each turn's work is shown (detailed) - the task's own, else its kind's setting.
     The task's chat in its one order: top-level rows by their place, each turn with its steps and its cards and failures, each card at
     the step it came after. `ending`: the turn's answer is filed and its session has not let
@@ -484,6 +485,10 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
             if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}"
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
+    # ...`over`: A TURN THE LOG HOLDS AT WORK WHILE NOTHING WORKS IS DRAWN OVER, AT ITS LEVEL (CI, 2026-12-07: a long task's first open, read
+    # before the worker wrote its last turn over (rest), sent that turn whole - every diff and output - as one at work, and said it done)
+    if over: out = [{**x, 'state': 'done'} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out
+                    if not (x['kind'] == 'turn' and x.get('state') in LIVE and not (x.get('steps') or x.get('cards')))]
     return {'items': [detailed(x, lvl, f'/api/tasks/{int(tid)}/turns/{turns[x["id"]]}/outputs' if x['kind'] == 'turn' else '') for x in out],
             'level': lvl, **({'also': side} if also else {})}
 
@@ -724,7 +729,8 @@ def _unfiled(store, t, text: str) -> bool:
         if store.cx.execute(f"SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? AND Kind IN ({','.join('?' * len(INPUTS))}) LIMIT 1",
                             (t['TaskId'], t['Id'], *INPUTS)).fetchone(): return False
         steps = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (t['Id'],))]
-    return unsaid(str(text), steps) != str(text)
+    # ...a turn its card began (_own_turn) said nothing yet: this answer is its words
+    return bool(json.loads(t['Body'] or '{}').get('card')) or unsaid(str(text), steps) != str(text)
 
 
 @_safe
@@ -1620,7 +1626,8 @@ def _advance(store, tid: int) -> None:
         if f"r:{rid}" not in keys and (rv := by.get(rid)):
             with store.lock:
                 put(store, tid, 'card', f"r:{rid}", {**bare(_card(rv)), 'rids': u['rids'], 'step': steps.get(rid)},
-                    parent=_foot_of(store, tid, rv, live=cardqueue.waited(store, tid, rid)), state='pending', src=f"review:{rid}")
+                    parent=_foot_of(store, tid, rv, live=(wt := cardqueue.waited(store, tid, rid))) or (None if wt else _own_turn(store, tid, rv)),
+                    state='pending', src=f"review:{rid}")
     _land_row(store, tid, next((u for u in q['units'] if u['rids'] == [cardqueue.LAND]), None), cardqueue.LAND in q['queued'])
     for rid in own:
         if f"r:{rid}" not in keys:
@@ -1699,6 +1706,21 @@ def _foot_of(store, tid: int, rv: dict, live: bool = True):
     if not foot: opener(store, tid)
     if not live: return None if on else t
     return t if t and foot and foot['Id'] == t and foot['Kind'] == 'turn' and foot['State'] in LIVE else None
+
+
+def _own_turn(store, tid: int, rv: dict):
+    """A CARD THE AGENT RAISED BEFORE ANYTHING MARKED ITS TURN BEGUN STANDS IN THE TURN IT BEGINS (CI, 2026-12-07: put by the worker before the
+    answer was filed, the card stood alone and the answer became a turn of its own under it - kept while the card waited, then brought out by
+    his press as a new row; put a beat later, the same card stood in that answer's turn): its turn is written here, the card in it, and the
+    answer filed next ends it (answered), its words kept under the card while it waits (waits_from). Only where nothing of the agent's stands
+    since what it heard - an input is the foot - and never for a card the triage, a chase or a routine's run raised (that run writes its own
+    turn: flow.turn). Under the store's lock; -> the turn's Id."""
+    if rv.get('Origin') or '"flow_run"' in str(rv.get('DraftText') or ''): return None
+    foot = store.cx.execute("SELECT Kind FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+    if not foot or foot['Kind'] not in INPUTS: return None
+    from .conversation import ep
+    return put(store, tid, 'turn', f"c:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
+               state='done', src=f"review:{rv['ReviewId']}")
 
 
 def _before(step_at, raised) -> bool:
@@ -1875,9 +1897,10 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # ...and his stop that landed between the check above and the read is his stop in this read too (CI, 2026-12-01: "working" under it)
     if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
     if handed and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE: at_work, ending, tail['state'] = True, False, 'working'
-    over = lambda x: x['kind'] == 'turn' and x.get('state') in LIVE
-    out = got['items'] if at_work else [{**x, 'state': 'done'} if over(x) else x for x in got['items']
-                                        if not over(x) or x.get('steps') or x.get('text') or x.get('cards')]
+    # ...and a turn it holds at work while nothing works is drawn over, as a turn over is drawn - its level's rows, never all it wrote (read `over`)
+    if not at_work and any(x['kind'] == 'turn' and x.get('state') in LIVE for x in got['items']):
+        got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name, over=True); w = got.pop('also')
+    out = got['items']
     # ...A TASK A STRANGER'S WORDS HOLD DRAWS NO CARD TO PRESS until he trusts them (the judge's browser round, 2026-11-19: the reply drafted on a
     # stranger's mail stood as the email card, Send lit, where the hold's line and its Trust belong): the hold is the one move, beside the list
     from . import origin

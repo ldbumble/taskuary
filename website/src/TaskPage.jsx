@@ -92,7 +92,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 // Recover once automatically; a real module error still reaches the view boundary on retry.
 import { autostartPlan, isGeneralKind, opensOnRegular } from "./autostart.js";
 import { barContinues } from "./taskWorkspace.js";
-import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane } from "./taskLayout.js";
+import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane, SLOT, SLOT_MS } from "./taskLayout.js";
 import { mainView, stageOf } from "./stages.js";
 import { chatOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
@@ -296,9 +296,7 @@ const MAIN = { width: "100%", flex: "0 1 auto", minHeight: 0, overflowY: "auto",
 // ...and a SWITCH IS ONE MOVE (the owner, 2026-10-27: "must be smooth"): each section is a SLOT whose flex animates - the opening one widens
 // as the closing one narrows into its tab - and its BODY is laid at the width it has open (`w`), never reflowed by the move: the slot only
 // reveals it, and its words fade in once the width has settled. A closed body is hidden, not resized, so a live terminal keeps its size
-const SLOT_MS = 220;
-export const SLOT = (open, w) => ({ position: "relative", overflow: "hidden", minWidth: 0, minHeight: 0, flex: open ? "1 1 0px" : `0 0 ${w}px`,
-  transition: `flex-grow ${SLOT_MS}ms ease, flex-basis ${SLOT_MS}ms ease`, "@media (prefers-reduced-motion: reduce)": { transition: "none" } });
+// ...the slot itself, and the one rule for when it moves: taskLayout.SLOT
 // ...a closed body is not drawn (display none: nothing in it can be found or pressed) - but a LIVE agent's is kept laid out and only made
 // invisible, so its terminal is never measured at nothing and refitted (`keep`)
 // ...and its words fade in only on a SWITCH (`fade`, taskLayout.sectionFade): the section a task is first drawn on draws at once
@@ -1645,7 +1643,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const stripSkip = (v) => (v.id === "reply" && !!pendingReview);
   const foldTo = (k) => (to) => (hereSec && hereSec !== k && k !== "agent" ? hereSec : to);
   const slot = (k, body) => (!twoUp ? body
-    : <Box data-tq-slot={k} data-tq-open={isOpen(k) ? "" : undefined} sx={{ ...SLOT(isOpen(k), closedW(k)),
+    : <Box data-tq-slot={k} data-tq-open={isOpen(k) ? "" : undefined} sx={{ ...SLOT(isOpen(k), closedW(k), fades),
         ...(k !== "from" ? { borderLeft: `1px solid ${FOCUS_EDGE}` } : {}),
         ...(stripOn(k) ? { "& > [role=region]": { top: `${STRIP_H}px` }, "& > [role=region] [data-tq-section-head]": { display: "none" } } : {}) }}>
         {!isOpen(k) && tabFor(k)}

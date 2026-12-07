@@ -89,6 +89,12 @@ export const sectionFade = (memo, open, of, home = null) => (!memo || memo.of !=
   // then homed on the chat and faded it in over ~0.4s of empty body): it becomes the section first drawn
   : open != null && open === home && open !== memo.first && !memo.moved ? { ...memo, first: open }
   : { ...memo, moved: memo.moved || (open != null && open !== memo.first) });
+// ...EACH SECTION'S SLOT (TaskPage, ItemSections): a closed one its tab's width `w`, the open one the rest
+export const SLOT_MS = 220;
+// ...and ONLY HIS SWITCH MOVES (`move`, taskLayout.sectionFade, as the fade): the page's own placing - a task drawn from the rail, then homed on its
+// chat once its detail lands - draws at once (the owner, 2026-12-07: "It switches mostly instantly but the task does not expand to wider size right away")
+export const SLOT = (open, w, move) => ({ position: "relative", overflow: "hidden", minWidth: 0, minHeight: 0, flex: open ? "1 1 0px" : `0 0 ${w}px`,
+  transition: move ? `flex-grow ${SLOT_MS}ms ease, flex-basis ${SLOT_MS}ms ease` : "none", "@media (prefers-reduced-motion: reduce)": { transition: "none" } });
 // ...a closed tab says MORE than its name (the owner, 2026-10-27: "maybe a little smaller and have more summary on each one"): three or four
 // short lines, each clamped so a tab never scrolls. Words quoted are somebody's own; each line only where there is something to say.
 // ...and read like a book's SPINE (the owner, 2026-10-27): its `lines` at the top under the name, its `foot` - the one status line - at the

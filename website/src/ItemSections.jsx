@@ -15,8 +15,8 @@ import { label as btn } from "./buttons.js";
 import { AttachChip, usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
 import "./generalWorkspace.css";
-import { SECTIONS, sectionFade } from "./taskLayout.js";
-import { FOCUS, FOCUS_EDGE, MINI_W, OPEN_MIN, PaneStrip, SECTION, SHADE, SLOT, STRIP_H, SectionHead, SectionTab, tabW, useStackBelow } from "./TaskPage.jsx";
+import { SECTIONS, sectionFade, SLOT } from "./taskLayout.js";
+import { FOCUS, FOCUS_EDGE, MINI_W, OPEN_MIN, PaneStrip, SECTION, SHADE, STRIP_H, SectionHead, SectionTab, tabW, useStackBelow } from "./TaskPage.jsx";
 import { BORDER, DIM, INK, frameInner } from "./theme.jsx";
 import { layTable, onPressing, useSpineAll } from "./actionRow.js";
 import { itemLines, readingOf } from "./threadReading.js";
@@ -187,7 +187,7 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
         ) : (
           // ...the open one under its white strip (TaskPage PaneStrip), which says its name: a non-`about` one folds back to the one it is about
           <Box key={s.key} data-tq-slot={s.key} data-tq-open={open === s.key ? "" : undefined}
-            sx={{ ...SLOT(open === s.key, closedW(s.key)), ...(i ? { borderLeft: `1px solid ${FOCUS_EDGE}` } : {}), "& > [role=region]": { top: `${STRIP_H}px` } }}>
+            sx={{ ...SLOT(open === s.key, closedW(s.key), fades), ...(i ? { borderLeft: `1px solid ${FOCUS_EDGE}` } : {}), "& > [role=region]": { top: `${STRIP_H}px` } }}>
             {open !== s.key && <SectionTab sec={s} lines={s.lines || []} foot={s.foot || ""} icon={s.icon} here={here === s.key && open !== here}
               mini={closedW(s.key) === MINI_W} before={at(s.key) < at(open)} onOpen={() => setOpen(s.key)} />}
             {open === s.key && <PaneStrip sec={s.key} name={s.name} keys={keys} skip={skip} fold={(to) => (s.key === about ? to : about)} onFold={setOpen} />}

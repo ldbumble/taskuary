@@ -232,8 +232,9 @@ def state(sid: str, fresh: bool = False) -> dict:
     up = bool(port) and _listening(port) and chrome_up(sid)
     # ...AND THE TAB'S OWN ADDRESS OVER THE FILE'S: agent-browser rewrites .target only at its next command, so after an open that errored or
     # never finished it named the page before - a sign-in asked and pinned for the last site, a hand-over named for it (2026-11-18)
-    st = {'open': up, 'url': (up and tab_url(sid)) or last.get('url') or url, 'port': port}
-    _CACHE[sid] = (now, st)
+    # ...read live where asked fresh (an act); a read that may come from his screen takes the tabs last seen - never waiting on a busy Chrome
+    st = {'open': up, 'url': (up and tab_url(sid, live=fresh)) or last.get('url') or url, 'port': port}
+    _CACHE[sid] = (time.time(), st)          # ...as of its answer: a read that took seconds is no stale one on arrival
     return _with_fill(sid, st)
 
 
@@ -477,8 +478,15 @@ async def _cast(ws, sid: str, tab: str, inbox):
 FOLLOW_EVERY = 1.0
 def pages(sid: str) -> list:
     "Session `sid`'s page targets as its own Chrome lists them - [] when it does not answer."
-    try: return [t for t in _devtools(sid, '/json/list') or [] if t.get('type') == 'page']
+    try: ts = [t for t in _devtools(sid, '/json/list') or [] if t.get('type') == 'page']
     except Exception as e: logger.debug(f'browser {sid}: its tabs could not be listed - {e}'); return []      # ...unread: the callers say so
+    if ts: SEEN_TABS[str(sid)] = ts
+    return ts
+# ...AND THE TABS LAST SEEN, FOR WHAT HIS SCREEN DRAWS (the owner's live app, 2026-12-07: a sign-in handed to him, and his screen's read of the
+# task asked the agent's busy Chrome for its tabs again and again, 3 s each - 47 s before it said the page was his, the page never shown):
+# a read for the screen never waits on the agent's Chrome; an act reads it live (pages)
+SEEN_TABS: dict = {}
+def seen_pages(sid: str) -> list: return SEEN_TABS.get(str(sid)) or []
 
 
 def follow(sid: str, stop, every: float = FOLLOW_EVERY, switch=None) -> None:
@@ -845,10 +853,10 @@ def devtools_url(sid: str) -> str:
     return str((_devtools(sid, '/json/version') or {}).get('webSocketDebuggerUrl') or '')
 
 
-def tab_url(sid: str) -> str:
-    "The address of the tab session `sid` works in (the one agent-browser's .target names), as its own Chrome says it now; '' unknown."
+def tab_url(sid: str, live: bool = True) -> str:
+    "The address of the tab session `sid` works in (the one agent-browser's .target names), as its own Chrome says it now - or as last seen (`live` False); '' unknown."
     tab = active_tab(sid)
-    return next((str(t.get('url') or '') for t in (_devtools(sid, '/json/list') or []) if tab and t.get('id') == tab), '') if tab else ''
+    return next((str(t.get('url') or '') for t in (pages(sid) if live else seen_pages(sid)) if tab and t.get('id') == tab), '') if tab else ''
 
 
 def unstick(sid: str, since: float = None, every: bool = False) -> bool:

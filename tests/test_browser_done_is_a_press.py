@@ -579,11 +579,12 @@ class TheHandedTabIsHis(unittest.TestCase):
     def test_a_tab_that_closes_anyway_says_so_on_his_card_and_the_agent_is_told(self):
         with mock.patch.object(browserview, 'active_tab', return_value='T1'): rid = self.turn()
         req = ws.asking_of(self.s, self.sess)
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T2', 'url': PAY}]), mock.patch.object(bg, '_tell') as told:
+        # ...the tabs as Chrome lists them, and as his screen last saw them (browserview.seen_pages): his screen never waits on the agent's Chrome
+        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T2', 'url': PAY}]),              mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T2', 'url': PAY}]), mock.patch.object(bg, '_tell') as told:
             self.assertTrue(bg.shown_ask(req)['gone'])
             self.assertTrue(bg.tab_gone(self.s, self.tid, rid))
         self.assertIn('closed before they did the step', told.call_args[0][2])
-        with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req))
+        with mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req))
 
 
 class ThePageOfAStepIsThere(unittest.TestCase):

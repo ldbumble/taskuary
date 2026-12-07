@@ -1813,14 +1813,15 @@ def tab_gone(store, tid: int, rid: str) -> bool:
     return True
 
 
-def gone(sid: str, rid: str = '') -> bool:
+def gone(sid: str, rid: str = '', live: bool = True) -> bool:
     """Is the page a step was handed over on gone: no live session of ours under its id (idled, stopped, a restart), its browser closed - or
-    the tab it was handed on (`rid`'s, HANDS) no longer among the browser's tabs?"""
+    the tab it was handed on (`rid`'s, HANDS) no longer among the browser's tabs? `live`: asked of its Chrome now (a press); else from what was
+    last seen of it (what his screen draws: browserview.seen_pages), never waiting on it"""
     from . import browserview, terminal as term
     s = term.SESSIONS.get(str(sid))
-    if not (s is not None and getattr(s, 'alive', False)) or not browserview.state(str(sid), fresh=True).get('open'): return True
+    if not (s is not None and getattr(s, 'alive', False)) or not browserview.state(str(sid), fresh=live).get('open'): return True
     with _HANDS_LOCK: tab = str((HANDS.get(rid) or {}).get('tab') or '')
-    return bool(tab) and bool(ts := browserview.pages(sid)) and not any(t.get('id') == tab for t in ts)
+    return bool(tab) and bool(ts := browserview.pages(sid) if live else browserview.seen_pages(sid)) and not any(t.get('id') == tab for t in ts)
 
 
 # A STEP ON A PAGE THAT IS GONE SAYS SO, AND ITS ONE PRESS IS THE MOVE THAT WORKS (the owner, 2026-11-10: "i cant see the screen"). A hand-over
@@ -1833,7 +1834,7 @@ def shown_ask(req: dict | None) -> dict | None:
     is `gone` too (the owner's live app, 2026-11-29: "Sign in to the camp site ... The page is open beside this card" over no page at all): its
     card says so and opens it again (pagestep.open_page) - its words and press stay the sign-in's."""
     from . import browserview, buttons, workerstate as ws
-    if not ws.page_step(req) or not gone(req.get('sid'), req['request_id']): return req
+    if not ws.page_step(req) or not gone(req.get('sid'), req['request_id'], live=False): return req
     if not str(req['request_id']).startswith(browserview.TURN_PREFIX): return {**req, 'gone': True}
     again = buttons.label('try_again')
     return {**req, 'text': GONE_LINE.format(again=again), 'choices': [again], 'gone': True}

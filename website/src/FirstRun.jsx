@@ -16,7 +16,7 @@ import api from "./api";
 import { readFirstRun } from "./firstRunState.js";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
-import { CliSignin, useCliSetup } from "./cliSetup.jsx";
+import { CliPane, useCliSetup } from "./cliSetup.jsx";
 import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
@@ -516,7 +516,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
         {/* the why is the line at the head of the page; under the card is only the thing to press */}
         <Button variant="contained" disableElevation disabled={!!opening}
           onClick={() => openSetup({ ...cli, login: true })}>{opening ? "Opening…" : `Sign in to ${fix.title}`}</Button>
-      </> : <CliSignin pane={pane} onExit={ended} onCheck={check} />}
+      </> : <Box sx={{ width: "100%" }}><CliPane pane={pane} height="46vh" hint={false} onExit={ended} /></Box>}
       {note?.bad && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{note.text} - try again, or pick a different AI.</Typography>}
     </Box>
   ) : stuck ? (

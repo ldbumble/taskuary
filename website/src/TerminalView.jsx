@@ -17,7 +17,7 @@ import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { BORDER, CATPPUCCIN, FAINT, XTERM_THEME, mono } from "./theme.jsx";
 import { MicButton } from "./ui.jsx";
 import { adoptPtyGeometry, canRevealTerminal, changedTerminalSize, holdTerminalHeight, safeTerminalRows, usableTerminalBox } from "./terminalSizing.js";
-import { pastedImageFiles, pastedImagePrompt } from "./terminalInput.js";
+import { pastedImageFiles, pastedImagePrompt, pastedLine } from "./terminalInput.js";
 import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
@@ -407,6 +407,11 @@ function liveSession(sid, readOnly) {
   // Save each image on this task and type the returned local paths into the CLI's own prompt.
   const pasteImages = async (e) => {
     const files = pastedImageFiles(e.clipboardData);
+    // ...AND ONE LINE OF TEXT GOES IN AS TYPED (the owner's live app, 2026-12-07: Claude's sign-in said "Paste code here", he pasted, nothing
+    // came): a CLI that turned bracketed paste on gets xterm's paste wrapped in its markers, and Windows' pseudo-console drops them with the text.
+    // Keys always arrive - a code, a token, a password is one line; text of many lines keeps the paste
+    const line = pastedLine(e.clipboardData);
+    if (!files.length && line && !readOnly) { e.preventDefault(); e.stopPropagation(); send({ type: "in", data: line }); term.focus(); return; }
     if (!files.length) return;
     e.preventDefault();
     try {

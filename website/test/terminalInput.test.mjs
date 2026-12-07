@@ -21,3 +21,13 @@ test("pasted image paths become a prompt the coding CLI can open", () => {
   assert.equal(pastedImagePrompt(["a.png", "b.jpg"]),
     'Pasted images - open them with your image/Read tool: "a.png" "b.jpg"');
 });
+
+// the owner's live app, 2026-12-07: Claude's sign-in asked for its code, he pasted it into the pane and nothing came - Windows' pseudo-console
+// dropped xterm's bracketed paste. One line goes in as typed; several lines stay a paste
+test("one pasted line goes in as typed; an image or several lines do not", async () => {
+  const { pastedLine } = await import("../src/terminalInput.js");
+  const cb = (t) => ({ getData: (k) => (k === "text/plain" ? t : "") });
+  assert.equal(pastedLine(cb("w23ccv8rba#w0zIdkzXas\r\n")), "w23ccv8rba#w0zIdkzXas");
+  assert.equal(pastedLine(cb("line one\nline two")), "");
+  assert.equal(pastedLine(cb("")), "");
+});

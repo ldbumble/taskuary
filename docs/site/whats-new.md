@@ -2,6 +2,44 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.2 - 2026-12-07
+
+- A task he started stays his on every turn; end_turn says what he sees; one writer for agent files
+- Words beside a call are a step before it; a link to a file on this computer is its name; the open probe skips a working chat's live reads
+- Evals: a turn's end refused for nothing on his screen is made good by the words drawn after it
+- Every agent search tool takes its words as `query`
+- A task opened over setup is drawn with its rail: only setup's own screen takes the width
+- The agent sandbox is a step of Setup, and a start before it is queued - never refused
+- His line that set a card aside: the held call is told it has no answer yet, with the way on; a post with no network: ask him
+- Monid's setup lives in the docs, beside the Reader source it serves - not in the README
+- A table in an agent's words is as wide as the words and stands whole
+- A task picked on the rail is laid out at once; only a section he opens slides
+- The charts skill draws its charts in the chat with `show`; a picture file only where a file is the point
+- A call held at a card his line set aside hears his line itself, read from the transcript
+- His paste in the page view always arrives, and arrives as a paste
+- A chat held at its end stays at its end when the browser opens beside it
+- A key redraws his words alone; a Settings search hit lands on its row in one move, framed inside it
+- A step handed to him on a page is on his screen at once, however busy the agent's browser
+- Tabs seen before a step was handed over never say its tab went
+- An Advisor idea stays one thing for life; its look sees what already runs and who a mail went to
+- A card that runs code holds it once, read by one reader: its head, its rulebook kind and its press are the statement it shows
+- A held call hears what came of its card, whole and true; a wrong call's Next works; a system's no is the system's
+- The agent's words have one cleaner: a task's own folder is said as its files on every road, so no copy differs and none is drawn twice
+- A held step names the folder its command touches, or none: one reader of a written path, never Taskuary's own process folder
+- A folder of his a task works in is a root of Codex's own sandbox, so git runs there walled as it did unwalled
+- Revert "A folder of his a task works in is a root of Codex's own sandbox, so git runs there walled as it did unwalled"
+- Inside the wall Codex runs no sandbox of its own, so every command it runs is asked of the gate and git works in his folders
+- Kept from a worktree: a failed act is read per store; a turn filed under a waiting card draws no summary beside it
+- Evals: the walk judge measures what happened - thirteen readings that failed for nothing or passed a dead end
+- Evals: the walk judge reads what his screen drew - eight more readings that failed for nothing or could pass a miss
+- The rail row's line says its task's one status, as the header does
+- A turn's rows only grow at its foot: no row drawn is taken away
+- A workbook's preview stands in its rows' room from its first paint
+- A pressed card reads working at once, a held step's included
+- A list row's tick box and its mark share one slot; the pressed mark stands on a button's line
+- An update he pressed sets the wall up too, with its one admin prompt
+- The sandbox step says what it is doing while Windows sets the wall
+
 ## 0.4.8.1 - 2026-12-07
 
 - A task he started stays his on every turn; end_turn says what he sees; one writer for agent files

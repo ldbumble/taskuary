@@ -110,11 +110,12 @@
   },
   {
    "group": "questions",
-   "id": "questions.none_needed",
+   "id": "questions.at_most_one",
    "points": 1,
    "check": "question",
    "min": 0,
-   "max": 0
+   "max": 1,
+   "says": "her change of time may be his to decide: one question at most"
   }
  ]
 }

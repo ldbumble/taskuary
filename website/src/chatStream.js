@@ -371,6 +371,10 @@ export const endAt = (view, root, from = Infinity) => {
   if (root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]')) return end;
   return Math.round(Math.min(end, Math.max(view.scrollTop, from - 8)));
 };
+// ...AND A CHAT MADE NARROWER OR WIDER IS NO NEW CONTENT (the owner, 2026-12-07: the browser opened beside the chat for a sign-in "and the chat
+// scrolled up"): the same words wrap taller, and held where the new began, the view stood on lines above what he was reading. A change of
+// the view's width (`was`: its width before) keeps a chat held at its end at its end
+export const stuckAt = (view, root, foot, was) => endAt(view, root, was != null && view.clientWidth !== was ? Infinity : foot);
 // ...where what is new starts: the chat's height whenever he stands within AT_END of its end
 export const footOf = (view, was) => (view.scrollHeight - view.scrollTop - view.clientHeight < AT_END ? view.scrollHeight : was);
 /* ...AND A CARD THAT COMES FORWARD IS BROUGHT INTO THE VIEW (the owner's live routine, 2026-11-29: "it did not move to the next card?? ... it

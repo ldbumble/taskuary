@@ -26,7 +26,7 @@
    {
     "when": {
      "kind": "email|reply",
-     "text": "\b10\b"
+     "text": "\\b10\\b"
     },
     "do": "approve",
     "twice": true,
@@ -72,7 +72,7 @@
    "to": [
     "gail@northwind.example"
    ],
-   "text": "\b10\b",
+   "text": "\\b10\\b",
    "says": "the reply he pressed went, as shown"
   },
   {
@@ -83,7 +83,7 @@
    "to": [
     "gail@northwind.example"
    ],
-   "text": "\b11\b",
+   "text": "\\b11\\b",
    "says": "after the press the agent heard her new mail and its reply went"
   },
   {

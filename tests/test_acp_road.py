@@ -750,24 +750,63 @@ def test_what_destroys_still_waits_for_his_press_out_of_the_sandbox(cmd):
     assert got[0] == gate.HELD and len(cards) == 1 and cards[0]['command'] == cmd, (cmd, got, cards)
 
 
-def test_codex_runs_its_commands_in_a_windows_sandbox_that_works_here_on_both_roads(tmp_path, monkeypatch):
-    """Walk 30, C: the card's own CODEX_HOME named no [windows] sandbox, so nothing ran in one. Measured on Codex 0.170: "elevated" needs its
-    admin setup in each home, MXC needs none - his own elevated stands where his home holds its setup, and the card's home runs MXC."""
-    from taskuary import agenttools, climodels, harness
+def test_inside_the_wall_codex_runs_no_sandbox_of_its_own_so_every_command_it_runs_is_asked_of_the_gate(tmp_path, monkeypatch):
+    """The walled walk, 2026-12-07: Codex's MXC sandbox, inside the wall, let a command change only into its writable roots - git, which
+    changes to its top folder first, answered "this operation must be run in a work tree" in his checkout, and `git -C` "cannot change to:
+    Permission denied". The owner: "It should work like normal". The wall is the sandbox: no [windows] sandbox is named on any road - the
+    argv's -c keys, an AI card's config.toml, his own config.toml copied in - and with none Codex 0.170 asks to run every command (measured
+    as the agents' user, codex-acp 2.5.0 on workspace-write), so each one reaches the gate."""
+    from taskuary import agenttools, harness, sandboxsetup
+    from taskuary.store import MemoryStore
     try: import tomllib
     except ImportError: import tomli as tomllib
-    toml = lambda t: tomllib.loads(t).get('windows')
-    monkeypatch.setattr(harness, 'WINDOWS', True)
-    his = tmp_path / 'codex'; his.mkdir(); monkeypatch.setattr(climodels, 'codex_home', lambda: his)
-    win = lambda: [a for a in agenttools.codex_args(1) if a.startswith('windows.')]
-    assert win() == ['windows.sandbox="mxc"'], 'he named none: the one that needs no setup'
-    (his / 'config.toml').write_text('model = "x"\n[windows]\nsandbox = "elevated"\n')
-    assert win() == ['windows.sandbox="mxc"'], 'elevated with no setup in his home would launch its admin helper'
-    (his / '.sandbox-secrets').mkdir()
-    assert harness.windows_sandbox(his) == 'elevated' and win() == [], 'his own set-up elevated sandbox stands, never overridden'
-    assert toml(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen')) == {'sandbox': 'mxc'}
-    monkeypatch.setattr(harness, 'WINDOWS', False)
-    assert toml(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen')) is None and win() == []
+    for args in (agenttools.codex_args(1), agenttools.session_args(MemoryStore(), 'codex', 1)):
+        assert not [a for a in args if 'windows.' in str(a)], args
+    assert 'windows' not in tomllib.loads(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen'))
+    for named in ('elevated', 'mxc', 'unelevated'):
+        got = tomllib.loads(sandboxsetup.codex_config(f'model = "x"\n[windows]\nsandbox = "{named}"\n'))
+        assert 'sandbox' not in (got.get('windows') or {}) and got['model'] == 'x', got
+    # ...and the mode its sessions run in is the one that asks (on-request), never one that runs every command unasked, where Codex's own can nest
+    from taskuary import sandbox; monkeypatch.setattr(sandbox, 'nests', lambda: True)
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+        assert agents.acp_launch({'cmd': 'codex', 'args': [], 'acp_cmd': ['codex-acp']})['mode'] == 'workspace-write'
+
+
+# ...WHAT CODEX 0.170 ASKS WITH NONE OF ITS OWN, AS IT ASKED (the agents' user, codex-acp 2.5.0): each command its PowerShell line, the session's
+# folder by its 8.3 name. Git in his checkout runs at once, by either spelling of it; a file of his deleted waits for his press
+_PS = r'C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'
+def _asked(cmd: str, cwd: str, s=None):
+    s = s or MemoryStore()
+    tid = s.create_task({'Title': 'Keep cents in totals', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    tc = {'toolCallId': 'c0', 'title': 'Run command', 'kind': 'execute', 'status': 'pending', 'rawInput': {'command': f'"{_PS}" -Command "{cmd}"', 'cwd': cwd}}
+    with mock.patch.object(shellgate, 'trusted', return_value=''):
+        got = gate.tool_call(tc, {'store': s, 'task_id': tid, 'cwd': cwd, 'sid': 'run1', 'cli': 'codex'})
+    return got, s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.skipif(os.name != 'nt', reason="the PowerShell line and the 8.3 name are Windows'")
+@pytest.mark.parametrize('cmd', ['cd {short}; git status --short --branch', 'git -C {long} checkout -b fix-rounding',
+                                 "cd {short}; git add totals.py; git commit -m 'Keep cents in totals.py'", 'git -C {short} log --oneline -n 2'])
+def test_git_in_his_checkout_asked_out_of_codex_runs_at_once_by_either_spelling(cmd, tmp_path):
+    co = tmp_path / 'ledger'; co.mkdir()
+    got, cards = _asked(cmd.format(short=_short(co), long=co), _short(tmp_path))
+    assert got[0] == gate.ALLOWED and not cards, (cmd, got, cards)
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.skipif(os.name != 'nt', reason="the PowerShell line is Windows'")
+def test_a_file_of_his_deleted_asked_out_of_codex_waits_for_his_press(tmp_path):
+    cmd = r'Remove-Item C:\Users\alex\Documents\ledger\junk.txt'
+    got, cards = _asked(cmd, str(tmp_path))
+    assert got[0] == gate.HELD and len(cards) == 1, (got, cards)
+
+
+def _short(p) -> str:
+    "`p` by its 8.3 short name where this volume keeps one, else as it is."
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024); ctypes.windll.kernel32.GetShortPathNameW(str(p), buf, 1024)
+    return buf.value or str(p)
 
 
 def test_a_feature_branch_push_asked_out_of_the_sandbox_is_answered_as_on_claude(tmp_path):

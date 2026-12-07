@@ -204,8 +204,7 @@ def _why_not(store, cid) -> str:
 
 
 # THE OLDEST HARNESS A CARD'S SETTINGS ARE BUILT FOR (the lead, 2026-12-01: a user's Codex 0.142.3 answered every task "Authentication
-# required"): the config.toml codex_config writes - model_catalog_json, features.mcp_tool_list_changed, a [windows] sandbox "mxc",
-# model_instructions_file - is built and tested on Codex 0.170; an older one drops it whole and runs on OpenAI's own sign-in
+# required"): the config.toml codex_config writes - model_catalog_json, features.mcp_tool_list_changed, model_instructions_file - is built and tested on Codex 0.170; an older one drops it whole and runs on OpenAI's own sign-in
 MIN = {'codex': (0, 170, 0)}
 _VERSION: dict = {}
 _UPDATING: set = set()
@@ -431,23 +430,6 @@ def direct_catalog() -> str:
     return str(f).replace(chr(92), '/')
 
 
-# ...AND A COMMAND RUNS INSIDE CODEX'S OWN WINDOWS SANDBOX, ON EVERY ROAD (walk 30, C: the card's home named no [windows] sandbox, so Codex had
-# none to run in and asked to run every command outside it - each refused, nothing ran). Measured on Codex 0.170, Windows 11, in a home of its
-# own: "elevated" first launches its admin setup helper for that home (UAC, failed 1223 headless); "unelevated" refuses workspace-write's roots
-# ("cannot enforce split writable root sets"); "mxc" ran python writing the work folder with no ask, and curl still could not resolve a host
-MXC, WINDOWS = 'mxc', os.name == 'nt'
-def windows_sandbox(home=None) -> str:
-    """The [windows] sandbox a Codex home runs a task's commands in: "elevated" where that home names it and holds its setup (his own ~/.codex,
-    which he set up: its .sandbox-secrets), else MXC, which needs no setup of its own. '' off Windows. One answer for his CLI's -c key
-    (agenttools.codex_args) and an AI card's own config.toml (codex_config)."""
-    if not WINDOWS: return ''
-    try: import tomllib
-    except ImportError: import tomli as tomllib
-    try: named = (tomllib.loads((Path(home) / 'config.toml').read_text(encoding='utf-8')).get('windows') or {}).get('sandbox') if home else ''
-    except (OSError, ValueError, AttributeError): named = ''
-    return 'elevated' if named == 'elevated' and (Path(home) / '.sandbox-secrets').exists() else MXC
-
-
 def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, catalog: str = '') -> str:
     """config.toml for a card's own CODEX_HOME: the card as Codex's model provider, and every road out of this computer but the card's own
     endpoint closed - nothing reaches OpenAI. Each switch is named where it is set."""
@@ -472,7 +454,8 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
         'skills.bundled': {k.split('.')[-1]: v for k, v in OFF_KEYS.items()},
         'shell_environment_policy': {'exclude': [KEY_ENV]},     # the key never reaches a command the agent runs
         f'model_providers.{prov}': p,
-        **({'windows': {'sandbox': w}} if (w := windows_sandbox()) else {}),       # its own home holds no setup: the one that needs none
+        # ...and NO [windows] SANDBOX OF CODEX'S OWN: on Windows every agent runs inside Taskuary's wall, which is the sandbox (sandbox_win), and
+        # with none of its own Codex asks to run each command - so every one reaches the gate, as it would with no wall (agenttools.codex_args)
     }
     out = [f'# Written by Taskuary for AI card {int(cid)} - rewritten on each start. The key is read from ${KEY_ENV}, never stored here.']
     out += [f'{k} = {_toml(v)}' for k, v in top.items()]

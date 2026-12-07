@@ -80,15 +80,16 @@ def _mcp(src: Path, dst: Path):
     _put(dst, json.dumps({**(d if isinstance(d, dict) else {}), 'mcpServers': his}, indent=2))
 
 _TABLE = re.compile(r'^\s*\[\s*([^\]]+?)\s*\]\s*(#.*)?$')
-_ELEVATED = re.compile(r'''^\s*sandbox\s*=\s*["']elevated["']''')
+_SANDBOX = re.compile(r'^\s*sandbox\s*=')
 _STORE = re.compile(r'^\s*cli_auth_credentials_store\s*=')
 def codex_config(text: str) -> str:
-    """His config.toml as the agents' Codex reads it: without `[windows] sandbox = "elevated"` (that setup is his account's, not the agents'),
+    """His config.toml as the agents' Codex reads it: without his `[windows] sandbox` (the wall is the agents' sandbox, and with none of its own
+    Codex asks for every command - agenttools.codex_args; his elevated setup is his account's, not the agents', anyway),
     and its sign-in kept as a file in its own home (cli_auth_credentials_store), which the walled agent can read where a keychain is walled off."""
     out, table = [], None
     for l in text.splitlines():
         if (m := _TABLE.match(l)): table = m[1].strip().strip('"\'')
-        elif table == 'windows' and _ELEVATED.match(l): continue
+        elif table == 'windows' and _SANDBOX.match(l): continue
         elif table is None and _STORE.match(l): continue
         out.append(l)
     return '\n'.join(['cli_auth_credentials_store = "file"', *out]) + '\n'

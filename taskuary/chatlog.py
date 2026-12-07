@@ -470,6 +470,8 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
             x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
+            # ...and the gist of how the turn ended (`summary`, filed with its answer) is held with its words while its own card waits
+            if any(k['Id'] == w for k in ks): x.pop('summary', None)
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"

@@ -292,7 +292,7 @@ def test_an_api_agents_command_the_wall_refused_waits_on_the_folders_card_and_he
     "The same refusal on the API road (apiagent run_command): its call holds on the one card, and what his press did is its answer."
     from taskuary import apiagent, gate, presswait, readgate, verdicts
     s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
-    proc = mock.Mock(returncode=1); proc.communicate.return_value = (b'', f"Access to the path '{SHARED}{BS}plans.xlsx' is denied.".encode())
+    proc = mock.Mock(returncode=1); proc.communicate.return_value = (b'', f"Access to the path '{SHARED}{os.sep}plans.xlsx' is denied.".encode())
     fake, m1, m2 = _acls(); w1, w2 = _walled()
     real = presswait.wait
     def press(token, **k):              # ...his press comes while the call waits on the card

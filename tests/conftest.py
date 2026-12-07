@@ -656,15 +656,26 @@ def no_turn_marks_left_over():
     selfclose._MARKS.clear(); yield
 
 
-@pytest.fixture(autouse=True)
-def agents_start_unwalled(request, monkeypatch):
+@pytest.fixture(scope='session', autouse=True)
+def unwalled_world():
     """Every agent start is walled (spawn.agent -> sandbox.popen), never without it - and the test world has no wall: a CI runner has no agents'
-    user, Linux no wall at all. Its stand-in agents start as spawn did before the wall, and never open a real ACL (sandbox.on off). The wall's
-    own tests - test_sandbox*, and marker `wall` - take the real road."""
-    if request.module.__name__.rsplit('.', 1)[-1].startswith('test_sandbox') or request.node.get_closest_marker('wall'): return
+    user, Linux no wall at all. Its stand-in agents start as spawn did before the wall, and never open a real ACL (sandbox.on off). For the
+    whole session, so a module's own fixture that walks a CLI before its first test (assistant_walk, road conformance) starts unwalled too.
+    -> the real (on, agent), for the wall's own tests."""
     from taskuary import sandbox, spawn
-    monkeypatch.setattr(sandbox, 'on', lambda: False)
-    monkeypatch.setattr(spawn, 'agent', lambda argv, task=None, bare=False, **kw: (spawn.bare if bare else spawn.popen)(argv, **kw))
+    mp, real = pytest.MonkeyPatch(), (sandbox.on, spawn.agent)
+    mp.setattr(sandbox, 'on', lambda: False)
+    mp.setattr(spawn, 'agent', lambda argv, task=None, bare=False, **kw: (spawn.bare if bare else spawn.popen)(argv, **kw))
+    yield real
+    mp.undo()
+
+
+@pytest.fixture(autouse=True)
+def agents_start_unwalled(request, monkeypatch, unwalled_world):
+    "The wall's own tests - test_sandbox*, and marker `wall` - take the real road."
+    if request.module.__name__.rsplit('.', 1)[-1].startswith('test_sandbox') or request.node.get_closest_marker('wall'):
+        from taskuary import sandbox, spawn
+        monkeypatch.setattr(sandbox, 'on', unwalled_world[0]); monkeypatch.setattr(spawn, 'agent', unwalled_world[1])
 
 
 @pytest.fixture(autouse=True)

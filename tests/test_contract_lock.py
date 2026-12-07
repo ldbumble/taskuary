@@ -20,7 +20,8 @@ AGENTS = 'taskuary/templates/agents.md'     # ...and what every agent is told ab
 # ...and how much work each press, open and poll may cost (the owner, 2026-12-04: "yes lock the performance things as well")
 PERF = ('tests/processing/test_presses_count_statements.py',)
 # ...and the chat's sides and widths, and nothing selected at startup (the owner, 2026-12-05: "lock these no regression please")
-LAYOUT = ('website/test/chatLayout.test.mjs',)
+# ...and every card the same box in every state, a failure said in its row (the owner, 2026-12-06: "all flaws fix like this and then lock")
+LAYOUT = ('website/test/chatLayout.test.mjs', 'website/test/cardBox.test.mjs')
 def now() -> dict:
     return {**{f'tests/contract/{p.name}': _sha(p.read_text(encoding='utf-8')) for p in sorted(CONTRACT.glob('*.py'))}, f'CLAUDE.md#{SECTION}': _sha(section()),
             AGENTS: _sha((ROOT / AGENTS).read_text(encoding='utf-8')), **{f: _sha((ROOT / f).read_text(encoding='utf-8')) for f in PERF + LAYOUT}}

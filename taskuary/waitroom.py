@@ -406,8 +406,9 @@ def reopen_coding(store, tid: int, notes: list, said: str, actor: str = 'router'
     continue of course"): reopened by the id its CLI gave it, in its checkout, on the CLI that made it - else, where that cannot open (gone,
     signed out, never named), a fresh session on the CLI that last worked it, told to pick up from the handover and what was sent since. The
     owner's own lines ride its first prompt as his (ACPCoding.carries). One road for a typed line, Continue and a note left for it. -> how."""
-    from . import agents as hub_agents, continuity, ingest, say, terminal as term
+    from . import agents as hub_agents, continuity, general, ingest, say, terminal as term
     row, _why = ingest._resumable_coding(store, tid)
+    if row and (b := general.picked_cli(store, tid, row)) and b != row.get('Brain'): row, _why = None, f'he handed it to {b}'
     how = 'resumed'
     try:
         if not row: raise ValueError(_why)
@@ -418,7 +419,7 @@ def reopen_coding(store, tid: int, notes: list, said: str, actor: str = 'router'
                                   f"starting a fresh {last.get('Brain') or 'agent'} session with the handover instead.")
         sent = continuity.sent_block(store, tid, quote=0, cmd='`taskuary --follow-up --reply "<text>"`')
         got = term.start_on_task(store, tid, last.get('Agent') or hub_agents.coding_role(store), actor=actor, cwd=last.get('Cwd') or None,
-                                 instruction='\n\n'.join(x for x in (said, *((continuity.RESUME_PROMPT, sent) if last else ())) if x), brain=last.get('Brain') or None)
+                                 instruction='\n\n'.join(x for x in (said, *((continuity.RESUME_PROMPT, sent) if last else ())) if x), brain=general.picked_cli(store, tid, last) or last.get('Brain') or None)
         how = 'seeded'
     t = term.SESSIONS.get((got or {}).get('sid')) or next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
     if t is not None and term.is_acp(t): t.carries(_shown(notes))

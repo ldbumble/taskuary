@@ -3574,6 +3574,10 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
         except HTTPException: hub_term.close(live.sid)       # nothing of it to save: it goes all the same
     store.audit('task', task_id, 'ai_switched', ACTOR, detail={'to': o['label'] + (f' ({model})' if model else ''), 'pick': pick, 'model': model or ''})
     brain = pick[4:] if coding and pick.startswith('cli:') else None
+    if brain:                       # ...kept as his choice, which every later start reads (general.picked_cli); a session of the old CLI that idled out is over
+        store.save_session(task_id, pick, model or '', '', '')
+        from . import acpcoding
+        acpcoding.IDLED.pop(task_id, None)
     if coding: general.on_card(store, task, None if brain else pick, brain)
     if coding and not brain:
         try: general.place_coding(store, task_id)
@@ -3661,10 +3665,11 @@ def continue_work(task_id: int, body: ContinueBody = None):
         return {'continued': True, 'taskId': task_id, 'kind': 'general'}
     # ...handed to another CLI, its conversation is the one CLI's it was made in: the new one starts fresh, seeded with the handover
     row, _why = (None, '') if brain else _resumable(task_id)
+    if row and (b := _g.picked_cli(store, task_id, row)) and b != row.get('Brain'): row, brain = None, b
     # CONTINUE IS THE SAME CLI (the owner, 2026-09-30: "it should start as codex if i hit continue of course"): the one that made
     # the conversation, else the one that last worked the task - never whatever the default happens to be today
     last = row or store.last_transcript(task_id) or {}
-    brain = brain or ((last.get('Brain') or None) if isinstance(last, dict) else None)
+    brain = brain or ((_g.picked_cli(store, task_id, last) or last.get('Brain') or None) if isinstance(last, dict) else None)
     # ...and a reply the owner has since SENT is said too: a fresh session told nothing drafted it again (2026-10-20)
     sent = continuity.sent_block(store, task_id, quote=0, cmd='`taskuary --follow-up --reply "<text>"`')
     fresh = lambda: continue_task(task_id, CodeBody(brain=brain, model=(body.model if body and body.pick else None) or None, instruction=continuity.RESUME_PROMPT + (f'\n\n{sent}' if sent else '')))

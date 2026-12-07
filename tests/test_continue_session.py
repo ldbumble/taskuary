@@ -261,6 +261,23 @@ class OneRoadTests(unittest.TestCase):
         self.assertTrue(any('fresh codex session' in c['Body'] for c in s.list_comments(tid)))
         general.answered(tid, every=True)
 
+    def test_a_cli_picked_with_no_line_is_the_one_his_next_line_starts(self):
+        """Live shape: Claude made the conversation, he picked Codex at the head of the resting task (it only switches), then typed a line -
+        and Claude was reopened, the pick kept only in the log. His pick outranks the CLI that made the conversation, on the next start."""
+        from taskuary import agents, general, ingest, terminal
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        ready = [{'value': 'cli:claude', 'label': 'Claude Code', 'ready': True}, {'value': 'cli:codex', 'label': 'Codex CLI', 'ready': True}]
+        made = {'Agent': 'coding', 'Brain': 'claude', 'Cwd': '/w', 'ExtId': 'conv-1', 'CreatedAt': '2026-01-01 09:00:00'}
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=False),              mock.patch.object(agents, 'coding_options', return_value=ready), mock.patch('taskuary.general.session_for', return_value=None),              mock.patch.object(server.hub_term, 'session_for', return_value=None), mock.patch.object(server, '_brainless', return_value=''),              mock.patch.object(ingest, '_resumable_coding', return_value=(made, '')), mock.patch.object(s, 'last_transcript', return_value=made),              mock.patch.object(server, '_refresh_chat_context', return_value={}),              mock.patch('threading.Thread', side_effect=lambda target, name='', **k: mock.Mock(start=target if name.startswith('line-') else lambda: None)),              mock.patch.object(terminal, 'start_on_task', return_value={'sid': 'sid'}) as start:
+            out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex'}).json()
+            self.assertEqual(out.get('switched'), True); start.assert_not_called()
+            TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'note': 'check the export again'}).json()
+        got = start.call_args.kwargs
+        self.assertEqual(got['brain'], 'codex'); self.assertFalse(got.get('resume'), "Claude's conversation is not Codex's to reopen")
+        self.assertIn('check the export again', got['instruction'])
+        general.answered(tid, every=True)
+
 
 class CodexResumeModelTests(unittest.TestCase):
     """TQ-0887: codex's conversation was first opened with claude's model; `codex resume` reused it and every Continue died

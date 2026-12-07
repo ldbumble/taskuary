@@ -526,6 +526,14 @@ def on_card(store, task: dict | None, pick=None, brain=None) -> str:
     return p if p.startswith('connector:') else ''
 
 
+def picked_cli(store, tid, tr=None) -> str:
+    """The CLI he picked at the task's head for a coding task since `tr` (its last session) was made, else '' - his pick outranks the CLI
+    that made the conversation, on every road that starts it again (server._take_ai keeps it)."""
+    s = store.saved_session(tid) or {}
+    p, when = str(s.get('Pick') or ''), str(s.get('UpdatedAt') or '')
+    return p[4:] if p.startswith('cli:') and (not tr or when >= str(tr.get('CreatedAt') or '')) else ''
+
+
 def place_coding(store, tid: int) -> str:
     """THE CHECKOUT a coding task on an AI card works in - the one its CLI would open in (terminal.guess_repo, the coding profile's map, else
     a search of the code folders), else the task's own folder. Marked as where its work starts (landing.mark_start), which is what

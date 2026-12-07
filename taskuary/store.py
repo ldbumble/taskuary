@@ -6158,6 +6158,21 @@ class SQLiteStore:
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
+    def set_aside_reviews(self, whys: dict, by, note, was=('pending', 'held')) -> list:
+        """decide_review's set-aside for many cards in ONE statement, each with its own why ({rid: why}): his line greys every card older
+        than it, and one statement each made his line's cost grow with the cards on the task. -> the ids it settled, in the order given."""
+        if not whys: return []
+        ids = list(whys)
+        with self.lock:
+            rows = [dict(r) for r in self.cx.execute(
+                f"UPDATE review SET Status='superseded', FinalText=NULL, DecidedBy=?, DecidedAt=?, DecideNote=?, "
+                f"AsideWhy=CASE ReviewId {' '.join('WHEN ? THEN ?' for _ in ids)} END WHERE ReviewId IN ({','.join('?' * len(ids))}) "
+                f"AND Status IN ({','.join('?' * len(was))}) AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'')<>'sent' RETURNING *",
+                (by, _now(), note, *[x for r in ids for x in (r, whys[r])], *ids, *was)).fetchall()]
+            self.cx.commit(); self._writes += 1
+        for r in rows: self._poke_review(r)
+        got = {r['ReviewId'] for r in rows}
+        return [r for r in ids if r in got]
     def pending_review(self, task_id, kind=None, live_only=True):
         """The task's newest pending review ROW, for a road that DECIDES about it - re-draft into it, answer it, retire it, dismiss it on a
         close. It is NOT what waits on his press: a draft held behind another card or one the thread moved past is still found here.

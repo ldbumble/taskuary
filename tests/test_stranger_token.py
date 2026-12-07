@@ -249,7 +249,9 @@ def test_an_owner_batch_launches_as_any_owner_session(tmp_path):
     s = _store(); t = s.create_task({'Title': 'x', 'Kind': 'coding', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
     with mock.patch.object(batch, 'is_batch', return_value=True):
         argv = _pane(s, t, tmp_path)
-    assert '--permission-mode' not in argv and not any('sessions' in str(a) and str(a).endswith('.json') for a in argv)
+    from taskuary.store import task_ref
+    # ...no stranger's settings file (origin.session_settings, named for the task) - the theme's own lives beside it (terminal.claude_theme_args)
+    assert '--permission-mode' not in argv and not any(os.path.basename(str(a)) == f'{task_ref(t)}.json' for a in argv)
 
 def test_a_live_conversation_restarts_when_its_environment_s_keys_change(monkeypatch):
     from taskuary import clipool

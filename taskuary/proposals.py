@@ -1060,8 +1060,7 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
     # ...ALL AT ONCE (chatlog.filing): set aside one by one, the card queued behind the first came up to his screen between the two, and
     # stood greyed where he never saw it waiting
     from .chatlog import filing
-    with filing(store, tid): out = [r for r, (x, i) in {**mail, **line}.items()
-                                    if store.decide_review(r, 'superseded', None, 'taskuary', note=SET_ASIDE, why=aside(store, x, *i))]
+    with filing(store, tid): out = store.set_aside_reviews({r: aside(store, x, *i) for r, (x, i) in {**mail, **line}.items()}, 'taskuary', SET_ASIDE)
     # ...A STEP HANDED TO HIM ON A PAGE TOO (task 1514's shape, 2026-12-02: exempt, it stood under his line, the call held on it never let go,
     # and his line was nobody's): its request is closed as the card is set aside - in Taskuary's words, never as his no
     for rid in out:

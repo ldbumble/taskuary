@@ -586,6 +586,17 @@ class TheHandedTabIsHis(unittest.TestCase):
         self.assertIn('closed before they did the step', told.call_args[0][2])
         with mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req))
 
+    def test_tabs_seen_before_a_step_was_handed_over_never_say_its_tab_went(self):
+        # an earlier run's browser under the same session id left its tab list behind; the step handed after it, on a tab of the new browser,
+        # read as gone on his screen - only a list seen since the hand-off can say its tab closed
+        with mock.patch.object(browserview, '_devtools', return_value=[{'type': 'page', 'id': 'OLD', 'url': PAY}]): browserview.pages('run1')
+        try:
+            with mock.patch.object(browserview, 'active_tab', return_value='T1'): self.turn()
+            self.assertNotIn('gone', bg.shown_ask(ws.asking_of(self.s, self.sess)))
+            with mock.patch.object(browserview, '_devtools', return_value=[{'type': 'page', 'id': 'NEW', 'url': PAY}]): browserview.pages('run1')
+            self.assertTrue(bg.shown_ask(ws.asking_of(self.s, self.sess))['gone'], 'a list seen since says it went')
+        finally: browserview.SEEN_TABS.pop('run1', None)
+
 
 class ThePageOfAStepIsThere(unittest.TestCase):
     """The owner's live app, 2026-11-29: an agent handed him "Sign in to the camp site (Returning Camper) to review the application and pay the

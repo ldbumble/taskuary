@@ -1820,8 +1820,9 @@ def gone(sid: str, rid: str = '', live: bool = True) -> bool:
     from . import browserview, terminal as term
     s = term.SESSIONS.get(str(sid))
     if not (s is not None and getattr(s, 'alive', False)) or not browserview.state(str(sid), fresh=live).get('open'): return True
-    with _HANDS_LOCK: tab = str((HANDS.get(rid) or {}).get('tab') or '')
-    return bool(tab) and bool(ts := browserview.pages(sid) if live else browserview.seen_pages(sid)) and not any(t.get('id') == tab for t in ts)
+    with _HANDS_LOCK: h = HANDS.get(rid) or {}
+    tab = str(h.get('tab') or '')
+    return bool(tab) and bool(ts := browserview.pages(sid) if live else browserview.seen_pages(sid, h.get('at') or 0)) and not any(t.get('id') == tab for t in ts)
 
 
 # A STEP ON A PAGE THAT IS GONE SAYS SO, AND ITS ONE PRESS IS THE MOVE THAT WORKS (the owner, 2026-11-10: "i cant see the screen"). A hand-over

@@ -480,13 +480,16 @@ def pages(sid: str) -> list:
     "Session `sid`'s page targets as its own Chrome lists them - [] when it does not answer."
     try: ts = [t for t in _devtools(sid, '/json/list') or [] if t.get('type') == 'page']
     except Exception as e: logger.debug(f'browser {sid}: its tabs could not be listed - {e}'); return []      # ...unread: the callers say so
-    if ts: SEEN_TABS[str(sid)] = ts
+    if ts: SEEN_TABS[str(sid)] = (time.time(), ts)
     return ts
 # ...AND THE TABS LAST SEEN, FOR WHAT HIS SCREEN DRAWS (the owner's live app, 2026-12-07: a sign-in handed to him, and his screen's read of the
 # task asked the agent's busy Chrome for its tabs again and again, 3 s each - 47 s before it said the page was his, the page never shown):
 # a read for the screen never waits on the agent's Chrome; an act reads it live (pages)
+# ...as of when they were seen: a list from before a step was handed over (another run, an earlier browser) never says its tab went
 SEEN_TABS: dict = {}
-def seen_pages(sid: str) -> list: return SEEN_TABS.get(str(sid)) or []
+def seen_pages(sid: str, since: float = 0) -> list:
+    at, ts = SEEN_TABS.get(str(sid)) or (0, [])
+    return ts if at >= since else []
 
 
 def follow(sid: str, stop, every: float = FOLLOW_EVERY, switch=None) -> None:

@@ -439,7 +439,7 @@ def ran_by(run):
     code, what it printed) and nothing was kept running."""
     from unittest import mock
     from .shellgate import text
-    def go(argv, cwd='', tid=None, timeout=300, command=''):
+    def go(argv, cwd='', tid=None, timeout=300, command='', env=None):
         r = run(argv, cwd=cwd, timeout=timeout)
         return r.returncode, text(r.stdout) + text(r.stderr), None
     return mock.patch('taskuary.serve.run', go)

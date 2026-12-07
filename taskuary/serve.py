@@ -53,19 +53,19 @@ def listening(said: str) -> str:
     return ''
 
 
-def _start(argv: list, cwd: str, out) -> subprocess.Popen:
+def _start(argv: list, cwd: str, out, env: dict = None) -> subprocess.Popen:
     from . import spawn
     # ...its output unbuffered where the runtime buffers a file (Python): a server's "listening on" line is what tells it is up
     return spawn.popen(argv, cwd=cwd or None, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                       env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+                       env={**(os.environ if env is None else env), 'PYTHONUNBUFFERED': '1'})
 
 
-def run(argv: list, cwd: str = '', tid=None, timeout: float = 300, command: str = '') -> tuple:
+def run(argv: list, cwd: str = '', tid=None, timeout: float = 300, command: str = '', env: dict = None) -> tuple:
     """(exit code, what it printed, run) - `run` {'run': id, 'url': link} for one kept running because it listens, else None.
     Past `timeout` with neither an end nor a listener it is ended and TimeoutExpired raised, as a run with a timeout always did."""
     from . import spawn
     fd, log = tempfile.mkstemp(prefix='taskuary-run-', suffix='.log')
-    with os.fdopen(fd, 'wb') as out: p = _start(argv, cwd, out)
+    with os.fdopen(fd, 'wb') as out: p = _start(argv, cwd, out, env)
     end = time.monotonic() + timeout
     while True:
         rc = p.poll()

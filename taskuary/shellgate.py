@@ -833,13 +833,13 @@ def replay(p: dict) -> list:
 def _argv(shell: str, cmd: str) -> list: return replay({'shell': shell, 'command': cmd})
 
 
-def run_(p: dict, cwd: str = '', timeout: int = 300) -> tuple:
+def run_(p: dict, cwd: str = '', timeout: int = 300, env: dict = None) -> tuple:
     """THE ONE EXECUTOR FOR A STEP TAKEN ON HIS PRESS (the roads audit, 2026-11-19 #8): the call as the agent's own tool would have run it
     (replay), in its folder, no input, its output read as words (text) -> (exit code, what it said). A held shell step's Approve and the
     landing card's Open a PR (landing._pr) both run through it, so a push he pressed meets the git, the credentials and the shell the agent's
     own `git push` would have - never a second git of Taskuary's own PATH."""
     from . import spawn
-    r = spawn.run(replay(p), cwd=cwd or None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)   # bytes: text() reads them
+    r = spawn.run(replay(p), cwd=cwd or None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)   # bytes: text() reads them
     return r.returncode, text(r.stdout) + text(r.stderr)
 
 
@@ -902,6 +902,63 @@ def lone_push(cmd: str) -> list | None:
     return ['git', *a[1:]]
 
 
+# ...AND NOTHING OF THE WALLED AGENT'S RUNS AS HIM ON THE WAY (the escape review, 2026-12-06): it writes in his repo from its own shell - a hook in
+# .git/hooks, a program in .git/config - and a push Taskuary ran as him would have run it. Every push run as him for a walled agent, free or
+# pressed: no hook (core.hooksPath an empty folder in Taskuary's home, which the agent cannot write), no ext:: transport, no GIT_* carried in;
+# and a repo - or a local remote - whose own config names a program, or whose local remote holds a hook, is refused with the fact
+_RUNS = re.compile(r'(core\.(sshcommand|askpass|fsmonitor|gitproxy)|credential\.(.+\.)?helper|gpg\.(.+\.)?program|remote\..+\.(receivepack|uploadpack)'
+                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow)', re.I)
+CLEAN = "Taskuary pushes as the owner only from a repo whose own config runs nothing. Next: take that out of the repo's config, or ask him to push it"
+
+
+def _no_git_env() -> dict: return {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+
+
+def _own_config(f: str) -> list:
+    "[(key, value)] git's config sets in the repo at `f` itself (its local and worktree scopes) - [] where it is no repo."
+    from . import spawn
+    if not os.path.isdir(f): return []
+    try: r = spawn.run(['git', '-C', f, 'config', '--list', '--show-scope'], capture_output=True, text=True, timeout=10, env=_no_git_env(), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError): return []
+    rows = [l.split('\t', 1) for l in (r.stdout or '').splitlines() if '\t' in l] if r.returncode == 0 else []
+    return [tuple(kv.split('=', 1)) if '=' in kv else (kv, '') for sc, kv in rows if sc in ('local', 'worktree')]
+
+
+def _local_remote(url: str, f: str) -> str:
+    "The folder a remote URL is on this computer - '' for one on the network."
+    u = url[7:] if url.lower().startswith('file://') else url
+    if u != url or not ('://' in u or re.match(r'^[^/\\]+:', u) and not re.match(r'^[a-zA-Z]:[/\\]', u)):
+        p = os.path.normpath(os.path.join(f, u))
+        return p if os.path.isdir(p) else ''
+    return ''
+
+
+def _runs_in(f: str, remote: bool = False) -> str:
+    "Why a push from (or, `remote`, into) the repo at `f` would run a program of its own - '' where it runs nothing."
+    got = _own_config(f)
+    if (k := next((k for k, _ in got if _RUNS.fullmatch(k) or remote and k.lower() == 'core.hookspath'), None)): return f"{f}'s own git config sets {k}"
+    for k, v in got:
+        if not re.fullmatch(r'remote\..+\.(push)?url', k, re.I): continue
+        if v.lower().startswith('ext::'): return f"{f}'s remote {v} is a command (ext::)"
+        if not remote and (p := _local_remote(v, f)):
+            if (why := _runs_in(p, True)): return why
+            h = os.path.join(p, 'hooks') if not os.path.isdir(os.path.join(p, '.git')) else os.path.join(p, '.git', 'hooks')
+            if (hk := sorted(n for n in (os.listdir(h) if os.path.isdir(h) else []) if not n.endswith('.sample'))): return f"its local remote {p} holds a hook ({hk[0]})"
+    return ''
+
+
+def his_git(cmd: str, cwd: str) -> tuple:
+    "(env, '') a walled agent's push line runs in as him - else (None, why not)."
+    from . import config
+    cs = [c for c in sp.walk(shell_text(str(cmd or ''))) if c]
+    if any(_name(c[0]) in MOVES for c in cs): return None, "the line moves to another folder before it pushes, so the repo it pushes from cannot be checked"
+    at = {cwd} | {folder(cwd, '@' + a[i + 1]) for c in cs if _name(c[0]) == 'git' for a in [list(map(str, c))] for i, t in enumerate(a[:-1]) if t == '-C'}
+    if (why := next((w for f in sorted(x for x in at if x) if (w := _runs_in(f))), '')): return None, why
+    (none := config.home() / 'nohooks').mkdir(parents=True, exist_ok=True)
+    return {**_no_git_env(), 'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': str(none),
+            'GIT_CONFIG_KEY_1': 'protocol.ext.allow', 'GIT_CONFIG_VALUE_1': 'never'}, ''
+
+
 def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
     """A step the rulebook lets run, from an agent inside the wall: {} runs it there; a push is run here, as him, and the call answered with
     what git said (gate.press_did's marker) - or, on a line that does more than push, not run, with the way on."""
@@ -909,9 +966,11 @@ def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
     if not cmd or not any(a.get('refs') is not None for a in _outward(cmd)) or not sandbox.on(): return {}
     from .gate import wall
     if (argv := lone_push(cmd)) is None: return _deny(wall("a push from inside the wall has none of the owner's sign-ins, and this line does more than push", LONE))
+    if (env := his_git(cmd, cwd))[1]: return _deny(wall(env[1], CLEAN))
     from .gate import PRESS_DID, PRESS_FAILED
+    argv = [*argv[:(i := argv.index('push') + 1)], '--receive-pack=git-receive-pack', *argv[i:]]     # ...never a receivepack of the repo's
     line = ' '.join(argv)
-    rc, said = run_({'argv': argv}, cwd)
+    rc, said = run_({'argv': argv}, cwd, env=env[0])
     bad = rc != 0 or bool(_FAILED_LINE.search(said))
     store.audit('task', tid, 'walled_push_failed' if bad else 'walled_push_done', 'taskuary', 'system', {'command': line, 'said': said[-300:]})
     said = failed(said, rc, 'the push') if bad else ' '.join(said.split())[-600:] or 'done'
@@ -956,13 +1015,20 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
+    # ...a walled agent's push runs as him only from a repo that runs nothing of its own on the way (his_git)
+    env, why = his_git(cmd, cwd) if sandbox.on() and any(a.get('refs') is not None for a in _outward(cmd)) else (None, '')
+    if why:
+        why = f'{why} - {CLEAN}'
+        store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})
+        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It was not run: {why}")
+        raise RuntimeError(why)
     gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
-    rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd) if run is None else (*run(replay(p), cwd), None)
+    rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
-    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
     if rc != 0 or _FAILED_LINE.search(str(said or '')):
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': str(said or '')[-1500:]})
         if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {failed(said, rc, p.get('what'))}")

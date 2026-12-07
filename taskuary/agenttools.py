@@ -852,7 +852,11 @@ def came(store, rids, said: str, base: dict = None) -> str:
     # his "why did you say Friday?" under the reply was met by the card again, or by a question card): which of his lines asks and which only
     # changes the card is the agent's to read; that none of its words answer it yet is a fact
     nxt = {'next': 'answer his line in your words, then raise what still applies as a new card'} if unanswered_aside(store, rows[0]['TaskId']) else {}
-    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said, **nxt})
+    # ...AND HIS LINE ITSELF, from the transcript (the owner, 2026-12-07: a sign-in hand-off set aside by "just want the list in a new table" was
+    # answered with the card's greying alone - his words rode only on an event that had not come yet - and the agent said again it waited on his
+    # sign-in, nothing on his screen): the line that set it aside is a fact of the answer, never left to timing
+    his = {'he_wrote': w} if aside and (w := his_line(store, rows[0]['TaskId'])) and w not in (said or '') else {}
+    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", **his, 'meanwhile': said, **nxt})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 
@@ -1755,6 +1759,14 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
 # WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
 # close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
 NOTHING_ON = 'Nothing of this turn is on his screen since his line.'
+def his_line(store, tid) -> str:
+    "His newest line on task `tid`, as the transcript holds it - '' for none."
+    from . import chatlog
+    if not str(tid or '').isdigit(): return ''
+    chatlog.logged(store, tid)
+    r = next(iter(store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line' ORDER BY Id DESC LIMIT 1", (int(tid),))), None)
+    try: return str((json.loads(r['Body'] or '{}') or {}).get('text') or '').strip() if r else ''
+    except ValueError: return ''
 def unanswered_aside(store, tid):
     "The task's newest card, where his line set it aside and none of the agent's words stand since his line (on_screen) - else None."
     from . import card

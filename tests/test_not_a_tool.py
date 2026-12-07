@@ -97,4 +97,5 @@ def test_a_long_failure_keeps_its_next_step():
         card = s.get_connector_by_type('intacct')
         s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
         said, _ = tool(tid, 'run_system', type='intacct')
-    assert ' - call it again with a shorter `object`"' in said and f'\\n{agenttools.NEXT_STEP}zzz' in said, said[-200:]       # ...the error's last line, whole
+    # ...the error's last line, whole - and the failed run a refusal itself, its step a line of its own (never "Done" around its error)
+    assert said.endswith(' - call it again with a shorter `object`') and f'\n{agenttools.NEXT_STEP}zzz' in said and said.startswith(agenttools.NOT_DONE), said[-200:]

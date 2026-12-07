@@ -1774,7 +1774,9 @@ def owed(store, tid, met: bool = False) -> list:
     r = next((c for c in reversed(cards) if c.get('Kind') != 'action'), None)
     # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
     # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
-    if r and not met and state_of(r) == 'set_aside':
+    # ...and a card he answered past with his own mail on its thread (he replied himself, outside the app) is answered, not owed
+    if r and not met and state_of(r) == 'set_aside' and not any(at(m.get('SentAt') or m.get('CreatedAt')) >= at(r.get('CreatedAt')) for m in store._rows(
+            "SELECT * FROM message WHERE TaskId=? AND (Status='context' OR Direction='out')", (tid,)) if not by_card(m)):
         w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True)
         out.append({'what': f'{w} - never answered', 'fact': f"{w.capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen "
                     "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place.\nNext: propose puts it in front of him again"})

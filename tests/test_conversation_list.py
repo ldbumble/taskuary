@@ -658,10 +658,11 @@ class TheList(unittest.TestCase):
         next_second(); mid = self.mail('One more thing: near a station.')
         self.assertIn(f'm:{mid}', [x['id'] for x in self.list()['pending']])
         self.brain.delay = 0; self.rest()
-        got = self.list()
-        self.assertEqual(got['pending'], []); self.assertEqual(got['items'][-1]['id'], f'm:{mid}')    # nobody took it: it stands after the turn it came in under
+        got = self.list(); ids = [x['id'] for x in got['items']]
+        # ...unanswered when the turn ended, it is what the turn owes: its agent is woken once with it (turnend.owes), and that turn hears it
+        self.assertEqual((got['pending'], ids[-2], got['items'][-1]['kind']), ([], f'm:{mid}', 'turn'))
         self.say('And that?', 'l-two'); self.rest()
-        self.assertEqual([x['id'] for x in self.list()['items'][-3:-1]], [f'm:{mid}', 'l-two'])        # heard with his line, before it: it did not move
+        self.assertEqual([x['id'] for x in self.list()['items']][:len(ids)], ids)                       # ...and it did not move
 
     def test_his_own_reply_that_came_in_mid_turn_with_a_note_stands_after_the_turn_it_came_in_under(self):
         """The stress round, 2026-11-18 (invented people): the agent was drafting when the owner answered from his mailbox - the sync filed his
@@ -822,8 +823,8 @@ class TheList(unittest.TestCase):
         self.assertEqual([(c['review'], c['status'], c.get('was', {}).get('text')) for c in turns[-2]['cards']], [(rid - 1, 'approved', None), (rid, 'passed', 'Hi Gail, which date? Alex')])
         self.assertEqual(turns[-1]['cards'], [])
         self.brain.delay = 0; self.rest()                   # ...and it stays greyed there when the turn ends: nothing comes back by itself (2026-11-26)
-        turns = [x for x in self.list()['items'] if x['kind'] == 'turn']
-        self.assertEqual([[(c['review'], c['status']) for c in t['cards']] for t in turns[-2:]], [[(rid - 1, 'approved'), (rid, 'passed')], []])
+        turns = [x for x in self.list()['items'] if x['kind'] == 'turn']      # ...its agent woken once with it, never answered (turnend.owes): no card of that
+        self.assertEqual([[(c['review'], c['status']) for c in t['cards']] for t in turns[-3:]], [[(rid - 1, 'approved'), (rid, 'passed')], [], []])
 
     def test_a_reply_owed_with_no_words_is_no_card_whatever_its_record_says(self):
         """The owner, 2026-11-27: "Agents don't just draw boxes unless it needs approval to send email? why would it draw anything before that."
@@ -963,10 +964,11 @@ class TheList(unittest.TestCase):
             self.brain.delay = 0
             self.assertTrue(filed.wait(30))
             reads = [self.list() for _ in range(2)]                                        # ...its answer filed, its session not let go
-            self.assertEqual([(g['working'], [p['id'] for p in g['pending']], g['items'][-1]['kind']) for g in reads], [(False, [f'm:{mid}'], 'turn')] * 2)
+            # ...both agree: at work again, as the mail it owes woke its agent once (turnend.owes), the mail by the box until that turn hears it
+            self.assertEqual([(g['working'], [p['id'] for p in g['pending']], g['items'][-1]['kind']) for g in reads], [(True, [f'm:{mid}'], 'turn')] * 2)
             go.set()
         self.rest(); got = self.list()
-        self.assertEqual((got['pending'], got['items'][-1]['id']), ([], f'm:{mid}'))
+        self.assertEqual((got['pending'], got['items'][-2]['id'], got['items'][-1]['kind']), ([], f'm:{mid}', 'turn'))
 
     def test_a_turn_he_stopped_lets_go_of_only_its_own_start(self):
         """Windows CI, 2026-11-21: he stopped a turn with a line waiting; the stopped turn's start let go of every line's mark, and until the

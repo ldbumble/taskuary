@@ -349,12 +349,16 @@ ASKS, ASKS_MIN, ASKS_MAX = 'questions', 1, 6
 def asks_of(p: dict) -> list:
     """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
     WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card
-    opens a box, and what he writes is the answer, said with its label (OTHER_SEP)."""
-    qs = (p or {}).get(ASKS)
-    flat = lambda x: ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
-    return [{'question': flat(q.get('question'))[:300], 'choices': [c for c in (flat(c)[:80] for c in q.get('choices') or [] if not isinstance(c, (dict, list))) if c][:6],
-             **({'other': o} if (o := flat(q.get('other'))[:80]) else {})}
-            for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and flat(q.get('question'))]
+    opens a box, and what he writes is the answer, said with its label (OTHER_SEP). ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
+    first - one that is none is no pick (the walks, 2026-12-07: "Tell me the bakery's name" stood as pick 1, and `other` alone drew a lone "1.
+    Other"): a question with no real choices is answered in his own words, in the box."""
+    qs, flat = (p or {}).get(ASKS), lambda x: ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
+    def one(q):
+        o, cs = flat(q.get('other'))[:80], q.get('choices') if isinstance(q.get('choices'), list) else []
+        cs = [c for c in dict.fromkeys(flat(c)[:80] for c in cs) if c and c != o][:6]
+        cs = sorted(cs, key=lambda c: c != flat(q.get('recommend'))[:80])
+        return {'question': flat(q.get('question'))[:300], 'choices': cs, **({'other': o} if o and cs else {})}
+    return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and flat(q.get('question'))]
 OTHER_SEP = ' - '
 def asks_card(question, qs) -> tuple:
     "(the card ask_owner's `questions` make, '') - or (None, what to give instead)."
@@ -404,18 +408,18 @@ def files_of(fields) -> list:
     got = (fields or {}).get('files') if isinstance(fields, dict) else None
     return [str(f) for f in got if isinstance(f, str) and f.strip()][:10] if isinstance(got, list) else []
 def answered(result) -> str:
-    "What he answered, a line a question - as its agent is told it and its card keeps it (the receipt's result)."
-    rows = (result or {}).get('answers') if isinstance(result, dict) else None
-    if rows and result.get('by_line') and not result.get('waited'):
-        picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if isinstance(a, dict) and a.get('picked')]
-        return 'answered by his line in the chat' + (', and on the card he picked:\n' + '\n'.join(picked) if picked else '')
-    said = '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows or [], 1) if isinstance(a, dict))
-    if rows and result.get('by_line') and (line := (result.get('line') or {}).get('text')):     # ...his line whole, never as the card split it (by_line);
-    # kept under `line` as an object, so the card's own receipt (cardqueue._result) never says it a second time
-        said = '\n'.join([*(f"{i}. {a.get('question')}" + (f" - he picked {a.get('answer')}" if a.get('picked') else '') for i, a in enumerate(rows, 1)
-                            if isinstance(a, dict)), f"He answered in his line: {line}"])
-    fs = (result or {}).get('files') if isinstance(result, dict) else None
-    return said + (f"\nWith his answer he attached: {', '.join(map(str, fs))}" if said and fs else '')
+    """What he answered, in sentences of its own - as its agent is told it (events._card): his answer to each question, or that his line in the
+    chat answered them - whole where a call waits on the card, never as the card split it (by_line) - with what he picked on the card. Never a
+    question listed bare under "He answered" (the walks, 2026-12-07). His line is kept under `line` as an object, so the card's own receipt
+    (cardqueue._result) never says it a second time."""
+    rows = [a for a in (result.get('answers') or []) if isinstance(a, dict)] if isinstance(result, dict) else []
+    if not rows: return ''
+    picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if a.get('picked')]
+    if result.get('by_line'):
+        line = (result.get('line') or {}).get('text') if result.get('waited') else ''
+        said = (f'He answered in his line: {line}' if line else 'He answered by his line in the chat') + ('\nOn the card he picked:\n' + '\n'.join(picked) if picked else '')
+    else: said = 'He answered:\n' + '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows, 1))
+    return said + (f"\nWith his answer he attached: {', '.join(map(str, fs))}" if (fs := result.get('files')) else '')
 
 
 def as_left(p: dict, final_text, fields: dict = None) -> dict:

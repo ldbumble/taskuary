@@ -30,7 +30,7 @@ import base64, hashlib, io, json, sqlite3, threading, zipfile
 from pathlib import Path
 from loguru import logger
 
-VERSION = 3                                      # 2: a Word table reads as its rows (knowledge._docx); 3: a formula with no value, as itself
+VERSION = 4                                      # 2: a Word table reads as its rows (knowledge._docx); 3: a formula with no value, as itself; 4: a form's fields, first
 FILE_CHARS, MESSAGE_CHARS = 3000, 6000          # per file, per message - what a prompt is handed
 KEEP_CHARS = 20000                               # what the cache keeps of one file, so a roomier caller can ask for more
 READ_BYTES, UNZIP_BYTES = 10 * 1024 * 1024, 40 * 1024 * 1024
@@ -100,6 +100,8 @@ def _extract(name: str, data: bytes) -> dict:
         logger.debug(f'attachtext: {name} unreadable - {e}')
         return {'note': 'could not be read'}
     text = text.replace('\x00', '').strip()
+    # ...a form's fields first, by the names sign_form takes - a scan with fields has them too
+    if ext == 'pdf' and (fs := __import__('taskuary.handsign', fromlist=['x']).fields_said(data)): text = f'FORM FIELDS: {fs}\n\n{text}'.strip()
     if not text: return {'note': 'no text in it (a scan?)' if ext == 'pdf' else 'empty'}
     return {'text': text[:KEEP_CHARS], 'chars': len(text)}
 

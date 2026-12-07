@@ -68,8 +68,10 @@ def wall(store, tid, m: dict, act: str):
 def search(store, sender: str = '', subject: str = '', words: str = '', since: str = '', until: str = '', limit: int = 20, tid: int = None) -> list:
     """Messages matching every filter given, best match first when there are words, else newest first. `since`/`until` are dates
     (YYYY-MM-DD) on when it was SENT, `until` inclusive. The Assistant's own chat is not mail and is never a hit - nor, for the agent
-    on task `tid`, is mail in an account of another profile (workstreams.may_use)."""
-    ok = reader(store, tid)
+    on task `tid`, is mail in an account of another profile (workstreams.may_use) - nor that task's own lines, which its agent has already: the
+    walks, 2026-12-07, every search's first hit was the task's own opening line, and "nothing known" never read as nothing."""
+    may, own = reader(store, tid), str(tid or '')
+    ok = lambda r: may(r) and not (own and str(r.get('TaskId') or '') == own)
     who, subj = str(sender or '').strip().lower(), str(subject or '').strip().lower()
     want = tokens(f'{subject or ""} {words or ""}')
     lo, hi = _day(since, 'since'), _day(until, 'until')
@@ -146,7 +148,7 @@ def says(hits: list, store=None, tid=None) -> str:
     far = reach(store, tid) if store is not None else ''
     if not hits:
         return 'No message in Taskuary matches that. ' + (far if far.startswith('Taskuary holds no') else
-                                                          f'{far} Try fewer words, only --from, or a wider date range.'.strip())
+                                                          f'{far} Try fewer words, only the sender, or a wider date range.'.strip())
     # ...partial hits said as partial, each with the words it has and lacks: near the ask, not the thing asked for
     part = 'No message has every one of those words. These are PARTIAL matches, the most words first:\n\n' if hits[0].get('missing') else ''
     return part + '\n\n'.join(f"[{h['id']}] {h['when']} - {h['from']}\n{h['subject']}" + (f"  ({h['task']})" if h['task'] else '')

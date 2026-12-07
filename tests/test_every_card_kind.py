@@ -786,11 +786,11 @@ def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
     got = json.loads(r['FinalText'])['result']['answers']
     assert [(a['question'], a['answer']) for a in got] == [('Which vendors?', 'Only Payworth and Trainly'), ('How long?', 'One page')]
     told = proposals.answered(json.loads(r['FinalText'])['result'])
-    assert told.startswith('answered by his line in the chat') and '2. How long? - One page' in told, told
+    assert told.startswith('He answered by his line in the chat') and '2. How long? - One page' in told, told
     # ...and with nothing picked, his line answers it all, and the agent is told only that (his line is in its turn already)
     rid2 = w.act({'action': proposals.ASKS, proposals.ASKS: [{'question': 'Which vendors?', 'choices': []}]})
     _line(w, 'All of them')
-    assert proposals.answered(json.loads(w.s.get_review(rid2)['FinalText'])['result']) == 'answered by his line in the chat'
+    assert proposals.answered(json.loads(w.s.get_review(rid2)['FinalText'])['result']) == 'He answered by his line in the chat'
 
 
 @pytest.mark.parametrize('kind', WAITING)

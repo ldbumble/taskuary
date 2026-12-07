@@ -27,6 +27,14 @@ TAKERS = ('agent', 'assistant', 'taskuary')     # who takes a card back: never h
 
 
 def _p(r) -> dict: return cq._p(r)
+def asked(r) -> bool:
+    "Is review `r` the agent's questions card (proposals.ASKS) - whose yes is his answers, never an approval?"
+    from .proposals import ASKS
+    return (r or {}).get('Kind') == 'action' and _p(r).get('action') == ASKS
+def settled_as(r) -> str:
+    """The word for how review `r` was settled, as its row has it - a questions card he answered reads `answered` (the walks, 2026-12-07: his
+    answers came back to the agent as "rv1 approved")."""
+    return 'answered' if r.get('Status') in ('approved', 'edited') and asked(r) else str(r.get('Status') or '')
 
 
 def sort_of(r: dict) -> str:
@@ -340,7 +348,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
     if v == 'yes':
         got = cq._result(r) if r and st == 'done' else ''
-        return f"{'Approved' if not letter else 'Sent'} {what}." + (f' {got}' if got else '')
+        return f"{'Answered:' if asked(r) else 'Approved' if not letter else 'Sent'} {what}{'' if what[-1:] in '.?!' else '.'}" + (f' {got}' if got else '')
     return ''
 
 

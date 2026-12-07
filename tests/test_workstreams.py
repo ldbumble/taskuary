@@ -497,12 +497,13 @@ def test_an_agents_search_across_tasks_shows_its_own_profiles_work(two):
     free = f.task(title='Payroll form for the accountant')                             # under no profile: everyone's
     said = agenttools.call(two, hb, 'search_tasks', {'words': 'payroll'}, {})
     assert 'accountant' in said and 'Payroll invoice' not in said and 'Northwind close' not in said
-    said = agenttools.call(two, nw, 'search_tasks', {'words': 'payroll'}, {})
+    nw2 = f.task(title='Northwind audit'); W.set_task(two, nw2, 'northwind', 'owner')     # ...another of its profile's tasks: never the asking one's own
+    said = agenttools.call(two, nw2, 'search_tasks', {'words': 'payroll'}, {})
     assert 'accountant' in said and 'Payroll invoice' in said
     assert not people.tasks_of(two, GAIL, skip=hb) and [t['title'] for t in people.tasks_of(two, GAIL, skip=free)] == []
     assert [t['title'] for t in people.tasks_of(two, GAIL)] == ['Northwind close']       # his own read
     W.remove(two, 'harbor-bakery')                                                      # one profile: as before
-    assert 'Payroll invoice' in agenttools.call(two, hb, 'search_tasks', {'words': 'payroll'}, {})
+    assert 'Payroll invoice' in agenttools.call(two, free, 'search_tasks', {'words': 'payroll'}, {})
     assert [t['title'] for t in people.tasks_of(two, GAIL, skip=hb)] == ['Northwind close']
 
 

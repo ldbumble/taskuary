@@ -310,7 +310,7 @@ class OneRoundTripTests(unittest.TestCase):
         # and the card's own hands, said whole as a CLI's own tools are - was 7,086 for 20 tools by a line each, read again on demand
         # ...and show's elements, each with its contents, are in it now (walk 29): until then the id map they stood in was dropped on the way
         # (apiagent.portable leaves additionalProperties out), so this counted a schema no model could fill
-        TOOL_CHARS = 12_300
+        TOOL_CHARS = 12_750                 # ...+450: search_messages whole, the read most turns start with (2026-12-07)
         assert len(json.dumps(core, separators=(',', ':'))) <= TOOL_CHARS - 300
         with mock.patch('requests.post', side_effect=post):
             tools = list(core); said = apiagent.find(1, 'p', tools, 'meeting calendar')

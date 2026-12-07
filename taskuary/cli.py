@@ -608,8 +608,7 @@ def main():
                                         'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
         if not got: return
         r, out = got
-        print(f"{'ticked' if out.get('done') else 'unticked'}: {out.get('text')}" if out.get('ok')
-              else f"not ticked: {out.get('detail') or r.text[:200]}")
+        print(out.get('says') if out.get('ok') else f"not ticked: {out.get('detail') or r.text[:200]}")
         return
     if args.done is not None:
         import os, sys

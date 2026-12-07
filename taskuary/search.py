@@ -450,9 +450,9 @@ def walled(store, reader):
 
 
 def everything(store, q: str, reader=None) -> dict:
-    "The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled)."
-    got = _everything(store, q)
-    return {**got, 'hits': list(filter(walled(store, reader), got['hits']))} if reader else got
+    "The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it has."
+    got, ok = _everything(store, q), walled(store, reader)
+    return {**got, 'hits': [h for h in got['hits'] if ok(h) and str(h.get('tid') or '') != str(reader)]} if reader else got
 
 
 def _everything(store, q: str) -> dict:

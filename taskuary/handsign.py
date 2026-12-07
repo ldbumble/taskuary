@@ -261,6 +261,16 @@ def _say(ws) -> str: return '; '.join(f"{n or '(unnamed)'} ({'signature' if t ==
                                       for n, t, p, _, _ in ws) or 'none - this PDF has no fields to fill'
 
 
+def fields_said(pdf: bytes) -> str:
+    """A PDF's form fields as sign_form names them - '' for a flat form, or one that cannot be opened (the walks, 2026-12-07: agents ran
+    scripts to find a slip's fields before sign_form, its text read out with none of them)."""
+    try:
+        from pypdf import PdfReader
+        ws = widgets(PdfReader(io.BytesIO(pdf)))
+    except Exception: return ''
+    return _say(ws) if ws else ''
+
+
 def _value(a) -> str:
     "What a field already holds, off its widget or the field over it: '' for none, an unticked box's /Off included."
     o, v = a, None

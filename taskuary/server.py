@@ -6316,7 +6316,7 @@ def agent_tick(body: AgentTickBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     hit, err = tick(store, body.task_id, body.item, body.done)
     if err: raise HTTPException(*err)
-    return {'ok': True, 'item': hit['id'], 'text': hit['text'], 'done': bool(body.done)}
+    return {'ok': True, 'item': hit['id'], 'text': hit['text'], 'says': f"{'Ticked' if body.done else 'Unticked'} [{hit['id']}] {hit['text']}"}
 
 class AgentNotNeededBody(BaseModel): task_id: int; why: str; agent: str = 'agent'
 
@@ -6874,7 +6874,7 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     from .agenttools import DOOR, answer
     on = (f'propose (kind reply) with attach: ["{out.name}"] puts it on the reply' if DOOR.get() == 'tool' else f'taskuary --reply ... --attach "{out}" puts it on the reply')
     return {'ok': True, 'file': out.name, 'path': str(out), 'artifact': art['ArtifactId'], **did,
-            'says': answer(done=f"Made {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
+            'says': answer(done=f"Made {out.name}: the owner's chat shows it as a file, which opens signed on page {did['page']} as it goes on their Send - "
                                 f"the copy in your folder carries no signature. {filled}{empty}", next=on)}
 
 @app.post('/api/mcp')

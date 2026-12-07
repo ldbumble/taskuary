@@ -116,7 +116,7 @@ class TheServer(unittest.TestCase):
                             'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms', 'BodyText': 'Ready for the call?',
                             'SentAt': '2026-10-21 08:00:00', 'Status': 'routed'})
         tools = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertIn('- search_messages: ', tools['find_tools']['inputSchema']['properties']['query']['description']); self.assertIn('propose', tools)
+        self.assertIn('- read_message: ', tools['find_tools']['inputSchema']['properties']['query']['description']); self.assertIn('propose', tools)
         self.assertTrue(tools['find_tools']['annotations']['readOnlyHint'])
         self.assertFalse(tools['propose']['annotations']['readOnlyHint'])
         # ...the core, each whole - its description, its fields' own words - loading with the session (2026-11-13: no view in 8 sessions)
@@ -139,7 +139,7 @@ class TheServer(unittest.TestCase):
         to its shell, another read Taskuary's source and posted here by hand. find_tools is always listed; with `run` it is the named tool's
         own call - its answer, its record, its hold, the step drawn - and without one, or naming no tool, it only finds."""
         fields = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}['find_tools']['inputSchema']['properties']
-        self.assertEqual(fields['run']['type'], 'object'); self.assertIn('- search_messages: ', fields['query']['description'])
+        self.assertEqual(fields['run']['type'], 'object'); self.assertIn('- read_message: ', fields['query']['description'])
         with mock.patch.object(agenttools, '_call', side_effect=lambda st, tid, n, a, doors, skip=(): json.dumps({'ran': n, 'with': a})) as made:
             text, err = tool(self.tid, 'find_tools', query='person', run={'name': 'Gail Moreno'})
             self.assertFalse(err, text); self.assertEqual(made.call_args[0][2:4], ('person', {'name': 'Gail Moreno'}))
@@ -606,8 +606,10 @@ class TheServer(unittest.TestCase):
             self.assertEqual(len(builds), n, 'a tool run rebuilt the pile')
 
     def test_search_tasks_finds_a_task_by_its_words(self):
+        self.s.create_task({'Title': 'Renewal paperwork', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         text, err = tool(self.tid, 'search_tasks', words='renewal')
-        self.assertFalse(err, text); self.assertIn('Brief Alex before the renewal call', text)
+        self.assertFalse(err, text); self.assertIn('Renewal paperwork', text)
+        self.assertNotIn('Brief Alex before the renewal call', text, "never the asking task's own")
 
     def test_person_knowledge_and_calendar_answer_in_words(self):
         text, err = tool(self.tid, 'person', name='gail@northwind.example')
@@ -649,7 +651,8 @@ class TheServer(unittest.TestCase):
         self.assertIn('Close Q4 accruals (asked as "Can we close Q4 accruals this week?")', lines[1])
         self.assertIn(f"- {taskstate.said(taskstate.standing(self.s, accr))}; last message 2026-11-03", lines[1])
         self.assertIn(f" - closed {self.s.get_task(done)['ClosedAt'][:10]}; last message 2026-10-01", lines[2])
-        self.assertIn('Ready for the renewal call?', text, 'and her latest messages')
+        self.assertIn('Can we close Q4 accruals this week?', text, 'and her latest messages')
+        self.assertNotIn('Ready for the renewal call?', text, "not this task's own, which its agent has")
         text, _ = tool(self.tid, 'person', name='ray@northwind.example')
         self.assertIn(task_ref(rays), text)
         text, _ = tool(self.tid, 'person', name='Nobody Atall')
@@ -1720,10 +1723,10 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         s = self.listed()['ask_owner']['inputSchema']['properties']
         self.assertNotIn('question', s); self.assertIn('recommend', s['questions']['items']['properties'])
         from taskuary import proposals
-        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'How many seats?', 'choices': ['10', '40'], 'recommend': '20'}])
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'How many seats?', 'choices': ['10', '40'], 'recommend': '40'}])
         self.assertFalse(err, said)
         [rv] = proposals.asks_waiting(self.s, self.tid)
-        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'How many seats?', 'choices': ['20', '10', '40']}])
+        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'How many seats?', 'choices': ['40', '10']}])
         tool(self.tid, 'ask_owner', withdraw=True)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
 
@@ -1773,7 +1776,9 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 # characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
 CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
 # ...and the view's two general types, a plot (a Vega-Lite spec) and a flow (the owner, 2026-12-04: "all sorts of JSON visuals"): +120
-WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools'}      # ...the turn's end too: the locked agents.md names it
+# ...and his mail's search, the read most turns start with (the walks, 2026-12-07: three find_tools before the first search): +400
+CORE_CHARS = 9_550
+WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 

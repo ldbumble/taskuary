@@ -45,8 +45,8 @@ SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","elements":{"top":{"type
              '"rows":[["Spendly Free",0,0],["Payworth Basic",200,5],["Payworth Pro",540,13.5]]}},"todo":{"type":"checklist","props":{"title":"Rollout",'
              '"items":[{"text":"Pick the plan","done":true},{"text":"Invite the team","done":false}]}}}}')
 TOOLS = {
-    'search_messages': ('read', "Search Taskuary's saved copy of the owner's mail and chat messages by words, sender, subject and date "
-                                "(YYYY-MM-DD), best match first, with how far the saved copy reaches in each folder. Read-only.",
+    'search_messages': ('read', "His saved mail and chats by words, sender, subject and dates (YYYY-MM-DD), best match first, with how far "
+                                "the saved copy reaches. Read-only.",
                         _S({'words': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR, 'limit': _INT}),
                         ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
@@ -166,7 +166,7 @@ TOOLS = {
                  ('did', 'nothing_left')), ('GET', '/api/tasks/1')),
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
-    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend` is your suggested answer. It "
+    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. It "
                          "stands until answered or withdrawn.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
                       'type': 'array', 'items': _STR, 'description': 'one press each; nothing goes out'},
@@ -415,10 +415,12 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 # connectors should be progressive disclosure" / "yes might be slower but better to be right"): show, the two cards (propose, ask_owner) and
 # find_tools are listed whole; every other tool and every connected service is one line of ROSTER in find_tools' `query`, its whole manual
 # handed by find_tools, by a wrong call, or with its first answer (call)
-CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools')      # ...end_turn whole too: the locked agents.md ends every turn with it
+# ...AND HIS MAIL, WHOLE (the walks, 2026-12-07: Codex made 14 calls before its first card, three of them find_tools for the searches): the read
+# most turns start with is no lookup away
+CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages')      # ...end_turn whole too: the locked agents.md ends every turn with it
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
-    'search_messages': 'his saved mail and chats', 'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
+    'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
     'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, PRs', 'past_work': 'Hub notes, past tasks, repositories',
     'person': 'who someone is, his history with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
@@ -844,7 +846,7 @@ def came(store, rids, said: str, base: dict = None) -> str:
     # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06, as left_open): its call answered {"ok": true, "done": "rv1 set
     # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
     aside = [r for r in rows if card.state_of(r) == 'set_aside']
-    st = lambda r: 'never answered (set aside as he wrote his line)' if r in aside else (str(r.get('Status') or s) if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
+    st = lambda r: 'never answered (set aside as he wrote his line)' if r in aside else (card.settled_as(r) or s if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
     if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
@@ -1261,7 +1263,10 @@ def fit(name: str, args) -> dict:
     ps = s.get('properties') or {}
     if not s.get('additionalProperties') and (odd := [k for k in a if k not in ps and not str(k).startswith('_')]):
         texts = [k for k in [*(s.get('required') or ())] if (ps.get(k) or {}).get('type') == 'string'] or [k for k, p in ps.items() if (p or {}).get('type') == 'string']
-        if len(texts) == 1 and a.get(texts[0]) in (None, '') and len(odd) == 1 and isinstance(a[odd[0]], str): a[texts[0]] = a.pop(odd[0])
+        # ...and the one text under several names at once (Codex: `{"query": "bakery", "text": "bakery"}`) is that one text
+        vals = {a[k] if isinstance(a[k], str) else None for k in odd}
+        if len(texts) == 1 and len(vals) == 1 and None not in vals and a.get(texts[0]) in (None, '', *vals):
+            a[texts[0]] = vals.pop(); [a.pop(k) for k in odd]
         elif (TOOLS.get(name) or ('',))[0] == 'read' and name not in OWN_CHECKS:
             raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in odd)} {'is not a field' if len(odd) == 1 else 'are not fields'} of {name}", a, *odd))
     # ...A FIELD WITH ONE OBVIOUS MEANING, MISSING, IS THAT MEANING (the owner's own Claude, 2026-11-29: `browser {"url": ...}` with no act): said
@@ -1294,9 +1299,14 @@ def _kind(p: dict) -> str:
     return ' or '.join(dict.fromkeys({'object': 'object', 'boolean': 'yes/no', 'integer': 'number', 'number': 'number'}.get(x, 'text') for x in ts))
 def example(name: str, given: dict = None, bad=()) -> dict:
     "A call tool `name` takes: its needed fields (IMPLIED's too), else its first - for a refused call `given`, it, its `bad` fields made right."
-    s, given = spec(name)[1], {k: v for k, v in (given if isinstance(given, dict) else {}).items() if k not in bad and k != TOOK and v not in (None, '')}
+    s, was = spec(name)[1], given if isinstance(given, dict) else {}
+    given = {k: v for k, v in was.items() if k not in bad and k != TOOK and v not in (None, '')}
     ps = s.get('properties') or {}
-    keys = [*needs(name, given), *bad, *(by for _, by in IMPLIED.get(name, {}).values())] or list(ps)[:1]
+    keys = [k for k in [*needs(name, given), *bad, *(by for _, by in IMPLIED.get(name, {}).values())] if k in ps or s.get('additionalProperties')] or list(ps)[:1]
+    # ...A REFUSED CALL'S EXAMPLE IS ONE THAT WORKS (the walks, 2026-12-07: `search_messages {"query": "bakery"}` was answered "Next: call
+    # search_messages {}", and HIPAA AI searched with no words): a text it gave under a name the tool has not is put in the text field it names
+    odd = {v for k, v in was.items() if k in bad and k not in ps and isinstance(v, str) and v.strip() and len(v) <= 200}
+    if len(odd) == 1 and len(keys) == 1 and (ps.get(keys[0]) or {}).get('type') == 'string' and keys[0] not in given: given = {**given, keys[0]: odd.pop()}
     kept = {k: v if len(json.dumps(v, default=str)) <= 200 else f'<your {k}>' if isinstance(v, str) else _sample(k, ps.get(k) or {})
             for k, v in given.items() if (k in ps or s.get('additionalProperties')) and not _off(k, v, p := ps.get(k) or {})
             and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
@@ -1648,9 +1658,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             return f"Withdrawn: {'; '.join(gone)}" if gone else 'No question of yours stands on the task - nothing to withdraw.'
         # ONE QUESTION OR SIX IS ONE CARD (proposals 'questions'; the owner, 2026-12-01: "just cards should show where the agent needs the user"):
         # raised as every card is, and held as every card is (held) - his answer, pressed on it or typed in the box, is this call's answer
-        # ...EACH WITH ITS SUGGESTED ANSWER FIRST AMONG HIS PICKS: one press takes it
-        qs = [{**q, 'choices': ([q['recommend']] if str(q.get('recommend') or '').strip() else []) + [c for c in (q.get('choices') if isinstance(q.get('choices'), list) else []) if c != q.get('recommend')]}
-              for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
+        # ...each with its suggested answer first among his picks (proposals.asks_of)
+        qs = [q for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
         p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
         if not p: raise ValueError(wrong(name, why, a, 'questions'))
         if not proposals.queue(store, int(tid), p, 'agent', refused=(miss := [])):

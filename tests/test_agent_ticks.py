@@ -33,7 +33,7 @@ class TickTests(unittest.TestCase):
     def test_tick_and_untick_move_only_the_box(self):
         i = self.ids['Ask Gail Moreno for the PO']
         r = self._post(i)
-        self.assertEqual(r.status_code, 200); self.assertTrue(r.json()['done'])
+        self.assertEqual(r.status_code, 200); self.assertIn('Ticked', r.json()['says'])
         box = {x['id']: x for x in self.s.task_checklist(self.tid)}[i]
         self.assertTrue(box['done']); self.assertEqual(box['text'], 'Ask Gail Moreno for the PO')
         self._post(i, done=False)

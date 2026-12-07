@@ -163,7 +163,7 @@ def _card(e) -> str:
     if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
     if st in ('set_aside', 'withdrawn') and note: said += f' ({note})'
     if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
-    if e.get('answers'): said += f"\nHe answered:\n{e['answers']}"
+    if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}: \"{_flat(e['final'], 600)}\""
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')

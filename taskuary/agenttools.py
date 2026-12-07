@@ -1649,7 +1649,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...AND WHAT THIS TURN PUT ON HIS SCREEN, FROM THE TRANSCRIPT (the Claude walk 2, 2026-12-07: "It's in my message above" over nothing
         # above, answer_is_result true, answered "Kept."): words its result claims to be, never drawn, are no result - said so, as a failure
         seen = on_screen(store, tid)
-        on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else " Nothing of this turn is on his screen since his line."
+        on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else f' {NOTHING_ON}'
         said = 'Kept.' + on + left_open(store, tid, o) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
@@ -1750,6 +1750,7 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
 
 # WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
 # close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
+NOTHING_ON = 'Nothing of this turn is on his screen since his line.'
 def on_screen(store, tid) -> list:
     """What task `tid`'s agent put on his screen since his newest line, as its transcript holds it: words by their first line, a view, files,
     a card - [] for nothing."""

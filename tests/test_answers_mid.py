@@ -69,7 +69,7 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies
                           'RecipientsJson': json.dumps({'to': ['alex@northwind.example'], 'cc': [x for x, *_ in people if x != a]})})
            for i, (a, n, b) in enumerate(people)]
     s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asks': [{'mid': ids[0], 'about': 'a time'}]}), tid))
-    doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **{k: who[k] for k in ('answers', 'only', 'cc', 'why_to') if k in who})}
+    doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **{k: who[k] for k in ('answers', 'only', 'cc') if k in who})}
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
         out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [x for x, *_ in people],
                                                              'text': 'Thanks, Ray. Wednesday 3:00-4:00 PM works for all of us.'}, doors))

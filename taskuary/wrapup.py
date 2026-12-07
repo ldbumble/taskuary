@@ -511,7 +511,7 @@ def agent_reply(store, *a, **k) -> dict:
     import contextlib
     with (store.one_poke() if hasattr(store, 'one_poke') else contextlib.nullcontext()): return _agent_reply(store, *a, **k)
 def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: int = None, files=None, follow_up: bool = False,
-                to: str = '', sid: str = None, answers: int | None = None, only: bool = False, cc=None, why_to: str = '', mailbox: str = '') -> dict:
+                to: str = '', sid: str = None, answers: int | None = None, only: bool = False, cc=None, why: str = '', mailbox: str = '') -> dict:
     """Put the agent's reply on the task as the pending draft - the same review the responder would
     write into (held, live or new; one per answer, PW-236), marked as the agent's. Nothing is sent:
     the owner approves it like every other reply. `files` are (name, bytes) pairs to attach; with no
@@ -520,9 +520,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     asked for it) or the owner's own words in the conversation since the send.
     WHO HEARS IT IS THE AGENT'S CALL (the owner, 2026-11-06: "the agent decides who needs to know ... if it's sensitive only to that
     person"): `answers` - the mail it replies to, an earlier one included; `only` - that mail's sender alone; `cc` - who else is copied, ON
-    TOP of the thread's own (with `only`: those alone), an address not on the thread said so on the card; `why_to` - the one line the card says why.
+    TOP of the thread's own (with `only`: those alone), an address not on the thread said so on the card; `why` - its note to him, drawn on the card.
     `mailbox`: the From the agent named - checked as an email's is (slots.from_box), and a reply leaves from where its mail came in."""
-    text = str(text or '').strip()
+    text, note = str(text or '').strip(), ' '.join(str(why or '').split())
     if not text and files:
         rv = store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False)
         if not rv: return {'ok': False, 'why': 'there is no pending reply to attach to - save one with --reply first'}
@@ -663,10 +663,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     if sent:
         from .continuity import clock
         why = f'{FOLLOW_UP}{clock(sent.get("DecidedAt"))} reply - {agent} wrote it in its session; approve to send'
-    # ...and why it goes to whom it goes, when the agent chose: the card says it beside the To and Cc
-    pick = ' '.join(str(why_to or '').split())[:300]
-    if only or ccs is not None or pick:
-        why += f" - {'only to the sender' + (' and ' + ', '.join(ccs) if ccs else '') if only else 'recipients chosen by the agent'}{': ' + pick if pick else ''}"
+    # ...and that it goes to whom it goes, when the agent chose: the card says it beside the To and Cc
+    if only or ccs is not None:
+        why += f" - {'only to the sender' + (' and ' + ', '.join(ccs) if ccs else '') if only else 'recipients chosen by the agent'}"
         if new: why += f" (copies {', '.join(new)}, not on this thread before)"
     if held:
         rid = held['ReviewId']; store.unhold_review(rid, why)
@@ -674,6 +673,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         rid = live['ReviewId']; store.update_review_reason(rid, why, run_id)
     else:
         rid = store.add_review({'TaskId': task_id, 'MessageId': mid, 'RunId': run_id, 'Kind': 'draft_reply', 'Status': 'pending', 'Reason': why})
+    if note: store.set_review_why(rid, note)            # ...its note to him, drawn over its words as every card's is (agenttools.whyd)
     # pinned to the message it answers AND the thread as it stood: with no revision, approval compared the newest material line to an
     # FYI this answered - never equal - and Send threw the agent's words away for a fresh draft to whoever wrote last (2026-11-02)
     from . import operations

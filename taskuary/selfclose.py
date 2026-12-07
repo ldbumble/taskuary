@@ -422,11 +422,11 @@ def reply_marker(text: str) -> tuple:
 
 def reply_who(text: str) -> dict:
     """Who the marked reply goes to, as its opening marker says - {to, answers, only, cc, why}, each only when given (wrapup.agent_reply's
-    own names: answers an int, only a bool, cc a list, why as why_to)."""
+    own names: answers an int, only a bool, cc a list, why its note to him)."""
     m = _REPLY_RE.search(text or '')
     if not m: return {}
     a = {k.lower(): (x or y).strip() for k, x, y in _WHO_RE.findall(m.group('who') or '')}
-    out = {**({'to': a['to']} if a.get('to') else {}), **({'why_to': a['why']} if a.get('why') else {})}
+    out = {**({'to': a['to']} if a.get('to') else {}), **({'why': a['why']} if a.get('why') else {})}
     if str(a.get('answers') or '').lstrip('#').isdigit(): out['answers'] = int(a['answers'].lstrip('#'))
     if str(a.get('only') or '').lower() in ('yes', 'true', '1'): out['only'] = True
     if a.get('cc'): out['cc'] = [c.strip() for c in re.split(r'[,;]', a['cc']) if c.strip()]

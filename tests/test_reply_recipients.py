@@ -33,19 +33,20 @@ def test_left_alone_it_is_the_reply_all_it_always_was():
 def test_something_sensitive_goes_to_that_one_person_only_and_answers_their_earlier_mail():
     s, tid, ids = thread()
     out = wrapup.agent_reply(s, tid, 'Hi Ray - I found the short check and payroll is correcting it this week.', 'assistant',
-                             answers=ids[0], only=True, why_to='his own pay - not for the people copied')
+                             answers=ids[0], only=True, why='his own pay - not for the people copied')
     assert out['ok'], out
     rv, env = s.get_review(out['review_id']), s.review_envelope(out['review_id'])
     assert (env['mode'], env['to'], env['cc']) == ('reply_to', [RAY], [])          # Ray alone, nobody copied
     assert rv['AnswersMid'] == ids[0] == rv['MessageId']                            # the mail it answers is its message: its person, channel, thread
-    assert 'only to the sender: his own pay - not for the people copied' in rv['Reason']
+    # ...and its note to him is the card's own drawn note (F3, 2026-12-06: a `why_to` no card drew)
+    assert 'only to the sender' in rv['Reason'] and rv['DraftWhy'] == 'his own pay - not for the people copied'
     assert out['answers'] == ids[0] and out['recipients'] == {'to': [RAY], 'cc': []}
 
 
 def test_it_picks_who_else_is_copied_and_says_who_was_not_on_the_thread():
     s, tid, ids = thread()
     out = wrapup.agent_reply(s, tid, 'Hi Gail - yes, Friday at noon.', 'assistant', answers=ids[1], cc=[f'Erin Blake <{ERIN}>', PAULA],
-                             why_to='the caterer needs the time too')
+                             why='the caterer needs the time too')
     env, rv = s.review_envelope(out['review_id']), s.get_review(out['review_id'])
     assert env['to'][0] == GAIL and env['cc'] == [ERIN, PAULA]
     assert out['new_on_thread'] == [PAULA] and f'copies {PAULA}, not on this thread before' in rv['Reason']
@@ -91,12 +92,12 @@ def test_the_send_goes_to_the_chosen_people_threaded_on_the_mail_it_answers():
 
 
 def test_every_road_carries_the_choice_tool_endpoint_cli_and_the_marker():
-    b = server.AgentReplyBody(task_id=1, only=True, cc=[RAY], why_to='w', answers=3)
-    assert (b.only, b.cc, b.why_to, b.answers) == (True, [RAY], 'w', 3) and server.AgentReplyBody(task_id=1).cc is None
+    b = server.AgentReplyBody(task_id=1, only=True, cc=[RAY], why='w', answers=3)
+    assert (b.only, b.cc, b.why, b.answers) == (True, [RAY], 'w', 3) and server.AgentReplyBody(task_id=1).cc is None
     props = agenttools.TOOLS['propose'][2]['properties']
-    assert {'answers', 'only', 'cc', 'why_to'} <= set(props)
+    assert {'answers', 'only', 'cc', 'why'} <= set(props) and 'why_to' not in props
     t = 'Done.\n[[TASKUARY-REPLY answers=#12 only=yes why="his own pay"]]Hi Ray - fixed.[[/TASKUARY-REPLY]]'
-    assert selfclose.reply_who(t) == {'answers': 12, 'only': True, 'why_to': 'his own pay'}
+    assert selfclose.reply_who(t) == {'answers': 12, 'only': True, 'why': 'his own pay'}
     assert selfclose.reply_marker(t)[1] == 'Hi Ray - fixed.'
     assert selfclose.reply_who('[[TASKUARY-REPLY cc="a@x.example; b@y.example"]]Hi[[/TASKUARY-REPLY]]') == {'cc': ['a@x.example', 'b@y.example']}
     assert selfclose.reply_who('[[TASKUARY-REPLY]]Hi[[/TASKUARY-REPLY]]') == {} and selfclose.reply_marker('[[TASKUARY-REPLY]]Hi[[/TASKUARY-REPLY]]')[1] == 'Hi'

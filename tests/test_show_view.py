@@ -22,6 +22,11 @@ SPEC = {'title': 'Northwind renewals', 'root': 'top', 'elements': {
 PNG = bytes([0x89]) + b'PNG' + bytes([13, 10, 26, 10])
 
 
+def drawn(s, tid) -> dict:
+    "The view his chat drew last on task `tid` - Taskuary's own copy; the agent is answered what it holds, never its spec (F8, 2026-12-06)."
+    from taskuary import session_artifacts
+    a = [a for a in s.list_task_artifacts(tid) if a.get('Kind') == session_artifacts.VIEW][-1]
+    return json.loads(session_artifacts.confined(a['Path']).read_text(encoding='utf-8'))
 def one(type_, props, **more): return {'root': 'a', 'elements': {'a': {'type': type_, 'props': props, **more}}}
 
 
@@ -200,7 +205,7 @@ class TheTool(unittest.TestCase):
     def test_a_call_answers_with_the_view_and_a_bad_one_with_what_to_fix(self):
         text, err = tool(self.tid, 'show', **SPEC)
         self.assertFalse(err)
-        self.assertEqual(json.loads(text.split(viewspec.MARK)[1])['elements']['c']['props']['kind'], 'line')
+        self.assertNotIn(viewspec.MARK, text); self.assertEqual(drawn(self.s, self.tid)['elements']['c']['props']['kind'], 'line')
         text, err = tool(self.tid, 'show', **one('marquee', {}))
         self.assertTrue(err); self.assertIn("type 'marquee' is not one of", text)
 
@@ -257,8 +262,8 @@ class TheTool(unittest.TestCase):
         # ...and with a view in the same call, the view's mark is last, so the chat reads its spec whole (viewSpec.specIn)
         text, err = tool(self.tid, 'show', files=[str(d / 'dark.png')], **one('stats', {'items': [{'label': 'Palettes', 'value': 2}]}))
         self.assertFalse(err, text)
-        self.assertLess(text.index(agenttools.FILES_MARK), text.index(viewspec.MARK))
-        self.assertEqual(json.loads(text.split(viewspec.MARK)[1])['elements']['a']['type'], 'stats')
+        self.assertIn(agenttools.FILES_MARK, text); self.assertNotIn(viewspec.MARK, text)
+        self.assertEqual(drawn(self.s, self.tid)['elements']['a']['type'], 'stats')
 
     def test_a_picture_shown_with_a_view_of_only_its_words_is_the_picture_alone(self):
         """His live app, 2026-11-25 ("really dumb visual that provides nothing"): a Codex agent showed the picture it drew together with a
@@ -300,10 +305,10 @@ class TheTool(unittest.TestCase):
                 (step,) = drawn(ss)
                 self.assertEqual((step['k'], step['name']), ('tool', 'show'))
                 self.assertEqual(json.loads(step['output'].split(viewspec.MARK)[1])['title'], 'Northwind renewals')
-            # ...and while the session's own record still carries it, that copy is the one drawn
+            # ...and the session's own record, which carries only what its agent was answered, never draws it a second time
             sessionrecord._saved_path(self.tid, 'pty-1').write_text(json.dumps({'steps': [
                 {'k': 'tool', 'name': 'mcp__taskuary__show', 'text': '', 'output': text}, {'k': 'said', 'text': 'Three are due.'}]}), encoding='utf-8')
-            self.assertEqual([x['name'] for x in drawn(sessionrecord.record(self.s, self.tid)['sessions'])], ['mcp__taskuary__show'])
+            self.assertEqual([x['name'] for x in drawn(sessionrecord.record(self.s, self.tid)['sessions'])], ['show'])
 
     def test_a_view_is_drawn_from_the_call_taskuary_took_whatever_the_agents_own_trace_echoes(self):
         """The whole-app walk, 2026-12-02: on an overdue-invoices task `show` answered "on his screen now: a table of 3 rows" and no table stood in
@@ -676,8 +681,8 @@ def test_a_view_of_one_is_the_call_itself_and_deepseeks_walk_shapes_answer_with_
     s = MemoryStore(); tid = s.create_task({'Title': 'Bread flour for next week', 'Kind': 'general'}, 'owner')
     rows = [{'Supplier': 'Harvest Mills', 'Total': 594}, {'Supplier': 'Millstone', 'Total': 640}]
     flat = {'type': 'table', 'title': 'Flour quotes', 'columns': ['Supplier', {'label': 'Total', 'format': 'currency'}], 'rows': rows}
-    said = agenttools.call(s, tid, 'show', flat, {})
-    v = json.loads(said.partition(viewspec.MARK)[2])
+    agenttools.call(s, tid, 'show', flat, {})
+    v = drawn(s, tid)
     [t] = v['elements'].values()
     assert v['title'] == 'Flour quotes' and t['type'] == 'table' and t['props']['rows'] == [['Harvest Mills', 594], ['Millstone', 640]], v
     v = viewspec.check({'type': 'chart', 'points': [{'label': 'Harvest Mills', 'value': 594}], 'elements': [{'type': 'stats', 'items': [{'label': 'Best', 'value': 594}]}]})

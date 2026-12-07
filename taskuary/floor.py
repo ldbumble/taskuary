@@ -175,7 +175,7 @@ _SCRIPT_MARKS = re.compile(r'\bunset\s[^\n;|&]*\btaskuary_|^\s*(?:export\s+|set\
 _PS_MARKS = re.compile(_SCRIPT_MARKS.pattern + '|' + _WIPE, re.I | re.M)
 # cli.STRANGER_ACTS and the options that go with them (test_floor_wave_b keeps the two in step)
 TASKUARY_OK = frozenset({'--reply', '--reply-file', '--draft', '--draft-file', '--attach', '--item', '--tick', '--untick', '--done', '--note', '--waiting-on', '--reply-not-needed', '--withdraw-draft'})
-_TASKUARY_WITH = frozenset({'--slot', '--to', '--subject', '--result', '--overlap', '--settled', '--propose', '--no-reply', '--kind', '--follow-up', '--answers', '--only', '--cc', '--why-to', '--then'})
+_TASKUARY_WITH = frozenset({'--slot', '--to', '--subject', '--result', '--overlap', '--settled', '--propose', '--no-reply', '--kind', '--follow-up', '--answers', '--only', '--cc', '--why', '--why-to', '--then'})
 _TASKUARY_ASK = frozenset({'--help', '-h', '--version'})
 def _segments(text: str) -> list: return sp.split(text, quotes=False)       # ...a quote in a script's text may be its code's: every separator cuts
 

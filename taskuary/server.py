@@ -1688,11 +1688,8 @@ def _start_on_item(start, p: dict, where) -> dict:
 
 def _bring(tid: int, also: list) -> None:
     "The other items on his box, made task `tid`'s own - and his to hand over: his press vouches for them as for the item (senders.hand_over)."
-    put = [m for m in also if (x := store.get_message(m)) and not x.get('TaskId') and store.arrive(m, tid, 'routed')]
-    # ...each joined NOW, on its route as the item is (general.JOINED reads when from it): with none, a thread's replies stood above the mail
-    # they answer, by when they were stored
-    for m in put: store.add_route(m, tid, 'attach', None, 'handed to the agent with the item it was on his box with', [], ACTOR)
-    if put:
+    from .reshape import bring
+    if (put := bring(store, tid, also, 'handed to the agent with the item it was on his box with', ACTOR)):
         from .senders import hand_over
         hand_over(store, tid, put, ACTOR)
 
@@ -6234,8 +6231,8 @@ def agent_memory(request: Request, task_id: int, about: str = ''):
 class AgentFile(BaseModel): name: str; data: str = ''; attachment: int | None = None
 class AgentReplyBody(BaseModel):
     task_id: int; text: str = ''; agent: str = 'agent'; files: list[AgentFile] = []; follow_up: bool = False; to: str = ''; answers: int | None = None
-    # ...who hears it, the agent's call (2026-11-06): the sender alone, or who else is copied, and the one line why (wrapup.agent_reply)
-    only: bool = False; cc: list[str] | None = None; why_to: str = ''; then: str | None = None; mailbox: str = ''
+    # ...who hears it, the agent's call (2026-11-06): the sender alone, or who else is copied - and its note to him (wrapup.agent_reply)
+    only: bool = False; cc: list[str] | None = None; why: str = ''; then: str | None = None; mailbox: str = ''
 
 def _raising(tid: int, then: str | None):
     "`taskuary --reply/--draft --then`: the card it writes keeps the agent's own step after his press (card.raising); a tool's own call says it there."
@@ -6266,7 +6263,7 @@ def agent_reply(body: AgentReplyBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     with _raising(body.task_id, body.then):
         return wrapup.agent_reply(store, body.task_id, body.text, body.agent, files=_agent_files(body.files, body.task_id), follow_up=body.follow_up, to=body.to,
-                                  answers=body.answers, only=body.only, cc=body.cc, why_to=body.why_to, mailbox=body.mailbox)
+                                  answers=body.answers, only=body.only, cc=body.cc, why=body.why, mailbox=body.mailbox)
 
 class AgentDraftBody(BaseModel):
     task_id: int; text: str; to: str | list[str] = ''; subject: str = ''; slot: str = ''; agent: str = 'agent'; files: list[AgentFile] = []; cc: list[str] = []
@@ -6872,10 +6869,13 @@ def agent_sign_form(body: AgentSignBody, request: Request):
     # had no box for the child's name): the answer says both, and the call that fills the rest
     filled = f"Filled in: {', '.join(did['filled'])}." if did['filled'] else 'No field was filled in.'
     empty = f" Left empty: {did['empty']} - give each in `fields` on sign_form again to fill it." if did.get('empty') else ''
+    # ...AND ONE WAY ON, BY THE DOOR IT CAME IN BY (agenttools.DOOR; the walk, 2026-12-06: two roads and "ask the owner whether to send it" -
+    # how to behave, where the reply's own card is already his yes)
+    from .agenttools import DOOR, answer
+    on = (f'propose (kind reply) with attach: ["{out.name}"] puts it on the reply' if DOOR.get() == 'tool' else f'taskuary --reply ... --attach "{out}" puts it on the reply')
     return {'ok': True, 'file': out.name, 'path': str(out), 'artifact': art['ArtifactId'], **did,
-            'says': f"Made {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
-                    f"the copy in your folder carries no signature. {filled}{empty} Attach it to the reply - propose (kind reply) with attach: "
-                    f"[\"{out.name}\"], or taskuary --reply ... --attach \"{out}\" - and ask the owner whether to send it."}
+            'says': answer(done=f"Made {out.name} and showed it in the chat, where the owner sees it signed on page {did['page']} as it goes on their Send - "
+                                f"the copy in your folder carries no signature. {filled}{empty}", next=on)}
 
 @app.post('/api/mcp')
 async def mcp_rpc(request: Request, task: int = 0):

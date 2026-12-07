@@ -104,12 +104,14 @@ def _cut(s, n=CAP) -> str: s = str(s or ''); return s if len(s) <= n else s[:n] 
 # reached. The reading tools take `from` (FROM), and the cut says where the next part starts.
 def _part(s, a: dict) -> str:
     "One part of a reading tool's answer: CAP characters from the call's `from`, and where the cut is, where the next part starts."
+    # ...COUNTED FROM 1, AS THE CUT SAYS ITS CHARACTERS (the Codex walk, 2026-12-06: `from: 1` read as "the start" lost the page's first letter -
+    # "AGE https://...")
     s = str(s or '')
-    try: at = max(0, int(a.get('from') or 0))
+    try: at = max(1, int(a.get('from') or 1)) - 1
     except (TypeError, ValueError): at = 0
     part = s[at:at + CAP]
     if at + CAP >= len(s): return part if part or not at else f'(nothing past character {at:,} - it has {len(s):,})'
-    return part + f'\n... (characters {at:,}-{at + CAP:,} of {len(s):,}; call it again with from={at + CAP} for the rest)'
+    return part + f'\n... (characters {at + 1:,}-{at + CAP:,} of {len(s):,}; call it again with from={at + CAP + 1} for the rest)'
 
 
 def _act(store, tid, sid, args: list) -> str:

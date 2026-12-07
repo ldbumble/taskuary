@@ -94,6 +94,14 @@ def split_task(store, tid: int, second: dict, first: dict = None, move_message_i
     return new
 
 
+def bring(store, tid: int, mids, why: str, actor: str) -> list:
+    """The messages of `mids` no task holds yet, made task `tid`'s own - each joined NOW, on its route (general.JOINED reads when from it: with
+    none, a thread's replies stood above the mail they answer, by when they were stored). The ones placed."""
+    put = [int(m) for m in mids if (x := store.get_message(int(m))) and not x.get('TaskId') and store.arrive(int(m), tid, 'routed')]
+    for m in put: store.add_route(m, tid, 'attach', None, why, [], actor)
+    return put
+
+
 def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner') -> tuple:
     """(the messages moved, the to-dos moved) from `tid` to `dst`: only the messages named, and the to-dos by id - a break-out's part, to a
     new task (split_task) or to the open task that is already that work (proposals break_out, ingest.same_work)."""

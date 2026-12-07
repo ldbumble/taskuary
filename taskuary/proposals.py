@@ -383,9 +383,11 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
         qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
         got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
         pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''
-        # ...`waited`: a call waits on this card (agenttools.held) - his line is that call's answer and goes nowhere else, so it is said whole here
+        # ...`waited`: a call waits on this card (agenttools.held) - his line is that call's answer and goes nowhere else, so it is said whole here:
+        # its split by number only marks each question's row on the card (the HIPAA walk, 2026-12-06: "1. No need to post it - just write it
+        # here, I will put it up myself" reached its agent cut at the comma)
         res = {'answers': [{'question': q['question'], **({'answer': p, 'picked': True} if (p := pick(i, q)) else {'answer': got[i][:2000]})}
-                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True} if presswait.holding(r['ReviewId']) else {})}
+                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True, 'line': {'text': ' '.join(str(text or '').split())[:4000]}} if presswait.holding(r['ReviewId']) else {})}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out
@@ -408,6 +410,10 @@ def answered(result) -> str:
         picked = [f"{i}. {a.get('question')} - {a.get('answer')}" for i, a in enumerate(rows, 1) if isinstance(a, dict) and a.get('picked')]
         return 'answered by his line in the chat' + (', and on the card he picked:\n' + '\n'.join(picked) if picked else '')
     said = '\n'.join(f"{i}. {a.get('question')} - {a.get('answer') or '(left empty)'}" for i, a in enumerate(rows or [], 1) if isinstance(a, dict))
+    if rows and result.get('by_line') and (line := (result.get('line') or {}).get('text')):     # ...his line whole, never as the card split it (by_line);
+    # kept under `line` as an object, so the card's own receipt (cardqueue._result) never says it a second time
+        said = '\n'.join([*(f"{i}. {a.get('question')}" + (f" - he picked {a.get('answer')}" if a.get('picked') else '') for i, a in enumerate(rows, 1)
+                            if isinstance(a, dict)), f"He answered in his line: {line}"])
     fs = (result or {}).get('files') if isinstance(result, dict) else None
     return said + (f"\nWith his answer he attached: {', '.join(map(str, fs))}" if said and fs else '')
 

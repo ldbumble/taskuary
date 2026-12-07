@@ -381,7 +381,7 @@ def main():
     ap.add_argument('--only', action='store_true', help="with --reply: to that mail's sender alone, nobody copied (something sensitive)")
     ap.add_argument('--cc', action='append', default=None, metavar='ADDRESS', help='who else is copied (repeat for more): with --reply, instead of the thread; with --draft, on that email')
     ap.add_argument('--guessed', action='append', default=None, metavar='ADDRESS', help='with --draft: an address on it you guessed (none on record) - the card says so')
-    ap.add_argument('--why-to', default='', metavar='LINE', help='with --reply: one line on why it goes to whom it goes, when it is not the plain reply all')
+    ap.add_argument('--why', '--why-to', dest='why', default='', metavar='LINE', help='with --reply: your note to the owner, shown on the card over its words')
     ap.add_argument('--subject', default='', help="the subject line; with --remember, what the fact is about in a few words (\"meeting hours\") - "
                                                   'the same subject as a line it corrects, which it then replaces')
     # ...and a BATCH's items (batch.py): one finding per item, as the agent finishes each
@@ -480,7 +480,7 @@ def main():
                                           'agent': who, 'files': files, 'cc': args.cc or [], 'mailbox': args.sender,
                                           'guessed': args.guessed or [], 'then': args.then}, stranger) if drafting
                else _post('/api/agent/reply', {'task_id': int(tid), 'text': text, 'agent': who, 'files': files, 'follow_up': args.follow_up,
-                                                'to': args.to, 'answers': args.answers, 'only': args.only, 'cc': args.cc, 'why_to': args.why_to,
+                                                'to': args.to, 'answers': args.answers, 'only': args.only, 'cc': args.cc, 'why': args.why,
                                                 'then': args.then}, stranger))
         if not got: return
         r, out = got

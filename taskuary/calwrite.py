@@ -507,7 +507,9 @@ def draft(store, mid: int, act: str, start: str = None, end: str = None, actor: 
     # only changed - a no that nobody said
     if old: store.decide_review(old['ReviewId'], 'superseded', old.get('DraftText'), actor, 'replaced by another calendar answer')
     text = NOTE[act].format(when=when(start, end) if start else '') if note is None else str(note).strip()[:4000]
+    # ...his own press's card is his (Origin 'owner'): never set in a turn of the agent's as if it had raised it (chatlog._own_turn)
     rid = store.add_review({'TaskId': msg.get('TaskId'), 'MessageId': int(mid), 'Kind': 'outbound', 'Status': 'pending', 'DraftText': text, 'Deliver': json.dumps(env),
+                            **({'Origin': 'owner'} if actor == 'owner' else {}),
                             'Reason': f"{head}{' · ' + clash if clash else ''} - press {send_word()} and the calendar is told"})
     store.audit('review', rid, 'calendar_drafted', actor, detail={'act': act, 'provider': acct['provider']})
     return {'reviewId': rid, 'taskId': msg.get('TaskId'), 'say': head + (f' ({clash})' if clash else '') + f'. It waits for your {send_word()}.'}

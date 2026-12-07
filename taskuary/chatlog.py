@@ -1719,7 +1719,7 @@ def _own_turn(store, tid: int, rv: dict):
     foot = store.cx.execute("SELECT Kind FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if not foot or foot['Kind'] not in INPUTS: return None
     from .conversation import ep
-    return put(store, tid, 'turn', f"c:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
+    return put(store, tid, 'turn', f"rt:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
                state='done', src=f"review:{rv['ReviewId']}")
 
 

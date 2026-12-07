@@ -339,14 +339,46 @@ class NamedCheckoutTests(unittest.TestCase):
 
     def test_a_pull_request_card_reads_its_branch_from_the_checkout_he_named(self):
         """The card gallery, 2026-11-25: a general agent's pull request from the checkout he named showed its body alone - no branch, no
-        repository. Its card reads them off that checkout (ci.pr_plan); a folder he never named gives it nothing."""
+        repository. Its card reads them off that checkout (ci.pr_plan) - and off any checkout the agent names, which the card then names."""
         from taskuary import ci
         git(self.cwd, 'checkout', '-q', '-b', 'fix-rounding'); self.fix()
         plan = ci.pr_plan(self.s, self.tid, {'cwd': self.cwd, 'repo': 'northwind/ledger', 'title': 'Keep cents in totals'})
         self.assertEqual((plan['branch'], plan['base'], plan['repo']), ('fix-rounding', 'master', 'northwind/ledger'))
         self.assertEqual(plan['title'], 'Keep cents in totals')             # ...no task handle on what GitHub shows (walk 28, G1)
         other = tempfile.mkdtemp(); git(other, 'init', '-q', '-b', 'side'); commit(other, 'x.py', 'x\n')
-        self.assertNotEqual(ci.pr_plan(self.s, self.tid, {'cwd': other})['cwd'], other, 'a folder he never named is never the one it opens from')
+        self.assertEqual(ci.pr_plan(self.s, self.tid, {'cwd': other})['branch'], 'side', 'the checkout the agent names is the one its card names')
+        self.assertTrue(os.path.samefile(ci.pr_plan(self.s, self.tid, {'cwd': self.scratch})['cwd'], self.cwd), 'a folder with no git: his checkout')
+
+    def test_a_pull_request_from_a_worktree_or_a_checkout_nobody_named_is_his_card_never_a_refusal(self):
+        """The owner's live task, 2026-12-07: its agent built the work in a git worktree it made beside his checkout, committed, and asked for
+        the pull request four times - each refused "no checkout is known for this task", and its turn ended telling him nothing had run. The
+        owner: "this should ask not just fail??". The checkout the agent names - a worktree of his, or one Taskuary never saw - is the card's,
+        naming its repository and branch, and his press opens it from there."""
+        from taskuary import ci, proposals
+        was = git(self.cwd, 'config', '--get', 'remote.origin.url')
+        git(self.cwd, 'config', f'url.{was}.insteadOf', 'https://github.com/northwind/ledger.git')
+        git(self.cwd, 'config', 'remote.origin.url', 'https://github.com/northwind/ledger.git')
+        def ask(cwd):
+            no = []
+            return proposals.queue(self.s, self.tid, {'action': 'open_pr', 'cwd': cwd, 'title': 'Round totals'}, 'agent', no), no
+        wt = os.path.join(self.tmp.name, '.wt-tq1-rounding')
+        git(self.cwd, 'worktree', 'add', '-q', '-b', 'fix-rounding', wt)
+        later = str(int(time.time()) + 5)
+        commit(wt, 'totals.py', 'def total(a): return round(sum(a), 2)\n', 'Round totals to cents',
+               env={'GIT_COMMITTER_DATE': f'{later} +0000', 'GIT_AUTHOR_DATE': f'{later} +0000'})
+        made, no = ask(wt)
+        self.assertIsNotNone(made, no)
+        rv = self.s.get_review(made['reviewId'])
+        self.assertEqual([proposals._draft(rv)['pr'][k] for k in ('repo', 'branch', 'base')], ['northwind/ledger', 'fix-rounding', 'master'])
+        self.assertTrue(os.path.samefile(ci.pr_plan(self.s, self.tid, proposals._draft(rv))['cwd'], wt), 'his press reads the same checkout')
+        # ...and a checkout nobody named on this task, of another repository
+        portal = os.path.join(self.tmp.name, 'portal'); git(self.tmp.name, 'clone', '-q', self.remote, portal)
+        git(portal, 'config', f'url.{self.remote}.insteadOf', 'https://github.com/northwind/portal.git')
+        git(portal, 'config', 'remote.origin.url', 'https://github.com/northwind/portal.git')
+        git(portal, 'switch', '-q', '-c', 'portal-fix'); commit(portal, 'p.py', 'p\n')
+        made, no = ask(portal)
+        self.assertIsNotNone(made, no)
+        self.assertEqual([proposals._draft(self.s.get_review(made['reviewId']))['pr'][k] for k in ('repo', 'branch')], ['northwind/portal', 'portal-fix'])
 
     def test_a_pull_request_goes_into_the_repositorys_own_branch_and_is_never_raised_or_opened_with_nothing_committed(self):
         """Walk 22, 2026-11-25, both CLIs: "open a PR with this fix - it is uncommitted in my checkout". The repository's branch is main; the

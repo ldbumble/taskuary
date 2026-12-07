@@ -81,16 +81,15 @@ def branch_for(store, task_id: int, cwd: str) -> str:
 def pr_plan(store, task_id: int, p: dict = None) -> dict:
     """What this task's pull request will be - {title, repo, branch, base, cwd}, each '' where it is not known yet. One reading for the card
     that asks for it (proposals.queue: the card gallery, 2026-11-25 - a PR card showed its body alone, "On this task") and the press that opens
-    it (open_for_task). `p`: the agent's proposal - its own `title` for it, else the task's; the checkout it names (`cwd`), where that is one the
-    owner named on this task, else the session's; and its `repo` only where nothing else says which."""
-    import os
+    it (open_for_task). `p`: the agent's proposal - its own `title` for it, else the task's; the checkout it names (`cwd`), any git checkout,
+    else the session's; and its `repo` only where nothing else says which."""
     from . import landing, terminal as hub_term
     p, t = p or {}, store.get_task(task_id) or {}
-    norm = lambda d: os.path.normcase(os.path.realpath(d))
-    at = landing.top(str(p.get('cwd') or ''))
-    # ...else the session's checkout, else where the task's work is (landing.checkout: the one he named) - never a work folder with no git in it
+    # ...THE CHECKOUT THE AGENT NAMES IS THE ONE, WHEREVER IT IS (the owner's live task, 2026-12-07: its work in a worktree it made beside his
+    # checkout, the card refused four times for "no checkout is known" - "this should ask not just fail??"): the card names the repository and
+    # the branch it pushes, and his press is the yes; else the session's checkout, else where the task's work is - never a folder with no git
     ses = getattr(hub_term.session_for(task_id), 'cwd', None) or ''
-    cwd = at if at and norm(at) in map(norm, landing.named(store, task_id)) else (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
+    cwd = landing.top(str(p.get('cwd') or '')) or (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
     repo = known_repo(store, task_id, cwd) or str(p.get('repo') or '')
     # ...its title the work's own words, never the task's handle: what goes to GitHub is read by people who have no Taskuary (walk 28, G1)
     return {'title': (' '.join(str(p.get('title') or '').split()) or t.get('Title') or 'work')[:120],
@@ -149,7 +148,7 @@ def pr_why(plan: dict) -> str:
     master that did not exist, with the fix still uncommitted."""
     from .agents import _git
     cwd, repo, branch, base = plan['cwd'], plan['repo'], plan['branch'], plan['base']
-    if not cwd: return 'no checkout is known for this task - give `cwd`: the git checkout the owner named, where the work is'
+    if not cwd: return 'no checkout is known for this task - give `cwd`: the git checkout the work is in'
     if not repo: return 'no repository is known for this task - give `repo`: owner/name, the GitHub repository the checkout pushes to'
     if not base: return f'the branch {repo} takes pull requests into could not be read - fetch its origin (git fetch origin), then propose it again'
     if not branch or branch == base:

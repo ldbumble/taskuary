@@ -60,15 +60,21 @@
         if (!b.width && !b.height) continue;
         const it = c.closest("[data-tq-item]"), hd = c.querySelector("[data-tq-card-head]");
         const tab = c.querySelector('[data-tq-tab-state][aria-selected="true"], [data-tq-tab][aria-selected="true"]');
-        // ...THE AGENT'S WORDS OF THE SAME TURN AS THIS CARD, WHATEVER ITEM HOLDS THEM (an eval, 2026-12-06: "I'll put the confirmation to Gail on a
-        // reply card for your approval." stood over a waiting card and read 0 - its words a step of the turn, drawn unmarked): its answer
-        // ([data-tq-said]) and its steps' words ([data-tq-words]) in the card's own item and in the items just above and below it of the same turn
-        // (one turn's items share the id before its "+"), none inside a card
+        // ...THE AGENT'S WORDS RIGHT BESIDE THIS CARD, IN ITS TURN, WHATEVER ITEM HOLDS THEM (an eval, 2026-12-06: "I'll put the confirmation to Gail
+        // on a reply card for your approval." stood over a waiting card and read 0 - its words a step of the turn, drawn unmarked): its answer
+        // ([data-tq-said]) and its words between steps ([data-tq-words]), read as the turn's blocks in order across the card's own item and the
+        // items just above and below it of the same turn (one turn's items share the id before its "+"). Only words that touch the card count:
+        // the block of words right over it with no step between them, and every word under it - an opening line with work between it and the
+        // card is no word beside it (walk 2, 2026-12-07: "I'll check the slip ..., then prepare the reply" over its steps, then the card)
         const turnOf = (e) => String(e && e.getAttribute("data-tq-item") || "").split("+")[0];
-        const near = it ? [it.previousElementSibling, it.nextElementSibling].map((x) => x && (x.matches("[data-tq-item]") ? x : x.querySelector && x.querySelector("[data-tq-item]")))
-          .filter((x) => x && x.hasAttribute("data-tq-turn") && turnOf(x) === turnOf(it)) : [];
-        const words = it ? [it, ...near].flatMap((x) => [...x.querySelectorAll("[data-tq-said], [data-tq-words]")]).filter((w) => !w.closest("[data-tq-act-state]"))
-          .reduce((n, w) => n + (w.innerText || "").trim().length, 0) : 0;
+        const near = (x) => x && (x.matches("[data-tq-item]") ? x : x.querySelector && x.querySelector("[data-tq-item]"));
+        const same = (x) => x && x.hasAttribute("data-tq-turn") && turnOf(x) === turnOf(it);
+        const items = it ? [near(it.previousElementSibling), it, near(it.nextElementSibling)].filter((x) => x === it || same(x)) : [];
+        const blocks = items.flatMap((x) => { const body = x.querySelector(".tq-aui-agent-body"); return body ? [...body.children].filter((e) => e.tagName !== "STYLE") : []; });
+        const isSaid = (e) => e.matches("[data-tq-said], [data-tq-words]"), len = (e) => (isSaid(e) ? (e.innerText || e.textContent || "").trim().length : 0);
+        const at = blocks.findIndex((e) => e.contains(c));
+        let words = 0;
+        if (at >= 0) { for (let i = at - 1; i >= 0 && isSaid(blocks[i]); i--) words += len(blocks[i]); for (const e of blocks.slice(at + 1)) words += len(e); }
         f.cards.push({ k: key, s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
                        inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", words,
                        vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });

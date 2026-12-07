@@ -107,17 +107,18 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
         for who, kind, words in ((general.BRIEF_ACTOR, general.USER_TYPE, 'brief'), ('assistant', general.ASSISTANT_TYPE, 'Drafted it.')):
             s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (stamp(-500), s.add_comment(tid, who, kind, words)))
         rid = wrapup.agent_reply(s, tid, 'Hi Erin - yes, Thursday stands.', 'assistant')['review_id']
+        first = s.get_review(rid)['MessageId']
         # ...written before her next line landed, stamped so: on a slow runner it landed a second later, on a fast one in the same second
         s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (stamp(-300), stamp(-300), rid))
         spawn.reset_mock()
         try: ingest.ingest_message(s, wa('w2', 'great - and can you bring the budget sheet?', stamp(-60)), llm=llm)
         finally: general.OPENING.discard(tid)
-    # ...her newer line ends the reply that waited for her earlier one (walk 42): set aside, and the agent hears her at once to answer both
-    assert s.get_review(rid)['Status'] == 'superseded'
-    assert [c[0][0].__name__ for c in spawn.call_args_list] == ['_replan_general']
-    from taskuary import events
-    said = events.take(s, tid)[0]          # ...each as it happened: the draft set aside, then her new line - never "written for" the newer one
-    assert said.index(f'Card rv{rid} ') < said.index('budget sheet') and 'written for' not in said, said
+    # ...HER NEWER LINE WAITS BY THE BOX WHILE THE REPLY WAITS FOR HIS PRESS (the owner, 2026-12-06: while a card awaits approval the agent
+    # waits and nothing happens; locked rule 3): the reply stays his to press, still the answer to her first line - never re-pinned to the
+    # newer one ("written for this message") - and nobody is woken until he settles it
+    rv = s.get_review(rid)
+    assert rv['Status'] == 'pending' and (rv.get('AnswersMid') or rv['MessageId']) == first
+    assert not spawn.call_args_list
 
 
 # ── F6, F11: the to-do list and the owner's reminder ───────────────────────────────────────────────────────────────────────────────

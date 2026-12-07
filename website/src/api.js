@@ -5,7 +5,7 @@ import demoApi, { DEMO } from "./demoApi.js";
 import { keepDetail } from "./apiError.js";
 import { staleToken, UNLINKED_EVENT } from "./unlinked.js";
 import { record, recordAction } from "./lastError.js";
-import { isWrite, noteWrite, noteSetup } from "./wrote.js";
+import { answered, asked, isWrite, noteWrite, noteSetup } from "./wrote.js";
 import { TAB } from "./liveSeq.js";
 import { FYI_HEADER, fyiBatch } from "./fyiBatch.js";
 const api = axios.create({ baseURL: "" });
@@ -15,14 +15,14 @@ api.interceptors.request.use((c) => {
   c.headers["X-Taskuary-Tab"] = TAB;    // the wake-ups this page's own writes cause say so (liveSeq.js)
   c.headers[FYI_HEADER] = String(fyiBatch());   // how many fyi this screen reads together (fyiBatch.js)
   recordAction(c.method, c.url);         // the shape of each write, for "Report this bug" (lastError.js)
-  return c;
+  asked(); return c;
 });
 // A string to render, and the structure to act on, both kept - see apiError.js for why one
 // without the other put a red banner over a refusal the app already knew how to absorb.
 // Any write, answered or refused, may have changed what the sync caption shows (wrote.js).
 const wrote = c => { if (isWrite(c)) noteWrite(); };
-api.interceptors.response.use((r) => { wrote(r.config); noteSetup(r.config); return r; }, (e) => {
-  wrote(e?.config);
+api.interceptors.response.use((r) => { answered(); wrote(r.config); noteSetup(r.config); return r; }, (e) => {
+  answered(); wrote(e?.config);
   const stale = staleToken(e, localStorage);
   if (stale === "renewed") { if (!window.__tqRenewing) { window.__tqRenewing = true; window.location.reload(); } }
   else if (stale) window.dispatchEvent(new Event(UNLINKED_EVENT));

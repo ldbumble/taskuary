@@ -364,6 +364,10 @@ export const Picks = ({ label, choices, value, onPick, disabled = false, attr })
 export const Ask = ({ f }) => {
   const q = { other: f.other || "" }, own = isOther(q, f.value);
   const choices = [...(f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c })), ...(q.other ? [{ value: OTHER_PICK, label: q.other, on: own }] : [])];
+  // ...his own words ARE the card's answer (f.value), held by the card: the box reads and writes them in the one words shape (PromptBox.words)
+  const at = useRef(f); at.current = f;
+  const mine = useMemo(() => { const get = () => otherWords({ other: at.current.other || "" }, at.current.value);
+    return { get, sub: () => () => {}, set: (w) => at.current.onChange(withWords({ other: at.current.other || "" }, typeof w === "function" ? w(get()) : w)) }; }, []);
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.label}</Typography>
@@ -379,7 +383,7 @@ export const Ask = ({ f }) => {
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
         {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
             allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
-        {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox text={otherWords(q, f.value)} setText={(w) => f.onChange(withWords(q, w))} pics={f.pics} autoFocus
+        {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
           placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</>}
   </Box>;
 };

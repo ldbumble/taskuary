@@ -743,7 +743,9 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
     return (
       <Box key={s.Name} data-tq-knob={s.Name} {...(asked ? { "data-tq-asked": "" } : {})}
         sx={{ display: "flex", alignItems: { xs: "stretch", sm: "center" }, flexDirection: { xs: "column", sm: "row" },
-        gap: { xs: 1, sm: 3 }, py: 2.5, borderBottom: `1px solid ${BORDER}`, ...(asked ? { outline: "2px solid var(--tq-success, #6f8a6e)", outlineOffset: 4, borderRadius: 1 } : {}) }}>
+        // ...ITS FRAME INSIDE IT (the owner, 2026-12-07: "weird fit" - an outline 4px out ran past the column, its words flush at the frame's
+        // edge): every row keeps the same padding whether it is framed or not, and the frame is drawn on its inside edge - nothing moves for it
+        gap: { xs: 1, sm: 3 }, py: 2.5, px: 1.5, borderRadius: 1, borderBottom: `1px solid ${BORDER}`, ...(asked ? { boxShadow: "inset 0 0 0 2px var(--tq-success, #6f8a6e)" } : {}) }}>
         <Box sx={{ flex: 1, minWidth: 0, cursor: m.help ? "pointer" : "default" }}
           onClick={() => m.help && setHelp({ title: m.label, body: m.help })}>
           {/* the line every description was missing: what shipped, and whether this is still it. Quiet on purpose - it is a fact you
@@ -1192,7 +1194,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     const label = (k) => (k === "you" ? "You" : k === "memory" ? "Memory" : PAGES[k].title);
     const where = about ? "About you" : "Settings";
     return browse({
-      title: where, wide: about && section === "memory", onePage: onePage(section, SHELF),
+      title: where, wide: about && section === "memory", onePage: onePage(section, SHELF), lands: !!(open && browseState.knob),
       summary: about ? "how you sound, how you do your job, and what Taskuary has learned" : "how Taskuary works for you",
       sections: mine.map((k) => ({ key: k, label: label(k) })),
       section: needle ? "" : section,

@@ -22,10 +22,11 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
 
 // The frame every area draws through. sections: [{key, label, n}]; cards: [{key, title, sub, badge, icon, onOpen}];
-// detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant.
+// detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
+// a place inside it into view itself (a search hit's setting, appLinks.focusPlace) - the frame moves nothing, so the press is one move
 export function BrowseFrame({ title, area = "", summary, sections = [], section, onSection, note, cards = [], detail = null,
   openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", searched = "", onReopen = null, wide = false, noneAction = null,
-  onePage = false }) {
+  onePage = false, lands = false }) {
   // ONE WAY TO SAY A PAGE'S BOX FOUND NOTHING (verify, 2026-10-20): a page that forgot to pass its own line said "Nothing here." under
   // the words typed - Settings did. `query` is the box's words; while there are any, the frame says it, the way the search does
   const none = String(query || "").trim() ? nothingMatches(query, searched || title) : empty || "Nothing here.";
@@ -43,8 +44,9 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   // ...once per card opened: `openKey` names WHICH card, where openLabel carries its status too - a Connections card's label is its status
   // line, so every switch flipped, Test or reload on it scrolled the page back to the card's top (TQ-1320). Pages without one key on the label
   const which = openKey ?? openLabel;
-  useEffect(() => { if (live && opened) one.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, opened, which]);
-  useEffect(() => { if (live && section != null) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
+  const landsAt = useRef(lands); landsAt.current = lands;
+  useEffect(() => { if (live && opened && !landsAt.current) one.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, opened, which]);
+  useEffect(() => { if (live && section != null && !landsAt.current) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "8px" }}>
       {/* 1. sections */}

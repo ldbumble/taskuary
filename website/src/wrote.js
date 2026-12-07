@@ -14,3 +14,9 @@ export const isWrite = c => !!c && !c.quiet && !/^(get|head|options)$/i.test(c.m
 export const SETUP_CHANGED = "tq-setup-changed";
 export const movesSetup = c => isWrite(c) && /^\/api\/(connectors|settings|setup)(\/|\?|$)/.test(String(c.url || ""));
 export const noteSetup = c => { if (movesSetup(c)) try { window.dispatchEvent(new Event(SETUP_CHANGED)); } catch { /* no window */ } };
+// ...AND WHETHER THE PAGE STILL WAITS ON THE SERVER: what a read brings may yet stand up on screen (a panel over its rows), so a place a link
+// named is landed on once nothing is on its way (appLinks.focusPlace) - one move, never one per answer
+let out = 0;
+export const asked = () => { out++; };
+export const answered = () => { out = Math.max(0, out - 1); };
+export const reading = () => out > 0;

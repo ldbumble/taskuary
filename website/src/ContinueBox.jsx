@@ -3,6 +3,7 @@ import { Box, Button, Popover, Typography } from "@mui/material";
 import api from "./api.js";
 import { usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
+import { useWords } from "./SuggestChips.jsx";
 import { label } from "./buttons.js";
 
 // CONTINUE SESSION (A19, the owner, 2026-09-25: "should work for both coding and non coding agents? Maybe add a new
@@ -15,7 +16,7 @@ import { label } from "./buttons.js";
 // `initial`: words the box opens holding - the owner's notes when the Assistant lit Continue with them ("rerun it with these notes: ...")
 // `asked`: the question the run was still asking when it ended (workerstate.left_asking) - the box is its answer, and says so
 export default function ContinueBox({ task, anchor, onClose, onDone, inline = false, taskRef = "", onPress, onFail, initial = "", asked = "", signin = "" }) {
-  const [note, setText] = useState(initial || "");
+  const note = useWords(initial || "");     // ...his words live in the box (PromptBox.words), read here at the press
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const pics = usePromptImages();
@@ -28,8 +29,8 @@ export default function ContinueBox({ task, anchor, onClose, onDone, inline = fa
     setBusy(true); setErr("");
     onPress?.();
     try {
-      const { data } = await api.post(`/api/tasks/${task.TaskId}/continue-work`, { note: note.trim() || null, images: pics.paths });
-      onClose?.(); onDone?.(data, note.trim() || (pics.imgs.length ? "(images)" : ""));
+      const { data } = await api.post(`/api/tasks/${task.TaskId}/continue-work`, { note: note.get().trim() || null, images: pics.paths });
+      onClose?.(); onDone?.(data, note.get().trim() || (pics.imgs.length ? "(images)" : ""));
     } catch (e) { const msg = e?.response?.data?.detail || e?.message || "it could not continue"; setErr(msg); onFail?.(msg); }
     finally { flight.current = false; setBusy(false); }
   };
@@ -42,7 +43,7 @@ export default function ContinueBox({ task, anchor, onClose, onDone, inline = fa
       {asked && <Typography data-tq-left-asking sx={{ fontSize: 12.5, color: "var(--tq-link, #2b3a45)", overflowWrap: "anywhere" }}>{asked}</Typography>}
       {/* THE ONE BOX (AgentSummary.PromptBox, the owner 2026-11-06: "it should be shared"): paperclip, pictures, words, mic, and its Send is
           Continue - empty is allowed, the agent carries on as it was */}
-      <PromptBox text={note} setText={setText} pics={pics} busy={busy} onSend={go} emptyOk autoFocus label={word} title={word} where="task" taskId={task.TaskId}
+      <PromptBox words={note} pics={pics} busy={busy} onSend={go} emptyOk autoFocus label={word} title={word} where="task" taskId={task.TaskId}
         placeholder={asked ? "Your answer - it goes to the agent as it picks up" : "Anything to tell it as it picks up? (optional)"} />
       <Box sx={{ display: "flex", gap: 0.75 }}>
         <Button size="small" disabled={busy} onClick={onClose}>Cancel</Button>

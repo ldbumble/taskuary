@@ -29,11 +29,16 @@ const cardOf = (c) => c?.closest?.("[data-tq-review]")?.getAttribute?.("data-tq-
 // ...one control still: a label and the box it clicks for the hand, a button and a control inside it
 const same = (a, b) => a === b || (!!a && !!b && (a.contains?.(b) || b.contains?.(a) || a.control === b || b.control === a));
 // `now`: the clock clicks are stamped on (performance.now); `watch(check)`: calls `check` whenever the page may have changed, returns its stop
+// ...ONCE A FRAME, AFTER ITS PAINT (the owner, 2026-12-07: "Typing should never ever be slow"): he clicks into a box and types with the pointer
+// still on it, and every key changes the page - a read of what is under the pointer on each change made the browser lay the page out again
+// inside his keystroke, before its character was painted
 const pageWatch = (doc) => (check) => {
-  const MO = doc.defaultView?.MutationObserver;
+  const win = doc.defaultView, MO = win?.MutationObserver;
   if (!MO || !doc.body) return () => {};
-  const mo = new MO(check); mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "data-tq-review"] });
-  return () => mo.disconnect();
+  let due = false, live = true;
+  const later = () => { if (due) return; due = true; win.requestAnimationFrame(() => setTimeout(() => { due = false; if (live) check(); }, 0)); };
+  const mo = new MO(later); mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "data-tq-review"] });
+  return () => { live = false; mo.disconnect(); };
 };
 export const installSecondClick = (doc = globalThis.document, { grace = GRACE_MS, moment = MOMENT_MS, now = () => globalThis.performance?.now() ?? Date.now(), watch = pageWatch(doc) } = {}) => {
   if (!doc || doc.__tqSecondClick) return () => {};

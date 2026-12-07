@@ -50,7 +50,7 @@ export const planTask = (pick, how, browser = false, stayOpen = false) => {
 
 // WORDS TO GO: a job typed into the chat's own box (PromptBox - a general agent's, New's one box) is ready on its words; any other card on its
 // plain field's (AboutField onReady). Read off the field alone, the Assistant's general job never pressed its own Send to agent
-export const hasWords = ({ agentBox, words, field }) => (agentBox ? !!String(words || "").trim() : !!field);
+export const hasWords = ({ agentBox, typed, field }) => (agentBox ? !!typed : !!field);
 
 // THE KINDS THAT REPEAT, built on their own shelf (Reports): a report, a dashboard, a routine. One the Assistant wrote up (`line`, concierge._new)
 // goes STRAIGHT into its builder with the setup asked (owner-approved, 2026-11-12): the middle card's Set up with AI asked it all again

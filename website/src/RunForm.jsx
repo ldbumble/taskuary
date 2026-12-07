@@ -10,6 +10,7 @@ import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { AgentPicker, TaskuaryMark, useAgents } from "./ui.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
+import { useWords } from "./SuggestChips.jsx";
 import { cannotStart, useCapabilities } from "./capabilities.js";
 import { choice, label as btn } from "./buttons.js";
 import { useViewExtras } from "./pageView.js";
@@ -19,12 +20,11 @@ import { MESSAGE } from "./kinds.js";
 // the box's own placeholder: the one prompt wording, the same words on every door (kinds.MESSAGE) - a report or a meeting included
 export const ASK_WHAT = MESSAGE;
 
-// The box itself, drawn the same wherever it opens. `onValue` takes a value or an updater: the mic's words land after the press,
+// The box itself, drawn the same wherever it opens. `words` (useWords) takes a value or an updater: the mic's words land after the press,
 // so they are appended to what is in the box THEN, not to what was there when recording started.
 // ...ITS WORDS ARE THE ONE BOX (AgentSummary.PromptBox, the owner 2026-11-06: "stop building each unique prompt box. it should be shared"): the
 // paperclip, the files, the words, the mic. Its press stays the form's own (`actions`: Start), so the box draws no Send of its own
-export function RunForm({ title, picker, note, value, onValue, pics, placeholder = ASK_WHAT, children, actions, autoFocus = false, sx }) {
-  const setText = onValue;     // the words, typed or dictated: `onValue` takes a value or an updater
+export function RunForm({ title, picker, note, words, pics, placeholder = ASK_WHAT, children, actions, autoFocus = false, sx }) {
   return (
     <Box data-tq-agent-box="" sx={{ mt: 1, pt: 1, borderTop: `1px solid ${BORDER}`, ...sx }}>
       {title && <Typography sx={{ color: INK, fontSize: 12.5, fontWeight: 600, mb: 0.75 }}>{title}</Typography>}
@@ -32,7 +32,7 @@ export function RunForm({ title, picker, note, value, onValue, pics, placeholder
         {picker}
         {note && <Typography variant="caption" sx={{ color: FAINT }}>{note}</Typography>}
       </Box>
-      <Box sx={{ mt: 0.85 }}><PromptBox text={value} setText={setText} pics={pics} placeholder={placeholder} label={title || "What to do"} autoFocus={autoFocus} /></Box>
+      <Box sx={{ mt: 0.85 }}><PromptBox words={words} pics={pics} placeholder={placeholder} label={title || "What to do"} autoFocus={autoFocus} /></Box>
       {children}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.75, flexWrap: "wrap" }}>{actions}</Box>
     </Box>
@@ -50,7 +50,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
   const [general, setGeneral] = useState(!(wantCoding && canCode));
   const coding = canCode && !general;
   const [run, setRun] = useState({ agent: "", brain: "", pick: "", model: "" });
-  const [text, setText] = useState("");
+  const text = useWords("");      // ...read at the press: his key redraws the box alone (PromptBox.words)
   const pics = usePromptImages();
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const why = cannotStart(caps, { coding, read: agentsRead, codingReady });
@@ -62,7 +62,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
     setBusy(true); setErr("");
     try {
       await onStart?.({ verb: coding ? "coding_agent" : "regular_agent", kind: coding ? "coding" : "general",
-        text: text.trim(), files: pics.paths,
+        text: text.get().trim(), files: pics.paths,
         brain: coding ? run.brain || null : null, pick: coding && run.brain ? null : run.pick || null, model: run.model || null });
     } catch (e) { setErr(e?.response?.data?.detail || e?.message || "It did not start - press it again."); }
     finally { setBusy(false); }
@@ -70,7 +70,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
   const verb = coding ? "coding_agent" : "regular_agent";
   return (
     <Box ref={box} data-tq-agent-ask="" data-tq-view={view ? "agent" : undefined} data-tq-view-label={view?.title} sx={inline ? { p: 1.5, border: "1px solid var(--tq-border, #d5d0c7)", borderRadius: "12px", bgcolor: "var(--tq-panel, #fffdfb)" } : {}}>
-      <RunForm title={title || btn(verb)} value={text} onValue={setText} pics={pics} autoFocus placeholder={placeholder}
+      <RunForm title={title || btn(verb)} words={text} pics={pics} autoFocus placeholder={placeholder}
         sx={inline ? { mt: 0, pt: 0, borderTop: 0 } : {}}
         note={what}
         picker={<AgentPicker models={models} coding={coding} model={run.model}

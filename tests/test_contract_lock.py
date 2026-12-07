@@ -28,7 +28,7 @@ PERF = ('tests/processing/test_presses_count_statements.py',)
 # ...and nothing that comes and goes in any chat's flow - the Assistant's, New's - through the one overlay (the owner, 2026-12-06: "all flaws fix like this and then lock")
 LAYOUT = ('website/test/chatLayout.test.mjs', 'website/test/cardBox.test.mjs', 'website/test/viewBox.test.mjs', 'website/test/stepLine.test.mjs',
           'website/test/transientOverlay.test.mjs', 'website/test/stepNamer.test.mjs',
-          'website/test/chatOverlay.test.mjs', 'website/test/railBesideTask.test.mjs', 'website/test/mdBreaks.test.mjs', 'website/test/sectionMoves.test.mjs', 'website/test/chatReflow.test.mjs')
+          'website/test/chatOverlay.test.mjs', 'website/test/railBesideTask.test.mjs', 'website/test/mdBreaks.test.mjs', 'website/test/sectionMoves.test.mjs', 'website/test/chatReflow.test.mjs', 'website/test/typingRedrawsOnlyTheBox.test.mjs', 'website/test/searchHitLandsOnce.test.mjs')
 def now() -> dict:
     return {**{f'tests/contract/{p.name}': _sha(p.read_text(encoding='utf-8')) for p in sorted(CONTRACT.glob('*.py'))}, f'CLAUDE.md#{SECTION}': _sha(section()),
             AGENTS: _sha((ROOT / AGENTS).read_text(encoding='utf-8')), **{f: _sha((ROOT / f).read_text(encoding='utf-8')) for f in PERF + LAYOUT}}

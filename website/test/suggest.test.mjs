@@ -165,9 +165,9 @@ test("the list stands by his caret, under it in the window's top half and over i
 test("picking only edits his words: the one call is /api/suggest, and a pick calls put, never a send", () => {
   const sc = src("SuggestChips.jsx");
   assert.deepEqual([...sc.matchAll(/api\.(\w+)\("([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`), ["post /api/suggest"]);
-  assert.match(sc, /const take = \(c\) => \{\s*const \{ t: now, toks: tks, put: set \} = ctx\.current, got = pick\(now, tks, c, caretNow\(\)\);/);
+  assert.match(sc, /const take = \(c\) => \{\s*const \{ text, toks \} = now\(\), set = ctx\.current\.put, got = pick\(text, toks, c, caretNow\(\)\);/);
   assert.doesNotMatch(sc, /onSend|submit|sendLine|requestSubmit|\/api\/start|assistant\/messages/);
-  assert.match(sc, /const got = cut\(e\.key, now, tks, el\.selectionStart, el\.selectionEnd\);/, "Backspace takes a token whole");
+  assert.match(sc, /const got = cut\(e\.key, text, toks, el\.selectionStart, el\.selectionEnd\);/, "Backspace takes a token whole");
   assert.match(sc, /createPortal\(/); assert.doesNotMatch(sc, /CircularProgress|Spinner|Loading/);
   // ...the recording's findings: the caret is read off the box as it stands (a kept one asked for 'email e' as if after the space, and the
   // list blinked off), and the list stands at the start of the words it is for (it slid with every key)
@@ -183,21 +183,21 @@ test("picking only edits his words: the one call is /api/suggest, and a pick cal
 // words are set only by his own pick (take) or his Backspace through a token (cut) - and the layer behind them is drawn a beat behind
 test("the suggestion path never writes the textarea: answers land in the list's store, the box re-renders for none of them", () => {
   const sc = src("SuggestChips.jsx"), hook = sc.slice(sc.indexOf("export function useSuggest"), sc.indexOf("const TokenLayer"));
-  const show = hook.slice(hook.indexOf("show: (chips, key) =>"), hook.indexOf("}), [st]);"));
+  const show = hook.slice(hook.indexOf("show: (chips, key) =>"), hook.indexOf("// ...where his caret is"));
   assert.match(show, /st\.set\(/); assert.doesNotMatch(show, /put|set\(got|\.value\s*=|setState|setShown/, "an answer only draws the list");
   assert.deepEqual([...hook.matchAll(/(?<![.\w])(set|put)\((got\.text|[^)]*)\)/g)].map((m) => m[0]), ["set(got.text)", "set(got.text)"], "his words change only by his pick or his Backspace");
   assert.doesNotMatch(sc, /\.value\s*=[^=]/, "never a write of the box's value");
   assert.doesNotMatch(hook, /useState\(/, "nothing in the box's own component is redrawn by the list: its state lives in the store");
   assert.match(sc, /useSyncExternalStore\(sg\.st\.sub/, "only the list subscribes");
-  assert.match(sc, /useDeferredValue\(sg\.layer\)/, "the token layer follows his words a beat behind, off the keystroke");
+  assert.match(sc, /useDeferredValue\(held\.current\)/, "the token layer follows his words a beat behind, off the keystroke");
   assert.match(sc, /const TokenLayer = React\.memo\(/);
   assert.doesNotMatch(sc.slice(sc.indexOf("const TokenLayer")), /\}, \[sg\.text\]\)/, "the layer is not measured again per keystroke");
 });
 
 test("Enter carries the tokens: New's start and a task's line post them with his words, read at the press", () => {
   const box = src("AgentSummary.jsx");
-  assert.match(box, /<SuggestChips sg=\{sg\} \/>/);
-  assert.match(box, /suggest=\{onSend && !busy \? \{ text, put: setText, where, taskId, picks \} : null\}/);
+  assert.match(box, /<SuggestChips sg=\{sg\} words=\{words\} on=\{!!suggest\} \/>/);
+  assert.match(box, /words=\{words\} suggest=\{onSend && !busy \? \{ where, taskId, picks \} : null\}/);
   const nw = src("NewSheet.jsx");
   assert.match(nw, /<PromptBox[^\n]*where="new" picks=\{kind === "chat" \? boxPicks : null\}/);
   assert.match(nw, /const things = boxPicks\.list;\s*setSentLine\(about\); setText\(""\);/, "read before the box empties");
@@ -205,7 +205,7 @@ test("Enter carries the tokens: New's start and a task's line post them with his
   const gw = src("GeneralWorkspace.jsx");
   assert.match(gw, /const things = given == null \? boxPicks\.list : \[\];/, "only a line typed in the box carries them");
   assert.match(gw, /assistant\/messages`, \{ text: w, [^\n]*\n\s*\.\.\.\(things\.length \? \{ picked: things \} : \{\}\) \}/);
-  assert.match(gw, /suggest=\{\{ text: boxText, put: \(w\) => runtime\.thread\.composer\.setText\(w\), where: "task", taskId: task\?\.TaskId \?\? null, picks: start \? null : boxPicks \}\}/);
+  assert.match(gw, /words=\{boxWords\} suggest=\{\{ where: "task", taskId: task\?\.TaskId \?\? null, picks: start \? null : boxPicks \}\}/);
 });
 
 // WALK 11: typing a long line into a task's box crashed the page ("Maximum update depth exceeded") - the layer behind the words re-laid

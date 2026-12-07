@@ -18,69 +18,76 @@ const setCaret = (mark, at, then) => requestAnimationFrame(() => { const el = fi
 // WHAT IS ASKED AND SHOWN LIVES BESIDE THE BOX, NEVER IN IT (the owner, 2026-12-04: "the typing is now slowed down since it's calculating
 // for prompt completion"): the list, the row lit and where it stands are a small store only the list subscribes to - an answer, an arrow or
 // a caret moved redraws the list alone, never the box his words are in, and never writes those words
-const store = (init) => {
+export const store = (init) => {
   let v = init; const subs = new Set();
   return { get: () => v, sub: (f) => { subs.add(f); return () => subs.delete(f); },
     set: (f) => { const n = typeof f === "function" ? f(v) : f; if (n !== v) { v = n; subs.forEach((x) => x()); } } };
 };
+// HIS WORDS LIVE IN THE BOX, NOT IN WHAT HOLDS IT (the owner, 2026-12-07: "Typing should never ever be slow"): a prompt box's words are a store
+// ({get, set, sub}) its holder makes once and reads at the press - his key redraws his words alone, never the chat, the sheet or the item around
+// it. `useWordsOf(w, f)`: what a holder draws from them (f of the words - a primitive or a kept object), redrawn only when that changes
+export function useWords(init = "") { return useState(() => store(String(init ?? "")))[0]; }
+const NO_WORDS = store("");
+export const useWordsOf = (w, f = (t) => t) => { const read = () => f((w || NO_WORDS).get()); return useSyncExternalStore((w || NO_WORDS).sub, read, read); };
 const EMPTY = { chips: [], key: "", active: 0 };
 const idle = (f) => { const w = typeof window !== "undefined" ? window : {};
   if (typeof w.requestIdleCallback === "function") { const id = w.requestIdleCallback(f, { timeout: 120 }); return () => w.cancelIdleCallback(id); }
   const id = setTimeout(f, 30); return () => clearTimeout(id); };
 const caretIn = (key) => { const n = parseInt(String(key), 10); return Number.isFinite(n) ? n : null; };
 
-// `text`: the words in the box; `put(words)`: set them (none: nothing offered); `where`: 'new' | 'task' | 'box'; `taskId` for a task's box;
-// `picks` (usePicks): the door carries tokens - without it only words are offered, since nothing would tell the agent what a token was
-export function useSuggest({ text = "", put = null, where = "box", taskId = null, picks = null } = {}) {
-  const mark = useRef(null);
-  const t = String(text ?? "");
-  // ...his tokens follow his words: an edit before one moves it, an edit into one makes it words again (suggest.reconcile)
-  const tk = useRef({ text: t, toks: [] });
-  if (tk.current.text !== t) tk.current = { text: t, toks: reconcile(tk.current.toks, tk.current.text, t) };
-  const toks = tk.current.toks;
-  if (picks) picks.list = picked(toks);
-  const ctx = useRef({}); ctx.current = { where, taskId, things: !!picks, put, t, toks, picks };
+// `words`: the box's words (useWords); `on`: things are offered (off: the box is only a box); `where`: 'new' | 'task' | 'box'; `taskId` for a
+// task's box; `picks` (usePicks): the door carries tokens - without it only words are offered, since nothing would tell the agent what a token was
+// HIS KEY NEVER REDRAWS THE BOX AROUND HIS WORDS (the owner, 2026-12-07: "Typing should never ever be slow"): what this hands the box is made
+// once and reads his words as they stand when it is called; only the list beside them (SuggestChips) follows them as he types
+export function useSuggest(words, { on = false, where = "box", taskId = null, picks = null } = {}) {
+  const ctx = useRef({}); ctx.current = { where, taskId, things: !!picks, put: on && words ? words.set : null, picks, words };
   const st = useMemo(() => store(EMPTY), []);
-  const s = useMemo(() => suggester({
-    post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
-    show: (chips, key) => st.set((was) => {
-      const keep = ctx.current.things ? chips : [];      // ...a box whose door carries no picks offers none
-      return !keep.length && !was.chips.length ? was : { chips: keep, key, active: 0 };
-    }),
-  }), [st]);
-  // ...where his caret is, read off the box as it stands - never a place kept from before his last key (a stale one asked for 'email e' as
-  // if the caret still followed the space, and the list blinked off for a frame - the intent-box recording)
-  const caretNow = () => { const el = fieldOf(mark.current), v = ctx.current.t; return el && el.value === v ? Math.min(el.selectionStart ?? v.length, v.length) : v.length; };
-  const ask = () => { const c = ctx.current; if (!c.put) return; s.typed(c.t, caretNow(), c.picks ? { picked: picked(c.toks), skip: skipOf(c.toks) } : {}); };
-  // ...a caret moved by a key or a click asks for what is under it - the same quiet timer, no redraw of the box
-  useEffect(() => {
-    const el = fieldOf(mark.current); if (!el) return undefined;
-    el.addEventListener("click", ask); el.addEventListener("keyup", ask); el.addEventListener("select", ask);
-    return () => { el.removeEventListener("click", ask); el.removeEventListener("keyup", ask); el.removeEventListener("select", ask); };
-  });
-  useEffect(() => { ask(); }, [s, t, !!put]);
-  useEffect(() => () => s.cancel(), [s]);
-  // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
-  const listNow = () => (ctx.current.t.trim() ? st.get().chips : []);
-  const take = (c) => {
-    const { t: now, toks: tks, put: set } = ctx.current, got = pick(now, tks, c, caretNow());
-    if (!got || !set) return;
-    tk.current = { text: got.text, toks: got.toks };
-    st.set(EMPTY); set(got.text); setCaret(mark.current, got.caret, ask);
-  };
-  const hide = () => { s.cancel(); st.set(EMPTY); };
-  const onKeyDownCapture = (e) => {
-    const el = fieldOf(mark.current), { t: now, toks: tks, put: set } = ctx.current;
-    if (set && el && e.target === el && (e.key === "Backspace" || e.key === "Delete") && !e.nativeEvent?.isComposing) {
-      const got = cut(e.key, now, tks, el.selectionStart, el.selectionEnd);
-      if (got) { e.preventDefault(); tk.current = { text: got.text, toks: got.toks }; set(got.text); setCaret(mark.current, got.caret, ask); return true; }
-    }
-    const list = listNow(), { active } = st.get();
-    return onListKey(e, list, { active: Math.min(active, Math.max(0, list.length - 1)), take, hide, sent: () => s.sent(now), trigger: picking(now, caretNow()),
-      move: (d) => st.set((v) => ({ ...v, active: (v.active + d + list.length) % list.length })) });
-  };
-  return { mark, st, take, hide, onKeyDownCapture, layer: tk.current, text: t, on: !!put,
-    setActive: (i) => st.set((v) => (v.active === i ? v : { ...v, active: i })) };
+  const sg = useMemo(() => {
+    const mark = { current: null };
+    // ...his tokens follow his words: an edit before one moves it, an edit into one makes it words again (suggest.reconcile)
+    let tk = { text: "", toks: [] };
+    const now = () => {
+      const c = ctx.current, t = String(c.words?.get() ?? "");
+      if (tk.text !== t) tk = { text: t, toks: reconcile(tk.toks, tk.text, t) };
+      if (c.picks) c.picks.list = picked(tk.toks);
+      return tk;
+    };
+    const s = suggester({
+      post: (body, signal) => api.post("/api/suggest", { ...body, where: ctx.current.where, task_id: ctx.current.taskId }, { signal }).then((r) => r.data),
+      show: (chips, key) => st.set((was) => {
+        const keep = ctx.current.things ? chips : [];      // ...a box whose door carries no picks offers none
+        return !keep.length && !was.chips.length ? was : { chips: keep, key, active: 0 };
+      }),
+    });
+    // ...where his caret is, read off the box as it stands - never a place kept from before his last key (a stale one asked for 'email e' as
+    // if the caret still followed the space, and the list blinked off for a frame - the intent-box recording)
+    const caretNow = () => { const el = fieldOf(mark.current), v = now().text; return el && el.value === v ? Math.min(el.selectionStart ?? v.length, v.length) : v.length; };
+    const ask = () => { const { text, toks } = now(), c = ctx.current; if (!c.put) return; s.typed(text, caretNow(), c.picks ? { picked: picked(toks), skip: skipOf(toks) } : {}); };
+    // ...a caret moved by a key or a click asks for what is under it - the same quiet timer, no redraw of the box
+    const onCaret = (e) => { if (e.target === fieldOf(mark.current)) ask(); };
+    // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
+    const listNow = () => (now().text.trim() ? st.get().chips : []);
+    const take = (c) => {
+      const { text, toks } = now(), set = ctx.current.put, got = pick(text, toks, c, caretNow());
+      if (!got || !set) return;
+      tk = { text: got.text, toks: got.toks };
+      st.set(EMPTY); set(got.text); setCaret(mark.current, got.caret, ask);
+    };
+    const hide = () => { s.cancel(); st.set(EMPTY); };
+    const onKeyDownCapture = (e) => {
+      const el = fieldOf(mark.current), { text, toks } = now(), set = ctx.current.put;
+      if (set && el && e.target === el && (e.key === "Backspace" || e.key === "Delete") && !e.nativeEvent?.isComposing) {
+        const got = cut(e.key, text, toks, el.selectionStart, el.selectionEnd);
+        if (got) { e.preventDefault(); tk = { text: got.text, toks: got.toks }; set(got.text); setCaret(mark.current, got.caret, ask); return true; }
+      }
+      const list = listNow(), { active } = st.get();
+      return onListKey(e, list, { active: Math.min(active, Math.max(0, list.length - 1)), take, hide, sent: () => s.sent(text), trigger: picking(text, caretNow()),
+        move: (d) => st.set((v) => ({ ...v, active: (v.active + d + list.length) % list.length })) });
+    };
+    return { mark, st, s, now, ask, take, hide, onKeyDownCapture, onCaret, setActive: (i) => st.set((v) => (v.active === i ? v : { ...v, active: i })) };
+  }, [st]);
+  useEffect(() => () => sg.s.cancel(), [sg]);
+  return sg;
 }
 
 // THE LAYER BEHIND THE BOX'S WORDS: the same words, laid out as the box lays them out, invisible but for each token's chip - so a token reads
@@ -125,9 +132,15 @@ const TokenLayer = React.memo(function TokenLayer({ mark, layer: lay, anchor, on
   </div>;
 });
 
-export function SuggestChips({ sg }) {
-  const v = useSyncExternalStore(sg.st.sub, sg.st.get, sg.st.get), lay = useDeferredValue(sg.layer);
-  const list = lay.text.trim() && sg.text.trim() ? v.chips : [], active = Math.min(v.active, Math.max(0, list.length - 1));
+// `words` the box's (useWords), `on`: things are offered. THE ONE PART BESIDE THE BOX THAT FOLLOWS HIS WORDS: his key redraws this, never the box
+export function SuggestChips({ sg, words, on }) {
+  const text = String(useWordsOf(words) ?? ""), layer = sg.now();
+  useEffect(() => { sg.ask(); }, [sg, text, on]);     // ...one quiet timer re-armed (suggest.suggester): nothing asked while he types
+  const v = useSyncExternalStore(sg.st.sub, sg.st.get, sg.st.get);
+  // ...the layer is drawn again only where it shows something - a token behind his words, or a list it places: words alone redraw nothing
+  const held = useRef(layer); if (layer.toks.length || held.current.toks.length || v.chips.length) held.current = layer;
+  const lay = useDeferredValue(held.current);
+  const list = lay.text.trim() && text.trim() ? v.chips : [], active = Math.min(v.active, Math.max(0, list.length - 1));
   const [at, setAt] = useState(null), caretAt = useRef(null);
   // ...the list stands at the start of the words it is for, not at the caret: it stays put while he types the word (the recording: it slid
   // right with every key)
@@ -148,8 +161,8 @@ export function SuggestChips({ sg }) {
     window.addEventListener("resize", on); window.addEventListener("scroll", on, true);
     return () => { window.removeEventListener("resize", on); window.removeEventListener("scroll", on, true); };
   }, [has]);
-  return <span ref={sg.mark} hidden={!sg.on} data-tq-suggest-mark="" style={{ display: "contents" }}>
-    {sg.on && <TokenLayer mark={sg.mark} layer={lay} anchor={anchor} onCaret={onCaret} />}
+  return <span ref={sg.mark} hidden={!on} data-tq-suggest-mark="" style={{ display: "contents" }}>
+    {on && <TokenLayer mark={sg.mark} layer={lay} anchor={anchor} onCaret={onCaret} />}
     {has && at ? createPortal(<div className="tq-suggest" data-tq-suggest="" role="listbox"
       aria-label="Things you can pick - Tab or a click puts one in, Esc hides" style={at}>
       {list.map((c, i) => <button key={`${c.kind}:${c.id}`} type="button" role="option" aria-selected={i === active}

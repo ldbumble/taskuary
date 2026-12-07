@@ -4,6 +4,7 @@
 // one reader: is a link one of ours, and open it.
 import { canvasRequestFromHash, placeOf } from "./canvasLinks.js";
 import { PLACES as NAMED, placeHref } from "./words.js";
+import { reading } from "./wrote.js";
 
 // SETUP IS A MODE, not a page the canvas opens: its link asks for it the way the top bar's Setup does (TaskHubPage's openSetup).
 // Without one, "set up taskuary" typed in the chat was answered with a link to Company Hub (2026-10-16)
@@ -204,24 +205,34 @@ const layoutTop = (el) => {
   return y;
 };
 let letGo = () => {};
+// ...LANDED ON IN ONE MOVE (the owner, 2026-12-07, a search hit in Settings: "the whole thing jumped 3 times"): scrolled to at once, then
+// brought back each time the panel above it stood up, then lost to the card's own hold. The page is let finish first - nothing on its way
+// from the server and the place standing still for STILL frames (WAIT at most) - and only then is it scrolled to, once, and marked held
+const STILL = 8, WAIT = 2500;
 // `find` looks it up again each frame: a row redrawn is a new element, and a panel card that stands up late is not there at first
 export const focusPlace = (el, find = null) => {
   if (!el && !find) return;
   letGo();
-  if (el) { el.scrollIntoView?.({ block: "center", behavior: "smooth" }); flash(el); }
-  if (typeof window === "undefined" || !window.requestAnimationFrame) return;
+  if (typeof window === "undefined" || !window.requestAnimationFrame) { if (el) { el.scrollIntoView?.({ block: "center" }); flash(el); } return; }
   const t0 = Date.now();
-  let cur = el, y = el ? layoutTop(el) : 0, watching = true;
+  let cur = null, y = 0, still = 0, landed = false, watching = true;
   const mark = (e) => { cur?.removeAttribute?.("data-tq-held"); cur = e; e.setAttribute?.("data-tq-held", ""); };
   const stop = () => { watching = false; cur?.removeAttribute?.("data-tq-held"); owner.forEach((e) => window.removeEventListener(e, stop, true)); };
-  letGo = stop; if (el) mark(el);
+  letGo = stop;
   owner.forEach((e) => window.addEventListener(e, stop, true));
   const tick = () => {
     if (!watching || Date.now() - t0 > HOLD) return;                                  // the watch ends; the mark stays till the owner acts
-    const e = (find && find()) || (cur?.isConnected ? cur : null);
+    const e = (find && find()) || (el?.isConnected ? el : null) || (cur?.isConnected ? cur : null);
     if (e) {                                                                            // a row redrawn: between the two it is in neither
       const ny = layoutTop(e);
-      if (e !== cur || Math.abs(ny - y) > 2) { mark(e); y = ny; e.scrollIntoView?.({ block: "center" }); flash(e); }
+      if (!landed) {
+        still = e === cur && Math.abs(ny - y) <= 2 && !reading() ? still + 1 : 0; cur = e; y = ny;
+        if (still >= STILL || Date.now() - t0 > WAIT) { landed = true; cur = null; mark(e); e.scrollIntoView?.({ block: "center", behavior: "smooth" }); flash(e); }
+      } else if (e !== cur || Math.abs(ny - y) > 2) {
+        if (Math.abs(ny - y) > 2) e.scrollIntoView?.({ block: "center" });
+        if (e !== cur) { mark(e); flash(e); }
+        y = ny;
+      }
     }
     window.requestAnimationFrame(tick);
   };

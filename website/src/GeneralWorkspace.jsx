@@ -62,7 +62,7 @@ import ReviewDecision, { ActReview, AskedCard, PageCtx } from "./ReviewDecision.
 import { withPicks } from "./questionsCard.js";
 import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import BriefLine from "./BriefLine.jsx";
-import { OneBox } from "./AgentSummary.jsx";
+import { OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
@@ -692,9 +692,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
-  // ...ITS WORDS, AS THEY CHANGE, for the box's suggestions (OneBox.suggest): the composer's own text, read by subscription
-  const [boxText, setBoxText] = useState("");
-  useEffect(() => { const c = runtime.thread.composer, read = () => setBoxText(c.getState().text || ""); read(); return c.subscribe(read); }, [runtime]);
+  // ...ITS WORDS ARE THE COMPOSER'S, read by the box alone (OneBox.words): held here as state they redrew the whole chat on every key of his
+  const boxWords = useMemo(() => { const c = runtime.thread.composer, get = () => c.getState().text || "";
+    return { get, sub: (f) => c.subscribe(f), set: (f) => c.setText(typeof f === "function" ? f(get()) : f) }; }, [runtime]);
   // ...and the things he picked in it (SuggestChips.usePicks): the line typed in the box carries them, for its agent to hear what each one is
   const boxPicks = usePicks();
   /* ONE ROAD FOR A LINE HE SENDS, whatever the agent is and whatever it is doing: named here, drawn at once, posted with that name - the
@@ -904,8 +904,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input className="tq-aui-input" onKeyDown={onKey} placeholder={askWords || placeholder || MESSAGE} />}
-              onMic={(t) => { const c = runtime.thread.composer, was = c.getState().text; c.setText(was.trim() ? `${was.trimEnd()} ${t}` : t); }}
-              suggest={{ text: boxText, put: (w) => runtime.thread.composer.setText(w), where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
+              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} />
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}

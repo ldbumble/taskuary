@@ -14,6 +14,7 @@ import { Box, Typography } from "@mui/material";
 import { label as btn } from "./buttons.js";
 import { AttachChip, usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
+import { useWords } from "./SuggestChips.jsx";
 import "./generalWorkspace.css";
 import { SECTIONS, sectionFade, SLOT } from "./taskLayout.js";
 import { FOCUS, FOCUS_EDGE, MINI_W, OPEN_MIN, PaneStrip, SECTION, SHADE, STRIP_H, SectionHead, SectionTab, tabW, useStackBelow } from "./TaskPage.jsx";
@@ -45,14 +46,14 @@ let START = null;
 export const startsItems = (f) => { START = f; };
 // ...and the same start for an item Taskuary made, drawn by the task page (madeTask: its chat's box)
 export const startItem = (item, o) => (START ? START(item, o) : Promise.reject(new Error("It did not start - press Send again.")));
-// `draft`: { text, setText, pics } - his words and files, held by the item (ItemSections) so they stay his when Send to agent moves the box to the
+// `draft`: { words, pics } - his words (useWords) and files, held by the item (ItemSections) so they stay his when Send to agent moves the box to the
 // Agent section: a box of its own lost what he had typed at the press (the stress round, 2026-11-18)
 // `agent`: it stands in the Agent section - the box is always there, as a task's chat has it (the owner, 2026-11-20: "chat box is only on the agent tab")
 const AGENT = "regular_agent";
 const KIND_NOUN = { fyi: "notice", review: "draft" };
 export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint = "", draft }) {
   const ls = hand || agent ? [] : itemLines(readingOf(ask?.reading));
-  const { text, setText, pics } = draft;
+  const { words, pics } = draft;
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), input = useRef(null), [sent, setSent] = useState(null);
   useEffect(() => { setErr(""); setSent(null); }, [ask?.key]);
   useEffect(() => { if (hand) setTimeout(() => input.current?.focus(), 0); }, [hand]);
@@ -61,17 +62,17 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
   // ...HIS LINE AND THE WORKING LINE UNDER IT FROM THE PRESS (PressedLine), the box emptied as a chat's is - under the name the task's line takes
   // (`line`), so the task that opens in this item's place draws the same line; a start that failed puts his words back in the box
   const send = async () => {
-    const q = text.trim();
+    const q = words.get().trim();
     if (!q || busy || pics.busy) return;
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, files = pics.paths;
-    setBusy(true); setErr(""); setText("");
+    setBusy(true); setErr(""); words.set("");
     setSent({ id, text: q, files, at: new Date(), came: hand?.items?.[0]?.title || title || "" });
     try {
       if (hand) await hand.start({ verb: hand.verb, text: q, files, items: hand.items, line: id });
       else if (START) await START({ key: ask.key, title }, { verb: AGENT, text: q, files, line: id });
       else throw new Error("It did not start - press Send again.");
       pics.clear();
-    } catch (e) { setSent(null); setText((v) => v || q); setErr(e?.response?.data?.detail || e?.message || "It did not start - press Send again."); }
+    } catch (e) { setSent(null); words.set((v) => v || q); setErr(e?.response?.data?.detail || e?.message || "It did not start - press Send again."); }
     finally { setBusy(false); }
   };
   // ...A CHAT, as a task's is (the owner, 2026-11-05: "add the reports/advisor/fyi to chat thing as well without close out"): what it says and what
@@ -91,7 +92,7 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
     {(hand || agent) && <><Box aria-hidden sx={{ flex: "1 1 auto" }} />
     {/* ...down over the section's own foot padding (TaskPage SECTION's 12px), or what scrolls under it shows through beneath it */}
     <Box sx={{ position: "sticky", bottom: "-12px", mb: "-12px", pb: "12px", bgcolor: `var(--tq-item-ground, ${SHADE})`, pt: 0.5, mx: -0.5, px: 0.5 }}>
-      <PromptBox text={text} setText={setText} pics={pics} busy={busy} onSend={send} inputRef={input} sendOff={!text.trim()}
+      <PromptBox words={words} pics={pics} busy={busy} onSend={send} inputRef={input} needWords
         placeholder={hint || MESSAGE}
         label={btn(hand ? hand.verb : AGENT)} sendAttrs={{ "data-tq-item-send": "agent" }}
         chips={hand?.items.length ? hand.items.map((i) => <AttachChip key={i.key} data-tq-item-chip={i.key} name={i.title} onRemove={busy ? null : () => drop(i.key)}
@@ -125,8 +126,8 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
     : all.filter((s) => !(s.key === "agent" && !s.body));
   useEffect(() => { setOpen(about); setHand(null); }, [itemKey, about]);
   // ...the box's words and files are the item's, wherever the box stands - a new item starts them empty
-  const [text, setText] = useState(""), pics = usePromptImages({ files: true }), draft = { text, setText, pics };
-  useEffect(() => { setText(""); pics.clear(); }, [itemKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const words = useWords(""), pics = usePromptImages({ files: true }), draft = { words, pics };
+  useEffect(() => { words.set(""); pics.clear(); }, [itemKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const fadeMemo = useRef(null); fadeMemo.current = sectionFade(fadeMemo.current, open, itemKey, about);
   const fades = fadeMemo.current.moved;
   const takes = !!ask || hands, boxAt = sections.some((s) => s.key === "agent") ? "agent" : about;

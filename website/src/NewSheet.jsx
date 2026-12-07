@@ -45,7 +45,7 @@ import { PromptBox } from "./AgentSummary.jsx";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { madeRow } from "./funnelPile.js";
 import SwitchAi from "./SwitchAi.jsx";
-import { usePicks } from "./SuggestChips.jsx";
+import { usePicks, useWords, useWordsOf } from "./SuggestChips.jsx";
 import { Transient, useDotsHost } from "./Transient.jsx";
 
 // what the card IS, as its title: New's own box asks, and a card the Assistant wrote from it says what it made of the words
@@ -268,11 +268,12 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
   }, [open]);
   // A CONNECTOR NAMED IN AN AGENT'S JOB is offered its card on the row, beside Start (connectorCatalog.connectorNamed): "connect taskuary
   // to linkedin" was only ever an agent job, with no way to Connections (a tester, 2026-10-20). The words still go to an agent if pressed.
-  const [words, setText] = useState(initialText);
+  const words = useWords(initialText), setText = words.set;
   // ...a general agent's job is typed into the agent chat's own box (PromptBox) - its words are read at the press from here
-  const agentBox = (kind === "agent" && how === "general") || kind === "chat", wordsRef = useRef(words), agentBoxRef = useRef(agentBox);
-  wordsRef.current = words; agentBoxRef.current = agentBox;
-  const named = kind === "agent" ? connectorNamed(words) : null;
+  const agentBox = (kind === "agent" && how === "general") || kind === "chat", agentBoxRef = useRef(agentBox);
+  agentBoxRef.current = agentBox;
+  // ...read off the box as he types, this sheet redrawn only when what it draws from them changes (PromptBox.words) - never per key
+  const named = useWordsOf(words, (t) => (kind === "agent" ? connectorNamed(t) : null)), typed = useWordsOf(words, (t) => !!t.trim());
   // each sheet registers as ITSELF: the Feed's closed dialog and the chat's open card both said "new-send", one cleared what the
   // other put, and every put re-drew both - the Send something tab died in that loop (React #185, the UI audit 2026-10-21)
   const me = useId();
@@ -290,7 +291,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
   const boxPicks = usePicks();
   const submit = useCallback(async () => {
     setBusy(true); setErr(""); setErrAi(false); setOk("");
-    const about = String((agentBoxRef.current ? wordsRef.current : aboutRef.current?.value) || "").trim();
+    const about = String((agentBoxRef.current ? words.get() : aboutRef.current?.value) || "").trim();
     // THE BUTTON SPINS UNTIL WHAT IT MADE IS UP (the owner, 2026-11-09: "it should open new task right away or if it needs a second the create
     // new agent button should spin"): the card in the conversation is put down by the task landing on the table (AssistantView pull, holdsNew),
     // so its press stays busy until then - free again, it could be pressed twice and file the task twice. A dialog's host closes it itself
@@ -382,7 +383,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
 
   // ...and no live session without a coding tool the owner chose (owner-approved, 2026-10-21): Send to coding agent stays disabled
   const noCodingTool = kind === "agent" && how === "terminal" && (!agentsRead || !codingReady);
-  const canGo = hasWords({ agentBox, words, field: hasAbout }) && !noCodingTool && (kind !== "send" || (channel && (channel === "email" ? emailTo.length : to.trim())));
+  const canGo = hasWords({ agentBox, typed, field: hasAbout }) && !noCodingTool && (kind !== "send" || (channel && (channel === "email" ? emailTo.length : to.trim())));
   // a hand-off is the one Send to agent / Send to coding agent (buttons.json); the others are this form's own words
   const verb = kind === "send" ? btn("regular_agent")
     : kind === "agent" ? btn(how === "general" ? "regular_agent" : "coding_agent") : kind === "goal" ? (plan ? "Plan it" : "Track it")
@@ -480,7 +481,7 @@ export default function NewSheet({ open, onClose, onDone, onOpenTask, inline = f
           {kind !== "chat" && <Label>{aboutLabel}</Label>}{/* ...New's own box: its title already asks it */}
           {/* ...THE CHAT'S OWN BOX (AgentSummary.PromptBox): paperclip, words, mic, Send - typing and Send make the task, start its agent and open
               its chat. With no AI connected it says so, with the way to connect one */}
-          <PromptBox text={words} setText={setText} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new" picks={kind === "chat" ? boxPicks : null}
+          <PromptBox words={words} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new" picks={kind === "chat" ? boxPicks : null}
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi} extra={!noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />

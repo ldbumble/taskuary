@@ -878,7 +878,7 @@ class WhatItDidInHisWords(unittest.TestCase):
               {'type': 'tool_result', 'name': 'c1', 'detail': {'tool_call_id': 'c1', 'result': out}}]
         [st] = sessionrecord.trace_steps(tr)
         self.assertEqual(st['did'], 'Clicked the "Account menu" button on x.example, then pressed Enter on x.example')
-        self.assertEqual(chatlog.tool_rows([chatlog.one_step(st)])[0]['line'], st['did'])
+        self.assertEqual(chatlog.tool_rows([chatlog.one_step(st)])[0]['did'], st['did'], 'the row carries the words to the page (agentSteps: detail.did)')
         self.assertEqual(bg.did_of('\n'.join(['TASKUARY-DID: Looked at the page'] * 4)), 'Looked at the page, then looked at the page, and 2 more')
 
     def test_the_browser_tools_calls_read_as_what_each_did_on_every_surface(self):
@@ -888,13 +888,14 @@ class WhatItDidInHisWords(unittest.TestCase):
         calls = [{'act': 'open', 'url': 'https://x.com/home'}, {'act': 'read'}, {'act': 'fill', 'fields': [{'ref': 'e9', 'text': 'Closed Dec 25'}]},
                  {'act': 'upload', 'ref': 'e10', 'files': ['post.png']}, {'act': 'click', 'ref': 'e12'}]
         rows = chatlog.tool_rows([chatlog.one_step({'k': 'tool', 'name': 'mcp__taskuary__browser', 'args': a, 'text': a['act']}) for a in calls])
-        self.assertEqual([r['line'] for r in rows], ['Opened x.com', 'Read the page', 'Typed into a box', 'Uploaded a file', 'Clicked on the page'])
-        self.assertEqual([r['did'] for r in rows], [r['line'] for r in rows], 'the page reads the same words (chatStream: detail.did)')
+        self.assertEqual([r['did'] for r in rows], ['Opened x.com', 'Read the page', 'Typed into a box', 'Uploaded a file', 'Clicked on the page'],
+                         'the page reads these words (agentSteps: detail.did)')
         # ...and the picture it took, read back, is its look at the page - never "read page-052853.png" (walk 28, B2)
         shot = chatlog.one_step({'k': 'tool', 'name': 'mcp__taskuary__browser', 'args': {'act': 'screenshot'}, 'output': r'Saved C:\out\TQ-0005\page-052853.png; show puts it in the chat.'})
         read = chatlog.one_step({'k': 'tool', 'name': 'Read', 'args': {'file_path': r'C:\out\TQ-0005\page-052853.png'}})
         other = chatlog.one_step({'k': 'tool', 'name': 'Read', 'args': {'file_path': r'C:\out\TQ-0005\menu.png'}})
-        self.assertEqual([r['line'] for r in chatlog.tool_rows([shot, read, other])], ['Took a picture of the page', 'Looked at the picture of the page', 'Read menu.png'])
+        self.assertEqual([r.get('did') for r in chatlog.tool_rows([shot, read, other])], ['Took a picture of the page', 'Looked at the picture of the page', None],
+                         "any other read is the page's to name")
 
 
 class WhatTheSiteDid(unittest.TestCase):

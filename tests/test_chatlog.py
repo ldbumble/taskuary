@@ -916,9 +916,9 @@ def test_every_tool_call_is_one_row_in_plain_words_and_summary_folds_them_to_one
              {'k': 'tool', 'name': 'WebFetch', 'args': {'url': 'https://www.uprinting.com/business-cards'}},
              {'k': 'said', 'text': 'Four tests pass; uprinting is cheapest.'}]
     rows = chatlog.tool_rows(steps)
-    assert [(r.get('line'), r.get('outcome')) for r in rows[:6]] == [
-        ('Ran pytest tests/test_totals.py', '4 passed'), *[('Read board-data-asks.txt', None)] * 3,
-        ('Searched the web for printer prices', None), ('Opened uprinting.com', None)]
+    assert [(r['name'], r.get('outcome')) for r in rows[:6]] == [('Bash', '4 passed'), *[('Read', None)] * 3, ('WebSearch', None), ('WebFetch', None)]
+    # ...its words are the page's alone (agentSteps.js): the server writes no line of its own for a call (the design judge, walk 2, 2026-12-07)
+    assert not any('line' in r or 'verb' in r for r in rows)
     assert rows[0]['size'] == len(big) and len(rows[0]['output']) < 3200, 'the output capped: its head and tail, and how big it was'
     t = chatlog.detailed({'kind': 'turn', 'state': 'done', 'text': 'Done.', 'steps': steps}, 'summary')
     assert [s['k'] for s in t['steps'] if s['k'] in chatlog.IN_SIGHT] == ['said'] and t['folded'] == 6      # ...its one line is the page's (chatStream.foldLine)
@@ -992,7 +992,7 @@ def test_codex_and_a_terminal_cli_log_write_their_steps_as_every_other_road():
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Two vendor files.')
     t = chatlog.read(s, tid, 'everything')['items'][-1]
     tool = next(x for x in t['steps'] if x['k'] == 'tool')
-    assert (tool['text'], tool['line']) == ('ls vendors', 'Ran ls vendors')
+    assert tool['text'] == 'ls vendors' and 'line' not in tool
     chatlog.steps_of(s, tid, 'pty1', [{'k': 'tool', 'name': 'Bash', 'text': 'pytest -q', 'output': '3 passed in 1s'}, {'k': 'you', 'text': 'his line'}])
     rows = s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Src LIKE 'pty1:%'", (tid,))
     assert len(rows) == 1, 'his line is the hand-over\'s, never a step'
@@ -1461,7 +1461,7 @@ def test_a_row_is_pushed_to_the_open_chat_as_it_is_written():
     finally: live.reset()
     turn = chatlog.read(s, tid, 'everything')['items'][-1]
     assert [(p['tid'], p['turn'], p['step']['id']) for p in got] == [(tid, turn['id'], 's:sid1:c1'), (tid, turn['id'], 's:sid1:m:m1')]
-    assert got[0]['step']['line'] and got[1]['step']['text'] == 'Running the suite.', 'in the read\'s own shape'
+    assert got[0]['step']['k'] == 'tool' and got[1]['step']['text'] == 'Running the suite.', 'in the read\'s own shape'
 
 
 def test_a_check_back_made_as_the_turn_filed_is_said_under_that_turn():

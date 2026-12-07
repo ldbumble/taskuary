@@ -5,7 +5,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
-import functools, hashlib, json, logging, os, re, sqlite3, threading, time, weakref
+import hashlib, json, logging, os, re, sqlite3, threading, time, weakref
 from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
@@ -1095,35 +1095,11 @@ def level_of(store, task: dict, own: str = None) -> str:
     return own if own in LEVELS else (v if (v := store.get_setting(SETTING[side], '')) in LEVELS else SHIPPED[side])
 
 
-# ...EVERY TOOL CALL IS ONE ROW IN PLAIN WORDS (the owner, 2026-11-19: "better showing what tools are run on the canvas but not a billion
-# details"): what it did and on what, its outcome in a few words where known, its output only behind the row - capped - and the same call made
-# again folded into "(3 times)". The words are read off the call's own structure (its name, its arguments), never off what it means.
-_DID = (('Ran', ('bash', 'shell', 'execute', 'powershell', 'local_shell_call', 'run')), ('Read', ('read', 'view', 'cat')),
-        ('Edited', ('edit', 'multiedit', 'apply_patch', 'str_replace')), ('Wrote', ('write', 'create', 'notebookedit')),
-        ('Searched the web for', ('websearch', 'web_search', 'search_web')), ('Opened', ('webfetch', 'fetch', 'open', 'navigate', 'browser')),
-        ('Searched for', ('grep', 'glob', 'search', 'find')))
+# ...EVERY TOOL CALL IS ONE ROW (the owner, 2026-11-19: "better showing what tools are run on the canvas but not a billion details"): its outcome
+# in a few words where known, its output only behind the row - capped. ITS WORDS ARE THE PAGE'S ALONE (website/src/agentSteps.js, from what the
+# tool is and what it answered - the design judge, walk 2, 2026-12-07: "Read 2026-06-01", "Ran bakery", "Used owner_memory" were a second namer
+# here, guessing a verb off the tool's name). Only what the server alone knows rides on the row: a gated act's own words (`did`, browsergate)
 OUT_N = 1500
-
-
-def _verb(name: str) -> str: return _verb_of(str(name or ''))
-@functools.lru_cache(maxsize=512)      # ...a tool's verb is its name's: a long chat asks it of the same few names a thousand times
-def _verb_of(name: str) -> str:
-    n = name.lower().rsplit('__', 1)[-1]
-    return next((v for v, ks in _DID if any(n == k or n.startswith(k) for k in ks)), 'Used')
-
-
-def _on(s: dict, verb: str) -> str:
-    import os, re
-    a = s.get('args') or {}
-    # ...and what it wrote BY ITS NAME, whichever argument holds it (the judge's walk, 2026-11-19: "wrote Directory" - a tool's own noun, not the folder)
-    f = s.get('file') or a.get('file_path') or a.get('path') or next((v for v in a.values() if isinstance(v, str) and ('/' in v or '\\' in v)), '')
-    if verb in ('Read', 'Edited', 'Wrote') and f: return os.path.basename(str(f).replace('\\', '/').rstrip('/')) or str(f)
-    if verb == 'Opened' and (u := a.get('url') or s.get('text')) and (m := re.match(r'https?://(?:www\.)?([^/\s]+)', str(u))): return m.group(1)
-    if verb == 'Ran': return str(s.get('detail') or a.get('command') or s.get('text') or '')[:160]
-    if verb == 'Used': return str(s.get('name') or 'a tool').rsplit('__', 1)[-1]
-    # ...a search in a few plain words: its query cut at a word, never the raw string run on (the whole of it is behind the row)
-    q = ' '.join(str(a.get('query') or a.get('pattern') or s.get('text') or '').split())
-    return q if len(q) <= 60 else q[:60].rsplit(' ', 1)[0].rstrip(',;:') + '…'
 
 
 def outcome(s: dict) -> str:
@@ -1143,7 +1119,7 @@ def _capped(out: str) -> dict:
 
 
 def tool_rows(steps: list, more: str = '') -> list:
-    """A turn's steps with each tool call as its one row (`line`, `outcome`, the output capped behind it) - one row per call, always: the same
+    """A turn's steps with each tool call as its one row (`outcome`, the output capped behind it) - one row per call, always: the same
     call again is the page's to fold (agentSteps' "(3 times)", keyed by its first call), never a row taken out of the list under its key.
     ...AND A PICTURE THE BROWSER TOOK, READ BACK, IS ITS LOOK AT THE PAGE (walk 28: "read page-052853.png" - the file name of a working
     screenshot as a step): a read of the file a browser call of this turn said it saved."""
@@ -1153,7 +1129,7 @@ def tool_rows(steps: list, more: str = '') -> list:
         if s.get('k') == 'tool' and str(s.get('name')).rsplit('__', 1)[-1] == 'browser':
             shots |= {os.path.basename(p.replace('\\', '/')) for p in re.findall(r'saved(?: to)? (\S+?\.png)', str(s.get('output') or s.get('out') or ''), re.I)}
         f = s.get('file') or (s.get('args') or {}).get('file_path') or (s.get('args') or {}).get('path') or ''
-        if s.get('k') == 'tool' and not s.get('did') and f and _verb(s.get('name')) == 'Read' and os.path.basename(str(f).replace('\\', '/')) in shots:
+        if s.get('k') == 'tool' and not s.get('did') and f and os.path.basename(str(f).replace('\\', '/')) in shots:
             s = {**s, 'did': 'Looked at the picture of the page'}
         out.append(s if s.get('k') != 'tool' else tool_row(s, more))
     return out
@@ -1194,7 +1170,7 @@ def _cut(s: dict, out: str, more: str) -> dict:
 # hands it, conversation.acp_of_trace): a long one carries what its shut row says - "Edited totals.py (+12 −3)" - and its diff comes with the
 # outputs when he opens it (turn_edits). The counts are the page's own (diffView.lineOps): lines removed and added, past the common head and tail
 EDIT_SHORT, DIFF_CAP = 2000, 4_000_000
-_AT_WORK = ('kind', 'state', 'at', 'verb')
+_AT_WORK = ('kind', 'state', 'at')
 
 
 def _lines(t) -> list:
@@ -1269,9 +1245,8 @@ def _edit_cut(s: dict, more: str) -> dict:
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
-    verb = _verb(s.get('name')); on = _on(s, verb)
-    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, 'line': s.get('did') or (f'{verb} {on}'.strip() if on else verb), 'verb': verb,
-           **({'outcome': o} if (o := outcome(s)) else {}), **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
+           **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 
 

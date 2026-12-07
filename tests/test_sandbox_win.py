@@ -17,6 +17,14 @@ def test_user_name_fits_windows():
     finally: os.environ['USERNAME'] = old or ''
     assert n == 'tq-agent-Alex-Doyle-' and len(n) <= 20
 
+def test_a_user_another_home_set_up_is_no_wall_here(tmp_path, monkeypatch):
+    """The owner's live app, 2026-12-07: a walk's Set up (its own home) made the agents' Windows user; his home had no key. Every start read "the
+    wall's key cannot be read by this account" and no step offered Set up. Where this home has no key, the wall is not set up here."""
+    from unittest import mock
+    monkeypatch.setattr(sw, '_key_file', lambda: tmp_path / 'wall.key')
+    with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'):
+        assert sw.why_not() == 'the wall agents run in is not set up on this computer yet'
+
 def test_env_block_is_sorted_and_ends_twice():
     assert sw.env_block({'b': '1', 'A': '2'})[:].startswith('A=2\0b=1\0\0')
 

@@ -101,7 +101,9 @@ def _logon_ok(pw: str) -> int:
 
 def why_not() -> str:
     "'' where an agent can start walled now, else why not in one line."
-    if not sid(): return "the wall agents run in is not set up on this computer yet"
+    # ...nor is it where the agents' user is there but no key is: a user another home's Set up made (a walk's, a second profile's) walls nobody
+    # here - that is a wall not set up for this account, with its Set up, never a key that "cannot be read" (the owner's live app, 2026-12-07)
+    if not sid() or not _key_file().exists(): return "the wall agents run in is not set up on this computer yet"
     try: pw = _key()
     except (OSError, UnicodeDecodeError): return "the wall's key cannot be read by this account"
     if (e := _logon_ok(pw)): return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()})"

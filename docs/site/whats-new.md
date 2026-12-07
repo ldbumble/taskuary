@@ -2,6 +2,24 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.1 - 2026-12-07
+
+- A task he started stays his on every turn; end_turn says what he sees; one writer for agent files
+- Words beside a call are a step before it; a link to a file on this computer is its name; the open probe skips a working chat's live reads
+- Evals: a turn's end refused for nothing on his screen is made good by the words drawn after it
+- Every agent search tool takes its words as `query`
+- A task opened over setup is drawn with its rail: only setup's own screen takes the width
+- The agent sandbox is a step of Setup, and a start before it is queued - never refused
+- His line that set a card aside: the held call is told it has no answer yet, with the way on; a post with no network: ask him
+- Monid's setup lives in the docs, beside the Reader source it serves - not in the README
+- A table in an agent's words is as wide as the words and stands whole
+- A task picked on the rail is laid out at once; only a section he opens slides
+- The charts skill draws its charts in the chat with `show`; a picture file only where a file is the point
+- A call held at a card his line set aside hears his line itself, read from the transcript
+- His paste in the page view always arrives, and arrives as a paste
+- A chat held at its end stays at its end when the browser opens beside it
+- A key redraws his words alone; a Settings search hit lands on its row in one move, framed inside it
+
 ## 0.4.8.0 - 2026-12-07
 
 - A settled card is in every read of its task; the mail he opens carries its files in its own row

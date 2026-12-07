@@ -413,6 +413,8 @@ def subagent_count() -> int:
 
 
 def is_permanent(err) -> bool:
+    from . import general, sandbox
+    if isinstance(err, BaseException) and any(isinstance(x, sandbox.NoWall) for x in general._chain(err)): return True      # ...no wall here (Linux): refused, never tried again
     s = str(err or '').lower()
     return any(k in s for k in PERMANENT)
 

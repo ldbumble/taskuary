@@ -53,6 +53,9 @@ TABLE = {
     # runs it in its folder, and one that keeps listening stays up for its task (serve.py) - never a command handed to him to type
     'outside_sandbox':   Rule(PRESS, "its sandbox refused it (no network, no port, none of your sign-in), so it runs outside the sandbox on your press", _ASK),
     'outside_folders':   Rule(PRESS, "it works outside this task's folders, and you keep agents in them (This computer, under Connections)", _ASK),
+    # a folder of his the wall agents run in does not reach - the operating system refused the agent there (readgate.wall_card): his yes opens
+    # it to every agent from then on (sandboxsetup.let_in)
+    'outside_wall':      Rule(PRESS, "the wall agents run in doesn't reach it - your yes opens it to every agent from then on", _ASK),
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
     'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
                              

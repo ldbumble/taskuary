@@ -245,3 +245,66 @@ def test_a_folder_of_his_is_copied_over_its_copy_in_place_even_where_the_old_one
         assert 'skills' in sandboxsetup.sync()
     assert (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, revised'
     assert not (h / 'claude' / 'skills' / 'stale.md').exists()
+
+
+SHARED, BS = ('D:/Shared' if os.name == 'nt' else '/srv/shared'), chr(92)
+
+def test_a_walled_call_the_os_refused_at_a_folder_raises_that_folders_card_and_his_yes_opens_it(his):
+    """The owner, 2026-12-06: "if it needs something it asks for permission once then it should be fine". A walled command failed with access
+    denied on <Shared>/plans.xlsx: the folder card a gate raises (readgate.ask, shellgate.check) is raised for <Shared>, his press opens the wall
+    for it (sandboxsetup.let_in) and the agent is told to try again."""
+    from taskuary import agents, readgate, shellgate, verdicts
+    s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
+    u = {'toolCallId': 'c1', 'status': 'failed', 'rawOutput': {'output': f"PermissionError: [Errno 13] Permission denied: '{SHARED}/plans.xlsx'"}}
+    at = agents.wall_refused(u)
+    assert at == f'{SHARED}/plans.xlsx'
+    assert agents.wall_refused({'rawOutput': {'output': f"Access to the path '{SHARED}{BS}plans.xlsx' is denied."}}) == f'{SHARED}{BS}plans.xlsx'
+    assert agents.wall_refused({'rawOutput': {'output': f"Error: EPERM: operation not permitted, open '{SHARED}/plans.xlsx'"}}) == f'{SHARED}/plans.xlsx'
+    assert agents.wall_refused({'rawOutput': {'output': 'fatal: not a git repository'}}) == ''
+    assert readgate.wall_card(s, tid, 'sid-1', at) == ''
+    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    card = json.loads(rv['DraftText'])
+    assert card['reads'] == [os.path.realpath(SHARED)] and card['what'] == 'read plans.xlsx in Shared'.replace('Shared', os.path.basename(SHARED))
+    fake, m1, m2 = _acls(); told = []
+    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), m1, m2, \
+         mock.patch.object(shellgate, '_tell', side_effect=lambda st, t, said, **k: told.append(said)):
+        assert verdicts.decide(s, rv, 'approve')['ok']
+        fake.grant.assert_called_once_with(os.path.realpath(SHARED), False)
+        # ...asked once: the next refusal there raises no second card, and opens the wall again in case its ACE went
+        assert readgate.wall_card(s, tid, 'sid-1', at) == ''
+    assert told and 'from now on' in told[0] and os.path.realpath(SHARED) in told[0]
+    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+
+
+def test_a_refusal_inside_what_the_wall_keeps_from_every_agent_is_the_fact_never_a_card(his):
+    from taskuary import readgate
+    s = MemoryStore(); tid = Factory(s).task(title='Look around', kind='general', status='in_progress')
+    assert 'which the wall keeps from every agent' in readgate.wall_card(s, tid, 'sid-1', str(config.home() / 'config.toml'))
+    assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
+
+
+def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and_starts_at_set_up(his):
+    "A start that cannot happen now is queued and retried (rule 4): the coding pane's start goes the same road as a turn's (general.queue_retry)."
+    from taskuary import agents, blackboard
+    s = MemoryStore(); tid = Factory(s).task(title='Fix the export', kind='coding', status='open')
+    s.upsert_agent('coding', 'coding', 'cli', '{}')
+    s.start_run(tid, 'coding', 'fix it', 'test')
+    from tests.test_developer_mode import real_switch
+    ps = real_switch()
+    for p in ps: p.start()
+    try:
+        with mock.patch.object(terminal, 'open_session', side_effect=sandbox.WallError(NOT_UP)), mock.patch.object(blackboard, 'drain_later'), \
+             pytest.raises(RuntimeError) as e:
+            terminal.start_on_task(s, tid)
+        assert str(e.value).startswith('The wall agents run in is not set up on this computer yet - press Set up on AI CLI agents')
+        q = s.get_dispatch(tid)
+        assert q and q['State'] == 'retrying' and not q.get('Turn') and tid in sandboxsetup.WAITING
+        # ...never dropped: a failed start's own count does not take it (record_failure), and his Set up tries it at once
+        assert blackboard.record_failure(s, tid, e.value, 'coding') == s.get_dispatch(tid)
+        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x', turn=None, agent='coding')
+        assert s.get_dispatch(tid)['State'] == 'retrying'
+        with mock.patch.object(blackboard, 'drain_later') as drain: sandboxsetup.ready_again(s)
+        assert drain.called and tid not in sandboxsetup.WAITING
+    finally:
+        for p in ps: p.stop()
+        sandboxsetup.WAITING.discard(tid)

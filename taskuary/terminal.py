@@ -2446,6 +2446,13 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             break
         except Exception as e:
             last_error = e
+            # ...A START THAT WAITS FOR ITS WALL (not set up yet) waits in the start queue as every start does (general.queue_retry), its one
+            # line said once, Set up the way on - never a failed start, and never a try on a backup brain, which waits for the same wall
+            from . import sandboxsetup
+            if (w := sandboxsetup.held(e)):
+                said = general.queue_retry(store, tid, e, w, turn=None, agent=agent)
+                store.add_comment(tid, 'router', 'agent', said)
+                raise RuntimeError(said) from e
             if i + 1 >= len(chain) or not hub_agents.availability_failure(e): raise
             store.add_comment(tid, 'router', 'agent',
                               f'{candidate} was unavailable before the session opened; trying {chain[i + 1]}.')

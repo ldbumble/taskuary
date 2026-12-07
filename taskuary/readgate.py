@@ -278,8 +278,7 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     over = lambda f, ns: write and any(os.path.isfile(os.path.join(f, n)) for n in ns if n and (replaces or (f, n) in whole))
     # ...outside the task's folders it runs while This computer is on, and is his card while it is off (presspolicy.outside)
     out += [pp.act('unknown', f'{_said(f, ns, verb)} with a program it reads from a variable', tool=verb, where=f, folder=f) if f in ran else
-            pp.act('overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read'), _said(f, ns, verb), tool=verb, where=f, folder=f)
-            for f, ns in held.items()]
+            ask(f, ns, write, 'overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read')) for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
     named = ', '.join(dict.fromkeys(' '.join(str(u).split())[:60] for u in unread or () if str(u).strip()))
@@ -287,6 +286,26 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read'),f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
+
+
+def ask(folder: str, names: list, write: bool, kind: str) -> dict:
+    "THE ONE FOLDER STEP his card asks about, on both roads that raise it: a gate's judge (This computer off), and the wall's refusal (wall_card)."
+    verb = 'write' if write else 'read'
+    return pp.act(kind, _said(folder, names, verb), tool=verb, where=folder, folder=folder)
+
+
+def wall_card(store, tid, sid, path, write: bool = False) -> str:
+    """A walled agent's call the operating system refused at `path` (agents.wall_refused): the folder's card, raised as a gate's is
+    (shellgate.check) - his yes opens it to every agent (sandboxsetup.let_in) and the agent is told. -> '' once raised, or the fact where the
+    wall keeps that place from every agent. A folder he already let in is opened again (its ACE gone missing), unless the call wanted more."""
+    from . import sandboxsetup, shellgate
+    p = resolved(os.path.expanduser(str(path)))
+    folder, name = (p, '') if os.path.isdir(p) else (os.path.dirname(p), os.path.basename(p))
+    if (why := sandboxsetup.walled_off(folder)): return why
+    kept = next((w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))), '')
+    if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return ''
+    shellgate.check(store, tid, sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')])
+    return ''
 
 
 def skills_folder():

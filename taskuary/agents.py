@@ -1790,6 +1790,18 @@ SANDBOX = re.compile(r'No credentials are available in the security package|SEC_
 # ...AND A PUSH INSIDE TASKUARY'S OWN WALL (sandbox.py), which holds none of his sign-ins: git's own messages for a credential it could not read
 # or that was refused, said as that and the way on - Taskuary's git tool, whose press pushes with his sign-in
 WALL_GIT = re.compile(r"could not read (?:Username|Password) for '[^']*'|Authentication failed for '[^']*'|Permission denied \(publickey")
+# ...AND A CALL THE WALL'S OWN OPERATING SYSTEM REFUSED AT A PATH (the owner, 2026-12-06: "if it needs something it asks for permission once then it
+# should be fine"): the path read off each runtime's own error format - .NET's "Access to the path '...' is denied", Python's "[Errno 13]
+# Permission denied: '...'", node's "EPERM|EACCES: ..., <syscall> '...'", a POSIX tool's "<tool>: <path>: Permission denied" - never words judged
+WALL_REFUSED = re.compile(r"Access to the path '([^']+)' is denied|\[Errno 13\] Permission denied: '([^']+)'"
+                          r"|(?<![A-Za-z])E(?:PERM|ACCES): [^,'\n]*, \w+ '([^']+)'|^[\w.-]+: ((?:/|[A-Za-z]:[\\/])[^:\n]+): Permission denied", re.M)
+def wall_refused(u) -> str:
+    "The path a walled call met the operating system's refusal at, read off its update's output - '' for any other."
+    def texts(x):
+        if isinstance(x, str): yield x
+        elif isinstance(x, dict): yield from (t for v in x.values() for t in texts(v))
+        elif isinstance(x, (list, tuple)): yield from (t for v in x for t in texts(v))
+    return next((next(g for g in m.groups() if g) for t in texts(u) if (m := WALL_REFUSED.search(t))), '')
 def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
     "What an ACP update says when a command it reports met its sandbox's own refusal - '' for any other."
     from . import sandbox
@@ -1854,8 +1866,15 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         def heard(u, seen=client.on_update, once=[], lines={}):
             seen(u)
             if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
-            gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
+            # ...the wall refused it at a folder of his: that folder's card, as a gate raises one (readgate.wall_card) - or the fact, where no
+            # yes opens it
+            if sandbox.on() and gstore is not None and str(task_id or '').isdigit() and (at := wall_refused(u)):
+                from . import readgate
+                try: fact = readgate.wall_card(gstore, int(task_id), client.session_id, at, write=gate_.tool_of(u)['kind'] == 'edit')
+                except Exception as e: fact = ''; logger.warning(f'acp: task {task_id} - no card for the folder the wall refused ({at}): {e}')
+                if not fact: return
+            elif not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
+            else: gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
             if once: return
             once.append(fact)
             def say():

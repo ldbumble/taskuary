@@ -267,7 +267,7 @@ def ready_again(store):
     from . import blackboard, general
     for tid in list(WAITING):
         WAITING.discard(tid)
-        if (store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
+        if store.get_dispatch(tid):                  # ...a turn's try again, or a coding session's start (terminal.start_on_task)
             store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, 0.5)
 

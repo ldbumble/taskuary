@@ -227,15 +227,16 @@ def provider_down(e) -> str:
         if isinstance(e, requests.ConnectionError): return DOWN[3]
     return ''
 def _until(e): return next((x.until for x in _chain(e) if getattr(x, 'until', None) is not None), None)
-def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = False) -> str:
+def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = False, turn: str = RETRY_TURN, agent: str = 'assistant') -> str:
     """The turn queued for its next try (the start queue's row, Turn RETRY_TURN) -> the one line the chat holds. `fresh`: his own line or Try
     again failed - a new round of tries. Past RETRY_WAITS the queue lets go, and the line says Try again is his. `soon`: tried at once - another
-    AI stands in for the one that failed (GeneralSession._moved_off)."""
+    AI stands in for the one that failed (GeneralSession._moved_off). `turn` None: a coding session's start, which the drain starts again
+    (terminal.start_on_task) - its row the start queue's own, `agent` its role."""
     from datetime import datetime, timedelta
     from . import blackboard
     from . import harness
     q = store.get_dispatch(tid) or {}
-    n = 1 if fresh or q.get('Turn') != RETRY_TURN else int(q.get('Attempts') or 0) + 1
+    n = 1 if fresh or q.get('Turn') != turn or q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1
     # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
         harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
@@ -248,9 +249,9 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     wait = 1 if soon else RETRY_WAITS[n - 1]
     if not soon and (until := _until(e)): wait = max(wait, (until - datetime.now()).total_seconds())
     at = datetime.now() + timedelta(seconds=wait)
-    store.enqueue_dispatch(tid, None, 'assistant', why, turn=RETRY_TURN)
+    store.enqueue_dispatch(tid, None, agent, why, turn=turn)
     store._exec("UPDATE dispatchq SET Turn=?, Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?",
-                (RETRY_TURN, n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
+                (turn, n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, wait + 0.5)
     return retry_said(why, None if soon else at, tid)
 def retry_said(why: str, at, tid=None) -> str:

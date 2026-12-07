@@ -30,7 +30,7 @@ def test_a_scratch_home_and_the_flag_install_the_switch():
     patched = ('reply_to_message', 'reconcile_sent', 'send_probe')
     keep = {n: getattr(outbound, n) for n in patched}
     from taskuary import agents, concierge, general, llm
-    others = [(terminal, 'start_on_task'), (general, 'start_session'), (agents, 'coding_ready'), (llm, 'build_llm'), (concierge, 'brain')]
+    others = [(terminal, 'start_on_task'), (general, 'start_session'), (agents, 'coding_ready'), (agents, 'cli_ready'), (llm, 'build_llm'), (concierge, 'brain')]
     saved = [(m, n, getattr(m, n)) for m, n in others]
     try:
         with mock.patch.dict(os.environ, {faults.ENV: '1', 'TASKUARY_HOME': tempfile.mkdtemp()}):

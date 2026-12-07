@@ -1,5 +1,7 @@
 """New synthetic browser edits must never relax the demo's production routes."""
 import importlib.util, sys
+
+import pytest
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -17,10 +19,13 @@ def test_private_fixture_edits_preserve_all_production_demo_refusals(tmp_path, m
     # ...and every other function of the app the fixture swaps for a scripted one (rulebook.decide, browserview.state, browsergate._run):
     # it is written to live as long as its own process, and left in place here the scripted ones answered whichever test files shared
     # this run - /api/advice failed in two of them on an argument the script had never heard of (2026-11-10).
+    # ...on a monkeypatch of its own, undone as this test ends: on the shared one it was undone after the suite's own stand-ins had put
+    # the real functions back, and set every later test's server._brainless to "an AI is connected" (test_no_ai_no_start, CI 2026-12-07)
+    sweep = pytest.MonkeyPatch()
     for name, mod in list(sys.modules.items()):
         if not name.startswith('taskuary'): continue
         for k, v in list(vars(mod).items()):
-            if callable(v) and not isinstance(v, type): monkeypatch.setattr(mod, k, v)
+            if callable(v) and not isinstance(v, type): sweep.setattr(mod, k, v)
     cases = [(method, path) for method in ('GET', 'POST', 'PATCH', 'PUT', 'DELETE')
              for path in ('/api/ingest/push', '/api/sync', '/api/tools/run',
                           '/api/reviews/1/decide', '/api/reviews/1', '/api/terminals',
@@ -60,6 +65,7 @@ def test_private_fixture_edits_preserve_all_production_demo_refusals(tmp_path, m
             assert client.post('/api/fixture/processing/background', json=bad).status_code == 422
         assert list(db.cx.iterdump()) == before
     finally:
+        sweep.undo()
         if client:
             client.close()
         db.close()

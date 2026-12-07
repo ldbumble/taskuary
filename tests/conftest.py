@@ -940,12 +940,13 @@ def no_stop_carryover():
 
 
 @pytest.fixture(autouse=True)
-def an_ai_is_connected(request):
+def an_ai_is_connected(request, monkeypatch):
     """The suite's agent starts mock the session, not a connected AI - server._brainless (no AI, no start) would refuse every one.
-    A module that tests the refusal itself sets REAL_BRAIN_GATE = True."""
+    A module that tests the refusal itself sets REAL_BRAIN_GATE = True. On the test's own monkeypatch, so it is undone in order with
+    the test's: a test that set every taskuary callable to what it was then (test_browser_change_fixture) left this stand-in for good."""
     srv = sys.modules.get('taskuary.server')
-    if getattr(request.module, 'REAL_BRAIN_GATE', False) or srv is None: yield; return
-    with mock.patch.object(srv, '_brainless', lambda coding: ''): yield
+    if getattr(request.module, 'REAL_BRAIN_GATE', False) or srv is None: return
+    monkeypatch.setattr(srv, '_brainless', lambda coding: '')
 
 
 def start_home(store):

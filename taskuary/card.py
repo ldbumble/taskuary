@@ -200,9 +200,11 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
         out = [{'id': f'trust:{tid}', 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
                 'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h else []
         # ...A STEP ON A PAGE IS ONE CARD (pagestep): its ask (`on_page`) where asks are read, never its review's card beside it as well
+        # ...where that ask is open: a card whose step stands asked of nobody is still its own card to press, never in no list at all
         if asks:
-            from .pagestep import _cards
-            pg = {r['ReviewId'] for r in _cards(store, tid)}
+            from .pagestep import _cards, _open
+            asked = {r['RequestId'] for r in _open(store, tid)}
+            pg = {r['ReviewId'] for r in _cards(store, tid) if json.loads(r['DraftText'] or '{}').get('request') in asked}
             line = [x for x in line if not (x.get('rids') and set(x['rids']) <= pg)]
         return out + line + (_asks(store, tid) if asks else [])
     out, st = [], cq.state(store, tid)

@@ -1620,11 +1620,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({**keep, 'held': True}))
             return f"Kept; card {c['id']} ({c['what'] or 'a card'}) still waits for his press - nothing drawn."
         selfclose.keep_mark(tid, 'summary', selfclose.summary_mark(keep))
+        # ...ITS JOB UNMET, ITS CARD NEVER ANSWERED AND NOTHING IN FRONT OF HIM IS A DEAD END, SO THE TURN IS NOT ANSWERED "Kept." (five walks on
+        # three brains, 2026-12-06: told the fact, each agent answered his question under the reply to Gail, said its goal was not met, and
+        # stopped - nothing waited and the reply never went): its end is kept, and the call answers what is owed and the way on, as a failure
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
         # ...AND ITS ANSWER IS WHAT WAS KEPT, NOTHING MORE (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a
         # second message): nothing in it asks for more words - what it writes after is drawn like any words it says
-        return 'Kept.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        said = 'Kept.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        if a.get('nothing_left') is False and never_answered(store, tid): raise ValueError(said)
+        return said
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate
         if a.get('withdraw') is True:
@@ -1733,14 +1738,18 @@ def left_open(store, tid) -> str:
     # false ... the reply hasn't been sent" - was answered "Kept." with the chat at rest and no card to press)
     # ...AND WHOSE DECISION IT WAS (CLAUDE.md: "an agent is told whose decision a no was"; three walks on two brains, same day: told only that
     # the card was set aside, each reported it to him as his own choice - "the draft was set aside without being sent" - and stopped)
+    return ''.join(f' {f}' for f in facts + [x for x in (never_answered(store, tid),) if x])
+
+def never_answered(store, tid) -> str:
+    "Task `tid`'s newest card, where his line set it aside before he pressed or dismissed it: what it was, that nothing went, the way on - else ''."
+    from .card import state_of
     from .cardqueue import what
     r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? AND Kind<>'action' ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
-    from .card import state_of
-    if r and state_of(r) == 'set_aside':
-        # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
-        # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
-        facts.append(f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen when he wrote his line, as any waiting card does. Nothing went and no card stands in its place.\nNext: propose puts it in front of him again")
-    return ''.join(f' {f}' for f in facts)
+    if not (r and state_of(r) == 'set_aside'): return ''
+    # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
+    # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
+    return (f"{what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True).capitalize()} was never answered: he neither pressed nor dismissed it - it "
+            "left his screen when he wrote his line, as any waiting card does. Nothing went and no card stands in its place.\nNext: propose puts it in front of him again")
 
 
 def _review(store, tid: int, a: dict, doors: dict) -> str:

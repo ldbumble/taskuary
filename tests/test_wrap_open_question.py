@@ -136,3 +136,21 @@ def test_a_reply_his_line_set_aside_unsent_is_what_end_turn_says_is_open():
     got = json.loads(agenttools.came(s, [eid], 'He wrote: why?'))
     # ...and its call did not go: no ok, no done - his line is what happened meanwhile, never what came of the card
     assert got['ok'] is False and 'done' not in got and 'never answered' in got['not_done'] and got['meanwhile'] == 'He wrote: why?'
+
+
+def test_a_turn_that_ends_its_job_unmet_with_its_card_never_answered_is_not_ended_kept():
+    """Five walks on three brains, 2026-12-06: he asked "why did you say Friday?" under the reply to Gail, the agent answered him, said its job
+    was not met (nothing_left: false) and stopped - told the card was never answered, it was still answered "Kept." and the reply never went.
+    Such an end is kept, and the call fails with what is owed and the way on; a job it says is met, or a card that stands, ends as before."""
+    import pytest
+    from taskuary import agenttools, proposals
+    s = MemoryStore(); tid, mid = vendor_task(s)
+    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply',
+                        'DraftText': 'Yes, Friday at 10 works.'})
+    s.decide_review(rid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
+    with pytest.raises(ValueError, match='never answered[^$]*Next: propose'):
+        agenttools.call(s, tid, 'end_turn', {'did': 'Told him why Friday.', 'nothing_left': False}, {})
+    assert agenttools.call(s, tid, 'end_turn', {'did': 'He chose not to reply.', 'nothing_left': True}, {}).removeprefix(agenttools.DONE).startswith('Kept')
+    # ...and once the agent put it in front of him again, its end is kept as any end under a card that waits
+    s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply', 'DraftText': 'Yes, Friday at 10.'})
+    assert 'never answered' not in agenttools.call(s, tid, 'end_turn', {'did': 'Raised the reply again.', 'nothing_left': False}, {})

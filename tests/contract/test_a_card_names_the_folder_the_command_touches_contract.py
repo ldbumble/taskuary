@@ -94,5 +94,5 @@ def test_a_refusal_with_no_line_names_only_what_is_there_in_its_shells_folder(wo
 
 def test_a_file_tools_relative_path_is_read_in_its_sessions_folder_or_is_unknown(world):
     assert readgate.tool_paths({'file_path': 'market/notes.md'}) == [None]
-    assert readgate.tool_paths({'file_path': 'market/notes.md'}, cwd=str(world / 'work')) == [os.path.join(str(world / 'work'), 'market', 'notes.md')]
-    assert readgate.at('~/market') == os.path.join(str(world / 'home'), 'market') and readgate.at('market') is None
+    assert [_n(p) for p in readgate.tool_paths({'file_path': 'market/notes.md'}, cwd=str(world / 'work'))] == [_n(world / 'work' / 'market' / 'notes.md')]
+    assert _n(readgate.at('~/market')) == _n(world / 'home' / 'market') and readgate.at('market') is None

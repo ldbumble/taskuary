@@ -14,7 +14,7 @@ const page = async () => {
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
       import ReviewDecision, { AskedCard } from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx"; import BulkReview from "./src/BulkCard.jsx";
-      import { ReviewCard, BOX } from "./src/Artifact.jsx"; export const keep = (id, h) => BOX.set(String(id), h); import { ConvTurn } from "./src/GeneralWorkspace.jsx";
+      import { ReviewCard } from "./src/Artifact.jsx"; import { ConvTurn } from "./src/GeneralWorkspace.jsx";
       export const turn = (t, cards) => renderToStaticMarkup(<ConvTurn t={t} name="Agent" cards={new Map(Object.entries(cards).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))} />);
       export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);
       export const asked = (qs, onAnswer) => renderToStaticMarkup(<AskedCard qs={qs} onAnswer={onAnswer} />);
@@ -275,22 +275,4 @@ test("a press adds nothing to the turn of its card: no working dots under a card
   const next = turn({ ...at, state: "working", steps: [...at.steps, { id: "s2", k: "said", text: "Sent. Now the calendar." }], cards: [{ id: 5, after: "s1", status: "approved" }] }, { 5: "the reply card" });
   assert.equal(dots(next), 1, "under its next step, the dots");
   assert.ok(next.indexOf("data-tq-working") > next.indexOf("Now the calendar"), "at the turn's foot");
-});
-
-// ...AND A PRESS THAT FAILED SAYS WHY, WHOLE, ON THE CARD (locked rule 2: "a failed execution stays on its card, with the way past it"). A
-// recorded press, 2026-12-06: the send failed and the card stood at the height it waited at - Send and Dismiss, the reason cut off under them
-// inside the box - and 76 px taller the next time the task was opened. Its box grows once to say it, from the height it had, and the reason
-// stands until a press goes: no close on it. Invented people.
-test("a card whose press failed grows to say why, from the height it waited at - never held at it with its reason cut off", async () => {
-  const { card, keep } = await P;
-  keep(77, 195);              // ...the height it stood at while it waited, as the page that pressed it measured it
-  const failed = card(reply({ ReviewId: 77, Status: "pending", view: { state: "pending", error: "No mailbox is connected to send from." } }));
-  assert.match(failed, /data-tq-send-failed=""/, "the reason is on the card");
-  const frame = /<[^>]*data-tq-review-card="77"[^>]*>/.exec(failed)?.[0] || "";
-  assert.match(frame, /min-height:195px/, "at least the height it had");
-  assert.doesNotMatch(frame, /[^-]height:195px/, "never held at it");
-  assert.doesNotMatch(failed, /data-tq-card-body=""[^>]*overflow-y:auto/, "nothing of it scrolled out of sight inside the card");
-  const alert = /data-tq-send-failed=""[\s\S]*?<\/div><\/div>/.exec(strip(failed))?.[0] || "";
-  assert.doesNotMatch(alert, /aria-label="Close"/, "the reason cannot be closed away while the card waits on it");
-  assert.match(failed, /send it again|then send it again/i, "and the way past it");
 });

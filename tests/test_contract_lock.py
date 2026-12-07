@@ -23,7 +23,9 @@ PERF = ('tests/processing/test_presses_count_statements.py',)
 # ...and every card the same box in every state, a failure said in its row (the owner, 2026-12-06: "all flaws fix like this and then lock")
 # ...and every view and file frame drawn at its final size from its first frame (the owner, 2026-12-06: "all flaws fix like this and then lock")
 # ...and one step line per tool, read from its outcome (the owner, 2026-12-06: "all flaws fix like this and then lock")
-LAYOUT = ('website/test/chatLayout.test.mjs', 'website/test/cardBox.test.mjs', 'website/test/viewBox.test.mjs', 'website/test/stepLine.test.mjs')
+# ...and nothing that comes and goes inside the transcript: the working dots over its foot (the owner, 2026-12-06: "all flaws fix like this and then lock")
+LAYOUT = ('website/test/chatLayout.test.mjs', 'website/test/cardBox.test.mjs', 'website/test/viewBox.test.mjs', 'website/test/stepLine.test.mjs',
+          'website/test/transientOverlay.test.mjs')
 def now() -> dict:
     return {**{f'tests/contract/{p.name}': _sha(p.read_text(encoding='utf-8')) for p in sorted(CONTRACT.glob('*.py'))}, f'CLAUDE.md#{SECTION}': _sha(section()),
             AGENTS: _sha((ROOT / AGENTS).read_text(encoding='utf-8')), **{f: _sha((ROOT / f).read_text(encoding='utf-8')) for f in PERF + LAYOUT}}

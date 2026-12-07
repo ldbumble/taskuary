@@ -266,11 +266,9 @@ const workRows = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? [p
 // and "1 step - used a tool" named nothing): counted from those rows, in their own words - the first few, then how many more
 const FEW = 3, LEADS = "skill";
 const lower = (t) => String(t || "").replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase());
-// ...and rows of one kind say it once, counted (walk 5: "read 3 web pages, read 4 web pages" - two runs of reads cut by a sentence)
-// ...where the kind's own word is the count of what each did; every other row is said by its OWN line (agentSteps), the same row by row or
-// folded - never a kind's word in its place (the tools judge, 2026-12-06: three mailbox reads were "searched your mail", one "Read your mailbox")
-const KIND_SAID = { read: (k) => `read ${plural(k, "file")}`, page: (k) => `read ${plural(k, "web page")}`, run: (k) => `ran ${plural(k, "command")}`,
-  edit: (k) => `changed ${plural(k, "file")}`, search: (k) => `searched files ${k} times`, web: (k) => `searched the web ${k} times` };
+// ...EVERY ROW SAID BY ITS OWN LINE (agentSteps, from what its tool is and what it answered), a line said twice said once, counted - never a word
+// of a guessed kind counted in its place (the design judge, walk 2, 2026-12-07: two web searches read "searched files 2 times", reads of the
+// owner's documents "read 2 files", mailbox reads "searched your mail")
 const calls = (r) => r.n || 1;
 // ...ONE COUNTING UNIT (the judge's walk, 2026-11-19: "1 step - ..., and 2 more" - the head counted rows, the tail counted calls): every
 // number is of calls - a row folding three calls is three steps - and "and N more" is the steps the named words did not cover
@@ -284,13 +282,10 @@ export const foldLine = (parts) => {
   // all): his skill read by name (agentSteps `skill`) is named first, wherever in the turn it was read - never lost in "and 3 more"
   kinds.sort((x, y) => (y === LEADS) - (x === LEADS));
   // ...and a row that is its command (agentSteps `code`) is counted, never quoted: the line read "1 step - ran $p = '..\..\attachments…'" (walk 18)
-  const words = kinds.flatMap((k) => { const rs = by.get(k), c = rs.reduce((t, r) => t + callsOf(r), 0);
+  const words = kinds.flatMap((k) => { const rs = by.get(k), once = new Map();
     // ...a call still at work in its present - "opening youtube.com", never "opened" over one that never finished (another owner's screen, 2026-11-29)
-    if ((rs.length > 1 || rs.some((r) => r.code)) && KIND_SAID[k]) return [[KIND_SAID[k](c), c]];
-    // ...a line said twice is said once, its calls counted with it
-    const once = new Map();
-    for (const r of rs) { const w = lower(r.status === "running" ? r.doing || present(r.summary) : r.summary); once.set(w, (once.get(w) || 0) + callsOf(r)); }
-    return [...once]; }).filter(([w]) => w);
+    for (const r of rs) { const w = r.code ? "" : lower(r.status === "running" ? r.doing || present(r.summary) : r.summary); once.set(w, (once.get(w) || 0) + callsOf(r)); }
+    return [...once].map(([w, c]) => [w || `ran ${plural(c, "command")}`, c]); }).filter(([w]) => w);
   const said = words.slice(0, words.length > FEW ? FEW - 1 : FEW), more = n - said.reduce((t, [, c]) => t + c, 0);
   return `${plural(n, "step")}${said.length ? ` - ${said.map(([w]) => w).join(", ")}${more > 0 && words.length > said.length ? `, and ${more} more` : ""}` : ""}`;
 };

@@ -324,9 +324,9 @@ const SHOWN = { table: "a table", chart: "a chart", checklist: "a checklist", li
 const asked = (w) => (w ? ` for ${quoted(w)}` : ""), asking = (w) => (w ? ` for "${clip(w, 60)}"` : "");
 const OWN = {
   mytask: () => ({ kind: "task", summary: "Looked at the task's emails" }),
-  searchmessages: (a) => ({ kind: "mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`,
+  searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`,
     doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
-  readmailbox: (a) => ({ kind: "mail", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
+  readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
     doing: `Reading your mailbox${asking(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
   readmessage: () => ({ kind: "mail", summary: "Read an email" }),
   readattachment: () => ({ kind: "read", summary: "Read an attachment" }),
@@ -654,7 +654,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   // ...and WHAT IT SAID STAYS WHERE IT SAID IT, at work and filed alike: the answer's own repeat of it is the server's to leave out (chatlog `tail`)
   return group(steps).map(tidy);
 }
-const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, never, ...s }) => {
+const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, never, stem, ...s }) => {
   if (s.kind !== "helper" || !(kids?.length || task)) return s;
   // ...a helper reads by its own work: at it, "Handing part of the work to a helper: …"; done, the work itself in plain words - "Fetch Boston
   // catering prices · 4 steps" (walk 5, 2026-11-19: "helper: … (done)" said the machinery, not the work) - its steps under it
@@ -668,14 +668,19 @@ const listOf = (xs, n = 3) => { const u = [...new Set(xs.filter(Boolean))]; retu
 const together = (run) => {
   const k = run[0].kind, n = run.length;
   // ...by their names, never the folder they sit in (walk 8: "Read 2 files in TQ-0001/" - the task's own outputs folder, Taskuary's word)
-  if (k === "read") return run.every((s) => named(s.file)) ? `Read ${andList([...new Set(run.map((s) => baseName(s.file)))])}` : `Read ${n} files`;
+  // ...only files it named are files: a read of anything else is said by its own line (walk 2: reads of his documents were "Read 2 files")
+  if (k === "read" && run.every((s) => named(s.file))) return `Read ${andList([...new Set(run.map((s) => baseName(s.file)))])}`;
   if (k === "search") { const ws = listOf(run.map((s) => plainPat(s.pattern) && quoted(s.pattern))); return ws ? `Searched files for ${ws}` : "Searched files"; }
   // ...a search given no words says none (the walk, 2026-11-21: "searched your mail for , searched your documents")
   if (k === "web") { const ws = listOf(run.map((s) => s.q && quoted(s.q))); return ws ? `Searched the web for ${ws}` : "Searched the web"; }
   // ...pages read, never the agent's own browser at work: two looks at its page read "Read 2 web pages" (design round 5, 2026-11-19)
   if (k === "page" && !run.some((s) => s.browser)) { const h = [...new Set(run.map((s) => s.host).filter(Boolean))]; return h.length === 1 ? `Read ${n} pages on ${h[0]}` : h.length ? `Read ${n} pages (${listOf(h)})` : `Read ${n} web pages`; }
-  if (k === "mail" && run.every((s) => s.q !== undefined)) { const ws = listOf(run.map((s) => s.q && !s.q.includes("$") && quoted(s.q))); return ws ? `Searched your mail for ${ws}` : "Searched your mail"; }
-  if (k === "edit") return `Changed ${n} files`;
+  // ...one tool's mail calls by that tool's own words ("Read your mailbox", "Searched your mail"), their words listed (walk 2: three mailbox reads in a
+  // row read "Searched your mail")
+  if (k === "mail" && run.every((s) => s.q !== undefined)) { const ws = listOf(run.map((s) => s.q && !s.q.includes("$") && quoted(s.q))), own = run[0].stem;
+    return own ? `${own}${ws ? ` for ${ws}` : ""}` : null; }
+  // ...by the files it changed, each once: three edits of one file were "Changed 3 files"
+  if (k === "edit" && run.every((s) => named(s.file))) return `Changed ${andList([...new Set(run.map((s) => baseName(s.file)))])}`;
   return run.every((s) => s.summary === run[0].summary) ? `${run[0].summary} (${n} times)` : null;
 };
 const statusOf = (run) => run.some((s) => s.status === "running") ? "running" : run.some((s) => s.status === "error") ? "error"
@@ -703,6 +708,8 @@ function group(steps) {
     while (j < steps.length && "raw" in steps[j] && !steps[j].kids?.length && steps[j].kind === s.kind
            // ..."(2 times)" only for the same command: two scripts of one length are two - and a call the agent titled stands as its own row,
            // in its own words, never merged into ours ("Read a.ts, b.ts and 2 more"): only the same title again is "(2 times)"
+           // ...and only calls of ONE tool: a kind is a guess, a tool is what it is (walk 2: a read of his documents joined "Read 2 files")
+           && steps[j].tool === s.tool
            && (["read", "search", "web", "page", "edit"].includes(s.kind) && !s.titled && !steps[j].titled
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
                || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))

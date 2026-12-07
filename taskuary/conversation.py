@@ -283,10 +283,11 @@ def came(x: dict) -> tuple:
     return (int(ep(x.get('CreatedAt'))), _after(x.get('Body')), 1, x['CommentId'])
 
 
-def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing: bool = False, own: bool = False, said: str = '') -> int:
+def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing: bool = False, own: bool = False, said: str = '', mails=()) -> int:
     """THE ONE HAND-OVER. Called ONCE at the moment a road gives the agent its input: `lines` - his lines it takes now, as they waited
     (store.take_lines' rows), or the name (LineId) of one sent this moment - its words `said`, not kept yet; `turn` - a turn begins, and with it the agent is told everything
     that came in or was pressed since its last one (its events, events.take), so those are heard here too, and the turn's own start is marked.
+    `mails`: messages the agent itself put on the task (agenttools.joined) - heard as it placed them, at that step, never news by the box.
     `standing`: a line that begins a turn at the press - what already stood in the chat unheard is heard with it, before it, so nothing
     drawn moves under his line. `own`: the turn is his - his words a door filed itself, or his press (general.his_turn). Each input once,
     whoever calls and however often. -> how many were new.
@@ -313,6 +314,7 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
                  if x['T'] >= since or f"m:{x['MessageId']}" not in drawn]
         # ...a press stands where he made it (his stop is drawn the moment it is pressed): the lines that waited enter under it
         refs += [((0, ep(p[1]), i), 'press', str(p[0])) for i, p in enumerate(general.presses(store, tid)) if ep(p[1]) >= since]
+    if mails: refs += [((0, x['T'], x['MessageId']), 'mail', str(x['MessageId'])) for x in _mail(store, tid) if x['MessageId'] in {int(m) for m in mails}]
     refs += [((1, *came(x)), 'line', str(x.get('LineId') or '')) if isinstance(x, dict) else ((2, i), 'line', str(x))
              for i, x in enumerate(lines) if x]
     refs = [(k, r) for _, k, r in sorted(refs, key=lambda x: x[0]) if r]

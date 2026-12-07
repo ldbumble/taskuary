@@ -463,7 +463,7 @@ def _hands(store, tid: int, sid: str, name: str, a: dict) -> str:
         if p.suffix.lower() in ('.pdf', '.docx', '.xlsx', '.pptx'):
             got = attachtext.read(p.name, p.read_bytes())
             return _part(got.get('text') or f"{p.name}: {got.get('note') or 'nothing in it to read'}", a)
-        return _part(p.read_text(encoding='utf-8', errors='replace'), a)
+        return _part(p.read_text(encoding='utf-8-sig', errors='replace'), a)
     if name in ('file_write', 'file_edit'):
         # ...and a write outside them waits as a read does - Taskuary's own data and settings never (red team F2, readgate.judge write=True)
         from . import gate, readgate

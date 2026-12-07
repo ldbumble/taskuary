@@ -339,3 +339,18 @@ class TwoMattersOnOneTaskTests(unittest.TestCase):
         text = context.came_in(self.s, a['task_id'])
         self.assertIn('2 messages from 2 threads or chats', text)
         self.assertIn('"Laptop for the new starter"', text); self.assertNotIn('triage', text); self.assertNotIn('attached:', text)
+
+
+# EVERY FILE TASKUARY HANDS AN AGENT TO READ GOES THROUGH ONE WRITER (context.put) - and on Windows carries UTF-8's mark (walk 2b, 2026-12-07:
+# Windows PowerShell 5.1's Get-Content read a stranger file with no mark as ANSI, and the agent read "Gail�?Ts" for "Gail's")
+def _as_ps51_reads(b: bytes) -> str: return b[3:].decode('utf-8') if b.startswith(b'\xef\xbb\xbf') else b.decode('cp1252', errors='replace')
+def test_a_file_written_for_an_agent_reads_right_in_windows_powershell(tmp_path):
+    from taskuary import origin
+    words = "Gail’s note — “Friday at 10” 🎉"
+    p = Path(context.put(tmp_path / 'TQ-0001.md', words))
+    assert p.read_bytes().startswith(b'\xef\xbb\xbf') == (os.name == 'nt')
+    if os.name == 'nt': assert _as_ps51_reads(p.read_bytes()) == words
+    assert p.read_text(encoding='utf-8-sig') == words
+    with mock.patch.object(origin, 'stranger_dir', lambda tid: None), mock.patch.object(origin, 'stranger_file_path', lambda tid: tmp_path / 'TQ-0001.stranger.md'):
+        f = Path(origin.stranger_file(MemoryStore(), 1, [words]))
+    assert f.read_bytes().startswith(b'\xef\xbb\xbf') == (os.name == 'nt') and words in f.read_text(encoding='utf-8-sig')

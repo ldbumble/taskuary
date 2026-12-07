@@ -12,7 +12,8 @@ The file lives under Taskuary's own home (~/.taskuary/context/TQ-0244.md), never
 a stray file in a shared checkout gets staged by somebody (commit 8abb175 exists because it did),
 and a .gitignore in every repo is not ours to write. The seed points at it: "read this first".
 """
-import json, re
+import json, os, re
+from pathlib import Path
 from datetime import datetime, timedelta
 from loguru import logger
 
@@ -871,6 +872,17 @@ def files(tid: int) -> list:
     return [d / f'{task_ref(tid)}.md', d / f'{task_ref(tid)}-batch.md']
 
 
+# THE ONE WRITER OF A FILE TASKUARY HANDS AN AGENT TO READ (its context, its batch's, a stranger's words): scrubbed as it is written - the agent
+# reads it with its own tools, straight to its provider, no door after this one - and on Windows as UTF-8 with its mark (walk 2b, 2026-12-07:
+# Windows PowerShell 5.1's Get-Content read a stranger file with no mark as ANSI, and the agent read "Gail�?Ts")
+BOM = 'utf-8-sig' if os.name == 'nt' else 'utf-8'
+def put(p, text: str) -> str:
+    "Write `text` to path `p` for an agent to read (scrubbed; UTF-8, with its mark on Windows). -> the path."
+    from .redact import scrub
+    Path(p).write_text(scrub(text), encoding=BOM)
+    return str(p)
+
+
 def write(store, tid: int, msgs: list = None, repo: str = None):
     """Write ~/.taskuary/context/TQ-xxxx.md and return its path - or None when there is nothing
     worth a file, the setting is off, or the disk refused (the seed then simply carries no pointer)."""
@@ -879,10 +891,7 @@ def write(store, tid: int, msgs: list = None, repo: str = None):
         text = build(store, tid, msgs, repo)
         if not text: return None
         p = files(tid)[0]; p.parent.mkdir(parents=True, exist_ok=True)
-        # ...SCRUBBED AS IT IS WRITTEN: the agent reads this file with its own Read tool, straight to its provider - no door after this one
-        from .redact import scrub
-        p.write_text(scrub(text), encoding='utf-8')
-        return str(p)
+        return put(p, text)
     except Exception as e:
         logger.warning(f'context file for task {tid} not written: {e}')
         return None

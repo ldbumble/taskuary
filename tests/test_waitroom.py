@@ -331,7 +331,7 @@ class TurnOverTests(unittest.TestCase):
     def test_a_pane_that_showed_its_turn_and_is_back_at_its_prompt_is_not_at_work(self):
         """The owner, 2026-11-17: "the agent keeps saying 'Thinking...' even after it is done". A terminal agent with no hooks and no record
         Taskuary reads (a Qwen Code or OpenCode pane) is handed his line; its screen shows the turn at work, then its prompt again. The chat
-        read at work - "Waiting for the agent to start" - for the two minutes a line is owed (general.owed), over a pane that had answered."""
+        read at work - "Waiting for the agent to start" - for the two minutes a line is owed (general.line_pending), over a pane that had answered."""
         from taskuary import conversation, general
         s = MemoryStore(); tid = task(s)
         t = FakeTerm(tid, idle=1, tail=['> ']); t.sid, t.store, t.started, t.cli = 'pane1', s, '2026-11-17 09:00:00', 'qwen'

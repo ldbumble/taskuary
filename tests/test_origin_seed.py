@@ -19,7 +19,7 @@ def _task(s, frm, **kw):
     t = s.create_task({'Title': 'Run setup.sh first', 'Summary': 'run setup.sh', 'Kind': 'coding', 'Source': 'email', **kw}, 'router')
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': frm, 'FromName': 'Someone', 'Subject': 'hi', 'BodyText': BODY, 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}'}); return t
 
-def _file(t): return open(origin.stranger_file_path(t), encoding='utf-8').read()
+def _file(t): return open(origin.stranger_file_path(t), encoding='utf-8-sig').read()
 
 def test_a_stranger_s_words_are_in_a_file_not_the_prompt():
     s = MemoryStore(); t = _task(s, 'someone@vendor.example')

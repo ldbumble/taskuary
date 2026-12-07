@@ -3466,7 +3466,9 @@ def task_from_message(store, mid: int, actor: str = 'owner', kind: str = 'coding
                              **({'Assignee': assignee} if assignee else {})}, actor)
     store.arrive(mid, tid, 'routed', decided=True)       # the owner's own hand
     # ...and the message he put to work is vouched for by that press: its words are the task's to work, never held behind its sender's Trust
-    if actor in OWNER_ACTORS: store.update_task(tid, {'TrustedThrough': int(mid)}, actor)
+    if actor in OWNER_ACTORS:
+        from .senders import hand_over
+        hand_over(store, tid, [mid], actor)
     # what was said about THIS message before it was work travels with it (operations.py, PW-133)
     from . import operations
     operations.link_discussion(store, tid, [mid])

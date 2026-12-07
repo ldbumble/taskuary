@@ -147,7 +147,7 @@ class TheDayAsItWasTests(unittest.TestCase):
         line = lambda t: next(l for l in txt.splitlines() if f'TQ-{t:04d}' in l)
         self.assertIn('sent "2026 vendor spend sheet" to erin@northwind.example', line(sheet))
         self.assertIn('an account on news.ycombinator.example', line(post)); self.assertIn('he turned down: post the Ask HN question', line(post))
-        self.assertIn('sent "2026 vendor spend sheet"', evening.owed(s, s.get_task(sheet), _ago(8)))
+        self.assertIn('sent "2026 vendor spend sheet"', evening.stands(s, s.get_task(sheet), _ago(8)))
 
     def test_a_post_that_went_live_is_said_as_the_post_never_as_the_hold_it_waited_under(self):
         """Walk 19 (R1): the Chirp post was approved and published at 21:44; the End-of-day report said "Prepared your Chirp post and held it
@@ -160,7 +160,7 @@ class TheDayAsItWasTests(unittest.TestCase):
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': reason, 'DraftText': json.dumps(p)})
         s.decide_review(rv, 'approved', None, 'owner')
         self.assertTrue(ledger.went(s, rv, {'url': 'http://chirp.test/p/1'}))
-        for line in (ledger.of_task(s, tid)[0], evening.owed(s, s.get_task(tid), _ago(8))):
+        for line in (ledger.of_task(s, tid)[0], evening.stands(s, s.get_task(tid), _ago(8))):
             self.assertIn('went live: Publish your post on Chirp - http://chirp.test/p/1', line)
             self.assertNotIn('waits for your press', line); self.assertNotIn('held before', line)
         # ...and a row written before keeps the hold's reason in its record: it is said as the act all the same
@@ -197,7 +197,7 @@ class TheDayAsItWasTests(unittest.TestCase):
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'post the Ask HN question'})})
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you', 'while the card waits it is his move')
         s.decide_review(rv, 'rejected', None, 'owner')
-        row = evening.owed(s, s.get_task(tid), _ago(8))
+        row = evening.stands(s, s.get_task(tid), _ago(8))
         self.assertNotIn('goes out only when you press', row)
         self.assertIn('he turned down: post the Ask HN question', row)
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], taskstate.state(s, s.get_task(tid))), (None, 'agentdone'),
@@ -217,10 +217,10 @@ class TheDayAsItWasTests(unittest.TestCase):
         s.set_on_you(tid, on, 'assistant')
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'post the Ask HN question',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'post the Ask HN question'})})
-        self.assertIn('waiting for your input: post the Ask HN question', evening.owed(s, s.get_task(tid), _ago(8)))
+        self.assertIn('waiting for your input: post the Ask HN question', evening.stands(s, s.get_task(tid), _ago(8)))
         self.assertEqual(rulebook.agent_word(s, tid), 'on_you')
         s.decide_review(rv, 'rejected', None, 'owner')
-        row = evening.owed(s, s.get_task(tid), _ago(8))
+        row = evening.stands(s, s.get_task(tid), _ago(8))
         self.assertNotIn('Press the Publish card', row)
         self.assertNotIn('to-dos left', row, 'an unticked to-do is no work left: the brief reads where the task stands (walk 17, K3)')
         self.assertIn('he turned down: post the Ask HN question', row)
@@ -244,10 +244,10 @@ class TheDayAsItWasTests(unittest.TestCase):
         # ...and a reply that asked a person something: waiting on her answer, never "agent done"
         m = s.add_message({'ExternalId': 'e1', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Q4 vendor spend', 'FromName': 'Erin Blake',
                            'FromEmail': 'erin@northwind.example', 'SentAt': _ago(2), 'BodyText': 'Spendly is up 40%.', 'Status': 'routed', 'TaskId': tid})
-        done = evening.owed(s, s.get_task(tid), _ago(8))
+        done = evening.stands(s, s.get_task(tid), _ago(8))
         self.assertIn('agent done', done, 'with nothing on him and nobody asked, its agent is done')
         asks._start_watch(s, tid, s.get_message(m))
-        row = evening.owed(s, s.get_task(tid), _ago(8))
+        row = evening.stands(s, s.get_task(tid), _ago(8))
         self.assertIn("waiting for Erin's input: Erin Blake's answer", row); self.assertIn('Q4 vendor spend', row)
         self.assertNotIn('agent done', row)
 

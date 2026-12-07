@@ -1645,8 +1645,15 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
         # ...AND ITS ANSWER IS WHAT WAS KEPT, NOTHING MORE (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a
         # second message): nothing in it asks for more words - what it writes after is drawn like any words it says
-        said = 'Kept.' + left_open(store, tid) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
-        if owed(store, tid, met=a.get('nothing_left') is not False): raise ValueError(said)
+        o = owed(store, tid, met=a.get('nothing_left') is not False)            # ...one read, for what it says and whether it fails (left_open)
+        # ...AND WHAT THIS TURN PUT ON HIS SCREEN, FROM THE TRANSCRIPT (the Claude walk 2, 2026-12-07: "It's in my message above" over nothing
+        # above, answer_is_result true, answered "Kept."): words its result claims to be, never drawn, are no result - said so, as a failure
+        seen = on_screen(store, tid)
+        on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else " Nothing of this turn is on his screen since his line."
+        said = 'Kept.' + on + left_open(store, tid, o) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        if a.get('answer_is_result') is True and not seen:
+            raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
+        if o: raise ValueError(said)
         return said
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate
@@ -1743,8 +1750,28 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
 
 # WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
 # close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
-def left_open(store, tid) -> str:
-    "' ' + each fact of what task `tid`'s work leaves open with no card asking it - '' for none."
+def on_screen(store, tid) -> list:
+    """What task `tid`'s agent put on his screen since his newest line, as its transcript holds it: words by their first line, a view, files,
+    a card - [] for nothing."""
+    from . import chatlog, viewspec
+    if not str(tid or '').isdigit(): return []
+    chatlog.flush(store, tid); chatlog.logged(store, tid)
+    rows = store._rows("SELECT Kind, Body FROM chatlog WHERE TaskId=? AND Kind IN ('step', 'card') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM chatlog "
+                       "WHERE TaskId=? AND Kind='line') ORDER BY Id", (int(tid), int(tid)))
+    out = []
+    for r in rows:
+        try: b = json.loads(r['Body'] or '{}') or {}
+        except ValueError: b = {}
+        said, put = str(b.get('text') or '').strip(), str(b.get('output') or '')
+        if r['Kind'] == 'card': out.append('a card')
+        elif b.get('k') == 'said' and said: out.append(f'your words "{echo(said.splitlines()[0], 80)}"')
+        elif viewspec.MARK in put: out.append('a view')
+        elif FILES_MARK in put: out.append('files')
+    return list(dict.fromkeys(out))
+
+
+def left_open(store, tid, owes: list = None) -> str:
+    "' ' + each fact of what task `tid`'s work leaves open with no card asking it - '' for none. `owes`: what is owed, read already (owed)."
     from . import landing, proposals
     s = landing.state(store, int(tid)) if landing.record(store, int(tid)).get('cwd') else None
     facts = [o['fact'] for o in (proposals.owed_closeout(store, int(tid)),) if o] + ([f"{s['line']} Not landed - nothing lands without his press."]
@@ -1755,7 +1782,7 @@ def left_open(store, tid) -> str:
     # false ... the reply hasn't been sent" - was answered "Kept." with the chat at rest and no card to press)
     # ...AND WHOSE DECISION IT WAS (CLAUDE.md: "an agent is told whose decision a no was"; three walks on two brains, same day: told only that
     # the card was set aside, each reported it to him as his own choice - "the draft was set aside without being sent" - and stopped)
-    return ''.join(f' {f}' for f in facts + [o['fact'] for o in owed(store, tid)])
+    return ''.join(f' {f}' for f in facts + [o['fact'] for o in (owed(store, tid) if owes is None else owes)])
 
 # WHAT IS OWED WITH NOTHING IN FRONT OF HIM, SAID ONCE (the HIPAA walk, 2026-12-06: Gail wrote "could we move it to 11?" while the reply to her
 # waited; it was told in propose's answer, the agent ended "nothing_left: true", and her mail stood unanswered under "agent done"): what end_turn,
@@ -1799,10 +1826,18 @@ def owed(store, tid, met: bool = False) -> list:
 
 
 def joined(store, tid: int, mid) -> list:
-    "Mail `mid`, where this task may read it and no task holds it, made task `tid`'s own (reshape.bring) - the ids placed."
+    """Mail `mid`, where this task may read it and no task holds it, made task `tid`'s own (reshape.bring) - the ids placed - and covered by the
+    task's vouch, that line alone (senders.hand_over, as his press's own items are): a line its agent could already read changes nothing of who
+    the task runs as (walk 2b, 2026-12-07: joined unvouched, it turned his own task into a stranger's on the next turn)."""
     from . import mailsearch
+    from .conversation import hear
     from .reshape import bring
-    return bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
+    from .senders import hand_over
+    put = bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
+    hand_over(store, int(tid), put, 'agent')
+    # ...and heard as it is placed, at this step: no arrival by the box, drawn at the foot under later lines when the turn ends (walk 2b)
+    if put: hear(store, int(tid), mails=put)
+    return put
 
 
 def _review(store, tid: int, a: dict, doors: dict) -> str:
@@ -2447,6 +2482,11 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     # ...cut to 1000 characters in what happened, never in the next step - and the step only one refusal wrote (steps_of), else its call
     said, step = steps_of(str(detail if detail is not None else e).strip())
     if not refused and not step and known: return inside(said.strip()[:1000] or 'it said nothing about why')
+    # ...AND NEVER THE CALL IT REFUSED AS THE WAY ON (walk 2b, 2026-12-07: read_message refused, "Next: call read_message {"id": ...}" - a loop):
+    # a door's FORBIDDEN (403: who or what it is, never how it was asked) is not made right by sending it again, so its step is the way past it
+    if not step and known and getattr(e, 'status_code', None) == 403:
+        step = ('go on without it, and tell the owner what could not be read' if TOOLS.get(name, ('',))[0] == 'read'
+                else 'go on with what does not hang on it - the same call is answered the same')
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
                  step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id') or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
                                  if known and isinstance(a, dict) else None))

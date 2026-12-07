@@ -3897,7 +3897,7 @@ def waits(store, s) -> bool:
     if _asks(s): return True
     try: return bool(terminal.worker_fields(store, s)['waiting'])
     except Exception: return not _at_work(s)
-def owed(store, tid: int, s=None) -> bool:
+def line_pending(store, tid: int, s=None) -> bool:
     "A line the live agent was handed (the ledger's newest `line`) under two minutes ago, its turn not begun, not stopped and not failed since."
     s = s if s is not None else _live_of(tid)
     if s is None: return False
@@ -3918,7 +3918,7 @@ def owed(store, tid: int, s=None) -> bool:
     return isinstance(s, GeneralSession) or not any(x['T'] > r['At'] for _sid, _live, steps in conversation._session_steps(store, tid) for x in steps)
 def working(store, tid: int) -> bool:
     s = _live_of(tid)
-    return starting(tid) or (s is not None and not waits(store, s)) or owed(store, tid, s)
+    return starting(tid) or (s is not None and not waits(store, s)) or line_pending(store, tid, s)
 def turn_started(tid: int):
     "The clock of the turn at work: from the press that began it (PRESSED), else the session's own start of it."
     s = _live_of(tid)

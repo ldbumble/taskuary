@@ -807,7 +807,7 @@ class NewTaskTool(unittest.TestCase):
 
     def test_a_stranger_task_cannot_start_work(self):
         from taskuary import origin
-        with mock.patch.object(origin, 'of_task', return_value=('stranger', None)), mock.patch.object(server, 'dispatch_task') as go:
+        with mock.patch.object(origin, 'stranger', return_value=True), mock.patch.object(server, 'dispatch_task') as go:
             said, err = tool(self.tid, 'new_task', title='Anything', ask='Do it.')
         self.assertTrue(err); go.assert_not_called()
 

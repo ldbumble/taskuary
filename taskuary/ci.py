@@ -329,7 +329,7 @@ def pr_ended(store, task_id: int, at: dict) -> bool:
     answered, so the close-out is retired and the task closes - unless a reply still waits on them. Only a task
     that was OFFERED that merge is asked about (pending, or put off with "not yet"); a working agent's PR is still
     its business."""
-    from . import github, proposals
+    from . import card, github, proposals
     if at.get('kind') != 'pr': return False
     offered = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (task_id,)) if proposals._action(r) == 'merge_pr']
     if not offered: return False
@@ -344,7 +344,7 @@ def pr_ended(store, task_id: int, at: dict) -> bool:
     if rv: store.decide_review(rv['ReviewId'], 'no_reply', None, 'github', f'pull request #{at["number"]} was {what} on GitHub')
     store.add_comment(task_id, 'github', 'agent', f"Pull request #{at['number']} was {what} on GitHub - its merge card on the task is answered.")
     # ...said on the task with what still waits - it stays open for the owner's Mark done (proposals.closed_out)
-    if not proposals.owed(store, task_id): proposals.closed_out(store, task_id, 'github', 'The pull request is closed.')
+    if not card.holds_close(store, task_id): proposals.closed_out(store, task_id, 'github', 'The pull request is closed.')
     return True
 
 

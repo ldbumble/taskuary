@@ -1204,12 +1204,6 @@ WROTE_PAST = 'Not sent - you wrote "{line}" after it'
 def _cut(w: str, n: int = 60) -> str: return (w := ' '.join(str(w or '').split()))[:n] + ('…' if len(w) > n else '')
 
 
-def owed(store, tid: int) -> bool:
-    """Something still waits on the owner's press: a reply, a close-out act, any other proposal, a skill its agent offered (card.holds_close)."""
-    from .card import holds_close
-    return bool(holds_close(store, tid))
-
-
 def closed_out(store, tid: int, actor: str, said: str) -> None:
     """The close-out is done: said on the task, with what still waits (its emails). The task STAYS OPEN - only
     the owner's Mark done closes it (the owner, 2026-10-18: "sending and closing are two steps, never automatic"); this used
@@ -1295,6 +1289,7 @@ STEP_NO = 'he dismissed a step on its way'      # a handed card's DecideNote: en
 def settle(store, rv: dict, verb: str, actor='owner') -> None:
     """After the owner answered a proposal: Approve ran only that act (the owner, 2026-10-18) - the task stays open for Mark
     done, and is said to be on them once nothing else of it waits; "not yet" on a close-out leaves it open and on them."""
+    from .card import holds_close
     tid = rv.get('TaskId')
     if not tid: return
     # a held step dismissed: the waiting agent hears it was not done
@@ -1308,7 +1303,7 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
     if _action(rv) not in CLOSEOUT:
         # a proposal a finished agent left waiting (wrapup.finish): once the last one is answered, yes or no, the task is
         # back on the owner - open, nobody else's turn - for their Mark done. It used to close here.
-        if (store.get_task(tid) or {}).get('Status') == 'waiting' and not owed(store, tid) and \
+        if (store.get_task(tid) or {}).get('Status') == 'waiting' and not holds_close(store, tid) and \
                 store._one("SELECT 1 x FROM audit WHERE EntityType='task' AND EntityId=? AND Action='awaits_proposals' LIMIT 1", (tid,)):
             from . import general
             general.reopen(store, tid, actor, also=('waiting',))
@@ -1318,7 +1313,7 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
         from . import general
         general.reopen(store, tid, actor, 'reopen', {'why': 'its close-out was turned down'}, also=('waiting', 'in_progress'))
         return
-    if owed(store, tid): return
+    if holds_close(store, tid): return
     closed_out(store, tid, actor, 'Closed out.')
 
 

@@ -939,7 +939,7 @@ class TheList(unittest.TestCase):
             if k.get('turn') and got: took.set(); go.wait(10)
             return got
         def answered(*a, **k): took.wait(10); return real_answered(*a, **k)
-        # ...OWED 0: the line-just-handed fallback (general.owed) hid the gap only when the answer and the take fell in different seconds
+        # ...OWED 0: the line-just-handed fallback (general.line_pending) hid the gap only when the answer and the take fell in different seconds
         with mock.patch.object(general, 'take_kept', take), mock.patch.object(general, 'answered', answered), mock.patch.object(general, 'OWED', 0):
             self.brain.delay = 0
             self.assertTrue(took.wait(10))
@@ -1516,7 +1516,7 @@ class TheCodingRoadsSignInTests(unittest.TestCase):
         sess.store, sess.task_id, sess.sid, sess.alive, sess.busy = s, tid, 'acp-2', True, False
         ws.record(s, tid, 'acp-2', 'working', source='hook')
         with mock.patch.object(general, '_live_of', return_value=sess), mock.patch.object(general, 'starting', return_value=False), \
-                mock.patch.object(general, 'owed', return_value=False):
+                mock.patch.object(general, 'line_pending', return_value=False):
             self.assertTrue(general.waits(s, sess)); self.assertFalse(general.working(s, tid))
             sess.busy = True
             self.assertFalse(general.waits(s, sess)); self.assertTrue(general.working(s, tid), 'a turn its protocol has open is at work')

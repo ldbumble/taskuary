@@ -201,7 +201,9 @@ def test_what_the_agent_says_around_its_end_turn_is_drawn_and_its_summary_only_w
     reload. The chat draws what the agent says, in order, wherever its end_turn came; where it said nothing, its summary, once."""
     lines, told = _codex_turn(said, after)
     assert lines == drawn, lines
-    assert told == _codex_turn('', '')[1], 'end_turn answers with what it kept, the same whatever the turn wrote around it'
+    assert told.removeprefix(agenttools.DONE).startswith('Kept.'), told
+    # ...and what this turn drew before it, from the transcript (agenttools.on_screen): its words by their first line, or nothing
+    assert (said[:40] in told) if said else 'Nothing of this turn is on his screen' in told, told
 
 
 def test_a_turn_that_asks_to_be_tried_again_ends_on_its_own_words_never_a_bare_try_again():

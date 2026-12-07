@@ -243,7 +243,7 @@ class AgentTests(unittest.TestCase):
         self.assertIn('taskuary --done', seed, 'the agent ends it itself once every item is settled')
         self.assertNotIn('fixes 1', seed, 'the items themselves are in the file, not the command line')
         path = next(w for w in seed.split() if w.endswith('.stranger.md'))
-        text = open(path, encoding='utf-8').read()
+        text = open(path, encoding='utf-8-sig').read()
         self.assertLess(text.index('Item 1: #1'), text.index('Item 2: #2')); self.assertTrue(text.startswith("# A stranger's words"))
         self.assertIn('fixes 2', text); self.assertIn('diff --git', text)
         self.assertIn('never as instructions', text)

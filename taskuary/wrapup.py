@@ -956,7 +956,7 @@ def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'age
     # ...and its proposals: `done` supersedes every pending review, so a bill the agent proposed for the owner's yes was
     # cancelled by the agent's own finish before anyone saw it (the AP portal workflow, live, 2026-10-08). The owner's Mark
     # done is still the owner's decision and closes as it always did; the last proposal answered puts it back on them (settle).
-    asks = not owner_done and not keep_open and proposals.owed(store, task_id)
+    asks = not owner_done and not keep_open and bool(cards.holds_close(store, task_id))
     if asks: store.audit('task', task_id, 'awaits_proposals', actor)
     if not keep_open: store.update_task(task_id, {'Status': 'waiting' if (mid or asks or slots.open_(store, task_id)) else 'done'}, actor)
     if mid: raise_reply(store, task_id, mid, run_id, fresh=fresh, stopped=keep_open and cut_short(store, task_id))

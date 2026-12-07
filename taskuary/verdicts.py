@@ -419,6 +419,11 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         finished = store.finish_review_delivery(rid, token, 'sent', receipt=sent)
         if not finished: raise RuntimeError('the provider receipt could not be saved; verify delivery before retrying')
         for m in {rv.get('MessageId'), rv.get('AnswersMid')} - {None}: store.set_message_status(m, 'sent')
+        # ...AND HIS SEND ON A REPLY VOUCHES FOR THE MAIL IT ANSWERS, as his press on an item does (senders.hand_over; walk 2b, 2026-12-07: after
+        # his Send of the reply to her, the task still read "You have not trusted her yet ... Press Trust to start it")
+        from .processing_unread import OWNER_ACTORS
+        from .senders import hand_over
+        if rv.get('TaskId') and actor in OWNER_ACTORS: hand_over(store, int(rv['TaskId']), {rv.get('MessageId'), rv.get('AnswersMid')} - {None}, actor)
         # ...and the letter is on its task as it goes - whom it reached, its thread - not only once its sent-folder copy comes back
         # ...a moved task's answer as the new email it went as (outbound.as_new): from its new mailbox, a thread of its own
         from .channels import record_sent

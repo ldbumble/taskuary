@@ -262,7 +262,7 @@ def collect(store, hours: int = HOURS) -> dict:
     for row in eligible:
         if (tid := row.get('TaskId')):
             if row.get('TaskStatus') in ('done', 'dropped') or not (t := store.get_task(tid)): continue
-            if tid not in on: on[tid] = f'on {task_ref(tid)}: {owed(store, t, since)}'
+            if tid not in on: on[tid] = f'on {task_ref(tid)}: {stands(store, t, since)}'
             on_tasks.append(_row_line(row, on[tid])); continue
         # ...AN INVITE IS ONE THAT CAME IN, never one "handled" because triage knew it for an invite (walk 21: "handled one meeting invite" with
         # none answered): his answer is a reply like any other, above; one he has not answered is still his to answer
@@ -308,7 +308,7 @@ def collect(store, hours: int = HOURS) -> dict:
     from .context import asked
     def task_line(t, state):
         return f"src=📌 | state={state} | task={task_ref(t['TaskId'])} | asked={_one_line(asked(t) or t.get('Title'), 140)} | priority={level(t.get('Priority'))}"
-    def open_line(t): return task_line(t, owed(store, t, since))
+    def open_line(t): return task_line(t, stands(store, t, since))
     def run_line(r):
         bits = ['src=🤖', f"agent={_one_line(r.get('AgentName'), 60)}", f"status={r.get('Status') or 'running'}"]
         if r.get('TaskId'): bits.append(f"task={task_ref(r['TaskId'])} {_one_line(r.get('Title'), 120)}")
@@ -319,7 +319,7 @@ def collect(store, hours: int = HOURS) -> dict:
             'runs': [run_line(r) for r in runs]}
 
 
-def owed(store, t: dict, since: str) -> str:
+def stands(store, t: dict, since: str) -> str:
     """WHERE ONE OPEN TASK STANDS, from the facts every surface reads - never a rule of the brief's own: its status as the rail says it
     (taskstate.status), where it stands (taskstate.standing: whose input it waits for, and what), and what went and
     what he turned down in the window."""

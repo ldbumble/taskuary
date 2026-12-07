@@ -78,15 +78,16 @@ class ReadMessage(unittest.TestCase):
         text, err = tool(self.tid, 'read_message', id='the webinar one')
         self.assertTrue(err); self.assertIn('not a message id', text)
 
-    def test_a_strangers_task_reads_nothing_until_trusted_then_its_own_mail(self):
-        "A full-tools session never reads an unvouched sender's words (agenttools.UNVOUCHED), nor other mail; Trust opens the task's own."
+    def test_a_strangers_line_on_his_task_is_held_back_until_trusted_never_his_own_mail(self):
+        "A full-tools session never reads an unvouched sender's words (agenttools.UNVOUCHED); his own task still reads his mail; Trust opens the rest."
         s, tid, mid, other = world(stranger=True)
         with mock.patch.object(server, 'store', s):
             text, err = tool(tid, 'read_message', id=f'm{mid}')
             self.assertTrue(err); self.assertNotIn(REGISTER, text); self.assertIn('Trust', text)
+            self.assertIn('not vouched for', text)                                                  # why, and the owner's way on
+            # ...and his task stays his (origin.stranger): the vendor's words are held back, never his own mail
             text, err = tool(tid, 'read_message', id=f'm{other}')
-            self.assertTrue(err); self.assertNotIn('Numbers attached', text)
-            self.assertIn('not vouched for', text); self.assertIn('press Trust', text)               # why, and the owner's way on
+            self.assertFalse(err, text); self.assertIn('Numbers attached', text)
             s.update_task(tid, {'TrustedThrough': mid}, 'owner')
             text, err = tool(tid, 'read_message', id=f'm{mid}')
             self.assertFalse(err, text); self.assertIn(REGISTER, text)

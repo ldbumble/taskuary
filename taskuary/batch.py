@@ -339,12 +339,10 @@ def brief_file(store, tid) -> str:
         if d:
             cut = len(d) > DIFF_CHARS
             out += ['### Diff' + (f' (first {DIFF_CHARS} characters of {len(d)})' if cut else ''), '', '```diff', d[:DIFF_CHARS], '```', '']
-    from .context import files
+    from .context import files, put
     p = files(tid)[1]
     p.parent.mkdir(parents=True, exist_ok=True)
-    from .redact import scrub                   # ...read by the agent's own Read tool, straight to its provider (context.write)
-    p.write_text(scrub('\n'.join(out)), encoding='utf-8')
-    return str(p)
+    return put(p, '\n'.join(out))
 
 
 def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None) -> str:
@@ -360,7 +358,7 @@ def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None)
     stranger = origin.of_task(store, tid)[0] == 'stranger' or outside(store, tid)
     if stranger:
         from pathlib import Path
-        path = origin.stranger_file(store, tid, [Path(path).read_text(encoding='utf-8')])
+        path = origin.stranger_file(store, tid, [Path(path).read_text(encoding='utf-8-sig')])
     parts = [f"BATCH {task_ref(tid)}" + (' - a stranger\'s batch' if stranger else f" - {t.get('Title') or ''}") + "." + (f" REPO: {repo or cwd} - you are already in it." if repo or cwd else ''),
              f"ITEMS: {len(its)}, most valuable first; their titles, text and state are in the file." if stranger else
              'ITEMS, most valuable first: ' + '; '.join(f"({i['Place']}) {i.get('Title') or ''}"

@@ -3180,11 +3180,11 @@ class SQLiteStore:
         t = self.promise_task(mid)
         if t and t.get('Status') not in ('done', 'dropped'):
             # ...AN AUTOMATIC CLOSE, so it asks what every automatic close asks (workerstate.live_work, the owner 2026-11-01: "If anything
-            # still working never close the task automatically") and what still waits on the owner there (proposals.owed): an agent put on
+            # still working never close the task automatically") and what still waits on the owner there (card.holds_close): an agent put on
             # the promise kept working a closed task, and a reply drafted on it waited where no page shows one. Kept open, and said
-            from . import buttons, proposals, workerstate as ws
+            from . import buttons, card, proposals, workerstate as ws
             live = ws.live_work(self, t['TaskId'])
-            if not live and not proposals.owed(self, t['TaskId']):
+            if not live and not card.holds_close(self, t['TaskId']):
                 from .concierge import close_task
                 close_task(self, t['TaskId'], 'promise', save=False)
             else: self.add_comment(t['TaskId'], 'promise', 'agent', 'Your sent mail delivered this promise. It stays open - '

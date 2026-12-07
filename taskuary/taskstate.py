@@ -547,7 +547,7 @@ def at_work(store, tid, session: dict = None) -> bool:
     # ...a session row that does not say whether it waits is waiting once quiet long enough (terminal.IDLE_WAITING), as the rail reads it
     from .terminal import IDLE_WAITING
     waits = session.get('waiting') if session.get('waiting') is not None else (session.get('idle') or 0) >= IDLE_WAITING
-    return bool(session.get('alive', True)) and not waits or general.owed(store, int(tid))
+    return bool(session.get('alive', True)) and not waits or general.line_pending(store, int(tid))
 
 
 def status(store, t: dict, session=None, queued=None, key: str = None, said_: bool = False) -> dict:

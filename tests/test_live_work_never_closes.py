@@ -58,7 +58,7 @@ class LiveWork(unittest.TestCase):
     def test_the_old_skill_mark_taken_off_closes_nothing_under_a_live_agent(self):
         self.s.update_task(self.tid, {'Status': 'waiting', 'Tags': proposals.HELD}, 'owner')
         term.SESSIONS['run1'] = SimpleNamespace(sid='run1', task_id=self.tid, alive=True)
-        with mock.patch.object(proposals, 'owed', return_value=False):
+        with mock.patch('taskuary.card.holds_close', return_value=False):
             proposals.retire_skill_cards(self.s)
         t = self.s.get_task(self.tid)
         self.assertNotEqual(t['Status'], 'done'); self.assertNotIn(proposals.HELD, str(t.get('Tags') or ''))

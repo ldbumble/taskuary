@@ -228,7 +228,7 @@ class StandingTests(unittest.TestCase):
         row = funnel.one_state(s, {'items': [{'tid': tid, 'key': f'task:{tid}', 'kind': 'task', 'lane': 'yours'}]})['items'][0]
         line = lambda txt: next((l for l in txt.splitlines() if f'TQ-{tid:04d}' in l), '')
         return {'key': taskstate.state(s, t), 'header': taskstate.status(s, t)['word'], 'rail': (row['lane'], (row.get('State') or {}).get('word')),
-                'phone': remote_assistant.run_state(s, {'tid': tid})['word'], 'brief': evening.owed(s, t, '2000-01-01'),
+                'phone': remote_assistant.run_state(s, {'tid': tid})['word'], 'brief': evening.stands(s, t, '2000-01-01'),
                 'advisor': line(assistant._open(s)), 'assistant': concierge.task_now(s, tid),
                 'triage': next((l for l in context.open_items(s) if f'(tid {tid})' in l), ''), 'may_close': card.may_close(s, tid)}
 
@@ -354,7 +354,7 @@ class StandingTests(unittest.TestCase):
         s = self.s
         tid = _chat(s, 'Ask HN post'); s.set_task_checklist(tid, ['Post the Ask HN question'], 'agent')
         checkback.set_check(s, tid, 'in 2 days', 'the post got answers')
-        row = evening.owed(s, s.get_task(tid), '2000-01-01')
+        row = evening.stands(s, s.get_task(tid), '2000-01-01')
         self.assertNotIn('Post the Ask HN question', row); self.assertIn('checks back', row)
 
     def test_a_new_mail_that_asked_them_something_waits_for_their_input(self):

@@ -414,6 +414,8 @@ def shown_tabs(raw: str, tab: str, ts: list) -> str:
 INPUT = {'input_mouse': 'Input.dispatchMouseEvent', 'input_keyboard': 'Input.dispatchKeyEvent', 'input_touch': 'Input.dispatchTouchEvent'}
 def to_cdp(m: dict) -> tuple | None:
     "A view message as the DevTools call that does it on the tab - agent-browser's stream input is DevTools' own fields, `eventType` its `type`."
+    # ...and his paste as a paste (`input_text`, BrowserPane): the words inserted once, the page's own input event - never keys one by one
+    if isinstance(m, dict) and m.get('type') == 'input_text': return ('Input.insertText', {'text': str(m.get('text') or '')}) if m.get('text') else None
     if not isinstance(m, dict) or m.get('type') not in INPUT: return None
     return INPUT[m['type']], {**{k: v for k, v in m.items() if k not in ('type', 'eventType')}, 'type': m.get('eventType')}
 

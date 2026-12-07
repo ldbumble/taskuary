@@ -301,6 +301,8 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(bv.to_cdp({'type': 'input_mouse', 'eventType': 'mousePressed', 'x': 4, 'y': 5, 'button': 'left', 'clickCount': 1}),
                          ('Input.dispatchMouseEvent', {'x': 4, 'y': 5, 'button': 'left', 'clickCount': 1, 'type': 'mousePressed'}))
         self.assertIsNone(bv.to_cdp({'type': 'ack', 'seq': 3}))
+        # ...and his paste as a paste: inserted once, the page's own input event (a user box that reads its keys took none of them typed)
+        self.assertEqual(bv.to_cdp({'type': 'input_text', 'text': 'alex.doyle@northwind.example'}), ('Input.insertText', {'text': 'alex.doyle@northwind.example'}))
 
     def test_a_press_on_a_tab_switches_the_browser_to_it_and_is_never_sent_to_the_page(self):
         """The owner, 2026-11-15: several sites in one task are tabs of its one browser, and the view lists them. A press on one reaches

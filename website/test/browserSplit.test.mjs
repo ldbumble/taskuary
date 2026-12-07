@@ -75,7 +75,10 @@ test("keystrokes carry text for printable keys and Enter, none for chords and sp
   assert.equal(all.windowsVirtualKeyCode, 65); assert.equal(all.modifiers, 2);
   assert.equal(keyMessage("keydown", { key: "Enter", code: "Enter" }).windowsVirtualKeyCode, 13);
   assert.ok(isPaste({ key: "v", ctrlKey: true }) && isPaste({ key: "V", metaKey: true }) && !isPaste({ key: "v" }));
-  assert.deepEqual(pasteMessages("a\r\nb").map((m) => m.text), ["a", "\r", "b"]);
+  // ...a paste goes in as a paste: the words inserted once (a user box that reads its keys took no keyDowns with no keyUp), a line break an Enter
+  assert.deepEqual(pasteMessages("a\r\nb").map((m) => [m.type, m.eventType || "", m.text || ""]),
+    [["input_text", "", "a"], ["input_keyboard", "keyDown", "\r"], ["input_keyboard", "keyUp", ""], ["input_text", "", "b"]]);
+  assert.deepEqual(pasteMessages("alex.doyle@northwind.example"), [{ type: "input_text", text: "alex.doyle@northwind.example" }]);
   // a password's shifted symbols and capitals go in as typed: the character is the key's own, Shift rides only in the modifiers (2026-11-04)
   for (const [key, code, keyCode] of [["!", "Digit1", 49], ["@", "Digit2", 50], ["&", "Digit7", 55], ["Z", "KeyZ", 90], ["~", "Backquote", 192], ['"', "Quote", 222]]) {
     const m = keyMessage("keydown", { key, code, keyCode, shiftKey: true });

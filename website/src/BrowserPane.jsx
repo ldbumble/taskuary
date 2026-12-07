@@ -52,7 +52,7 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   const [note, setNote] = useState(null);
   // they tried to use a page they are only watching - the keyboard went nowhere and said nothing
   const [asked, setAsked] = useState(false);
-  const drivingRef = useRef(false);
+  const drivingRef = useRef(false), keys = useRef(null);
   drivingRef.current = driving;
   const held = useRef(null);    // the newest frame while this tab is hidden: drawn and acked on return
   // null until the daemon says; false = it is up but holding no page, so no frame is coming
@@ -181,7 +181,7 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   // must not click the agent's page out from under it
   const forward = (m) => m && drivingRef.current && sendRef.current?.(m);
   // preventScroll: focusing the canvas scrolled the task card 22px under the pointer, so the owner's next clicks missed (2026-10-25)
-  const takeOver = () => { setAsked(false); setDriving(true); fitViewport(true); requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true })); };
+  const takeOver = () => { setAsked(false); setDriving(true); fitViewport(true); requestAnimationFrame(() => keys.current?.focus({ preventScroll: true })); };
   /* THE AGENT WAITING ON YOU HANDS YOU THE PAGE. Take over exists so a stray click does not land on a page an agent is
      driving; an agent that asked for a sign-in has stopped and said it will not touch the page, so asking for Take over
      as well was a second gate on one door (the owner, 2026-10-08: "if it asks me to put in info i should be able to do
@@ -218,8 +218,8 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
       (e) => say(e?.response?.data?.detail || "the browser did not answer", true, 6000));
   const onMouse = (e) => {
     if (!drivingRef.current) return void (e.type === "mousedown" && setAsked(true));
-    e.preventDefault();                      // ...which also stops the click focusing the canvas, so focus it: the keys follow the click
-    if (e.type === "mousedown") canvas.current?.focus({ preventScroll: true });
+    e.preventDefault();                      // ...which also stops the click focusing anything, so focus the keys' box: the keys follow the click
+    if (e.type === "mousedown") keys.current?.focus({ preventScroll: true });
     forward(mouseMessage(e.type, e.nativeEvent, fit.current));
   };
   const onWheel = (e) => { if (!drivingRef.current) return; e.preventDefault(); forward(wheelMessage(e.nativeEvent, fit.current)); };
@@ -228,18 +228,16 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   const onKey = (e) => {
     if (!drivingRef.current) return void setAsked(true);
     e.stopPropagation();
-    // Ctrl+V is the owner's clipboard, not the page's (empty): the default is let through so the paste event brings it (onPaste)
-    if (isPaste(e)) { if (e.type === "keydown") pasteSoon(); return; }
+    // Ctrl+V is the owner's clipboard, not the page's (empty): the default is let through so the paste event brings it (onPaste) - and its key's
+    // release goes on, as after any paste: a page that reads its box on a key's release (a sign-in's Next) sees the words arrive
+    if (isPaste(e)) { if (e.type === "keyup") forward(keyMessage("keyup", e.nativeEvent)); return; }
     e.preventDefault(); forward(keyMessage(e.type, e.nativeEvent));
   };
-  // the owner's clipboard typed in. A canvas is not an editable box, so where the browser sends it no paste event the clipboard is read
-  const pasted = useRef(0);
+  // HIS PASTE ALWAYS ARRIVES (the owner, 2026-12-07: "can't paste into the browser either a password???"): the keys go to a box of words of
+  // their own over the page (`keys`), so Ctrl+V or a right-click Paste is the browser's own paste event, its text in hand - never a read of
+  // the clipboard, which the desktop app refuses (a canvas gets no paste event, and that read was the only road)
   const typeIn = (text) => { for (const m of pasteMessages(text)) forward(m); };
-  const pasteSoon = () => {
-    const n = ++pasted.current;
-    setTimeout(() => { if (pasted.current === n) navigator.clipboard?.readText?.().then(typeIn).catch(() => say("Paste was not allowed - type it instead", true)); }, 150);
-  };
-  const onPaste = (e) => { if (!drivingRef.current) return; e.preventDefault(); pasted.current++; typeIn(e.clipboardData?.getData("text/plain")); };
+  const onPaste = (e) => { e.preventDefault(); if (drivingRef.current) typeIn(e.clipboardData?.getData("text/plain")); };
 
   // ANOTHER TAB IS SHOWN BY SWITCHING THE BROWSER TO IT - the picture is the active tab's, and the agent's next command works that tab too:
   // the same tabs for both, as in any browser (the owner, 2026-12-01)
@@ -345,9 +343,12 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
           clicked could lose its caret before the first keys arrived (2026-11-03) */}
       <Box ref={box} onPointerDown={() => fitViewport()}
         sx={{ flex: 1, minHeight: 0, position: "relative", bgcolor: PANEL, cursor: driving ? "default" : "not-allowed" }}>
-        <Box component="canvas" ref={canvas} tabIndex={0} onMouseDown={onMouse} onMouseUp={onMouse} onMouseMove={onMouse}
-          onWheel={onWheel} onKeyDown={onKey} onKeyUp={onKey} onPaste={onPaste} onContextMenu={(e) => e.preventDefault()}
+        <Box component="canvas" ref={canvas} onMouseDown={onMouse} onMouseUp={onMouse} onMouseMove={onMouse}
+          onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
           sx={{ display: "block", outline: "none", position: "absolute", inset: 0 }} />
+        <textarea ref={keys} data-tq-browser-keys="" aria-label="Keys for the page" autoComplete="off" spellCheck={false} value=""
+          onChange={() => {}} onKeyDown={onKey} onKeyUp={onKey} onPaste={onPaste}
+          style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, opacity: 0, border: 0, padding: 0, resize: "none", pointerEvents: "none" }} />
         {/* BEFORE ANYTHING ARRIVES, it says it is starting: a black box marked "…" is how the owner has described a broken pane
             ("freezes and is just black") - the chip already said "browser · starting…" (2026-10-25) */}
         {attached !== false && !live && (

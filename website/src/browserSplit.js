@@ -91,11 +91,12 @@ export const keyMessage = (type, e) => {
   else if (type === "keydown" && e.key === "Enter") m.text = "\r";
   return m;
 };
-// The owner's clipboard, typed into the page a character at a time: agent-browser's stream has no insert-text message, and a keyDown
-// carrying several characters inserts none of them (measured, 0.38.2). A line break is an Enter.
-export const pasteMessages = (text) => [...String(text || "").replace(/\r\n?/g, "\n")].slice(0, 4000).map((ch) => (ch === "\n"
-  ? { type: "input_keyboard", eventType: "keyDown", key: "Enter", code: "Enter", modifiers: 0, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r" }
-  : { type: "input_keyboard", eventType: "keyDown", key: ch, modifiers: 0, text: ch }));
+// The owner's clipboard, put in as a paste is (`input_text`: DevTools' Input.insertText, browserview.to_cdp): the page's own input event, once. Typed
+// a key at a time - keyDowns with no keyUp - a password box took it and a sign-in's user box that reads its keys did not (the owner, 2026-12-07:
+// "paste into password worked but not username"). A line break is an Enter.
+const ENTER = { type: "input_keyboard", key: "Enter", code: "Enter", modifiers: 0, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+export const pasteMessages = (text) => String(text || "").replace(/\r\n?/g, "\n").slice(0, 4000).split("\n").flatMap((line, i) => [
+  ...(i ? [{ ...ENTER, eventType: "keyDown", text: "\r" }, { ...ENTER, eventType: "keyUp" }] : []), ...(line ? [{ type: "input_text", text: line }] : [])]);
 
 // Parse one relay message; frames become {type, seq, src, w, h} ready to draw, the rest pass through.
 export const parseMessage = (raw) => {

@@ -7,6 +7,7 @@ import { View, parse, loader as vegaLoader } from "vega";
 import { compile } from "vega-lite";
 import { expressionInterpreter } from "vega-interpreter";
 import { Handler } from "vega-tooltip";
+import { plotBox } from "./viewSpec.js";
 
 const refuse = () => Promise.reject(new Error("a plot loads nothing"));
 const LOADER = { ...vegaLoader(), load: refuse, sanitize: refuse, http: refuse, file: refuse };
@@ -56,8 +57,9 @@ export default function PlotView({ spec }) {
     } catch (e) { setErr(String(e?.message || e)); }
     return () => { gone = true; view?.finalize(); };
   }, [spec, theme]);
-  return <div className="tq-view-plot" data-tq-view-plot="">
-    <div ref={ref} className="tq-view-plot-draw" style={{ width: "100%", minHeight: spec.height > 0 ? spec.height : 120 }} />
-    {err && <div className="tq-view-err" role="note">This plot could not be drawn: {err}</div>}
+  // ...IN THE BOX ITS WAIT HELD (viewSpec.plotBox), drawn or not: what Vega draws is laid in it, never the box grown to it
+  return <div className="tq-view-plot" data-tq-view-plot="" style={{ height: plotBox(spec), overflow: "auto" }}>
+    {err ? <div className="tq-view-err" role="note">This plot could not be drawn: {err}</div>
+      : <div ref={ref} className="tq-view-plot-draw" style={{ width: "100%" }} />}
   </div>;
 }

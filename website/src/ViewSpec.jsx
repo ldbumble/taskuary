@@ -29,7 +29,7 @@ import { run as pageRun } from "./pageView.js";
 import { openAppLink } from "./appLinks.js";
 import api from "./api.js";
 import Artifact from "./Artifact.jsx";
-import { asks, buttonOf, colName, columnsOf, evalExpr, fillIn, fmtAs, labels, nodesOf, placesOf } from "./viewSpec.js";
+import { asks, buttonOf, colName, columnsOf, evalExpr, fillIn, flowBox, fmtAs, labels, placesOf, plotBox } from "./viewSpec.js";
 import { overlap, rangeLabel, ticksOf, timeLabel } from "./availability.js";
 
 // ── A VIEW HE CAN WORK WITH (after json-render's state and actions): its values (the spec's `state`), moved by its controls on his screen
@@ -206,8 +206,10 @@ function Availability({ p: now, id }) {
         {band && <i className="tq-avl-band" data-on={b ? "" : undefined} style={at(di[band.day] ?? 0, band.from, band.to)} />}
       </div>
     </div>
-    {!!(b?.out.length || o.waiting.length) && <p className="tq-avl-who">
-      {!!b?.out.length && <span>Can't make it: {b.out.join(", ")}</span>}{!!o.waiting.length && <span>No reply yet: {o.waiting.join(", ")}</span>}</p>}
+    {/* ...who cannot make it and who has not replied: its line held as replies come and go (nothing drawn changes size) */}
+    <p className="tq-avl-who" data-tq-avl-who="" style={b?.out.length || o.waiting.length ? undefined : { visibility: "hidden" }}>
+      {!!b?.out.length && <span>Can't make it: {b.out.join(", ")}</span>}{!!o.waiting.length && <span>No reply yet: {o.waiting.join(", ")}</span>}
+      {!(b?.out.length || o.waiting.length) && <span>Everyone replied</span>}</p>
   </div>;
 }
 
@@ -254,8 +256,10 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
       title={!answer ? "Answer in the chat - this view is not on a task" : undefined} startIcon={mine(o) ? <PickedIcon /> : undefined}
       sx={one ? undefined : { justifyContent: "flex-start", textAlign: "left", textTransform: "none" }}
       onClick={() => press(o)}>{one ? o : <><span aria-hidden="true" style={{ minWidth: "1.6em", opacity: 0.75 }}>{i + 1}.</span>{o}</>}</Button>)}</div>
-    {picked != null && <div className="tq-view-said" role="status">{one ? "You answered" : "You picked"}: {picked}</div>}
-    {err && <div className="tq-view-err" role="alert">{err}</div>}
+    {/* ...ITS LINE IS THERE FROM THE FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): his pick, or why it did not go, said in it
+        - drawn again, his pick read back a beat later fills the line it held, never one that grows under the buttons */}
+    <div className={err ? "tq-view-err" : "tq-view-said"} role={err ? "alert" : "status"} data-tq-view-said="" style={picked == null && !err ? { visibility: "hidden" } : undefined}>
+      {err || (picked != null ? `${one ? "You answered" : "You picked"}: ${picked}` : "You picked")}</div>
   </div>;
 }
 
@@ -279,8 +283,8 @@ const DRAW = {
   table: (p) => <Block p={p} flush><TableNow columns={p.columns} rows={p.rows} /></Block>,
   stats: (p) => <><Head p={p} /><Stats items={p.items} /></>,
   chart: (p) => <Block p={p}><ChartNow {...p} /></Block>,
-  plot: (p) => <Block p={p}><Held h={p.spec.height > 0 ? p.spec.height + 40 : 200}><PlotView spec={p.spec} /></Held></Block>,
-  flow: (p) => <Block p={p}><Held h={Math.max(140, Math.min(480, nodesOf(p.rows).length * 26))}><FlowView links={p.rows} format={p.format} /></Held></Block>,
+  plot: (p) => <Block p={p}><Held h={plotBox(p.spec)}><PlotView spec={p.spec} /></Held></Block>,
+  flow: (p) => <Block p={p}><Held h={flowBox(p.rows)}><FlowView links={p.rows} format={p.format} /></Held></Block>,
   list: (p) => <Block p={p}><ul className="tq-view-list">{p.items.map((x, i) => <li key={i}>{x}</li>)}</ul></Block>,
   steps: (p) => <Block p={p}><ol className="tq-view-list steps">{p.items.map((x, i) => <li key={i}><b>{i + 1}</b><span>{x}</span></li>)}</ol></Block>,
   checklist: (p) => <Checklist p={p} />,

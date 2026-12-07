@@ -14,7 +14,7 @@ import { label as btn } from "./buttons.js";
 import { copyText } from "./CopyCorner.jsx";
 import { FitTable, Md } from "./md.jsx";
 import { useOverlay } from "./overlays.js";
-import { csvRows, fitSvg, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
+import { csvRows, fitSvg, FOLD_LINES, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
 import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
 import "./publishedPages.css";
 import Artifact from "./Artifact.jsx";
@@ -119,11 +119,14 @@ function DocPreview({ page }) {
 // a 16:9 frame the card's width with the clip letterboxed in it; one whose shape is not known takes its own as it reads it
 function MediaPlayer({ page }) {
   const [err, setErr] = useState(false), V = isVideo(page) ? "video" : "audio";
-  if (err) return <div className="tq-published-note" data-tq-media-error="">This {V === "video" ? "video" : "sound"} can't play here - Download it to open it in your player.</div>;
+  // ...ITS BOX FROM THE FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): its own shape where its row says it, else the player's
+  // full height with the clip fitted in - never the size its first frames say once they load; one that cannot play says so in that same box
+  const box = V === "video" ? { display: "block", background: "#000", ...(mediaFit(page)?.media || { width: "100%", height: MEDIA_H, objectFit: "contain" }) } : { display: "block", width: "100%" };
   return (
-    <div className="tq-published-media" data-tq-media={V}>
-      <V controls preload="metadata" src={attUrl(page)} onError={() => setErr(true)} title={page.name}
-        style={V === "video" ? { display: "block", background: "#000", ...(mediaFit(page)?.media || { maxWidth: "100%", maxHeight: MEDIA_H }) } : { display: "block", width: "100%" }} />
+    <div className="tq-published-media" data-tq-media={V} data-tq-box={V === "video" ? box.aspectRatio || box.height : "player"}>
+      {err ? <div className="tq-published-note" data-tq-media-error="" style={V === "video" ? { ...box, background: "none", boxSizing: "border-box" } : undefined}>
+        This {V === "video" ? "video" : "sound"} can't play here - Download it to open it in your player.</div>
+        : <V controls preload="metadata" src={attUrl(page)} onError={() => setErr(true)} title={page.name} style={box} />}
     </div>
   );
 }
@@ -164,10 +167,11 @@ export function Preview({ page }) {
   if (doc) return <DocPreview page={page} />;
   if (none) return <div className="tq-published-note" data-tq-no-preview="">There is no preview for this kind of file here - Download it to open it.</div>;
   if (media) return <MediaPlayer key={page.url} page={page} />;
-  if (err) return <div className="tq-published-note">{err}</div>;
-  // ...a text file's wait holds the room its folded lines take (TextView), never the fixed body a picture or a table holds
-  if (body == null) return <div className="tq-published-note" {...(text ? { "data-tq-natural": "", "data-tq-text-wait": "" }
-    : fit ? { "data-tq-natural": "", "data-tq-fit-wait": fits, style: { height: fit } } : {})}><CircularProgress size={12} /></div>;
+  // ...ITS WAIT, ITS BODY AND WHY IT COULD NOT BE READ STAND IN ONE BOX (the owner, 2026-12-03: nothing drawn changes size): a text file's folded
+  // lines (TextWait), a table's or a page's counted lines (linesFit), else the turn's fixed file body - never the wait's own height, then its own
+  if (text && (err || body == null)) return <TextWait said={err} />;
+  if (err || body == null) return <div className="tq-published-note" {...(fit ? { "data-tq-natural": "", "data-tq-fit-wait": fits, "data-tq-box": fit, style: { height: fit } } : {})}>
+    {err || <CircularProgress size={12} />}</div>;
   // ...THE PAGE ITSELF, fitted to the frame's width - never the viewer's page list beside it (the owner, 2026-11-23: "show the full pdf not with
   // the side bar"); its toolbar stays for zoom, print and download
   if (pdf) return <iframe className="tq-published-frame" title={page.name} src={`${body}#navpanes=0&view=FitH`} />;
@@ -175,11 +179,11 @@ export function Preview({ page }) {
   if (picture) return <div className="tq-published-picture"><img src={body} alt={page.name} onClick={() => setBig(true)} data-tq-zoomable=""
     style={{ cursor: "zoom-in", ...mediaFit(page)?.media }} /><PictureDialog file={big ? page : null} onClose={() => setBig(false)} /></div>;
   // ...A TEXT FILE FOLDS AS A VIEW DOES (walk 28, S1: a whole styles.css printed into the chat): its first lines, the rest one press away
-  if (text) return <TextView body={body} />;
+  if (text) return <TextView body={body} held={own == null} />;
   if (table) {
     const [head, ...rows] = csvRows(body);
     return (
-      <div className="tq-published-table" data-tq-natural="" data-tq-fit={fit || ""}><FitTable>
+      <div className="tq-published-table" {...(fit ? { "data-tq-natural": "", "data-tq-fit": fit, "data-tq-box": fit, style: { height: fit } } : {})}><FitTable>
         <thead><tr>{(head || []).map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.slice(0, 500).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} title={c.length > 40 ? c : undefined}>{c}</td>)}</tr>)}</tbody>
       </FitTable></div>
@@ -187,18 +191,25 @@ export function Preview({ page }) {
   }
   return isHtml(page)
     ? <PageFrame title={page.name} html={shut(isImage(page) ? fitSvg(body) : body)} />
-    : <div className="tq-published-md" data-tq-natural="" data-tq-fit={fit || ""}><Md text={body} /></div>;
+    : <div className="tq-published-md" {...(fit ? { "data-tq-natural": "", "data-tq-fit": fit, "data-tq-box": fit, style: { height: fit } } : {})}><Md text={body} /></div>;
 }
 
 // ...ITS BOX IS ITS LINES (the owner's screenshot, round 35: a 247-line diff folded to 12 stood in the turn's fixed-height file body, a blank
 // band between its last line and "Show all"): the lines and the press are one block at their own height - folded, the lines shown; open, all
 // of them up to the column's scroll height
-export function TextView({ body }) {
+// ...AND ITS WAIT IS THAT BLOCK FOLDED (a file long enough to be fetched, not sent with its row, is long enough to fold): its lines' room and
+// its press's, the spinner - or why it could not be read - on its first line
+const TextWait = ({ said = "" }) => <div className="tq-published-textview" data-tq-natural="" data-tq-text-wait="" aria-busy={!said}>
+  <pre className="tq-published-text">{said || <CircularProgress size={12} />}{"\n ".repeat(FOLD_LINES - 1)}</pre>
+  <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button></div>;
+// ...`held`: its words were read after its frame was drawn - it stands in the room its wait held (TextWait), however few its lines
+export function TextView({ body, held = false }) {
   const [all, setAll] = useState(false), cut = folded(body) !== body, shown = all ? body.slice(0, 200000) : folded(body);
   return <div className="tq-published-textview" data-tq-natural="" data-tq-text-view={all || !cut ? "open" : "folded"}>
-    <pre className="tq-published-text">{shown}{shown.length < body.length && "\n…"}</pre>
-    {cut && <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
-      {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>}</div>;
+    <pre className="tq-published-text" style={held ? { minHeight: FOLD_LINES * 18 } : undefined}>{shown}{shown.length < body.length && "\n…"}</pre>
+    {cut ? <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+      {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>
+      : held && <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button>}</div>;
 }
 
 // ...its links open in the owner's browser as any outside link does: the page asks (shownPages.outsideLink), the app opens it

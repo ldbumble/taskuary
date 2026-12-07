@@ -48,7 +48,6 @@
 .tq-published-text { margin: 0; border-top: 1px solid var(--tq-border, #e3ddd2); padding: 10px 14px; max-height: min(70vh, 640px); overflow: auto; font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ...a text file's box is its lines (PublishedPages TextView): the fold right under them, no fixed body; its wait holds the folded lines' room */
 .tq-published-textview > [data-tq-text-fold] { margin: 0 8px 6px; }
-.tq-published-note[data-tq-text-wait] { box-sizing: border-box; height: calc(12 * 18px + 21px); }
 /* an agent's files, each thing once (PublishedPages deliver): its earlier versions and the rest of a long list fold */
 .tq-published .tq-published { margin: 0; }
 .tq-published-more { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 11.5px; color: var(--tq-muted, #8a8d86); cursor: pointer; text-align: left; }

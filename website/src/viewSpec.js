@@ -161,6 +161,10 @@ export function plotSpec(v) {
   try { const out = walk(v, 0); return has && rows <= CAPS.values ? out : null; } catch { return null; }
 }
 export const nodesOf = (links) => [...new Set(links.flatMap((l) => [l.source, l.target]))];
+// A PICTURE'S BOX FROM ITS FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): known from the spec before its code comes - the
+// room held while Vega or the Sankey loads is the room it is drawn in, never its own height once drawn
+export const plotBox = (spec) => (spec?.height > 0 ? spec.height + 40 : 200);
+export const flowBox = (rows) => Math.max(140, Math.min(480, nodesOf(rows || []).length * 26));
 function loops(links) {
   const next = {}; for (const l of links) (next[l.source] ||= []).push(l.target);
   const done = new Set(), on = new Set();

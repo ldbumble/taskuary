@@ -43,6 +43,8 @@ export const outputOf = (raw, tid) => { const o = parseOutput(raw); return o && 
 const PREVIEW = { xlsx: "sheet", xlsm: "sheet", csv: "table", pdf: "pdf", png: "picture", jpg: "picture", jpeg: "picture", gif: "picture",
   webp: "picture", md: "text", txt: "text", json: "text", log: "text", tsv: "text", svg: "page", html: "page", htm: "page", docx: "document", pptx: "document",
   mp4: "video", m4v: "video", webm: "video", mov: "video", mp3: "audio", wav: "audio", m4a: "audio", ogg: "audio" };
+// ...every kind of file a turn's frame previews, by its name's ending - each in the frame matrix (test/viewBox.test.mjs)
+export const PREVIEWED = Object.keys(PREVIEW);
 const TYPES = { csv: "text/csv", md: "text/markdown", txt: "text/plain", json: "application/json", log: "text/plain", tsv: "text/plain",
   pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   svg: "image/svg+xml", html: "text/html", htm: "text/html", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime",

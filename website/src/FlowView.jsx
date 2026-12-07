@@ -3,10 +3,9 @@
 // dashboards' palette (--d-*). Loaded only when a view holds one (ViewSpec.jsx's lazy import)
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sankey, sankeyLinkHorizontal, sankeyJustify } from "d3-sankey";
-import { fmtAs, nodesOf } from "./viewSpec.js";
+import { flowBox, fmtAs, nodesOf } from "./viewSpec.js";
 import { fmtNum } from "./reportRows.js";
 
-const H_NODE = 26, H_MIN = 140;
 export function layout(links, w, h) {
   const names = nodesOf(links), at = Object.fromEntries(names.map((n, i) => [n, i]));
   return sankey().nodeWidth(10).nodePadding(10).nodeAlign(sankeyJustify).extent([[1, 4], [w - 1, h - 4]])({
@@ -19,11 +18,11 @@ export default function FlowView({ links, format }) {
     const fit = () => setW(Math.max(240, el.clientWidth || 560)); fit();
     if (typeof ResizeObserver !== "function") return undefined;
     const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect(); }, []);
-  const count = nodesOf(links).length, h = Math.max(H_MIN, Math.min(480, count * H_NODE));
+  const h = flowBox(links);
   const g = useMemo(() => layout(links, w, h), [links, w, h]);
   const f = (n) => (format ? fmtAs(n, format) : fmtNum(n, (String(n).split(".")[1] || "").length));
   const color = (n) => `var(--d-s${(n.index % 6) + 1})`, path = sankeyLinkHorizontal(), mid = w / 2;
-  return <div ref={ref} className="tq-view-flow" data-tq-view-flow="">
+  return <div ref={ref} className="tq-view-flow" data-tq-view-flow="" style={{ height: h }}>
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`A flow of ${links.length} links`}>
       <g fill="none">{g.links.map((l, i) => <path key={i} d={path(l)} stroke={color(l.source)} strokeOpacity={0.32} strokeWidth={Math.max(1, l.width)} className="link">
         <title>{`${l.source.name} → ${l.target.name}: ${f(l.value)}`}</title></path>)}</g>

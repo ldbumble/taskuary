@@ -26,7 +26,7 @@ def _next_call(said: str) -> tuple:
 
 
 def test_a_search_under_another_name_is_answered_with_the_call_that_searches_those_words():
-    with pytest.raises(ValueError) as e: agenttools.fit('search_messages', {'query': 'menu tasting'})
+    with pytest.raises(ValueError) as e: agenttools.fit('search_messages', {'words': 'menu tasting'})
     name, args = _next_call(str(e.value))
     assert name == 'search_messages' and 'menu tasting' in args.values(), str(e.value)
     agenttools.fit(name, args)
@@ -41,6 +41,6 @@ def test_every_read_tools_refusal_names_a_call_it_takes(name):
 
 
 def test_the_one_text_under_several_names_is_that_text():
-    assert agenttools.fit('search_tasks', {'query': 'bakery', 'text': 'bakery'}) == {'words': 'bakery'}
+    assert agenttools.fit('search_tasks', {'words': 'bakery', 'text': 'bakery'}) == {'query': 'bakery'}
     assert agenttools.fit('past_work', {'query': 'bakery', 'text': 'bakery'}) == {'query': 'bakery'}
-    with pytest.raises(ValueError): agenttools.fit('search_tasks', {'query': 'bakery', 'text': 'rye loaf'})
+    with pytest.raises(ValueError): agenttools.fit('search_tasks', {'words': 'bakery', 'text': 'rye loaf'})

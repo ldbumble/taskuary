@@ -36,7 +36,7 @@ def _two_tasks():
 
 def test_a_search_leaves_out_its_own_tasks_lines_and_finds_the_rest():
     s, tid = _two_tasks()
-    for name, args in (('search_messages', {'words': 'bakery'}), ('search_tasks', {'words': 'bakery'}), ('search_knowledge', {'text': 'bakery'})):
+    for name, args in (('search_messages', {'query': 'bakery'}), ('search_tasks', {'query': 'bakery'}), ('search_knowledge', {'query': 'bakery'})):
         said = agenttools.call(s, tid, name, args, {})
         assert "today's post" not in said.lower(), (name, said)
         assert 'rye loaf' in said.lower(), (name, said)

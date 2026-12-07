@@ -19,7 +19,7 @@ def home():
         s.add_brain_route({'At': '2026-01-01 00:00:00', 'Job': 'general', 'TaskId': tid, 'Pick': pick, 'Calls': calls[0], 'TokensIn': calls[1], 'Cached': calls[2]})
     turn = lambda tid, *steps: sessionrecord.keep_turn(tid, s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'done'), list(steps))
     with mock.patch.object(session_artifacts, 'root', return_value=d / 'artifacts'):
-        turn(card, call('my_task'), call('search_messages', words='renewal'), call('read_message', id=f'm{mid}'), call('search_messages', words='renewal'),
+        turn(card, call('my_task'), call('search_messages', query='renewal'), call('read_message', id=f'm{mid}'), call('search_messages', query='renewal'),
              call('person', name='Erin Blake'), call('read_message', id='m9999'))
         turn(cli, call('Read', file_path='notes.md'), call('Read', file_path='notes.md'))
     return s, d

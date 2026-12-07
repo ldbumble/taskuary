@@ -33,10 +33,10 @@ def test_a_view_is_answered_with_what_it_holds_never_its_spec():
 
 def test_a_field_under_another_name_is_taken_or_refused_never_dropped():
     s, tid = _task()
-    assert agenttools.fit('search_knowledge', {'query': 'oven temperature'}) == {'text': 'oven temperature'}
+    assert agenttools.fit('search_knowledge', {'text': 'oven temperature'}) == {'query': 'oven temperature'}
     assert agenttools.fit('tick', {'id': 'a1b2'})['item'] == 'a1b2'
-    with pytest.raises(ValueError, match='`query` is not a field of search_messages[^$]*words'):
-        agenttools.fit('search_messages', {'query': 'menu tasting'})
+    with pytest.raises(ValueError, match='`words` is not a field of search_messages[^$]*query'):
+        agenttools.fit('search_messages', {'words': 'menu tasting'})
     with pytest.raises(ValueError, match='`item` was not given'):
         agenttools.fit('tick', {})
 

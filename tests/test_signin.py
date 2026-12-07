@@ -1676,7 +1676,7 @@ def test_an_account_a_site_took_on_one_task_is_known_on_another_and_a_sign_up_it
     told = docsync.agent_systems(s)
     assert f'rentscope.example as {USER} (made by the agent on TQ-{made:04d})' in told and 'not signed in with yet' not in told, told
     assert any('an account on rentscope.example' in x for x in ledger.of_task(s, made))
-    assert 'account: rentscope.example' in agenttools._call(s, later, 'search_tasks', {'words': 'rentscope'}, {}, ())
+    assert 'account: rentscope.example' in agenttools._call(s, later, 'search_tasks', {'query': 'rentscope'}, {}, ())
     ok, said = signing_up(s, refused, UpPage('https://www.inbox.example/signup'), lambda *a: {'ok': False, 'why': 'That email is already in use'})
     assert not ok and 'already in use' in said, said
     assert [r['Subject'] for r in ledger.rows(s, 'account')] == ['rentscope.example'] and not signin.saved(s, 'inbox.example')

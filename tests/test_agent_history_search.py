@@ -301,7 +301,7 @@ class TheMailboxReadTests(unittest.TestCase):
         found = agenttools.call(s, tid, 'find_tools', {'query': 'read six months of his Outlook inbox and sent mail'}, {})
         self.assertIn('read_mailbox:', found)
         # ...the saved copy says how far it reaches in each folder, the 2024 thread no start of it, and where the mailbox itself is read
-        saved = agenttools.call(s, tid, 'search_messages', {'words': 'weekly numbers', 'since': '2026-06-02'}, {})
+        saved = agenttools.call(s, tid, 'search_messages', {'query': 'weekly numbers', 'since': '2026-06-02'}, {})
         self.assertIn(f'{ME} inbox 12 saved, 2024-03-02 to 2026-08-20, nine in ten since 2026-08-', saved)
         self.assertIn('read_mailbox', saved)
         g = Graph(sent_mail(60), [])

@@ -47,7 +47,7 @@ SHOW_EXAMPLE = ('{"title":"Expense tools for 40 people","elements":{"top":{"type
 TOOLS = {
     'search_messages': ('read', "His saved mail and chats by words, sender, subject and dates (YYYY-MM-DD), best match first, with how far "
                                 "the saved copy reaches. Read-only.",
-                        _S({'words': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR, 'limit': _INT}),
+                        _S({'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR, 'limit': _INT}),
                         ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
@@ -56,7 +56,7 @@ TOOLS = {
                              "words; each folder's count and whether more remain. Read-only.",
                      _S({'folder': {**_STR, 'description': 'inbox, sent, all (the whole mailbox) or a folder by its name; none: inbox and sent'},
                          'since': {**_STR, 'description': 'YYYY-MM-DD'}, 'until': {**_STR, 'description': 'YYYY-MM-DD, inclusive'},
-                         'who': {**_STR, 'description': 'the other side: an address or a name'}, 'words': {**_STR, 'description': 'words in the mail'},
+                         'who': {**_STR, 'description': 'the other side: an address or a name'}, 'query': {**_STR, 'description': 'words in the mail'},
                          'page': {**_STR, 'description': 'the page token of the last answer'},
                          'per': {**_INT, 'description': f'how many on a page, up to {__import__("taskuary.mailboxread", fromlist=["PER"]).PER}'},
                          'box': {**_STR, 'description': 'one mailbox by its address; none: every connected one'}}),
@@ -73,7 +73,7 @@ TOOLS = {
                             'start': {'type': 'integer', 'description': 'where to go on reading a long file - the answer says it'}}), ('GET', '/api/attachments/1')),
     'my_task': ('read', "This task's brief: title, summary, status and checklist with each to-do's id. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
-                             "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'words': _STR}, ('words',)), ('GET', '/api/search')),
+                             "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
     'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
                           "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
                           "open it more. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
@@ -88,7 +88,7 @@ TOOLS = {
                      _S({'who': _STR}, ('who',)), ('GET', '/api/agent/messages')),
     'search_knowledge': ('read', "Search the owner's knowledge base - his documents in indexed folders and SharePoint libraries, not his mail "
                                  "(search_messages). Read-only.",
-                         _S({'text': _STR}, ('text',)), ('GET', '/api/knowledge/search')),
+                         _S({'query': _STR}, ('query',)), ('GET', '/api/knowledge/search')),
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
                              "it is kept under), the facts about their people, and what was learned from what they did that they confirmed. "
                              "`about`: one person (a name or address) narrows it to them. What bears on this task is in your brief already. "
@@ -1398,12 +1398,12 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     from . import mailsearch, verdicts
     a = fit(name, args)
     if name == 'search_messages':
-        hits = mailsearch.search(store, a.get('sender', ''), a.get('subject', ''), a.get('words', ''), a.get('since', ''), a.get('until', ''),
+        hits = mailsearch.search(store, a.get('sender', ''), a.get('subject', ''), a.get('query', ''), a.get('since', ''), a.get('until', ''),
                                  a.get('limit') or 20, tid=tid)
         return _out(mailsearch.says(hits, store, tid), fence_it=bool(hits))
     if name == 'read_mailbox':
         from . import mailboxread
-        r = mailboxread.read(store, **{k: a.get(k) or '' for k in ('folder', 'since', 'until', 'who', 'words', 'page', 'box')},
+        r = mailboxread.read(store, **{k: a.get(k) or '' for k in ('folder', 'since', 'until', 'who', 'page', 'box')}, words=a.get('query') or '',
                              per=a.get('per') or mailboxread.PER, tid=tid)
         return _out(mailboxread.says(r), fence_it=bool(r['hits']))
     if name == 'read_message':
@@ -1468,17 +1468,17 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'search_tasks':
         from . import search
         # ...of its own profile's work alone (search.walled)
-        got = search.everything(store, a.get('words', ''), reader=tid)
+        got = search.everything(store, a.get('query', ''), reader=tid)
         # ...and the endings of earlier tasks on those words (search.outcomes): what one already settled is not asked of the owner again
-        done = search.says_outcomes(list(filter(search.walled(store, tid), search.outcomes(store, a.get('words', ''), skip=tid))))
+        done = search.says_outcomes(list(filter(search.walled(store, tid), search.outcomes(store, a.get('query', ''), skip=tid))))
         # ...and what EXISTS on those words (ledger.find): an account a task made, a mail that went, an address he gave
         from . import ledger
-        if rec := ledger.find(store, str(a.get('words') or '').split(), reader=tid): done = '\n'.join(x for x in (done, 'ON RECORD:\n' + '\n'.join(f'- {x}' for x in rec)) if x)
+        if rec := ledger.find(store, str(a.get('query') or '').split(), reader=tid): done = '\n'.join(x for x in (done, 'ON RECORD:\n' + '\n'.join(f'- {x}' for x in rec)) if x)
         # ...AND NOTHING FOUND SAYS WHY AND WHAT NEXT (walk 8, 2026-11-20: "the pack" found nothing - "the" is in no title - beside the open board pack)
         if not got.get('hits') and not done:
             # ...with the mail that has SOME of the words (mailsearch's partial matches), said as partial: never a bare nothing over mail near it
-            near = mailsearch.search(store, words=a.get('words', ''), limit=8, tid=tid)
-            return (f"Nothing has every word of {str(a.get('words') or '')!r} - each word must match. Search again with fewer or other words (a name, a key word)."
+            near = mailsearch.search(store, words=a.get('query', ''), limit=8, tid=tid)
+            return (f"Nothing has every word of {str(a.get('query') or '')!r} - each word must match. Search again with fewer or other words (a name, a key word)."
                     + (_out(f"\n\nIn his mail: {mailsearch.says(near)}", fence_it=True) if near else ''))
         # ...a report's number rides on its hit (`report`, the N of #report=N): share names a report by it, and nothing else told the agent
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
@@ -1513,11 +1513,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(lookout.figures(store, str(a.get('who') or ''), reader=tid), fence_it=True)
     if name == 'search_knowledge':
         from . import knowledge
-        hits = knowledge.search(store, a.get('text', ''))
+        hits = knowledge.search(store, a.get('query', ''))
         if hits: return _out(_j(hits), fence_it=True)
         # ...A MISS THERE IS NOT A MISS IN HIS MAIL (walk 36: a knowledge search came back empty and both posts went out generic, while a
         # colleague's mail held every fact): his saved mail is searched for the same words, by the road search_messages takes
-        mail = [h for h in mailsearch.search(store, words=str(a.get('text') or ''), limit=5, tid=tid) if not h.get('missing')]
+        mail = [h for h in mailsearch.search(store, words=str(a.get('query') or ''), limit=5, tid=tid) if not h.get('missing')]
         return _out('Nothing in the knowledge base matches that.' + (f' His saved mail does - the same words, as search_messages finds them:\n\n'
                                                                     f'{mailsearch.says(mail, store)}' if mail else ''), fence_it=bool(mail))
     if name == 'owner_memory':

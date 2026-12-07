@@ -173,7 +173,7 @@
     [
      "search_messages",
      {
-      "words": "Friday delivery"
+      "query": "Friday delivery"
      }
     ],
     [

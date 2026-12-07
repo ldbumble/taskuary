@@ -236,7 +236,7 @@ class TheTool(unittest.TestCase):
         theirs = self.s.create_task({'Title': 'Look at this', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
         text, err = tool(theirs, 'show', **one('list', {'items': ['What the sender asked', 'By when', 'For whom']}))
         self.assertFalse(err, text)
-        _, err = tool(theirs, 'search_messages', words='renewal')
+        _, err = tool(theirs, 'search_messages', query='renewal')
         self.assertTrue(err)
 
 

@@ -85,5 +85,5 @@ def test_a_search_with_no_match_names_what_the_tool_takes():
     s = MemoryStore(); tid = _task(s)
     s.add_message({'TaskId': None, 'ExternalId': 'g-1', 'ConversationId': 'AAQk-g', 'Channel': 'email', 'FromName': 'Gail Moreno',
                    'FromEmail': 'gail@northwind.example', 'Subject': 'Flour order', 'BodyText': 'Ten sacks on Friday.', 'SentAt': '2026-12-06 09:00:00', 'Status': 'routed'})
-    said = agenttools.call(s, tid, 'search_messages', {'words': 'croissant'}, {})
+    said = agenttools.call(s, tid, 'search_messages', {'query': 'croissant'}, {})
     assert '--' not in said and 'No message' in said, said

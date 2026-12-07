@@ -279,7 +279,7 @@ class SearchBeforeAskingTests(unittest.TestCase):
         hdr = {'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, tid)}
         with mock.patch.object(server, 'store', s):
             r = c.post(f'/api/mcp?task={tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                                                                   'params': {'name': 'search_tasks', 'arguments': {'words': 'spendly vendor'}}})
+                                                                   'params': {'name': 'search_tasks', 'arguments': {'query': 'spendly vendor'}}})
             self.assertIn('WHAT EARLIER TASKS SETTLED', r.json()['result']['content'][0]['text'])
             got = c.get('/api/agent/messages', params={'task_id': tid, 'words': 'spendly vendor'}, headers=hdr).json()
             self.assertIn('V-2231', got['says'])

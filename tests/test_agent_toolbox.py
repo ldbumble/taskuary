@@ -273,7 +273,7 @@ class TheServer(unittest.TestCase):
         for want in ('NOT LISTED HERE has no connection', "Taskuary's browser", 'guide `browser`'): self.assertIn(want, text)
 
     def test_search_and_read_come_back_fenced(self):
-        text, err = tool(self.tid, 'search_messages', words='uplift')
+        text, err = tool(self.tid, 'search_messages', query='uplift')
         self.assertFalse(err); self.assertIn('Renewal terms', text); self.assertTrue(text.startswith(agenttools.DONE + '⟦'))       # ...as what was done (agenttools.answer)
         text, _ = tool(self.tid, 'read_message', id=self.mid)
         self.assertIn('6% uplift', text); self.assertIn('"attachments"', text); self.assertTrue(text.startswith(agenttools.DONE + '⟦') and text.endswith('⟧'))
@@ -494,7 +494,7 @@ class TheServer(unittest.TestCase):
 
     def test_a_strangers_task_does_not_read_the_owners_mail(self):
         tid = self.s.create_task({'Title': 'Look at this', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
-        text, err = tool(tid, 'search_messages', words='uplift')
+        text, err = tool(tid, 'search_messages', query='uplift')
         self.assertTrue(err); self.assertIn('stranger', text)
         # ...and its next step is one a TOOL caller can take, on every read the route refuses before the tool runs (the truth judge, 2026-11-18:
         # the door was still the CLI's there, so it read "Next: ... taskuary --message ID opens the task's own messages")
@@ -513,7 +513,7 @@ class TheServer(unittest.TestCase):
                 text, err = tool(tid, 'read_message', id=first); self.assertTrue(err); self.assertIn('not vouched for', text)
             if state == 'vouched through it': self.s.update_task(tid, {'TrustedThrough': first}, 'owner')
             if state == 'and a newer one, unvouched': their(2)
-            for name, args in (('search_messages', {'words': 'uplift'}), ('read_message', {'id': self.mid}), ('owner_memory', {}), ('search_tasks', {'query': 'renewal'})):
+            for name, args in (('search_messages', {'query': 'uplift'}), ('read_message', {'id': self.mid}), ('owner_memory', {}), ('search_tasks', {'query': 'renewal'})):
                 text, err = tool(tid, name, **args)
                 self.assertTrue(err, text); self.assertEqual(text.split('\n')[-1], want, (state, name))
             # ...and by the CLI's door, in its own words
@@ -572,9 +572,9 @@ class TheServer(unittest.TestCase):
 
     def test_a_search_that_finds_nothing_says_each_word_must_match_and_what_to_try(self):
         self.s.create_task({'Title': 'Build Q3 board pack report', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        text, err = tool(self.tid, 'search_tasks', words='the pack')
+        text, err = tool(self.tid, 'search_tasks', query='the pack')
         self.assertIn('each word must match', text)
-        text, err = tool(self.tid, 'search_tasks', words='pack')
+        text, err = tool(self.tid, 'search_tasks', query='pack')
         self.assertIn('Build Q3 board pack report', text)
 
     def test_a_send_through_run_system_waits(self):
@@ -607,7 +607,7 @@ class TheServer(unittest.TestCase):
 
     def test_search_tasks_finds_a_task_by_its_words(self):
         self.s.create_task({'Title': 'Renewal paperwork', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        text, err = tool(self.tid, 'search_tasks', words='renewal')
+        text, err = tool(self.tid, 'search_tasks', query='renewal')
         self.assertFalse(err, text); self.assertIn('Renewal paperwork', text)
         self.assertNotIn('Brief Alex before the renewal call', text, "never the asking task's own")
 
@@ -942,7 +942,7 @@ class NewTaskTool(unittest.TestCase):
     def test_a_report_found_by_search_carries_the_number_share_asks_for(self):
         sid = self.s.save_source({'Channel': 'report', 'Address': 'Vendor spend weekly', 'Active': 1,
                                   'ConfigJson': json.dumps({'title': 'Vendor spend weekly', 'type': 'sql'})}, 'owner')
-        hits = json.loads(tool(self.tid, 'search_tasks', words='vendor spend')[0].removeprefix(agenttools.DONE).strip('⟦⟧'))
+        hits = json.loads(tool(self.tid, 'search_tasks', query='vendor spend')[0].removeprefix(agenttools.DONE).strip('⟦⟧'))
         self.assertEqual([h['report'] for h in hits if h['title'] == 'Vendor spend weekly'], [sid])
         said, err = tool(self.tid, 'share', report=sid + 50, to='Gail Moreno', text='Here it is')
         self.assertTrue(err); self.assertIn('search_tasks', said)
@@ -1044,7 +1044,7 @@ class NewTaskTool(unittest.TestCase):
         rv = self.s.get_review(json.loads(said)['review'])
         out = proposals.execute(self.s, rv, 'owner'); self.s.decide_review(rv['ReviewId'], 'approved', None, 'owner')
         sid = out['source']; self.assertEqual(out['link'], f'#report={sid}')
-        raw = tool(self.tid, 'search_tasks', words='Monday vendor totals')[0]
+        raw = tool(self.tid, 'search_tasks', query='Monday vendor totals')[0]
         hits = json.loads(raw[raw.index('['):raw.rindex(']') + 1])
         self.assertEqual([h['report'] for h in hits if h.get('report')], [sid])
         said, err = tool(self.tid, 'share', report=sid, to='gail@northwind.example', text='Totals every Monday.', via='email')
@@ -2002,7 +2002,7 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         from taskuary import mailsearch
         slow = lambda *a, **k: time.sleep(4) or []      # the sleep is the point: a read slower than its deadline
         with mock.patch.object(mailsearch, 'search', slow), mock.patch.dict(agenttools.DEADLINE, {'search_messages': 1.0}):
-            t0 = time.monotonic(); said, _ = tool(self.tid, 'search_messages', words='MSO')
+            t0 = time.monotonic(); said, _ = tool(self.tid, 'search_messages', query='MSO')
         self.assertLess(time.monotonic() - t0, 3)
         self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}search_messages did not answer after 1 s, so its answer was dropped'), said)
         real = agenttools._card_call

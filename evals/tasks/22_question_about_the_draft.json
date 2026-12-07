@@ -54,7 +54,7 @@
     [
      "search_messages",
      {
-      "words": "menu tasting"
+      "query": "menu tasting"
      }
     ],
     [

@@ -410,7 +410,7 @@ def test_an_agents_own_tools_read_no_other_profiles_mail_thread_or_file(two, tmp
     f, hb, nw, mine, theirs = _both(two)
     note = tmp_path / 'payroll.txt'; note.write_text('salaries: 1 2 3')
     aid = two.add_attachment({'MessageId': theirs, 'Name': 'payroll.txt', 'ContentType': 'text/plain', 'Path': str(note)})
-    said = agenttools.call(two, hb, 'search_messages', {'words': 'invoice'}, {})
+    said = agenttools.call(two, hb, 'search_messages', {'query': 'invoice'}, {})
     assert 'Flour invoice' in said and 'Payroll' not in said
     pend = lambda: two._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (hb,))
     for name, args in (('read_message', {'id': theirs}), ('read_attachment', {'id': aid})):
@@ -444,7 +444,7 @@ def test_an_agents_figures_record_and_the_owners_views_read_no_other_profiles_ma
     ledger.write(two, 'address', GAIL, 'salary bands 2027', act='mailed', task=nw)
     assert '48210' not in agenttools.call(two, hb, 'past_figures', {'who': 'gail'}, {})
     assert '48210' in agenttools.call(two, nw, 'past_figures', {'who': 'gail'}, {})
-    for name, args in (('search_tasks', {'words': 'salary bands'}), ('person', {'name': GAIL})):
+    for name, args in (('search_tasks', {'query': 'salary bands'}), ('person', {'name': GAIL})):
         assert 'salary bands 2027' not in agenttools.call(two, hb, name, args, {}), name
         assert 'salary bands 2027' in agenttools.call(two, nw, name, args, {}), name
     srv = config.load()['server']
@@ -495,15 +495,15 @@ def test_an_agents_search_across_tasks_shows_its_own_profiles_work(two):
     f, hb, nw, mine, theirs = _both(two)
     two._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (nw, theirs))
     free = f.task(title='Payroll form for the accountant')                             # under no profile: everyone's
-    said = agenttools.call(two, hb, 'search_tasks', {'words': 'payroll'}, {})
+    said = agenttools.call(two, hb, 'search_tasks', {'query': 'payroll'}, {})
     assert 'accountant' in said and 'Payroll invoice' not in said and 'Northwind close' not in said
     nw2 = f.task(title='Northwind audit'); W.set_task(two, nw2, 'northwind', 'owner')     # ...another of its profile's tasks: never the asking one's own
-    said = agenttools.call(two, nw2, 'search_tasks', {'words': 'payroll'}, {})
+    said = agenttools.call(two, nw2, 'search_tasks', {'query': 'payroll'}, {})
     assert 'accountant' in said and 'Payroll invoice' in said
     assert not people.tasks_of(two, GAIL, skip=hb) and [t['title'] for t in people.tasks_of(two, GAIL, skip=free)] == []
     assert [t['title'] for t in people.tasks_of(two, GAIL)] == ['Northwind close']       # his own read
     W.remove(two, 'harbor-bakery')                                                      # one profile: as before
-    assert 'Payroll invoice' in agenttools.call(two, free, 'search_tasks', {'words': 'payroll'}, {})
+    assert 'Payroll invoice' in agenttools.call(two, free, 'search_tasks', {'query': 'payroll'}, {})
     assert [t['title'] for t in people.tasks_of(two, GAIL, skip=hb)] == ['Northwind close']
 
 
@@ -579,7 +579,7 @@ def test_with_one_profile_a_new_email_and_every_read_are_as_they_were(two):
     W.remove(two, 'harbor-bakery')
     for t in (hb, nw, f.task(title='Unplaced')):
         assert outbound.from_box(two, t) == NW_BOX and [m['address'] for m in outbound.mailboxes(two, t)] == [NW_BOX, HB_BOX, SHARED]
-        said = agenttools.call(two, t, 'search_messages', {'words': 'invoice'}, {})
+        said = agenttools.call(two, t, 'search_messages', {'query': 'invoice'}, {})
         assert 'Flour invoice' in said and 'Payroll invoice' in said
         assert 'salaries in it' in agenttools.call(two, t, 'read_message', {'id': theirs}, {})
         assert len(mailsearch.message(two, mine, t)['messages']) == 2

@@ -25,6 +25,17 @@ def test_a_user_another_home_set_up_is_no_wall_here(tmp_path, monkeypatch):
     with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'):
         assert sw.why_not() == 'the wall agents run in is not set up on this computer yet'
 
+def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monkeypatch):
+    """The owner's machine, 2026-12-07: the wall went on his profile inside the admin prompt, 26 minutes at full priority, and the machine stood
+    still. It goes on in the background now (build); a start meanwhile waits in the queue, told it starts by itself - never Set up again."""
+    from unittest import mock
+    from taskuary import sandbox, sandboxsetup
+    monkeypatch.setitem(sw.BUILD, 'of', 3); monkeypatch.setitem(sw.BUILD, 'left', 2)
+    with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'), mock.patch.object(sw, 'mend', side_effect=AssertionError('no wall is walked at a start')),          mock.patch.object(sandbox, 'platform', return_value='win'):
+        with pytest.raises(sandbox.WallError) as e: sw.popen(['agent'], {'home': '.'})
+        line = sandboxsetup.held(e.value)
+    assert '1 of 3 done' in line and 'starts by itself' in line and 'Set up' not in line, line
+
 def test_env_block_is_sorted_and_ends_twice():
     assert sw.env_block({'b': '1', 'A': '2'})[:].startswith('A=2\0b=1\0\0')
 

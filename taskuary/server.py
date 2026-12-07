@@ -272,6 +272,9 @@ async def _lifespan(_app):
     # ...and the browsers this folder's last run left open are its own to close (instance.claim made it the one live run) - off the
     # window's path, each close can take seconds
     threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
+    from . import sandboxsetup
+    try: sandboxsetup.build(store)           # ...the wall's missing ACEs on his folders, in the background at low priority
+    except Exception as e: logger.warning(f'the wall was not checked at launch: {e}')
     # ...and a batch whose close waited on a turn the restart ended (batch.TAG) closes now, its report from the saved transcript
     from . import batch as _batch
     try: _batch.recover_later(store)

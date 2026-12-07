@@ -41,3 +41,57 @@ jobs:
         run: |
           ts=$(ls tests/test_sandbox*.py 2>/dev/null || true)
           if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no tests yet"; fi
+
+  # A CLEAN MACHINE, INSTALLED AS A USER INSTALLS IT (the owner, 2026-12-07: "test it on desktop clean version to install on clean machine on
+  # cloud and make sure it works before pushing it out"; "test both mac and windows"): Windows runs the real TaskuarySetup.exe built from this
+  # commit, quietly as an update runs it - its Set up of the wall included - then the app's background wall and a stand-in agent through it
+  # (tools/sandbox_clean_proof.py); a Mac installs the wheel into a fresh environment and meets its wall the same way.
+  clean-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, wall: win }
+          - { os: macos-latest, wall: mac }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env: { PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - name: Build TaskuarySetup.exe from this commit
+        if: matrix.wall == 'win'
+        shell: pwsh
+        run: |
+          pip install -e .[desktop,build,bundle]
+          $env:TASKUARY_ONEDIR = '1'; pyinstaller taskuary.spec --distpath dist/onedir --workpath build/onedir
+          if ($LASTEXITCODE) { throw "the build failed" }
+          python installer/bundle_files.py dist/onedir/Taskuary
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=0.0.0.1" installer/taskuary.iss
+          if ($LASTEXITCODE) { throw "the installer did not build" }
+          pip uninstall -y taskuary
+      - name: Install it quietly, as an update runs
+        if: matrix.wall == 'win'
+        shell: pwsh
+        run: |
+          $t = Get-Date
+          $p = Start-Process dist\TaskuarySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/LOG=$PWD\install.log" -Wait -PassThru
+          $secs = [int]((Get-Date) - $t).TotalSeconds
+          Get-Content install.log | Select-String 'Taskuary:'
+          if ($p.ExitCode) { throw "the installer stopped with $($p.ExitCode)" }
+          if (-not (Select-String -Path install.log -Pattern "the wall's setup ran \(0\)" -Quiet)) { throw "the installer did not set up the wall" }
+          if (-not (Test-Path "$env:USERPROFILE\.taskuary\wall.key")) { throw "no wall key after the install" }
+          "installed with its wall in $secs s"
+          if ($secs -gt 300) { throw "the install took $secs s - it must not stand for minutes" }
+      - name: The same commit, as an installed package
+        shell: bash
+        run: |
+          pip install build && python -m build --wheel --outdir wheel . >/dev/null
+          python -m venv "$RUNNER_TEMP/clean" && "$RUNNER_TEMP/clean/${{ matrix.wall == 'win' && 'Scripts' || 'bin' }}/python" -m pip install wheel/*.whl
+      - name: An agent meets the wall
+        shell: bash
+        run: cd "$RUNNER_TEMP" && "$RUNNER_TEMP/clean/${{ matrix.wall == 'win' && 'Scripts' || 'bin' }}/python" "$GITHUB_WORKSPACE/tools/sandbox_clean_proof.py"

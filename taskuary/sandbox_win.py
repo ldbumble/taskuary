@@ -176,6 +176,39 @@ def mend(policy: dict, s=None) -> list:
         if os.path.lexists(p) and not has(p, s, aces(p, mode, mask)): set_ace(p, s, mode, mask); done.append(p)
     return done
 
+BUILD = {'left': 0, 'of': 0}                 # the wall going on his places in the background (build): how many left, of how many
+_BUILD = threading.Lock()
+
+def building() -> str:
+    "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it: popen)."
+    return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
+
+def build(policy: dict = None, then=None) -> bool:
+    """Every ACE the wall is missing put on, in a thread of its own, as HIM - he may change the ACL of his own files, no admin - at background
+    CPU and disk priority: Windows walks every file under a place to carry an inherited ACE, which on a large profile is many minutes and must
+    never stop the machine. Starts meanwhile wait (popen); `then()` once it is done. False where one is already going."""
+    if not _BUILD.acquire(blocking=False): return False
+    from . import sandbox
+    def go():
+        k = _dll('kernel32'); me = k.GetCurrentThread(); k.SetThreadPriority(me, 0x00010000)       # THREAD_MODE_BACKGROUND_BEGIN
+        try:
+            pol, s = policy or sandbox.policy(), sid()
+            todo = [x for x in places(pol) if os.path.lexists(x[0]) and not has(x[0], s, aces(*x))]
+            BUILD.update(of=len(todo), left=len(todo))
+            for p, mode, mask in todo:
+                try: set_ace(p, s, mode, mask)
+                except OSError as e: _log(f'the wall could not go on {p} - {e}; the next start tries it again')
+                BUILD['left'] -= 1
+            if then: then()
+        except Exception as e: _log(f'the wall was not put on: {e}')
+        finally: BUILD['left'] = 0; k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END
+    threading.Thread(target=go, daemon=True, name='wall-build').start()
+    return True
+
+def _log(m):
+    from loguru import logger
+    logger.warning(m)
+
 def grant(path, write: bool = False):
     "Open `path` to the agents (a folder he let them into, sandboxsetup.let_in): read+execute, or Modify - inherited down its tree."
     set_ace(path, sid(), GRANT, MODIFY if write else READ)
@@ -208,7 +241,10 @@ def install(policy: dict = None, pw: str = None) -> dict:
     _make_user(name, pw); _hide(name)
     for p in (policy['home'], *(b for b, w in policy['back'] if w)): Path(p).mkdir(parents=True, exist_ok=True)
     s = sid(name)
-    acl_t = time.monotonic(); done = mend(policy, s)
+    # ...only its own home here: his places he may change himself, and the app puts them on in the background (build) - done here, at the
+    # admin prompt, Windows walked his whole profile at full priority for 26 minutes and the machine stood still (2026-12-07)
+    acl_t, h, done = time.monotonic(), policy['home'], []
+    if not has(h, s, aces(h, GRANT, ALL)): set_ace(h, s, GRANT, ALL); done.append(h)
     # ...and its first sign-in now, which makes its Windows profile (~10 s on a runner): his first walled start would wait for it
     k, w = _dll('kernel32'), time.monotonic()
     pi = logon_start(f'"{os.environ.get("COMSPEC", "cmd.exe")}" /c exit', pw, cwd=policy['home'], flags=0x08000000)
@@ -325,6 +361,7 @@ def popen(argv, policy: dict, task=None, **kw):
     from . import spawn
     from .sandbox import WallError
     s, t = sid(), time.monotonic()
+    if (b := building()): raise WallError(b)
     try: LAST['mended'] = mend(policy, s)
     except OSError as e: raise WallError(f'the wall could not be checked: {e}')
     LAST['mend_ms'] = round((time.monotonic() - t) * 1000)

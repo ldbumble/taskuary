@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import contextlib, json, os, re, time
+import contextlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS
@@ -2658,17 +2658,12 @@ def card_argv(cli: str, task_id, argv: list) -> list:
     except Exception as e: raise unwired(cli, e) from e
 
 
-def codex_args(task_id, store=None) -> list:
+def codex_args(task_id) -> list:
     """Codex's own spelling (`-c mcp_servers.<name>...`, verified on codex-cli 0.164, 2026-10-25): the URL, and the headers read from
     the session's env (env_http_headers), so nothing secret is on the command line.
     ...AND ITS SANDBOX WRITES THE TASK'S OUTPUTS FOLDER (his live app, 2026-11-25: a Codex agent's picture, copied to $TASKUARY_OUTPUTS for its
-    post card, was "Access to the path is denied" - Codex writes only its cwd, the task's work folder, so nothing it made could reach the task).
-    ...AND EVERY FOLDER OF HIS THE TASK WORKS IN (the walled walk, 2026-12-07: a general task told "in my checkout at <path>" ran `git status`
-    there and got "this operation must be run in a work tree", `git -C <path>` "cannot change to: Permission denied" - Codex's MXC sandbox, the
-    one inside the wall, lets a command change into its writable roots alone, and git changes to its top folder before it reads a thing; his
-    own elevated one, unwalled, let it in anywhere it reads). Its checkouts, the folders he named and those he let agents in (readgate) are
-    roots, so a command there runs as it did without the wall; what is outside them still asks."""
-    from . import guard, harness, outputs, readgate
+    post card, was "Access to the path is denied" - Codex writes only its cwd, the task's work folder, so nothing it made could reach the task)."""
+    from . import guard, harness, outputs
     from .agents import codex_roots
     from .climodels import codex_home
     hdrs = '{"X-Taskuary-Token"="%s","%s"="%s"}' % (guard.AGENT_ENV, guard.TASK_HDR, guard.TASK_ENV)
@@ -2688,8 +2683,7 @@ def codex_args(task_id, store=None) -> list:
     return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
                         '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"',
                         *harness.tool_args(), *box, *cat],
-                       outputs.env_folder(task_id) or outputs.folder(int(task_id)),
-                       *(f for f in readgate.work_folders(store, task_id) + readgate.granted(store, task_id) if os.path.isdir(f)))
+                       outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 
 def insert(argv: list, extra: list) -> list:
@@ -2712,7 +2706,7 @@ def session_args(store, cli: str, task_id, argv: list = ()) -> list:
             # ...a session whose own settings carry the gate keeps every tool: one that sends is his card there (hooks.browser -> gate._mcp)
             deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
-        if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id, store)) + sendfilter.codex_args(store)
+        if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id)) + sendfilter.codex_args(store)
     except Exception as e: raise unwired(cli, e) from e
     return []
 

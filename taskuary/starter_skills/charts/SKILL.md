@@ -22,4 +22,4 @@ Look at the data first: what each column is, its units, the period covered, gaps
 
 ## Finishing
 
-Check each chart against the numbers it came from: pick two points and confirm them by hand. Show the charts to the owner, with a sentence each on what they show and anything in the data they should know about, and hand over the picture files and the figures behind them.
+Check each chart against the numbers it came from: pick two points and confirm them by hand. Draw each chart in the chat with `show` - a live chart he can hover, its figures behind it - with a sentence each on what it shows and anything in the data he should know about. Make a picture file only where a file is the point: one he asked for, or a chart going into a document, a deck or a post.

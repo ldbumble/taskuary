@@ -34,7 +34,8 @@ def his(tmp_path, monkeypatch):
 def _acls():
     "sandbox_win as the folder road calls it (grant, revoke), standing in on any system: no ACL on this computer is ever touched."
     import sys, taskuary
-    fake = mock.Mock()
+    fake = mock.Mock(**{'building.return_value': ''})
+    fake.build.side_effect = lambda policy=None, then=None: (then and then(), True)[1]       # ...its background wall, done at once here
     return fake, mock.patch.dict(sys.modules, {'taskuary.sandbox_win': fake}), mock.patch.object(taskuary, 'sandbox_win', fake, create=True)
 
 

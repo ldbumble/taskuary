@@ -103,7 +103,8 @@ const useKeptBox = (waits, id, free = false) => {
     const e = el.current;
     if (!e || !waits) { setKept(h.current || BOX.get(k) || 0); return undefined; }
     setKept(0);
-    const fit = () => { if (e.offsetHeight) { h.current = e.offsetHeight; if (id !== "") BOX.set(k, h.current); } }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    // ...its exact height, rounded UP (as its width): offsetHeight rounds, and a card kept a fraction shorter than its body scrolled by it
+    const fit = () => { const n = Math.ceil(e.getBoundingClientRect().height); if (n) { h.current = n; if (id !== "") BOX.set(k, h.current); } }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect();
   }, [waits]);
   return [el, kept, wide];
@@ -216,7 +217,7 @@ export function CardLine({ tabs: rows, children }) {
   // 484 -> 507 px over fourteen frames at every press. The one shell's rule (ReviewCard): never shorter, never cut - a tab whose press failed
   // grows it once to say why - HELD BY THE CARD (BOX), so the line drawn again after a reopen stands at it too
   useLayout(() => {
-    const fit = () => { const n = Math.max(0, ...refs.current.map((el) => el?.offsetHeight || 0)); if (n) { BOX.set(id, Math.max(BOX.get(id) || 0, n)); setH(BOX.get(id)); } };
+    const fit = () => { const n = Math.max(0, ...refs.current.map((el) => Math.ceil(el?.getBoundingClientRect().height || 0))); if (n) { BOX.set(id, Math.max(BOX.get(id) || 0, n)); setH(BOX.get(id)); } };
     fit();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(fit));
     refs.current.forEach((el) => el && ro?.observe(el)); return () => ro?.disconnect();

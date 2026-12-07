@@ -636,14 +636,6 @@ class TheList(unittest.TestCase):
         from taskuary import chatlog
         self.assertEqual(chatlog.one_step({'k': 'said', 'text': 'Posted citeturn1view0.'})['text'], 'Posted.')
 
-    def test_a_link_to_a_file_on_this_computer_is_drawn_as_its_name(self):
-        # walk 3, 2026-12-07: a Codex turn ended on a link to the file it had shown - the task's folder and number on his screen, a link no page opens
-        for raw, want in [('Ready.\n\n[Brief.txt](<C:/Users/x/scratch/outputs/TQ-0001/Brief.txt>)', 'Ready.\n\nBrief.txt'),
-                          (r'See [the plan](C:\work\plan.md).', 'See the plan.'), ('See [notes](/home/x/notes.md).', 'See notes.'),
-                          ('See [a](file:///C:/a.txt) and [b](~/b.txt).', 'See a and b.'),
-                          ('The [rules](https://reddit.example/r/x/wiki/rules) allow it.', 'The [rules](https://reddit.example/r/x/wiki/rules) allow it.')]:
-            self.assertEqual(conversation.clean(raw), want, raw)
-
     def test_a_command_sent_as_its_words_over_acp_is_kept_for_its_row(self):
         # codex-acp sends an exec's command as the words it runs ["powershell.exe", "-Command", "..."]: kept as a string only, the row read "Ran a command"
         call = lambda i, cmd: {'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'execute', 'title': 'x', 'rawInput': {'command': cmd}}

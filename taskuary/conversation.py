@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from loguru import logger
 from .store import CHAT_MOVED     # ...what moves a chat's name where its agent heard something (store.CHAT_INPUTS has no trigger for it)
+from .say import paths
 
 INF = float('inf')
 
@@ -40,7 +41,7 @@ def _flat(s) -> str: return ' '.join(str(s or '').split())
 
 # ...each text cleaned once (a long session's every step was cleaned again on every poll - seconds a call): the words decide it alone
 @functools.lru_cache(maxsize=50000)
-def _clean(t: str) -> str: return _cleaned(t)
+def _clean(t: str) -> str: return paths(_cleaned(t))       # ...and never Taskuary's own folders (say.paths): one cleaner, so no road's copy differs
 def clean(text) -> str: return _clean(str(text or ''))
 
 
@@ -142,15 +143,11 @@ def _unsummarized(steps: list) -> list:
 def unsaid(text: str, steps: list) -> str:
     """What of a turn's answer its said steps did not say already - '' when the words it streamed were all of it, the answer whole when they
     said none of it (a road that streams no words). The answer is what is de-duplicated, never the stream (the owner, 2026-11-23)."""
-    # ...A FILE IS ITS NAME ON BOTH SIDES (the HIPAA walk, 2026-11-21): the answer names a file it made by its name, the words it streamed by its
-    # full path in the task's folder - compared as they stood, every answer that named a file was drawn twice
-    named = lambda t: _PATHED.sub(r'\1', _flat(t))
-    said = named(' '.join(clean(s.get('text')) for s in steps or [] if s.get('k') == 'said'))
+    said = _flat(' '.join(clean(s.get('text')) for s in steps or [] if s.get('k') == 'said'))
     if not said: return text
     all_ = [p for p in _PARA.split(clean(text)) if _flat(p)]
-    ps = [p for p in all_ if named(p) not in said]
+    ps = [p for p in all_ if _flat(p) not in said]
     return text if len(ps) == len(all_) else '\n\n'.join(ps)
-_PATHED = re.compile(r'(?:[A-Za-z]:)?(?:[\\/][^\s\\/`\'"*()]+)+[\\/]([^\s\\/`\'"*()]+)')      # a path by its grammar: a root, its folders, its last name
 
 
 def _said(steps: list, body: str = '', seen: set = None) -> list:

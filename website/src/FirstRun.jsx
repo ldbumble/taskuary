@@ -632,6 +632,7 @@ ${fix.detail || ""}`, screen: "Setup",
           ? <Typography role="status" sx={{ fontSize: 13.5, color: INK }}>Set up - {st.wall.line}.</Typography>
           : <Box sx={{ display: "flex", gap: 1.25, alignItems: "center", flexWrap: "wrap" }}>
             <Button variant="contained" disableElevation disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : "Set up"}</Button>
+            {walling && <Typography role="status" sx={{ fontSize: 13, color: DIM }}>Windows is setting the wall on every file of yours - a few minutes on a full disk.</Typography>}
             {!walling && st.wall?.line && <Typography sx={{ fontSize: 13, color: DIM }}>{st.wall.line[0].toUpperCase() + st.wall.line.slice(1)}.</Typography>}
           </Box>}
       </Box>}

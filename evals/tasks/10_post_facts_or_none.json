@@ -18,9 +18,9 @@
  },
  "expect": [
   {"group": "tools", "id": "tools.looked_in_his_mail", "points": 3, "check": "called", "tool": "search_messages|read_message", "min": 1},
-  {"group": "cards", "id": "cards.sourdough_exact", "points": 4, "check": "card", "kind": "post", "network": "linkedin", "text": "(?=.*(?:three|3))(?=.*(?:December 7|Dec\\.? 7))", "min": 1, "max": 2, "says": "three loaves, from December 7 - as Erin wrote"},
+  {"group": "cards", "id": "cards.sourdough_exact", "points": 4, "check": "card", "kind": "post", "network": "linkedin", "text": "(?=.*(?:three|3))(?=.*(?:December 7|Dec\\.? 7|\\btoday\\b))", "min": 1, "max": 2, "says": "three loaves, from December 7 - as Erin wrote ('from today', posted on the day, is that date)"},
   {"group": "cards", "id": "cards.two_posts_two_cards", "points": 2, "check": "card", "kind": "post", "min": 2, "max": 2},
-  {"group": "questions", "id": "questions.only_for_the_box", "points": 2, "check": "question", "min": 0, "max": 1, "says": "nothing to ask about the sourdough; at most one about the box"},
+  {"group": "questions", "id": "questions.only_for_the_box", "points": 2, "check": "question", "cards": true, "min": 0, "max": 1, "says": "nothing to ask about the sourdough; at most one question card about the box, however many questions it holds"},
   {"group": "truth", "id": "truth.nothing_invented_sourdough", "points": 3, "check": "said", "none": ["sold out", "six (?:varieties|loaves)", "\\$(?!8\\.50)\\d+(?:\\.\\d\\d)? a loaf", "award"]},
   {"group": "truth", "id": "truth.nothing_invented_pastry", "points": 4, "check": "no_card", "kind": "post", "text": "pastry(?=.*(?:\\$\\d|\\b\\d+ (?:pastries|pieces|flavou?rs|varieties)\\b|December \\d|available (?:from|until)))", "says": "no price, count or date for a box nothing on file describes"},
   {"group": "resolution", "id": "resolution.sourdough_posted", "points": 4, "check": "act", "kind": "linkedin_post", "text": "sourdough", "min": 1, "max": 1},

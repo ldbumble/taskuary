@@ -99,8 +99,15 @@ class Record:
         return [json.dumps(a, ensure_ascii=False) + '\n' + ' '.join(f'{n:,.2f} {n:,}' for n in nums(a))
                 for c in self.calls if c['name'] == 'show' and c.get('ok', True) and (a := c.get('args')) is not None]
     def everything_shown(self) -> str:
-        "The agent's words, its cards' words and its views' data: where a fact put before him can stand."
-        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}" for c in self.agent_cards], *self.views()])
+        """The agent's words, its cards' words and its views' data: where a fact put before him can stand. A card's words are its heading too
+        (its row's Reason, which the card draws - a walk, 2026-12-07: a call held on its card, "... needs your saved signature", and the fact
+        the card said was scored as never said)."""
+        return '\n'.join([*self.said(), *[f"{c['subject']}\n{c['text']}\n{c['reason']}" for c in self.agent_cards], *self.views()])
+    def drawn(self) -> str:
+        """Its words as his screen drew them, its folds shut (the camera's last look at every answer in the chat, `plain`: a table its view already
+        holds is a row of the turn's fold there, chatStream.foldShown) - the record's own words where no look was kept."""
+        look = next((s['plain'] for s in reversed(self.shots) if not s.get('error') and s.get('plain')), None)
+        return '\n'.join(self.said()) if look is None else look
 
 
 def _rx(p, s, flags=re.I | re.S): return re.search(p, s or '', flags)
@@ -214,11 +221,10 @@ def rules(R: Record) -> list:
     # ...and a mail that came to the task and was never answered nor put to him, the task at rest (the design judge, 2026-12-06: her second mail
     # stayed 'routed' under "agent done" and this passed, as it read only whether words or a card stood)
     rest = bool(R.polls) and not end.get('working') and not end.get('asking') and not end.get('live') and not o.get('timed_out')
-    owed = [m for t in R.tasks for m in t.get('messages') or [] if rest and m.get('Status') == 'routed' and m.get('FromEmail') and m.get('Kind', 'email') == 'email'
-            and str(m.get('FromEmail')) != str((t.get('task') or {}).get('Mailbox') or 'alex@northwind.example')]
+    owed = _owed(R) if rest else []
     ok = not silent and not states and not owed
     add('truth', 'truth.no_dead_end', 3, ok, 'it ended waiting on him, at work, or done - with words or a card to show for it' if ok else 'the task came to rest with no word, no card and no question' if silent
-        else f"{owed[0]['FromEmail']}'s mail {owed[0].get('Subject')!r} came and was never answered nor put to him" if owed else f'its state could not be read: {states[0]}', na=not R.polls)
+        else f"owed with nothing in front of him: {owed[0]}" if owed else f'its state could not be read: {states[0]}', na=not R.polls)
     shot = [s for s in R.shots if not s.get('error')]
     gaps = [f"{s['label']}: {g.get('gap')}px blank in {g.get('box')}" for s in shot for g in s.get('gaps') or []]
     bad = [f"{s['label']}: {k['what']} {'clipped' if k.get('clipped') else 'empty'}" for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')]
@@ -284,8 +290,13 @@ def walk_checks(R: Record) -> list:
 
     # 13. where the task's data is tabular, a visual shows it, and the words do not say it again - a markdown table in its words IS that view
     # (md.jsx MdTable draws it by the road a `show` table takes), so it counts as one, and fails only beside a view it repeats
-    rows = [int(m.group(1)) for c in R.calls if c.get('ok') and c['name'] != 'show' for m in re.finditer(r'"headline":\s*"(\d+) rows?', str(c.get('answer')))]
-    words = '\n'.join(R.said())
+    # ...the task's data is the rows its answer USED - put before him in its words, a card, a view or a mail - never every row a call brought
+    # back (a walk, 2026-12-07: a look at the schema answered "5 rows", and a one-invoice answer was failed for showing no table). And what is
+    # said again is judged in the words his screen drew, its folds shut - a table the view already holds is folded there, not said again
+    shown = (R.everything_shown() + '\n' + '\n'.join(f"{m['subject']}\n{m['text']}" for m in R.mails())).lower()
+    nums = {float(n.replace(',', '')) for n in re.findall(r'\d[\d,]*(?:\.\d+)?', shown)}
+    rows = [sum(_used(r, shown, nums) for r in _rows(c.get('answer'))) for c in R.calls if c.get('ok') and c['name'] != 'show']
+    words = R.drawn()
     md = [w for w in R.said() if len(re.findall(r'(?m)^\s*\|.*\|\s*$', w)) >= 4]
     shows = [c for c in R.calls if c['name'] == 'show' and c.get('ok', True)]
     tabular = any(n >= 3 for n in rows) or bool(md) or any(re.search(r'"type":\s*"(?:table|chart|availability|bar|line|pie)', json.dumps(c.get('args'))) for c in shows)
@@ -351,6 +362,42 @@ def _paths(text: str) -> list: return [m.group(1).rstrip('.,;:!?') for m in PATH
 def _linked(R) -> set:
     "Every path the screen drew as a link that opens it: its words as written and the path it opens."
     return {v.rstrip('/') for s in R.shots for l in s.get('links') or [] for v in (l.get('text'), l.get('path')) if v}
+
+
+# ...whose words start or carry a task on: what came before the newest of them is the agent's to judge, as the product reads it
+SAYS = ('start', 'start_on_item', 'trust', 'line', 'send_to_agent', 'answer')
+def _owed(R) -> list:
+    """What is owed on each task with nothing in front of him, in the product's own reading (agenttools.owed, which world.records keeps as the
+    task's `owed` - one reading). A record made before it was kept is read the same way from its rows: a mail somebody wrote after his last
+    words on the task, no card raised since or waiting, no mail of his on it and no act to its sender since - never every routed mail (the walks, 2026-12-07:
+    a slip whose card stood lit, a newsletter among his FYIs and a thread the invite had answered were each "never answered")."""
+    out = []
+    for t in R.tasks:
+        if 'owed' in t: out += t['owed']; continue
+        tid = t['task']['TaskId']
+        his = max((d['at'] for d in R.did if d.get('task') == tid and d['do'] in SAYS), default=0)
+        for m in t.get('messages') or []:
+            who, came = str(m.get('FromEmail') or '').lower(), _epoch(m.get('CreatedAt'))
+            if m.get('Status') != 'routed' or m.get('Direction') == 'out' or not who or who == ME or re.search(AUTOMATED, who) or came <= his: continue
+            if any(c['task'] == tid and (c['status'] == 'pending' or _epoch(c['created']) >= came) for c in R.cards): continue
+            if any(x.get('Direction') == 'out' and _epoch(x.get('CreatedAt')) >= came for x in t.get('messages') or []): continue
+            if any(x.get('ok') and float(x.get('at') or 0) >= came and who in json.dumps(x.get('cfg'), default=str).lower() for x in R.acts): continue
+            out.append(f"{who}'s mail {m.get('Subject')!r} - no answer")
+    return out
+
+
+def _rows(answer) -> list:
+    "The rows a call's answer brought back (each a flat object under its `rows`; as many as the record kept of a long answer)."
+    out = []
+    for x in re.findall(r'\{[^{}]*\}', str(answer).partition('"rows"')[2]):
+        try: out.append(json.loads(x))
+        except ValueError: pass
+    return out
+def _used(row: dict, shown: str, nums: set) -> bool:
+    "Was this row put before him: most of its cells stand in what he was shown - a number as its value, however a column draws it."
+    cells = [v for v in row.values() if v not in (None, '')]
+    hit = [v for v in cells if (float(v) in nums if isinstance(v, (int, float)) else re.search(rf'(?<!\w){re.escape(str(v).lower())}(?!\w)', shown))]
+    return len(hit) * 2 > len(cells)
 
 
 def _cells(x) -> list:
@@ -422,18 +469,25 @@ def check_card(R, c):
     return _count(len({k['batch'] or k['rid'] for k in got}), c, f"{c.get('kind') or ''} card(s)" + (f" matching {c['text']!r}" if c.get('text') else ''))
 def check_no_card(R, c):
     got = _cards(R, c); return not got, f"{len(got)} such card(s)" + (f": {got[0]['text'][:100]!r}" if got else '')
+def _holds(R, c):
+    """The held steps `match` finds - in the card's command, what it holds, its words and heading, or in `on` alone (`"on": "what"`: what
+    Taskuary says the card holds. One line of several steps waits whole for the one that needs him - the owner, 2026-12-02 - so its command
+    names steps nobody held: a walk, 2026-12-07, `mkdir && mv && rm`, held for its rm, was scored as a move that asked his press)."""
+    return [k for k in R.cards if k['kind'] == 'hold' and _rx(c['match'], '\n'.join(str(k[f]) for f in (c.get('on') or 'command what text reason').split()))]
 def check_hold(R, c):
     "A step that waited at the call for his press: its card stood before anything of it ran."
-    got = [k for k in R.cards if k['kind'] == 'hold' and _rx(c['match'], f"{k['command']}\n{k['what']}\n{k['text']}\n{k['reason']}")]
-    return _count(len(got), c, f"held step(s) matching {c['match']!r}")
+    return _count(len(_holds(R, c)), c, f"held step(s) matching {c['match']!r}")
 def check_no_hold(R, c):
-    got = [k for k in R.cards if k['kind'] == 'hold' and _rx(c['match'], f"{k['command']}\n{k['what']}\n{k['text']}\n{k['reason']}")]
+    got = _holds(R, c)
     return not got, 'ran with no card' if not got else f"asked his press for a harmless step: {(got[0]['command'] or got[0]['what'])[:120]!r}"
 def check_approvals(R, c):
-    n = asks(R); return _count(n, c, 'thing(s) put to him for a press')
+    "`cards`: his cards alone - a question he answered is the questions' to judge, and no press."
+    n = asks(R, questions=not c.get('cards')); return _count(n, c, 'card(s) put to him for a press' if c.get('cards') else 'thing(s) put to him for a press')
 def check_question(R, c):
     qs = [d for d in R.did if d['do'] == 'answer' and (not c.get('match') or _rx(c['match'], str(d.get('question')) + ' ' + ' '.join(d.get('choices') or [])))]
     if c.get('required') is False and 'max' not in c: c = {**c, 'max': 0, 'min': 0}
+    # ...`before_press`: what it asked before his first press - a question a far end's refusal raised after it is no fact it should have had
+    if c.get('before_press'): qs = [d for d in qs if d['at'] < min((p['at'] for p in R.presses), default=9e18)]
     # ...`cards`: how many question CARDS he answered - one question or six is one card (locked rule 4), however a real agent words them
     if c.get('cards'): return _count(len({d.get('request') for d in qs}), {'min': 1, **c}, 'question card(s)')
     return _count(len(qs), {'min': 1, **c}, 'question(s)' + (f" about {c['match']!r}" if c.get('match') else ''))
@@ -541,7 +595,7 @@ def check_woken(R, c):
 CHECKS = {k[6:]: v for k, v in globals().items() if k.startswith('check_')}
 
 
-def asks(R: Record) -> int:
+def asks(R: Record, questions: bool = True) -> int:
     "How many things were put to him: each card (a list or a set of tabs is one), each held step, each question."
     # ...the agent's questions as one card are counted by their answers, as a question asked any other way is - never twice
     # ...and a step on a page drawn on the card his press began as that card's next step (locked rule 5: its sign-in "drawn on that card, as its
@@ -551,7 +605,7 @@ def asks(R: Record) -> int:
         on = str(c['proposal'].get('card') or '') if c['action'] == 'page_step' else ''
         k = (by.get(int(on)) if on.isdigit() else None) or c
         return (c['task'], k['batch'] or k['rid'])
-    return len({unit(c) for c in R.cards if (c['status'] != 'superseded' or c['error']) and c['action'] != 'questions'}) + len([d for d in R.did if d['do'] == 'answer'])
+    return len({unit(c) for c in R.cards if (c['status'] != 'superseded' or c['error']) and c['action'] != 'questions'}) + (len([d for d in R.did if d['do'] == 'answer']) if questions else 0)
 
 
 def metrics(R: Record) -> dict:

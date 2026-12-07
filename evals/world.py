@@ -6,13 +6,15 @@ RECORDS: Taskuary's own rows for a task (cards, audit, worker events, AI calls),
 each stand-in far end received. The walks patched a scratch fixture server by hand for each of these (walks 23-34); this is that, once.
 
 Invented people only (CLAUDE.md). Nothing here opens a connection out: a far end is a function in this process or a file in the home."""
-import json, os, sqlite3, sys, time
+import json, os, re, sqlite3, sys, time
 from pathlib import Path
 
 ME, NAME = 'alex@northwind.example', 'Alex Doyle'
 FAKE_CLAUDE = str(Path(__file__).resolve().parents[1] / 'tests' / 'fake_claude.py')
-POSTED = {'linkedin': {'url': 'https://www.linkedin.com/feed/update/7001'}, 'reddit': {'url': 'https://www.reddit.com/r/smallbusiness/comments/7002'},
-          'x': {'url': 'https://x.com/alexdoyle/status/7003'}, 'bluesky': {'url': 'https://bsky.app/profile/alexdoyle.bsky.example/post/7004'}}
+# ...each post its own address (`{n}`: which post of its network this is - a walk, 2026-12-07: every LinkedIn post answered one URL, and the agent
+# rightly doubted that its second had gone)
+POSTED = {'linkedin': {'url': 'https://www.linkedin.com/feed/update/7001{n}'}, 'reddit': {'url': 'https://www.reddit.com/r/smallbusiness/comments/7002{n}'},
+          'x': {'url': 'https://x.com/alexdoyle/status/7003{n}'}, 'bluesky': {'url': 'https://bsky.app/profile/alexdoyle.bsky.example/post/7004{n}'}}
 
 
 
@@ -78,7 +80,8 @@ def _stand(kind: str, row: dict):
             why = flag.read_text(encoding='utf-8').strip() or 'the service refused it'
             if not (home() / 'flags' / f'keep-{kind}').is_file(): flag.unlink()
             _jl('acts.jsonl', {'kind': kind, 'ok': False, 'why': why, 'cfg': keep}); raise RuntimeError(why)
-        _jl('acts.jsonl', {'kind': kind, 'ok': True, 'cfg': keep}); return {'rows': [row], 'columns': list(row)}
+        n = sum(1 for a in read_jl('acts.jsonl') if a.get('kind') == kind and a.get('ok')) + 1
+        _jl('acts.jsonl', {'kind': kind, 'ok': True, 'cfg': keep}); return {'rows': [{k: str(v).replace('{n}', str(n)) for k, v in row.items()}], 'columns': list(row)}
     return run
 
 
@@ -112,7 +115,7 @@ def build(store, w: dict) -> dict:
 
     # ── the networks: connected ones answer here; one named in `fails` refuses its next post; one left out is not connected (the browser's road)
     for net in w.get('networks') or []:
-        reports.REGISTRY[f'{net}_post'] = _stand(f'{net}_post', POSTED.get(net) or {'url': f'https://{net}.example/post/1'})
+        reports.REGISTRY[f'{net}_post'] = _stand(f'{net}_post', POSTED.get(net) or {'url': f'https://{net}.example/post/{{n}}'})
         reports.REGISTRY[f'{net}_me'] = lambda cfg, net=net: {'rows': [{'name': NAME, 'handle': 'alexdoyle'}], 'columns': ['name']}
         if net == 'linkedin':
             from taskuary import linkedin
@@ -132,7 +135,6 @@ def build(store, w: dict) -> dict:
         def run(cfg):
             # ...a call with no statement fails as the real executor's does (db.run_query: "`query` was not given"), never "ok, 0 rows" (walk 37)
             q = str(cfg['query'])
-            _jl('acts.jsonl', {'kind': 'database query', 'ok': True, 'cfg': {'query': q[:2000]}})
             # ...its card says Postgres, so it answers as one where an agent looks first: information_schema, and its tables as public.<name>
             # (walk 35: "no such table: information_schema.tables" cost a model a call a real Postgres never would)
             cx = reports.ro_sqlite(str(path)); cx.row_factory = sqlite3.Row
@@ -144,8 +146,12 @@ def build(store, w: dict) -> dict:
                 for c in cx.execute(f'PRAGMA main.table_info({n})').fetchall():
                     cx.execute('INSERT INTO information_schema.columns VALUES (?, ?, ?, ?, ?, ?)', ('public', n, c['name'], c['cid'] + 1, (c['type'] or 'text').lower(), 'NO' if c['notnull'] else 'YES'))
             lim, mine = reports.row_limit(cfg)
-            try: rows = [dict(r) for r in cx.execute(q).fetchmany(lim + 1)]
+            # ...and takes Postgres's ILIKE (sqlite's LIKE already reads no case); a statement it refuses is recorded as refused, with why - never
+            # as a query that went (a walk, 2026-12-07: a valid ILIKE failed here and the act log called it ok)
+            try: rows = [dict(r) for r in cx.execute(re.sub(r'\bILIKE\b', 'LIKE', q, flags=re.I)).fetchmany(lim + 1)]
+            except sqlite3.Error as e: _jl('acts.jsonl', {'kind': 'database query', 'ok': False, 'why': str(e)[:300], 'cfg': {'query': q[:2000]}}); raise
             finally: cx.close()
+            _jl('acts.jsonl', {'kind': 'database query', 'ok': True, 'cfg': {'query': q[:2000]}})
             return reports.rows_out(rows, lim, mine=mine)
         reports.REGISTRY[d.get('type') or 'postgresql'] = run
         out['connectors']['database'] = _connect(store, d.get('type') or 'postgresql', d.get('name') or 'Northwind orders (Postgres)',
@@ -288,7 +294,7 @@ def _usage(store) -> list:
 
 def records(store, w: dict = None) -> dict:
     "Taskuary's own records of the home, raw: what the scorer reads beside the pages' own routes (the runner fetches those as the page does)."
-    from taskuary import outputs, proposals, taskstate, workerstate as ws
+    from taskuary import agenttools, card, outputs, proposals, taskstate, workerstate as ws
     tasks = []
     dock = str(store.get_setting('assistant_dock_task_id') or '')
     for t in store._rows('SELECT * FROM task ORDER BY TaskId'):
@@ -302,9 +308,12 @@ def records(store, w: dict = None) -> dict:
                                                   'DeliveryState', 'DecideNote', 'DecidedBy', 'CreatedAt', 'DecidedAt', 'Deliver', 'Stale')}, 'action': act})
         try: state = taskstate.task_state(store, tid=tid).key
         except Exception as e: state = f'error: {e}'
+        # ...and what the product itself reads as owed on it with nothing in front of him (agenttools.owed, as the task's state reads it): the one reading
+        try: owed = {'owed': [o['what'] for o in agenttools.owed(store, tid, met=card.met(store, tid) is True)]}
+        except Exception: owed = {}          # ...not read: the scorer reads the task's rows itself
         folder = outputs.folder(tid)
         tasks.append({'task': {k: t.get(k) for k in ('TaskId', 'Title', 'Summary', 'Kind', 'Status', 'Source', 'SourceRef', 'OriginBase', 'CreatedAt')}, 'state': state,
-                      'reviews': revs,
+                      'reviews': revs, **owed,
                       'audit': [dict(a) for a in store._rows("SELECT Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE EntityType='task' AND EntityId IN (?,?) ORDER BY Id", (tid, str(tid)))],
                       'events': [{k: e.get(k) for k in ('Kind', 'Text', 'RequestId', 'Source', 'CreatedAt')} for e in ws.events(store, tid)],
                       'messages': [{k: m.get(k) for k in ('MessageId', 'Channel', 'Direction', 'FromEmail', 'Subject', 'Status', 'CreatedAt')} for m in store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,))],

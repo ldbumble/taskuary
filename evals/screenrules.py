@@ -32,20 +32,20 @@ SIZED = ('card', 'frame', 'dashboard')
 def card_px(chat): return min(chat, max(min(chat, CARD_FLOOR), CARD_SHARE * chat))
 def bubble_px(chat): return BUBBLE_SHARE * chat
 
-Box = namedtuple('Box', 'key kind x y w h state inside')
+Box = namedtuple('Box', 'key kind x y w h state inside hid', defaults=(0,))
 def _far(a, b, by=MOVE): return a is not None and b is not None and abs(a - b) > by
 def _says(b): return f"{b.kind} {b.key}" + (f" at {b.x},{b.y} {b.w}x{b.h}" if b.x is not None else '')
 def waiting(f) -> list: return [k['k'] for k in f.get('cards') or [] if k['s'] == 'waiting' and not k.get('inert')]
 
-def boxes(f, *kinds) -> list:
+def boxes(f, *kinds, hid=False) -> list:
     """Everything drawn in the chat: the frame's own boxes and its cards - and, for a frame recorded before the sampler kept boxes, its items
-    (top and height: no left edge, no width) and its cards."""
+    (top and height: no left edge, no width) and its cards. `hid`: with what stands there clipped whole, and so not drawn (the sampler's mark)."""
     got = [Box(*b) for b in f['boxes']] if f.get('chat') and f.get('boxes') else \
           [Box(str(i[0]), 'line' if i[1] == 'line' else 'item', None, i[2], None, i[3], '', 0) for i in f.get('items') or []]
     # ...a card by its key; one the chat moved past stands on, greyed, in its own turn beside the card raised again under its id: that one by its turn too
     n = Counter(k['k'] for k in f.get('cards') or [])
     got += [Box(f"card {k['k']}" + (f" in {k.get('item')}" if n[k['k']] > 1 and k.get('inert') else ''), 'card', None, k.get('y'), k['w'], k['h'], k['s'], 0) for k in f.get('cards') or []]
-    return [b for b in got if not kinds or b.kind in kinds]
+    return [b for b in got if (not kinds or b.kind in kinds) and (hid or not b.hid)]
 
 
 class Screen:
@@ -88,7 +88,9 @@ class Screen:
         view and his bubble never change at all. Nothing drawn goes away, nothing new is drawn above his newest line (the working indicator
         neither), and no card above it is lit again. One thing may leave its place: a view shown again under its id (pillar 6) is drawn once,
         under the newest reply - so what goes away must stand again, whole, in that same frame, and what stood under its old place moves up by
-        one and the same step. Read per task and per load of the page; frames the runner's own moves made, and a restart's, are left out; a
+        one and the same step. What stands inside a card is judged against its card: the card's own box is held to its place, and a pane of it
+        sliding sideways under a tab, or clipped away whole, is no thing of the chat's moving or leaving; nor is an item a fold was shut over
+        by design (the sampler's `fold`: "Earlier runs (1)" at a routine's next run). Read per task and per load of the page; frames the runner's own moves made, and a restart's, are left out; a
         chat whose own column changed (a pane opened beside it) is laid out again and read from there."""
         if self._still: return self._still
         out, mem, n = [], {}, 0
@@ -96,7 +98,8 @@ class Screen:
         for f in self.frames:
             here = boxes(f)
             if f.get('cam') or self.quiet(f) or not here: continue          # ...a chat drawn empty is truth.no_flicker's blank beat
-            g = mem.setdefault((f['task'], f.get('L')), {'seen': {}, 'chat': None, 'prev': None})
+            g = mem.setdefault((f['task'], f.get('L')), {'seen': {}, 'chat': None, 'prev': None, 'away': set()})
+            away = {b.key for b in boxes(f, hid=True) if b.hid} | {k for k in g['seen'] if k.split('/')[0] in (f.get('fold') or ())}
             if g['chat'] and f.get('chat') and any(_far(a, b) for a, b in zip(g['chat'], f['chat'])):          # ...laid out again: a card's size is still held
                 g['seen'], g['prev'] = {k: b._replace(x=None, y=None) for k, b in g['seen'].items() if b.kind in SIZED}, None
             seen, prev, g['chat'] = g['seen'], g['prev'], f.get('chat') or g['chat']
@@ -109,14 +112,15 @@ class Screen:
             fresh, left = [b for b in here if b.key not in seen], [b for k, b in seen.items() if k not in keys]
             same = lambda a, b: a.kind == b.kind and not _far(a.w, b.w) and (a.kind == 'item' or not _far(a.h, b.h))
             for was in left:
-                if was.kind != 'card' and not any(same(was, b) for b in fresh): bad(f, was, 'gone', f"{_says(was)} went away")
+                if was.key in away: g['away'].add(was.key)          # ...put away, there still: back, it is no new thing above his line
+                elif was.kind != 'card' and not any(same(was, b) for b in fresh): bad(f, was, 'gone', f"{_says(was)} went away")
                 del seen[was.key]
             top = min((b.y for b in left if b.kind != 'card'), default=math.inf)
             under = next((b for b in here if b.key in seen and b.kind != 'card' and seen[b.key].y is not None and seen[b.key].y > top), None)
             step = under.y - seen[under.key].y if under else 0
             line = max((b for b in seen.values() if b.kind == 'line' and b.y is not None), key=lambda b: b.y, default=None)
             for b in fresh if line else []:
-                if b.kind != 'card' and b.y < line.y - MOVE: bad(f, b, 'above', f"{_says(b)} was drawn above his newest line")
+                if b.kind != 'card' and b.key not in g['away'] and b.y < line.y - MOVE: bad(f, b, 'above', f"{_says(b)} was drawn above his newest line")
             newest = max((b for b in here if b.kind == 'line'), key=lambda b: b.y, default=None)
             if newest and f.get('wk') and not f.get('wo') and f['wk'][1] < newest.y + newest.h - MOVE: bad(f, None, 'above', 'the working indicator stood above his newest line')
             for b in here:
@@ -126,7 +130,7 @@ class Screen:
                 grows = foot is not None and (b.kind == 'item' and b.key == foot or b.kind == 'table' and b.key.startswith(foot + '/'))
                 turned = f" ({was.state} -> {b.state})" if was.state != b.state else ''
                 if _far(was.w, b.w) or (not grows and _far(was.h, b.h)): bad(f, b, 'size', f"{b.kind} {b.key} went from {was.w}x{was.h} to {b.w}x{b.h} px{turned}")
-                elif _far(was.x, b.x) or _far(was.y + dy if was.y is not None else None, b.y):
+                elif (not b.inside and _far(was.x, b.x)) or _far(was.y + dy if was.y is not None else None, b.y):
                     bad(f, b, 'moved', f"{b.kind} {b.key} moved ({'' if was.x is None else f'{was.x},'}{was.y} -> {'' if b.x is None else f'{b.x},'}{b.y} px){turned}")
             if prev:          # ...a card in a turn above his newest line, lit again
                 ia = prev.get('items') or []; i = max((i for i, x in enumerate(ia) if x[1] == 'line'), default=-1); above = {x[0] for x in ia[:i + 1]}
@@ -292,7 +296,8 @@ def on_screen(S):
     def check(f, chat):
         l, r = f['chat']
         return ([f"{f['over']} px ran past the window"] if (f.get('over') or 0) > EDGE else []) + \
-               [f"{_says(b)} ran out of the chat ({l}-{r})" for b in boxes(f) if b.x is not None and (b.x + b.w > r + EDGE or b.x < l - EDGE)]
+               [f"{_says(b)} ran out of the chat ({l}-{r})" for b in boxes(f) if b.x is not None and not b.inside and (b.x + b.w > r + EDGE or b.x < l - EDGE)]
+    # ...what stands inside a card is its card's to hold, and clip: the card is held to the chat (a tab's pane, slid off its card, read "off screen")
     return _each(S, check, 'nothing ran off the screen or out of the chat')
 
 

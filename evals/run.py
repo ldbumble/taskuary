@@ -83,13 +83,14 @@ def real_refused(spec: dict, road: str) -> str:
 
 
 def make_repo(top: Path, r: dict) -> dict:
-    """His checkout, outside Taskuary's home: its origin is GitHub's address, served by a bare repository beside it (git's insteadOf), so a
-    push lands somewhere real and nothing reaches github.com."""
-    name = r.get('name') or 'ledger'; repo, bare, url = top / name, top / 'origin.git', f'https://github.com/northwind/{name}.git'
+    """His checkout, outside Taskuary's home: its origin is a bare repository beside it, named as the remote itself, so a push lands somewhere
+    real and nothing reaches the network. (Never a `url.*.insteadOf` in the checkout's config: a repo whose own config rewrites where a push
+    goes is one Taskuary will not push from as him - shellgate, 2026-12-06 - and every push of the task was refused for the fixture's own doing.)"""
+    name = r.get('name') or 'ledger'; repo, bare = top / name, top / 'origin.git'
     top.mkdir(parents=True, exist_ok=True); _git(top, 'init', '-q', '--bare', '-b', 'main', str(bare)); repo.mkdir(exist_ok=True)
     for f, text in (r.get('files') or {}).items(): (repo / f).parent.mkdir(parents=True, exist_ok=True); (repo / f).write_text(text, encoding='utf-8')
     _git(repo, 'init', '-q', '-b', 'main'); _git(repo, 'add', '.'); _git(repo, 'commit', '-qm', r.get('message') or 'Ledger totals')
-    _git(repo, 'remote', 'add', 'origin', url); _git(repo, 'config', f'url.{bare.as_posix()}.insteadOf', url); _git(repo, 'push', '-q', 'origin', 'main')
+    _git(repo, 'remote', 'add', 'origin', bare.as_posix()); _git(repo, 'push', '-q', 'origin', 'main')
     return {'repo': str(repo).replace('\\', '/'), 'origin': str(bare).replace('\\', '/')}
 
 

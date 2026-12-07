@@ -90,7 +90,8 @@ plain script put into the camera's page before the app loads writes a frame each
 after the paint, and only when something changed - a mutation, a scroll, a resize, a transition - or 250 ms passed; every 2 s regardless).
 A frame holds the chat's items in order with each one's place and height (`items`); each card's box, state, tab and the words of the
 agent's in its turn (`cards`); the chat's own left and right edge (`chat`) and every box drawn in it - item, his bubble, card or view,
-dashboard, table - as key, kind, left, top, width, height, state (`boxes`); whether the working state is drawn and where its indicator
+dashboard, table - as key, kind, left, top, width, height, state, whether it stands inside a card, and a mark where something clips it
+whole (`boxes`); the items a shut fold holds, put away by design (`fold`); whether the working state is drawn and where its indicator
 stands (`work`, `wk`); the rail row's state and the header's; the chat's scroll; what runs past the window (`over`); the theme. Beside the
 frames it keeps his hands' marks - a pointer going down on a card's button, his Enter in the task's box - timed in the page (`marks` in the
 record). The camera keeps the page on the task between shots and drains the frames on every look; a frame taken while the camera itself

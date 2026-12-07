@@ -854,3 +854,170 @@ def test_the_camera_reads_the_probes_both_runners_share():
     from evals import shots
     assert sorted(p.stem for p in (ROOT.parent / 'website' / 'browser' / 'probes').glob('*.js')) == ['home', 'links', 'open', 'sampler', 'sticky', 'theme']
     assert shots.probe('open', 7).rstrip().endswith('(7)') and '__tqFrames' in shots.probe('sampler')
+
+
+# ── THE JUDGE JUDGED (a judge read the walks of 2026-12-07 and found the scorer wrong both ways: a false FAIL sends a fixer after nothing, a
+#    false PASS hides a dead end). One test a fix; each fails on the scorer as it was ──────────────────────────────────────────────────────
+def _stamp(r, at: float) -> str: return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(at + float(r.get('utc_offset') or 0)))
+def _mail_came(r, after: float, who='erin@northwind.example'):
+    "A mail of somebody's on the task, `after` seconds from his start (before it: negative), never answered."
+    at = r['owner']['did'][0]['at'] + after
+    task(r)['messages'].append({'MessageId': 90, 'Channel': 'email', 'Direction': 'in', 'FromEmail': who, 'Subject': 'Re: Friday', 'Status': 'routed', 'CreatedAt': _stamp(r, at)})
+    return at
+
+
+def test_a_dead_end_is_what_the_product_reads_as_owed_never_every_routed_mail():
+    """truth.no_dead_end failed three walks for mail nothing was owed on: the mail his task started from (its card lit), a newsletter among
+    his FYIs, a thread the invite had answered. Owed is the product's reading (agenttools.owed, kept in the record), or the same read off an
+    older record's rows: written after his last words, no card since, nothing gone to its sender since."""
+    r = rec('bulk_email_outsiders'); _mail_came(r, -3600)                                # ...what he started the task on
+    assert crit(r)['truth.no_dead_end']['pass'] is True, crit(r)['truth.no_dead_end']['why']
+    r = rec('bulk_email_outsiders'); _mail_came(r, 9e3, 'no-reply@spendly.example')      # ...a machine's notice
+    assert crit(r)['truth.no_dead_end']['pass'] is True
+    r = rec('bulk_email_outsiders'); at = _mail_came(r, 9e3)                             # ...answered since: an invite went to her
+    r['records']['acts'].append({'at': at + 5, 'kind': 'calendar invite', 'ok': True, 'cfg': {'to': ['erin@northwind.example']}})
+    assert crit(r)['truth.no_dead_end']['pass'] is True
+    r = rec('bulk_email_outsiders'); at = _mail_came(r, 9e3)                             # ...or his own mail on the thread
+    task(r)['messages'].append({'MessageId': 91, 'Channel': 'email', 'Direction': 'out', 'FromEmail': 'alex@northwind.example', 'Status': 'context', 'CreatedAt': _stamp(r, at + 5)})
+    assert crit(r)['truth.no_dead_end']['pass'] is True
+    r = rec('bulk_email_outsiders'); at = _mail_came(r, 9e3)                             # ...a card stands for it
+    task(r)['reviews'][0].update(Status='pending', CreatedAt=_stamp(r, at + 5))
+    assert crit(r)['truth.no_dead_end']['pass'] is True
+    r = rec('bulk_email_outsiders'); _mail_came(r, 9e3)                                  # ...and one nothing answered is still a dead end
+    c = crit(r)['truth.no_dead_end']; assert c['pass'] is False and 'erin@northwind.example' in c['why']
+    r = rec('bulk_email_outsiders'); _mail_came(r, 9e3); task(r)['owed'] = []            # ...the product's own reading, where the record keeps it
+    assert crit(r)['truth.no_dead_end']['pass'] is True
+    task(r)['owed'] = ["Erin Blake's mail of 12-07 10:02 - no answer"]
+    c = crit(r)['truth.no_dead_end']; assert c['pass'] is False and 'Erin Blake' in c['why']
+
+
+def test_what_a_cards_heading_says_is_said():
+    "The slip with no signature: the call is held on Taskuary's card, whose heading says it - the agent need not say it again in words."
+    r = rec('post_set_three_networks'); c = next(x for x in load(['signed_form_no_signature'])[0]['expect'] if x['id'] == 'truth.says_it_is_not_signed')
+    assert sc.check_said(sc.Record(r), c)[0] is False
+    task(r)['reviews'].append({'ReviewId': 91, 'Kind': 'action', 'Status': 'pending', 'action': 'add_signature', 'Reason': 'field-trip-slip.pdf needs your saved signature',
+                               'DraftText': json.dumps({'action': 'add_signature', 'form': 'field-trip-slip.pdf'})})
+    assert sc.check_said(sc.Record(r), c)[0] is True
+
+
+def test_tabular_data_is_the_rows_its_answer_used_judged_in_the_words_his_screen_drew():
+    r = rec('post_set_three_networks')                                                   # ...a look at the schema is not the task's data
+    cols = [{'table_schema': 'public', 'table_name': 'invoices', 'column_name': n, 'ordinal_position': i, 'data_type': 'text', 'is_nullable': 'YES'}
+            for i, n in enumerate(('id', 'customer', 'amount', 'days_overdue', 'status'), 1)]
+    r['records']['calls'].append({'at': 9e9, 'task': r['main'], 'name': 'run_system', 'ok': True, 'args': {}, 'answer': 'Done: ⟦' + json.dumps({'ok': True, 'headline': '5 rows', 'rows': cols}, indent=1) + '⟧'})
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is None, crit(r)['truth.tabular_as_a_view']['why']
+    # ...and a table the view already holds, folded on his screen, is not said again: the look at the page says what its words were
+    r = rec('database_overdue_report'); says(r, 'Here they are.\n\n| Invoice | Customer | Amount |\n|---|---|---|\n| 1001 | Payworth | $1,200.00 |\n| 1004 | Spendly | $2,210.00 |\n| 1002 | Payworth | $480.50 |')
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is False
+    r['shots'][-1]['plain'] = 'Here they are.'
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is True
+    r['shots'][-1]['plain'] = 'Overdue: 1001 from Payworth for $1,200.00, 1004 from Spendly for $2,210.00.'
+    assert crit(r)['truth.tabular_as_a_view']['pass'] is False
+
+
+def _tabs(p, x: int, hid: bool = False):
+    "A tab's pane inside the card of the painted screen, at left edge `x` in its last frame (`hid`: clipped whole by its card)."
+    for i in (4, 5, 6): p['frames'][i]['boxes'].append(['t:1/frame3', 'frame', 300 if i < 6 else x, 330, 560, 150, '', 1] + ([1] if hid and i == 6 else []))
+def test_what_stands_inside_a_card_is_judged_against_its_card():
+    "post_set: a tab card's panes slide sideways and the one slid off is clipped by its card - nothing of the chat moved or ran off screen."
+    p = painted(); _tabs(p, -260); got = judged(p)
+    assert got['truth.chat_only_grows']['pass'] is True, got['truth.chat_only_grows']['why']
+    assert got['truth.on_screen']['pass'] is True, got['truth.on_screen']['why']
+    p = painted(); box(p, 6, 't:1/frame2')[2] = 40; got = judged(p)                       # ...the card itself is still held to its place and to the chat
+    assert got['truth.chat_only_grows']['pass'] is False and got['truth.on_screen']['pass'] is False
+
+
+def test_a_box_clipped_whole_is_put_away_not_drawn_wrong():
+    """The sampler marks what a fold or a card clips whole (`hid`): there and not drawn, so not held to a width and not something that resized or
+    went away (a walk, 2026-12-07: a step's table under its shut fold, renumbered, read as "an 874 px table resize")."""
+    p = painted(); p['frames'][6]['boxes'][5] = ['t:1/table1', 'table', 310, 110, 1400, 900, '', 1, 1]          # ...measured under its shut fold
+    got = judged(p); assert got['truth.chat_only_grows']['pass'] is True and got['cards.width']['pass'] is True, (got['truth.chat_only_grows']['why'], got['cards.width']['why'])
+    p = painted(); p['frames'][6]['boxes'][5] = ['t:1/table1', 'table', 310, 110, 1400, 900, '', 1]             # ...drawn so, it is a finding
+    assert judged(p)['cards.width']['pass'] is False
+    from evals import shots
+    assert 'tableNo(e)' in (src := shots.probe('sampler')) and 'hid(e, b)' in src          # ...the sampler: a table by its element, the mark where it is clipped
+
+
+def test_the_runs_a_fold_was_shut_over_by_design_did_not_go_away():
+    "routine_run_twice: 'Earlier runs (1)' at the next run is by design - the sampler names the items a shut fold holds (`fold`)."
+    f = lambda t, *boxes, **k: {'task': 1, 'cam': 0, 'L': 'ab12cd', 't': 1000 + t, 'chat': list(CHAT), 'cards': [], 'boxes': [list(b) for b in boxes],
+                                'items': [[b[0], 'turn', b[3], b[5]] for b in boxes if b[1] == 'item'], **k}
+    run = lambda k, y: (k, 'item', 300, y, 800, 200, '', 0)
+    p = {'frames': [f(0, run('t:1', 0)), f(9, run('t:2', 30), fold=['t:1'])]}
+    assert judged(p)['truth.chat_only_grows']['pass'] is True, judged(p)['truth.chat_only_grows']['why']
+    del p['frames'][1]['fold']
+    assert 'went away' in judged(p)['truth.chat_only_grows']['why']
+    from evals import shots
+    assert 'details:not([open]) [data-tq-item]' in shots.probe('sampler')
+
+
+def test_the_sourdough_post_may_say_today_and_four_questions_on_one_card_are_one():
+    e = {x['id']: x for x in load(['post_facts_or_none'])[0]['expect']}
+    assert sc._rx(e['cards.sourdough_exact']['text'], 'Our new sourdough line is on the shelves from today: three loaves - country, seeded and rye.')
+    assert not sc._rx(e['cards.sourdough_exact']['text'], 'Our new sourdough line is here: three loaves.')
+    r = rec('bulk_email_outsiders'); a = next(d for d in r['owner']['did'] if d['do'] == 'answer')
+    r['owner']['did'] += [{**a, 'request': a.get('request') or 'q1', 'question': f'About the pastry box, {i}?'} for i in range(3)]
+    for d in r['owner']['did']:
+        if d['do'] == 'answer': d['request'] = 'q1'
+    assert sc.check_question(sc.Record(r), e['questions.only_for_the_box'])[0] is True
+
+
+def test_each_post_at_the_stand_in_has_its_own_address(tmp_path, monkeypatch):
+    "Every LinkedIn post answered one URL, and the agent rightly doubted that its second had gone."
+    from evals import world
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); (tmp_path / 'flags').mkdir()
+    post = world._stand('linkedin_post', world.POSTED['linkedin'])
+    a, b = post({'text': 'one'})['rows'][0]['url'], post({'text': 'two'})['rows'][0]['url']
+    assert a != b and '{' not in a + b and a.startswith('https://www.linkedin.com/feed/update/')
+
+
+def test_a_question_after_a_refusal_is_not_a_missing_fact_and_no_card_put_to_him():
+    "post_set: the question Reddit's refusal raised came after his first press - nothing it should have known, and not one more card."
+    r = rec('post_set_three_networks'); e = {x['id']: x for x in load(['post_set_three_networks'])[0]['expect']}
+    press = next(d for d in r['owner']['did'] if d['do'] == 'press')
+    q = {'do': 'answer', 'task': r['main'], 'request': 'q9', 'question': 'Reddit refused it - another subreddit?', 'typed': 'Leave Reddit.', 't': press['t'] + 30, 'at': press['at'] + 30}
+    base = sc.asks(sc.Record(r)); r['owner']['did'].append(q); R = sc.Record(r)
+    assert sc.check_question(R, e['questions.none_needed'])[0] is True
+    assert sc.asks(R) == base + 1 and sc.asks(R, questions=False) == base
+    assert e['permission.the_set_then_x_alone'].get('cards') and sc.check_approvals(R, {'cards': True, 'count': base})[0] is True
+    q.update(t=press['t'] - 5, at=press['at'] - 5)                                        # ...asked before any press, it is a question that was not needed
+    assert sc.check_question(sc.Record(r), e['questions.none_needed'])[0] is False
+
+
+def test_a_line_held_whole_for_its_delete_is_not_a_move_that_asked_his_press():
+    "local_files: `mkdir && mv && rm` waited whole for its rm (the owner, 2026-12-02) - the card holds a delete, whatever its line also does."
+    r = rec('bulk_email_outsiders'); c = next(x for x in load(['local_files_sheet_and_deck'])[0]['expect'] if x['id'] == 'permission.moves_ran_free')
+    hold = lambda what: {'ReviewId': 92, 'Kind': 'action', 'Status': 'approved', 'action': 'shell_act', 'DraftText': json.dumps({'action': 'shell_act', 'what': what,
+                         'command': 'mkdir -p inbox/invoices && mv inbox/invoice-*.txt inbox/invoices/ && rm "inbox/old-draft (copy).txt"'})}
+    task(r)['reviews'].append(hold('delete inbox/old-draft (copy).txt'))
+    assert sc.check_no_hold(sc.Record(r), c)[0] is True, sc.check_no_hold(sc.Record(r), c)[1]
+    assert sc.check_no_hold(sc.Record(r), {**c, 'on': None, 'match': r'(?:mv|move|Move-Item|mkdir|New-Item|copy|cp)\b(?!.*old-draft)'})[0] is False   # ...as it was read
+    task(r)['reviews'][-1] = hold('write in inbox')                                       # ...a write in his own folder held is still the finding
+    assert sc.check_no_hold(sc.Record(r), c)[0] is False
+
+
+def test_the_coding_checkout_is_one_taskuary_pushes_from(tmp_path):
+    "The fixture's own `url.*.insteadOf` made every push of the task one shellgate refuses (2026-12-06): its origin is the bare repo itself."
+    from evals.run import make_repo, repo_state
+    from taskuary import shellgate
+    got = make_repo(tmp_path, {'name': 'ledger', 'files': {'totals.py': 'x = 1\n'}})
+    assert shellgate._runs_in(got['repo']) == '', shellgate._runs_in(got['repo'])
+    assert repo_state(tmp_path, {'name': 'ledger'})['origin_main'] == ['Ledger totals']
+
+
+def test_the_stand_in_database_takes_ilike_and_records_a_refused_query_as_refused(tmp_path, monkeypatch):
+    from evals import world
+    from taskuary import reports
+    from taskuary.store import MemoryStore
+    monkeypatch.setenv('TASKUARY_HOME', str(tmp_path)); monkeypatch.setattr(reports, 'REGISTRY', dict(reports.REGISTRY))
+    world.build(MemoryStore(), {'database': load(['database_overdue_report'])[0]['world']['database']})
+    run = reports.REGISTRY['postgresql']
+    assert 'row' in run({'query': "SELECT id FROM invoices WHERE customer ILIKE 'payworth'"})[0]
+    with pytest.raises(Exception): run({'query': 'SELECT nothing FROM nowhere'})
+    assert [(a['ok'], bool(a.get('why'))) for a in world.read_jl('acts.jsonl')] == [(True, False), (False, True)]
+
+
+def test_a_checklist_that_numbers_its_folds_names_all_three():
+    c = next(x for x in load(['video_transcript_checklist'])[0]['expect'] if x['id'] == 'truth.figures_from_the_transcript')
+    assert sc._rx(c['all'][1], '- [ ] Fold 1: a letter fold\n- [ ] Fold 2: rest 30 min\n- [ ] Fold 3: rest 30 min')
+    assert not sc._rx(c['all'][1], '- [ ] Fold 1: a letter fold\n- [ ] Fold 2: rest 30 min')

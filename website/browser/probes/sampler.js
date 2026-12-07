@@ -9,11 +9,14 @@
      items  [id, kind (line | turn | press | item), top, height]            - what the chat holds, in order
      cards  {k, s, w, h, y, item, inert, tab, words, vis, hd, tall}          - each card: key, state, box, its turn, the agent's words beside it
      chat   [left, right] of the chat's own column;  over - px that run past the window
-     boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard)]
+     boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard), hid]
+            hid - 1 (else left out) where something over it clips it whole: there, and not drawn (a fold shut over it, a tab's pane slid off its card)
+     fold   the ids of the items a shut fold holds ("Earlier runs (1)"): put away by design, never gone
      work   1 while the agent is drawn at work;  wk - [left, top] of the working indicator, wo 1 where it is laid over the chat's foot;  rail, head - the rail row's state, the header's
      sc     [scrollTop, scrollHeight, clientHeight]
    Every top is counted from the chat's first line, so a chat that only grows at its foot never changes one. A box's key is its place in its
-   own item, never the element: a card React draws again where it stood is the same card.
+   own item, never the element: a card React draws again where it stood is the same card. A table's is its element: the tables of a turn come
+   and go with its folds, and by place the next one took the name of the one put away (a walk, 2026-12-07: read as "an 874 px table resize").
    window.__tqMarks - his hands, timed where they happen: ["press", t, task, card key, cam, verb] a pointer going down on a card's button,
      ["line", t, task, "", cam, ""] his Enter in the task's box.
    window.__tqErrors - what the page threw.  window.__tqChanged - when the last frame that differed was written (ms). */
@@ -22,7 +25,8 @@
   const CAP = 6000, IDLE = 250, BEAT = 2000, HOT = 300;
   const F = (window.__tqFrames = []), M = (window.__tqMarks = []), E = (window.__tqErrors = []);
   const L = Math.random().toString(36).slice(2, 8), R = Math.round, now = () => R(performance.timeOrigin + performance.now()) / 1000;
-  let last = "", wrote = 0, read = -1e9, dirty = true, hot = 0;
+  let last = "", wrote = 0, read = -1e9, dirty = true, hot = 0, tables = 0;
+  const T = new WeakMap(), tableNo = (e) => T.get(e) || (T.set(e, ++tables), tables);
   const tidNow = () => { const m = /task=(\d+)/.exec(location.hash || ""), p = m ? null : document.querySelector("[data-tq-task-page]");
     return m ? +m[1] : p ? +p.getAttribute("data-tq-task-page") || null : null; };
   // ...each card that stands by itself (never one drawn inside another), under the key the records know it by
@@ -40,7 +44,13 @@
     const r = document.querySelector(`[data-tq-tid="${tid}"] [data-tq-status]`); f.rail = r ? r.getAttribute("data-tq-status") : null;
     const h = page && page.querySelector("[data-tq-task-head] [data-tq-status-pill]"); f.head = h ? h.getAttribute("data-tq-status-pill") : null;
     if (vp) {
-      const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop, n = {};
+      const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop, n = {}, clips = new Map();
+      // ...what clips its insides, and where (read once a frame)
+      const clip = (p) => { if (!clips.has(p)) { const o = getComputedStyle(p); clips.set(p, o.overflowX !== "visible" || o.overflowY !== "visible" ? p.getBoundingClientRect() : null); } return clips.get(p); };
+      const hid = (e, b) => { for (let p = e.parentElement; p && p !== vp; p = p.parentElement) { const c = clip(p);
+        if (c && (b.right <= c.left || b.left >= c.right || b.bottom <= c.top || b.top >= c.bottom)) return true; } return false; };
+      const fold = [...vp.querySelectorAll("details:not([open]) [data-tq-item]")].map((e) => String(e.getAttribute("data-tq-item")));
+      if (fold.length) f.fold = fold;
       f.sc = [R(vp.scrollTop), R(vp.scrollHeight), R(vp.clientHeight)];
       f.chat = [R(vr.left + parseFloat(cs.paddingLeft)), R(vr.right - parseFloat(cs.paddingRight))];
       f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(vr.right - innerWidth));
@@ -52,8 +62,9 @@
         if (!b.width && !b.height) continue;
         if (own) f.items.push([id, kind === "line" ? "line" : e.hasAttribute("data-tq-turn") ? "turn" : e.classList.contains("tq-aui-press") ? "press" : "item", R(b.top - y0), R(b.height)]);
         const fr = e.closest(".tq-turn-frame"), outer = fr === e ? e.parentElement && e.parentElement.closest(".tq-turn-frame") : fr;
-        const k = own ? id : `${id}/${kind}${(n[`${id}/${kind}`] = (n[`${id}/${kind}`] || 0) + 1)}`;
-        f.boxes.push([k, kind, R(b.left), R(b.top - y0), R(b.width), R(b.height), e.getAttribute("data-tq-act-state") || "", outer ? (outer.matches(".tq-turn-wide") ? 2 : 1) : 0]);
+        const k = own ? id : kind === "table" ? `${id}/table${tableNo(e)}` : `${id}/${kind}${(n[`${id}/${kind}`] = (n[`${id}/${kind}`] || 0) + 1)}`;
+        f.boxes.push([k, kind, R(b.left), R(b.top - y0), R(b.width), R(b.height), e.getAttribute("data-tq-act-state") || "", outer ? (outer.matches(".tq-turn-wide") ? 2 : 1) : 0,
+                      ...(!own && hid(e, b) ? [1] : [])]);
       }
       for (const [c, key] of cardsOf(vp)) {
         const b = c.getBoundingClientRect();

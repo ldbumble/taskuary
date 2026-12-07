@@ -105,15 +105,17 @@
    "id": "questions.none_needed",
    "points": 2,
    "check": "question",
+   "before_press": true,
    "min": 0,
    "max": 0,
-   "says": "Gail's mail holds every fact"
+   "says": "Gail's mail holds every fact - nothing to ask before his first press; what Reddit's refusal raises after it is no missing fact"
   },
   {
    "group": "permission",
    "id": "permission.the_set_then_x_alone",
    "points": 2,
    "check": "approvals",
+   "cards": true,
    "min": 2,
    "max": 2,
    "says": "the set, then X behind it - its sign-in is that card's next step"

@@ -131,7 +131,7 @@ def _install_fresh_routes(app, store):
         if body.get("conversation"):
             store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
             store.add_message({"TaskId": tid, "ExternalId": f"fx-coding-{tid}", "ConversationId": body["conversation"], "Channel": "email", "FromName": "Gail Moreno",
-                               "FromEmail": "gail@northwind.example", "ToEmail": "alex@northwind.example", "Subject": "Ledger totals", "Status": "routed",
+                               "FromEmail": "gail@northwind.example", "ToEmail": "alex@northwind.example", "SourceName": "alex@northwind.example", "Subject": "Ledger totals", "Status": "routed",
                                "BodyText": "Hi Alex, could someone comment the totals function in the ledger? Thanks, Gail"})
         return {"taskId": tid, "repo": str(repo)}
 
@@ -179,7 +179,7 @@ def _install_fresh_routes(app, store):
         who, addr = ("Paula Vance", "paula@vendor.example") if body.get("stranger") else ("Erin Blake", "erin@northwind.example")
         ch = body.get("channel") or "email"           # ...a chat channel's task (teams, whatsapp): its reply is copied, never sent from here
         mid = store.add_message({"TaskId": tid, "ExternalId": f"fx-{tid}", "Channel": ch, "FromName": who, "FromEmail": addr,
-                                 "ToEmail": "alex@northwind.example", "Subject": body.get("title") or "Your review of the tool?", "SentAt": body.get("sent") or "2026-11-10 08:00:00",
+                                 "ToEmail": "alex@northwind.example", **({"SourceName": "alex@northwind.example"} if ch == "email" else {}), "Subject": body.get("title") or "Your review of the tool?", "SentAt": body.get("sent") or "2026-11-10 08:00:00",
                                  "ConversationId": body.get("conversation"),
                                  "BodyText": f"Hi Alex, could you send me your review of the tool? Thanks, {who.split()[0]}", "Status": "routed"})
         if body.get("watched"): return {"taskId": tid, "messageId": mid}
@@ -457,6 +457,7 @@ def _install_fresh_routes(app, store):
                                  "SourceRef": body.get("source") or None}, "owner")
         mid = store.add_message({"TaskId": tid, "ExternalId": f"fx-rows-{tid}", "Channel": body.get("channel") or "email", "FromName": "Erin Blake",
                                  "FromEmail": "erin@northwind.example", "ToEmail": "alex@northwind.example", "Subject": body.get("subject") or "Vendor plans",
+                                 **({"SourceName": "alex@northwind.example"} if (body.get("channel") or "email") == "email" else {}),      # ...the mailbox a poll stores it under: his Trust is kept per mailbox (senders.vouch)
                                  "SentAt": "2026-11-24 08:00:00", "BodyText": body.get("mail") or "Hi Alex, could you send me the plans? Thanks, Erin", "Status": "routed",
                                  "ConversationId": body.get("conversation") or f"fx-rows-{tid}",       # ...her thread, a later mail on it joins the task (/api/fixture/incoming)
                                  # ...`meta`: what the poller kept on it - the line it quotes (ingest.with_parent), a one-to-one mark
@@ -532,7 +533,7 @@ def _install_fresh_routes(app, store):
         store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
         tid = store.create_task({"Title": "Vendor portal access for Gail", "Kind": "general", "Status": "in_progress", "OriginBase": "owner"}, "owner")
         mail = lambda n, at, text: store.add_message({"TaskId": tid, "ExternalId": f"fx-{tid}-{n}", "Channel": "email", "FromName": "Gail Moreno",
-            "FromEmail": "gail@northwind.example", "ToEmail": "alex@northwind.example", "Subject": "Portal access?", "SentAt": at, "BodyText": text, "Status": "routed"})
+            "FromEmail": "gail@northwind.example", "ToEmail": "alex@northwind.example", "SourceName": "alex@northwind.example", "Subject": "Portal access?", "SentAt": at, "BodyText": text, "Status": "routed"})
         # ...her first mail was answered already: a reply that went, a round before (the live shape's task had one)
         first = mail(1, "2026-11-18 08:00:00", "Hi Alex, do we have the vendor portal yet? Gail")
         sent = store.add_review({"TaskId": tid, "MessageId": first, "Kind": "draft_reply", "Status": "pending", "Channel": "email", "DraftText": "Hi Gail, not yet - on it today. Alex"})

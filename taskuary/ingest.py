@@ -2732,7 +2732,8 @@ def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
     from . import general
     with _HANDING:
         t = store.get_task(tid) or {}
-        if t.get('Status') in ('done', 'dropped') or live_agent(store, tid): return False
+        # ...and nothing is handed while a card or its question waits (asked; locked rule 3): what came in waits by the box, heard once it is settled
+        if t.get('Status') in ('done', 'dropped') or live_agent(store, tid) or asked(store, tid): return False
         rv = store.get_review(rid) or {}
         m = store.get_message(rv['MessageId']) if rv.get('MessageId') else None
         if not m: return False

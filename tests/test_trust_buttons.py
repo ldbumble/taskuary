@@ -174,3 +174,22 @@ def test_the_hold_names_the_new_sender_and_trust_vouches_for_them_alone():
     assert h and 'Spendly Print' in h['line'] and 'Gail' not in h['line'] and h['person'] == 'Trust Spendly', h
     origin.raise_to(s, t, 'trusted', 'owner')                                                      # ...the press
     assert senders.known(s, {'channel': 'email', 'from_email': 'quotes@vendor.example', 'source_name': 'alex@northwind.example'})[0]
+
+
+def test_his_trust_on_her_task_covers_her_next_mail_on_that_thread():
+    """cards-stay A8: a task from a new sender's mail, his Trust on it ("You trusted the sender"), then she writes again on the thread. His
+    press is his yes to her on that task (locked rule 13): her next mail joins it unheld - no hold line, no Trust lit again - by the real
+    arrival road and the real Trust route. The vouch is kept per mailbox, so the browser fixture's rows carry the mailbox a poll stores."""
+    from fastapi.testclient import TestClient
+    from taskuary import ingest, server
+    s = _store()
+    v = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'Paula asks for the plans.', 'new_job': None})
+    m = lambda ext, body: {'external_id': ext, 'channel': 'email', 'conversation_id': 'th-plans', 'subject': 'Vendor plans', 'body': body, 'from_name': 'Paula Vance',
+                           'from_email': 'paula@vendor.example', 'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}
+    with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn'), mock.patch.object(server, '_trusted_starts', return_value=''):
+        t = ingest.ingest_message(s, m('pv-1', 'Could you send me the plans? Paula'), llm=v)['task_id']
+        assert origin.hold(s, t), 'a new sender holds her task'
+        assert TestClient(server.app).post(f'/api/tasks/{t}/trust').status_code == 200
+        assert not origin.hold(s, t)
+        out = ingest.ingest_message(s, m('pv-2', 'Also mention the export fix, please. Paula'), llm=v)
+        assert out['task_id'] == t and not origin.hold(s, t), origin.hold(s, t)

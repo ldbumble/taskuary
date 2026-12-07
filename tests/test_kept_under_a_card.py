@@ -80,3 +80,33 @@ def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_o
     at, m = next(i for i, r in enumerate(got) if r[:2] == ('card', a)), got.index(('arrival', f'm:{mid}'))
     assert got[:at] == [r for r in before if r[:2] != ('card', a)][:at] and m > at, f'her mail at the foot, under the settled card: {got}'
     assert ('mail', str(mid)) in {(r['Kind'], r['Ref']) for r in w.s._rows('SELECT Kind, Ref FROM heard WHERE TaskId=?', (w.tid,))}, 'the agent heard it'
+
+
+def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his_press_then_wakes_once(w):
+    """THE STALE-DRAFT ROAD WAITS FOR THE CARD TOO (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-06: while a card awaits
+    approval the agent waits and nothing happens). A reply to Erin waits with its words for his Send, and she writes again on the thread: the draft
+    is behind her line, but its agent is handed nothing to rewrite while the card waits - her mail waits by the box. His press settles the card,
+    and the agent is woken once, by the one road for what came in under a card (verdicts._row_ended), and hears her line."""
+    from taskuary import ingest
+    w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+    w.s.remember_trust('alex@northwind.example', 'erin@northwind.example', 'you vouched for them')
+    w.s.update_task(w.tid, {'Kind': 'reply'}, 'owner')
+    first = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                             'ToEmail': 'alex@northwind.example', 'SourceName': 'alex@northwind.example', 'Subject': 'Vendor plans', 'ConversationId': 'th-plans',
+                             'BodyText': 'Could you send me the vendor plans? Erin', 'Status': 'routed'})
+    rid = w.s.add_review({'TaskId': w.tid, 'MessageId': first, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply',
+                          'DraftText': 'Hi Erin, the vendor plans are attached. Alex'})
+    w.read()
+    handed, verdict = [], lambda *x, **k: json.dumps({'intent': 'reply_only', 'why': 'Erin asks for the July file too.'})
+    with w.wakes(), mock.patch.object(ingest, '_spawn', lambda f, *x, **k: f(*x, **k)), \
+         mock.patch.object(ingest, 'agent_on_reply', lambda st, t, *a, **k: handed.append(t) or True):
+        mid = ingest.ingest_message(w.s, {'external_id': 'eb-2', 'channel': 'email', 'conversation_id': 'th-plans', 'subject': 'RE: Vendor plans',
+                                          'body': 'And the July file too, please. Erin', 'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example',
+                                          'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}, llm=verdict)['message_id']
+        chatlog.catch_up(w.s, w.tid)
+    assert w.s.get_message(mid)['TaskId'] == w.tid, 'her mail joined the task'
+    assert (handed, w.woken) == ([], []), f'nobody handed the redraft or woken while the card waits: {handed} {w.woken}'
+    assert w.s.get_review(rid)['Status'] == 'pending', 'the card stays his to press'
+    assert f'm:{mid}' in [p['id'] for p in w.read().get('pending') or []], 'her mail waits by the box'
+    with w.wakes(): assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
+    assert len(w.woken) == 1, f'woken once, by the settle: {w.woken}'

@@ -4,6 +4,7 @@
 // either works a sender's words or it does not.
 // ...ON THE TASK PAGE THE PRESS IS THE ROW'S (`onRow`, taskMoves.js trust): lit where he looks first, never only in a pane that may be folded
 // (walk 14, 2026-11-24) - the chat keeps the line why, one Trust on the page. A chat with no row of its own (the walk, the wall) keeps it here.
+// ...BY THE BOX, NEVER IN THE TRANSCRIPT (cards-stay A8): it is the task's state, not a row - in the chat, her next mail landed above it.
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
@@ -16,7 +17,7 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
     catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); setBusy(false); }
   };
   return (
-    <Box data-tq-held-start="" className="tq-aui-summary" sx={{ mt: 1, mx: { xs: 1, sm: 2 } }}>
+    <Box data-tq-held-start="" className="tq-aui-summary" sx={{ mx: 0.5, mb: 0.75 }}>
       <Typography sx={{ fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
       {!onRow && <Box sx={{ display: "flex", gap: 1, mt: 0.75, flexWrap: "wrap" }}>
         <Button size="small" variant="contained" disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}

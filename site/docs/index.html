@@ -138,7 +138,8 @@ on the task. The only deliberate exception is an alert you configured, which fir
 rule trips — an alert that waits for approval is not an alert.</p>
 </div><h2 id="install-on-windows">Install on Windows<a class="anchor" href="#install-on-windows" aria-label="Link to this section">#</a></h2>
 <p><a href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download Taskuary for Windows</a> - the installer - and run it. It installs for you alone, with
-no admin rights and no Python, and adds Taskuary to the Start menu.</p>
+no admin rights and no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
+yes, to set up the wall every agent runs in; say no and the app asks again at the first agent start.</p>
 <p>The first run creates <code>%USERPROFILE%\.taskuary\</code> and opens the interface.</p>
 <h2 id="install-with-python">Install with Python<a class="anchor" href="#install-with-python" aria-label="Link to this section">#</a></h2>
 <p>Python 3.10 or newer:</p>
@@ -151,7 +152,8 @@ taskuary-desktop
 </code></pre>
 <div class="callout note"><p class="eyebrow">Which platform gets the most use</p><p>CI runs the full test matrix on Windows, Linux and macOS. Development happens mostly on Windows,
 so the terminal, the desktop shell and the agent presets are best exercised there; macOS and
-Linux may still have rough edges.</p>
+Linux may still have rough edges. Agents run on Windows and macOS only for now: on Linux the wall every
+agent runs in is not built yet, so an agent start there is refused in one line.</p>
 </div><h2 id="your-first-run">Your first run<a class="anchor" href="#your-first-run" aria-label="Link to this section">#</a></h2>
 <p>The first time it opens, the Assistant asks three questions. Each one is answered by clicking a
 card, and the cards are the same ones the <a href="connections">Connections</a> page shows. The line at the
@@ -350,7 +352,8 @@ for one, then open the address it prints (it works once, within two minutes):</p
 </code></pre>
 <p>Data lives in the <code>taskuary-data</code> volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay
-host programs, because both need a machine of their own.</p>
+host programs, because both need a machine of their own. No agent runs in the container: it is Linux,
+where the wall agents run in is not built yet.</p>
 <p>The compose file binds to localhost. Set <code>TASKUARY_TOKEN</code> before publishing the port anywhere
 else.</p>
 <h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>

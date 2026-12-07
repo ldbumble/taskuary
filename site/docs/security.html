@@ -140,6 +140,15 @@ injected instruction can do harm.</li>
 An API provider is called with no tools. A CLI agent is launched with its permission bypass removed
 and its tools disabled, MCP servers included. A CLI with no known way to disable its tools cannot be
 picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).</p>
+<p><strong>Every agent runs inside a wall.</strong> On Windows an agent runs as a Windows user of its own, on macOS inside a
+Seatbelt profile. The wall keeps it from Taskuary&#39;s own data folder and from the places your sign-ins and keys
+are kept (your browsers&#39; profiles, your mail, the credential stores); everything else of yours it reads and
+writes as you would. There is no setting that turns it off. On Windows the installer asks for one admin yes at
+its end to set the wall up; say no and an agent&#39;s first start waits, its line saying why, with <strong>Set up</strong> on
+<strong>Connections → AI CLI agents</strong> - once it is set up, the start goes on by itself. A folder of yours the wall does
+not reach is one card; your yes keeps it open to every agent, listed under <strong>Settings → Agent permissions</strong>
+with <strong>Remove</strong>. On Linux agents do not run yet: the wall is not built there, so an agent start is refused
+in one line, and mail, the rail and reports work as before.</p>
 <p><strong>A stranger does not start an agent.</strong> A message opens a task, but an agent starts on it by itself
 only when the sender passes <strong>Settings → Coding agent → Who may start a worker without you</strong>: your own
 domain, someone you have written to before, or, in a chat you connected, someone you have talked with
@@ -336,9 +345,9 @@ the next start, in auto mode.</li>
 <h2 id="what-it-does-not-do-yet">What it does not do yet<a class="anchor" href="#what-it-does-not-do-yet" aria-label="Link to this section">#</a></h2>
 <p>These are honest limits.</p>
 <ul>
-<li><strong>Your own agents run as you.</strong> A task of yours or a trusted sender&#39;s launches with full
-permissions. It can read the files your user account can read and use the logins it has, including
-Taskuary&#39;s own data folder.</li>
+<li><strong>Inside the wall, your own agents work as you.</strong> A task of yours or a trusted sender&#39;s launches with
+full permissions: it reads and writes what your user account can, except Taskuary&#39;s own data folder and
+the places your sign-ins and keys are kept.</li>
 <li><strong>A trusted sender&#39;s text is marked, not removed.</strong> The marks tell the model what is data; they do
 not stop a model that is talked round. A trusted session also reads its context file, which holds
 the whole thread without marks.</li>

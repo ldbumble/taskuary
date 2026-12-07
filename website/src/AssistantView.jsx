@@ -3242,7 +3242,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // pop up one"): every question open, the day back on Back to my day
   // ...but the browser demo has no setup to run - it cannot connect an inbox - so its door is the install note (setup() above), never
   // a setup that waits on "Getting set up…" for good (the browser CI, 2026-10-15)
-  setupRef.current = () => { if (DEMO) { setup(); return; } setFirstRun(true); backToSetup(); };
+  // ...and on the step asked for (setupSteps.openSetup), where setup is already up under what is over it
+  setupRef.current = () => {
+    if (DEMO) { setup(); return; }
+    setFirstRun(true); backToSetup();
+    if (window.__tqSetupAsk) window.dispatchEvent(new CustomEvent("tq-setup-go", { detail: window.__tqSetupAsk }));
+  };
   // A REMINDER'S RECEIPT, from the walk's picker or the task view's: where it went - one line, and no Take it back (the owner, 2026-10-19:
   // "no take it back button. hate that"): a day picked wrong is picked again with Remind me
   // ...and since 2026-10-22 not even that line: Remind me's badge on the item's card (the owner: "we don't need that text ever"). The day it

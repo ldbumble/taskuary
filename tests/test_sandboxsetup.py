@@ -206,7 +206,7 @@ def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_star
             if not sess.alive: break
             time.sleep(0.05)
         line = funnel.agent_story(s, tid)['line']
-        assert line.startswith("The agents' user cannot sign on - press Set up on AI CLI agents: the agent starts once its wall is up"), line
+        assert line.startswith("The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up"), line
         assert taskstate.retrying(s, tid) and tid in sandboxsetup.WAITING
         # ...never let go by the clock, and his Set up that builds it tries it at once
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, sandbox.WallError('x'), 'x')
@@ -331,7 +331,7 @@ def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and
         with mock.patch.object(terminal, 'open_session', side_effect=sandbox.WallError(NOT_UP)), mock.patch.object(blackboard, 'drain_later'), \
              pytest.raises(RuntimeError) as e:
             terminal.start_on_task(s, tid)
-        assert str(e.value).startswith('The wall agents run in is not set up on this computer yet - press Set up on AI CLI agents')
+        assert str(e.value).startswith("The wall agents run in is not set up on this computer yet - press Set up on Setup's Agent sandbox step")
         q = s.get_dispatch(tid)
         assert q and q['State'] == 'retrying' and not q.get('Turn') and tid in sandboxsetup.WAITING
         # ...never dropped: a failed start's own count does not take it (record_failure), and his Set up tries it at once

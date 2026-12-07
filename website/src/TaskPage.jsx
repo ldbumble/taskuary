@@ -2709,6 +2709,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                           card joins it wherever the task works in a checkout */}
                       <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching}
                         queued={!liveSession && queuedRow && !queuedRow.retryTurn ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
+                        setupWait={!!queuedRow?.retryTurn && !!queuedRow.setup}
                         stopTries={queuedRow?.retryTurn ? () => api.delete(`/api/tasks/${t.TaskId}/dispatch`).then(() => { loadTasks(); loadDetail(t.TaskId); }).catch(() => {}) : null}
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}

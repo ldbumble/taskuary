@@ -20,7 +20,8 @@ export const stepsOf = (st, shown = "") => {
 // step once one is complete"): the setup's steps in order, where to open, whether a step is done, and the row's moves for one.
 // ...Developer mode and Connect GitHub between About your work and More connections, both optional - and GitHub only when the server's
 // rail draws it (Developer mode on): a step the rail leaves out is never landed on (the owner, 2026-11-02)
-export const ORDER = ["ai", "mail", "about", "dev", "github", "other"];
+// ...and THE AGENT SANDBOX after About your work, where the server's rail draws it (a wall can be built here): no agent starts before it is up
+export const ORDER = ["ai", "mail", "about", "wall", "dev", "github", "other"];
 const inRail = (st, v) => !st?.rail || v === "other" || !!rowOf(st, v);
 export const nextOf = (v, st = null) => ORDER.slice(ORDER.indexOf(v) + 1).find((k) => inRail(st, k)) || ORDER[ORDER.length - 1];
 // ...and BACK NEVER LANDS ON A LOCKED STEP (the 2026-10-19 UI walk): Back from More connections opened About your work while the
@@ -69,3 +70,8 @@ export const cardOf = (st, view, cards, held = false) => {
 };
 // the open setup's button to light: its filled one, else its outlined one - read off what is drawn, so the line names its own words
 export const buttonOf = (buttons) => buttons.find((b) => b.filled) || buttons.find((b) => b.outlined) || null;
+// SETUP OPENED AT A STEP, from anywhere (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"): a
+// start that waits on the agent sandbox lights the move to that step. Setup opens on the canvas (TaskHubPage), or comes back from under what is
+// over it (AssistantView), and FirstRun lands on the step asked - kept here until it has.
+export const openSetup = (step = "") => { window.__tqSetupAsk = step; window.dispatchEvent(new CustomEvent("tq-open-setup", { detail: step })); };
+export const takeSetupAsk = () => { const s = window.__tqSetupAsk || ""; window.__tqSetupAsk = ""; return s; };

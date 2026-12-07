@@ -22,7 +22,7 @@ import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
 import CanvasBrowse from "./CanvasBrowse.jsx";
 import { useVerbs } from "./actionRow.js";
-import { buttonOf, cardOf, doneOf, frontierOf, landOn, navMoves, nextOf, openAt, prevOf, reachable, requiredDone, viewOf } from "./setupSteps.js";
+import { buttonOf, cardOf, doneOf, frontierOf, landOn, navMoves, nextOf, openAt, prevOf, reachable, requiredDone, takeSetupAsk, viewOf } from "./setupSteps.js";
 import { openBugReport } from "./bugReportOpen.js";
 import { AI_SHELF, AI_WHY, SETUP_AI } from "./aiShelf.js";
 import { label as btnLabel } from "./buttons.js";
@@ -167,6 +167,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const hiddenRef = useRef(hidden); hiddenRef.current = hidden;
   useEffect(() => {
     const on = (e) => {
+      if (e.detail && e.detail === window.__tqSetupAsk) takeSetupAsk();          // ...a step asked from elsewhere (openSetup), landed on here
       if (hiddenRef.current && e.detail === window.__tqSetupShown) return;
       if (!stRef.current || reachable(stRef.current, e.detail)) go(viewOf(e.detail));
     };
@@ -179,7 +180,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   useEffect(() => {
     if (!st) return;
     const was = prevSt.current; prevSt.current = st;
-    if (view === null) { setView(openAt(st, revisit || st.dismissed)); return; }
+    if (view === null) { setView(landOn(st, takeSetupAsk() || openAt(st, revisit || st.dismissed))); return; }
     if (!was) return;
     // a working AI moves on to the email - a first one, or a new one picked on the way back; the mail coming in moves on to About
     const newAi = st.step !== "ai" && (was.step === "ai" || (was.brain?.name && st.brain?.name && was.brain.name !== st.brain.name));
@@ -213,6 +214,15 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     try { await api.patch("/api/settings", { name: "developer_mode", value: on ? "1" : "0" }); window.dispatchEvent(new Event("tq-setup-changed")); }
     catch (e) { setErr(errText(e)); }
     await reload(); setDevBusy(false);
+  };
+  // THE AGENT SANDBOX (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"): its one press builds
+  // the wall every agent runs in - on Windows behind the one admin prompt - and every start that waited for it goes (sandboxsetup.set_up)
+  const [walling, setWalling] = useState(false);
+  const setUpWall = async () => {
+    setWalling(true); setErr("");
+    try { const { data } = await api.post("/api/cli/setup/wall"); if (data?.error) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again.`); }
+    catch (e) { setErr(errText(e)); }
+    await reload(); setWalling(false);
   };
   const shutCard = () => { setOpen(null); reload(); };   // an opened card back to the list it was picked from: its own Back, and the row's
   const fix = st?.fix;
@@ -290,7 +300,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // a step moved: the rail reloads and says what is next, and so does the top bar's chip (TaskHubPage listens) - it went stale
   // ...and About your work saved is a step too: keyed on the step alone, the chip said "about your work" after it (2026-10-16)
   useEffect(() => {
-    const at = st && `${st.step}|${!!st.about_done}`;
+    const at = st && `${st.step}|${!!st.about_done}|${!!st.wall?.walled}`;
     if (!st || at === was.current) return;
     if (was.current) { onChanged?.(); window.dispatchEvent(new Event("tq-setup-changed")); setOpen(null); }
     was.current = at;
@@ -613,6 +623,17 @@ ${fix.detail || ""}`, screen: "Setup",
           leave it off. You can change it any time in Settings.</Typography>
         <FormControlLabel control={<Switch checked={!!st.developer_mode} disabled={devBusy} onChange={(e) => setDev(e.target.checked)} />}
           label="Developer mode" />
+      </Box>}
+      {q === "wall" && <Box data-tq-setup-wall={st.wall?.walled ? "up" : ""} sx={{ display: "flex", flexDirection: "column", gap: 1, maxWidth: 720, width: "100%", mx: "auto" }}>
+        <Typography sx={{ fontSize: 16, fontWeight: 600, color: INK }}>Agent sandbox</Typography>
+        <Typography sx={{ fontSize: 13.5, color: DIM }}>Every agent runs inside a wall of its own, kept away from your passwords, keys and
+          Taskuary's own data. No agent starts until it is set up - on Windows that asks once for an administrator's yes.</Typography>
+        {st.wall?.walled
+          ? <Typography role="status" sx={{ fontSize: 13.5, color: INK }}>Set up - {st.wall.line}.</Typography>
+          : <Box sx={{ display: "flex", gap: 1.25, alignItems: "center", flexWrap: "wrap" }}>
+            <Button variant="contained" disableElevation disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : "Set up"}</Button>
+            {!walling && st.wall?.line && <Typography sx={{ fontSize: 13, color: DIM }}>{st.wall.line[0].toUpperCase() + st.wall.line.slice(1)}.</Typography>}
+          </Box>}
       </Box>}
       {shelf("github", byType(["github"]).map((c) => card(c, false)), "More")}
       {aboutDue && <FirstRunAbout again={!!st.about_done} onBack={() => go("mail")} onSaved={afterAbout} hidden={hidden}

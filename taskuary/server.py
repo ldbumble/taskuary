@@ -1334,6 +1334,7 @@ def processing_item_detail(item_id: str, kind: str = None, id: int = None, view_
 def _queued_info(q):
     """The card's hover text for a held-back dispatch: what it waits for, and why."""
     if not q: return None
+    from . import sandboxsetup
     from .general import RETRY_TURN
     b = q.get('BehindTaskId')
     return {'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
@@ -1345,7 +1346,9 @@ def _queued_info(q):
             # a setup error fails every Start the same way, so the card must not offer Start as the fix (blackboard.failed_line)
             'permanent': q.get('State') == 'failed' and blackboard.is_permanent(q.get('LastError')),
             # ...a turn Taskuary tries again by itself (general.queue_retry): its failed turn's own line in the chat says it, with Cancel there
-            'retryTurn': q.get('Turn') == RETRY_TURN}
+            'retryTurn': q.get('Turn') == RETRY_TURN,
+            # ...and every start here waits on Setup's Agent sandbox step while the wall is not up: the page lights the move to that step
+            'setup': sandboxsetup.waits()}
 
 
 def _skill_brief(task, books=None):
@@ -3425,8 +3428,7 @@ def continue_task(task_id: int, body: CodeBody):
         session = hub_term.start_on_task(store, task_id, agent, body.model, instruction, ACTOR,
                                          brain=getattr(body, 'brain', None),
                                          cwd=previous.get('Cwd') or None)
-    except (ValueError, RuntimeError, FileNotFoundError) as e:
-        raise HTTPException(422, str(e))
+    except (ValueError, RuntimeError, FileNotFoundError) as e: raise _not_started(e)
     store.audit('task', task_id, 'continue', ACTOR,
                 detail={'agent': agent, 'fromSid': previous.get('Sid'), 'cwd': previous.get('Cwd')})
     return {'continued': True, 'agent': agent, 'fromSession': previous.get('Sid'), 'session': session}
@@ -3464,8 +3466,7 @@ def continue_session(task_id: int, body: CodeBody = None):
     from . import general
     general.reopen(store, task_id, ACTOR)
     try: session = _reopen(task_id, row, (body.model if body else None), (body.instruction if body else None))
-    except (ValueError, RuntimeError, FileNotFoundError) as e:
-        raise HTTPException(422, str(e))
+    except (ValueError, RuntimeError, FileNotFoundError) as e: raise _not_started(e)
     store.audit('task', task_id, 'continue-session', ACTOR, detail={'agent': row['Agent'], 'fromSid': row['Sid']})
     from . import outcomes                           # the ledger: the owner's next move after a stop, in their words
     outcomes.record(store, 'agent.continued', 'task', task_id, ACTOR, next_move=(body.instruction if body else None) or '', facts={'door': 'continue-session'})
@@ -4938,6 +4939,21 @@ def ignore_sender(mid: int, body: IgnoreSenderBody, background: BackgroundTasks 
     return {'ok': True, 'how': 'rule', 'policyId': pid, 'affected': hidden, 'sender': em,
             'quieted': quieted}
 
+class StartWaits(HTTPException):
+    """A START THAT WAITS ON SETUP IS QUEUED, NEVER REFUSED (the owner, 2026-12-07: "nothing should work until setup no?"): the wall around
+    agents is not up, so the start is in the start queue (terminal.start_on_task -> general.queue_retry) and goes by itself once Setup's
+    Agent sandbox step is done. Every start door answers it the same - 202, the line, and `waits: setup`, the page's lit move to that step."""
+    def __init__(self, line: str): super().__init__(202, line)
+
+@app.exception_handler(StartWaits)
+async def _start_waits_answer(_request, e: StartWaits):
+    return JSONResponse(status_code=202, content={'queued': True, 'started': False, 'waits': 'setup', 'line': e.detail})
+
+def _not_started(e) -> HTTPException:
+    "A coding start that did not happen at a door: queued behind Setup's Agent sandbox step (StartWaits), else the door's 422."
+    from . import sandboxsetup
+    return StartWaits(str(e)) if sandboxsetup.held(e) else HTTPException(422, str(e))
+
 def start_session(store_, tid: int, agent: str = None, model: str = None, instruction: str = None,
                   brain: str = None) -> dict:
     try:
@@ -4945,8 +4961,7 @@ def start_session(store_, tid: int, agent: str = None, model: str = None, instru
         # `agent` is the ROLE, `brain` is which CLI runs it - two questions, two arguments
         return hub_term.start_on_task(store_, tid, agent or hub_agents.coding_role(store_), model, instruction,
                                       ACTOR, brain=brain)
-    except (ValueError, RuntimeError, FileNotFoundError) as e:
-        raise HTTPException(422, str(e))
+    except (ValueError, RuntimeError, FileNotFoundError) as e: raise _not_started(e)
 
 
 # ONE START AT A TIME PER TASK. A start takes seconds (a CLI booting in its checkout) and the live-session check below
@@ -6511,7 +6526,7 @@ def _start_new_task(new: int, kind: str, ask: str, model: str) -> dict:
     except HTTPException as e:
         # ...kept on the new task, where the owner meets it: a refusal said only in this answer left it open with nothing said (StartRefused
         # is kept by the door that raised it)
-        if not isinstance(e, StartRefused): _start_failed(new, e)
+        if not isinstance(e, (StartRefused, StartWaits)): _start_failed(new, e)
         return {'started': False, 'why': str(e.detail), 'next': f'{task_ref(new)} is made but its agent did not start'}
     # ...its first turn runs off this call: the agent that asked goes on with its own turn meanwhile
     if bg.tasks: threading.Thread(target=lambda: asyncio.run(bg()), daemon=True, name=f'new-task-{new}').start()

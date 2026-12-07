@@ -473,6 +473,8 @@ export default function TaskHubPage() {
   // SETUP IS THE ASSISTANT CANVAS (the owner, 2026-10-14: "Remove the popup things just use the assistant canvas"): the
   // chip takes you there, where FirstRun asks its three questions. No dialog opens itself over the app any more.
   const openSetup = () => { go("Assistant"); setTimeout(() => window.dispatchEvent(new Event("tq-first-run")), 60); };
+  // ...and from anywhere a move to a setup step is lit (setupSteps.openSetup: a start waiting on the agent sandbox)
+  useEffect(() => { window.addEventListener("tq-open-setup", openSetup); return () => window.removeEventListener("tq-open-setup", openSetup); });
 
   // Leaving a tab and coming back used to land you at the TOP of it. Nothing scrolled the
   // page: the tall tab unmounted, the document shrank to the short one, and the browser

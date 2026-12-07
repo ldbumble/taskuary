@@ -12,7 +12,7 @@ under each question are the Connections page's own (the owner, 2026-10-15: "Don'
 connections but just show them/tell what to do next") - this file says which step, and the one line on top.
 """
 import json, re, threading, time, weakref
-from . import buttons
+from . import buttons, sandboxsetup
 from loguru import logger
 from .timewords import plural
 from . import shipped
@@ -194,16 +194,25 @@ def state(store) -> dict:
            'done': "You're set up. Anything else you connect is optional."}[step]
     # what is next, as the rail and the top bar's chip say it - from here, so the three never disagree (2026-10-15); the mail read and
     # About your work unanswered is the step left, not "reading your mail" (the non-coder audit, 2026-10-17)
-    done_about = about(store)['done']
+    done_about, wall_ = about(store)['done'], wall()
     todo = ('about your work' if step in ('reading', 'done') and not done_about
+            else 'set up the agent sandbox' if step in ('reading', 'done') and wall_ and not wall_.get('walled')
             else {'ai': 'pick your AI', 'email': 'connect your main source', 'reading': 'reading what came in', 'done': ''}[step])
     out = {'step': step, 'todo': todo, 'brain': {'ready': brain['ready'], 'name': name, 'pick': pick, 'why': brain.get('why') or '',
                                                  'type': brain.get('Type') or ''}, 'fix': fix,
            'ais': ais, 'keys': keys, 'mail': mail, 'connected': inbound, 'sorting': sorting, 'sorted': len(items), 'first_items': items,
            'empty': empty, 'next': nxt, 'ai_error': ai_error, 'mail_error': mail_err if step == 'email' else '', 'about_done': done_about,
            'more_connected': more_connected(store), 'dismissed': dismissed(store), 'mailboxes': _mailboxes(store),
-           'sources': sources(store), 'source_types': source_types(), **developer(store)}
+           'sources': sources(store), 'source_types': source_types(), 'wall': wall_, **developer(store)}
     return {**out, **rail(out)}
+
+
+def wall() -> dict:
+    """THE AGENT SANDBOX IS A STEP OF SETUP (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"):
+    the wall's one line and its press (sandboxsetup.card) where a wall can be built - {} where none can (Linux: every agent start is refused,
+    sandbox.NoWall), and the step is not drawn. Done once the wall is up, by the installer's Set up or his press on the step."""
+    from . import sandbox
+    return sandboxsetup.card() if sandbox.on() else {}
 
 
 def developer(store) -> dict:
@@ -216,8 +225,8 @@ def developer(store) -> dict:
 # THE SETUP RAIL, said here once: which steps are done, which can be opened yet, and what a waiting one waits for. setupSteps.js
 # re-derived all of it from `step` on the page (2026-10-18); it now only marks the row on the canvas.
 RAIL = (('ai', 'Your AI', 'pick an AI that works first'), ('mail', 'Your main source', 'connect your main source first'),
-        ('about', 'About your work', 'save or skip the answers first'), ('dev', 'Developer mode', ''), ('github', 'Connect GitHub', ''),
-        ('other', 'More connections', ''), ('finish', 'Finish', ''))
+        ('about', 'About your work', 'save or skip the answers first'), ('wall', sandboxsetup.STEP, 'set up the agent sandbox first'),
+        ('dev', 'Developer mode', ''), ('github', 'Connect GitHub', ''), ('other', 'More connections', ''), ('finish', 'Finish', ''))
 # OPTIONAL, like More connections: Developer mode is asked of everyone, and Connect GitHub only once it is on - a coding CLI runs with no
 # repository too, in a scratch folder (the owner, 2026-11-02: "if they have no repos connected you should still be able to run the coding CLI")
 OPTIONAL = ('dev', 'github', 'other')
@@ -233,24 +242,29 @@ def rail(st: dict) -> dict:
     read "Finish" ticked over no email (a demo walk, 2026-10-17)."""
     step, about_done, put_away, more = st.get('step'), bool(st.get('about_done')), bool(st.get('dismissed')), st.get('more_connected') or 0
     ai, mail = step != 'ai', step in ('reading', 'done')
-    ready = mail and about_done
+    # ...and THE AGENT SANDBOX, where one can be built (wall): no agent starts before it is up, so setup is not done before it is
+    wall = st.get('wall') or {}
+    walled = bool(wall.get('walled'))
+    ready = mail and about_done and (walled or not wall)
     dev, gh = bool(st.get('developer_mode')), bool(st.get('github'))
-    done = {'ai': ai, 'mail': mail, 'about': about_done, 'dev': dev or bool(st.get('dev_chosen')), 'github': gh, 'other': more > 0,
+    done = {'ai': ai, 'mail': mail, 'about': about_done, 'wall': walled, 'dev': dev or bool(st.get('dev_chosen')), 'github': gh, 'other': more > 0,
             'finish': put_away and ready}
     # ...FINISH OPENS ONLY ON THE THREE (the design walk, 2026-11-20): a setup put away early lit All ready and the Finish row over "connect
     # your main source" on the top bar - the same fact said two ways. Put away early, the way out is the sidebar; Finish waits for the three
     opens = {**{k: k not in PREV or done[PREV[k]] for k in done}, 'finish': ready}
     sub = {'ai': (st.get('brain') or {}).get('name') or '' if ai else '',
            'mail': ('connected - nothing new yet' if st.get('empty') else 'connected - sorting what came in') if step == 'reading' else 'connected' if mail else '',
-           'about': 'saved' if about_done else '', 'dev': 'on' if dev else 'off - every job goes to a general agent',
+           'about': 'saved' if about_done else '', 'wall': wall.get('line') or '', 'dev': 'on' if dev else 'off - every job goes to a general agent',
            'github': 'connected' if gh else 'optional - a coding agent runs without it', 'other': f'{more} connected' if more else 'optional',
-           'finish': 'ready - All ready is below' if ready else 'after AI, your main source and About your work'}
+           'finish': 'ready - All ready is below' if ready else ('after AI, your main source, About your work and the agent sandbox' if wall
+                                                                       else 'after AI, your main source and About your work')}
     need = {k: n for k, _l, n in RAIL}
     rows = [{'key': k, 'label': l, 'done': done[k], 'open': opens[k], 'optional': k in OPTIONAL, 'need': n,
-             'sub': sub[k] if opens[k] or done[k] or k == 'finish' else f'waits - {need[PREV[k]]}'} for k, l, n in RAIL if k != 'github' or dev]
+             'sub': sub[k] if opens[k] or done[k] or k == 'finish' else f'waits - {need[PREV[k]]}'} for k, l, n in RAIL
+            if (k != 'github' or dev) and (k != 'wall' or wall)]
     # where setup opens: the first step not done, More connections once the three are
-    frontier = 'ai' if not ai else 'mail' if not mail else 'about' if not about_done else 'other'
-    return {'rail': rows, 'ready': ready, 'frontier': frontier, 'left': {'ai': 2, 'email': 1}.get(step, 0) + (not about_done)}
+    frontier = 'ai' if not ai else 'mail' if not mail else 'about' if not about_done else 'wall' if wall and not walled else 'other'
+    return {'rail': rows, 'ready': ready, 'frontier': frontier, 'left': {'ai': 2, 'email': 1}.get(step, 0) + (not about_done) + bool(wall and not walled)}
 
 
 # ONE PICK IS THE AI (the owner, 2026-10-14: "this is only triage ai not the other ai's"): the four brains - triage, general
@@ -1109,9 +1123,10 @@ def unfinished(store) -> str:
     rail closed setup on a day with no AI and no mailbox, under "Setup complete" (the non-coder audit, 2026-10-17). One already
     finished and reopened to change something can always go back to its day."""
     if dismissed(store): return ''
-    step = state(store)['step']
+    st = state(store)
     return {'ai': 'Pick an AI that works first - setup finishes once it is sorting what comes in.',
-            'email': 'Connect your main source first - your email, chat or task system; setup finishes once your work is coming in.'}.get(step, '')
+            'email': 'Connect your main source first - your email, chat or task system; setup finishes once your work is coming in.'}.get(st['step'], '') or (
+        '' if not st['wall'] or st['wall'].get('walled') else 'Set up the agent sandbox first - no agent starts until it is up.')
 
 
 def finish(store):

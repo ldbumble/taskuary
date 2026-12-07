@@ -22,6 +22,7 @@ def win_install() -> tuple:
     runs it as an interpreter would (desktop.as_module)."""
     from . import sandbox_win
     return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
+STEP = 'Agent sandbox'                 # the wall's step in Setup (firstrun.RAIL)
 WAITING: set = set()                   # tasks whose start waits for the wall (general.queue_retry): tried again once it is set up
 
 def cli_env() -> dict:
@@ -256,9 +257,12 @@ def take_back(store, key: dict, actor: str = 'owner') -> bool:
 def held(e) -> str:
     "The one line for a start that waits for the wall (sandbox.WallError behind `e`) - '' for any other failure."
     from .general import _chain
-    from .words import noun
     w = next((str(x).rstrip('.') for x in _chain(e) if isinstance(x, sandbox.WallError)), None)
-    return f"{w[:1].upper()}{w[1:]} - press Set up on {noun('cli_agents')}: the agent starts once its wall is up" if w else ''
+    return f"{w[:1].upper()}{w[1:]} - press Set up on Setup's {STEP} step: the agent starts once its wall is up" if w else ''
+
+def waits() -> bool:
+    "Does every agent start here wait for Setup's Agent sandbox step now? (a wall can be built here, and is not up)"
+    return sandbox.on() and bool(sandbox.why_not())
 
 def ready_again(store):
     "The wall is up: every start that waited for it is tried at once (the start queue's own row, general.queue_retry)."

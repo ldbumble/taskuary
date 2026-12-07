@@ -11,6 +11,7 @@ import { UndoLine, removeNow } from "./Removed.jsx";
 import { useCliInstall, InstallLine, UpdateLine, ConnectorLine, recipeOf } from "./cliInstall.jsx";
 import { useCliSetup, SetupButton, CliPane } from "./cliSetup.jsx";
 import { toolUpdateLine } from "./cliCard.js";
+import { openSetup } from "./setupSteps.js";
 
 const lines = (v) => String(v || "").split("\n").map((x) => x.trim()).filter(Boolean);
 const failure = (e) => e?.response?.data?.detail || e?.message || "Could not save changes";
@@ -33,15 +34,10 @@ export const CliConnectionsPage = ({ onBack }) => {
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
   const { openSetup, opening, pane, note: setupNote } = useCliSetup();
-  // THE WALL AROUND THE AGENTS, one line and its press (sandboxsetup.card; docs/plans/agent-sandbox.md): why it is not up yet with Set up
-  // (every agent start waits for it), walled in once it is - and which MCP servers of his may not work
-  const [wall, setWall] = useState(null), [walling, setWalling] = useState(false);
+  // THE WALL AROUND THE AGENTS, one line (sandboxsetup.card; docs/plans/agent-sandbox.md): why it is not up yet, walled in once it is - and
+  // which MCP servers of his may not work. Its Set up is Setup's Agent sandbox step (the owner, 2026-12-07: "Sandbox should be part of setup")
+  const [wall, setWall] = useState(null);
   useEffect(() => { api.get("/api/cli/wall").then(({ data }) => setWall(data)).catch(() => {}); }, []);
-  const setUpWall = async () => {
-    setWalling(true);
-    try { const { data } = await api.post("/api/cli/setup/wall"); setWall(data); }
-    catch (e) { setWall((w) => ({ ...w, error: failure(e) })); } finally { setWalling(false); }
-  };
   const load = useCallback(async () => {
     try { const { data } = await api.get("/api/cli/connections"); setClis(data.data || []); setErr(""); }
     catch (e) { setErr(e?.response?.status === 404 ? "Restart Taskuary to load the updated CLI connections configuration." : failure(e)); }
@@ -103,8 +99,8 @@ export const CliConnectionsPage = ({ onBack }) => {
       <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDraft({ ...BLANK_CONNECTION })}>Add CLI connection</Button>
     </Box>
     {wall && <Box data-tq-wall="" sx={{ display: "flex", gap: 1, alignItems: "center", mb: 1 }}>
-      <Typography variant="body2" sx={{ color: wall.error ? "error.main" : DIM, flex: 1 }}>{wall.error ? `${wall.line} - ${wall.error}` : wall.line}</Typography>
-      {wall.press && <Button size="small" variant="outlined" disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : wall.press}</Button>}
+      <Typography variant="body2" sx={{ color: DIM, flex: 1 }}>{wall.line}</Typography>
+      {wall.press && <Button size="small" variant="outlined" onClick={() => openSetup("wall")}>{wall.press}</Button>}
     </Box>}
     {err && !draft && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
     <UndoLine kinds={["cli"]} onRestored={load} />

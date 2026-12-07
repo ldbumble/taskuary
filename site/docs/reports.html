@@ -169,6 +169,12 @@ capped the headline says so, so the AI can never describe a truncated slice as c
 it before assembling the rest of the pipeline.</li>
 </ul>
 <p>Drag cards to reorder them; duplicate one to ask the same connection a second question.</p>
+<h3 id="reading-web-pages-through-monid-optional">Reading web pages through Monid (optional)<a class="anchor" href="#reading-web-pages-through-monid-optional" aria-label="Link to this section">#</a></h3>
+<p>A <strong>Reader</strong> source fetches a public page as Markdown, through Jina by default. To fetch through Monid
+instead, set <code>MONID_API_KEY</code> in Taskuary&#39;s server environment and choose <strong>Monid (pay per call)</strong> on
+each Reader source that should use it - in report JSON, <code>&quot;reader_backend&quot;: &quot;monid&quot;</code> on the <code>reader</code>
+source. Reader sources and Jina Reader tool calls you already have stay on Jina. See the
+<a href="https://docs.monid.ai">Monid docs</a>.</p>
 <h2 id="letting-the-ai-write-the-source-cards">Letting the AI write the source cards<a class="anchor" href="#letting-the-ai-write-the-source-cards" aria-label="Link to this section">#</a></h2>
 <p>A source card asks you to know things first: which of thirty-odd types your data sits behind,
 what that type&#39;s config keys are called, and the query language of whatever is on the other end.

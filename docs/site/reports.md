@@ -45,6 +45,14 @@ Four things are worth knowing:
 
 Drag cards to reorder them; duplicate one to ask the same connection a second question.
 
+### Reading web pages through Monid (optional)
+
+A **Reader** source fetches a public page as Markdown, through Jina by default. To fetch through Monid
+instead, set `MONID_API_KEY` in Taskuary's server environment and choose **Monid (pay per call)** on
+each Reader source that should use it - in report JSON, `"reader_backend": "monid"` on the `reader`
+source. Reader sources and Jina Reader tool calls you already have stay on Jina. See the
+[Monid docs](https://docs.monid.ai).
+
 ## Letting the AI write the source cards
 
 A source card asks you to know things first: which of thirty-odd types your data sits behind,

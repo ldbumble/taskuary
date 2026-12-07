@@ -97,11 +97,10 @@ class App:
         self.port, self.sites_port = free_port(), free_port()
         self.url, self.token = f'http://127.0.0.1:{self.port}', secrets.token_urlsafe(18)
         self.director = self.home / 'director'; self.director.mkdir()
-        # ...EVALS_WALLED=<the walled agents' home>: the run's agents go in the sandbox, as his would once he pressed Set up
+        # ...every agent runs in the sandbox (no switch): EVALS_WALLED is the walled agents' home, where his CLIs are signed in, and EVALS_WALL_KEY
+        # Set up's wall.key, sealed for his account - copied in, so the run's own server can start them there
         self.walled = os.environ.get('EVALS_WALLED', '')
-        # ...and its key, sealed for his account by Set up (EVALS_WALL_KEY: that wall.key), so the run's server can start them there
-        if self.walled: shutil.copy(os.environ['EVALS_WALL_KEY'], self.home / 'wall.key')
-        if self.walled: (self.home / 'config.toml').write_text('[sandbox]\nset_up = true\n', encoding='utf-8')
+        if os.environ.get('EVALS_WALL_KEY'): shutil.copy(os.environ['EVALS_WALL_KEY'], self.home / 'wall.key')
         self.proc = self.sites = None
         self.pick = ''                         # the AI every start of this run names (StartBody.pick)
         self.connects = []                     # each try at connecting the road's AI card: seconds, ok, why not

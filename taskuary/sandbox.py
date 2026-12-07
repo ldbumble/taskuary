@@ -1,21 +1,25 @@
 """The wall every agent runs inside, built by the operating system (docs/plans/agent-sandbox.md).
 
 The owner's answers (2026-12-05): an agent reads and writes everything of his it does today - the wall is around his SECRETS and
-TASKUARY'S HOME, not his files. Before he presses Set up, agents run exactly as today and the CLI card says they are not walled in;
-once set up, a wall that cannot be built holds the start (WallError) - never a silent run without it.
+TASKUARY'S HOME, not his files. And (2026-12-06): "i want everyone on sandbox and remove the option to work without it" - no agent ever runs
+unwalled. Where the wall cannot be built now (Windows before Set up) the start waits, queued, its why in one line with Set up (WallError);
+where no wall exists (Linux: "for now block linux") an agent start is refused in one line (NoWall), and the rest of the app runs on.
 
 One list, one policy, two walls:
   - DENIED: Taskuary's home (config.home()) and every credential place on floor._CREDS, plus his keychain, browsers' profiles and mail
     (SECRET_PLACES) - read and write.
   - BACK: the parts of Taskuary's home an agent works in (AGENT_PARTS) - its task folders read+write, its tools and adapters read-only.
   - the agent home (~/.taskuary-agent): its own CLI config, sign-ins, temp - read+write, outside the home so the deny stays one rule.
-macOS builds it as a Seatbelt profile (sandbox_mac), Windows as a low-privilege user with ACLs (sandbox_win). Linux: as today, said on the card.
+macOS builds it as a Seatbelt profile (sandbox_mac), Windows as a low-privilege user with ACLs (sandbox_win).
 """
 import os, sys
 from pathlib import Path
 
 class WallError(OSError):
-    "Set up, but the wall cannot be built now: the start is held, with why in one line."
+    "The wall cannot be built now (not set up yet, or broken): the start waits, queued, with why in one line."
+class NoWall(OSError):
+    "No wall exists on this system (Linux): an agent start is refused, said in one line."
+NO_WALL = "agents don't run on Linux yet: the sandbox Taskuary runs every agent in isn't available here"
 
 # his secrets outside floor._CREDS: what a walled agent never reads, written once here (home-relative; a missing one is skipped)
 SECRET_PLACES = {
@@ -46,14 +50,9 @@ def agent_home() -> Path:
     "The walled agents' own home: CLAUDE_CONFIG_DIR, CODEX_HOME, AGENT_BROWSER_HOME and temp live here (TASKUARY_AGENT_HOME in tests)."
     return Path(os.environ.get('TASKUARY_AGENT_HOME') or Path.home() / '.taskuary-agent')
 
-def set_up() -> bool:
-    "Has he pressed Set up? Until then every agent runs as today."
-    from . import config
-    # ...config.toml as it stands, not load(): asked at every agent start, it mints nothing and overlays nothing
-    try: return bool((config._read().get('sandbox') or {}).get('set_up'))
-    except Exception: return False
-
-def on() -> bool: return bool(platform()) and set_up()
+def on() -> bool:
+    "Do agents here run walled? Wherever a wall exists - always: there is no switch, and no start without it (popen)."
+    return bool(platform())
 
 def nests() -> bool:
     """Can a CLI's own sandbox run inside the wall? Not on macOS: Seatbelt refuses a second profile under one that denies anything
@@ -80,7 +79,7 @@ def policy() -> dict:
 def why_not() -> str:
     "'' where the wall can be built here now, else why not in one line (the card and the held start say it)."
     p = platform()
-    if not p: return 'agents are not walled in on this system'
+    if not p: return NO_WALL
     if p == 'mac': from . import sandbox_mac as m
     else: from . import sandbox_win as m
     return m.why_not()
@@ -111,7 +110,8 @@ def walled_env(env=None) -> dict:
     return {**out, **git, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), str(h / 'tmp')), WALLED_ENV: '1'}
 
 def popen(argv, task=None, **kw):
-    "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built."
+    "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built now, NoWall where none exists."
+    if not platform(): raise NoWall(NO_WALL)
     if (why := why_not()): raise WallError(why)
     kw['env'] = walled_env(kw.get('env'))
     for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)

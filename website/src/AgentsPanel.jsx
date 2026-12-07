@@ -33,8 +33,8 @@ export const CliConnectionsPage = ({ onBack }) => {
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
   const { openSetup, opening, pane, note: setupNote } = useCliSetup();
-  // THE WALL AROUND THE AGENTS, one line and its press (sandboxsetup.card; docs/plans/agent-sandbox.md): "agents are not walled in" with
-  // Set up before he set it up, why it cannot be built with Retry after, walled in once it is - and which MCP servers of his may not work
+  // THE WALL AROUND THE AGENTS, one line and its press (sandboxsetup.card; docs/plans/agent-sandbox.md): why it is not up yet with Set up
+  // (every agent start waits for it), walled in once it is - and which MCP servers of his may not work
   const [wall, setWall] = useState(null), [walling, setWalling] = useState(false);
   useEffect(() => { api.get("/api/cli/wall").then(({ data }) => setWall(data)).catch(() => {}); }, []);
   const setUpWall = async () => {

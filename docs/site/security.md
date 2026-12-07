@@ -30,6 +30,16 @@ An API provider is called with no tools. A CLI agent is launched with its permis
 and its tools disabled, MCP servers included. A CLI with no known way to disable its tools cannot be
 picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).
 
+**Every agent runs inside a wall.** On Windows an agent runs as a Windows user of its own, on macOS inside a
+Seatbelt profile. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys
+are kept (your browsers' profiles, your mail, the credential stores); everything else of yours it reads and
+writes as you would. There is no setting that turns it off. On Windows the installer asks for one admin yes at
+its end to set the wall up; say no and an agent's first start waits, its line saying why, with **Set up** on
+**Connections → AI CLI agents** - once it is set up, the start goes on by itself. A folder of yours the wall does
+not reach is one card; your yes keeps it open to every agent, listed under **Settings → Agent permissions**
+with **Remove**. On Linux agents do not run yet: the wall is not built there, so an agent start is refused
+in one line, and mail, the rail and reports work as before.
+
 **A stranger does not start an agent.** A message opens a task, but an agent starts on it by itself
 only when the sender passes **Settings → Coding agent → Who may start a worker without you**: your own
 domain, someone you have written to before, or, in a chat you connected, someone you have talked with
@@ -232,9 +242,9 @@ Your own tasks and trusted senders' tasks run exactly as before.
 
 These are honest limits.
 
-- **Your own agents run as you.** A task of yours or a trusted sender's launches with full
-  permissions. It can read the files your user account can read and use the logins it has, including
-  Taskuary's own data folder.
+- **Inside the wall, your own agents work as you.** A task of yours or a trusted sender's launches with
+  full permissions: it reads and writes what your user account can, except Taskuary's own data folder and
+  the places your sign-ins and keys are kept.
 - **A trusted sender's text is marked, not removed.** The marks tell the model what is data; they do
   not stop a model that is talked round. A trusted session also reads its context file, which holds
   the whole thread without marks.

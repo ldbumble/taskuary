@@ -102,7 +102,7 @@ class ACPClient:
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
         self.after = []                  # what its session put in place that its end takes away (agenttools.own_file)
         try:
-            # ...inside the wall once he set it up (spawn.agent); `task` the one it works, None for a connector started ahead of any
+            # ...always inside the wall (spawn.agent); `task` the one it works, None for a connector started ahead of any
             self.p = spawn.agent([cmd] + list(args or []), task=task, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                                  cwd=cwd, env=env, shell=False)

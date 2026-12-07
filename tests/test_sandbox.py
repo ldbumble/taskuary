@@ -1,5 +1,5 @@
-"""The OS wall (sandbox.py, docs/plans/agent-sandbox.md): before he presses Set up, every agent start is byte-for-byte today's; once set up,
-one policy and one environment. Nothing here builds a real wall - a test that needs one runs only where SANDBOX_PROOF says so, on CI."""
+"""The OS wall (sandbox.py, docs/plans/agent-sandbox.md): every agent start goes through it - one policy and one environment - and none runs
+without it: before Set up it waits, on Linux it is refused. Nothing here builds a real wall - a test that needs one runs only where SANDBOX_PROOF says so, on CI."""
 import os, subprocess, sys, types, unittest
 from pathlib import Path
 from unittest import mock
@@ -13,70 +13,82 @@ PIPES = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PI
 class Stop(Exception): pass
 
 
-def started():
-    "spawn.popen and spawn.bare, each recording its call and starting nothing."
-    return mock.patch.object(spawn, 'popen', side_effect=Stop), mock.patch.object(spawn, 'bare', side_effect=Stop)
+def walled():
+    "sandbox.popen, recording its call and starting nothing - and spawn.popen / bare, which no agent start may reach around it."
+    return mock.patch.object(sandbox, 'popen', side_effect=Stop), mock.patch.object(spawn, 'popen', side_effect=AssertionError('unwalled')), \
+        mock.patch.object(spawn, 'bare', side_effect=AssertionError('unwalled'))
 
 
-class BeforeSetUpEveryStartIsToday(unittest.TestCase):
-    "Off (the default): each of the five sites hands spawn.popen/bare exactly what it handed it before spawn.agent."
-
-    def setUp(self): self.assertFalse(sandbox.on())
+class EveryStartIsWalled(unittest.TestCase):
+    """The owner, 2026-12-06: "i want everyone on sandbox and remove the option to work without it". Each of the five sites hands the wall what
+    it handed spawn.popen/bare before - and nothing reaches spawn.popen or bare around it, set up or not."""
 
     def test_an_acp_connector(self):
-        p, b = started()
-        with p as pop, b as bare, self.assertRaises(Stop): acp.ACPClient('adapter', ['--acp'], cwd='/work', env={'A': '1'}, timeout=5, task=7)
-        pop.assert_called_once_with(['adapter', '--acp'], **PIPES, cwd='/work', env={'A': '1'}, shell=False); bare.assert_not_called()
+        w, p, b = walled()
+        with w as wall, p, b, self.assertRaises(Stop): acp.ACPClient('adapter', ['--acp'], cwd='/work', env={'A': '1'}, timeout=5, task=7)
+        wall.assert_called_once_with(['adapter', '--acp'], task=7, **PIPES, cwd='/work', env={'A': '1'}, shell=False)
 
     def test_a_kept_conversation(self):
-        p, b = started()
-        with p as pop, b as bare, self.assertRaises(Stop): clipool.Live('k', ['cli', '-p'], '/work', {'TASKUARY_TASK': '7'}, ())
-        pop.assert_called_once_with(['cli', '-p'], **PIPES, cwd='/work', env={'TASKUARY_TASK': '7'}, shell=False); bare.assert_not_called()
+        w, p, b = walled()
+        with w as wall, p, b, self.assertRaises(Stop): clipool.Live('k', ['cli', '-p'], '/work', {'TASKUARY_TASK': '7'}, ())
+        wall.assert_called_once_with(['cli', '-p'], task='7', **PIPES, cwd='/work', env={'TASKUARY_TASK': '7'}, shell=False)
 
     def test_the_argv_road(self):
         prof, extra = {'cmd': 'opencode', 'args': ['run'], 'cwd': '/work'}, {'TASKUARY_TASK': '7'}
-        p, b = started()
-        with p as pop, b as bare, mock.patch.object(agents, '_resolve_cmd', return_value=['opencode']), mock.patch.object(agents, '_acp_road', return_value=False), \
+        w, p, b = walled()
+        with w as wall, p, b, mock.patch.object(agents, '_resolve_cmd', return_value=['opencode']), mock.patch.object(agents, '_acp_road', return_value=False), \
              mock.patch.object(agents, '_git', return_value=''), self.assertRaises(Stop):
             agents.run_cli(prof, 'go', lambda *a, **k: None, extra_env=extra)
-        (argv,), kw = pop.call_args
+        (argv,), kw = wall.call_args
         self.assertEqual(argv[0], 'opencode')
-        self.assertEqual(kw, {**PIPES, 'cwd': '/work', 'shell': False, 'env': agents.spawn_env(agents.with_cmd(prof, None), extra)}); bare.assert_not_called()
+        self.assertEqual(kw, {'task': '7', **PIPES, 'cwd': '/work', 'shell': False, 'env': agents.spawn_env(agents.with_cmd(prof, None), extra)})
 
     def test_an_api_agents_command(self):
         from taskuary import shellgate
         s = MemoryStore(); tid = s.create_task({'Title': 'Count the files', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        p, b = started()
-        with p as pop, b as bare, mock.patch('taskuary.gate.check', return_value={}), self.assertRaises(Stop):
+        w, p, b = walled()
+        with w as wall, p, b, mock.patch('taskuary.gate.check', return_value={}), self.assertRaises(Stop):
             apiagent.run_tool(s, tid, 'sid-w', 'run_command', {'command': 'git status', 'why': 'see'})
         shell = 'PowerShell' if os.name == 'nt' else 'Bash'
-        pop.assert_called_once_with(shellgate._argv(shell, 'git status'), cwd=apiagent.workdir(s, tid), env=apiagent.env_of(s, tid, 'sid-w'),
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True)
-        bare.assert_not_called()
+        wall.assert_called_once_with(shellgate._argv(shell, 'git status'), task=tid, cwd=apiagent.workdir(s, tid), env=apiagent.env_of(s, tid, 'sid-w'),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True)
 
     @unittest.skipIf(os.name == 'nt', 'the POSIX pane')
     def test_a_posix_pane(self):
         from taskuary import terminal
-        p, b = started()
-        with p as pop, b as bare, self.assertRaises(Stop): terminal._UnixPty(['cli'], '/tmp', 24, 80, env={'TASKUARY_TASK': '7'})
-        (argv,), kw = bare.call_args
+        w, p, b = walled()
+        with w as wall, p, b, self.assertRaises(Stop): terminal._UnixPty(['cli'], '/tmp', 24, 80, env={'TASKUARY_TASK': '7'})
+        (argv,), kw = wall.call_args
         slave = kw.pop('stdin')
-        self.assertEqual((argv, kw), (['cli'], {'cwd': '/tmp', 'stdout': slave, 'stderr': slave, 'close_fds': True, 'start_new_session': True,
+        self.assertEqual((argv, kw), (['cli'], {'task': '7', 'cwd': '/tmp', 'stdout': slave, 'stderr': slave, 'close_fds': True, 'start_new_session': True,
                                                'env': terminal.clean_env({'TASKUARY_TASK': '7'}, False)}))
-        pop.assert_not_called()
 
-    def test_the_spare_starts_where_it_always_did(self):
-        self.assertEqual(agents._ahead_cwd(), str(config.home()))
+    def test_before_set_up_on_windows_the_start_waits_for_its_wall_never_runs_without_it(self):
+        _, p, b = walled()
+        with mock.patch.object(sandbox, 'platform', return_value='win'), mock.patch.object(sandbox, 'why_not', return_value='the wall agents run in is not set up on this computer yet'), \
+             p, b, self.assertRaisesRegex(sandbox.WallError, 'not set up'):
+            spawn.agent(['claude'], task=7)
+
+    def test_on_linux_an_agent_start_is_refused_in_one_line(self):
+        _, p, b = walled()
+        with mock.patch.object(sandbox, 'platform', return_value=''), p, b, self.assertRaises(sandbox.NoWall) as e: spawn.agent(['claude'], task=7)
+        self.assertNotIsInstance(e.exception, sandbox.WallError, 'refused, never queued: no wall is coming on Linux')
+        self.assertEqual(str(e.exception), sandbox.NO_WALL); self.assertNotIn('\n', sandbox.NO_WALL)
+
+    def test_there_is_no_switch_that_turns_the_wall_off(self):
+        self.assertFalse(hasattr(sandbox, 'set_up'))
+        for plat, on in (('win', True), ('mac', True), ('', False)):
+            with mock.patch.object(sandbox, 'platform', return_value=plat), mock.patch.object(config, '_read', return_value={'sandbox': {'set_up': False}}):
+                self.assertEqual(sandbox.on(), on)
 
 
-class OnceSetUpTheStartGoesThroughTheWall(unittest.TestCase):
+class TheStartGoesThroughTheWall(unittest.TestCase):
     def test_the_wall_gets_the_task_and_the_walled_environment(self):
         got, home = {}, Path(config.home()).parent / 'agent-home-wired'
         fake = types.SimpleNamespace(why_not=lambda: '', popen=lambda argv, pol, task=None, **kw: got.update(argv=argv, pol=pol, task=task, **kw))
         # ...the package's attribute too: once the real sandbox_mac was imported, `from . import sandbox_mac` takes that first
         with mock.patch.dict(sys.modules, {'taskuary.sandbox_mac': fake}), mock.patch.object(taskuary, 'sandbox_mac', fake, create=True), \
-             mock.patch.object(sandbox, 'platform', return_value='mac'), \
-             mock.patch.object(sandbox, 'set_up', return_value=True), mock.patch.dict(os.environ, {'TASKUARY_AGENT_HOME': str(home)}):
+             mock.patch.object(sandbox, 'platform', return_value='mac'), mock.patch.dict(os.environ, {'TASKUARY_AGENT_HOME': str(home)}):
             spawn.agent(['cli'], task=7, bare=True, cwd='/work', env={'TASKUARY_TASK': '7'})
             self.assertEqual(agents._ahead_cwd(), str(home))
         self.assertEqual((got['argv'], got['task'], got['cwd'], got['pol']['home']), (['cli'], 7, '/work', str(home)))
@@ -85,7 +97,7 @@ class OnceSetUpTheStartGoesThroughTheWall(unittest.TestCase):
         self.assertTrue(all((home / d).is_dir() for d in ('claude', 'codex', 'agent-browser', 'tmp')))
 
     def test_a_wall_that_cannot_be_built_holds_the_start(self):
-        with mock.patch.object(sandbox, 'platform', return_value='mac'), mock.patch.object(sandbox, 'set_up', return_value=True), \
+        with mock.patch.object(sandbox, 'platform', return_value='mac'), \
              mock.patch.object(sandbox, 'why_not', return_value='the wall is not set up on this Mac'), mock.patch.object(spawn, 'popen') as pop:
             with self.assertRaises(sandbox.WallError): spawn.agent(['cli'], task=7)
         pop.assert_not_called()
@@ -149,17 +161,17 @@ class APushInsideTheWall(unittest.TestCase):
         with mock.patch.object(sandbox, 'on', return_value=True): fact = agents.sandbox_fact(self.U, 'Claude')
         self.assertIn("could not read Username for 'https://git.example'", fact); self.assertIn('kind git', fact)
 
-    def test_outside_the_wall_it_is_no_fact_of_ours(self): self.assertEqual(agents.sandbox_fact(self.U), '')
+    def test_where_no_wall_is_it_is_no_fact_of_ours(self):
+        with mock.patch.object(sandbox, 'platform', return_value=''): self.assertEqual(agents.sandbox_fact(self.U), '')
 
 
 
 class AWindowsPane(unittest.TestCase):
-    "Before Set up a pane is ConPTY's as today; once set up an agent's pane is the relay the agents' user runs - his own installer never."
+    "An agent's pane is the relay the agents' user runs - his own installer's pane never."
 
     @unittest.skipUnless(os.name == 'nt', 'the Windows pane')
-    def test_only_an_agents_pane_once_set_up_is_relayed(self):
+    def test_only_an_agents_pane_is_relayed(self):
         from taskuary import ptyrelay, terminal
-        self.assertIs(terminal._pty(False), terminal._WinPty)
         with mock.patch.object(sandbox, 'on', return_value=True):
             self.assertEqual((terminal._pty(False), terminal._pty(True)), (terminal._RelayPty, terminal._WinPty))
             with mock.patch.object(spawn, 'agent', side_effect=Stop) as start, self.assertRaises(Stop):
@@ -171,7 +183,7 @@ class AWindowsPane(unittest.TestCase):
 
 
 class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
-    "On macOS a second Seatbelt cannot start under ours: Codex runs with none of its own there - and only there, only once he set it up."
+    "On macOS a second Seatbelt cannot start under ours: Codex runs with none of its own there - and only there."
 
     @pytest.mark.acp                 # ...the real adapters' table
     def test_only_a_set_up_mac_turns_codex_own_sandbox_off(self):

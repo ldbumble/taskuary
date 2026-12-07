@@ -31,9 +31,9 @@ model). Early: **v0.4.7.4**, breaking changes possible before 1.0.
 
 ## Install
 
-**Windows:** [download the installer](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe). No admin rights, no Python.
+**Windows:** [download the installer](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe). No admin rights, no Python; one admin yes at the end sets up the wall every agent runs in.
 
-**Python 3.10+** (Windows, macOS, Linux):
+**Python 3.10+** (Windows, macOS, Linux - agents run on Windows and macOS only for now):
 
 ```bash
 pip install taskuary

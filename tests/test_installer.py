@@ -231,6 +231,31 @@ class TheInstallerScript(unittest.TestCase):
     def test_it_packs_the_folder_the_spec_builds(self):
         self.assertIn(r'..\dist\onedir\Taskuary\*', self.s)
 
+    def test_it_sets_the_wall_up_with_the_apps_own_set_up_after_the_swap_as_him_and_never_on_a_quiet_update(self):
+        """The owner, 2026-12-06: "will you add the admin press in the install of setupTaskuary.exe of course?" - one step, the in-app Set up
+        press's own code (sandboxsetup.main), run by the build just swapped in, as him (its key sealed for his account; the one admin prompt is
+        its own ShellExecuteEx runas), skipped on /SILENT and /VERYSILENT. The install itself stays for this user."""
+        from taskuary import desktop, sandboxsetup
+        code = self.s.split('[Code]', 1)[1]
+        self.assertIn('PrivilegesRequired=lowest', self.s)
+        wall = code.split('procedure SetUpWall', 1)[1].split('\nend;', 1)[0]
+        self.assertIn('if WizardSilent then exit;', wall)
+        self.assertRegex(wall, r"ExecAsOriginalUser\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code\)")
+        self.assertNotIn('runascurrentuser', self.s)
+        post = code.split('procedure CurStepChanged', 1)[1]
+        self.assertLess(post.index('SwapIn('), post.index('SetUpWall('), 'run by the build just swapped in')
+        self.assertIn('SetUpWall', post.split("SwapError = ''", 1)[1].split('else', 1)[0], 'only once the swap went')
+        self.assertEqual(self.s.count('SetUpWall('), 2, 'one step')
+        self.assertIn('taskuary.sandboxsetup', desktop.RUNS)
+        self.assertIn("'taskuary.sandboxsetup'", (ROOT / 'taskuary.spec').read_text(encoding='utf-8'), 'the frozen build carries the module it runs')
+        # ...the step is the press's code, and asks nothing where the wall is up; a declined prompt leaves the install whole (exit 0)
+        with mock.patch.object(sandboxsetup.sandbox, 'platform', return_value='win'), mock.patch.object(sandboxsetup.sandbox, 'why_not', return_value=''), \
+             mock.patch.object(sandboxsetup, 'set_up') as up:
+            self.assertEqual(sandboxsetup.main(), 0); up.assert_not_called()
+        with mock.patch.object(sandboxsetup.sandbox, 'platform', return_value='win'), mock.patch.object(sandboxsetup.sandbox, 'why_not', return_value='not set up'), \
+             mock.patch.object(sandboxsetup, 'set_up', return_value={'error': 'the admin prompt was declined'}) as up:
+            self.assertEqual(sandboxsetup.main(), 0); up.assert_called_once_with()
+
 
 class TheDownloadIsTheInstaller(unittest.TestCase):
     """The owner, 2026-11-02: "Website download should only be the installer." Taskuary.exe is still attached for old builds' updates."""

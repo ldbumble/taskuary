@@ -210,7 +210,7 @@ def provider_down(e) -> str:
     by itself (the owner's ruling: a cut turn is not resumed automatically) - it is said once, and his next line carries its conversation on."""
     import requests
     from . import agents, clipool, harness, llm, sandboxsetup
-    # ...A WALL THAT COULD NOT BE BUILT holds the start once he set it up (sandbox.WallError): queued, its why said, his Retry on the card
+    # ...A START THAT WAITS FOR ITS WALL (sandbox.WallError: not set up yet, or not buildable now): queued, its why said, Set up on the card
     if (w := sandboxsetup.held(e)): return w
     for e in _chain(e):
         # ...AN AI CARD'S HARNESS NOT RUNNING HERE (harness.NotReady: missing, installing, failing to start) waits for the card's own Install or
@@ -239,7 +239,7 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
         harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
-    # ...nor one its wall holds: tried on the clock, and at once at his Set up or Retry (sandboxsetup.ready_again)
+    # ...nor one that waits for its wall: tried on the clock, and at once at his Set up (sandboxsetup.ready_again)
     from . import sandboxsetup
     if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid)); n = min(n, len(RETRY_WAITS))
     if n > len(RETRY_WAITS):

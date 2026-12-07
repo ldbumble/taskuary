@@ -34,9 +34,11 @@ def profile(policy) -> str:
     "The SBPL text for `policy` ({'deny': [path], 'back': [(path, writable)], 'home': path})."
     deny, back, home = policy['deny'], policy['back'], policy['home']
     rd, rw = [p for p, _ in back] + [home], [p for p, w in back if w] + [home]
-    # ...the folders above a place allowed back, inside a denied one, may be stat'ed (node's realpath walks every step) - never listed or read
+    # ...the folders above a place allowed back, inside a denied one, may be stat'ed (node's realpath walks every step) - never listed or read;
+    # and so may every denied place itself (the walled walk, 2026-12-06: a stat of the denied home failed every walled connector start, EPERM
+    # lstat): its contents and its listing stay shut, as the Windows wall's (sandbox_win.aces)
     roots = [f for d in deny for f in forms(d)]
-    steps = sorted({str(a) for p in rd for f in forms(p) for a in PurePosixPath(f).parents if any(_inside(str(a), r) for r in roots)})
+    steps = sorted({str(a) for p in rd for f in forms(p) for a in PurePosixPath(f).parents if any(_inside(str(a), r) for r in roots)} | set(roots))
     out = ['(version 1)', '(allow default)']
     if deny: out += [f'(deny file-read* file-write* {_sub(deny)})']
     if steps: out += ['(allow file-read-metadata ' + ' '.join(f'(literal {q(s)})' for s in steps) + ')']

@@ -2424,8 +2424,9 @@ def trusted_list():
     "Every sender and organisation the owner trusted (senders.trusted) - Settings -> Agent permissions, with Remove."
     from . import flow, senders
     # ...and every routine step he always approved (flow.grant)
-    from . import presspolicy
-    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store)}
+    from . import presspolicy, sandboxsetup
+    # ...and every folder he let agents into for good (sandboxsetup.let_in)
+    return {'data': senders.trusted(store) + flow.standing_list(store) + presspolicy.pressed_list(store) + sandboxsetup.folder_list(store)}
 
 class UntrustBody(BaseModel):
     kind: str
@@ -2436,9 +2437,13 @@ def trusted_remove(body: UntrustBody, request: Request):
     from . import senders
     _owner_only(request, "taking back a trust is the owner's")
     from . import flow
-    from . import presspolicy
-    if not (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR) if body.kind == 'pressed_once'
-            else senders.untrust(store, body.kind, body.key, ACTOR)):
+    from . import presspolicy, sandboxsetup
+    if body.kind == 'wall_folder':
+        try: done = sandboxsetup.take_back(store, body.key, ACTOR)
+        except OSError as e: raise HTTPException(409, f"the wall could not be closed on that folder again - {e}")
+    else: done = (flow.revoke(store, body.key, ACTOR) if body.kind == 'routine_write' else presspolicy.unpress(store, body.key, ACTOR)
+                  if body.kind == 'pressed_once' else senders.untrust(store, body.kind, body.key, ACTOR))
+    if not done:
         raise HTTPException(404, 'that trust is not on file - it was taken back already')
     return {'ok': True}
 
@@ -10336,9 +10341,9 @@ def cli_wall():
 
 @app.post('/api/cli/setup/wall')
 def cli_setup_wall():
-    """His Set up / Retry for the wall (sandboxsetup.set_up): on Windows the one admin prompt. On guard.DENIED under /api/cli/setup."""
+    """His Set up for the wall (sandboxsetup.set_up): on Windows the one admin prompt. On guard.DENIED under /api/cli/setup."""
     from . import sandboxsetup
-    out = sandboxsetup.set_up(store, cfg)
+    out = sandboxsetup.set_up(store)
     store.audit('setting', 0, 'sandbox_set_up', ACTOR, detail={'walled': out['walled'], 'error': out.get('error', '')})
     return out
 

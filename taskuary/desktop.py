@@ -14,8 +14,9 @@ from pathlib import Path
 # is this one: each agent-browser command started the desktop app - its log, its sweep of old unpack folders, and the start that found
 # one running and asked it to bring its window forward - and never ran the command. It runs the module, as an interpreter would, and
 # nothing else of the app: only the launchers' own modules
-# ...and the wall's install, run elevated at his Set up (sandboxsetup), and a walled pane's pty (ptyrelay)
-RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.ptyrelay')
+# ...and the wall's install, run elevated at his Set up (sandboxsetup), the installer's own Set up (installer/taskuary.iss), and a walled
+# pane's pty (ptyrelay)
+RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.sandboxsetup', 'taskuary.ptyrelay')
 def as_module(argv: list):
     "`-m <module> args...` as the interpreter runs it: its exit code - None for any other start, which is the app's."
     if len(argv) < 2 or argv[0] != '-m': return None

@@ -4,8 +4,9 @@ An agent runs as a local user of its own, `tq-agent-<his user name>`, made once 
 taskuary.sandbox_win install`). Its password is random, made here, and kept DPAPI-sealed under HIS account in Taskuary's home
 (wall.key) - inside the home the agent is denied, so it never reads its own key. What it may touch is said in ACEs for its SID alone:
   - his profile: an inheritable Modify grant - it reads and writes everything of his as today (the owner, 2026-12-05);
-  - each place of sandbox.policy()['deny'] that exists: an explicit inheritable DENY of everything - an explicit ACE outranks the
-    inherited grant, and what is made under it later inherits the deny;
+  - each place of sandbox.policy()['deny'] that exists: an explicit DENY of everything in it, inherited down its tree - an explicit ACE
+    outranks the inherited grant, and what is made under it later inherits the deny - and on a denied folder itself a deny of all but
+    its attributes and passing through (aces): a path through it to a part allowed back resolves, its listing and files stay shut;
   - each place of policy()['back']: an explicit grant (Modify or read+execute) - explicit outranks the deny it inherits from the home,
     and bypass-traverse lets it open a folder under one it cannot list;
   - the agent home: full control.
@@ -100,10 +101,10 @@ def _logon_ok(pw: str) -> int:
 
 def why_not() -> str:
     "'' where an agent can start walled now, else why not in one line."
-    if not sid(): return "agents are not walled in yet: their Windows user is not made (Set up)"
+    if not sid(): return "the wall agents run in is not set up on this computer yet"
     try: pw = _key()
-    except (OSError, UnicodeDecodeError): return "the wall's key cannot be read by this account: press Set up again"
-    if (e := _logon_ok(pw)): return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()}): press Set up again"
+    except (OSError, UnicodeDecodeError): return "the wall's key cannot be read by this account"
+    if (e := _logon_ok(pw)): return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()})"
     return ''
 
 # --- ACLs --------------------------------------------------------------------------------------------------------------------------
@@ -119,28 +120,41 @@ def _dacl(path):
     if rc: raise OSError(rc, f'reading the ACL of {path}: {ctypes.FormatError(rc).strip()}')
     return pd, acl
 
-def has(path, s, mode: int) -> bool:
-    "Does `path` carry an ACE of its OWN (not inherited) for SID `s`: an allow (GRANT) or a deny (DENY)?"
+# A DENIED FOLDER'S CONTENTS ARE DENIED, NOT THE FOLDER ITSELF (the walled walk, 2026-12-06: DENY ALL on Taskuary's home let the agents' user not
+# even stat it, and node stats every folder on the way to one it may reach - home/connectors/... - so Claude's connector died in every walled
+# start, "EPERM lstat", and the rest connected 2-5x slower): an inherit-only DENY ALL for everything under it, and on the folder itself a deny of
+# all but reading its attributes and passing through it. Its listing, its data and every file in it stay shut; a path through it to a part
+# allowed back resolves.
+INHERIT, INHERIT_ONLY, ROOT_OK = 3, 0x8, 0x80 | 0x20 | 0x100000    # SUB_CONTAINERS_AND_OBJECTS_INHERIT; FILE_READ_ATTRIBUTES|TRAVERSE|SYNCHRONIZE
+def aces(path, mode: int, mask: int) -> list:
+    "[(mode, mask, inheritance)] the one place carries for the agents' user - a denied folder two (above), anything else one."
+    d = os.path.isdir(path)
+    if mode == DENY and d: return [(DENY, ALL, INHERIT | INHERIT_ONLY), (DENY, ALL & ~ROOT_OK, 0)]
+    return [(mode, mask, INHERIT if d else 0)]
+
+def has(path, s, want: list) -> bool:
+    """Does `path` carry, as ACEs of its OWN (not inherited) for SID `s`, each of `want` (aces()): an allow or a deny, inherit-only or not, and
+    a deny's exact mask - so a wall set up before (a DENY ALL on the folder itself) is mended to today's shape."""
     a = _dll('advapi32'); pd, acl = _dacl(path)
     try:
         if not acl.value: return False
+        got = []
         for i in range(ctypes.cast(acl, ctypes.POINTER(W.WORD))[2]):              # ACL header: rev, sbz, size, COUNT
             ace = ctypes.c_void_p()
             if not a.GetAce(acl, i, ctypes.byref(ace)): continue
             h = ctypes.cast(ace, ctypes.POINTER(_ACE)).contents
-            if h.type == (1 if mode == DENY else 0) and not h.flags & 0x10 and a.EqualSid(ctypes.c_void_p(ace.value + 8), s): return True
-        return False
+            if h.type in (0, 1) and not h.flags & 0x10 and a.EqualSid(ctypes.c_void_p(ace.value + 8), s): got.append((h.type, h.mask, h.flags & INHERIT_ONLY))
+        return all(any(t == (1 if m == DENY else 0) and f == (i & INHERIT_ONLY) and (m != DENY or k == mask) for t, k, f in got) for m, mask, i in want)
     finally: _dll('kernel32').LocalFree(pd)
 
 def set_ace(path, s, mode: int, mask: int = 0):
-    """Put SID `s`'s one explicit ACE on `path` (its earlier ones of ours go first): GRANT or DENY `mask`, inheritable on a folder,
-    or REVOKE to only take ours off. Windows carries an inheritable change down the tree (that walk is what a big folder costs)."""
+    """Put SID `s`'s explicit ACEs on `path` (its earlier ones of ours go first): GRANT or DENY `mask` as aces() shapes it, or REVOKE to only
+    take ours off. Windows carries an inheritable change down the tree (that walk is what a big folder costs)."""
     a, k = _dll('advapi32'), _dll('kernel32')
     (pd, acl), made = _dacl(path), []
-    inh = 3 if os.path.isdir(path) else 0                         # SUB_CONTAINERS_AND_OBJECTS_INHERIT
     try:
-        for m in ((REVOKE, mode) if mode != REVOKE else (REVOKE,)):
-            ea, new = _EA(mask if m != REVOKE else 0, m, inh, _TRUSTEE(None, 0, 0, 1, ctypes.cast(s, ctypes.c_void_p))), ctypes.c_void_p()
+        for m, mk, inh in [(REVOKE, 0, 0), *(aces(path, mode, mask) if mode != REVOKE else [])]:
+            ea, new = _EA(mk, m, inh, _TRUSTEE(None, 0, 0, 1, ctypes.cast(s, ctypes.c_void_p))), ctypes.c_void_p()
             if (rc := a.SetEntriesInAclW(1, ctypes.byref(ea), acl, ctypes.byref(new))): raise OSError(rc, f'SetEntriesInAcl {path} ({rc})')
             made.append(new); acl = new
         if (rc := a.SetNamedSecurityInfoW(str(path), 1, 4, None, None, acl, None)):
@@ -154,18 +168,18 @@ def places(policy: dict) -> list:
             *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
 
 def mend(policy: dict, s=None) -> list:
-    "Add each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since. Returns what went on."
+    "Put on each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since. Returns what went on."
     s, done = s or sid(), []
     for p, mode, mask in places(policy):
-        if os.path.lexists(p) and not has(p, s, mode): set_ace(p, s, mode, mask); done.append(p)
+        if os.path.lexists(p) and not has(p, s, aces(p, mode, mask)): set_ace(p, s, mode, mask); done.append(p)
     return done
 
 def grant(path, write: bool = False):
-    "Share `path` with the agents (a held read's or write's Approve): read+execute, or Modify."
+    "Open `path` to the agents (a folder he let them into, sandboxsetup.let_in): read+execute, or Modify - inherited down its tree."
     set_ace(path, sid(), GRANT, MODIFY if write else READ)
 
 def revoke(path):
-    "Take the agents' own ACEs off `path` again."
+    "Take the agents' own ACEs off `path` again (his take-back, sandboxsetup.take_back)."
     set_ace(path, sid(), REVOKE)
 
 # --- Set up: prepare (as him), install / uninstall (admin) ----------------------------------------------------------------------------

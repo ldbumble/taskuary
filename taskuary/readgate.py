@@ -4,7 +4,7 @@ that ask for permissions").
 Every agent - general or coding, on every brain - reads freely in its own work area: the folder it works in (a coding agent's checkout, a
 general agent's scratch folder), the task's outputs folder, the files that came on the task's own mail, and the temp folder where a CLI
 keeps its scratchpad. A read or a listing anywhere else is held as any other gated step is (shellgate.check: the task's Approve card) -
-never a new kind of prompt. Approved, the folder is the task's for the rest of it (a `read:` rule on the task). Taskuary's own home and the places sign-ins are kept (floor.kept_secret - the same
+never a new kind of prompt. Approved, the folder is every agent's from then on (sandboxsetup.let_in: kept, and the wall opened for it). Taskuary's own home and the places sign-ins are kept (floor.kept_secret - the same
 rule a web report runs under) are never read by an agent, not even on a yes.
 
 What is read is found by structure, never by words: a file tool's own path argument (Read, Glob, Grep, LS, an ACP call's locations, the
@@ -20,7 +20,7 @@ from . import presspolicy as pp
 from .floor import resolved
 NEVER = NEVER_WRITE = pp.why('secret')          # said as the one rulebook says it (presspolicy)
 UNKNOWN = 'where that path leads is not known until it runs'      # a path built as the line runs: nothing says it is outside (judge)
-ALLOWED = 'Allowed - this task may read that folder'      # a read's Approve, said as what it did: nothing "ran" (heldCard says the same)
+ALLOWED = 'Allowed - agents may read that folder from now on'      # a read's Approve, said as what it did: nothing "ran" (heldCard says the same)
 GRANT = 'read:'                                         # a folder the owner let this task read (store.set_perm_rule)
 READ_TOOLS = ('Read', 'Glob', 'Grep', 'LS', 'NotebookRead')
 _KEYS = ('file_path', 'notebook_path', 'path', 'pattern', 'dir', 'directory')
@@ -225,12 +225,18 @@ def opened(store, tid, p: dict) -> bool:
 
 
 def granted(store, tid) -> list:
-    if store is None or not str(tid or '').isdigit(): return []
-    return [r['Pattern'][len(GRANT):] for r in store.perm_rules(int(tid)) if str(r.get('Pattern') or '').startswith(GRANT) and r.get('Answer') == 'allow']
+    "The folders he let agents into: for good (sandboxsetup.folders) - and a task's own, as his presses before a yes was kept for good were."
+    if store is None: return []
+    from .sandboxsetup import folders
+    kept = [_n(f) for f in folders(store)]
+    if not str(tid or '').isdigit(): return kept
+    return kept + [r['Pattern'][len(GRANT):] for r in store.perm_rules(int(tid)) if str(r.get('Pattern') or '').startswith(GRANT) and r.get('Answer') == 'allow']
 
 
-def grant(store, tid, folders) -> None:
-    for f in folders or []: store.set_perm_rule(int(tid), GRANT + _n(f), 'allow')
+def grant(store, folders, write: bool = False) -> None:
+    "His yes to a folder card: kept for every agent from then on, the wall opened for it (sandboxsetup.let_in - ValueError for a walled-off one)."
+    from .sandboxsetup import let_in
+    for f in folders or []: let_in(store, f, write)
 
 
 def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), replaces: bool = False, every: bool = False) -> tuple:

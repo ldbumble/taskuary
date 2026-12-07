@@ -4,10 +4,16 @@ Status: built on the `agent-sandbox` branch, proven on GitHub's Windows and macO
 below is as it was put to the owner; where his answers changed it, this section wins.
 
 **The owner's answers (2026-12-05).** (1) The wall is around his secrets and Taskuary's home only: an agent reads and writes his other
-files as today, so there is no share press (phase 3 is not built, and not needed). (2) Before he presses Set up, agents run exactly as
-today and the AI CLI agents card says "agents are not walled in"; once set up, a wall that cannot be built holds the start - queued, its
-why in one line, Retry on the card. (3) One extra sign-in for the agents' CLIs is OK. (4) His MCP servers that need his own keys may
-break; the card names them. (5) On a Mac, Codex stays inside our wall with no sandbox of its own.
+files as today, so there is no share press (phase 3 is not built, and not needed). (3) One extra sign-in for the agents' CLIs is OK. (4) His
+MCP servers that need his own keys may break; the card names them. (5) On a Mac, Codex stays inside our wall with no sandbox of its own.
+
+**The owner's answers (2026-12-06), which replace (2).** "i want everyone on sandbox and remove the option to work without it": no switch
+turns the wall off, and no agent starts without it (`spawn.agent` is `sandbox.popen`). Until it is set up on Windows an agent's start waits,
+queued, its why in one line with Set up on the AI CLI agents card, and goes on by itself once it is (`sandboxsetup.ready_again`). The
+installer asks for the one admin yes at its end - the in-app press's own code, `Taskuary.exe -m taskuary.sandboxsetup`, run as him after the
+swap, never on a quiet update, nothing asked where the wall is up. macOS needs no setup. Linux ("for now block linux"): an agent start is
+refused in one line (`sandbox.NoWall`); mail, the rail and reports run on. A folder he says yes to once stays open to every agent
+(`sandboxsetup.let_in`: an inherited ACE for the agents' user on Windows), listed under Settings -> Agent permissions with Remove.
 
 **What was measured (phase 0, on the runners).** macOS: Seatbelt refuses a second profile under one that denies anything, so Codex's own
 sandbox goes off inside ours (`sandbox.nests`); with the keychain's services denied its `security` command hangs, so it is refused at exec
@@ -106,19 +112,18 @@ to the agent home (below), since the home is walled off.
 
 ## Sharing a folder outside the task: the one new press
 
-No new card. A read or write outside the shared set already has its card: readgate's held read ("Allowed - this task may read
-that folder", a `read:` rule on the task) and presspolicy's write rows. Its Approve now also opens the wall for that folder,
-for that task. Where the agent met the wall with no gate in between (a script, a Codex command), the denial is answered as
-a fact with the way on: ask for the folder, which raises that same card. Windows: an ACL grant to the agent user, live at
-once, removed when the task closes. macOS: the profile is fixed at start, so the agent's process restarts with the folder in
-and resumes its session (`load_session`) - a few seconds, said on the card while it runs.
+No new card. A read or write outside the shared set already has its card: readgate's held read and presspolicy's write rows. Its
+Approve keeps his yes for that folder for every agent from then on (`sandboxsetup.let_in`) and opens the wall for it: on Windows an
+inherited ACE for the agents' user, read+execute or Modify as the card said; Seatbelt allows what it does not deny. Settings -> Agent
+permissions lists each such folder; Remove takes the ACE off and forgets the yes. A folder inside the denied set is never opened: its yes
+is refused with that fact. Not built yet: where the agent met the wall with no gate in between (a script, a Codex command), the OS's
+denial is not yet answered with that card.
 
 ## When the wall cannot be built
 
-Proposal (owner decides, question 2): never run silently unrestricted. Until he has pressed Set up once, agents run as
-today and the CLI card says plainly "agents are not walled in" with **Set up** lit. Once set up, a wall that fails to build
-holds the start: the task says why in one line, the start is queued, and Set up / Retry is on the CLI card. Linux is out of
-this plan: agents there run as today, said on the card.
+Never run unrestricted (the owner, 2026-12-06). A wall that is not set up or cannot be built holds the start: the task says why in one
+line, the start is queued and never let go by the clock, and Set up is on the CLI card; his press (or the installer's) builds it and every
+start that waited goes on. Linux has no wall: an agent start there is refused in one line.
 
 ## What breaks
 

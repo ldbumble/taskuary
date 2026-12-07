@@ -23,6 +23,9 @@ def test_profile_denies_then_allows_back_and_escapes():
     assert '/h/.taskuary/scratch' in w and '/h/.taskuary-agent' in w and 'connectors' not in w
     meta = next(l for l in t.splitlines() if l.startswith('(allow file-read-metadata'))
     assert '(literal "/h/.taskuary")' in meta and '(literal "/h")' not in meta
+    # ...every denied place itself is stat'ed, never read or listed (the walled walk, 2026-12-06: EPERM lstat on the denied home)
+    assert r'(literal "/h/we\"ird\\dir")' in meta
+    assert all('(literal ' not in l for l in t.splitlines() if l.startswith(('(allow file-read* ', '(allow file-write*')))
     assert '(deny process-exec (literal "/usr/bin/security"))' in t and '(deny appleevent-send)' in t and 'com.apple.pasteboard.1' in t and 'com.apple.SecurityServer' in t
 
 AGENT = r'''
@@ -70,7 +73,7 @@ def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     tq, fake, ah = tmp_path / 'tq', tmp_path / 'user', tmp_path / 'agent'
     for d in (tq, fake / '.ssh', fake / 'Documents', ah): d.mkdir(parents=True)
     (tq / 'store.db').write_text('the store'); (fake / '.ssh' / 'id_ed25519').write_text('PRIVATE KEY')
-    (tq / 'config.toml').write_text('[server]\ntoken = "owner-secret-token"\n[sandbox]\nset_up = true\n')
+    (tq / 'config.toml').write_text('[server]\ntoken = "owner-secret-token"\n')
     (fake / 'Documents' / 'plan.txt').write_text('his own file')
     monkeypatch.setenv('TASKUARY_HOME', str(tq)); monkeypatch.setenv('HOME', str(fake)); monkeypatch.setenv('TASKUARY_AGENT_HOME', str(ah))
     assert sandbox.on() and sandbox.why_not() == ''

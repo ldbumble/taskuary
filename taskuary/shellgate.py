@@ -723,7 +723,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         presswait.card(token, store, tid)          # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL
     then = ('Taskuary runs this exact command in the same folder and tells you what happened' if cmd else
-            'the folder is yours to read for the rest of this task and you are told to go on')
+            'the folder is open to agents from then on and you are told to go on')
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
     if not (waits and presswait.live(token)): return out
     return {**out, 'wait': token, 'task': int(tid)}
@@ -996,7 +996,9 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     """The owner's yes: run the held command, as it was, in the folder it was held in. `run`: the runner (tests stand one in)."""
     cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
     from . import gate, presswait, readgate
-    readgate.grant(store, tid, p.get('reads'))
+    v = 'write' if str(p.get('what') or '').startswith('write') else 'read'        # ...what his yes let it do, as the card said it (readgate._said, settings)
+    try: readgate.grant(store, p.get('reads'), v == 'write')
+    except ValueError as e: raise RuntimeError(str(e)) from e
     # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears -
     # unless the agent is walled (sandbox.on): there his sign-ins are out of its reach (the walled push test, 2026-12-06: its pressed `git push`
     # failed on "could not read Username" and the card read "performed"), so his press runs it here, as him, and the call hears what came of it
@@ -1007,8 +1009,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'reads': p.get('reads') or [], 'by': 'its call'})
         return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     if not cmd and p.get('reads'):
-        v = 'write' if str(p.get('what') or '').startswith('write') else 'read'        # ...what his yes let it do, as the card said it (readgate._said, settings)
-        said = f"The owner let you {v} {', '.join(p['reads'])} for the rest of this task."
+        said = f"The owner let you {v} {', '.join(p['reads'])} from now on."
         if (told := _batch.get()) is not None: told.append(p.get('what') or 'a read')
         else: _tell(store, tid, said, wake=True)
         store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'reads': p['reads']})

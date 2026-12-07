@@ -1,10 +1,14 @@
-"""Setting the wall up (docs/plans/agent-sandbox.md): his Set up press, his settings copied into the agents' own home, the agents' own sign-in,
-the start a wall that cannot be built holds, and the one line the AI CLI agents card says of it.
+"""Setting the wall up (docs/plans/agent-sandbox.md): his Set up press (and the installer's, the same code), his settings copied into the agents'
+own home, the agents' own sign-in, the start that waits for the wall, the folders he let agents into, and the one line the AI CLI agents card
+says of it.
 
-The owner's answers (2026-12-05): before Set up agents run as today and the card says plainly they are not walled in; once set up, a wall that
-cannot be built holds the start - queued, its why in one line in the task, Retry on the card. The agents' Claude and Codex sign in once on
-their own (a copy of his would log his terminal out: both CLIs rotate refresh tokens). His MCP servers that need his own keys may break inside
-the wall - the card lists them. His originals are never written: every write here lands under sandbox.agent_home().
+The owner's answers (2026-12-06): every agent runs walled, with no way to run one without it - until the wall is set up on Windows an agent's
+start waits, queued, its why in one line with Set up on the card, and goes on by itself once it is. The installer asks for the one admin yes at
+the end of the install (`-m taskuary.sandboxsetup`, nothing asked where the wall is up already); declined, the app asks at the first start. A
+folder of his he lets agents into once stays open to them (let_in), listed under Settings -> Agent permissions, where one press takes it back.
+The agents' Claude and Codex sign in once on their own (a copy of his would log his terminal out: both CLIs rotate refresh tokens). His MCP
+servers that need his own keys may break inside the wall - the card lists them. His originals are never written: every write here lands
+under sandbox.agent_home().
 """
 import hashlib, json, os, re, sys
 from pathlib import Path
@@ -18,7 +22,7 @@ def win_install() -> tuple:
     runs it as an interpreter would (desktop.as_module)."""
     from . import sandbox_win
     return ('-m', 'taskuary.sandbox_win', *sandbox_win.prepare())
-WAITING: set = set()                   # tasks whose start a wall that could not be built holds (general.queue_retry): tried again at the press
+WAITING: set = set()                   # tasks whose start waits for the wall (general.queue_retry): tried again once it is set up
 
 def cli_env() -> dict:
     "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
@@ -44,11 +48,16 @@ def _file(src: Path, dst: Path):
     else: _gone(dst)
 
 def _tree(src: Path, dst: Path):
+    """A folder of his copied over its copy IN PLACE (the walled walk, 2026-12-06: "did not get a fresh copy of skills - [WinError 183]": a copy
+    deleted whole, then made again, met what a running agent still held of the old one): each file written over, what he no longer has taken out."""
     import shutil
-    _gone(dst)
-    if src.is_dir():
-        if not dst.resolve().is_relative_to(sandbox.agent_home().resolve()): raise PermissionError(f'{dst} is not in the agent home')
-        shutil.copytree(src, dst, ignore_dangling_symlinks=True)
+    if not src.is_dir() or not dst.is_dir(): _gone(dst)
+    if not src.is_dir(): return
+    if not dst.resolve().is_relative_to(sandbox.agent_home().resolve()): raise PermissionError(f'{dst} is not in the agent home')
+    shutil.copytree(src, dst, ignore_dangling_symlinks=True, dirs_exist_ok=True)
+    for r, ds, fs in os.walk(dst, topdown=False):
+        for n in (*fs, *ds):
+            if not (src / os.path.relpath(os.path.join(r, n), dst)).exists(): _gone(Path(r) / n)
 
 def _settings(src: Path, dst: Path):
     "Claude's settings.json - on macOS with Claude's own sandbox off: Seatbelt does not nest, and ours is the wall."
@@ -147,10 +156,9 @@ def broken() -> list:
 # --- the card, and the press
 
 def card() -> dict:
-    "The AI CLI agents card's one line about the wall, and its press ('Set up', 'Retry' or none). Reads only."
+    "The AI CLI agents card's one line about the wall, and its press ('Set up' or none). Reads only."
     if not sandbox.platform(): return {'walled': False, 'line': sandbox.why_not(), 'press': ''}
-    if not sandbox.set_up(): return {'walled': False, 'line': 'agents are not walled in', 'press': 'Set up'}
-    if (why := sandbox.why_not()): return {'walled': False, 'line': why, 'press': 'Retry'}
+    if (why := sandbox.why_not()): return {'walled': False, 'line': why, 'press': 'Set up'}
     b = broken()
     return {'walled': True, 'press': '', 'broken': b,
             'line': 'agents are walled in' + (f" - these MCP servers of yours may not work inside it: {', '.join(b)}" if b else '')}
@@ -172,31 +180,88 @@ def _elevate(args) -> str:
     k.WaitForSingleObject(e.hProcess, 0xFFFFFFFF); k.GetExitCodeProcess(e.hProcess, ctypes.byref(rc)); k.CloseHandle(e.hProcess)
     return '' if rc.value == 0 else f'the setup stopped with code {rc.value}'
 
-def set_up(store=None, cfg: dict = None) -> dict:
-    """His Set up (or Retry) press: the agent home and his settings in it, on Windows the install behind the one admin prompt - then
-    [sandbox] set_up written only where the wall can now be built. `cfg`: the server's live config, so its next save keeps it. -> card()"""
-    from . import config
+def set_up(store=None) -> dict:
+    """His Set up press, and the installer's (main): the agent home and his settings in it, on Windows the install behind the one admin
+    prompt, the folders he let agents into opened again (a user made anew is a new SID) - then every start that waited is tried. -> card()"""
     p = sandbox.platform()
     if not p: return card()
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not()): return {**card(), 'error': why}
-    c = cfg if cfg is not None else config.load()
-    c.setdefault('sandbox', {})['set_up'] = True; config.save(c)
-    if store is not None: ready_again(store)
+    if store is not None:
+        for f, w in folders(store).items():
+            try: _open(f, w == 'write')
+            except OSError as e: logger.warning(f'the wall was not opened again for {f} - {e}')
+        ready_again(store)
     return card()
+
+def main() -> int:
+    """`Taskuary.exe -m taskuary.sandboxsetup`: the installer's last step (installer/taskuary.iss) - Set up, where the wall is not up yet. Always
+    0: a declined admin prompt leaves the install whole, and the app asks again at the first agent start."""
+    if sandbox.platform() == 'win' and sandbox.why_not(): print(set_up().get('error') or 'agents are walled in')
+    return 0
+
+# --- the folders he let agents into, for good
+
+FOLDERS = 'wall_folders'               # setting: {folder: 'read' | 'write'} - his yes to a folder, kept for every agent from then on
+
+def folders(store) -> dict:
+    try: got = json.loads(store.get_setting(FOLDERS) or '{}')
+    except Exception: return {}
+    return got if isinstance(got, dict) else {}
+
+def _norm(f) -> str: return os.path.normcase(os.path.realpath(os.path.expanduser(str(f))))
+
+def walled_off(folder) -> str:
+    "The fact where `folder` is inside what the wall keeps from every agent (sandbox.denied) - no yes opens it - else ''."
+    f = _norm(folder)
+    if (d := next((d for d in sandbox.denied() if f == _norm(d) or f.startswith(_norm(d).rstrip('\\/') + os.sep)), None)):
+        return f"{folder} is inside {d}, which the wall keeps from every agent - where sign-ins are kept and Taskuary's own data are never opened, not even on a yes"
+    return ''
+
+def _acl() -> bool: return sandbox.on() and sandbox.platform() == 'win' and not sandbox.why_not()
+
+def _open(folder: str, write: bool):
+    "The wall opened for `folder` where it is a Windows ACL (an ACE for the agents' user, inherited); Seatbelt allows what it does not deny."
+    if _acl(): from . import sandbox_win; sandbox_win.grant(folder, write)
+
+def let_in(store, folder: str, write: bool = False, actor: str = 'owner'):
+    """His yes to an agent's folder card (shellgate.perform), kept: every agent may read - or write - `folder` from then on, the wall opened for
+    it. ValueError, with the fact, for a folder the wall keeps from every agent."""
+    if (why := walled_off(folder)): raise ValueError(why)
+    f, allx = os.path.realpath(os.path.expanduser(str(folder))), folders(store)
+    if allx.get(f) == 'write' or allx.get(f) == ('write' if write else 'read'): return
+    _open(f, write)
+    allx[f] = 'write' if write else 'read'
+    store.set_setting(FOLDERS, json.dumps(allx), actor)
+    store.audit('setting', 0, 'wall_folder_let_in', actor, detail={'folder': f, 'write': write})
+
+def folder_list(store) -> list:
+    "[{kind: 'wall_folder', key, label, via}] - for Settings -> Agent permissions, beside the rest of what he let agents do."
+    return [{'kind': 'wall_folder', 'key': {'folder': f}, 'label': f, 'via': f"your yes - every agent may {'read and write' if w == 'write' else 'read'} it"}
+            for f, w in folders(store).items()]
+
+def take_back(store, key: dict, actor: str = 'owner') -> bool:
+    "His one press: the folder's ACE off and its yes forgotten - the next agent that needs it asks again."
+    allx, f = folders(store), str((key or {}).get('folder') or '')
+    if f not in allx: return False
+    if _acl() and os.path.lexists(f): from . import sandbox_win; sandbox_win.revoke(f)
+    del allx[f]
+    store.set_setting(FOLDERS, json.dumps(allx), actor)
+    store.audit('setting', 0, 'wall_folder_taken_back', actor, detail={'folder': f})
+    return True
 
 # --- the start a wall holds
 
 def held(e) -> str:
-    "The one line for a start the wall held (sandbox.WallError behind `e`) - '' for any other failure."
+    "The one line for a start that waits for the wall (sandbox.WallError behind `e`) - '' for any other failure."
     from .general import _chain
     from .words import noun
     w = next((str(x).rstrip('.') for x in _chain(e) if isinstance(x, sandbox.WallError)), None)
-    return f"{w[:1].upper()}{w[1:]} - the agent waits for its wall: Retry on {noun('cli_agents')} starts it" if w else ''
+    return f"{w[:1].upper()}{w[1:]} - press Set up on {noun('cli_agents')}: the agent starts once its wall is up" if w else ''
 
 def ready_again(store):
-    "The wall can be built now: every start it held is tried at once (the start queue's own row, general.queue_retry)."
+    "The wall is up: every start that waited for it is tried at once (the start queue's own row, general.queue_retry)."
     if not WAITING: return
     from datetime import datetime
     from . import blackboard, general
@@ -205,3 +270,5 @@ def ready_again(store):
         if (store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
             store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, 0.5)
+
+if __name__ == '__main__': sys.exit(main())

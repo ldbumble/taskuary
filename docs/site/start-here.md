@@ -28,7 +28,8 @@ rule trips — an alert that waits for approval is not an alert.
 ## Install on Windows
 
 [Download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) - the installer - and run it. It installs for you alone, with
-no admin rights and no Python, and adds Taskuary to the Start menu.
+no admin rights and no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
+yes, to set up the wall every agent runs in; say no and the app asks again at the first agent start.
 
 The first run creates `%USERPROFILE%\.taskuary\` and opens the interface.
 
@@ -51,7 +52,8 @@ taskuary-desktop
 :::note Which platform gets the most use
 CI runs the full test matrix on Windows, Linux and macOS. Development happens mostly on Windows,
 so the terminal, the desktop shell and the agent presets are best exercised there; macOS and
-Linux may still have rough edges.
+Linux may still have rough edges. Agents run on Windows and macOS only for now: on Linux the wall every
+agent runs in is not built yet, so an agent start there is refused in one line.
 :::
 
 ## Your first run
@@ -222,7 +224,8 @@ docker compose exec taskuary taskuary --link
 
 Data lives in the `taskuary-data` volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay
-host programs, because both need a machine of their own.
+host programs, because both need a machine of their own. No agent runs in the container: it is Linux,
+where the wall agents run in is not built yet.
 
 The compose file binds to localhost. Set `TASKUARY_TOKEN` before publishing the port anywhere
 else.

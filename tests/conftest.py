@@ -577,6 +577,7 @@ def pytest_configure(config):
     # were refused. A worker's tmp_path lives under its own root - the guards keep their strictness, the harness keeps to them.
     if os.environ.get('PYTEST_XDIST_WORKER'):
         config.option.basetemp = str(_TEST_ROOT / 'pytest')
+    config.addinivalue_line('markers', 'wall: the test starts its agent by the real wall (agents_start_unwalled)')
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
@@ -653,6 +654,17 @@ def no_turn_marks_left_over():
     nothing left its question standing on the next test's task 1, and that task's cards were held behind it."""
     from taskuary import selfclose
     selfclose._MARKS.clear(); yield
+
+
+@pytest.fixture(autouse=True)
+def agents_start_unwalled(request, monkeypatch):
+    """Every agent start is walled (spawn.agent -> sandbox.popen), never without it - and the test world has no wall: a CI runner has no agents'
+    user, Linux no wall at all. Its stand-in agents start as spawn did before the wall, and never open a real ACL (sandbox.on off). The wall's
+    own tests - test_sandbox*, and marker `wall` - take the real road."""
+    if request.module.__name__.rsplit('.', 1)[-1].startswith('test_sandbox') or request.node.get_closest_marker('wall'): return
+    from taskuary import sandbox, spawn
+    monkeypatch.setattr(sandbox, 'on', lambda: False)
+    monkeypatch.setattr(spawn, 'agent', lambda argv, task=None, bare=False, **kw: (spawn.bare if bare else spawn.popen)(argv, **kw))
 
 
 @pytest.fixture(autouse=True)

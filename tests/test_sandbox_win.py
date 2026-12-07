@@ -1,4 +1,4 @@
-"""The Windows wall, on a real runner (docs/plans/agent-sandbox.md): a stand-in agent started through spawn.agent once he has set it up
+"""The Windows wall, on a real runner (docs/plans/agent-sandbox.md): a stand-in agent started through spawn.agent once the wall is set up
 cannot read the store, the wall's key, config.toml (his owner token) or a ~/.ssh key made after Set up; it can write its task folder and
 his ordinary files, reach localhost and the internet, talk over its pipes - and Stop ends it and what it started.
 These make a Windows user and change ACLs: they run only on a GitHub runner with SANDBOX_PROOF=1, never on a laptop."""
@@ -19,6 +19,33 @@ def test_user_name_fits_windows():
 
 def test_env_block_is_sorted_and_ends_twice():
     assert sw.env_block({'b': '1', 'A': '2'})[:].startswith('A=2\0b=1\0\0')
+
+def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings_stay_shut(tmp_path):
+    """The walled walk, 2026-12-06: DENY ALL on Taskuary's home kept the agents' user from even a stat of it, and node stats every folder on the
+    way to home/connectors/..., so Claude's connector died in every walled start ("EPERM lstat"). The ACEs mend() puts on, read the way Windows
+    reads them (the object's own, deny before allow; then each ancestor's inherited, nearest first): through the denied folder to a part
+    allowed back resolves, the folder itself is stat'ed and never listed, and what else is in it stays shut. No ACL is touched."""
+    from unittest import mock
+    STAT, LIST, READ_DATA = 0x80, 0x1, 0x1
+    home, agent = tmp_path / '.taskuary', tmp_path / '.taskuary-agent'
+    for d in (home / 'connectors' / 'claude', home / 'scratch', agent): d.mkdir(parents=True)
+    (home / 'config.toml').write_text('owner token')
+    pol = {'deny': [str(home)], 'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
+    put = {}
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))):
+        sw.mend(pol, s=object())
+    def allowed(path, bit) -> bool:
+        p, chain = os.path.normcase(str(path)), []
+        chain.append([(m, k) for m, k, i in put.get(p, []) if not i & sw.INHERIT_ONLY])
+        for a in Path(p).parents: chain.append([(m, k) for m, k, i in put.get(os.path.normcase(str(a)), []) if i & sw.INHERIT])
+        for level in chain:
+            for want in (sw.DENY, sw.GRANT):
+                if any(m == want and k & bit for m, k in level): return want == sw.GRANT
+        return False
+    assert allowed(home, STAT) and not allowed(home, LIST), 'the denied folder: stat it, pass through it, never list it'
+    for child in (home / 'connectors', home / 'connectors' / 'claude' / 'index.js', home / 'scratch' / 'note.md'):
+        assert allowed(child, STAT) and allowed(child, READ_DATA), child
+    for secret in (home / 'config.toml', home / 'taskuary.db', home / 'launch'): assert not allowed(secret, READ_DATA) and not allowed(secret, STAT), secret
 
 AGENT = r'''
 import json, os, socket, subprocess, sys, urllib.request
@@ -50,8 +77,6 @@ def wall(tmp_path, monkeypatch, capsys):
     from taskuary import config, sandbox
     monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path / 'agent'))
     home, me = config.home(), Path.home()
-    if not sandbox.set_up():                                  # ...once: a second [sandbox] table is no TOML at all
-        with open(home / 'config.toml', 'a', encoding='utf-8') as f: f.write('\n[sandbox]\nset_up = true\n')
     (home / 'taskuary.db').write_text('store-secret', encoding='utf-8')
     (me / 'notes.txt').write_text('his', encoding='utf-8')
     pol = sandbox.policy()

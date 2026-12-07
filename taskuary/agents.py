@@ -1606,10 +1606,14 @@ def _acp_ready(cmd, env: dict, timeout) -> None:
     "Start and initialise the next connector for this launch, in the background."
     key = _spare_key(cmd, env, timeout)
     def go():
+        # ...SAID ONCE IT IS SO (the walled walk, 2026-12-06: "started ahead" was logged as the thread began, over a connector that then died
+        # in every walled server): its start and connect, then the line - or why there is none
+        t0 = time.time()
         try: c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=_ahead_cwd(), env=env, timeout=timeout); c.connect()
-        except Exception as e: logger.debug(f'acp: no connector started ahead - {e}'); return
+        except Exception as e: logger.info(f'acp: no {os.path.basename(str(cmd[0]))} connector started ahead - {e}'); return
         with _ACP_SPARE_LOCK: old = _ACP_SPARE.pop(key, None); _ACP_SPARE[key] = c
         if old: old.close()
+        logger.info(f'acp: {os.path.basename(str(cmd[0]))} connector started ahead in {time.time() - t0:.1f}s - the next task takes it ready')
     threading.Thread(target=go, daemon=True, name='acp-spare').start()
 
 
@@ -1644,8 +1648,7 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
             # environment a task's start asks for (spawn_env, the adapter's own) - timed 2026-11-22: the first Claude task's connect took 7.6 s
             # beside a prime that had just warmed a different process
             if name == 'claude':
-                _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120); done.append(name)
-                logger.info(f'acp: {name} connector started ahead - the first task takes it ready'); continue
+                _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120); done.append(name); continue     # ...its line said once it is up
             t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env={**os.environ, **l['env']}, timeout=120)
             try: c.connect(); done.append(name); logger.info(f'acp: {name} adapter primed in {time.time() - t0:.1f}s - the first task start finds it warm')
             finally: c.close()

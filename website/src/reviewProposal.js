@@ -583,7 +583,7 @@ export const heldGroups = (rows) => {
   return out;
 };
 // ...what the card says: its title, the one why, the folder, each step's words and state, and how its press ended
-export const READ_ALLOWED = "Allowed - this task may read that folder";
+export const READ_ALLOWED = "Allowed - agents may read that folder from now on";
 // ...THE FOLDER BY ITS NAME, where the step really runs (the judge's walk, 2026-11-19: a push card read "In C:\Users\...\scratch" while its
 // command went into the ledger checkout): the folder a leading `cd` names, else the one it was held in - its last name only, and Taskuary's own
 // work folder said as the agent's

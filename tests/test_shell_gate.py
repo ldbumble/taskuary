@@ -795,7 +795,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual(rg.judge(self.s, self.tid, [str(key)], str(Path.home()), every=True), ([], rg.NEVER), 'a checkout at home')
         from taskuary import outputs
         self.assertEqual(rg.judge(self.s, self.tid, [str(outputs.work_folder(self.tid) / 'a.md')], str(Path.home()), every=True)[1], '')
-        rg.grant(self.s, self.tid, [str(Path.home())])
+        rg.grant(self.s, [str(Path.home())])
         for cmd in ('cat ~/.s*/id_ed25519', 'grep -r token ~/.[a-z]*', 'cat ~/.ss?/*'):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
         self.assertEqual(rg.of_command(self.s, self.tid, 'ls ~/*', self.work, every=True), ([], ''), 'a plain * takes no dot-folder, as the shell')
@@ -1004,7 +1004,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(self.read(self.secret), self.ctx)[1])
         d = _check(self.s, self.tid, 'run1', f'cat "{self.secret}"', 'Bash', self.work)
         self.assertIn(readgate.NEVER, d['hookSpecificOutput']['permissionDecisionReason'])
-        readgate.grant(self.s, self.tid, [os.path.dirname(self.secret)])
+        with self.assertRaisesRegex(ValueError, 'which the wall keeps from every agent'): readgate.grant(self.s, [os.path.dirname(self.secret)])
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED)
         self.assertEqual(self.pending(), [])
         # ...and the API road's own file tools, by the same rule
@@ -1075,7 +1075,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertTrue(all(json.loads(r['DraftText'])['why'] == pp.why('dangerous_system') for r in self.pending()))
         hook = readgate._n(os.path.join(self.work, '.git', 'hooks', 'pre-commit'))
         self.assertTrue(any(hook in json.loads(r['DraftText']).get('reads', []) for r in self.pending()), 'no card names the hook')
-        readgate.grant(self.s, self.tid, [hook])                                       # ...his yes: that one file, for the rest of the task
+        readgate.grant(self.s, [hook], write=True)                                     # ...his yes: that one file, kept
         self.assertEqual(readgate.judge(self.s, self.tid, [hook], self.work, write=True), ([], ''))
         # ...the shell road: a write into them, and git's own config that runs a program, held - an ordinary git command runs
         for cmd in ("git -c core.sshCommand='sh evil.sh' fetch", 'git -c core.hooksPath=/tmp/h commit -m x', 'git config core.fsmonitor ./x',

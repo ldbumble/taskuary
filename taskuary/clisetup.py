@@ -75,9 +75,9 @@ def signed_in(name: str):
 
 
 def agent_env() -> dict:
-    """ONCE HE HAS SET THE WALL UP, THE SET-UP AND SIGN-IN HERE ARE THE AGENTS' OWN (docs/plans/agent-sandbox.md; the owner, 2026-12-05: one extra
+    """WHERE THERE IS A WALL, THE SET-UP AND SIGN-IN HERE ARE THE AGENTS' OWN (docs/plans/agent-sandbox.md; the owner, 2026-12-05: one extra
     sign-in is OK): Claude and Codex run with their config in the agent home, so the sign-in lands there as files the walled agent reads - never a
-    copy of his, since both CLIs rotate refresh tokens and two copies refreshing would sign his terminal out. {} before Set up: his own, as today."""
+    copy of his, since both CLIs rotate refresh tokens and two copies refreshing would sign his terminal out. {} where no wall is (no agent runs there)."""
     from . import sandbox, sandboxsetup
     if not sandbox.on(): return {}
     sandboxsetup.sync()                  # ...its settings there first: Codex's sign-in store is named in its config.toml

@@ -118,7 +118,7 @@ class Screen:
             for b in fresh if line else []:
                 if b.kind != 'card' and b.y < line.y - MOVE: bad(f, b, 'above', f"{_says(b)} was drawn above his newest line")
             newest = max((b for b in here if b.kind == 'line'), key=lambda b: b.y, default=None)
-            if newest and f.get('wk') and f['wk'][1] < newest.y + newest.h - MOVE: bad(f, None, 'above', 'the working indicator stood above his newest line')
+            if newest and f.get('wk') and not f.get('wo') and f['wk'][1] < newest.y + newest.h - MOVE: bad(f, None, 'above', 'the working indicator stood above his newest line')
             for b in here:
                 was = seen.get(b.key); seen[b.key] = b
                 if not was: continue

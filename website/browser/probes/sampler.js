@@ -10,7 +10,7 @@
      cards  {k, s, w, h, y, item, inert, tab, words, vis, hd, tall}          - each card: key, state, box, its turn, the agent's words beside it
      chat   [left, right] of the chat's own column;  over - px that run past the window
      boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard)]
-     work   1 while the agent is drawn at work;  wk - [left, top] of the working indicator;  rail, head - the rail row's state, the header's
+     work   1 while the agent is drawn at work;  wk - [left, top] of the working indicator, wo 1 where it is laid over the chat's foot;  rail, head - the rail row's state, the header's
      sc     [scrollTop, scrollHeight, clientHeight]
    Every top is counted from the chat's first line, so a chat that only grows at its foot never changes one. A box's key is its place in its
    own item, never the element: a card React draws again where it stood is the same card.
@@ -80,8 +80,10 @@
                        vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });
       }
       f.work = page.querySelector('[data-tq-working], [data-tq-working-line], [data-tq-turn="working"], [data-tq-turn="starting"]') ? 1 : 0;
-      const w = [...vp.querySelectorAll("[data-tq-working], [data-tq-working-line], [data-tq-pending-turn]")].map((e) => e.getBoundingClientRect()).find((b) => b.width && b.height);
-      if (w) f.wk = [R(w.left), R(w.top - y0)];
+      // ...wherever it stands: in the chat, or over its foot (Transient.jsx - `wo`: 1, laid over the chat, so it stands in no place in it)
+      const WK = "[data-tq-working], [data-tq-working-line], [data-tq-pending-turn]";
+      const we = [...vp.querySelectorAll(WK), ...page.querySelectorAll(WK.split(", ").map((x) => `[data-tq-dots-host] ${x}`).join(", "))].find((e) => { const b = e.getBoundingClientRect(); return b.width && b.height; });
+      if (we) { const w = we.getBoundingClientRect(); f.wk = [R(w.left), R(w.top - y0)]; if (we.closest("[data-tq-dots-host]")) f.wo = 1; }
     }
     const k = JSON.stringify(f), same = k === last;
     if (same && Date.now() - wrote < BEAT) return;

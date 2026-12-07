@@ -64,6 +64,11 @@ const CHARTS = { title: "Invoices this quarter", root: "g", elements: { g: { typ
 const one = (title, ask, names, text, press) => async () => { const t = await task(title, ask); await agent(t, "show", { files: await files(t, ...names) }); await end(t, text); return { ...t, press }; };
 const SHAPES = {
   view: async () => { const t = await task("Payworth seats, worked out", "What would Payworth cost us by seats?"); await agent(t, "show", VIEW); await end(t, "Move the slider - the cost follows it."); return t; },
+  // ...a call Taskuary refused keeps its row, "not run", where it stood - over the view and the card that came after it (the design judge, 2026-12-07)
+  notrun: async () => { const t = await task("Who is late, and a chaser", "Show me the plans and ask Gail about the Payworth invoice.");
+    await agent(t, "propose", { kind: "system" }); await agent(t, "show", VIEW);
+    await agent(t, "propose", { kind: "email", to: "gail.moreno@northwind.example", subject: "Payworth invoice 1001", text: "Hi Gail,\n\nIs invoice 1001 from Payworth still open on your side?\n\nThanks,\nAlex" });
+    await end(t, ""); return { ...t, press: [[/^Send/, "sent"]] }; },
   // ...a table whose column is codes (reportRows.isCode, walk 35: invoice ids drew as "1,001") beside measures that stay grouped
   ids: async () => { const t = await task("Overdue invoices", "Show me the overdue invoices.");
     await agent(t, "show", { title: "Overdue invoices", root: "t", elements: { t: { type: "table", props: { columns: ["Invoice", "Customer", { label: "Amount", format: "currency" }, "Units", "Days overdue"],
@@ -407,7 +412,17 @@ try {
         const cs = [...v.querySelectorAll(".tq-turn-frame")].filter((c) => !c.parentElement.closest(".tq-turn-frame"));
         for (const c of cs) { if (!ids.has(c)) ids.set(c, ++n); const k = ids.get(c), h = Math.round(c.getBoundingClientRect().height);
           const e = z.cards[k] ||= { what: (c.getAttribute("data-tq-review-kind") || [...c.attributes].map((a) => a.name).find((a) => /^data-tq-/.test(a)) || "frame").replace("data-tq-", ""), hs: [], first: z.frames, last: 0 };
-          if (h && e.hs[e.hs.length - 1] !== h) e.hs.push(h); e.last = z.frames; }
+          if (h && e.hs[e.hs.length - 1] !== h) e.hs.push(h); e.last = z.frames;
+          // ...AND EVERY BOX INSIDE IT, where it stands in its card (the design judge, 2026-12-07: a bulk card's open rows dropped 30 px at Send, its
+          // frame the same height): each slot a card is made of, by its node - x, y, width, height from the card's own corner, every change kept
+          const o = c.getBoundingClientRect();
+          // ...a slot by its own mark, any other box by the slot it is in and what it is - never a spinner's turning
+          for (const el of c.querySelectorAll("*")) { if (el.closest("[inert], svg, [role=progressbar]") || el.tagName === "STYLE") continue;
+            const nm = [...el.attributes].map((a) => a.name).find((a) => /^data-tq-/.test(a)), up = nm ? null : el.closest("[data-tq-bulk-row], [data-tq-field-row], [data-tq-press-row], [data-tq-after], [data-tq-card-head], [data-tq-to-line], [data-tq-card-body]");
+            const r = el.getBoundingClientRect(); if (!r.width && !r.height) continue;
+            const says = nm ? nm.replace("data-tq-", "") + (el.getAttribute(nm) ? `=${el.getAttribute(nm)}` : "") : `${[...(up || c).attributes].map((a) => a.name).find((a) => /^data-tq-/.test(a))?.replace("data-tq-", "") || "card"} ${el.tagName.toLowerCase()}"${(el.childElementCount ? "" : el.textContent || "").trim().slice(0, 18)}"`;
+            if (!ids.has(el)) ids.set(el, ++n); const b = [r.x - o.x, r.y - o.y, r.width, r.height].map(Math.round).join(","), w = (z.boxes ||= {})[ids.get(el)] ||= { card: k, what: says, bs: [] };
+            if (w.bs[w.bs.length - 1] !== b) w.bs.push(b); } }
         if (v.scrollTop < z.top - 1) z.ups++; z.top = v.scrollTop; { const b = cs.length && cs[cs.length - 1].getBoundingClientRect().bottom; if (b && b > v.getBoundingClientRect().bottom + 2) z.off++; }
         // ...and nothing of the agent's under a card that waits: the last waiting card's foot against the chat's last drawn thing
         requestAnimationFrame(() => setTimeout(tick, 0)); }; requestAnimationFrame(() => setTimeout(tick, 0)); return true; });
@@ -429,7 +444,7 @@ try {
       restart: async (t) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); await watch(); await sleep(400); return `restarted; ${await yes(t)}`; } };
     const KINDS = (process.env.KINDS || "email,reply,replyversions,chatreply,post,postbrowser,postset,postline,reddit,push,comment,jira,qbobill,syswrite,settings,skill,bulk,bulkposts,line,shell,handover,signin,"
       + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,form,meeting,delete,signform,skilluse,pr,issue,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
-    const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict"];
+    const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict | boxes inside a card that moved (x,y,w,h from its corner)"];
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;
       let row = `${k} | ${sn} | `;
@@ -442,7 +457,8 @@ try {
         const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);
         const cards = Object.entries(z.cards).map(([id, c]) => `${c.what}#${id} ${c.hs.join(">")}${c.first > 3 ? " (new)" : ""}${c.last < z.frames - 2 ? (again(c) ? " (built again, same box)" : ` (GONE at frame ${c.last})`) : ""}${c.first > 3 ? ` from frame ${c.first}` : ""}`);
         const bad = Object.values(z.cards).some((c) => c.hs.length > 1 || (c.last < z.frames - 2 && !again(c))) || z.ups || z.off;
-        row += `${String(did).slice(0, 90)} | ${cards.join("; ") || "none"} | ${z.frames} | ${z.off} | ${z.ups} | ${bad ? "MOVES" : "same"}`;
+        const inner = Object.values(z.boxes || {}).filter((b) => b.bs.length > 1).map((b) => `${z.cards[b.card]?.what}#${b.card} ${b.what} ${b.bs.join(" > ")}`);
+        row += `${String(did).slice(0, 90)} | ${cards.join("; ") || "none"} | ${z.frames} | ${z.off} | ${z.ups} | ${bad ? "MOVES" : "same"} | inside: ${inner.length ? inner.join("; ") : "same"}`;
       } catch (e) { row += `NOT RUN - ${e.message.slice(0, 160)}`; }
       table.push(row); console.log(row); await writeFile(path.join(OUT, "SIZE.txt"), table.join("\n") + "\n");
     }
@@ -461,6 +477,8 @@ try {
       if (t.press?.length) await open(t.taskId, 1440, "light");
       await t.before?.();
       for (const [re, name, wait = 3500] of t.press || []) {
+        // ...LAST=1: only the press that settles it is watched - what he did on the card before it (a tick, Hide, Open) is done first
+        if (process.env.LAST && /^(sending|sent|posted)$/.test(name)) { await watch(); await sleep(400); }
         const did = re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re);
         await sleep(wait); said.push(`    ${name}: ${did} -> ${JSON.stringify({ chat: await shot(`${k}-${name}`), ...(await read()) })}`);
       }

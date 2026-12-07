@@ -848,7 +848,11 @@ def came(store, rids, said: str, base: dict = None) -> str:
     aside = [r for r in rows if card.state_of(r) == 'set_aside']
     st = lambda r: 'never answered (set aside as he wrote his line)' if r in aside else (card.settled_as(r) or s if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
-    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said})
+    # ...AND HIS LINE THAT SET IT ASIDE, UNANSWERED ON HIS SCREEN, IS SAID SO WITH THE WAY ON (the owner, 2026-12-07: "b. i told you this 45 times" -
+    # his "why did you say Friday?" under the reply was met by the card again, or by a question card): which of his lines asks and which only
+    # changes the card is the agent's to read; that none of its words answer it yet is a fact
+    nxt = {'next': 'answer his line in your words, then raise what still applies as a new card'} if unanswered_aside(store, rows[0]['TaskId']) else {}
+    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", 'meanwhile': said, **nxt})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 
@@ -1006,7 +1010,7 @@ def _networks(a: dict) -> dict:
     ns = a['networks']
     es = [x if isinstance(x, dict) else {'network': x} for x in (ns if isinstance(ns, list) else [ns])]
     if not all(str(e.get('network') or '').strip() for e in es):
-        raise ValueError(refusal('a post names no network', f"give `networks`: each a name ({', '.join(NETWORKS)}) or {{network, its own text ...}}"))
+        raise ValueError(refusal('a post names no network', f"where it goes is his to say where nothing names it - ask him (ask_owner); a network known: give `networks`: each a name ({', '.join(NETWORKS)}) or {{network, its own text ...}}"))
     if a.get('items') is not None: raise ValueError(refusal('a post takes its networks in `networks`, not `items`', 'give each network as an entry of `networks`'))
     keep = {k: a[k] for k in ('kind', 'after_press', 'then', 'todo', 'replaces') if k in a}
     shared = {k: v for k, v in a.items() if k not in (*keep, 'networks', 'network')}
@@ -1751,6 +1755,12 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
 # WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
 # close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
 NOTHING_ON = 'Nothing of this turn is on his screen since his line.'
+def unanswered_aside(store, tid):
+    "The task's newest card, where his line set it aside and none of the agent's words stand since his line (on_screen) - else None."
+    from . import card
+    if not str(tid or '').isdigit(): return None
+    r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
+    return r['ReviewId'] if r and card.state_of(r) == 'set_aside' and not any(x.startswith('your words') for x in on_screen(store, tid)) else None
 def on_screen(store, tid) -> list:
     """What task `tid`'s agent put on his screen since his newest line, as its transcript holds it: words by their first line, a view, files,
     a card - [] for nothing."""
@@ -1901,7 +1911,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
     if k == 'post' and not post_type(a.get('network')):
         # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
-        raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network', f"give `networks` from {', '.join(NETWORKS)}; "
+        raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network',
+                                 ('' if a.get('network') else 'where it goes is his to say where nothing names it - ask him (ask_owner); a network known: ') + f"give `networks` from {', '.join(NETWORKS)}; "
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
     # ...A MERGE OR A CLOSE OF WHAT THIS TASK CLOSES OUT - its pull request, the issue or tracker item it came from - is that close-out's card
     # (proposals.closing marks it); anywhere else a merge is the landing card's

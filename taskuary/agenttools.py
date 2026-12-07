@@ -1523,7 +1523,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                                              'why': "to read the owner's busy times for this task"}, 'agent', refused=(miss := []))
             if not q: return refusal(f"Reading the owner's calendar is switched off - {miss[0] if miss else 'it was not put to him'}", 'go on without it')
             from .selfclose import CARD_TAIL
-            return f"Reading the owner's calendar is switched off in his settings, so nothing was read. Switching it on: {CARD_TAIL}"
+            return answer(not_done="Reading the owner's calendar is switched off in his settings, so nothing was read", next=f'switching it on: {CARD_TAIL}')
         # ...and no calendar to read says where one is connected, as set_up_meeting does (the owner, 2026-11-09: the agent told the owner to
         # "connect Outlook calendar access" in prose, with no link to press) - as NOT done (the walks, 2026-12-06: answered as done, the step read
         # "looked at your calendar" over nothing read)

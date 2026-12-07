@@ -21,7 +21,7 @@ from .mailfiles import att_row as _att_row, att_type as _att_type, attachment_pa
 from . import store as store_mod
 from .store import SQLiteStore, by_sentence, is_goal, request_reads, task_ref
 from .ingest import ingest_message, split_message, task_from_message
-from .reports import (PLANNED, REGISTRY, note_app_up, pair, render_report, resolve_cfg, run_due_reports, run_one)
+from .reports import (PLANNED, REGISTRY, note_app_up, pair, ran as system_ran, render_report, resolve_cfg, run_due_reports, run_one)
 from . import agents as hub_agents
 from . import workstreams as hub_ws
 from . import cli_connections, pathcache
@@ -9628,12 +9628,13 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # The token decides who spoke. A tool payload cannot claim to be the owner or
         # another agent, even though the executor accepts an author for internal calls.
         if author: tool_cfg['author'] = actor
-        head, out = pair(REGISTRY[t](resolve_cfg(store, tool_cfg)))
+        head, out = pair(system_ran(t, resolve_cfg(store, tool_cfg)))
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
-        return {'ok': False, 'error': failed('run_system', e, {**body, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
+        mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
+        return {'ok': False, 'error': failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
@@ -9699,8 +9700,8 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # ...AND A CALL MADE FROM ITS SHELL (curl) WAITS AT ITS CARD AS A TOOL'S DOES (the design review, 2026-12-01): its agent at work in its turn
     # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
     from . import agenttools
-    if (s := agenttools.holder(store, tid, 'run_system')) and (said := agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))) is not None:
-        return json.loads(agenttools.came(store, [q['reviewId']], said, {'ok': True, 'review': q['reviewId']}))
+    if (s := agenttools.holder(store, tid, 'run_system')):
+        return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False)), {'ok': True, 'review': q['reviewId']}))
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
                         status_code=202)

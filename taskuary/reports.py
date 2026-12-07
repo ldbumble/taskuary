@@ -2529,6 +2529,24 @@ def as_card(cfg: dict) -> dict:
 # course. If one source works and one doesn't it should have a note on the report run of course." A fresh install with no
 # mailbox posted "One more and you're clear." over mail that did not exist. Nothing to read is a FAILED run with the
 # reason (the bell's, like any failed run); some of it unreadable is a run over the rest, the rest named on it (`note`).
+class Said(ValueError):
+    """WHAT A SYSTEM SAID TO A CALL IT DID NOT RUN, IN ITS OWN WORDS - the one error an executor's failure reaches an agent as (the walk,
+    2026-12-07: a query the database refused was answered "run_system failed inside Taskuary ... your call was not at fault ... do not call
+    it again"; the agent made its query right and it ran). Whose fault a system's no is, no door can know: it is told what the system said,
+    with the way on."""
+    def __init__(self, t: str, e: Exception):
+        from .agenttools import refusal
+        super().__init__(refusal(f"{t} did not run it. It said: {' '.join(str(e).split()) or type(e).__name__}",
+                                 'where its words name what is wrong with the call, call it again made right - else go on without it and tell the owner what it said'))
+def ran(t: str, cfg: dict):
+    "Executor `t` run on `cfg`: what it gave - and what it raised that is no refusal of Taskuary's own, as what the system said (Said)."
+    try: return REGISTRY[t](cfg)
+    except (KeyError, ValueError, TypeError, PermissionError, LookupError): raise
+    except Exception as e:
+        if getattr(e, 'detail', None) is not None: raise
+        raise Said(t, e) from e
+
+
 class Skipped(RuntimeError):
     """No source this run reads could be read. The message is the whole reason, said to the owner as it is."""
 

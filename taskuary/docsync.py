@@ -192,10 +192,14 @@ def tool_fields(t: str) -> tuple:
     does = re.sub(r'^[\s:;,.-]+', '', rest).strip() or (action_for(t) or {}).get('road') or ''
     return does, fields
 _COUNTS = frozenset({'num', 'limit', 'top', 'days', 'max_rows', 'count', 'id', 'number', 'hours', 'lines', 'tail'})     # ...a count named, given no sample
-def system_call(k: str, cid=None) -> dict:
-    "A call run_system takes for tool type `k`: what its docstring shows a value for, else its first field - never a placeholder where a number goes."
+def system_call(k: str, cid=None, also=()) -> dict:
+    """A call run_system takes for tool type `k`: what its docstring shows a value for, else its first field - and each of `also` (the fields
+    a refused call lacked), so the call shown is never the one refused. Never a placeholder where a number goes."""
     fields = tool_fields(k)[1]
-    shown = [(f, s) for f, _, s in fields if s is not None] or [(f, 12 if kind == 'number' else f'<{f}>') for f, kind, _ in fields[:1]]
+    fields += [(f, 'number' if f in _COUNTS else 'text', None) for f in also if f not in {x for x, _, _ in fields}]
+    num = lambda s: s if isinstance(s, (int, float)) else int(s) if str(s).isdigit() else 12
+    smp = lambda f, kind, s: num(s) if kind == 'number' or f in _COUNTS else s if s is not None else f'<{f}>'
+    shown = [(f, smp(f, kind, s)) for f, kind, s in fields if s is not None or f in also] or [(f, smp(f, kind, s)) for f, kind, s in fields[:1]]
     return {'type': k, **({'connector_id': cid} if cid else {}), **dict(shown)}
 def system_manual(c: dict, kinds) -> str:
     "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."

@@ -478,15 +478,20 @@ NOTHING = 'Nothing waits for his press.'
 SETTLED = 6                     # the settled cards told, newest last: enough that a sent letter is never drafted again
 
 
+def went(r, p: dict = None) -> str:
+    """The words card `r` was pressed with (its FinalText: what went, or what failed with his words on it) - '' for one not pressed, or an act
+    with none. An act's are in the key its card's box edits (connectorcatalog.text_key: a close-out's `comment` was never said). `p`: the
+    act to read instead (as it waits)."""
+    from .connectorcatalog import action_for, text_key
+    if r.get('Kind') != 'action': return str(r.get('FinalText') or '')
+    p = _pressed(r) if p is None else p
+    return str(p.get(text_key(action_for(p.get('type'))) or 'text') or p.get('text') or p.get('body') or '')
 def _words(r) -> str:
     "A card's own words, as its card shows them: what went, else what waits - '' for an act with none."
     from .store import his_words
     # ...what he has typed into it, not pressed yet - and into one the chat moved past: what still applies is a new card, his words in it
     mine = his_words(r) if r.get('Status') in ('pending', 'held', 'superseded') else ''
-    # ...an act's in the key its card's box edits (connectorcatalog.text_key: a close-out's `comment` was never said)
-    from .connectorcatalog import action_for, text_key
-    if r.get('Kind') == 'action': w = mine or (p := _pressed(r) or _p(r)).get(text_key(action_for(p.get('type'))) or 'text') or p.get('text') or p.get('body') or ''
-    else: w = mine or r.get('FinalText') or r.get('DraftText') or ''          # ...his own words where he changed them, sent or not
+    w = mine or went(r) or (went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')) or ''      # ...his own words where he changed them, sent or not
     w = ' '.join(str(w).split())
     return f'"{w[:300]}{"…" if len(w) > 300 else ""}"' if w else ''
 

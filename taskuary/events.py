@@ -165,7 +165,7 @@ def _card(e) -> str:
     if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
-    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}: \"{_flat(e['final'], 600)}\""
+    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -243,41 +243,62 @@ def came_under(store, tid: int) -> bool:
     return any(lo < m < hi for m in ms for lo, hi in span.values())
 def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
-    through there): one event per state it reaches, a state being what its event says - a draft rewritten in place, or a line added under
-    its error, is the same state. A send still going out is no state yet."""
-    if not r or not r.get('TaskId') or not r.get('ReviewId'): return
-    from . import card, general, proposals
-    from .cardqueue import _pressed, _words, what
-    from .conversation import unwritten
-    r = store.get_review(r['ReviewId']) or r
-    # ...what became of it, never whether it waits on him now (view's `waits`/`lit`): the task's off-table - every pending card judged moved past
-    # or queued, the chat's inputs and holds read for it - was read for each card event a press wrote (release-40 CI: a Dismiss ran 318 statements)
-    if card.state_of(r) == 'pressed' or r.get('Status') == 'held' or unwritten(r): return     # ...a send still going out is no state yet; a reply nobody wrote is no card
-    v = card.view(store, r, off=())
+    through there): one event per state it reaches, a state being what its event says (_state) - a draft rewritten in place, or a line added
+    under its error, is the same state. A send still going out is no state yet."""
+    if not r or not r.get('TaskId') or not r.get('ReviewId') or not (r := store.get_review(r['ReviewId']) or r) or not (body := _state(store, r)): return
+    from . import general, proposals
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]
-    try: label = what(store, {'rids': [rid], 'rows': [r]}, True)
-    except Exception: label = ''
-    # ...HIS WORDS, where he changed the card's before pressing: what went, or what he pressed Send on that did not go
-    went, snap = str(r.get('FinalText') or ''), (store._one('SELECT Text FROM draft_snapshot WHERE ReviewId=? ORDER BY Id DESC LIMIT 1', (rid,)) or {}).get('Text')
-    pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
-    final = went if r.get('Kind') != 'action' and pressed and went.split() and (snap.split() != went.split() if snap else v['verb'] == 'edited') else ''
-    answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
-    # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
-    passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
-                                                         "ORDER BY Id DESC LIMIT 1", (tid,))
-    by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
     # ...UP AGAIN only where it had stopped waiting (his live task, 2026-12-03: each card's second write, a beat after it was raised, read
     # "up for his press again" - it had never been anything else)
     came_back = bool(olds) and (olds[-1].get('state') != 'pending' or bool(olds[-1].get('error')))
-    body = dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
-                final=final, error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
-                back=came_back and v['state'] == 'pending' and not v['error'], **_went(store, r, v))
+    body['back'] = came_back and body['state'] == 'pending' and not body['error']
     if olds and _card(olds[-1]) == _card(body): return
     # ...ITS OWN CALL'S, where a turn at work wrote it - NEVER WHAT AN INPUT GREYED (walk 25, 2026-11-26: his press marks the task at work before
     # his line is heard, so the greying that line did was filed as the turn's own and never said - it answered "waiting for your Send" over a
     # greyed card): that is the input's doing, told to the turn the input begins
     add(store, tid, 'card', f'card:{rid}:{len(olds)}:{_card(body)[:200]}', **body, own=general.at_work(tid) and not proposals.greyed_by_input(r))
+
+
+def stands(store, rids) -> str:
+    """THE CARDS `rids` AS THEIR RECORDS STAND NOW, each in the one sentence its event says it in (_card) - what a call held at them is answered
+    where its wait ended with none of them settled for it to hear (a run that replaced them, a restart, its turn over): never what the call
+    said as it raised them."""
+    return '\n'.join(_card(b) for r in map(store.get_review, rids) if r and (b := _state(store, r)))
+
+
+def _state(store, r: dict) -> dict | None:
+    "What card row `r` is now, as its event holds it - None for one that is no state yet (a send still going out; a reply nobody wrote)."
+    from . import card, proposals
+    from .cardqueue import _pressed, _words, went, what
+    from .conversation import unwritten
+    # ...what became of it, never whether it waits on him now (view's `waits`/`lit`): the task's off-table - every pending card judged moved past
+    # or queued, the chat's inputs and holds read for it - was read for each card event a press wrote (release-40 CI: a Dismiss ran 318 statements)
+    if card.state_of(r) == 'pressed' or r.get('Status') == 'held' or unwritten(r): return None
+    v = card.view(store, r, off=())
+    tid, rid = int(r['TaskId']), int(r['ReviewId'])
+    try: label = what(store, {'rids': [rid], 'rows': [r]}, True)
+    except Exception: label = ''
+    # ...EXACTLY WHAT WENT, ALWAYS (the walk, 2026-12-07: he picked one of two versions of a reply, the held call heard only "Sent the reply to
+    # Marcus", and its agent told him "whichever you chose on the card"): the words his press sent - or that he pressed Send on and that did
+    # not go - on every card with words, changed by him or not; a version he picked, by its label
+    pressed = v['mark'] == 'approved' or v['state'] == 'pending' and v['error']
+    final = went(r) if pressed else ''
+    answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
+    # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
+    passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
+                                                         "ORDER BY Id DESC LIMIT 1", (tid,))
+    by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
+    return dict(rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
+                final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
+                back=False, **_went(store, r, v))
+
+
+def _picked(r: dict, final: str) -> str:
+    "' (the version he picked, \"Friday\")' where the words that went are one of the versions its agent gave (store.set_review_versions) - else ''."
+    try: vs = json.loads(r.get('Versions') or '[]') or []
+    except (TypeError, ValueError): vs = []
+    return next((f" (the version he picked, \"{_flat(v.get('label'), 80)}\")" for v in vs if final and str(v.get('text') or '').split() == final.split()), '')
 
 
 def _went(store, r: dict, v: dict) -> dict:

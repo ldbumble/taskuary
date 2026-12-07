@@ -834,29 +834,46 @@ def held(store, tid, out, raised: list, s):
     except ValueError: got = None
     named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
     if not (cand := list(dict.fromkeys([*raised, *named]))): return out
-    if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None: return out
-    # ...AND ONLY THAT (the hold probe, 2026-12-01: "it waits and nothing went" beside "he changed your words and sent it" - one answer saying
-    # two opposite things): what the call said before his press is over once he has pressed
+    # ...ONE ANSWER, ON EVERY RELEASE (the walk, 2026-12-07: a routine's next run greyed the card, the held propose was let go with what it
+    # said as it raised it - "Waiting on the owner's press", "Waiting for his press now" - and its agent raised the post again): once a call
+    # has waited at a card, what it said before is over, settled or not
+    waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
+    if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None and not waited: return out
     return came(store, cand, said, {k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got})
-def came(store, rids, said: str, base: dict = None) -> str:
-    """A held call's answer: `done`, each card's state as its record holds it (card.state_of) - a card his press settled read by its verdict,
-    so his no reads "rejected", never "done" (rule 2: his no is told as his own); `came_of_it`, what came of it, said once."""
-    from . import card
+def came(store, rids, said: str = None, base: dict = None) -> str:
+    """A HELD CALL'S ONE ANSWER: `done`, each card's state as its record holds it (card.state_of) - a card his press settled read by its verdict,
+    so his no reads "rejected", never "done" (rule 2: his no is told as his own); `came_of_it`, what came of it, said once (`said`: its cards'
+    events, told as the wait heard them). `said` None - its wait over with nothing heard: a card that still stands is said as its record
+    stands now (events.stands); what came of one settled went to its agent by a turn of its own (handed_on: his answer reaches it once,
+    never a second time through a call nobody may read), so the call says only that, and where the record is."""
+    from . import card, events, proposals
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
+    if said is None and not any(card.state_of(r) in ('pending', 'pressed') for r in rows):
+        return _j({**(base or {}), 'done': 'raised - its wait at the card ended before what came of it could be given to this call',
+                   'next': "my_task shows the task's cards and what came of each"})
+    said = events.stands(store, [r['ReviewId'] for r in rows]) if said is None else said
     # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06, as left_open): its call answered {"ok": true, "done": "rv1 set
     # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
-    aside = [r for r in rows if card.state_of(r) == 'set_aside']
-    st = lambda r: 'never answered (set aside as he wrote his line)' if r in aside else (card.settled_as(r) or s if (s := card.state_of(r)) == 'done' else s).replace('_', ' ')
+    # ...and WHY it was set aside is its record's (the same walk: a card a routine's next run replaced read "set aside as he wrote his line")
+    state = {r['ReviewId']: card.state_of(r) for r in rows}
+    aside = [r for r in rows if state[r['ReviewId']] == 'set_aside']
+    why = lambda r: 'set aside as he wrote his line' if proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
+    st = lambda r: f'never answered ({why(r)})' if r in aside else (card.settled_as(r) or s if (s := state[r['ReviewId']]) == 'done' else s).replace('_', ' ')
     done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
     # ...AND HIS LINE THAT SET IT ASIDE, UNANSWERED ON HIS SCREEN, IS SAID SO WITH THE WAY ON (the owner, 2026-12-07: "b. i told you this 45 times" -
     # his "why did you say Friday?" under the reply was met by the card again, or by a question card): which of his lines asks and which only
     # changes the card is the agent's to read; that none of its words answer it yet is a fact
-    nxt = {'next': 'answer his line in your words, then raise what still applies as a new card'} if unanswered_aside(store, rows[0]['TaskId']) else {}
+    nxt = {'next': 'answer his line in your words, then raise what still applies as a new card'} if rows and unanswered_aside(store, rows[0]['TaskId']) else {}
     # ...AND HIS LINE ITSELF, from the transcript (the owner, 2026-12-07: a sign-in hand-off set aside by "just want the list in a new table" was
     # answered with the card's greying alone - his words rode only on an event that had not come yet - and the agent said again it waited on his
     # sign-in, nothing on his screen): the line that set it aside is a fact of the answer, never left to timing
     his = {'he_wrote': w} if aside and (w := his_line(store, rows[0]['TaskId'])) and w not in (said or '') else {}
     if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", **his, 'meanwhile': said, **nxt})
+    # ...NOR IS ONE THAT STILL STANDS - its call's wait over before his press, which reaches the agent as its next turn - OR ONE WHOSE PRESS FAILED
+    # ("done": "rv1 failed" under "ok": true read as an act that went)
+    if any(x in ('pending', 'pressed') for x in state.values()):
+        return _j({**(base or {}), 'not_done': f'{done} - nothing of it went', 'stands': said, 'next': 'what comes of his press reaches you as your next turn'})
+    if 'failed' in state.values(): return _j({**(base or {}), 'ok': False, 'not_done': done, 'came_of_it': said, 'next': 'what still applies is a new card of yours'})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 
@@ -1356,7 +1373,9 @@ def call_of(name: str, a=None, *bad) -> str:
     if name not in TOOLS and name not in HANDS: return f'call {name} again with that changed'
     from .docsync import system_call
     ex = example(name, a, bad)
-    if name == 'run_system' and str(ex.get('type')) in __import__('taskuary.reports', fromlist=['REGISTRY']).REGISTRY: ex = system_call(ex['type'], ex.get('connector_id'))
+    # ...its type's own fields, under what the call gave that was right - and each field it lacked (`bad`), so it is never the call refused
+    if name == 'run_system' and str(ex.get('type')) in __import__('taskuary.reports', fromlist=['REGISTRY']).REGISTRY:
+        ex = {**system_call(ex['type'], ex.get('connector_id'), bad), **{k: v for k, v in ex.items() if k not in bad}}
     return f'call {name} {json.dumps(ex, ensure_ascii=False, default=str)}'
 IMPLIED = {'browser': {'act': ('open', 'url')}}
 # ...but a tool that reads its own shapes past its schema - an old kind's call, a view's entry whose kind its fields say - answers them itself,
@@ -1583,6 +1602,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if isinstance(r, dict) and isinstance(r.get('write'), dict):
             card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
             return _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip)
+        # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
+        if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
         # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
         if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
         return _out(_j(r), fence_it=True)
@@ -1772,7 +1793,8 @@ def unanswered_aside(store, tid):
     from . import card
     if not str(tid or '').isdigit(): return None
     r = next(iter(store._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId DESC LIMIT 1", (int(tid),))), None)
-    return r['ReviewId'] if r and card.state_of(r) == 'set_aside' and not any(x.startswith('your words') for x in on_screen(store, tid)) else None
+    from .proposals import greyed_by_input
+    return r['ReviewId'] if r and card.state_of(r) == 'set_aside' and greyed_by_input(r) and not any(x.startswith('your words') for x in on_screen(store, tid)) else None
 def on_screen(store, tid) -> list:
     """What task `tid`'s agent put on his screen since his newest line, as its transcript holds it: words by their first line, a view, files,
     a card - [] for nothing."""
@@ -1814,10 +1836,10 @@ def owed(store, tid, met: bool = False) -> list:
     """[{what, fact}] owed on task `tid`: its newest card where his line set it aside before he pressed or dismissed it - unless `met`, the agent
     having read his line as settling it - and each mail a person wrote while its agent worked, after his last line, that nothing answered: no
     card raised on it or since, no message of his own since, its status still as it landed. `what` is what his screen says, `fact` the agent's."""
-    from .card import state_of
     from .cardqueue import what
     from .channels import by_card
     from .general import USER_TYPE
+    from .proposals import greyed_by_input
     from .wrapup import reads_reply_row
     tid, out, at = int(tid), [], lambda x: str(x or '').replace('T', ' ')[:19]
     cards = store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))
@@ -1825,7 +1847,7 @@ def owed(store, tid, met: bool = False) -> list:
     # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
     # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
     # ...and a card he answered past with his own mail on its thread (he replied himself, outside the app) is answered, not owed
-    if r and not met and state_of(r) == 'set_aside' and not any(at(m.get('SentAt') or m.get('CreatedAt')) >= at(r.get('CreatedAt')) for m in store._rows(
+    if r and not met and greyed_by_input(r) and not any(at(m.get('SentAt') or m.get('CreatedAt')) >= at(r.get('CreatedAt')) for m in store._rows(
             "SELECT * FROM message WHERE TaskId=? AND (Status='context' OR Direction='out')", (tid,)) if not by_card(m)):
         w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True)
         out.append({'what': f'{w} - never answered', 'fact': f"{w.capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen "

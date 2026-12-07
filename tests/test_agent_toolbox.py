@@ -2092,8 +2092,9 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
             for k in reads[:1]:
                 ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
                 # ...ran, or reached the card's own road and failed on what the card holds (a screen with no provider to borrow)
-                reached = ran == [k] or ('"ok": false' in said and 'queued' not in said and 'agent tool' not in said)
-                if err or not reached: missing[cat['type']] = f'its read {k} did not run: {said[:200]}'
+                # ...which is not done, said so in the one shape every refusal takes (never "Done" around its error)
+                reached = ran == [k] and not err or (err and said.startswith(agenttools.NOT_DONE) and 'queued' not in said and 'agent tool' not in said)
+                if not reached: missing[cat['type']] = f'its read {k} did not run: {said[:200]}'
             for k in writes[:1]:
                 ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
                 if ran: missing[cat['type']] = f'its write {k} ran with no press'

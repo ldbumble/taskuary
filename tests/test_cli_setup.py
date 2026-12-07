@@ -85,15 +85,13 @@ class EndpointTests(unittest.TestCase):
         self.addCleanup(self.term.stop); self.addCleanup(self.find.stop); self.addCleanup(self.ok.stop)
         self.addCleanup(lambda: term.SESSIONS.pop('fake123', None))
 
-    def test_it_opens_a_setup_task_the_board_will_show(self):
+    def test_it_opens_a_pane_on_its_card_and_no_task(self):
+        """The owner, 2026-12-07: "this is useless task anyway - remove this that setup becomes task"."""
+        before = len(server.store.list_tasks(active_only=False))
         r = c.post('/api/cli/setup', json={'name': 'claude'})
         self.assertEqual(r.status_code, 200, r.text)
-        tid = r.json()['taskId']
-        task = server.store.get_task(tid)
-        self.assertEqual(task['Kind'], 'setup')
-        self.assertEqual(task['Status'], 'in_progress')
-        self.assertIn('cli:claude', str(task['Tags']))
-        self.assertIn('Claude Code', task['Title'])          # the label, not the bare recipe name
+        self.assertIsNone(r.json()['taskId'])
+        self.assertEqual(len(server.store.list_tasks(active_only=False)), before)
 
     def test_the_pane_keeps_no_transcript_and_nothing_is_typed_for_the_owner(self):
         from taskuary import terminal as term
@@ -105,26 +103,12 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(t.argv, ['/x/claude'])
 
     def test_a_second_press_reattaches_instead_of_starting_a_second_one(self):
-        first = c.post('/api/cli/setup', json={'name': 'claude'}).json()
-        again = c.post('/api/cli/setup', json={'name': 'claude'}).json()
-        self.assertTrue(again['existing'])
-        self.assertEqual(again['taskId'], first['taskId'])
-
-    def test_a_press_after_the_pane_died_reuses_the_open_task(self):
-        """A CLI that crashed on launch left an "interrupted" Set up task per press (TQ-0726)."""
         from taskuary import terminal as term
         first = c.post('/api/cli/setup', json={'name': 'claude'}).json()
-        term.SESSIONS['fake123'].alive = False
         again = c.post('/api/cli/setup', json={'name': 'claude'}).json()
-        self.assertFalse(again['existing'])                   # a new pane...
-        self.assertEqual(again['taskId'], first['taskId'])    # ...on the same task
-
-    def test_a_finished_set_up_is_not_reopened(self):
-        from taskuary import terminal as term
-        first = c.post('/api/cli/setup', json={'name': 'claude'}).json()
-        term.SESSIONS['fake123'].alive = False
-        server.store.update_task(first['taskId'], {'Status': 'done'}, 'owner')
-        self.assertNotEqual(c.post('/api/cli/setup', json={'name': 'claude'}).json()['taskId'], first['taskId'])
+        self.assertTrue(again['existing']); self.assertEqual(again['sid'], first['sid'])
+        term.SESSIONS['fake123'].alive = False                # ...and once it ended, a press opens a new pane
+        self.assertFalse(c.post('/api/cli/setup', json={'name': 'claude'}).json()['existing'])
 
     def test_an_unknown_cli_is_refused(self):
         self.assertEqual(c.post('/api/cli/setup', json={'name': 'rm -rf /'}).status_code, 422)

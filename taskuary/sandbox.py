@@ -76,6 +76,12 @@ def policy() -> dict:
     "The one policy both walls are built from."
     return {'deny': denied(), 'back': back(), 'home': str(agent_home())}
 
+BUILD = {'left': 0, 'of': 0}           # the wall going on his places in the background (sandbox_win.build): how many left, of how many
+
+def building() -> str:
+    "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it, the card says it)."
+    return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
+
 def why_not() -> str:
     "'' where the wall can be built here now, else why not in one line (the card and the held start say it)."
     p = platform()

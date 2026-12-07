@@ -44,11 +44,11 @@ def main():
         done, t = threading.Event(), time.monotonic()
         if not sw.build(then=done.set): fail('the background wall did not start')
         time.sleep(0.2)
-        if sw.building():
+        if sandbox.building():
             try: start(); fail('an agent started while the wall was still going on')
             except sandbox.WallError as e: ok(f'a start while it goes on waits: {sandboxsetup.held(e)}')
         if not done.wait(1800): fail('the wall was not on after 30 minutes')
-        ok(f'the wall went on in the background in {time.monotonic() - t:.1f}s ({sw.BUILD["of"]} places)')
+        ok(f'the wall went on in the background in {time.monotonic() - t:.1f}s ({sandbox.BUILD["of"]} places)')
     t = time.monotonic(); p = start()
     out, err = p.communicate(timeout=120)
     if not out.strip(): fail(f'the walled agent said nothing: {err[-2000:]}')

@@ -161,7 +161,7 @@ def card() -> dict:
     "The AI CLI agents card's one line about the wall, and its press ('Set up' or none). Reads only."
     if not sandbox.platform(): return {'walled': False, 'line': sandbox.why_not(), 'press': ''}
     if (why := sandbox.why_not()): return {'walled': False, 'line': why, 'press': 'Set up'}
-    if (b := building()): return {'walled': False, 'line': b, 'press': ''}
+    if (b := sandbox.building()): return {'walled': False, 'line': b, 'press': ''}
     b = broken()
     return {'walled': True, 'press': '', 'broken': b,
             'line': 'agents are walled in' + (f" - these MCP servers of yours may not work inside it: {', '.join(b)}" if b else '')}
@@ -193,12 +193,6 @@ def set_up(store=None) -> dict:
     if (why := sandbox.why_not()): return {**card(), 'error': why}
     if store is not None: build(store)
     return card()
-
-def building() -> str:
-    "'' unless the wall is still going on his folders (Windows: sandbox_win.build) - then that fact."
-    if os.name != 'nt' or sandbox.platform() != 'win': return ''     # ...its module is Windows' own: never imported elsewhere
-    from . import sandbox_win
-    return sandbox_win.building()
 
 def build(store):
     """The wall put on his folders in the background where it is missing (at Set up and at every launch), then the folders he let agents into
@@ -274,7 +268,7 @@ def held(e) -> str:
     "The one line for a start that waits for the wall (sandbox.WallError behind `e`) - '' for any other failure."
     from .general import _chain
     w = next((str(x).rstrip('.') for x in _chain(e) if isinstance(x, sandbox.WallError)), None)
-    if w and building(): return f"{w[:1].upper()}{w[1:]} - the agent starts by itself once it is done"
+    if w and sandbox.building(): return f"{w[:1].upper()}{w[1:]} - the agent starts by itself once it is done"
     return f"{w[:1].upper()}{w[1:]} - press Set up on Setup's {STEP} step: the agent starts once its wall is up" if w else ''
 
 def waits() -> bool:

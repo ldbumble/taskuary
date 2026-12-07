@@ -30,7 +30,7 @@ def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monke
     still. It goes on in the background now (build); a start meanwhile waits in the queue, told it starts by itself - never Set up again."""
     from unittest import mock
     from taskuary import sandbox, sandboxsetup
-    monkeypatch.setitem(sw.BUILD, 'of', 3); monkeypatch.setitem(sw.BUILD, 'left', 2)
+    monkeypatch.setitem(sandbox.BUILD, 'of', 3); monkeypatch.setitem(sandbox.BUILD, 'left', 2)
     with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'), mock.patch.object(sw, 'mend', side_effect=AssertionError('no wall is walked at a start')),          mock.patch.object(sandbox, 'platform', return_value='win'):
         with pytest.raises(sandbox.WallError) as e: sw.popen(['agent'], {'home': '.'})
         line = sandboxsetup.held(e.value)

@@ -176,12 +176,7 @@ def mend(policy: dict, s=None) -> list:
         if os.path.lexists(p) and not has(p, s, aces(p, mode, mask)): set_ace(p, s, mode, mask); done.append(p)
     return done
 
-BUILD = {'left': 0, 'of': 0}                 # the wall going on his places in the background (build): how many left, of how many
 _BUILD = threading.Lock()
-
-def building() -> str:
-    "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it: popen)."
-    return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
 
 def build(policy: dict = None, then=None) -> bool:
     """Every ACE the wall is missing put on, in a thread of its own, as HIM - he may change the ACL of his own files, no admin - at background
@@ -189,6 +184,7 @@ def build(policy: dict = None, then=None) -> bool:
     never stop the machine. Starts meanwhile wait (popen); `then()` once it is done. False where one is already going."""
     if not _BUILD.acquire(blocking=False): return False
     from . import sandbox
+    BUILD = sandbox.BUILD
     def go():
         k = _dll('kernel32'); me = k.GetCurrentThread(); k.SetThreadPriority(me, 0x00010000)       # THREAD_MODE_BACKGROUND_BEGIN
         try:
@@ -359,9 +355,10 @@ def _prune():
 def popen(argv, policy: dict, task=None, **kw):
     "Start `argv` as the agents' user, behind the wall (sandbox.popen calls this once why_not() said ''). kw as subprocess.Popen takes."
     from . import spawn
+    from . import sandbox
     from .sandbox import WallError
     s, t = sid(), time.monotonic()
-    if (b := building()): raise WallError(b)
+    if (b := sandbox.building()): raise WallError(b)
     try: LAST['mended'] = mend(policy, s)
     except OSError as e: raise WallError(f'the wall could not be checked: {e}')
     LAST['mend_ms'] = round((time.monotonic() - t) * 1000)

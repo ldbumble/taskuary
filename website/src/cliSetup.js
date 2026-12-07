@@ -13,8 +13,8 @@ export const signinView = (st) => {
   const who = st?.title || "The CLI";
   if (!st) return { wait: true, line: `Starting ${who}'s sign-in…` };
   if (!st.alive) return { wait: true, line: "Checking the sign-in…" };
-  if (!st.url) return { wait: true, line: `Starting ${who}'s sign-in…` };
-  const at = st.opened ? `${who}'s sign-in page is open in your browser` : `${who}'s sign-in page is ready`;
+  if (!st.url && !st.asks) return { wait: true, line: `Starting ${who}'s sign-in…` };
+  const at = !st.url ? `${who}'s sign-in page is open in your browser` : st.opened ? `${who}'s sign-in page is open in your browser` : `${who}'s sign-in page is ready`;
   if (st.code) return { line: `${at}. Enter this code there:`, code: st.code };
   if (st.asks) return { ask: true, line: st.sent ? `${who} asks for the code again - paste the newest one from the page.`
     : `${at}. Sign in there, then paste the code it gives you here.` };

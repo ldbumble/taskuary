@@ -287,7 +287,15 @@ class ACPCoding:
         term.SESSIONS.pop(self.sid, None)
         logger.warning(f'acp: {self.cli} coding session did not start ({e})')
         general.answered(self.task_id, every=True)
-        self.store.add_comment(self.task_id, 'router', 'agent', agents.HELD_ONLY.format(cli=self.cli.capitalize(), why=f' ({_said(e)})'))
+        # ...BY THE ONE ROAD A FAILED TRY TAKES (general.say_failure): its turn ended, failed, the why and the way on its line in the chat - a bare
+        # comment never reached the transcript, and his line stood under "waiting to start" with nothing said (the owner's live app, 2026-12-07)
+        # ...and SAID AS WHAT IT IS, with the way on: an adapter that cannot start a session for a CLI signed out answers "Internal error" - the
+        # CLI's own status is asked, and a sign-in missing (the agents' own, inside the wall) is said with the press that fixes it
+        from . import clisetup
+        try: out = clisetup.signed_in(self.cli) is False
+        except Exception: out = False
+        why = agents.signed_out_msg(self.cli, 'not signed in', self.cli) if out else agents.HELD_ONLY.format(cli=self.cli.capitalize(), why=f' ({_said(e)})')
+        general.say_failure(self.store, self.task_id, [], why)
         term.release_task(self.store, self.task_id, 'terminal')
         self._emit_end()
 

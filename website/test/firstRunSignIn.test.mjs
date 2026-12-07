@@ -36,3 +36,10 @@ test("the sign-in card says what really happened and asks only what the CLI asks
   assert.equal(dev.code, "WDJB-MJHT"); assert.equal(dev.ask, undefined);
   assert.equal(signinView({ ...st, alive: false }).line, "Checking the sign-in…");
 });
+
+// the owner's live app, 2026-12-07: Claude asked "Paste code here" before its link was read, and no box came - he pasted into the terminal,
+// where nothing happened. The ask alone draws the box
+test("a CLI that asks for its code has the box, its link read or not", () => {
+  const v = signinView({ title: "Claude Code", alive: true, url: "", opened: false, code: "", asks: true, sent: false });
+  assert.equal(v.ask, true); assert.match(v.line, /paste the code it gives you here/);
+});

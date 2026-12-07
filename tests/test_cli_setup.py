@@ -196,7 +196,7 @@ class SigninFlowTests(unittest.TestCase):
         import fake_login_cli as fake
         with mock.patch('webbrowser.open') as opened:
             sid = self.start()
-            st = self.state(sid, lambda s: s['asks'])
+            st = self.state(sid, lambda s: s['asks'] and s['url'])
             self.assertEqual(st['url'], fake.URL)                 # whole, though the CLI broke it over 30-column rows
             self.assertTrue(st['opened']); self.assertEqual(st['code'], '')
             opened.assert_called_once_with(fake.URL)              # once, and never the docs link above it
@@ -226,3 +226,16 @@ class SigninFlowTests(unittest.TestCase):
     def test_an_agent_may_not_type_a_code_and_a_pane_that_is_no_set_up_has_no_sign_in(self):
         self.assertTrue(guard.denied('POST', '/api/cli/setup/abc/code'))
         self.assertEqual(c.get('/api/cli/setup/nope/signin').status_code, 404)
+
+
+def test_its_box_is_offered_whenever_it_asks_for_a_code_and_a_links_characters_are_never_a_code():
+    """The owner's live app, 2026-12-07: Claude's sign-in printed its link and "Paste code here if prompted", and no box came - he pasted into
+    the terminal, where nothing happened. A link's own characters read as a code it showed him (a piece shaped like WDJB-MJHT inside it), and a
+    link not yet read held the box back. The box stands whenever it asks; a code is never read out of a link."""
+    from types import SimpleNamespace
+    from taskuary import clisetup
+    out = ("Browser didn't open? Use the url below to sign in\r\n"
+           "https://auth.vendor.example/oauth/authorize?code=true&state=ab-QWER-TYUI9&x=1\r\n\r\nPaste code here if prompted > ")
+    t = SimpleNamespace(sid='s1', cols=200, rows=12, alive=True, tail_chars=lambda n: out, pty=SimpleNamespace(alive=lambda: True))
+    st = clisetup.Signin(t).state()
+    assert (st['code'], st['asks']) == ('', True)

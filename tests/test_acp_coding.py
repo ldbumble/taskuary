@@ -792,3 +792,21 @@ def test_a_coding_turns_end_turn_is_filed_as_a_chats_and_its_send_wakes_it_only_
     assert filed[-1]['nothing_left'] is end['nothing_left']
     assert bool(general.approved(s, tid, 'Send', 'the reply was sent', review=sent_card(s, tid, then))) is bool(then)
     if not then: assert rulebook.recommended_task(s, tid)['verb'] == 'close', 'its own "nothing left" lights Mark done'
+
+
+def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):
+    """The owner's live app, 2026-12-07: his line started a turn on Claude, whose adapter answered "session/new: Internal error" - the agents' own
+    Claude had no sign-in inside the wall. The failure was a comment the chat never draws: his line stood under "waiting to start", nothing said.
+    It ends his turn, failed, by the one road (general.say_failure) - and a CLI signed out is said so, with the press that signs it in."""
+    from taskuary import clisetup
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: False)
+    chatlog.starting(s, tid)                                    # ...his line's turn, standing as it did on his screen
+    open_(s, tid, repo, seed='what is the bug here?')
+    def ended():
+        rows = list(s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,)))
+        return rows and rows[0]['State'] not in chatlog.LIVE and rows[0]
+    assert until(ended), 'his turn never ended - it still reads as waiting to start'
+    said = json.dumps(chatlog.serve(s, tid))
+    assert "isn't signed in" in said and 'Set it up' in said, said[-600:]

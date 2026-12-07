@@ -80,7 +80,7 @@ export const CliPane = ({ pane, height = "46vh", hint = true, onExit, signin = t
 export const CliSignin = ({ pane, shown = false, onExit, onCheck }) => {
   const sid = pane?.sid, [st, setSt] = useState(null), [none, setNone] = useState(false);
   const [code, setCode] = useState(""), [sending, setSending] = useState(false), [err, setErr] = useState(""), [details, setDetails] = useState(false);
-  const ended = useRef(false);
+  const ended = useRef(false), askedRef = useRef(false);
   useEffect(() => {
     if (!sid) return undefined;
     let on = true; ended.current = false; setSt(null); setNone(false);
@@ -96,8 +96,12 @@ export const CliSignin = ({ pane, shown = false, onExit, onCheck }) => {
     try { setSt((await api.post(`/api/cli/setup/${sid}/code`, { code })).data); setCode(""); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "that did not go through"); } finally { setSending(false); }
   };
-  if (!sid || none || (shown && !st?.url)) return null;
-  const v = signinView(st);
+  // ...and ITS BOX STAYS once asked, until his code is sent (the owner, 2026-12-07: "box is there but i can't type into it"): Claude redraws its
+  // screen, the ask line left the last rows read now and then, and the box went and came back under his typing every 1.5 s
+  const asked = !!st?.alive && (!!st?.asks || (askedRef.current && !st?.sent));
+  askedRef.current = asked;
+  if (!sid || none || (shown && !st?.url && !asked)) return null;   // ...its box whenever the CLI asks for a code, link seen or not
+  const v = signinView(st && { ...st, asks: asked });
   return (
     <Box data-tq-signin="" sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start", mb: shown ? 1 : 0, width: "100%" }}>
       <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>{v.wait && <CircularProgress size={14} />}

@@ -195,14 +195,14 @@ class Signin:
     def state(self) -> dict:
         from .terminal import plain, render_visible
         raw, url = self.t.tail_chars(30000), self.url             # read by the tap, once a burst is over - never half of one
-        said = plain(raw).splitlines()
+        said = [re.sub(r'\S+://\S+', ' ', ln) for ln in plain(raw).splitlines()]      # ...a code is never a link's own characters
         code = next((m.group(0) for i in reversed(range(len(said))) if re.search(r'\bcode\b', said[i], re.I)
                      for m in [_DEVICE.search(' '.join(said[i:i + 3]))] if m), '')
         rows = [r.strip() for r in render_visible(raw, self.t.cols, self.t.rows).splitlines() if r.strip()]
         ask = next((r for r in rows[-4:] if _ASK.search(r)), '')
         typed = bool(ask and self.sent and self.sent[:12] in ask)          # his code is in its box: it is on it, not asking again
         return {'sid': self.t.sid, 'title': self.title, 'alive': self.alive(), 'url': url, 'opened': url in self.opened, 'code': code,
-                'asks': bool(url and ask and not code and not typed), 'sent': bool(self.sent), 'last': rows[-1] if rows else ''}
+                'asks': bool(ask and not code and not typed), 'sent': bool(self.sent), 'last': rows[-1] if rows else ''}
 
     def alive(self) -> bool:
         "Its process, asked: the pane's reader hears a Windows pty close seconds after the CLI has exited signed in."

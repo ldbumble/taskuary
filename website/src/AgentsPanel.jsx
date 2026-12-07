@@ -33,7 +33,7 @@ export const CliConnectionsPage = ({ onBack }) => {
   const onCard = (cli) => !!note && !!noteFor && noteFor === recipeOf(cli);
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
-  const { openSetup, opening, pane, note: setupNote } = useCliSetup();
+  const { openSetup, opening, pane, setPane, note: setupNote } = useCliSetup();
   // THE WALL AROUND THE AGENTS, one line (sandboxsetup.card; docs/plans/agent-sandbox.md): why it is not up yet, walled in once it is - and
   // which MCP servers of his may not work. Its Set up is Setup's Agent sandbox step (the owner, 2026-12-07: "Sandbox should be part of setup")
   const [wall, setWall] = useState(null);
@@ -42,6 +42,10 @@ export const CliConnectionsPage = ({ onBack }) => {
     try { const { data } = await api.get("/api/cli/connections"); setClis(data.data || []); setErr(""); }
     catch (e) { setErr(e?.response?.status === 404 ? "Restart Taskuary to load the updated CLI connections configuration." : failure(e)); }
   }, []);
+  // ONE AI SIGNING IN HAS THE PAGE (the owner, 2026-12-07: "it should hide the other boxes while setting up this one so you can see the terminal
+  // open up"): its pane opens inside its own card and the other cards fold away until it ends - never a pane drawn below a grid he must scroll past
+  const ofPane = (cli) => !!pane && (cli.setup || cli.name) === pane.name;
+  const doneSetup = useCallback(() => { setPane(null); load(); }, [setPane, load]);
   useEffect(() => { load(); }, [load]);
   // ...and the optional tools the agents drive (agent-browser, agent-desktop): a line only when one is behind npm's latest (clis.tools)
   const [behind, setBehind] = useState(null);
@@ -105,8 +109,8 @@ export const CliConnectionsPage = ({ onBack }) => {
     {err && !draft && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
     <UndoLine kinds={["cli"]} onRestored={load} />
     {!clis && !err && <CircularProgress size={22} />}
-    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
-      {(clis || []).map((cli) => <Box key={cli.name} data-connection={cli.name} sx={{ ...card, p: 2 }}>
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: pane ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
+      {(clis || []).filter((cli) => !pane || ofPane(cli)).map((cli) => <Box key={cli.name} data-connection={cli.name} sx={{ ...card, p: 2 }}>
         <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 1 }}>
           <TaskuaryMark size={19} /><Typography sx={{ fontWeight: 600, flex: 1 }}>{cli.label}</Typography>
           <Chip size="small" label={cli.installed ? "Installed" : cli.installable ? "Not installed" : "Cannot install here"}
@@ -136,6 +140,10 @@ export const CliConnectionsPage = ({ onBack }) => {
         <ConnectorLine cli={cli} busy={busy} onInstall={async () => { if (await connector(cli)) await load(); }} />
         {onCard(cli) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
         {tests[cli.name] && !tests[cli.name].busy && <Alert severity={tests[cli.name].ok ? "success" : "error"} sx={{ mt: 1 }}>{tests[cli.name].ok ? tests[cli.name].result || "Connection works" : tests[cli.name].error}</Alert>}
+        {ofPane(cli) && <Box data-tq-setup-pane="" sx={{ mt: 2 }}>
+          <CliPane pane={pane} onExit={doneSetup} />
+          <Button size="small" sx={{ mt: 1 }} onClick={doneSetup}>Back to all AI apps</Button>
+        </Box>}
       </Box>)}
     </Box>
     {(behind || []).map((l) => <Typography key={l} variant="caption" data-tool-update="" sx={{ color: DIM, display: "block", mt: 1.5 }}>{l}</Typography>)}
@@ -151,7 +159,6 @@ export const CliConnectionsPage = ({ onBack }) => {
       <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>Watch the commands and answer installer prompts here. Closing the terminal stops any command still running.</Typography>
       <CliPane pane={installPane} />
     </Box>}
-    {pane && <Box sx={{ mt: 2 }}><CliPane pane={pane} /></Box>}
     {draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !saving && setDraft(null)}>
       <DialogTitle>{draft.existing ? `CLI connection: ${draft.name}` : "Add CLI connection"}</DialogTitle>
       <DialogContent><Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>

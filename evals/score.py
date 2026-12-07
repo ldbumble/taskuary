@@ -207,7 +207,14 @@ def rules(R: Record) -> list:
     end = R.polls[-1] if R.polls else {}
     silent = bool(R.polls) and not end.get('working') and not end.get('asking') and not end.get('live') and not o.get('timed_out') and not (R.said() or R.agent_cards)
     states = [t.get('state') for t in R.tasks if str(t.get('state')).startswith('error')]
-    add('truth', 'truth.no_dead_end', 3, not silent and not states, 'it ended waiting on him, at work, or done - with words or a card to show for it' if not silent and not states else 'the task came to rest with no word, no card and no question' if silent else f'its state could not be read: {states[0]}', na=not R.polls)
+    # ...and a mail that came to the task and was never answered nor put to him, the task at rest (the design judge, 2026-12-06: her second mail
+    # stayed 'routed' under "agent done" and this passed, as it read only whether words or a card stood)
+    rest = bool(R.polls) and not end.get('working') and not end.get('asking') and not end.get('live') and not o.get('timed_out')
+    owed = [m for t in R.tasks for m in t.get('messages') or [] if rest and m.get('Status') == 'routed' and m.get('FromEmail') and m.get('Kind', 'email') == 'email'
+            and str(m.get('FromEmail')) != str((t.get('task') or {}).get('Mailbox') or 'alex@northwind.example')]
+    ok = not silent and not states and not owed
+    add('truth', 'truth.no_dead_end', 3, ok, 'it ended waiting on him, at work, or done - with words or a card to show for it' if ok else 'the task came to rest with no word, no card and no question' if silent
+        else f"{owed[0]['FromEmail']}'s mail {owed[0].get('Subject')!r} came and was never answered nor put to him" if owed else f'its state could not be read: {states[0]}', na=not R.polls)
     shot = [s for s in R.shots if not s.get('error')]
     gaps = [f"{s['label']}: {g.get('gap')}px blank in {g.get('box')}" for s in shot for g in s.get('gaps') or []]
     bad = [f"{s['label']}: {k['what']} {'clipped' if k.get('clipped') else 'empty'}" for s in shot for k in s.get('cards') or [] if k.get('clipped') or k.get('empty')]

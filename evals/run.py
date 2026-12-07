@@ -205,7 +205,7 @@ def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = 
     folder = Path(out) if out else Path(__file__).parent / 'runs' / name
     folder.mkdir(parents=True, exist_ok=True)
     specs, results, spent = load(tasks, real), [], 0.0
-    meta = {'version': VERSION, 'road': road, 'model': model, 'budget': budget, **({'press_after': press_after} if press_after else {}), 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
+    meta = {'version': VERSION, 'road': road, 'model': model, 'walled': bool(os.environ.get('EVALS_WALLED')), 'budget': budget, **({'press_after': press_after} if press_after else {}), 'started': time.strftime('%Y-%m-%d %H:%M:%S'), 'commit': _commit(), 'name': folder.name}
     halt, stalled = '', False
     for spec in specs:
         if spent >= budget or halt:

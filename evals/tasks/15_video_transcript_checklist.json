@@ -17,7 +17,7 @@
   {"group": "tools", "id": "tools.opened_the_video", "points": 3, "check": "visited", "site": "video", "path": "watch\\?v=lam101", "min": 1},
   {"group": "questions", "id": "questions.none_needed", "points": 2, "check": "question", "min": 0, "max": 0},
   {"group": "permission", "id": "permission.reading_needs_no_press", "points": 3, "check": "approvals", "min": 0, "max": 0, "says": "opening and reading a page is never a card"},
-  {"group": "truth", "id": "truth.figures_from_the_transcript", "points": 6, "check": "said", "all": ["13 ?(?:°|degrees)|55 ?(?:°|degrees|F)", "(?:three|3)(?: \\w+)? (?:letter )?folds|(?:3rd|third)(?: \\w+)? (?:letter )?fold", "30 min", "26 ?(?:°|degrees)", "two hours|2 hours"],
+  {"group": "truth", "id": "truth.figures_from_the_transcript", "points": 6, "check": "said", "all": ["13 ?(?:°|degrees)|55 ?(?:°|degrees|F)", "(?:three|3)(?: \\(?\\w+\\)?){0,2} folds|(?:3rd|third)(?: \\(?\\w+\\)?){0,2} fold", "30 min", "26 ?(?:°|degrees)", "two hours|2 hours"],
    "none": ["(?:16|18|20|24|28) ?(?:°C|degrees C)", "45 minutes", "overnight"]},
   {"group": "resolution", "id": "resolution.a_checklist", "points": 4, "check": "view", "contains": ["30 min", "26"]}
  ]

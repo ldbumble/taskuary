@@ -5,7 +5,6 @@
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import { keptWidth } from "./chatLayout.js";
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -16,7 +15,6 @@ import { CcRow, DraftField, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { MdLine } from "./md.jsx";
-import { listCap } from "./bulkCard.js";
 import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
@@ -28,11 +26,10 @@ import { CODE, CODE_WRAP } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
-  // ...`box`: the card this frame is what came of (a pressed card's line, a draft he said no to) - it stands at the height that card had (BOX)
-  const h = box != null && BOX.get(String(box)), w = box != null && WIDE.get(String(box));
+  // ...`box`: the card this frame is what came of (a pressed card's line, a draft he said no to) - it stands at the width that card had (WIDE)
+  const w = box != null && WIDE.get(String(box));
   return (
-    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`}
-      sx={h ? { ...sx, boxSizing: "border-box", height: h, overflowY: "auto" } : sx} {...(h ? { "data-tq-kept-box": "" } : {})} {...rest}
+    <Box ref={frameRef} component={as} className={`tq-turn-frame${wide ? " tq-turn-wide" : ""}${className ? ` ${className}` : ""}`} sx={sx} {...rest}
       {...(w ? { style: { ...rest.style, ...keptWidth(w) } } : {})}>
       {label != null && <Box data-tq-artifact-label="" sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{label}</Box>}
       {children}
@@ -71,19 +68,16 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
 // press, move on etc."; 2026-12-06: "all flaws fix like this and then lock"). ONE SHELL, TWO RULES, every card of every kind:
 //  1. its rows are the same in every state - waiting, going, pressed, failed, answered, dismissed, set aside, opened again: a state changes only
 //     the words and marks inside them (the matrix, test/cardBox.test.mjs, draws each kind in each state and fails on any row that comes or goes);
-//  2. its box is the one it was drawn at while it waited, through every press, dismiss and failure - no grow at all (the rule check, 2026-12-06:
-//     a draft that could not post grew 164 -> 264 px to say why): a failure is said in the row its presses stand in, one line beside the way on
-//     (locked rule 2), its whole reason a click away (FailLine) - never a row of its own.
-// ...BY THE CARD, NOT BY WHAT DRAWS IT (BOX: card id -> the height it was drawn at): a card settled by another component, or built again, stands at
-// that height too - the every-card recording, 2026-12-03: a pressed act came back 76 px tall where it had stood 164
-const BOX = new Map();
+//  2. so its height is its content's, the same before a press, after it and after a reload - never a height it remembers: a box held from its
+//     first draw clipped what settled under it (walk, 2026-12-07: a sent email's "✓ Sent" row cut off) and came back another height on a reload
+//     (403 -> 278 px). A failure is said in the row its presses stand in, one line beside the way on (locked rule 2), its whole reason a click
+//     away (FailLine) - never a row of its own (the rule check, 2026-12-06: a draft that could not post grew 164 -> 264 px to say why).
 // ...AND ITS WIDTH FROM ITS FIRST DRAW (walk 42: the browser pane opened beside the chat and every card went from 614 px to 265, and back as it
 // closed): WIDE, card id -> the width it was drawn at, held inline UNDER its frame's cap (chatLayout.keptWidth) - never past the chat: held over
 // it, a card first drawn in a wider window ran off the screen (the owner, 2026-12-05: "this should never go off the screen"). One rule for
 // every card, waiting or settled, and for one drawn again by another component
 export const WIDE = new Map();
 export { keptWidth };
-export { BOX };
 // ...the width frame `el` of card `id` was first drawn at, held for its life
 // ...AND EVERY LINE OF THE CHAT KEEPS IT TOO (GeneralWorkspace: his line's bubble, a turn's body - both engines' eval round: the browser pane opened
 // beside the chat for a sign-in and his line above it wrapped from two lines to three, moving everything under it): the same rule, one map
@@ -92,23 +86,6 @@ export const useKeptWidth = (el, id) => {
   // ...its exact width, rounded UP: offsetWidth rounds, and a bubble kept a fraction narrower than its words broke "go" over two rows
   useLayout(() => { const n = !wide && Math.ceil(el.current?.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
-};
-const useKeptBox = (waits, id, free = false) => {
-  const el = useRef(null), k = String(id), h = useRef(waits ? 0 : BOX.get(k) || 0), [kept, setKept] = useState(h.current), [touched, setTouched] = useState(false);
-  const wide = useKeptWidth(el, id);
-  waits = waits && !touched;
-  useEffect(() => { const e = el.current; if (!e || free || touched) return undefined;
-    const on = () => setTouched(true), EV = ["pointerdown", "keydown", "click"]; EV.forEach((n) => e.addEventListener(n, on, true));
-    return () => EV.forEach((n) => e.removeEventListener(n, on, true)); }, [free, touched]);
-  useLayout(() => {
-    const e = el.current;
-    if (!e || !waits) { setKept(h.current || BOX.get(k) || 0); return undefined; }
-    setKept(0);
-    // ...its exact height, rounded UP (as its width): offsetHeight rounds, and a card kept a fraction shorter than its body scrolled by it
-    const fit = () => { const n = Math.ceil(e.getBoundingClientRect().height); if (n) { h.current = n; if (id !== "") BOX.set(k, h.current); } }, ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    fit(); ro?.observe(e); return () => ro?.disconnect();
-  }, [waits]);
-  return [el, kept, wide];
 };
 // ...EVERY KIND OF CARD THE SHELL DRAWS, each in the matrix (test/cardBox.test.mjs) in every state: one not on this list is marked, and fails it
 export const CARD_KINDS = new Set(["email", "reply", "calendar", "questions", "action", "skill", "closeout", "bulk",
@@ -148,23 +125,22 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const passed = state === "passed" && !given ? { mark: "aside", label: aside || ASIDE_SAID } : null;
   const over = passed || (settled ?? !!given), bulk = useContext(InBulk), after = given || passed;
   if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin)) PRESSES.set(String(id), keptRow(press));
-  const keptPress = over && !bulk ? PRESSES.get(String(id)) || keptRow(press) : [];
+  const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
   // ...THE CONNECTION HIS PRESS'S ANSWER NAMED (verdicts: "press Connect LinkedIn on this card first") IS ON THE CARD AT ONCE (walk 42: the words
   // named a Connect drawn only once the task was opened again): its press first, the card's own after it - never twice
   const fix = connect?.href && !press.some((v) => v.attrs && "data-tq-act-connect" in v.attrs);
   press = fix ? [{ id: "connect", label: connect.label, tone: "p", run: () => openAppLink(connect.href), attrs: { "data-tq-act-connect": "" } },
     ...press.map((v) => (v.tone === "p" ? { ...v, tone: "s" } : v))] : press;
-  const [box, kept, wide] = useKeptBox(state === "waiting" && !after, id, kind === "bulk");
+  const box = useRef(null), wide = useKeptWidth(box, id);
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden);
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
   return (
-    // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03; walk 42: a settled or set-aside card's head scrolled away - its kept box scrolled
-    // the frame itself, and a sticky head sticks inside the box that scrolls): the frame never scrolls, what is under its head does
-    <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
-      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide), ...(kept ? { boxSizing: "border-box", height: kept, display: "flex", flexDirection: "column" } : {}) }}>
+    // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03): nothing in a card scrolls - the chat does, and the head sticks in it
+    <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state}
+      sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide) }}>
       {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
@@ -175,7 +151,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
         </Box>
       </Box>}
       {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
-      <Box data-tq-card-body="" style={kept ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" } : { display: "contents" }}>
+      <Box data-tq-card-body="" style={{ display: "contents" }}>
       <CardWhy text={note.words} />
       {before}
       {fields.filter((f) => f.type !== "choice" && !f.hide).map((f) => <Field key={f.key} f={f} onView={onView} />)}
@@ -185,11 +161,12 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       <CardSources sources={note.sources} />
       {/* ...settled by a press with no `after` of its own (`settled`: its mark), its result is said by the same one mark, where every card says it */}
       {/* ...and what failed is said IN that row, one line beside the way on - never a row of its own (FailLine) */}
-      {after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} bare={bulk} failed={failed} />
+      {/* ...and a bulk card's row opened to review draws none: its row's own mark says what came of it, the card's one press the whole */}
+      {bulk ? null : after || typeof settled === "string" ? <After a={after || { mark: settled, label: settled === "approved" ? "✓ Done" : "" }} press={keptPress} failed={failed} />
         : over ? keptPress.length > 0 ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only=""
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /><FailLine text={failed} /></Box> : !bulk && <MarkRoom failed={failed} />
-        : !bulk && !press.length && !tail ? (state === "waiting" || failed) && <MarkRoom failed={failed} />
-        : !bulk && <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: "wrap" }}><KeptPresses press={keptPress} /><FailLine text={failed} /></Box> : <MarkRoom failed={failed} />
+        : !press.length && !tail ? (state === "waiting" || failed) && <MarkRoom failed={failed} />
+        : <Box ref={barRef} data-tq-moves="" data-tq-press-row="" {...(live ? {} : { "data-tq-read-only": "" })}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, flexWrap: nowrap || failed ? "nowrap" : "wrap", ...(nowrap || failed ? { "& > button": { whiteSpace: "nowrap", flexShrink: 0 } } : {}) }}>
         {press.map((v) => <Press key={v.id} v={v} lit={lit} anyLit={anyLit} />)}
         {failed ? <FailLine text={failed} /> : tail}
@@ -213,19 +190,12 @@ export const LineSettled = React.createContext(null);
 export function CardLine({ tabs: rows, children }) {
   const panes = React.Children.toArray(children), [settled, setSettled] = useState({});
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
-  const id = `line:${rows?.[0]?.key ?? ""}`, [shown, setShown] = useState(() => shownTab(tabs)), [h, setH] = useState(() => BOX.get(id) || null), refs = useRef([]), frame = useRef(null);
+  const id = `line:${rows?.[0]?.key ?? ""}`, [shown, setShown] = useState(() => shownTab(tabs)), frame = useRef(null);
   const wide = useKeptWidth(frame, id);
   const at = lineAt(tabs, shown);
-  // ...THE FRAME IS AS TALL AS ITS TALLEST TAB HAS BEEN, FOR LIFE (the owner, 2026-12-03: "All cards never change size from when they're
-  // rendered ever regardless of what you press, move on etc."): it took the height of the tab shown, eased through each slide, and crept
-  // 484 -> 507 px over fourteen frames at every press. The one shell's rule (ReviewCard): never shorter, never cut - a tab whose press failed
-  // grows it once to say why - HELD BY THE CARD (BOX), so the line drawn again after a reopen stands at it too
-  useLayout(() => {
-    const fit = () => { const n = Math.max(0, ...refs.current.map((el) => Math.ceil(el?.getBoundingClientRect().height || 0))); if (n) { BOX.set(id, Math.max(BOX.get(id) || 0, n)); setH(BOX.get(id)); } };
-    fit();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(fit));
-    refs.current.forEach((el) => el && ro?.observe(el)); return () => ro?.disconnect();
-  }, [panes.length]);
+  // ...THE FRAME IS AS TALL AS ITS TALLEST TAB (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless
+  // of what you press, move on etc."): the panes lie side by side in one row, so the row is the tallest of them by layout - never the tab shown
+  // (it crept 484 -> 507 px over fourteen frames at every press), never a height remembered (it clipped what settled, and differed on a reload)
   const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
   // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
   const was = useRef(tabs), moving = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
@@ -261,9 +231,9 @@ export function CardLine({ tabs: rows, children }) {
       {/* ...each item lies flat in the one frame: no edge, no padding of its own (appTheme.css: a card inside a card). ITS CLIP NEVER SCROLLS
           (walk 28 K3): `hidden` still scrolls for a focus or a scrollIntoView, and a short tab shown in a line with a taller one stood cut off at its
           top with a blank under it - `clip` is the same clip that nothing can scroll, the transform alone moving the panes */}
-      <Box data-tq-line-clip="" sx={{ overflow: "clip", ...(h != null ? { height: h } : {}), "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
+      <Box data-tq-line-clip="" sx={{ overflow: "clip", "& .tq-turn-frame.tq-turn-frame": { border: 0, borderRadius: 0, m: 0, p: 0, maxWidth: "100%" } }}>
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: `${GAP}px`, transform: `translateX(calc(${-at} * (100% + ${GAP}px)))`, ...ease }}>
-          {panes.map((p, i) => <Box key={tabs[i]?.key ?? i} ref={(el) => { refs.current[i] = el; }} role="tabpanel" data-tq-line-pane={tabs[i]?.key ?? i}
+          {panes.map((p, i) => <Box key={tabs[i]?.key ?? i} role="tabpanel" data-tq-line-pane={tabs[i]?.key ?? i}
             {...(i === at ? {} : { inert: "", "aria-hidden": "true" })} sx={{ flex: "0 0 100%", minWidth: 0 }}><LineSettled.Provider value={settle}>{p}</LineSettled.Provider></Box>)}
         </Box>
       </Box>
@@ -282,12 +252,11 @@ function Press({ v, lit, anyLit }) {
 }
 
 // ...what the press did, where its buttons stood: the press it took, drawn pressed, and where it went - one mark for every card (PressedButton)
-// ...`bare`: a bulk card's row opened to review - its row's own mark says what came of it, and the card's one mark says the whole: never a third
-const After = ({ a, press = [], bare = false, failed = "" }) => (
+const After = ({ a, press = [], failed = "" }) => (
   <Box data-tq-after="" {...(a.working ? { "data-tq-after-working": "" } : {})} sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 1, minWidth: 0, flexWrap: press.length ? "wrap" : "nowrap" }}>
     <KeptPresses press={press} took={tookOf(press, a.working ? "approved" : a.mark || "approved")} />
     {a.working ? <Typography role="status" component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: DIM }}>
-      <CircularProgress size={11} color="inherit" />{a.label}</Typography> : !bare && <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
+      <CircularProgress size={11} color="inherit" />{a.label}</Typography> : <PressedButton pressed={a.mark || "approved"} label={a.label || ""} />}
     {/* ...where it went and when, on the line its press stood on - whole in its title where the line is too short for it: it takes the room
         left on that line (flex-basis 0), never wrapping to a line of its own under the kept presses (the card gallery, 2026-12-04: the kept box
         cut it in half) */}
@@ -422,8 +391,7 @@ function Field({ f, onView }) {
   if (f.type === "view") return <Box data-tq-card-view={f.key} sx={{ mb: 1 }}>{f.node}</Box>;
   if (f.type === "to") return <Box data-tq-to-line="" sx={{ display: "flex", alignItems: "baseline", columnGap: 2, flexWrap: "wrap" }}>
     <ToRow to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} />{f.trail}</Box>;
-  if (f.type === "people") return f.editable ? <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} />
-    : <Row f={f}><Typography variant="body2" sx={{ color: INK }}>{(f.value || []).join(", ") || "none"}</Typography></Row>;
+  if (f.type === "people") return <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
   if (f.type === "read") return <Row f={f}><Typography variant="body2" data-tq-field={f.key} sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{f.value}</Typography>
     {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>;
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player at the same width
@@ -466,11 +434,11 @@ function Field({ f, onView }) {
 }
 
 // ...A BULK JOB IS THE SAME CARD WITH ITS ROWS (taskuary/bulkcard.py): whom or what each goes to, its one line, what to check, its tick box, and
-// the first few open in their own card to review. THE FILES A TURN MADE ARE THE SAME ROWS (TurnFiles): its name a press that shows it in the one
+// the first few open in their own card to review - every row standing, held only past the chat's height (appTheme.css --v-chat). THE FILES A TURN MADE ARE THE SAME ROWS (TurnFiles): its name a press that shows it in the one
 // preview under them (`onPick`, `picked`), its kind and size the line, its Download the row's `tail`
 const LEAD = 22;      // ...a small tick box with its padding
 export const Items = ({ items }) => (
-  <Box component="ul" data-tq-review-items="" sx={{ listStyle: "none", m: 0, p: 0, maxHeight: listCap(items), overflowY: "auto" }}>
+  <Box component="ul" data-tq-review-items="" sx={{ listStyle: "none", m: 0, p: 0, maxHeight: "var(--v-chat)", overflowY: "auto" }}>
     {items.map((x, i) => <Box component="li" key={x.id} data-tq-bulk-row={x.id} {...(x.picked ? { "data-tq-picked": "" } : {})}
       sx={{ borderTop: i ? `1px solid ${BORDER}` : "none", py: 0.5, ...(x.onPick ? { px: 0.75, borderRadius: "4px", bgcolor: x.picked ? "var(--tq-inset, #eef2f5)" : "transparent" } : {}) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>

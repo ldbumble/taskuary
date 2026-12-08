@@ -524,10 +524,13 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // each opening its own row under it, labelled as To is - never a CC label beside its own "Add CC"
   const linkSx = { ...FOCUS_RING, fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } };
   const editing = !(busy || delivery.frozen || shut);
-  const ccLinks = isEmail && !proposal && !isCal && editing && (!ccNow.length && !ccOpen || !bccNow.length && !bccOpen) &&
+  // ...KEPT, GREYED, ONCE IT WENT (a settled card keeps every option it had): taken away, its To row stood 4 px shorter and the card moved
+  const ccLink = (open, attr, name) => <Typography {...(editing ? pressable(open) : { "aria-disabled": "true" })} {...{ [attr]: "" }}
+    sx={editing ? linkSx : { ...linkSx, color: FAINT, cursor: "default", "&:hover": {} }}>{name}</Typography>;
+  const ccLinks = isEmail && !proposal && !isCal && (!ccNow.length && !ccOpen || !bccNow.length && !bccOpen) &&
     <Box sx={{ display: "flex", gap: 1.25, ml: "auto", flexShrink: 0 }}>
-      {!ccNow.length && !ccOpen && <Typography {...pressable(() => setCcOpen(true))} data-tq-add-cc="" sx={linkSx}>Cc</Typography>}
-      {!bccNow.length && !bccOpen && <Typography {...pressable(() => setBccOpen(true))} data-tq-add-bcc="" sx={linkSx}>Bcc</Typography>}
+      {!ccNow.length && !ccOpen && ccLink(() => setCcOpen(true), "data-tq-add-cc", "Cc")}
+      {!bccNow.length && !bccOpen && ccLink(() => setBccOpen(true), "data-tq-add-bcc", "Bcc")}
     </Box>;
   // ITS FIELDS, AS ITS KIND'S DATA (the owner, 2026-11-24: "fields come from the kind's data"): the one card draws each
   const email = isEmail && !proposal && !isCal, post = proposal?.post, pic = post?.picture ? outputRow(r.TaskId, post.picture) : null;
@@ -544,9 +547,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       ...(r.Moves ? [{ key: "moves", type: "read", label: "Moves", value: `this task from ${r.Moves.from} to ${r.Moves.to}, as it sends` }] : []),
       { key: "to", type: "to", value: replyContext(filedDelivery), editable: editing && !off, needs: needsTo, who: String(meta.needs || [].concat(meta.to || []).join(", ")),
         onSave: async (to) => { await api.put(`/api/reviews/${r.ReviewId}/envelope`, { to }); onChanged?.(); }, trail: ccLinks },
-      ...(editing ? [...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "CC", value: ccNow, editable: true, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
-        ...(bccOpen || bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow, editable: true, onChange: setBcc, autoOpen: bccOpen && !bccNow.length, onClose: () => setBccOpen(false) }] : [])]
-        : [...(ccNow.length ? [{ key: "cc", type: "people", label: "CC", value: ccNow }] : []), ...(bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow }] : [])]),
+      // ...its CC and BCC rows the same rows once it went, greyed (CcRow `disabled`)
+      ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "CC", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
+      ...(bccOpen || bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow, editable: editing, onChange: setBcc, autoOpen: bccOpen && !bccNow.length, onClose: () => setBccOpen(false) }] : []),
       { key: "subject", type: "line", label: "Subject", value: subjNow, editable: editing && !off, onChange: setSubj, placeholder: "(no subject)" }]
     // ...and never a place its title already names (walk 19: "Click the "Sign in" button on 127.0.0.1" over "On 127.0.0.1")
     : proposal?.destination === "" || saysPlace(proposal?.lead || proposal?.title, proposal?.destination) ? []

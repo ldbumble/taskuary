@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { countOf, drawnRow, listCap, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
 const mail = (id, to, extra = {}) => ({ ReviewId: id, Kind: "slot", Status: "pending", Batch: "b1", DraftText: "Hello - about Market St.",
@@ -162,11 +162,6 @@ test("a bulk card the chat moved past is the same card with its press, greyed, a
   assert.deepEqual([R.root().type.name, R.root().props.on], ["MovedPast", true]);
   R.reset(); R.render(BulkCard, { rows: rows.map((r) => ({ ...r, Status: "pending", DecideNote: null })), tid: 7, onChanged: () => {} }); await flush();
   assert.equal(R.root().props.on, false);
-});
-
-test("rows open to review are given most of the window, a list of lines stays short", () => {
-  assert.equal(listCap([{ id: 1 }, { id: 2 }]), 420);
-  assert.equal(listCap([{ id: 1, open: true }, { id: 2 }]), "min(80vh, 900px)");
 });
 
 // The owner, 2026-11-26: the same post for three networks is ONE card with a tab each; one act to many is the list card, never tabs - which

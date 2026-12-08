@@ -59,6 +59,3 @@ export const tabsOf = (rows, run, step = null) => {
 };
 // the bar: what of this run is over, of its total
 export const progress = (run) => (run?.total ? Math.round((100 * ((run.done || 0) + (run.failed || 0) + (run.left || 0))) / run.total) : 0);
-// HOW TALL ITS ROWS STAND before they scroll in their own box: a long list of lines stays a short one; with a row OPEN to review, most of the
-// window - a letter opened was cut half way down by the short cap, its second neighbour unseen (the card gallery, 2026-11-25)
-export const listCap = (items) => ((items || []).some((x) => x.open) ? "min(80vh, 900px)" : 420);

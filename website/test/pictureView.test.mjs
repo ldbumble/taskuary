@@ -87,7 +87,7 @@ test("a press on a post card's picture opens it in the card's viewer", async () 
   const { ReviewCard } = await ESB(`export { ReviewCard } from "./src/Artifact.jsx";`, { ...BASE, ...ICONS,
     "./PassedCard.jsx": "export const PressedButton = 'PressedButton', KeptPresses = 'KeptPresses', keptRow = (x) => x || [], tookOf = () => null;", "./AgentSummary.jsx": "export const PromptBox = 'PromptBox';",
     "./ui.jsx": "export const CcRow = 'CcRow', DraftField = 'DraftField', ToRow = 'ToRow';", "./pressable.js": "export const FOCUS_RING = {}, pressable = () => ({});",
-    "./md.jsx": "export const MdLine = 'MdLine';", "./bulkCard.js": "export const listCap = () => 0;",
+    "./md.jsx": "export const MdLine = 'MdLine';",
     "./textDiff.js": "export const changeMarks = () => [], hasChange = () => false, lengthSaid = () => '', wordDiff = () => [], keptHead = () => '';" });
   const seen = [], f = pic("expense-tools.png");
   slots = []; at = 0;

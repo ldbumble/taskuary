@@ -20,7 +20,9 @@ const page = async () => {
       export const card = (review, more = {}) => renderToStaticMarkup(<ReviewDecision review={review} onChanged={() => {}} {...more} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
       export const sent = (p) => renderToStaticMarkup(<SentReview {...p} />);
-      import { ReviewCard } from "./src/Artifact.jsx"; export { BOX, WIDE } from "./src/Artifact.jsx";
+      import { ReviewCard, Items, InBulk } from "./src/Artifact.jsx"; export { WIDE } from "./src/Artifact.jsx";
+      export const inBulk = (p) => renderToStaticMarkup(<InBulk.Provider value={true}><ReviewCard {...p} /></InBulk.Provider>);
+      export const items = (xs) => renderToStaticMarkup(<Items items={xs} />);
       export const review = (p) => renderToStaticMarkup(<ReviewCard {...p} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
@@ -234,6 +236,28 @@ test("a sent email keeps its files and no Attach", async () => {
   assert.match(went, /data-tq-reply-file="plans\.pdf"/); assert.doesNotMatch(went, /Attach (another|a file)/);
 });
 
+// THE WALK, 2026-12-07: once his box held no height, a sent email drew 4 px shorter twice over - its To row lost Change and Cc/Bcc, its files'
+// row lost Attach. Every option it had stays, greyed; the files' row stands as tall as its Attach was
+test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the height its Attach gave it", async () => {
+  const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
+  const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));
+  // ...its CC row the same row it waited in, its Add greyed - never redrawn as a line of words
+  const cc = { ...d, cc: ["gail@northwind.example"] }, ccOf = (html) => html.match(/>CC<\/p>[\s\S]*?(Add another)/)?.[1];
+  const ccWent = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(cc) }));
+  assert.equal(ccOf(card(reply({ Deliver: JSON.stringify(cc) }))), "Add another"); assert.equal(ccOf(ccWent), "Add another");
+  assert.match(ccWent, /aria-disabled="true"[^>]*>Add another/);
+  for (const a of ["data-tq-to-change", "data-tq-add-bcc"]) assert.match(ccWent, new RegExp(`${a}="[^"]*"`), a);
+  for (const a of ["data-tq-to-change", "data-tq-add-cc", "data-tq-add-bcc"]) assert.match(went, new RegExp(`<p[^>]*aria-disabled="true"[^>]*${a}="[^"]*"|<p[^>]*${a}="[^"]*"[^>]*aria-disabled="true"`), a);
+  assert.doesNotMatch(went, /data-tq-(to-change|add-cc|add-bcc)="[^"]*"[^>]*tabindex="0"/, "greyed: not a stop for Tab");
+  const tall = [...went.matchAll(/\.(css-[\w-]+)\{[^}]*min-height:28px/g)].map((m) => m[1]), files = went.slice(went.indexOf("data-tq-reply-files"));
+  assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");
+});
+
+test("a bulk card's row opened to review draws no row of its own under it, waiting or done - the row's mark says it", async () => {
+  const { inBulk } = await P;
+  for (const done of [false, true]) assert.doesNotMatch(inBulk({ id: 71, kind: "email", press: [], ...(done ? { after: { mark: "sent", label: "✓ Sent" } } : {}) }), /data-tq-(after|mark-room|press-row)=""/);
+});
+
 // ...AND A PRESS THAT OPENS SOMETHING UNDER ITS CARD SAYS SO (data-tq-opens-under), so the chat keeps the card where it stood (GeneralWorkspace's
 // fold): a bulk row's Open. CONNECT OPENS NOTHING IN ITS CARD (the owner, 2026-12-03: it opens the connection's own page, as from Settings - its
 // setup under the card took a 442 px post to 1088)
@@ -282,18 +306,31 @@ test("a press whose answer names a Connect draws it on the card at once, first, 
 
 // WALK 42: the browser pane opened beside the chat and every card went from 614 px to 265 (the owner, 2026-12-03: "All cards never change size
 // from when they're rendered ever regardless of what you press, move on etc..") - and the head of a settled or set-aside card scrolled away with
-// it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held over the frame's max-width, and a frame that
-// never scrolls itself - what is under its head scrolls, so its head sticks as every card's does
-test("a card keeps the width it was drawn at, under its cap, waiting or settled, and a kept card scrolls under its head, never the frame", async () => {
-  const { review, BOX, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
-  WIDE.set("61", 614); BOX.set("61", 164);
+// it while a waiting card's stuck. One box rule for every card: the width it was drawn at, held under the frame's max-width. ITS HEIGHT IS ITS
+// CONTENT'S (walk, 2026-12-07: a height held from the first draw cut a sent email's "✓ Sent" row off, and a reload drew it 403 -> 278 px): no
+// height, nothing in it scrolled - the chat scrolls, and its head sticks there
+test("a card keeps the width it was drawn at, under its cap; its height is its content's in every state, nothing in it scrolled", async () => {
+  const { review, WIDE } = await P, frame = (html) => html.match(/<div[^>]*data-tq-review-card="[^"]*"[^>]*>/)[0];
+  WIDE.set("61", 614);
   for (const state of ["waiting", "done", "passed"]) {
-    const f = frame(review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }));
+    const html = review({ id: 61, kind: "post", state, label: "Post to LinkedIn", press: [] }), f = frame(html);
     assert.match(f, /width:614px/, `${state}: ${f}`); assert.doesNotMatch(f, /max-width/, `${state}: held under the frame's cap, never past the chat (the owner, 2026-12-05)`);
+    assert.doesNotMatch(f, /height|overflow|data-tq-kept-box/, `${state}: a height of its own: ${f}`);
+    assert.match(html, /data-tq-card-body="" style="display:contents"/, `${state}: its body is its rows, never a box that scrolls`);
   }
-  const html = review({ id: 61, kind: "post", state: "done", label: "Post to LinkedIn", press: [] }), f = frame(html);
-  assert.match(f, /height:164px/); assert.doesNotMatch(f, /overflow/, "the frame itself never scrolls - a sticky head would stick inside it");
-  assert.match(html, /data-tq-card-head=""[\s\S]*data-tq-card-body="" style="[^"]*overflow-y:auto/, "under the head, its body scrolls");
+});
+
+// WALK, 2026-12-07: a six-email bulk card cut its second email under a 420 px cap and an inner scrollbar. Its rows stand whole, held only past
+// the chat's own height (appTheme.css --v-chat) - open or not
+test("a bulk card's rows stand whole, held only past the chat's own height", async () => {
+  const { items } = await P, rule = (html) => { const cls = (html.match(/<ul[^>]*data-tq-review-items=""[^>]*class="([^"]+)"/)?.[1] || html.match(/<ul class="([^"]+)"[^>]*data-tq-review-items/)?.[1] || "").split(" ");
+    return [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => c && r.includes(`.${c}{`))) || ""; };
+  for (const open of [false, true]) {
+    const r = rule(items([1, 2, 3, 4, 5, 6].map((i) => ({ id: i, target: `p${i}@northwind.example`, line: "Portal tips", open: open && i < 3, body: "Hi - tips." }))));
+    assert.match(r, /max-height:var\(--v-chat\)/, r);
+  }
+  const { readFileSync } = await import("node:fs"), css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
+  assert.match(css, /--v-chat:/, "the chat's own height is one variable");
 });
 
 // WALK 11 (.43): a settled card's head stuck 14-18 px under the chat's top - the scroller's own top padding - and the card's words scrolled

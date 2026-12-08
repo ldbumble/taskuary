@@ -1,10 +1,10 @@
 /* A VIEW THE AGENT SHOWED (ViewSpec.jsx), in the chat's column, after json-render's look: every block its own white card - a hairline
    edge, 12px corners, the softest shadow, a semibold title and a muted line under it - on the dashboards' tokens (dashboard.css, scoped
    by .tq-dash, light and dark). Colour only identifies: a trend's arrow, a note's icon and tint, one highlighted bar. Nothing shouts. */
-/* NO VIEW TAKES OVER THE CHAT (the owner, 2026-11-23: "isn't so big it takes up the whole screen - you lose the flow"): the words before a view
-   and after it stay on the screen with it. A block's body - a table's rows, a chart's plot, a long list - is held to --v-body, two fifths of
-   the chat (the window less the ~360px of page around it), never under 150px or over 300px; the rest scrolls inside its card. Measured at
-   1366x768 the chat is 409px tall and a 12-bar chart stood 538px of it. (--v-body is global, appTheme.css: a card's picture and dashboard too) */
+/* NO VIEW TAKES OVER THE CHAT (the owner, 2026-11-23: "isn't so big it takes up the whole screen - you lose the flow"): a chart's plot is held
+   to --v-body, two fifths of the chat, 150-300px (appTheme.css: a card's picture and dashboard too). ROWS ARE NEVER HIDDEN (walk, 2026-12-07: a
+   7-step checklist showed 6 over an inner scrollbar): a table's rows, a list, a checklist grow to their content and the chat scrolls - held only
+   past the chat's own height (--v-chat) */
 .tq-view {
   --v-pad: 20px; --v-gap: 12px;
   --v-info: #3f6489; --v-info-bg: #f1f5f9; --v-info-bd: #d9e3ec;
@@ -60,7 +60,7 @@
 
 /* the table: run to the card's edges, a quiet 40px head with no fill, 8px cells, rows that tint under the pointer, no rule under the last
    row, every number right-aligned in tabular figures */
-.tq-view-table { overflow: auto; max-height: var(--v-body); border-top: 1px solid var(--d-grid); scrollbar-width: thin; }
+.tq-view-table { overflow: auto; max-height: var(--v-chat); border-top: 1px solid var(--d-grid); scrollbar-width: thin; }
 .tq-view-card.flush > .tq-view-table:first-child { border-top: 0; }
 .tq-words-table .tq-view-table { max-height: none; }   /* ...a table in the words is read as the words are: every row stands (ViewSpec.WordsTable) */
 .tq-view-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.4; }
@@ -90,9 +90,9 @@
 .tq-view .tq-dash-bars.hi .tq-dash-press:not(.pick) .val { color: var(--d-muted); font-weight: 400; }
 .tq-view .tq-dash-bars.hi .pick .val { font-weight: 600; }
 .tq-view .tq-dash-svg .dot.pick { fill: var(--d-surface); stroke: var(--d-s1); stroke-width: 2.5; }
-/* ...ranked bars past the body's height scroll; a run of columns (ViewSpec's Chart) is the body's height, across the card, its axis in the
+/* ...ranked bars past the chat's height scroll; a run of columns (ViewSpec's Chart) is the body's height, across the card, its axis in the
    view's own figures, and a highlighted column keeps the accent while the rest step back as the bars do */
-.tq-view .tq-dash-bars.inline, .tq-view-checks, .tq-view-list { max-height: var(--v-body); overflow-y: auto; scrollbar-width: thin; }
+.tq-view .tq-dash-bars.inline, .tq-view-checks, .tq-view-list { max-height: var(--v-chat); overflow-y: auto; scrollbar-width: thin; }
 .tq-view .tq-dash-cols, .tq-view .tq-dash-yax { height: min(170px, var(--v-body)); }
 .tq-view .tq-dash-cols { gap: 6px; background-size: 100% 50%; }
 .tq-view .tq-dash-col .seg { max-width: 40px; }
@@ -223,7 +223,7 @@
 .tq-avl-best .fit b { min-width: 1ch; text-align: right; font-size: 34px; line-height: 1; font-weight: 700; letter-spacing: -.02em; color: var(--d-s1); font-variant-numeric: tabular-nums; }
 .tq-avl-best .fit span { font-size: 12.5px; line-height: 1.3; color: var(--d-muted); white-space: nowrap; }
 .tq-avl-grid { position: relative; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); column-gap: 12px; row-gap: 3px; align-items: center; min-width: 0;
-  max-height: max(var(--v-body), 280px); overflow-y: auto; scrollbar-width: thin; padding: 4px 0; }   /* ...a long team scrolls in its card, as a table does (--v-body) */
+  max-height: var(--v-chat); overflow-y: auto; scrollbar-width: thin; padding: 4px 0; }   /* ...a team stands whole, as a table does (--v-chat) */
 .tq-avl-name { display: flex; align-items: center; gap: 7px; max-width: 132px; min-width: 0; font-size: 13px; line-height: 20px; color: var(--d-ink2); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
 .tq-avl-name::before { content: ""; flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--d-axis); }

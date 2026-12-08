@@ -12,6 +12,9 @@ export const chatMd = (s) => looksMd(s) || /\bhttps?:\/\/[^\s<]+/.test(String(s 
 // a task's ref is one word: "TQ-0001" broke at its hyphen in a narrow table column, the ref on two lines
 export const REF = /\b(TQ-\d+)\b/;
 export const refParts = (s) => String(s).split(REF);              // odd indexes are the refs
+// A TABLE CELL'S LINES: GFM has no newline in a cell, so a writer breaks one with <br> (the walk, 2026-12-07: a cell read "&lt;br&gt;" as words).
+// Only that tag, only in a cell - structure, never raw HTML: the words between each break
+export const cellLines = (s) => String(s).split(/<br\s*\/?>/i);
 // A TASK NAMED IN AN ANSWER OPENS (the owner, 2026-10-28: "it should hit the task and it should open"): a bare "TQ-1173" in an answer's
 // markdown becomes a link to it - never one already inside a link or its address, never a ref in code
 const BARE_REF = /(`[^`\n]*`)|(?<![[\w/#=-])TQ-0*(\d+)\b(?!\]|\()/g;

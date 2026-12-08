@@ -1453,10 +1453,11 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
       ) : (
         <>
           <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }} noWrap>{to || "nobody yet"}</Typography>
-          {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21) */}
-          {!disabled && <Typography {...pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); })} data-tq-to-change
-            sx={{ ...FOCUS_RING, fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
-            Change</Typography>}
+          {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
+              taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
+          <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change
+            sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, ...(disabled ? { color: FAINT, cursor: "default" }
+              : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>Change</Typography>
         </>
       )}
       {!!err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
@@ -1467,7 +1468,8 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
 };
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
-export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false, onClose }) => {
+// ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
+export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false, onClose, disabled = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
   const [text, setText] = useState("");
@@ -1488,20 +1490,19 @@ export const CcRow = ({ cc, setCc, channel, label: name = "CC", autoOpen = false
         <Box key={a} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.8, py: 0.15,
           borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
           <Typography sx={{ fontSize: 11.5, color: INK }}>{a}</Typography>
-          <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`}
+          <Box component="button" type="button" aria-label={`Remove ${a} from ${name}`} disabled={disabled}
             onClick={() => { const left = (cc || []).filter((x) => x !== a); setCc(left); if (!left.length && !open) onClose?.(); }}
             sx={{ cursor: "pointer", color: FAINT, fontSize: 12, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, fontFamily: "inherit", "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>
         </Box>
       ))}
-      {open ? (
+      {open && !disabled ? (
         <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus
           placeholder="name or email address" sx={{ width: 260 }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); }
                               if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />
       ) : (
-        <Typography {...pressable(() => setOpen(true))}
-          sx={{ ...FOCUS_RING, fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600,
-                "&:hover": { textDecoration: "underline" } }}>
+        <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => setOpen(true)))} sx={{ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600,
+          ...(disabled ? { color: FAINT, cursor: "default" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) }}>
           {(cc || []).length ? "Add another" : `Add ${name}`}
         </Typography>
       )}

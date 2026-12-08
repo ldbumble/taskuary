@@ -10,7 +10,7 @@ import api from "./api.js";
 import { linkOpened, linkOpener } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
-import { linkRefs, looksMd, refParts } from "./mdText.js";
+import { cellLines, linkRefs, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { codeLocalPaths, localFile, plainCitations } from "./taskOutputs.js";
 import { isPath, linkPaths, lookup, pathOf } from "./localPaths.js";
@@ -165,9 +165,11 @@ const Code = ({ children, node, ...rest }) => {
   return raw ? <HomePath tid={at.tid} raw={raw}><code {...rest}>{children}</code></HomePath> : <code {...rest}>{children}</code>;
 };
 
+// ...ONE CELL RENDERER, a head's and a row's: its refs kept whole, and a <br> written in it a line break (mdText.cellLines)
 const keepRefs = (kids) => React.Children.map(kids, (k) => typeof k !== "string" ? k
-  : refParts(k).map((p, i) => i % 2 ? <span key={i} className="ref">{p}</span> : p));
-const Td = ({ children, node, ...rest }) => <td {...rest}>{keepRefs(children)}</td>;
+  : cellLines(k).flatMap((l, j) => [...(j ? [<br key={`b${j}`} />] : []), ...refParts(l).map((p, i) => i % 2 ? <span key={`${j}.${i}`} className="ref">{p}</span> : p)]));
+const cell = (T) => ({ children, node, ...rest }) => <T {...rest}>{keepRefs(children)}</T>;
+const Td = cell("td"), Th = cell("th");
 
 // ...a code block - a command, a prompt to paste somewhere - copies at its corner (CopyCorner); one that is a view (viewSpec.fencedView) is
 // drawn by the view's own renderer, the road a `show` call takes, so a chart in an answer is a chart wherever answers are drawn
@@ -203,7 +205,7 @@ export const Md = ({ text, onTask = null, outside = false, ...rest }) => {
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md" {...rest}>
     <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
-      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, pre: Pre, code: Code, table: MdTable }}>
+      components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable }}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}
       {/* ...and in the chat a task it names is a link that opens it (linkRefs); a path into the task's own folder, the file (Code) */}
       {onTask ? linkRefs(words) : words}

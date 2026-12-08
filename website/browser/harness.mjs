@@ -156,7 +156,9 @@ async function warmVite(ui, timeout = 240000) {
 // `fresh`: a first start on a machine with nothing set up instead of the demo world - its PATH holds only the system's own
 // folders and `bin` (a folder of fake CLIs, or none), so no AI tool of the machine running the test can be seen
 // `tour`: the canvas opens on the demo's tour, as a visitor's first view does (demo.opens) - off for the rest, written against the greeting
-export async function startHarness({ fresh = false, bin = "", tour = false, claudeConfigDir = "" } = {}) {
+// `frozen`: a frozen copy of a real home (tools/frozen_copy.py) instead of the demo world - the real app, shut by taskuary/frozen.py, the home
+// kept at close (the real-data audit, real-audit.mjs)
+export async function startHarness({ fresh = false, bin = "", tour = false, claudeConfigDir = "", frozen = "" } = {}) {
   const backendPort = await freePort();
   const frontendPort = await freePort(new Set([backendPort]));
   if (backendPort === frontendPort || forbiddenPorts.has(backendPort) || forbiddenPorts.has(frontendPort)) {
@@ -210,6 +212,10 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
   };
 
   let pythonExe = python, backendEnv = isolated;
+  if (frozen) {
+    backendEnv = { ...isolated, TASKUARY_HOME: frozen, TASKUARY_FROZEN: "1", TASKUARY_AGENT_HOME: path.join(home, "agent") };
+    delete backendEnv.TASKUARY_DEMO; delete backendEnv.TASKUARY_DEMO_ANSWERS;
+  }
   if (fresh) {
     // the interpreter by its full path: the backend's own PATH no longer finds it
     pythonExe = execFileSync(python, ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim();

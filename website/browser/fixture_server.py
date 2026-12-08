@@ -19,8 +19,12 @@ if PORT in (7787, 7790, 7796, 7797):
     raise RuntimeError("the browser fixture may not use Taskuary's live ports")
 # FRESH: a first start on a machine with nothing set up - not the demo world, still a disposable home and no outbound sockets
 FRESH = os.environ.get("TASKUARY_FIXTURE_FRESH") == "1"
-if not os.environ.get("TASKUARY_HOME") or (os.environ.get("TASKUARY_DEMO") != "1" and not FRESH):
+# FROZEN: a frozen copy of a real home (tools/frozen_copy.py), looked at by the real-data audit (real-audit.mjs) - taskuary/frozen.py shuts it
+FROZEN = os.environ.get("TASKUARY_FROZEN") == "1"
+if not os.environ.get("TASKUARY_HOME") or (os.environ.get("TASKUARY_DEMO") != "1" and not FRESH and not FROZEN):
     raise RuntimeError("the browser fixture requires an isolated demo home")
+if FROZEN and (FRESH or os.environ.get("TASKUARY_DEMO") or Path(os.environ["TASKUARY_HOME"]).resolve() == (Path.home() / ".taskuary").resolve()):
+    raise RuntimeError("a frozen fixture is a copy of a home, never the owner's own nor the demo")
 if FRESH and os.environ.get("TASKUARY_DEMO"):
     raise RuntimeError("a fresh fixture is not the demo")
 
@@ -812,7 +816,7 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_WALK") == "1":
         from fixture_walk import install as install_walk
         install_walk(app, store)
-    if not FRESH:
+    if not FRESH and not FROZEN:
         from fixture_changes import install_processing_changes
         install_processing_changes(app, store)
     # ...a start from an item with a stand-in agent (item-start.mjs), never set in CI

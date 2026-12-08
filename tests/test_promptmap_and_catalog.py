@@ -66,6 +66,20 @@ def _has_botocore():
 
 
 @unittest.skipUnless(_has_botocore(), 'boto3/botocore is an optional extra - not installed here')
+class SqlCardWordsTests(unittest.TestCase):
+    def test_no_sql_card_tells_the_agent_it_only_reads_where_its_writes_run_at_his_press(self):
+        """The owner's live task, 2026-12-08: asked to run a script that creates and backs up a database, the agent answered "I can't ...
+        Taskuary's SQL connection only allows reads" - the SQL Server card's own words said "read-only queries", while a write on it is his
+        card and his press commits it (databases.kind, server tool_run). A card says what it does."""
+        from taskuary import connectorcatalog as cat, databases
+        def opened_read_only(t):                      # ...a card whose own connection is opened read-only says so truly (DuckDB's)
+            try: return 'read_only' in databases.url_for(t, {'path': 'x.db'})
+            except Exception: return False
+        said = {x['type']: x.get('desc', '') for x in cat.cards() if x['type'] in databases.SQL and not opened_read_only(x['type'])}
+        self.assertIn('mssql', said)
+        self.assertEqual({t: d for t, d in said.items() if re.search(r'read[- ]only|only reads|reads only', d, re.I)}, {})
+
+
 class AwsCatalogTests(unittest.TestCase):
     """The service and operation fields were free text with an example in the placeholder, so a
     wrong name was only discovered when a scheduled report failed."""

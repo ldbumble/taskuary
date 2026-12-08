@@ -382,7 +382,7 @@
       "title": "Microsoft SQL Server",
       "group": "Databases",
       "planned": false,
-      "desc": "Run read-only queries against SQL Server over ODBC, with Windows auth by default.",
+      "desc": "Run queries against SQL Server over ODBC, with Windows auth by default - a read runs at once; a write, a CREATE or a BACKUP runs at the owner's press on its card.",
       "match": [
         "microsoft sql server",
         "microsoft",

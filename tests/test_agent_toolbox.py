@@ -2298,6 +2298,17 @@ def test_every_assistant_operation_refused_names_all_it_needs():
 
 
 
+def test_every_field_a_card_kind_takes_is_one_the_agent_is_shown():
+    """His live task, 2026-12-07: a push was refused "give `cwd`" four times - cwd was in no field of propose's listing, so each retry sent the
+    title alone, and the agent told him Taskuary would not push. Every field a kind takes (the table its answer is checked against) is a field
+    of the listed schema or named on `kind` - a routine's own fields are its manual's."""
+    props = {t['name']: t for t in agenttools.listing((), 91, MemoryStore())}['propose']['inputSchema']['properties']
+    named = props['kind']['description']
+    for k, fs in agenttools.USES.items():
+        if k == 'routine': continue
+        for f in fs: assert f in props or re.search(rf'\b{k}\b[^;]*\b{f}\b', named), (k, f, named)
+
+
 class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
     def test_a_break_out_with_nothing_to_move_names_todos_and_a_call_that_follows_it_is_judged_on_its_ids(self):
         """His live task, 2026-12-07: a break-out with nothing to move was told to give `items` (to-do ids) - the door's field is `todos`, and

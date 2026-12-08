@@ -313,12 +313,11 @@ TOOLS = {
                            "a write on his systems, a setting, a command run as him, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
-                    'kind': {'type': 'string', 'enum': list(KINDS), 'description': "needs: "
-                             + '; '.join(f"{k} {', '.join(v)}" for k, v in BY_KIND['propose'].items())},
+                    'kind': {'type': 'string', 'enum': list(KINDS)},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR},
-                    'bcc': {'type': 'array', 'items': _STR, 'description': "unseen by the others"},
-                    'answers': {'type': 'integer', 'description': 'reply: the message it answers, on its channel'},
+                    'bcc': {'type': 'array', 'items': _STR},
+                    'answers': {'type': 'integer', 'description': 'reply: the message it answers'},
                     'only': {'type': 'boolean', 'description': 'reply: to its sender alone'},
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
@@ -2060,6 +2059,15 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
 USES = {'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
         'setting': ('changes', 'why'), 'command': ('text', 'cwd', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
+# ...AND EVERY FIELD A KIND TAKES IS NAMED WHERE ITS CALL IS WRITTEN (a live task, 2026-12-07: a push refused "give `cwd`" four times - cwd was in no field the
+# agent was shown, so each retry sent the title alone and it told him the app would not push): what a kind needs, then in brackets what else it
+# takes that is not a field of its own - from USES, the table its answer is checked against, so the two cannot drift. A routine's own fields are
+# its manual's (find_tools)
+def _takes(k):
+    own, need = TOOLS['propose'][2]['properties'], BY_KIND['propose'].get(k, ())
+    more = [x for x in USES.get(k, ()) if x not in own and x not in need] if k != 'routine' else []
+    return ' '.join(filter(None, [k, ', '.join(need), f"({', '.join(more)})" if more else '']))
+TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in KINDS if k in BY_KIND['propose'] or k in USES)
 NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
 COMMON = ('kind', 'replaces', 'attach', 'items')
 def unused(k: str, a: dict):

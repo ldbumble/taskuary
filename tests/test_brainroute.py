@@ -453,3 +453,19 @@ def test_the_advisor_thinks_on_the_normal_model_never_triages_quick_one(real):
         brainroute.save_by_level(s, {'normal': {'pick': p, 'model': 'claude-sonnet-5'}})
         r = brainroute.choose(s, 'advisor')
         assert (r.pick, r.model, r.level) == (p, 'claude-sonnet-5', 'normal'), r.why
+
+
+def test_a_cli_marked_failed_that_is_signed_in_again_takes_work_again_without_a_press():
+    """2026-12-08: a CLI signed out one afternoon was marked failed; signed in again, its mark cleared only when it answered work - and no
+    work went to a CLI marked failed, so the next morning his routine ran on another AI. Reading the marks asks it again, behind the read."""
+    import threading
+    from taskuary import clisetup
+    s = MemoryStore(); agents.record_cli_test(s, 'codex', False); agents._rechecked.clear()
+    asked = threading.Event()
+    def status(name): asked.set(); return name == 'codex'
+    with mock.patch.object(clisetup, 'signed_in', status):
+        assert brainroute.off(s, 'cli:codex') == 'failed its last test'     # ...this read still says what it knew
+        assert asked.wait(5)
+        for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
+    assert agents._rechecked and json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True
+    assert brainroute.off(s, 'cli:codex') == ''

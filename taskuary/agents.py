@@ -674,7 +674,23 @@ CLI_TESTS = 'cli_tests'
 def cli_tests(store) -> dict:
     try: out = json.loads(store.get_setting(CLI_TESTS) or '{}')
     except (TypeError, ValueError): out = {}
-    return out if isinstance(out, dict) else {}
+    out = out if isinstance(out, dict) else {}
+    for k in [k for k, v in out.items() if v is False]: recheck(store, k)
+    return out
+
+# A FAILED MARK IS ASKED AGAIN, BEHIND IT (2026-12-08: a CLI signed out one afternoon was marked failed; signed in again, it was still benched the
+# next morning - his routine ran on another AI - because the mark cleared only when it answered work, and no work was sent to a CLI marked
+# failed). Every read of the marks asks a failed CLI its own sign-in status (clisetup.signed_in: no model call), at most once per RECHECK s, off
+# the caller's thread; a yes clears the mark for every road at once
+RECHECK, _rechecked = 120.0, {}
+def recheck(store, key: str):
+    if time.monotonic() - _rechecked.get(key, -RECHECK) < RECHECK: return
+    _rechecked[key] = time.monotonic()
+    def ask():
+        from . import clisetup
+        if clisetup.signed_in(key) and cli_tests(store).get(key) is False:
+            record_cli_test(store, key, True); logger.info(f'{key} is signed in again - its failed test is cleared')
+    threading.Thread(target=ask, daemon=True, name=f'cli-recheck-{key}').start()
 
 def record_cli_test(store, key: str, ok: bool):
     if key: store.set_setting(CLI_TESTS, json.dumps({**cli_tests(store), str(key): bool(ok)}), 'system')

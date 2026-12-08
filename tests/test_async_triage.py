@@ -7,7 +7,7 @@ then judges the queue in arrival order and each row lands - in place, same Messa
 its verdict puts it. Nothing that costs nothing waits: dedupe, feeds and policies still answer
 immediately, and outside deferred() nothing changes at all.
 """
-import unittest
+import json, unittest
 
 from taskuary import ingest
 from taskuary.store import MemoryStore
@@ -160,7 +160,8 @@ class DeferredIngestTests(unittest.TestCase):
 class LaneTests(unittest.TestCase):
     """TRIAGE JUDGES CONVERSATIONS SIDE BY SIDE (the load run, 2026-11-24): one lane judged every mail of the app, so 100 mails took
     15 minutes and the agents behind them starved. Order is kept within a conversation only: a thread's reply is judged after its
-    parent has landed and joins the parent's task; different threads are judged at once; no mail is judged twice."""
+    parent has landed and joins the parent's task; different threads are judged at once; no mail is claimed twice - only a verdict that
+    would open a task while another lane opened one is read again, once, with that task in front of it."""
     def setUp(self):
         self.s = MemoryStore()
         self.s.save_source({'Channel': 'email', 'Address': OWNER, 'Owner': 'me', 'Active': 1}, 'test')
@@ -191,11 +192,13 @@ class LaneTests(unittest.TestCase):
         brain, log = self.slow_brain()
         t = time.monotonic(); n = ingest.drain(self.s, llm=brain); took = time.monotonic() - t
         self.assertEqual(n, 40)
-        self.assertLess(took, 25, f'40 one-second judgements took {took:.1f} s - one lane would be 40 s, four about 10')
-        self.assertEqual(sorted(log), sorted(set(log)), 'a mail was judged twice')
-        self.assertEqual(len(log), 40)
+        again = len(log) - 40                                 # ten threads each opening a task at once: some opened beside another, read again
+        self.assertEqual(sorted(set(log)), [(c, k) for c in range(10) for k in range(4)])
+        self.assertTrue(all(k == 0 for c, k in set(x for x in log if log.count(x) > 1)), 'only a verdict that opens a task is read again')
+        self.assertLessEqual(again, 9)
+        self.assertLess(took, 25 + again, f'{len(log)} one-second judgements took {took:.1f} s - one lane would be {len(log)} s, four about 10 + {again}')
         for c in range(10):                                   # ...each thread's mail judged in the order it came
-            self.assertEqual([k for x, k in log if x == c], [0, 1, 2, 3])
+            self.assertEqual(list(dict.fromkeys(k for x, k in log if x == c)), [0, 1, 2, 3])
         self.assertEqual(self.s.pending_triage(), [])
         for c in range(10):                                   # ...and a reply landed on the task its thread's first mail opened
             tids = {m['TaskId'] for m in self.s.scan_messages() if m['ConversationId'] == f'conv-{c}'}
@@ -213,6 +216,35 @@ class LaneTests(unittest.TestCase):
             return '{"intent": "fyi", "why": "nothing asked"}'
         self.assertEqual(ingest.drain(self.s, llm=f), 3)
         self.assertEqual(most[0], 1)
+
+    def test_two_mails_of_one_matter_on_two_threads_in_one_poll_make_one_task(self):
+        """The live shape (2026-12-08): a colleague's reply on a vendor's ticket and the ticket desk's own update of it, a minute apart, each on
+        its own conversation, landed in one poll. Two lanes judged them side by side, each shown the open work as it stood before either had a
+        task, and both opened one - the same matter twice. The verdict that opens a task is read again where a task opened while it was made,
+        so the second is shown the first and joins it. The desk failed sender verification: joined, its words hold the task as a stranger's
+        reply on its thread would."""
+        import re, threading
+        with ingest.deferred():
+            a = ingest.ingest_message(self.s, mail('a', conversation_id='conv-a', from_email='erin@corp.example', auth='pass',
+                                                   subject='RE: Ticket#4411 portal access', body='We need the portal split off. [a]'))['message_id']
+            b = ingest.ingest_message(self.s, mail('b', conversation_id='conv-b', from_email='desk@vendor.example', auth='fail',
+                                                   subject='Ticket#4411 portal access updated', body='Erin asked to split the portal off. [b]'))['message_id']
+        both, calls, lk = threading.Barrier(2, timeout=10), [], threading.Lock()
+        def brain(sys_, usr_, **kw):
+            with lk: calls.append(usr_); n = len(calls)
+            if n <= 2: both.wait()                       # the two first judgements are in flight together, as the two lanes were
+            same = re.search(r'tid"?:? ?(\d+)\)?[^\n]{0,40}Ticket 4411', usr_)
+            return json.dumps({'intent': 'task', 'kind': 'general', 'why': 'split the portal off', 'title': 'Ticket 4411: split the portal off',
+                               **({'same_as': int(same[1])} if same else {})})
+        self.assertEqual(ingest.drain(self.s, llm=brain), 2)
+        ta, tb = self.s.get_message(a)['TaskId'], self.s.get_message(b)['TaskId']
+        self.assertIsNotNone(ta)
+        self.assertEqual(ta, tb, 'one matter, two tasks')
+        self.assertEqual(len([t for t in self.s.list_tasks() if t['Title'].startswith('Ticket 4411')]), 1)
+        self.assertEqual(len(calls), 3)                  # ...one verdict read again, never more
+        from taskuary import origin
+        self.assertEqual(origin.of_task(self.s, ta)[0], 'stranger')
+        self.assertIn(b, origin.withheld(self.s, ta))     # ...and its agent is not handed the desk's words before his Trust
 
     def test_a_provider_that_says_slow_down_narrows_the_pass_and_answers_widen_it_back(self):
         lane = ingest._Lane(self.s, set(), False, 10, 4)

@@ -82,6 +82,7 @@ LANDING = contextvars.ContextVar('landing', default=None)     # set by a poll re
 # ONE CONVERSATION'S ARRIVALS ARE JUDGED ONE AT A TIME: two copies of one mail 3 s apart each found no task on the thread and each made
 # one - two tasks, two agents, one question asked twice (walk 11). Striped, so the locks stay few however many threads there are.
 _CONV_LOCKS = [threading.RLock() for _ in range(64)]
+_OPENING = threading.RLock()     # a task opened by a verdict that saw every task open before it (_ingest)
 
 
 @contextlib.contextmanager
@@ -1027,6 +1028,8 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             with _PENDING_LOCK: _PENDING[mid] = msg
             return {'status': 'queued', 'task_id': None, 'message_id': mid}
 
+    # the open work the verdict below is made against, as it stands now - and the message as it came, to be read again if a task opens beside it
+    opened, again = store.tasks_opened, None if '_verdict' in msg else dict(msg)
     mine = owner_addresses(store)        # every mailbox the funnel reads - excludes the owner's own replies from "others"
     me = own_addresses(store)            # the owner's own address - what the To/Cc lines are measured against
     # a judgement made BEFORE routing rides in on the message (an assistant idea judged by triage_ideas,
@@ -1295,11 +1298,16 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # on a slow machine the task's wake-up went out alone - the page read the rail at once, before the message was in it, and read
         # it again a second later for the message (CI's browser runs). Held here and sent together, the page's one read holds them all.
         with store.one_poke():
-            tid = store.create_task({'Title': f['title'], 'Summary': f['summary'], 'Kind': f['kind'],
-                                     'Priority': f['priority'], 'Source': msg.get('channel') or 'api',
-                                     'SourceRef': msg.get('source_link'),
-                                     **({'Tags': _pb.tag(intent['skill'])} if intent.get('skill') else {}),
-                                     **({'Assignee': f'agent:{role}'} if role else {})}, actor)
+            # A TASK OPENED WHILE THIS VERDICT WAS MADE WAS NEVER SHOWN TO IT (2026-12-08: a colleague's reply on a vendor's ticket and the desk's
+            # own update of it, one poll, two threads - judged side by side by two lanes, each against the open work from before either, and both
+            # opened a task for one matter). It is read again with that task in front of it, under the lock, so nothing opens beside the second read
+            with _OPENING:
+                if again is not None and store.tasks_opened != opened: return _ingest(store, again, actor, llm, file_only)
+                tid = store.create_task({'Title': f['title'], 'Summary': f['summary'], 'Kind': f['kind'],
+                                         'Priority': f['priority'], 'Source': msg.get('channel') or 'api',
+                                         'SourceRef': msg.get('source_link'),
+                                         **({'Tags': _pb.tag(intent['skill'])} if intent.get('skill') else {}),
+                                         **({'Assignee': f'agent:{role}'} if role else {})}, actor)
             store.audit('task', tid, 'create', actor, 'agent', {'from': msg.get('from_email'), 'reason': r['reason']})
             if watching:
                 watch.watch(store, tid, 'triage')

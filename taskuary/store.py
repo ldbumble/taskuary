@@ -1299,6 +1299,7 @@ class SQLiteStore:
         self._poke_held = None       # one_poke(): a batch's wake-ups, held and sent once
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
+        self.tasks_opened = 0         # create_task's count: a verdict made while it moved was made blind to the task (ingest._OPENING)
         self._processing_display_cache = {}
         self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
@@ -2543,6 +2544,7 @@ class SQLiteStore:
         with self.idlock:
             tid = self._insert('task', {**fields, 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
                                 TASK_COLS + ('TaskId',), {'CreatedBy': actor, 'CreatedAt': _now()})
+            self.tasks_opened += 1
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger

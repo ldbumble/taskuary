@@ -1400,7 +1400,10 @@ def test_a_walled_propose_push_of_a_branch_runs_at_once_as_him(walled_repo):
     assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the remote'
     [(argv, cwd, env)] = calls
     assert argv[1:] == ['push', '--set-upstream', 'origin', 'fix-export'] and cwd == work, 'the line it asked, as it asked it'
-    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in range(8))},         'his own environment, no GIT_* carried in'
+    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in range(2))},         'his own environment, no GIT_* carried in'
+    # ...its global config is Taskuary's own: his included whole, and the repos it checked named safe (git reads safe.directory nowhere else)
+    g = open(env['GIT_CONFIG_GLOBAL'], encoding='utf-8').read() if env.get('GIT_CONFIG_GLOBAL') else ''
+    assert all(l.strip().startswith(('[include]', '[safe]', 'path = ', 'directory = ')) for l in g.splitlines()), g
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'a branch of its own is no card'
 
 

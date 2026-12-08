@@ -202,8 +202,17 @@ class TheLoopStaysFree(unittest.TestCase):
              mock.patch.object(slowwhere, 'AFTER', 0.05), mock.patch.object(server, '_task_detail', slow), Logs() as log:
             TestClient(server.app).get(f'/api/tasks/{self.tid}')
         line = next((l for l in log.having(f'GET /api/tasks/{self.tid} -> ')), '')
-        self.assertRegex(line, r'it sat in server\.py:\d+ task_detail\b.*\(\d+%\)')
+        # ...the handler's own place in the chain, wherever the stand-in it called is counted (on CI the test file sits under the repo too)
+        self.assertRegex(line, r'it sat in (.* < )?server\.py:\d+ task_detail\b.*\(\d+%\)')
         self.assertFalse(slowwhere._RUN, 'a request ended is no longer watched')
+        # ...and its sampler stops with it, never on time.sleep (CI: a test that stood a list in for time.sleep was starved by it, forever)
+        for _ in range(50):
+            if not slowwhere._THREAD: break
+            threading.Event().wait(0.05)
+        self.assertFalse(slowwhere._THREAD, 'nothing is sampled while no request runs')
+        slept = []
+        with mock.patch.object(time, 'sleep', slept.append): threading.Event().wait(0.3)
+        self.assertEqual(slept, [], 'no thread of its own is left calling time.sleep')
 
 
 if __name__ == '__main__': unittest.main()

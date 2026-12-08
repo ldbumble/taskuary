@@ -54,7 +54,12 @@ def sample():
 
 
 def _loop():
+    # ...ONLY WHILE A REQUEST RUNS, and on its own clock (CI, 2026-12-08: a test stood a list in for time.sleep, and this loop, left running
+    # forever by an earlier test, spun on it until the test timed out): it ends when no request is watched, and begin() starts it again
+    tick = threading.Event()
     while True:
-        time.sleep(EVERY)
+        tick.wait(EVERY)
         try: sample()
         except Exception: pass
+        with _LOCK:
+            if not _RUN: _THREAD.clear(); return

@@ -42,7 +42,8 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
    column but a number's wraps at its words - never inside a word - at its box's width, its cells' sides tighter. Only words wider than the box
    together still scroll */
 [data-tq-wrap][data-tq-wrap] table { width: 100%; min-width: 0; }
-[data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n) { white-space: normal; min-width: 0; width: auto; }
+[data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n, [data-tq-short]), [data-tq-wrap][data-tq-wrap][data-tq-wrap] th { white-space: normal; min-width: 0; width: auto; }
+[data-tq-wrap=all][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n) { white-space: normal; min-width: 0; width: auto; }   /* ...a short column only where that is not enough */
 [data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(:first-child, :last-child) { padding-left: 4px; padding-right: 4px; }
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
 .tq-turn-frame.tq-turn-wide.tq-turn-wide { max-width: 100%; width: 100%; }

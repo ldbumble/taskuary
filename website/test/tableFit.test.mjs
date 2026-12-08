@@ -70,3 +70,17 @@ test("a table too wide for its card wraps its columns at their words to fit, and
   const small = at(500, 500);
   assert.deepEqual([small.tqFit, "tqWrap" in small], ["fit", false], "a table that fits is never wrapped");
 });
+
+// THE OWNER'S MORNING REPORT, 2026-12-08: a trending-repositories table fit its card only with "chrome-devtools-mcp" broken at its hyphens, while the
+// column of sentences beside it had room to wrap more. Its columns of words (and the heads) wrap first, a name kept whole; every column wraps
+// only where that is not enough
+test("a too-wide table wraps its sentences first and keeps a name whole; it breaks short columns only where that does not fit", () => {
+  const cell = (text) => ({ innerText: text, toggleAttribute() {}, style: { setProperty() {} } });
+  const rows = [["#", "Repo", "Stars today", "What it is"], ["1", "northwind/ledger-sync-for-every-site", "400", "Keeps the books of every site in one ledger."]]
+    .map((r) => ({ cells: r.map(cell) }));
+  const at = (words, all) => { const box = { dataset: {}, clientWidth: 610 };
+    const t = { rows, get offsetWidth() { const w = box.dataset.tqWrap; return w === "all" ? all : w === "" ? words : 900; } };
+    box.querySelector = () => t; fitIn(box, (cells) => cells.map((c) => c.innerText.length * 7.5)); return box.dataset; };
+  assert.deepEqual(Object.entries(at(600, 560)).filter(([k]) => k !== "tqCols"), [["tqFit", "fit"], ["tqWrap", ""]], "its sentences wrap; the name stays whole");
+  assert.deepEqual([at(700, 600).tqWrap, at(700, 600).tqFit], ["all", "fit"], "only where that is not enough does a name break");
+});

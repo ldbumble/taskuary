@@ -56,9 +56,13 @@ export function fitIn(wrap, measure = oneLine) {
   }
   // ...measured as it is drawn marked (appTheme.css [data-tq-fit]): a first fit read the table squeezed to its box, unmarked, and said it fit
   wrap.dataset.tqCols = String(n); wrap.dataset.tqFit ||= "fit";
+  // ...and where it is still wider, its columns of words wrap first (data-tq-wrap=""), its short ones - a name, a slug - kept on one line; only
+  // where that does not fit either does every column wrap ("all"): "chrome-devtools-mcp" broke at its hyphens while the sentences beside it had room
+  // (the owner's morning report, 2026-12-08)
   const over = () => t.offsetWidth > wrap.clientWidth + 1;
   delete wrap.dataset.tqWrap;
   if (over()) wrap.dataset.tqWrap = "";
+  if (over()) wrap.dataset.tqWrap = "all";
   wrap.dataset.tqFit = over() ? "scroll" : "fit";
 }
 

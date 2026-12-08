@@ -195,6 +195,7 @@ def test_a_card_his_question_set_aside_gives_one_way_on_his_answer_first():
     chatlog.logged(s, tid)
     [r] = s._rows('SELECT * FROM review WHERE TaskId=?', (tid,))
     got = json.loads(agenttools.came(s, [r['ReviewId']], 'He wrote: did you use the key in Downloads?'))
-    assert 'propose puts it in front of him again' not in json.dumps(got) and agenttools.ANSWER_FIRST in got['not_done'], got
+    nd = got['not_done']
+    assert 'answer it first' in nd and nd.index('answer it first') < nd.index('Next: propose'), got
     chatlog.step(s, tid, 'run1', 'm-1', {'k': 'said', 'text': 'Yes - that key, and its public half matches.'})
-    assert 'propose puts it in front of him again' in json.loads(agenttools.came(s, [r['ReviewId']], 'x'))['not_done']
+    assert 'answer it first' not in json.loads(agenttools.came(s, [r['ReviewId']], 'x'))['not_done']

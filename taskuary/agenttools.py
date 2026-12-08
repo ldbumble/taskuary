@@ -1793,8 +1793,8 @@ def his_line(store, tid) -> str:
     r = next(iter(store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line' ORDER BY Id DESC LIMIT 1", (int(tid),))), None)
     try: return str((json.loads(r['Body'] or '{}') or {}).get('text') or '').strip() if r else ''
     except ValueError: return ''
-# ...ONE WAY ON, NEVER TWO (the owner, 2026-12-07: "it ignored my question and reasked it"): owed's "propose puts it in front of him again" stood
-# beside propose's own next, and the agent took the re-raise, its answer only in the card's note
+# ...ONE WAY ON, IN ORDER (the owner, 2026-12-07: "it ignored my question and reasked it"): owed's "propose puts it in front of him again" stood
+# alone beside propose's own next, and the agent took the re-raise, its answer only in the card's note - so owed says his line comes first
 ANSWER_FIRST = 'answer his line in your words, then raise what still applies as a new card'
 def unanswered_aside(store, tid):
     "The task's newest card, where his line set it aside and none of the agent's words stand since his line (on_screen) - else None."
@@ -1859,8 +1859,9 @@ def owed(store, tid, met: bool = False) -> list:
             "SELECT * FROM message WHERE TaskId=? AND (Status='context' OR Direction='out')", (tid,)) if not by_card(m)):
         w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True)
         out.append({'what': f'{w} - never answered', 'fact': f"{w.capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen "
-                    "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place.\nNext: "
-                    + (ANSWER_FIRST if unanswered_aside(store, tid) else 'propose puts it in front of him again')})
+                    "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place."
+                    + (" His line has no words of yours yet: answer it first." if unanswered_aside(store, tid) else '')
+                    + "\nNext: propose puts it in front of him again"})
     # ...a mail that came in once its agent was at work and after his newest line: what it was started on, or he spoke after, is its to judge
     t = store._one('SELECT (SELECT MIN(CreatedAt) FROM worker_event WHERE TaskId=?) AS began, (SELECT MAX(CreatedAt) FROM comment WHERE TaskId=? AND '
                    'ActorType=?) AS his', (tid, tid, USER_TYPE)) or {}

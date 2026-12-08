@@ -56,7 +56,9 @@
       const fold = [...vp.querySelectorAll("details:not([open]) [data-tq-item]")].map((e) => String(e.getAttribute("data-tq-item")));
       if (fold.length) f.fold = fold;
       f.sc = [R(vp.scrollTop), R(vp.scrollHeight), R(vp.clientHeight)];
-      f.chat = [R(vr.left + parseFloat(cs.paddingLeft)), R(vr.right - parseFloat(cs.paddingRight))];
+      // ...its own room, inside its scrollbar: where the window draws one (his, TASKUARY_SHOW_SCROLLBARS), the chat's right edge is the bar's left -
+      // read from the outer box, every bubble held to that edge stood "10 px off the right" (the real-data audit, 2026-12-08: 145 frames a width)
+      const x0 = vr.left + vp.clientLeft; f.chat = [R(x0 + parseFloat(cs.paddingLeft)), R(x0 + vp.clientWidth - parseFloat(cs.paddingRight))];
       let right = vr.right; for (let p = vp.parentElement; p; p = p.parentElement) { const c = clip(p); if (c) right = Math.min(right, c.right); }
       f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(right - innerWidth));
       for (const e of vp.querySelectorAll("[data-tq-item], .tq-turn-frame, .tq-aui-user-bubble, table")) {

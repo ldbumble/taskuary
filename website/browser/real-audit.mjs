@@ -121,9 +121,11 @@ try {
         // ...what stands instead: another task's page (the link led elsewhere - a task folded into another), or words drawn without an item mark
         const shown = await page.evaluate(() => { const p = document.querySelector("[data-tq-task-page]"), v = p && p.querySelector(".tq-aui-viewport");
           return { tid: p ? p.getAttribute("data-tq-task-page") : "", chat: !!v, words: v ? v.innerText.trim().length : 0 }; });
-        const c = await api(`/api/tasks/${tid}/conversation`), n = (c?.items || []).length;
+        // ...a to-do no agent or chat has touched - what came in and his own presses on it, "You marked it done" - opens on what came in (the
+        // owner, 2026-11-08 and 2026-11-22: taskLayout.soloTodo); only one with a turn, a line of his, a card or a note is owed its chat
+        const c = await api(`/api/tasks/${tid}/conversation`), n = (c?.items || []).length, chat = (c?.items || []).filter((x) => !["arrival", "press"].includes(x.kind)).length;
         if (shown.tid && shown.tid !== String(tid)) add({ kind: "opened-other", said: `#task=${tid} opened task ${shown.tid}` });
-        else if (!shown.chat && n) add({ kind: "not-a-chat", said: `its transcript holds ${n} item(s); it opened in a view with no chat`, shot: await shoot("[data-tq-task-page], main", "not-a-chat") });
+        else if (!shown.chat && chat) add({ kind: "not-a-chat", said: `its transcript holds ${chat} item(s) of a chat; it opened in a view with no chat`, shot: await shoot("[data-tq-task-page], main", "not-a-chat") });
         else if (!shown.words && (n || c === null)) add({ kind: "blank-chat", said: c === null ? "its chat could not be read" : `the store holds ${n} item(s); nothing drawn after 11 s`, shot: await shoot("[data-tq-task-page], main", "blank") });
         continue; }
       await measure(`[data-tq-task-page="${tid}"] .tq-aui-viewport`, `w${w}-t${tid}`); mark("measure");

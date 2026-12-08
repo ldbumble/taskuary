@@ -58,6 +58,24 @@ def inside(path, root) -> bool:
     except ValueError: return False             # another drive
 
 
+# ...GIT AS HIM IN A CHECKOUT THE WALLED AGENT MADE (his live task, 2026-12-07: the agent's fix branch was in a checkout it cloned - owned by
+# the wall's user - so git, run as him, refused it as "dubious ownership"; Taskuary read no checkout there, took his own on main instead, and
+# both presses failed "the checkout is on 'main'"). The agent reads and writes everything of his already (sandbox's first lines), so its
+# checkout is no less his than his own: the folder Taskuary points git at is named safe, that one alone - its top, found on disk
+def git_top(cwd) -> str:
+    "The top folder of the git checkout `cwd` is in, as git writes paths - '' where none is."
+    d = os.path.realpath(str(cwd or ''))
+    while d and not os.path.exists(os.path.join(d, '.git')):
+        if (up := os.path.dirname(d)) == d: return ''
+        d = up
+    return d.replace('\\', '/') if d else ''
+
+def git(cwd) -> list:
+    "The argv every git Taskuary runs in `cwd` starts with: that checkout's own top named safe (git_top)."
+    t = git_top(cwd) if cwd else ''
+    return ['git', *(['-c', f'safe.directory={t}'] if t else []), '-C', cwd or os.getcwd()]
+
+
 def cwd_for(cwd=None):
     """The folder a child starts in: as asked, unless that is inside the unpack folder - then the Taskuary home."""
     m = meipass()

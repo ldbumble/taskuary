@@ -347,7 +347,24 @@ class NamedCheckoutTests(unittest.TestCase):
         self.assertEqual(plan['title'], 'Keep cents in totals')             # ...no task handle on what GitHub shows (walk 28, G1)
         other = tempfile.mkdtemp(); git(other, 'init', '-q', '-b', 'side'); commit(other, 'x.py', 'x\n')
         self.assertEqual(ci.pr_plan(self.s, self.tid, {'cwd': other})['branch'], 'side', 'the checkout the agent names is the one its card names')
-        self.assertTrue(os.path.samefile(ci.pr_plan(self.s, self.tid, {'cwd': self.scratch})['cwd'], self.cwd), 'a folder with no git: his checkout')
+        plan = ci.pr_plan(self.s, self.tid, {'cwd': self.scratch})
+        self.assertEqual(plan['cwd'], '', 'a folder with no git is never swapped for his checkout')
+        self.assertIn(f'{self.scratch} is not a git checkout', ci.pr_why(plan))
+
+    def test_a_pull_request_from_a_checkout_the_walled_agent_made_reads_that_checkout_never_his_on_main(self):
+        """His live task, 2026-12-07: the walled agent cloned the repository into its own folder, committed the fix on a branch there, and asked
+        for the pull request. That folder is the wall's user's; git run as him refused it ("dubious ownership"), Taskuary took his own checkout on
+        main in its place, and both presses failed "the checkout is on 'main'" - the agent then told him Taskuary used the wrong checkout. Git as
+        him reads the checkout it is pointed at (spawn.git), so the card names that checkout's branch."""
+        from taskuary import ci
+        git(self.cwd, 'branch', '-m', 'main')
+        theirs = os.path.join(self.tmp.name, 'agent-clone'); git(self.tmp.name, 'clone', '-q', self.remote, theirs)
+        git(theirs, 'switch', '-q', '-c', 'fix-dates'); commit(theirs, 'dates.py', 'd\n', 'Keep the calendar date')
+        with mock.patch.dict(os.environ, {'GIT_TEST_ASSUME_DIFFERENT_OWNER': '1'}):
+            plan = ci.pr_plan(self.s, self.tid, {'cwd': theirs, 'repo': 'northwind/ledger'})
+            self.assertTrue(os.path.samefile(plan['cwd'], theirs), plan)
+            self.assertEqual(plan['branch'], 'fix-dates')
+            self.assertEqual(ci.pr_why(plan), '')
 
     def test_a_pull_request_from_a_worktree_or_a_checkout_nobody_named_is_his_card_never_a_refusal(self):
         """The owner's live task, 2026-12-07: its agent built the work in a git worktree it made beside his checkout, committed, and asked for

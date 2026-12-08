@@ -409,6 +409,9 @@ def isolated_runtime_boundaries():
     def git_allowed(argv, kwargs) -> bool:
         command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
         if Path(command[0]).name.lower() not in ('git', 'git.exe'): return False
+        # ...git's own grammar: `-c key=value` sets config (spawn.git names the checkout safe), `-C <folder>` is where it runs
+        at = next((command[i + 1] for i in range(1, len(command) - 1) if command[i] == '-C'), None)
+        command = [command[0], *(x for i, x in enumerate(command[1:], 1) if not (x == '-c' or i > 1 and command[i - 1] == '-c'))]
         lower = [x.lower() for x in command[1:]]
         read_verbs = {'status', 'diff', 'rev-parse', 'rev-list', 'log', 'show', 'ls-files',
                       'merge-base', 'symbolic-ref', 'for-each-ref'}
@@ -423,9 +426,9 @@ def isolated_runtime_boundaries():
             except ValueError: return False
             return True
         cwd = Path(kwargs.get('cwd') or os.getcwd()).resolve()
-        if '-c' in lower:
-            try: cwd = Path(command[lower.index('-c') + 2]).resolve()
-            except (IndexError, OSError): return False
+        if at is not None:
+            try: cwd = Path(at).resolve()
+            except OSError: return False
         try: cwd.relative_to(_TEST_ROOT)
         except ValueError: return False
         if verb in {'push', 'fetch', 'pull'}:

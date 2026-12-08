@@ -30,7 +30,7 @@ def _run(cwd, *args, timeout=60) -> tuple:
     "(exit code, stdout, stderr) - landing reads git's own exit, never an empty string; -1 where git could not be run at all."
     from . import spawn
     try:
-        p = spawn.run(['git', '-C', cwd, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        p = spawn.run([*spawn.git(cwd), *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
         return p.returncode, (p.stdout or '').strip(), (p.stderr or '').strip()
     except Exception as e: return -1, '', str(e)
 
@@ -39,8 +39,13 @@ def _push_as_agent(cwd, *args, timeout=180) -> tuple:
     """A push his press makes, run as the agent's own `git push` would run (shellgate.run_: its shell, its git, its credentials) - never
     Taskuary's own git, which on his machine is not always the one that can push. -> (exit code, what git said, '')."""
     import shlex
-    from .shellgate import run_
-    try: rc, said = run_({'command': 'git ' + ' '.join(shlex.quote(str(a)) for a in args), 'shell': 'Bash'}, cwd, timeout)
+    from . import sandbox
+    from .shellgate import his_git, run_
+    line = 'git ' + ' '.join(shlex.quote(str(a)) for a in args)
+    # ...WALLED, BY THE ONE ROAD EVERY PUSH RUN AS HIM GOES (his_git): no hook, no program of the repo's own - the agent wrote that repo
+    env, why = his_git(line, cwd) if sandbox.on() else (None, '')
+    if why: return 1, why, ''
+    try: rc, said = run_({'command': line, 'shell': 'Bash'}, cwd, timeout, env=env)
     except Exception as e: return 1, '', str(e)
     return rc, said.strip(), ''
 
@@ -682,7 +687,7 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
 def _raw(cwd, *args) -> bytes:
     "git's stdout as BYTES: a patch is applied as git wrote it - a text read loses a CRLF file's \\r and a last line's trailing spaces."
     from . import spawn
-    p = spawn.run(['git', '-C', cwd, *args], capture_output=True, timeout=60)
+    p = spawn.run([*spawn.git(cwd), *args], capture_output=True, timeout=60)
     if p.returncode: raise Refused(f"git {args[0]} failed: {(p.stderr or b'').decode('utf-8', 'replace')[:200]}")
     return p.stdout or b''
 

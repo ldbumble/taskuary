@@ -611,7 +611,7 @@ def _remote(cwd: str, push: bool = False, said: tuple = None) -> list:
     if not cwd: return []
     from . import spawn
     try: out = (said[1] if said[0] == 0 else '') if said is not None else \
-        spawn.run(['git', '-C', cwd, 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin'], capture_output=True, text=True, timeout=5).stdout
+        spawn.run([*spawn.git(cwd), 'remote', 'get-url', *(['--push', '--all'] if push else []), 'origin'], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError): return []
     urls = [u.strip() for u in str(out or '').splitlines() if u.strip()]
     return [host_repo(u) for u in urls if push or 'github' in u or 'gitlab' in u]       # a push's every URL counts: the card's host decides
@@ -922,7 +922,7 @@ def _own_config(f: str) -> list:
     "[(key, value)] git's config sets in the repo at `f` itself (its local and worktree scopes) - [] where it is no repo."
     from . import spawn
     if not os.path.isdir(f): return []
-    try: r = spawn.run(['git', '-C', f, 'config', '--list', '--show-scope'], capture_output=True, text=True, timeout=10, env=_no_git_env(), stdin=subprocess.DEVNULL)
+    try: r = spawn.run([*spawn.git(f), 'config', '--list', '--show-scope'], capture_output=True, text=True, timeout=10, env=_no_git_env(), stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError): return []
     rows = [l.split('\t', 1) for l in (r.stdout or '').splitlines() if '\t' in l] if r.returncode == 0 else []
     return [tuple(kv.split('=', 1)) if '=' in kv else (kv, '') for sc, kv in rows if sc in ('local', 'worktree')]
@@ -953,7 +953,7 @@ def _runs_in(f: str, remote: bool = False) -> str:
 
 def his_git(cmd: str, cwd: str) -> tuple:
     "(env, '') a walled agent's push line runs in as him - else (None, why not)."
-    from . import config
+    from . import config, spawn
     cs = [c for c in sp.walk(shell_text(str(cmd or ''))) if c]
     if any(_name(c[0]) in MOVES for c in cs): return None, "the line moves to another folder before it pushes, so the repo it pushes from cannot be checked"
     at = {cwd} | {folder(cwd, '@' + a[i + 1]) for c in cs if _name(c[0]) == 'git' for a in [list(map(str, c))] for i, t in enumerate(a[:-1]) if t == '-C'}
@@ -963,8 +963,9 @@ def his_git(cmd: str, cwd: str) -> tuple:
     # remote's receive-pack through sh, and on Windows that is Git's own, beside its bash - which the PATH the app was started with may not name
     env = _no_git_env()
     if os.name == 'nt' and (b := git_bash()): env['PATH'] = os.pathsep.join([os.path.dirname(b), env.get('PATH', '')])
-    return {**env, 'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': str(none),
-            'GIT_CONFIG_KEY_1': 'protocol.ext.allow', 'GIT_CONFIG_VALUE_1': 'never'}, ''
+    # ...and each repo it checked named safe (spawn.git): one the walled agent made is the wall's user's, which git as him refuses
+    kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never'), *(('safe.directory', t) for t in sorted({spawn.git_top(f) for f in at if f} - {''}))]
+    return {**env, 'GIT_CONFIG_COUNT': str(len(kv)), **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}, ''
 
 
 def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:

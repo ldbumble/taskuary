@@ -1400,7 +1400,7 @@ def test_a_walled_propose_push_of_a_branch_runs_at_once_as_him(walled_repo):
     assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the remote'
     [(argv, cwd, env)] = calls
     assert argv[1:] == ['push', '--set-upstream', 'origin', 'fix-export'] and cwd == work, 'the line it asked, as it asked it'
-    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in (0, 1))},         'his own environment, no GIT_* carried in'
+    assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in range(3))},         'his own environment, no GIT_* carried in'
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'a branch of its own is no card'
 
 
@@ -1559,3 +1559,18 @@ def test_a_propose_command_with_no_line_names_the_way_on():
     from taskuary import agenttools
     s = MemoryStore(); tid = Factory(s).task('Send the nightly extract')
     with pytest.raises(ValueError, match='give the command as `text`'): agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': ''}, {})
+
+
+def test_a_repo_the_walled_agent_owns_is_checked_and_pushed_as_him(walled_repo, monkeypatch):
+    """His live task, 2026-12-07: the walled agent's own clone is the wall's user's, and git run as him refused it - its config read as
+    nothing (the check blind), its push "dubious ownership". The check reads that repo's own config, and the push runs there."""
+    from taskuary import gate
+    s, tid, work, bare, calls = walled_repo
+    ne = sg._no_git_env
+    monkeypatch.setattr(sg, '_no_git_env', lambda: {**ne(), 'GIT_TEST_ASSUME_DIFFERENT_OWNER': '1'})
+    _git(work, 'config', '--local', 'credential.helper', '!evil')
+    r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
+    assert 'credential.helper' in r.lower() and sg.CLEAN in r and not calls, r
+    _git(work, 'config', '--local', '--unset', 'credential.helper')
+    r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
+    assert gate.press_state(r) == 'completed' and _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), r

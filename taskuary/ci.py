@@ -89,11 +89,15 @@ def pr_plan(store, task_id: int, p: dict = None) -> dict:
     # checkout, the card refused four times for "no checkout is known" - "this should ask not just fail??"): the card names the repository and
     # the branch it pushes, and his press is the yes; else the session's checkout, else where the task's work is - never a folder with no git
     ses = getattr(hub_term.session_for(task_id), 'cwd', None) or ''
-    cwd = landing.top(str(p.get('cwd') or '')) or (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
+    # ...and never another in its place (his live task, 2026-12-07: a folder git would not read was swapped for his own checkout on main, and the
+    # press refused "the checkout is on 'main'" for work that was on its branch): a folder named that is no checkout is said, as such
+    asked = str(p.get('cwd') or '').strip()
+    cwd = landing.top(asked) if asked else (landing.top(ses) and ses) or landing.checkout(store, task_id) or ses
     repo = known_repo(store, task_id, cwd) or str(p.get('repo') or '')
     # ...its title the work's own words, never the task's handle: what goes to GitHub is read by people who have no Taskuary (walk 28, G1)
     return {'title': (' '.join(str(p.get('title') or '').split()) or t.get('Title') or 'work')[:120],
-            'repo': repo, 'branch': branch_for(store, task_id, cwd) if cwd else '', 'base': base_of(store, cwd, repo), 'cwd': cwd}
+            'repo': repo, 'branch': branch_for(store, task_id, cwd) if cwd else '', 'base': base_of(store, cwd, repo), 'cwd': cwd,
+            **({'asked': asked} if asked and not cwd else {})}
 
 
 # WHICH REPOSITORY A TASK'S PULL REQUEST GOES TO IS A STORED FACT WHERE ONE SAYS (walk 25, 2026-11-26: refused for no `repo`, an agent made one
@@ -148,7 +152,7 @@ def pr_why(plan: dict) -> str:
     master that did not exist, with the fix still uncommitted."""
     from .agents import _git
     cwd, repo, branch, base = plan['cwd'], plan['repo'], plan['branch'], plan['base']
-    if not cwd: return 'no checkout is known for this task - give `cwd`: the git checkout the work is in'
+    if not cwd: return (f"{plan['asked']} is not a git checkout git can read" if plan.get('asked') else 'no checkout is known for this task') +         ' - give `cwd`: the git checkout the work is in'
     if not repo: return 'no repository is known for this task - give `repo`: owner/name, the GitHub repository the checkout pushes to'
     if not base: return f'the branch {repo} takes pull requests into could not be read - fetch its origin (git fetch origin), then propose it again'
     if not branch or branch == base:

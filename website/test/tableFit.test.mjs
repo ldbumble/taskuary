@@ -84,3 +84,21 @@ test("a too-wide table wraps its sentences first and keeps a name whole; it brea
   assert.deepEqual(Object.entries(at(600, 560)).filter(([k]) => k !== "tqCols"), [["tqFit", "fit"], ["tqWrap", ""]], "its sentences wrap; the name stays whole");
   assert.deepEqual([at(700, 600).tqWrap, at(700, 600).tqFit], ["all", "fit"], "only where that is not enough does a name break");
 });
+
+// THE OWNER'S MORNING REPORT AGAIN, 2026-12-08: the fit was right and the table still cut - its seven columns stood in a 410 px box inside a 600 px
+// report card, the column of sentences a sliver. A table in the words is drawn wide (ViewSpec.WordsTable, .tq-turn-wide: the words' width), but a
+// card's cap of the views' own (viewSpec.css), as specific and loaded later, beat it. No rule caps a wide frame at a card's width over the wide one
+test("a wide frame - a table in the words, a dashboard - is never held to a card's width by a rule that outranks its own", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs"), src = new URL("../src/", import.meta.url);
+  const rules = readdirSync(src, { recursive: true }).filter((f) => String(f).endsWith(".css"))
+    .flatMap((f) => [...readFileSync(new URL(String(f).replace(/\\/g, "/"), src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}@]+)\{([^{}]*)\}/g)])
+    .flatMap(([, sels, body]) => { const mw = body.match(/(?:^|;)\s*max-width\s*:\s*([^;]+)/)?.[1].trim(); return mw ? sels.split(",").map((s) => [s.trim(), mw]) : []; });
+  const spec = (s) => (s.match(/\.[\w-]+/g) || []).length + (s.match(/\[[^\]]+\]/g) || []).length;
+  const hits = (s, cls) => { const last = s.split(/[\s>+~]+/).pop(); return /^(\.[\w-]+)+$/.test(last) && last.slice(1).split(".").every((c) => cls.includes(c)); };
+  for (const el of ["tq-turn-frame tq-turn-wide tq-dash tq-view tq-words-table", "tq-dash-canvas tq-turn-frame tq-turn-wide"].map((c) => c.split(" "))) {
+    const wide = rules.find(([s]) => s === ".tq-turn-frame.tq-turn-wide.tq-turn-wide");
+    assert.equal(wide?.[1], "100%", "a wide frame takes the width it stands in");
+    const caps = rules.filter(([s, mw]) => hits(s, el) && spec(s) >= spec(wide[0]) && s !== wide[0] && !/^(100%|none)$/.test(mw));
+    assert.deepEqual(caps, [], `${el.join(".")}: held to a card's width over its wide rule`);
+  }
+});

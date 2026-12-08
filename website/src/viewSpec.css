@@ -13,9 +13,8 @@
   --v-warn: #8a5a12; --v-warn-bg: #fbf6ec; --v-warn-bd: #eedfc0;
   gap: var(--v-gap); margin: 8px 0;   /* a paragraph's room, as every frame of a turn (appTheme.css .tq-turn-frame) */
 }
-/* ...IN THE TURN'S READING COLUMN (--tq-turn-item, appTheme.css), left-aligned, at the card's width: a table wider than it keeps its columns and
-   scrolls inside (tableFit.js). Two classes: the chat's own `* { max-width: 100% }` never beats it */
-.tq-dash.tq-view.tq-turn-frame { max-width: var(--tq-turn-item); }
+/* ...IN THE TURN'S READING COLUMN at the card's width, by the one frame rule (appTheme.css .tq-turn-frame); a table in the words, the words' width
+   (.tq-turn-wide). A cap of its own here, loaded after appTheme.css, beat .tq-turn-wide and held a report's table to 420px inside its 600px card */
 :root[data-theme="dark"] .tq-view {
   --v-info: #9cbbe0; --v-info-bg: rgba(79, 138, 203, .1); --v-info-bd: rgba(79, 138, 203, .28);
   --v-ok: #7cc482; --v-ok-bg: rgba(95, 184, 101, .1); --v-ok-bd: rgba(95, 184, 101, .28);

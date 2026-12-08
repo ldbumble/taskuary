@@ -158,6 +158,33 @@ class OneRoadTests(unittest.TestCase):
         self.assertTrue(new.send_prompt.call_args.args[0].endswith(continuity.RESUME_PROMPT), 'the new AI picks the work up from the saved conversation')
         self.assertIn('You handed this to Codex CLI (gpt-6.2).', [m['content'][0]['text'] for m in general.press_lines(s, tid)])
 
+    def test_his_line_stopped_then_a_pick_answers_at_once_and_the_line_goes_on_on_the_pick(self):
+        """The live order (2026-12-08): his line, its turn at work, his Stop, then another AI picked. The pick waited 71 s on the old session's
+        memory call to the gateway, and a pick after a Stop only switched - his line stood unanswered with nothing running (rule 13)."""
+        import threading
+        from taskuary import clipool, general, handbook, terminal, workerstate as ws
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Make a picture of bricks being moulded', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'Make it look real, bricks coming out of the mould')
+        old, new = general.GeneralSession(s, tid), mock.Mock(alive=True, busy=False, sid='new', task_id=tid)
+        ws.record(s, tid, old.sid, 'working'); ws.record(s, tid, old.sid, 'stopped', text='stopped')
+        gate, answered, learned, said = threading.Event(), threading.Event(), [], []
+        def learn(*a, **k): gate.wait(3); learned.append(answered.is_set())
+        ready = [{'pick': 'connector:7', 'label': 'HIPAA AI'}, {'pick': 'cli:codex', 'label': 'Codex CLI'}]
+        with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {old.sid: old}), mock.patch.object(clipool, 'close'), \
+             mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready), \
+             mock.patch.object(handbook, 'enabled', return_value=True), mock.patch.object(handbook, 'learn_from_session', side_effect=learn), \
+             mock.patch('taskuary.general.start_session', return_value=new) as start, \
+             mock.patch('taskuary.general.say_line', side_effect=lambda st, t, turn, *a, **k: said.append(turn)):
+            out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex'}).json()
+            answered.set(); gate.set()
+            for t in [t for t in threading.enumerate() if t.name in (f'learn-{tid}', f'continue-{tid}')]: t.join(5)
+        self.assertEqual(learned, [True], 'the press answered before any model was asked')
+        self.assertTrue(out['continued']); self.assertEqual(start.call_args.kwargs['pick'], 'cli:codex')
+        self.assertEqual(len(said), 1, 'the work he stopped goes on, on the AI he picked')
+        self.assertIn('Make it look real', general.conversation_text(s, tid), 'carrying his line')
+        general.OPENING.discard(tid)
+
     def test_a_question_standing_when_he_switches_the_model_stands_on_the_new_run(self):
         """His model switch closed the run that asked and started a new one: the question was the old run's, so it fell off his chat and the
         new agent was never told it stood. It is carried onto the new run - his to answer still, and said to the agent as a fact."""

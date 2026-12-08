@@ -3716,16 +3716,14 @@ class GeneralSession:
         # Mining it again on New chat launched a hidden Claude process for an ordinary archive;
         # repeated New chats could overlap those minute-long closeout calls and make the next
         # visible answer contend with work the owner never asked to run.
+        # ...BEHIND, never inside whatever closed it: a hand-over to another AI waited 71 s on the gateway's memory call before the new AI was picked
         task = self.store.get_task(self.task_id)
         if was_alive and learn and not is_dock(task):
             from . import handbook as hub
-            transcript = conversation_text(self.store, self.task_id)
-            if transcript and hub.enabled(self.store):
-                try:
-                    brain = llm_mod.build_llm(self.store, pick=self.pick or None, model=self.chosen or None, job='memory')
-                    hub.learn_from_session(self.store, self.task_id, transcript, 'assistant', llm=brain)
-                except Exception as e:
-                    logger.debug(f'hub: assistant conversation {self.task_id} learned nothing - {e}')
+            if (transcript := conversation_text(self.store, self.task_id)) and hub.enabled(self.store):
+                brain = lambda *a, **k: llm_mod.build_llm(self.store, pick=self.pick or None, model=self.chosen or None, job='memory')(*a, **k)
+                threading.Thread(target=hub.learn_from_session, args=(self.store, self.task_id, transcript, 'assistant'), kwargs={'llm': brain},
+                                 daemon=True, name=f'learn-{self.task_id}').start()
         if was_alive and report and not is_dock(task): report_note(self.store, self.task_id)     # a failed turn files no result
         # ...and a reply held while it worked is settled, as a pty session's is (terminal.release_held): an earlier session's closed as
         # superseded, any other back for your yes - held for good otherwise

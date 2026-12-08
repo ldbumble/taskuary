@@ -3589,7 +3589,7 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     chosen AI must be one ready here; what works the task now is stopped - a chat's turn stopped and its session closed, a coding session paused
     with its handover filed - the press is his line in the chat, and Continue's own road then wakes the chosen AI on the saved conversation.
     (the CLI key a coding start takes, else None - a chat's session, opened here on the pick, carries it and the task's later turns; whether
-    something was at work on it when he picked)."""
+    work is owed on it: at work when he picked, or stopped and not taken up since)."""
     from . import agents as hub_agents, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
@@ -3597,9 +3597,11 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     o = _ready_ai(pick, coding)
     from . import turnend, workerstate as ws
     asked = [r for r in ws.status(store, task_id)['requests'] if ws.own_question(r)]     # ...its question goes on with the work (ws.carry)
-    at_work = False
+    # ...AND WORK HE STOPPED IS OWED, as work at his press is (rule 13; the live app, 2026-12-08: Stop, then the pick, and his line stood unanswered)
+    at_work = task.get('Status') not in ('done', 'dropped') and (store.last_worker_event(task_id, skip=ws.NOTES) or {}).get('Kind') == 'stopped'
     if (s := general.session_for(task_id)):
-        if (at_work := bool(s.busy)) and turnend.stop(store, task_id):
+        at_work = at_work or bool(s.busy)
+        if s.busy and turnend.stop(store, task_id):
             end = time.time() + 5
             while s.busy and time.time() < end: time.sleep(0.05)
         hub_term.close(s.sid)
@@ -3631,9 +3633,9 @@ def continue_work(task_id: int, body: ContinueBody = None):
     one seeded with the handover. The owner's note, when there is one, is the first thing it hears."""
     from . import general as _g
     brain, at_work = _take_ai(task_id, body.pick, body.model) if body and body.pick else (None, False)
-    # ...A PICK WITH NO LINE ONLY SWITCHES, unless a turn was at work on it (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked
+    # ...A PICK WITH NO LINE ONLY SWITCHES, unless work is owed on it (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked
     # a second question under the first; walk 30, C: a done task ran a 2-minute turn re-checking three sites before he typed a word): what stands
-    # is carried over (ws.carry), and his next line, answer or press starts the next run, on the AI he picked. Work it stopped goes on, on it
+    # is carried over (ws.carry), and his next line, answer or press starts the next run, on the AI he picked. Work stopped goes on, on it
     if body and body.pick and not (body.note or '').strip() and not body.images and not at_work:
         return {'continued': False, 'switched': True, 'taskId': task_id}
     if (t := store.get_task(task_id)) and not _g.on_card(store, t) and (why := _brainless(not _g.handles(t))): raise HTTPException(422, why)

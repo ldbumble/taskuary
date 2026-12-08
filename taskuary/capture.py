@@ -56,13 +56,18 @@ def _where() -> str:
     return ' < '.join(got)
 
 
+# ...a sign-in carried in a caught write (a token refresh, a password) is kept out of the log: the log outlives the copy it came from
+SECRET = re.compile(r'((?:refresh|access|id)_token|client_secret|password|passwd|secret|api_?key|authorization|code_verifier|assertion)'
+                    r"""(["']?\s*[:=]\s*["']?)([^"'&\s,}]+)""", re.I)
+def redact(t: str) -> str: return SECRET.sub(lambda m: f'{m[1]}{m[2]}[redacted]', t)
+
 def record(kind: str, host: str, method: str, path: str, body=None, why: str = '') -> dict:
     "One caught write, into the log and this process's book. -> its row."
     t = _text(body)
     via = VIA.get()
     m = re.search(r'/api/(tasks|reviews)/(\d+)', via)
     row = {'n': next(_N), 'at': round(time.time(), 3), 'kind': kind, 'host': host, 'method': method, 'path': path, 'why': why,
-           'digest': hashlib.sha256(t.encode()).hexdigest()[:16], 'body': t[:400], 'size': len(t), 'via': via,
+           'digest': hashlib.sha256(t.encode()).hexdigest()[:16], 'body': redact(t)[:400], 'size': len(t), 'via': via,
            'task': int(m[2]) if m and m[1] == 'tasks' else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
            'thread': threading.current_thread().name, 'where': _where()}
     with _LOCK:

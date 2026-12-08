@@ -154,6 +154,14 @@ def test_a_captured_write_is_answered_and_never_sent(captured):
     assert [(x['host'], x['method'], x['path']) for x in rows] == [('mail.northwind.example', 'POST', '/send'), ('vendor.example', 'POST', '/pay'), ('vendor.example', 'POST', '/post')]
     assert rows[0]['digest'] and 'erin@northwind.example' in rows[0]['body'] and rows == capture.CAUGHT
 
+def test_a_sign_in_in_a_caught_write_never_reaches_the_log(captured):
+    "A token refresh is a write the walk catches: its refresh token, kept in the log, would outlive the copy it was taken from."
+    import httpx
+    httpx.Client().post('https://auth.vendor.example/oauth/token', data={'grant_type': 'refresh_token', 'refresh_token': 'rt.1.secret', 'client_id': 'app'})
+    httpx.Client().post('https://vendor.example/login', json={'user': 'erin', 'password': 'hunter2'})
+    log = captured.read_text(encoding='utf-8')
+    assert 'rt.1.secret' not in log and 'hunter2' not in log and log.count('[redacted]') == 2 and 'client_id=app' in log
+
 
 def test_a_captured_mail_is_never_sent_and_a_mailbox_is_only_looked_at(captured):
     with smtplib.SMTP_SSL('smtp.northwind.example', 465, timeout=1) as s:

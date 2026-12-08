@@ -10,7 +10,9 @@ home, or TASKUARY_CAPTURE_LOG) and answered as if it went, so the flow goes on a
   - programs Taskuary starts: `git push`, and every `gh`/`glab` call but a read; a held command his press would run; a post the browser would put up.
 And the clocks that reach his accounts stay off - no mail or chat polling (it would mark his mail read and take his phone bridges' updates from
 his live app), no bridge, no routine on its clock - and every standing yes is off (a trusted repo, a routine's "always approve", a press kept),
-so every write is a card. The agents' own CLI processes are not this process: what they do by themselves is not caught here.
+so every write is a card. The agents' own CLI processes are not this process: they run on an agent home of their own (TASKUARY_AGENT_HOME),
+with Taskuary's tools alone - no MCP server, plugin server or claude.ai connector of his (own_tools_only) - and what they reach by themselves
+is the walk's to watch in their own logs.
 Never on his own home: a capture runs on a copy (tools/real_walk.py)."""
 import contextvars, hashlib, io, itertools, json, os, re, shlex, sys, threading, time
 from pathlib import Path
@@ -274,10 +276,62 @@ def _site():
     _put(sitepost, 'run', run)
 
 
+CLAUDEAI_OFF = {'ENABLE_CLAUDEAI_MCP_SERVERS': 'false'}         # ...his claude.ai connectors (mail, calendar) never load in a walled Claude
+
+
+def own_tools_only(h: Path) -> list:
+    """The agent home `h` with no MCP server of his left in it - Taskuary's own comes on each session's command line, never from these files:
+    Claude's user and per-project mcpServers, an MCP-json yes in its settings, a plugin that brings a server, and Codex's [mcp_servers]. -> what went."""
+    gone = []
+    def rw(f: Path, edit):
+        try: d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError): return
+        if isinstance(d, dict) and edit(d): f.write_text(json.dumps(d, indent=2), encoding='utf-8'); gone.append(f.name)
+    def cj(d):
+        n = bool(d.get('mcpServers'))
+        d['mcpServers'] = {}
+        for p in (d.get('projects') or {}).values():
+            if isinstance(p, dict) and (p.get('mcpServers') or p.get('enabledMcpjsonServers')): p['mcpServers'], p['enabledMcpjsonServers'], n = {}, [], True
+        return n
+    rw(h / 'claude' / '.claude.json', cj)
+    def brings(name) -> bool:
+        try: at = json.loads((h / 'claude' / 'plugins' / 'installed_plugins.json').read_text(encoding='utf-8'))['plugins'][name][0]['installPath']
+        except (OSError, ValueError, KeyError, IndexError, TypeError): return True
+        p = Path(at)
+        return (p / '.mcp.json').exists() or any('mcpServers' in f.read_text(encoding='utf-8', errors='replace') for f in p.glob('.claude-plugin/plugin.json'))
+    def st(d):
+        n = [k for k in ('hooks', 'mcpServers', 'enabledMcpjsonServers', 'enableAllProjectMcpServers') if d.pop(k, None) is not None]
+        off = [k for k, on in (d.get('enabledPlugins') or {}).items() if on and brings(k)]
+        for k in off: d['enabledPlugins'][k] = False
+        return bool(n or off)
+    rw(h / 'claude' / 'settings.json', st)
+    cx = h / 'codex' / 'config.toml'
+    try: t = cx.read_text(encoding='utf-8')
+    except OSError: t = ''
+    out, skip = [], False
+    for l in t.splitlines():
+        if (m := re.match(r'^\s*\[\s*([^\]]+?)\s*\]', l)): skip = m[1].strip().strip('"\'').startswith('mcp_servers')
+        if not skip: out.append(l)
+    if t and len(out) != len(t.splitlines()): cx.write_text('\n'.join(out) + '\n', encoding='utf-8'); gone.append(cx.name)
+    return gone
+
+
+def _walled():
+    "The walled agents run on Taskuary's tools alone: his servers are never copied in, and taken out of what is there at every start."
+    from . import sandbox, sandboxsetup
+    _put(sandboxsetup, 'sync', lambda: own_tools_only(sandbox.agent_home()))
+    _put(sandbox, 'walled_env', lambda env=None, _f=sandbox.walled_env: {**_f(env), **CLAUDEAI_OFF})
+
+
 def _standing():
     "Every standing yes off: a repo's trust lets nothing run on its own, so every write is a card."
     from . import shellgate
     _put(shellgate, 'may', lambda card, act: False)
+
+
+def sandbox_home_is_his() -> bool:
+    from . import sandbox
+    return sandbox.agent_home().resolve() == (Path.home() / '.taskuary-agent').resolve()
 
 
 def install(store=None) -> bool:
@@ -285,7 +339,8 @@ def install(store=None) -> bool:
     if _KEPT: return True
     from . import config
     if Path(config.home()).resolve() == (Path.home() / '.taskuary').resolve(): raise SystemExit('a captured run is a copy of a home, never his own (tools/real_walk.py)')
-    _http(); _mail(); _programs(); _sql(); _site(); _standing()
+    if sandbox_home_is_his(): raise SystemExit("a captured run's agents have a home of their own, never his ~/.taskuary-agent (TASKUARY_AGENT_HOME)")
+    _http(); _mail(); _programs(); _sql(); _site(); _walled(); _standing()
     if store is not None: settle(store)
     return True
 

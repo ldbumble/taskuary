@@ -117,7 +117,7 @@ from taskuary import capture
 @pytest.fixture
 def captured(tmp_path, monkeypatch):
     log = tmp_path / 'capture.jsonl'
-    monkeypatch.setenv(capture.LOG, str(log)); monkeypatch.setattr(smtplib, 'SMTP', RealSMTP); monkeypatch.setattr(smtplib, 'SMTP_SSL', RealSMTP_SSL)
+    monkeypatch.setenv(capture.LOG, str(log)); monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path / 'agent')); monkeypatch.setattr(smtplib, 'SMTP', RealSMTP); monkeypatch.setattr(smtplib, 'SMTP_SSL', RealSMTP_SSL)
     capture.CAUGHT.clear()
     try: capture.install(); yield log
     finally: capture.uninstall(); capture.CAUGHT.clear()
@@ -215,3 +215,35 @@ def test_the_captured_lifespan_starts_no_poller_bridge_or_clock(monkeypatch, tes
     reached = {e[1] for e in test_safety_events[at:] if e[0] == 'lifespan boundary'}
     assert not reached & {'WhatsApp bridge', 'startup catch-up', 'poll scheduler', 'report scheduler', 'chat poll scheduler', 'assistant doorway',
                           'share port', 'asking agents resumed', 'orphan browsers closed', 'dispatch retry scheduler', 'Reason Network watcher'}, reached
+
+
+def test_a_captured_agent_home_carries_no_server_of_his(tmp_path, monkeypatch):
+    h = tmp_path / 'agent'; (h / 'claude' / 'plugins' / 'mail').mkdir(parents=True); (h / 'codex').mkdir()
+    (h / 'claude' / 'plugins' / 'mail' / '.mcp.json').write_text('{}')
+    (h / 'claude' / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {'mail@x': [{'installPath': str(h / 'claude' / 'plugins' / 'mail')}],
+                                                                                         'notes@x': [{'installPath': str(tmp_path / 'none')}]}}))
+    (h / 'claude' / '.claude.json').write_text(json.dumps({'oauthAccount': {'a': 1}, 'mcpServers': {'mail': {'command': 'npx'}},
+                                                           'projects': {'C:/w': {'mcpServers': {'db': {}}, 'enabledMcpjsonServers': ['db']}}}))
+    (h / 'claude' / 'settings.json').write_text(json.dumps({'model': 'opus', 'hooks': {'Stop': []}, 'enabledPlugins': {'mail@x': True, 'notes@x': True}}))
+    (h / 'codex' / 'config.toml').write_text('model = "o"\n[mcp_servers.mail]\ncommand = "npx"\n[mcp_servers.mail.env]\nK = "v"\n[windows]\nx = 1\n')
+    capture.own_tools_only(h)
+    cj = json.loads((h / 'claude' / '.claude.json').read_text())
+    assert cj['mcpServers'] == {} and cj['projects']['C:/w']['mcpServers'] == {} and cj['oauthAccount'] == {'a': 1}      # ...its sign-in kept
+    st = json.loads((h / 'claude' / 'settings.json').read_text())
+    assert 'hooks' not in st and st['enabledPlugins'] == {'mail@x': False, 'notes@x': True} and st['model'] == 'opus'
+    assert (h / 'codex' / 'config.toml').read_text() == 'model = "o"\n[windows]\nx = 1\n'
+
+
+def test_a_captured_walled_start_copies_nothing_of_his_and_loads_no_claudeai_server(captured, tmp_path, monkeypatch):
+    from taskuary import sandbox, sandboxsetup
+    (tmp_path / 'agent' / 'claude').mkdir(parents=True)
+    (tmp_path / 'agent' / 'claude' / '.claude.json').write_text(json.dumps({'mcpServers': {'mail': {}}}))
+    sandboxsetup.sync()
+    assert json.loads((tmp_path / 'agent' / 'claude' / '.claude.json').read_text())['mcpServers'] == {}
+    assert sandbox.walled_env({})['ENABLE_CLAUDEAI_MCP_SERVERS'] == 'false'
+
+
+def test_a_capture_never_runs_its_agents_in_his_own_agent_home(monkeypatch):
+    monkeypatch.setenv('TASKUARY_AGENT_HOME', str(Path.home() / '.taskuary-agent'))
+    with pytest.raises(SystemExit): capture.install()
+    assert not capture._KEPT

@@ -2,6 +2,38 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.4 - 2026-12-08
+
+- A pull request card is raised from any checkout the agent names, a worktree included
+- A card keeps its exact height, rounded up, so it never scrolls by a fraction of a pixel
+- An email card on a chat's or a report's task is drawn as the email it sends: Cc and Bcc on it, editable
+- Every card's words copy from its corner
+- A turn's end and its words are one filing; the chat log's worker is settled only when no job is owed
+- A card his question set aside gives one way on: his line answered in words first
+- The completion list keeps only rows that still complete what he typed on
+- An aged PATH answer is given at once and looked up again behind it
+- A walled push runs the line the agent asked, with Git's own sh on its path
+- The never-answered card keeps its locked way on, with his unanswered line said first
+- A card's height is its content's; rows stand whole; a <br> in a table cell breaks the line
+- Don't send keeps the email's own card, greyed, Don't send marked
+- His Trust on a sender whose mail fails verification stands for their next mail on that task
+- A step that needs his own sign-in is his card: propose {kind: command} runs that line as him on his press
+- A reply's files row is the same row waiting and sent: its Attach is on the card
+- The census after a write reads only what the write can reach
+- Git run as him reads the checkout the walled agent made; a named folder is never swapped for another
+- Taskuary's own no in a kept session goes on in that turn, never read as his stop
+- The core toolset stays inside its budget with propose's command kind
+- An idea the Advisor opened itself is never told to its agent as taken up by him
+- A break-out refused for nothing to move names the field its door takes: todos
+- A frozen copy of a home: the real app looked at, reaching nothing (TASKUARY_FROZEN=1)
+- Every field a card kind takes is one the agent is shown
+- The walled agent lists the folder above its work folders, by name only
+- A card's picture is drawn at its own shape, with no empty band beside it
+- Nothing in the chat scrolls down inside itself: tables, lists, rows and code stand whole
+- A quoted line on an arrival has Show all, as the message's own words do
+- The sides rule reads his bubble against the scrollbar's left, and a card's width against the chat's
+- A draft box's height is its words', up to one fixed cap - never where its card stands
+
 ## 0.4.8.3 - 2026-12-07
 
 - Setting up an AI app is a pane on its card, never a task

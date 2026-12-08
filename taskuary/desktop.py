@@ -82,6 +82,10 @@ class Server(uvicorn.Server):
         self._should_exit = v
         (_ws.STOP.set if v else _ws.STOP.clear)()      # a new server in the same process (tests, a restart) starts unstopped
         (_spawn.CLOSING.set if v else _spawn.CLOSING.clear)()    # ...and once told to exit, it starts nothing new (spawn.CLOSING)
+    def handle_exit(self, sig, frame):
+        import signal
+        from taskuary import logs
+        logs.ending(f'{signal.Signals(sig).name} from its terminal'); super().handle_exit(sig, frame)
 BOOT_WAIT = 120.0           # how long the splash will wait for the server before it says so
 
 # Shown in the window from the moment it opens until the server answers. Importing the app is
@@ -679,6 +683,8 @@ def stop_server(server, timeout: float = SHUTDOWN_WAIT) -> str:
     """Quit means: tell the server to exit, then WAIT for its lifespan to finish - workers stopped, CLI children
     killed, task/run state written. A daemon thread abandoned at process exit did none of that (PW-261). Bounded:
     past `timeout` the process still exits, but the log says the cleanup is unverified rather than done (PW-263)."""
+    from taskuary import logs
+    logs.ending('its window was closed')
     thread = getattr(server, 'thread', None)
     if thread is None or not thread.is_alive(): server.should_exit = True; return 'not_running'
     server.should_exit = True

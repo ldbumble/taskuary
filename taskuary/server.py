@@ -1252,6 +1252,7 @@ def quit_app():
     except Exception: stopped = []
     store.audit('app', 0, 'quit', ACTOR, detail={'stopped': stopped})
     spawn.CLOSING.set()            # from the press on, nothing new starts - no agent, no poll - while the server stops what it has
+    from . import logs; logs.ending('Quit was pressed')
     threading.Timer(0.5, lambda: setattr(srv, 'should_exit', True)).start()
     return {'quitting': True, 'stopped': stopped}
 

@@ -59,6 +59,8 @@ def claim(url: str = '', home=None) -> bool:
         time.sleep(0.1)
     _HELD[k] = f
     _say(home, url)
+    from . import logs
+    logs.arm(home)                      # ...and from here this run says how it ends (logs.arm), the last one's end said first
     return True
 
 
@@ -85,5 +87,7 @@ def holder(home=None) -> dict:
 def release(home=None) -> None:
     "Let the folder go (tests; a process exit does it anyway)."
     from . import config
-    f = _HELD.pop(_key(home or config.home()), None)
-    if f: f.close()
+    f = _HELD.pop(_key(home := Path(home or config.home())), None)
+    if f:
+        from . import logs
+        logs.disarm(home); f.close()

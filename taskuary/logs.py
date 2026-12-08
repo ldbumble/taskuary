@@ -2,7 +2,8 @@
 ~/.taskuary/taskuary.log - so 'it crashed / nothing happened' is always diagnosable
 after the fact. Every API request, report run, connector test and ingest logs here.
 """
-import sys, tempfile
+import faulthandler, logging, os, sys, tempfile, threading
+from datetime import datetime
 from pathlib import Path
 from loguru import logger
 
@@ -13,6 +14,23 @@ FMT = '{time:YYYY-MM-DD HH:mm:ss} {level: <7} {name}:{line} {message}'
 # folder's, two months stale - "the log has no data for 2 months"): the file setup() opened, else the data folder's
 FILE = None
 def where() -> str: return str(FILE or config.home() / 'taskuary.log')
+
+
+class _ToLog(logging.Handler):
+    "uvicorn's and asyncio's own errors - an app that stops on one, a transport's failed write - into this log, not only the terminal."
+    def emit(self, r): logger.opt(exception=r.exc_info).log(r.levelname if r.levelname in ('WARNING', 'ERROR', 'CRITICAL') else 'INFO', f'{r.name}: {r.getMessage()}')
+
+
+def _hooks():
+    "What Python prints to the terminal alone when it gives up on something - an uncaught exception, one it ignored in a cleanup - into the log too."
+    was_sys, was_thread, was_unraisable = sys.excepthook, threading.excepthook, sys.unraisablehook
+    def on_sys(t, e, tb): logger.opt(exception=(t, e, tb)).critical('uncaught - the app stops'); was_sys(t, e, tb)
+    def on_thread(a): logger.opt(exception=(a.exc_type, a.exc_value, a.exc_traceback)).error(f'uncaught in thread {getattr(a.thread, "name", "?")}'); was_thread(a)
+    def on_unraisable(u): logger.warning(f'Python ignored {u.exc_type.__name__}: {u.exc_value} - in {u.err_msg or "a cleanup"} of {u.object!r:.200}'); was_unraisable(u)
+    if not getattr(sys.excepthook, 'logs', False):
+        on_sys.logs = True; sys.excepthook, threading.excepthook, sys.unraisablehook = on_sys, on_thread, on_unraisable
+    for n in ('uvicorn.error', 'asyncio'):
+        if not any(isinstance(h, _ToLog) for h in logging.getLogger(n).handlers): logging.getLogger(n).addHandler(_ToLog(logging.WARNING))
 
 
 def setup(debug: bool = False):
@@ -31,3 +49,44 @@ def setup(debug: bool = False):
     FILE = f
     logger.info(f"log file: {f}" + (' (debug console)' if debug else ''))
     if why: logger.warning(f'the log file could not go in the data folder, so it is in the temp folder - {why}')
+    _hooks()
+
+
+# A RUN THAT ENDS SAYS WHY (his live log, 2026-12-08: twice the app was gone with no line - "memoryview has 1 exported buffer" in his terminal,
+# then the prompt). An orderly stop says its reason here (ending, then disarm). A native crash, a kill or a closed window says nothing itself,
+# so from the moment a run takes its folder (instance.claim) RUN says it is live, and faulthandler writes a native crash's stacks into it -
+# a file of its own, written straight to disk past the log's queue, and never held open across the log's own rotation. An orderly stop takes
+# it away; the next start that finds it says how the last run ended, with whatever the crash left, here.
+RUN = 'last-run.txt'
+_RUN, _WHY = [], []
+def ending(why: str) -> None:
+    "Why this run is stopping, said once it has (disarm) - the first reason given wins."
+    if not _WHY: _WHY.append(why)
+
+
+def arm(home) -> None:
+    p = Path(home) / RUN
+    try: left = p.read_text(encoding='utf-8', errors='replace').strip()
+    except OSError: left = None
+    if left is not None:
+        head, _, stack = left.partition('\n')
+        logger.warning(f"the last run ({head or 'unknown'}) ended without an orderly stop - "
+                       + (f'a native crash, its stacks:\n{stack[-8000:]}' if stack.strip() else 'killed, its window closed, or a crash that left no stack'))
+    if _RUN: _RUN[0].close()                         # ...one run per process: a second folder taken (tests) takes the marker over
+    try:
+        f = open(p, 'w', encoding='utf-8')
+        f.write(f"pid {os.getpid()}, started {datetime.now():%Y-%m-%d %H:%M:%S}, Python {sys.version.split()[0]} at {sys.executable}\n"); f.flush()
+        _RUN[:] = [f, p, faulthandler.is_enabled()]; faulthandler.enable(file=f, all_threads=True)
+    except OSError as e: logger.debug(f'the run marker was not written - {e}')
+
+
+def disarm(home) -> None:
+    logger.info(f"Taskuary stops - {_WHY[0] if _WHY else 'the server stopped'}")
+    _WHY.clear()
+    if not _RUN or _RUN[1] != Path(home) / RUN: return
+    f, p, was = _RUN; _RUN.clear()
+    faulthandler.disable()
+    if was: faulthandler.enable()                    # ...the terminal's own, where it was asked for (-X faulthandler)
+    f.close()
+    try: p.unlink()
+    except OSError: pass

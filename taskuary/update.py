@@ -494,6 +494,7 @@ def exit_soon(delay: float = 1.5):
         t = threading.Thread(target=unpack.stop_owned, kwargs={'final': True}, daemon=True); t.start(); t.join(STOP_WAIT)
         if t.is_alive(): logger.warning(f'update: children still stopping after {STOP_WAIT:.0f}s - exiting anyway')
         unpack.handoff()
-        logger.info('update: exiting so the new build can start')
-        os._exit(0)
+        from . import instance, logs
+        logs.ending('exiting so the new build can start'); instance.release()     # ...os._exit skips the lifespan's own release
+        logger.complete(); os._exit(0)                                               # ...and the log's queue, written out first
     threading.Thread(target=_go, daemon=True).start()

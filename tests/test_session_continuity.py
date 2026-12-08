@@ -93,6 +93,23 @@ def test_missing_native_session_falls_back_to_saved_history_and_says_so():
     assert store.saved_session(tid)['NativeId'] == 'replacement'
 
 
+def test_a_start_the_wall_held_keeps_its_conversation():
+    """The owner's live app, 2026-12-08: at his restart every agent start waited for the wall to go on his folders, and each was read as "could
+    not resume": the task's conversation was dropped and the next turn began a fresh one. Nothing was asked of it - it is kept for the retry."""
+    from taskuary import sandbox
+    store = MemoryStore(); connect(store); tid = task(store)
+    session = general.GeneralSession(store, tid, pick='cli:claude')
+    session.cli_sid = 'live'; session._remember_session()
+    def held(system, user, **kw):
+        try: raise sandbox.WallError('the wall is still going on your folders (0 of 3 done)')
+        except OSError as e: raise RuntimeError('claude-agent-acp did not start') from e
+    again = mock.Mock(return_value='Started over.')
+    with mock.patch.object(llm, 'build_llm', side_effect=[held, again]), pytest.raises(Exception):
+        session.send_prompt('Carry on')
+    assert not again.called and not session.info()['resume_notice']
+    assert session.cli_sid == 'live' and store.saved_session(tid)['NativeId'] == 'live'
+
+
 def test_the_fresh_conversation_is_the_same_turn_under_the_same_instructions(tmp_path):
     """The retry was a second copy of the turn's assembly, written by hand, and it had drifted (the spine audit, 2026-11-09): the fresh
     conversation was not told of the files sent with the turn, and was built without the right to look things up or its place among the

@@ -3341,8 +3341,11 @@ class GeneralSession:
                 # saying the whole thing again would do it twice (clipool.MID_TURN) - that turn ends, and Continue picks it up. Nor any turn that did not
                 # finish on its road (clipool.Unfinished, as the exception says it: died or ended part-way, out of time): its conversation is kept
                 # ...and a card whose own conversation was turned down on the turn's first call (apiagent.Lost) is the same case
+                # ...nor a start the wall held (sandbox.WallError, NoWall): nothing was asked of its conversation, so it is kept for the retry -
+                # "could not resume" dropped the session of every task whose agent started while the wall was still going on (2026-12-08)
+                from .sandbox import WallError, NoWall
                 if (not (self.cli_sid or isinstance(e, apiagent.Lost)) or (cancel is not None and cancel.is_set()) or getattr(self, 'closing', False)
-                        or _unfinished(e)): raise
+                        or _unfinished(e) or _unfinished(e, (WallError, NoWall))): raise
                 logger.info(f"assistant could not resume {self.cli_sid or 'its conversation'} on task {self.task_id}; starting a new one ({str(e)[:160]})")
                 self.cli_sid, kept, self.card_msgs = '', self.card_msgs, []
                 # ...ITS CLI NO LONGER HAS IT (hub_agents.Gone, on either road): one plain line in the chat, as a coding pane says it

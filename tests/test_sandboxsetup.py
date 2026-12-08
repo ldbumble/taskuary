@@ -380,14 +380,14 @@ def test_a_skill_file_a_running_agent_holds_is_left_unless_it_changed_and_copied
     c, _, h = his
     sandboxsetup.sync()
     monkeypatch.setattr(sandboxsetup, 'COPY', sandboxsetup.COPY + 1)               # ...a copy made an older way: every part copied again
-    real, said = shutil.copyfile, []
+    real, said = shutil.copy2, []                  # ...copy2, as _tree calls it: on 3.12 Windows it copies without copyfile
     def held(s, d, *a, **k):
         if Path(s).name == 'SKILL.md': raise PermissionError(32, 'The process cannot access the file because it is being used by another process')
         return real(s, d, *a, **k)
-    monkeypatch.setattr(shutil, 'copyfile', held); monkeypatch.setattr(sandboxsetup.logger, 'warning', said.append)
+    monkeypatch.setattr(shutil, 'copy2', held); monkeypatch.setattr(sandboxsetup.logger, 'warning', said.append)
     assert 'skills' in sandboxsetup.sync() and said == []                          # ...unchanged: never touched, nothing said
     time.sleep(0.01); (c / 'skills' / 'pdf' / 'SKILL.md').write_text('pdf skill, newer')
     assert 'skills' not in sandboxsetup.sync() and len(said) == 1 and '1 file(s)' in said[0]
     assert (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill' and not list((h / 'claude' / 'skills').rglob('*.taskuary-new'))
-    monkeypatch.setattr(shutil, 'copyfile', real)                                     # ...the agent let go: the next start copies it
+    monkeypatch.setattr(shutil, 'copy2', real)                                     # ...the agent let go: the next start copies it
     assert 'skills' in sandboxsetup.sync() and (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, newer'

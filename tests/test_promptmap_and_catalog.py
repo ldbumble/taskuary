@@ -65,7 +65,6 @@ def _has_botocore():
         return False
 
 
-@unittest.skipUnless(_has_botocore(), 'boto3/botocore is an optional extra - not installed here')
 class SqlCardWordsTests(unittest.TestCase):
     def test_no_sql_card_tells_the_agent_it_only_reads_where_its_writes_run_at_his_press(self):
         """The owner's live task, 2026-12-08: asked to run a script that creates and backs up a database, the agent answered "I can't ...
@@ -80,6 +79,7 @@ class SqlCardWordsTests(unittest.TestCase):
         self.assertEqual({t: d for t, d in said.items() if re.search(r'read[- ]only|only reads|reads only', d, re.I)}, {})
 
 
+@unittest.skipUnless(_has_botocore(), 'boto3/botocore is an optional extra - not installed here')
 class AwsCatalogTests(unittest.TestCase):
     """The service and operation fields were free text with an example in the placeholder, so a
     wrong name was only discovered when a scheduled report failed."""

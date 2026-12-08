@@ -437,8 +437,10 @@ class ACPCoding:
         # ...his by the lines it took, by the ones its opener carried onto it meanwhile (carries), or by the ones his stop left unanswered
         self.owned, self._again, self._steered = bool(took) or self._carried or self._again, False, []
         self.steps = agents.ACPSteps(self._trace, self.cli, self.held)
-        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid},
-                                     self._trace, self.held)
+        # ...A NO OF OURS AS THE RUN'S IS (agents.goes_on): into the turn where it takes words, else the turn it cancelled goes on told why
+        self.told, self.his_stop = [], False
+        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid,
+                                   'steer': lambda words: self.client.steer(words) if self.client.can_steer() else ''}, self._trace, self.held, self.told)
         for *_x, d in items:
             if d:
                 try: d(True)
@@ -447,7 +449,10 @@ class ACPCoding:
         self.in_turn = True
         since, t0 = datetime.now().strftime('%Y-%m-%d %H:%M:%S'), time.monotonic()
         stop_now, self.stop_next = self.stop_next, False
-        try: stop, said = self.client.prompt(text, sent=self.client.cancel if stop_now else None); ok = True
+        self.his_stop = stop_now
+        try:
+            stop, said = agents.goes_on(self.client, *self.client.prompt(text, sent=self.client.cancel if stop_now else None), self.told,
+                                        lambda: self.his_stop or getattr(self, 'closing', False), self._trace); ok = True
         except acp_mod.ACPAgentError as e:
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
@@ -469,6 +474,7 @@ class ACPCoding:
                 self._record({'sessionUpdate': 'error', 'content': {'type': 'text', 'text': why}, '_meta': {'taskuary': 'error'}})
         finally:
             self.in_turn = False
+            agents.tell_rest(self.store, self.task_id, self.told)
             try: self.steps.flush(stop if ok else 'error')
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1
@@ -569,6 +575,7 @@ class ACPCoding:
         """Stop: session/cancel - the turn ends, the conversation stays, and what is typed next carries on. Pressed while its adapter comes up
         (Remind me, the audit 2026-11-10: the chat read "working" for a minute) it stops the turn it was opened for, the moment that is sent."""
         if not (self.alive and self.busy): return False
+        self.his_stop = True
         if self.client and self.in_turn:
             self.client.cancel()
         else: self.stop_next = True

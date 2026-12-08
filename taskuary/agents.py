@@ -1776,6 +1776,29 @@ def _acp_gears(client, profile: dict, name: str, trace):
 
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
 NO_GOES_ON = 8                   # turns one prompt may go on for after a no of ours ended its turn (run_acp) - a loop of nos ends, as Cancelled
+
+
+# A NO OF OURS IS AN ANSWER, NEVER THE END OF THE TURN (the HIPAA walk, 2026-11-21): codex-acp offers Codex's "cancel" as its only reject, so
+# every hold or refusal aborted Codex's turn - filed "Cancelled" with Try again over the live Approve card, and the agent never heard why. ONE
+# ROAD for every ACP turn, a run's and a kept session's (his live task, 2026-12-07: the session's refusal came as a typed line after the abort,
+# and the agent told him "I stopped when you interrupted" - he never had): the same conversation goes on at once, told what the step's answer
+# would have said on an adapter that goes on. Only his own stop (`stopped`) ends it there
+def goes_on(client, stop, said, told: list, stopped, trace=None) -> tuple:
+    "(stop, said) of the turn once every no of ours that cancelled it has been answered by going on, told why."
+    for _ in range(NO_GOES_ON):
+        if stop != 'cancelled' or stopped() or not told: break
+        words, told[:] = '\n\n'.join(t['words'] for t in told), []
+        if trace: trace('progress', 'acp', 'a step it asked for was not run - it goes on, told why')
+        stop, said = client.prompt(words)
+    return stop, said
+
+
+def tell_rest(store, task_id, told: list) -> None:
+    "A refusal's reason the turn went on past (its adapter answered the step \"refused\") said by the one road, as it always was."
+    if store is not None and str(task_id or '').isdigit() and (rest := [t['words'] for t in told if t['tell']]):
+        from .browsergate import _tell
+        for w in rest: _tell(store, int(task_id), w)
+    told[:] = []
 # A STEP THE SANDBOX FAILED IS SAID AS THE SANDBOX'S, NEVER THE SERVER'S (his live log, 2026-11-30: asked for SQL on his company database, his
 # Codex agent ran sqlcmd with Windows sign-in; inside Codex's Windows sandbox - its own restricted token, no sign-in of his and no network - it
 # answered "SSL Provider: No credentials are available in the security package", and the agent told him it could not connect, to a server he
@@ -1896,15 +1919,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             # he stopped (a call the gate allows on its own runs) and only its answer was thrown away. Nothing was asked: the conversation is sound
             if cancel is not None and cancel.is_set(): stop, ok = 'cancelled', True; raise Cancelled(client.session_id)
             since = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            stop, said = client.prompt(prompt, sent=asked.set)
-            # ...A NO OF OURS IS AN ANSWER, NEVER THE END OF THE TURN (the HIPAA walk, 2026-11-21): codex-acp offers Codex's "cancel" as its only
-            # reject, so every hold or refusal aborted Codex's turn - filed "Cancelled" with Try again over the live Approve card, and the agent
-            # never heard why. The same conversation goes on at once, told what the step's answer would have said on an adapter that goes on
-            for _ in range(NO_GOES_ON):
-                if stop != 'cancelled' or (cancel is not None and cancel.is_set()) or not told: break
-                words, told[:] = '\n\n'.join(t['words'] for t in told), []
-                trace('progress', 'acp', 'a step it asked for was not run - it goes on, told why')
-                stop, said = client.prompt(words)
+            stop, said = goes_on(client, *client.prompt(prompt, sent=asked.set), told, lambda: cancel is not None and cancel.is_set(), trace)
             conv.turns += 1; conv.used = time.time()
         ok = True
         # WHAT THE TURN USED, onto its route row (aiusage.Metered's meter): the adapter's count, else the CLI's own log (aiusage.acp_turn)
@@ -1937,10 +1952,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         raise e from kept
     finally:
         over.set(); asked.set()
-        # ...and a refusal's reason the turn went on past (its adapter answered the step "refused") is said by the one road, as it always was
-        if gstore is not None and str(task_id or '').isdigit() and (rest := [t['words'] for t in told if t['tell']]):
-            from .browsergate import _tell
-            for w in rest: _tell(gstore, int(task_id), w)
+        tell_rest(gstore, task_id, told)
         steps.flush(stop if ok else 'error')
         client.on_update, client.permit = None, None
         with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.discard(client.p)

@@ -384,11 +384,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         step = f"`{t['command'][:200]}`" if t['command'] else 'That step'
         tell = answer == REFUSED and why and ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit()
         if tell:
-            words_ = f'{step} was not run - ' + (why if why.startswith(DISMISSED) else f"Taskuary's own answer, not the owner's: {why}")
-            if told is not None: told.append({'words': words_, 'tell': True})
-            else:
-                from .browsergate import _tell
-                _tell(ctx['store'], int(ctx['task_id']), words_)
+            _heard(told, ctx, f'{step} was not run - ' + (why if why.startswith(DISMISSED) else f"Taskuary's own answer, not the owner's: {why}"))
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
@@ -417,6 +413,13 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
     words (ctx `steer`) - else told as its turn ends (`told`: a cancelled turn goes on told them) or by the one road. Never both."""
     from . import acp
     if held is not None: held[iid] = words
+    _heard(told, ctx, words)
+    return acp.pick(params.get('options'), False)
+
+
+def _heard(told, ctx, words: str) -> None:
+    """ONE ROAD FOR WHAT A NO SAYS TO THE AGENT (his, or Taskuary's own refusal): into the turn at once where it takes words (ctx `steer`), else
+    kept for the turn's end (`told`: a turn the reject cancelled goes on told it - agents.goes_on), else by the one road. Never both."""
     entry = {'words': words, 'tell': True}
     if told is not None: told.append(entry)
     elif ctx.get('store') is not None and str(ctx.get('task_id') or '').isdigit():
@@ -426,9 +429,8 @@ def _no(params, iid, held, told, ctx, words: str) -> dict:
         def go():
             try:
                 if steer(words) == 'injected' and entry in told: told.remove(entry)
-            except Exception as e: logger.debug(f'acp: his answer was not put into the turn - {e}')
-        __import__('threading').Timer(0.3, go).start()          # ...once the reject has gone back: the call answered, then his words
-    return acp.pick(params.get('options'), False)
+            except Exception as e: logger.debug(f'acp: the no was not put into the turn - {e}')
+        __import__('threading').Timer(0.3, go).start()          # ...once the reject has gone back: the call answered, then the words
 
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:

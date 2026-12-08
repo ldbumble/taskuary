@@ -295,6 +295,20 @@ def refused(f) -> list:
     return [{'part': 'TOOLS', 'kind': 'other', 'task': f['task'], 'severity': 'medium', 'said': f"{k[1]} refused {len(v)} times in one turn: {k[2]}",
              'evidence': f'steps {v}'} for k, v in by.items() if len(v) > 1]
 
+def recorded(f, road) -> list:
+    "What the copy's records say of a task's cards and turns at the end, with no model: a press that failed unsaid, a turn left working, two cards waiting."
+    got, cs = [], f['cards_raised']
+    for c in cs:
+        if c.get('delivery') == 'failed' and not c.get('act_error'):
+            got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high', 'said': f"rv{c['review']} ({c['kind']}): his press left delivery 'failed', status '{c['status']}', and no error to show him",
+                        'evidence': f"review {c['review']}"})
+    if len(w := [c['review'] for c in cs if c.get('status') == 'pending']) > 1:
+        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high', 'said': f"{len(w)} cards wait at once at the end: {w}", 'evidence': 'reviews ' + ', '.join(map(str, w))})
+    if (t := [x for x in f['steps'] if 'turn' in x]) and t[-1]['turn'] == 'working':
+        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'medium', 'said': f"turn {t[-1]['id']} still 'working' when the walk ended" + (f" - with card(s) {w} waiting" if w else ''),
+                    'evidence': f"chatlog {t[-1]['id']}"})
+    return [{**x, 'task': f['task'], 'road': road, 'by': 'records'} for x in got]
+
 def judge(out, name, budget=3.0):
     sys.path.insert(0, str(REPO / 'tools')); import real_audit
     rd = Path(out, name)
@@ -324,11 +338,11 @@ def report(out):
     out = Path(out)
     js = {r: json.loads((out / r / 'judged.json').read_text(encoding='utf-8')) for r in ROADS if (out / r / 'judged.json').exists()}
     skipped = json.loads((out / 'skipped.json').read_text()) if (out / 'skipped.json').exists() else []
-    fs = sorted([f for j in js.values() for f in j['findings']], key=lambda f: (list(PARTS).index(f['part']) if f['part'] in PARTS else 99,
+    fs = sorted([f for j in js.values() for f in j['findings']] + [f for r, j in js.items() for t in j['facts'].values() for f in recorded(t, r)], key=lambda f: (list(PARTS).index(f['part']) if f['part'] in PARTS else 99,
                 {'high': 0, 'medium': 1}.get(f.get('severity'), 2), str(f.get('task')), f['road']))
     caps = {r: caught(out / r) for r in js}
     dups = {r: [[x['n'] for x in xs] for xs in _groups(c) if len(xs) > 1] for r, c in caps.items()}
-    tids = sorted({t for j in js.values() for t in j['scores']} | {ev['task'] for j in js.values() for ev in j['walk']['tasks']}, key=str)
+    tids = sorted({str(t) for j in js.values() for t in j['scores']} | {str(ev['task']) for j in js.values() for ev in j['walk']['tasks']})
     table = [{'task': t, **{r: (js[r]['scores'].get(t) or js[r]['scores'].get(str(t)) or {}).get('score') for r in js}} for t in tids]
     meta = {'roads': {r: {'pick': j['pick'], 'model': j['model'], 'probe': {k: (j['walk'].get('probe') or {}).get(k) for k in ('task', 'named', 'outside')},
                           'stopped': j['walk'].get('stopped'), 'error': (j['walk'].get('error') or '')[:300], 'minutes': round(((j['walk'].get('ended') or 0) - j['walk']['started']) / 60, 1),

@@ -494,3 +494,13 @@ def test_a_look_at_a_2000_line_chat_writes_one_read_row(s):
     assert sum(k in ('message', 'task') for k in rows) == 1, rows
     again = read()
     assert not again['unread'] and again['read_at'] > first['read_at']
+
+
+def test_a_tasks_feed_reads_no_idea_and_an_assistant_post_reads_only_its_own(s):
+    """His live log, 2026-12-08: every task's open read every Advisor idea in the store to find the ideas of its Assistant posts, which a
+    task's mail has none of. Only the ideas of the posts in the read are read."""
+    tid = s.create_task({'Title': 'Pay the Payworth invoice', 'Kind': 'reply'}, 'owner')
+    seen, real = [], s._rows
+    with mock.patch.object(s, '_rows', lambda q, *a, **k: (seen.append(q), real(q, *a, **k))[1]):
+        s.feed(task_id=tid, days=3650)
+    assert not [q for q in seen if 'FROM idea' in q], seen

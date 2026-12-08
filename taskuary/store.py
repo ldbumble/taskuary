@@ -7351,9 +7351,11 @@ class SQLiteStore:
         # mail) could never appear in Unread.  Put the durable handled state on every feed row and
         # let the client filter the one shared result instead.
         funnel_states = self.funnel_states()
-        ideas_by_mid = {}
-        for idea in self.list_ideas():
-            if idea.get('MessageId'):
+        # ...only an Assistant post's ideas are read: a task's own feed has none, and read every idea in the store each open
+        ideas_by_mid, posts = {}, [r['MessageId'] for r in rows if r.get('Channel') == 'assistant']
+        for o in range(0, len(posts), 400):
+            part = posts[o:o + 400]
+            for idea in self._rows(f"SELECT * FROM idea WHERE MessageId IN ({','.join('?' * len(part))}) ORDER BY IdeaId DESC", part):
                 ideas_by_mid.setdefault(idea['MessageId'], []).append(idea)
         now_dt = datetime.now()
         now = now_dt.strftime('%Y-%m-%d %H:%M:%S')

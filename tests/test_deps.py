@@ -104,6 +104,22 @@ class DepsTests(unittest.TestCase):
         self.assertEqual(cm.exception.package, 'boto3')
         self.assertIn('AWS card', str(cm.exception))
 
+    def test_a_sql_check_on_a_python_without_pyodbc_installs_it_in_the_background_once(self):
+        """His live log, 2026-12-08: an Advisor system check ran SQL Server on an app whose venv (made by uv: no pip in it) lacked pyodbc -
+        "No module named 'pyodbc'" every run, and nothing fetched it. Every ODBC road meets one import, which fetches it in the background
+        once a run (uv's pip for a venv with none) and says so; the card's Install reads the same error as before."""
+        from taskuary import reports
+        seen, ok = [], mock.Mock(returncode=0, stdout='Successfully installed pyodbc', stderr='')
+        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), \
+             mock.patch.object(deps, 'installed', lambda p: False), mock.patch('shutil.which', lambda n: 'C:/tools/uv.exe' if n == 'uv' else None), \
+             mock.patch.object(deps.spawn, 'run', side_effect=lambda cmd, **kw: (seen.append(cmd), ok)[1]):
+            for said in ('being installed in the background', 'could not be installed in the background - install it from its card'):
+                with self.assertRaises(ModuleNotFoundError) as cm: reports.run_mssql({'server': 'db.northwind.example', 'query': 'SELECT 1'})
+                self.assertEqual(cm.exception.name, 'pyodbc'); self.assertIn(said, str(cm.exception))      # ...its install over, still missing
+                deps._FETCHING['pyodbc'].join(5)
+        self.assertEqual(seen, [['C:/tools/uv.exe', 'pip', 'install', '--python', sys.executable, 'pyodbc>=4']])         # ...once a run
+        self.assertEqual(deps.missing(cm.exception).package, 'pyodbc')
+
 
 if __name__ == '__main__':
     unittest.main()

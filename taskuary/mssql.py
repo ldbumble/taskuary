@@ -9,8 +9,8 @@ instances rarely have real certs. A raw "conn_str" overrides everything built.
 
 def drivers() -> list:
     """Installed SQL Server ODBC drivers, best (newest) first."""
-    import pyodbc
-    ds = [d for d in pyodbc.drivers() if 'SQL Server' in d]
+    from .db import pyodbc_
+    ds = [d for d in pyodbc_().drivers() if 'SQL Server' in d]
     return sorted(ds, key=lambda d: ('ODBC Driver' in d, d), reverse=True)
 
 
@@ -26,8 +26,8 @@ def conn_str(cfg: dict) -> str:
 
 
 def _connect(cs: str):
-    import pyodbc
-    return pyodbc.connect(cs, timeout=int(10))
+    from .db import odbc
+    return odbc(cs)
 
 
 def run_query(cfg: dict, limit: int = None) -> list:

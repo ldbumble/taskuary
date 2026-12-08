@@ -132,6 +132,32 @@ def _pip_here(req: str) -> tuple:
     return int(rc or 0), buf.getvalue().strip()
 
 
+def _pip(req: str) -> list:
+    """This interpreter's pip install of `req`: its own pip, else uv's for it - a venv uv made has no pip (his live app, 2026-12-08: "No module
+    named 'pyodbc'", and the button's `-m pip` had no pip to run) - else the pip ensurepip puts in first."""
+    import shutil
+    if not installed('pip'):
+        if (uv := shutil.which('uv')): return [uv, 'pip', 'install', '--python', sys.executable, req]
+        spawn.run([sys.executable, '-m', 'ensurepip'], capture_output=True, timeout=300)
+    return [sys.executable, '-m', 'pip', 'install', '--no-input', req]
+
+
+_FETCHING = {}          # package -> its background install's thread, at most one each run
+def fetch(pkg: str) -> str:
+    """A package a card of his needs and this Python lacks, installed in the background like a normal app (the owner, 2026-11-09: "just install
+    in background and get it to work"), once a run -> the line that says so, '' where nothing here can install it (the card's Install says why)."""
+    if pkg not in OPTIONAL or not can_install()[0]: return ''
+    if (t := _FETCHING.get(pkg)) and not t.is_alive() and not installed(pkg):
+        return f'{pip_name(pkg)} could not be installed in the background - install it from its card'
+    if not t:
+        import threading
+        def go():
+            try: install(pkg)
+            except Exception as e: logger.warning(f'{pip_name(pkg)} could not be installed in the background - {str(e)[:300]}')
+        _FETCHING[pkg] = threading.Thread(target=go, name=f'install-{pkg}', daemon=True); _FETCHING[pkg].start()
+    return f'{pip_name(pkg)} is being installed in the background - the next run has it'
+
+
 def install(pkg: str, timeout: int = 900) -> dict:
     """pip install one of OPTIONAL where THIS Taskuary will import it from - which is the whole
     point of the button: the owner never has to work out which Python that is."""
@@ -146,8 +172,7 @@ def install(pkg: str, timeout: int = 900) -> dict:
         rc, out = _pip_here(req)
     else:
         where = sys.executable
-        r = spawn.run([sys.executable, '-m', 'pip', 'install', '--no-input', req],
-                      capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        r = spawn.run(_pip(req), capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
         rc, out = r.returncode, ((r.stdout or '') + (r.stderr or '')).strip()
     if rc != 0:
         raise RuntimeError(f'pip could not install {req}: ' + out[-400:])

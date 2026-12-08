@@ -119,9 +119,22 @@ def odbc_rows(cur, n: int) -> list:
     return [{'result': i, **r} for i, rows in enumerate(sets, 1) for r in rows][:n]
 
 
+def pyodbc_():
+    """pyodbc, the one import every ODBC road makes (SQL Server's card and its reports and checks, an ODBC string on the database card). Missing,
+    it is installed in the background (deps.fetch) and the ImportError says so - still the kind the card's Install button reads (deps.missing)."""
+    try: import pyodbc
+    except ImportError as e:
+        from . import deps
+        if (why := deps.fetch('pyodbc')): raise ModuleNotFoundError(f'{e} - {why}', name='pyodbc') from e
+        raise
+    return pyodbc
+
+
+def odbc(cs: str): return pyodbc_().connect(cs, timeout=10)
+
+
 def _rows_odbc(cs, query, n, write=False):
-    import pyodbc
-    cx = pyodbc.connect(cs, timeout=10)
+    cx = odbc(cs)
     try:
         rows = odbc_rows(cx.cursor().execute(query), n)
         cx.commit() if write else cx.rollback()          # read is read (mssql.run_query)

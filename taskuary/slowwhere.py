@@ -1,19 +1,22 @@
 """WHERE A SLOW REQUEST'S TIME WENT, IN THE LIVE APP (the owner, 2026-12-08: his rail took 5 s a read for a day, and an hour went to guessing
 why from a copy of his home, where it took 0.2 s). While a request runs past AFTER, the thread running its endpoint is sampled every EVERY;
-its slow line then names the places in Taskuary's code it sat in, most first. Nothing is sampled while no request is slow."""
-import collections, os, sys, threading, time
+its slow line then names the places in Taskuary's code it sat in, most first. Nothing is sampled while no request is slow.
+...ON THE EVENT LOOP, NEVER A THREAD OF ITS OWN (CI, 2026-12-08: a sampler thread of its own, left running by one test, was counted by the
+tests that count threads and spun on the one that stood a list in for time.sleep): each request's look is a timer on the loop its middleware
+runs on, gone when the request ends."""
+import asyncio, collections, os, sys, time
 
 EVERY, AFTER = 0.1, 1.0
-_RUN, _LOCK, _THREAD = {}, threading.Lock(), []
+_RUN = {}
 _OURS = os.sep + 'taskuary' + os.sep
 
 
 def begin(scope) -> int:
-    "A request starts: watched from here. -> its key for end()."
+    "A request starts: watched from here, by a timer on the running loop (none outside one: nothing is sampled). -> its key for end()."
     k = id(scope)
     _RUN[k] = {'scope': scope, 'start': time.monotonic(), 'hits': collections.Counter(), 'n': 0}
-    with _LOCK:
-        if not _THREAD: _THREAD.append(threading.Thread(target=_loop, daemon=True, name='slow-where')); _THREAD[0].start()
+    try: asyncio.get_running_loop().call_later(AFTER, _tick, k)
+    except RuntimeError: pass
     return k
 
 
@@ -41,25 +44,19 @@ def _runs(frame, code) -> bool:
     return False
 
 
-def sample():
-    "One look at every request past AFTER: the thread running its endpoint, and where it is."
-    now = time.monotonic()
-    old = [r for r in list(_RUN.values()) if now - r['start'] >= AFTER]
-    if not old: return
+def sample(r: dict):
+    "One look at request `r`: the thread running its endpoint, and where it is."
+    code = getattr(r['scope'].get('endpoint'), '__code__', None)
+    if code is None: return
     frames = sys._current_frames()
-    for r in old:
-        code = getattr(r['scope'].get('endpoint'), '__code__', None)
-        f = next((f for f in frames.values() if code is not None and _runs(f, code)), None)
+    try:
+        f = next((f for f in frames.values() if _runs(f, code)), None)
         if f is not None: r['hits'][where(f)] += 1; r['n'] += 1
+    finally: del frames                              # ...no other thread's frame is held past this look
 
 
-def _loop():
-    # ...ONLY WHILE A REQUEST RUNS, and on its own clock (CI, 2026-12-08: a test stood a list in for time.sleep, and this loop, left running
-    # forever by an earlier test, spun on it until the test timed out): it ends when no request is watched, and begin() starts it again
-    tick = threading.Event()
-    while True:
-        tick.wait(EVERY)
-        try: sample()
-        except Exception: pass
-        with _LOCK:
-            if not _RUN: _THREAD.clear(); return
+def _tick(k):
+    if (r := _RUN.get(k)) is None: return             # ...the request ended: its timer stops
+    try: sample(r)
+    except Exception: pass
+    asyncio.get_running_loop().call_later(EVERY, _tick, k)

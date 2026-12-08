@@ -198,21 +198,21 @@ class TheLoopStaysFree(unittest.TestCase):
         from fastapi.testclient import TestClient
         from taskuary import slowwhere
         def slow(*a, **k): time.sleep(0.8); return {}         # the sleep is the point: a handler busy in its own work
+        made = []
+        real = threading.Thread.start
+        def start(t): made.append(t.name); return real(t)
         with mock.patch.object(server, 'store', self.s), mock.patch.object(server, 'SLOW_REQUEST', 0.1), \
-             mock.patch.object(slowwhere, 'AFTER', 0.05), mock.patch.object(server, '_task_detail', slow), Logs() as log:
+             mock.patch.object(slowwhere, 'AFTER', 0.05), mock.patch.object(server, '_task_detail', slow), \
+             mock.patch.object(threading.Thread, 'start', start), Logs() as log:
             TestClient(server.app).get(f'/api/tasks/{self.tid}')
+        # ...and it looks from the loop the request ran on, never a thread of its own (CI, 2026-12-08: a sampler thread left running was
+        # counted by the tests that count threads, and spun on one that stood a list in for time.sleep)
+        mine = [n for n in made if 'slow' in n]
         line = next((l for l in log.having(f'GET /api/tasks/{self.tid} -> ')), '')
         # ...the handler's own place in the chain, wherever the stand-in it called is counted (on CI the test file sits under the repo too)
         self.assertRegex(line, r'it sat in (.* < )?server\.py:\d+ task_detail\b.*\(\d+%\)')
         self.assertFalse(slowwhere._RUN, 'a request ended is no longer watched')
-        # ...and its sampler stops with it, never on time.sleep (CI: a test that stood a list in for time.sleep was starved by it, forever)
-        for _ in range(50):
-            if not slowwhere._THREAD: break
-            threading.Event().wait(0.05)
-        self.assertFalse(slowwhere._THREAD, 'nothing is sampled while no request runs')
-        slept = []
-        with mock.patch.object(time, 'sleep', slept.append): threading.Event().wait(0.3)
-        self.assertEqual(slept, [], 'no thread of its own is left calling time.sleep')
+        self.assertEqual(mine, [], 'no thread of its own')
 
 
 if __name__ == '__main__': unittest.main()

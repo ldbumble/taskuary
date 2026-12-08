@@ -195,8 +195,10 @@ class TurnTests(unittest.TestCase):
         task = s.get_task(r['outcome']['taskId'])
         self.assertEqual((task['Kind'], task['SourceRef']), ('general', 'assistant:agent'))
         self.assertIn('deep dive', task['Summary'])
-        thread.assert_called_once()
-        thread.return_value.start.assert_called_once()
+        # ...its one first turn started - counted by what it runs: the patch is the threading module's, so a worker of the app's own that
+        # starts on first use (chatlog's card writer) is counted too where no test before this one in its shard started it
+        turns = [c for c in thread.call_args_list if getattr(c.kwargs.get('target'), '__name__', '') == 'first_turn']
+        self.assertEqual(len(turns), 1, thread.call_args_list)
         self.assertIn('is being worked on now', r['receipt'])          # the words the phone hears; the desk's chat gets no line
 
     def test_okay_send_it_is_read_with_the_conversation_and_keeps_the_prior_brief(self):

@@ -1,10 +1,11 @@
 """Deterministic canonical membership reconciliation.
 
 The caller owns a SQLite write transaction.  This module reads the complete raw
-identity graph and updates only the additive ``processing_*`` identity tables.  It
+identity graph - or only the part the writes since the last census can reach
+(plan_since) - and updates only the additive ``processing_*`` identity tables.  It
 does not infer read/action state or call providers, workers, or legacy feed code.
 """
-import collections, json
+import collections, json, sqlite3
 
 
 MANAGED_ENTITY_KINDS = {'task', 'message', 'review', 'idea', 'attachment', 'run'}
@@ -74,10 +75,10 @@ def ungrouped_message_sql(col: str = ''):
     return f"(COALESCE({p}Status,'') IN ({holes}) AND {p}TaskId IS NULL)", UNGROUPED_MESSAGE_STATUS
 
 
-def _grouped_messages_sql(cur):
+def _grouped_messages_sql(cur, among='1', among_params=()):
     """Every message the census groups - which is every message the app can ever show."""
     where, params = ungrouped_message_sql()
-    return f'SELECT {_columns(cur, "message")} FROM message WHERE NOT {where} ORDER BY MessageId', params
+    return f'SELECT {_columns(cur, "message")} FROM message WHERE NOT {where} AND {among} ORDER BY MessageId', (*params, *among_params)
 
 
 # What the census reads, column by column - and so the only writes that can change its answer. Every other
@@ -131,9 +132,10 @@ def census_current(cur):
 
 
 def mark_census(cur, clean):
-    """Record the census just run: if clean, the inputs it saw (its own writes included) are current; else the next one runs in full."""
-    cur.execute('UPDATE processing_reconcile_state SET CensusGeneration=CASE WHEN ? THEN MembershipGeneration ELSE -1 END WHERE Singleton=1',
-                (1 if clean else 0,))
+    """Record the census just run: if clean, the inputs it saw (its own writes included) are current, and the next one reads only what
+    the dirty rows after this one's last name (plan_since); else the next one runs in full."""
+    cur.execute('''UPDATE processing_reconcile_state SET CensusGeneration=CASE WHEN ? THEN MembershipGeneration ELSE -1 END,
+        CensusMark=CASE WHEN ? THEN (SELECT COALESCE(MAX(Id),0) FROM processing_dirty_row) END WHERE Singleton=1''', (int(clean),) * 2)
 
 
 def _columns(cur, table):
@@ -143,32 +145,132 @@ def _columns(cur, table):
     return ', '.join(f'"{n}"' for n in names) or '*'
 
 
-def census_inputs(cur):
+def census_inputs(cur, scope=None):
     """Everything a census reads, in one snapshot, with the MembershipGeneration it was read at. The census itself is a
     function of these alone (CENSUS_INPUTS pins which writes can change them), so they can be read on a reader connection
-    with nobody waiting, and handed to a census under the writer's lock that finds the generation where it was."""
+    with nobody waiting, and handed to a census under the writer's lock that finds the generation where it was.
+    `scope` (census_scope: a set of (kind, id), 'item' for an item) narrows every read to it, and the census to its groups."""
+    def among(col, kind):
+        if scope is None: return '1', ()
+        ids = {i for k, i in scope if k == kind}
+        # ...an INTEGER key is read by its exact spelling: '05' would find task 5, whose group the scope never closed over
+        if kind in _KEYS: ids = {int(i) for i in ids if i.lstrip('-').isdigit() and str(int(i)) == i}
+        elif kind == 'alias': ids = {f'{p}:{i}' for k, i in scope for p, owner in _SPECS.items() if owner == k}
+        elif kind == 'node': ids = {f'{k}:{i}' for k, i in scope}
+        return f'{col} IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids, key=str)),)
     ungrouped, ungrouped_params = ungrouped_message_sql('m')
     row = cur.execute('SELECT MembershipGeneration FROM processing_reconcile_state WHERE Singleton=1').fetchone()
+    def rows(kind):
+        where, params = among(_KEYS[kind], kind)
+        return cur.execute(f'SELECT * FROM {kind} WHERE {where} ORDER BY {_KEYS[kind]}', params)
+    attachments, items, aliases, nodes = among('a.AttachmentId', 'attachment'), among('ItemId', 'item'), among('Value', 'alias'), \
+        among("FromEntityKind||':'||FromLocalId", 'node')    # both ends of a relation are in a scope that holds one
     return {
         'generation': row[0] if row else None,
-        'tasks': {str(r['TaskId']): dict(r) for r in cur.execute('SELECT * FROM task ORDER BY TaskId')},
-        'messages': {str(r['MessageId']): dict(r) for r in cur.execute(*_grouped_messages_sql(cur))},
-        'reviews': {str(r['ReviewId']): dict(r) for r in cur.execute('SELECT * FROM review ORDER BY ReviewId')},
-        'ideas': {str(r['IdeaId']): dict(r) for r in cur.execute('SELECT * FROM idea ORDER BY IdeaId')},
+        'tasks': {str(r['TaskId']): dict(r) for r in rows('task')},
+        'messages': {str(r['MessageId']): dict(r) for r in cur.execute(*_grouped_messages_sql(cur, *among('MessageId', 'message')))},
+        'reviews': {str(r['ReviewId']): dict(r) for r in rows('review')},
+        'ideas': {str(r['IdeaId']): dict(r) for r in rows('idea')},
         'attachments': {str(r['AttachmentId']): dict(r) for r in cur.execute(
             f"""SELECT a.* FROM attachment a LEFT JOIN message m ON m.MessageId=a.MessageId
-                WHERE m.MessageId IS NULL OR NOT {ungrouped}
-                ORDER BY a.AttachmentId""", ungrouped_params)},
-        'runs': {str(r['RunId']): dict(r) for r in cur.execute('SELECT * FROM run ORDER BY RunId')},
-        'item_rows': {r['ItemId']: dict(r) for r in cur.execute('SELECT * FROM processing_item ORDER BY ItemId')},
-        'current_rows': [dict(r) for r in cur.execute('''SELECT * FROM processing_member
-            WHERE RetiredAt IS NULL ORDER BY MemberId''')],
+                WHERE (m.MessageId IS NULL OR NOT {ungrouped}) AND {attachments[0]}
+                ORDER BY a.AttachmentId""", (*ungrouped_params, *attachments[1]))},
+        'runs': {str(r['RunId']): dict(r) for r in rows('run')},
+        'item_rows': {r['ItemId']: dict(r) for r in cur.execute(f'SELECT * FROM processing_item WHERE {items[0]} ORDER BY ItemId', items[1])},
+        # ...a scope holds every item its entities sit in and every entity sitting in its items, so its items name its members
+        'current_rows': [dict(r) for r in cur.execute(f'''SELECT * FROM processing_member
+            WHERE RetiredAt IS NULL AND {items[0]} ORDER BY MemberId''', items[1])],
         # one read, not one per alias (~16k SELECTs a pass on a real mailbox); the active index makes Value unique
-        'aliases': {r['Value']: dict(r) for r in cur.execute('''SELECT Value,EntityKind,LocalId FROM processing_alias
-            WHERE Namespace='legacy_funnel' AND Scope='local' AND RetiredAt IS NULL''')},
-        'relations': [dict(r) for r in cur.execute('''SELECT * FROM processing_relation
-            WHERE RetiredAt IS NULL ORDER BY RelationId''')],
+        'aliases': {r['Value']: dict(r) for r in cur.execute(f'''SELECT Value,EntityKind,LocalId FROM processing_alias
+            WHERE Namespace='legacy_funnel' AND Scope='local' AND RetiredAt IS NULL AND {aliases[0]}''', aliases[1])},
+        'relations': [dict(r) for r in cur.execute(f'''SELECT * FROM processing_relation
+            WHERE RetiredAt IS NULL AND {nodes[0]} ORDER BY RelationId''', nodes[1])],
     }
+
+
+# A CENSUS OF WHAT A WRITE CAN REACH (2026-12-07). The full census reads every task, message, member and alias - ~0.7 s alone on a real
+# mailbox, 2-5 s inside the busy app - and the rail waited on it after every write (processing_all.wait_settled): /pile took 6-16 s. What
+# it plans for a group is a function of that group's rows, the items its members sit in, and whatever links to either. So after a clean
+# census (its CensusMark: the last dirty row it saw) only what processing_dirty_row names since, closed under every link plan_membership
+# follows, can move: census_scope finds that closure, census_inputs reads it alone, and plan_membership plans it exactly as it plans the
+# whole - the same writes (test_processing_membership pins it against a full census, write by write). A reach that is not known (rows
+# trimmed, the grouping rules changed) or not small, or a conflict in it, runs the census in full - as a store's first census and one every
+# CENSUS_FULL_EVERY always do (store.reconcile_processing_membership).
+CENSUS_SCOPE = 5000
+_KEYS = {'task': 'TaskId', 'message': 'MessageId', 'review': 'ReviewId', 'idea': 'IdeaId', 'attachment': 'AttachmentId', 'run': 'RunId'}
+_SPECS = {'task': 'task', 'agent': 'task', 'wrap': 'task', 'msg': 'message', 'report': 'message', 'review': 'review', 'idea': 'idea'}
+# (child, its parent column, the parent's kind): read both ways, child to parent and parent to its children
+_PARENTS = (('message', 'TaskId', 'task'), ('review', 'MessageId', 'message'), ('review', 'TaskId', 'task'),
+            ('attachment', 'MessageId', 'message'), ('run', 'TaskId', 'task'))
+_SPEC_KIND = 'CASE substr(a.Value,1,instr(a.Value,\':\')-1) ' + ' '.join(f"WHEN '{p}' THEN '{k}'" for p, k in _SPECS.items()) + ' END'
+_REACH = 'WITH RECURSIVE reach(k, i) AS (\n' + '\nUNION '.join([
+    "SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(?)",
+    "SELECT 'item', m.ItemId FROM reach r JOIN processing_member m ON m.EntityKind=r.k AND m.LocalId=r.i AND m.RetiredAt IS NULL",
+    "SELECT m.EntityKind, m.LocalId FROM reach r JOIN processing_member m ON r.k='item' AND m.ItemId=r.i AND m.RetiredAt IS NULL",
+    "SELECT 'item', p.RedirectItemId FROM reach r JOIN processing_item p ON r.k='item' AND p.ItemId=r.i AND p.RedirectItemId IS NOT NULL",
+    "SELECT 'item', p.ItemId FROM reach r JOIN processing_item p ON r.k='item' AND p.RedirectItemId=r.i",
+    *(f"SELECT x.{b}EntityKind, x.{b}LocalId FROM reach r JOIN processing_relation x ON x.{a}EntityKind=r.k AND x.{a}LocalId=r.i AND x.RetiredAt IS NULL"
+      for a, b in (('From', 'To'), ('To', 'From'))),
+    # ...an alias names the entity whose legacy key it spells: two entities claiming one key is the census's conflict to see
+    f"""SELECT {_SPEC_KIND}, substr(a.Value,instr(a.Value,':')+1) FROM reach r JOIN processing_alias a ON a.EntityKind=r.k AND a.LocalId=r.i
+        AND a.RetiredAt IS NULL AND +a.Namespace='legacy_funnel' AND +a.Scope='local' WHERE {_SPEC_KIND} IS NOT NULL""",
+    *(f"SELECT '{p}', CAST(t.{col} AS TEXT) FROM reach r JOIN {c} t ON r.k='{c}' AND t.{_KEYS[c]}=r.i AND t.{col} IS NOT NULL"
+      for c, col, p in _PARENTS),
+    *(f"SELECT '{c}', CAST(t.{_KEYS[c]} AS TEXT) FROM reach r JOIN {c} t ON r.k='{p}' AND t.{col}=r.i" for c, col, p in _PARENTS),
+    # ...a mail's brief names its ideas, and an idea's own links (ActionJson) are read in Python: census_scope's `links`
+    """SELECT 'idea', CAST(json_extract(j.value,'$.id') AS TEXT) FROM reach r JOIN message t ON r.k='message' AND t.MessageId=r.i
+        JOIN json_each(CASE WHEN json_valid(t.Brief) AND json_type(t.Brief,'$.ideas')='array' THEN json_extract(t.Brief,'$.ideas') END) j
+        WHERE j.type='object'"""]) + ')\nSELECT k, i FROM reach LIMIT ?'
+# ...and what no write names: an idea's own links, a task an idea became, and a run or file with no parent (its insert leaves no dirty row)
+_LOOSE = '''SELECT 'idea', IdeaId, ActionJson, MessageId FROM idea
+    UNION ALL SELECT 'task', TaskId, SourceRef, NULL FROM task WHERE SourceRef LIKE 'assistant:idea:%'
+    UNION ALL SELECT 'run', RunId, NULL, NULL FROM run WHERE TaskId IS NULL
+    UNION ALL SELECT 'attachment', AttachmentId, NULL, NULL FROM attachment WHERE MessageId IS NULL'''
+
+
+def _action(row):
+    "An idea's ActionJson as the census reads it."
+    try: return json.loads(row.get('ActionJson') or '{}')
+    except (ValueError, TypeError): return {}
+
+
+def census_scope(cur, seeds, diagnostics=()):
+    """The (kind, id) nodes - entities, and ('item', ItemId) - a census must read to plan every write `seeds` can move: closed under
+    every link plan_membership follows, so its groups are whole and its items hold all their members. None past CENSUS_SCOPE."""
+    links, loose = collections.defaultdict(set), set()
+    def tie(a, b): links[a].add(b); links[b].add(a)
+    for kind, lid, text, mid in cur.execute(_LOOSE):
+        node = (kind, str(lid))
+        if kind == 'task': tie(node, ('idea', text[len('assistant:idea:'):]))
+        elif kind != 'idea': loose.add(node)
+        else:
+            a = _action({'ActionJson': text}); a = a if isinstance(a, dict) else {}
+            for k, v in (('message', mid), ('task', a.get('tid')), ('message', a.get('mid'))):
+                if v is not None: tie(node, (k, str(v)))
+    for d in diagnostics:    # what a full census said of a row that names no other: a brief's idea not yet made, a run or a file with no parent
+        if d['code'] == 'unknown_brief_idea': tie(('message', d['local_id']), ('idea', str((d.get('detail') or {}).get('idea_id'))))
+        elif d['code'] in ('dangling_run_task', 'dangling_attachment_message'): loose.add((d['entity_kind'], d['local_id']))
+    scope, todo = set(), {(k, str(i)) for k, i in seeds if i not in (None, '')} | loose
+    while todo - scope:
+        got = {(k, str(i)) for k, i in cur.execute(_REACH, (json.dumps(sorted(scope | todo)), CENSUS_SCOPE + 1))
+               if k is not None and i is not None}
+        if len(got) > CENSUS_SCOPE: return None
+        scope, todo = got, {b for a in got for b in links.get(a, ())}
+    return scope
+
+
+def plan_since(cur, mark, diagnostics, *, stamp, new_item_id):
+    """plan_membership of only what the writes after dirty row `mark` can move: the same writes, and the same diagnostics, a full census
+    makes - or None when that reach is not known, not small, or holds a conflict, and the census must run in full."""
+    from . import processing_rail
+    if mark is None or sqlite3.sqlite_version_info < (3, 34): return None     # _REACH's several recursive arms are SQLite 3.34's
+    rows = processing_rail.dirty_since(cur, mark)[1]
+    if rows is None or any(k == 'setting' and i in CENSUS_SETTINGS for k, i in rows): return None
+    if (scope := census_scope(cur, [(k, i) for k, i in rows if k != 'setting'], diagnostics)) is None: return None
+    ops, result = plan_membership(census_inputs(cur, scope), stamp=stamp, new_item_id=new_item_id)
+    if result['conflicts']: return None
+    kept = [d for d in diagnostics if (d['entity_kind'], d['local_id']) not in scope]
+    return ops, {**result, 'diagnostics': sorted(kept + result['diagnostics'], key=lambda row: json.dumps(row, sort_keys=True))}
 
 
 def reconcile_membership(cur, *, stamp, new_item_id):
@@ -268,8 +370,7 @@ def plan_membership(inputs, *, stamp, new_item_id):
     # drew two rows wearing the same TQ ref (the owner, 2026-09-07), and the idea row outlived the task
     spawned = {str(r.get('SourceRef') or ''): tid for tid, r in tasks.items()}
     for iid, row in sorted(ideas.items(), key=lambda pair: _id_key(pair[0])):
-        try: action = json.loads(row.get('ActionJson') or '{}')
-        except (ValueError, TypeError): action = {}
+        action = _action(row)
         tid = str(action.get('tid')) if action.get('tid') else spawned.get(f'assistant:idea:{iid}')
         # ...and a line about a MAIL that became work AFTER the line was said is about that task: keyed by the mail alone, it
         # stayed a root of its own when the owner made a task of the mail, and drew a second row beside the task's (2026-10-28).

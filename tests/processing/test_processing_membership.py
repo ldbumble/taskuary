@@ -502,3 +502,121 @@ def test_inventory_and_status_getters_are_read_only_and_share_one_wal_snapshot(t
     assert fresh['dirty_generation'] > fresh['reconciled_generation']
     peer.close()
     store.close()
+
+
+# THE CUT CENSUS IS THE FULL ONE (2026-12-07). After a clean census the worker plans only what the writes since can reach
+# (processing_membership.plan_since); its answer must be the full census's, write by write. Every step below applies one write of a
+# shape the app makes - mail on a thread, a mail moved, tasks merged and split, reviews, files, runs, ideas and briefs, an alias or a
+# relation changed, deletes - then reconciles the store the cut way and a copy of it in full, and the two must agree on every
+# identity row and on what the census said.
+def _identity(store, before):
+    """The identity tables as comparable rows: an item made in this step is named by the entities ever filed in it (its id is random)."""
+    filed = {}
+    for r in store.cx.execute('SELECT ItemId, EntityKind, LocalId FROM processing_member'): filed.setdefault(r[0], set()).add((r[1], r[2]))
+    name = lambda i: ('was', str(i)) if i is None or i in before else ('new', tuple(sorted(filed.get(i, ()))))
+    q = lambda sql: [tuple(r) for r in store.cx.execute(sql)]
+    st = store.cx.execute('SELECT ConflictsJson, DiagnosticsJson, DirtyGeneration=ReconciledGeneration FROM processing_reconcile_state').fetchone()
+    return {'items': sorted((name(i), k, name(to), c, v, a, u) for i, k, c, v, to, a, u in
+                            q('SELECT ItemId,Kind,ContextRevision,ViewRevision,RedirectItemId,CreatedAt,UpdatedAt FROM processing_item')),
+            'members': sorted((name(i), *rest) for i, *rest in q('SELECT ItemId,EntityKind,LocalId,Role,JoinedAt,RetiredAt FROM processing_member')),
+            'aliases': sorted(q('SELECT Namespace,Scope,Value,EntityKind,LocalId,Provenance,CreatedAt,RetiredAt FROM processing_alias')),
+            'relations': sorted(q('''SELECT FromEntityKind,FromLocalId,ToEntityKind,ToLocalId,Kind,Provenance,CreatedAt,RetiredAt
+                                     FROM processing_relation''')),
+            'state': (json.loads(st[0]), json.loads(st[1]), st[2])}
+
+
+def _writes(store, rng):
+    "One write of each shape the census reads, on rows picked at random."
+    pick = lambda sql: rng.choice([r[0] for r in store.cx.execute(sql)] or [None])
+    task, msg, idea, w = (lambda: pick('SELECT TaskId FROM task')), (lambda: pick('SELECT MessageId FROM message')), \
+        (lambda: pick('SELECT IdeaId FROM idea')), store._exec
+    def mail(t, status='filed', channel='email'):
+        return store.add_message({'TaskId': t, 'ExternalId': f'x{rng.random()}', 'Channel': channel, 'SourceName': 'alex@northwind.example',
+                                  'Subject': 'Synthetic', 'BodyText': 'b', 'SentAt': NOW, 'Status': status})
+    def joined():
+        t = store.create_task({'Title': 'Joined'}, 'fixture')
+        w('UPDATE message SET TaskId=? WHERE MessageId IN (SELECT MessageId FROM message WHERE TaskId IS NULL LIMIT 2)', (t,))
+    return [
+        ('mail on a thread', lambda: mail(task())),
+        ('an FYI', lambda: mail(None)),
+        ('a report', lambda: mail(None, channel='report')),
+        ('flood mail', lambda: mail(None, status='skipped')),
+        ('a mail moved', lambda: w('UPDATE message SET TaskId=? WHERE MessageId=?', (task(), msg()))),
+        ('a mail taken off its task', lambda: w('UPDATE message SET TaskId=NULL WHERE MessageId=?', (msg(),))),
+        ('a mail skipped', lambda: w("UPDATE message SET Status='skipped', TaskId=NULL WHERE MessageId=?", (msg(),))),
+        ('a skipped mail back', lambda: w("UPDATE message SET Status='filed' WHERE MessageId=?",
+                                          (pick("SELECT MessageId FROM message WHERE Status='skipped'"),))),
+        ('tasks merged', lambda: w('UPDATE message SET TaskId=? WHERE TaskId=?', (task(), task()))),
+        ('a task made of FYIs', joined),
+        ('a task deleted', lambda: w('DELETE FROM task WHERE TaskId=?', (task(),))),
+        ('a mail deleted', lambda: w('DELETE FROM message WHERE MessageId=?', (msg(),))),
+        ('a review on a mail', lambda: store.add_review({'MessageId': msg(), 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'x'})),
+        ('a review on a task', lambda: store.add_review({'TaskId': task(), 'Kind': 'action', 'Status': 'pending', 'DraftText': 'x'})),
+        ('a review moved', lambda: w('UPDATE review SET MessageId=?, TaskId=NULL WHERE ReviewId=?', (msg(), pick('SELECT ReviewId FROM review')))),
+        # ...a review naming a mail and a task of two different items is a conflict, which the census runs in full until it is mended
+        ('a review torn', lambda: w('UPDATE review SET TaskId=? WHERE ReviewId=?', (task(), pick('SELECT ReviewId FROM review WHERE MessageId IS NOT NULL')))),
+        ('torn reviews mended', lambda: w('UPDATE review SET TaskId=NULL WHERE MessageId IS NOT NULL')),
+        ('a file', lambda: w('INSERT INTO attachment(MessageId, Name) VALUES (?, ?)', (msg(), 'a.pdf'))),
+        ('a file with no mail', lambda: w('INSERT INTO attachment(MessageId, Name) VALUES (NULL, ?)', ('b.pdf',))),
+        ('a file moved', lambda: w('UPDATE attachment SET MessageId=? WHERE AttachmentId=?', (msg(), pick('SELECT AttachmentId FROM attachment')))),
+        ('a file deleted', lambda: w('DELETE FROM attachment WHERE AttachmentId=?', (pick('SELECT AttachmentId FROM attachment'),))),
+        ('a run', lambda: w("INSERT INTO run(TaskId, Status) VALUES (?, 'done')", (task(),))),
+        ('a run with no task', lambda: w("INSERT INTO run(TaskId, Status) VALUES (NULL, 'done')")),
+        ('a run deleted', lambda: w('DELETE FROM run WHERE RunId=?', (pick('SELECT RunId FROM run'),))),
+        ('an idea on a task', lambda: w('INSERT INTO idea(Key, ActionJson, FirstSeen) VALUES (?, ?, ?)',
+                                        (f'k{rng.random()}', json.dumps({'tid': task()}), NOW))),
+        ('an idea on a mail', lambda: w('INSERT INTO idea(Key, ActionJson, MessageId, FirstSeen) VALUES (?, ?, ?, ?)',
+                                        (f'k{rng.random()}', json.dumps({'mid': msg()}), msg(), NOW))),
+        ('a task an idea became', lambda: store.create_task({'Title': 'From the Advisor', 'SourceRef': f'assistant:idea:{idea()}'}, 'fixture')),
+        ('a brief naming ideas', lambda: w('UPDATE message SET Brief=? WHERE MessageId=?',
+                                           (json.dumps({'ideas': [{'id': idea()}, {'id': 9000 + rng.randrange(3)}]}), msg()))),
+        ('the idea a brief named', lambda: w('INSERT OR IGNORE INTO idea(IdeaId, Key, ActionJson, FirstSeen) VALUES (?, ?, ?, ?)',
+                                             (9000 + rng.randrange(3), f'k{rng.random()}', '{}', LATER))),
+        ('an idea deleted', lambda: w('DELETE FROM idea WHERE IdeaId=?', (idea(),))),
+        ('a task made later', lambda: w('UPDATE task SET CreatedAt=? WHERE TaskId=?', (rng.choice(('2026-01-01', '2027-01-01')), task()))),
+        ('an alias retired', lambda: w('UPDATE processing_alias SET RetiredAt=? WHERE AliasId=?',
+                                       (LATER, pick('SELECT AliasId FROM processing_alias WHERE RetiredAt IS NULL')))),
+        ('a relation retired', lambda: w('UPDATE processing_relation SET RetiredAt=? WHERE RelationId=?',
+                                         (LATER, pick('SELECT RelationId FROM processing_relation WHERE RetiredAt IS NULL')))),
+        ('a relation of its own', lambda: w('''INSERT OR IGNORE INTO processing_relation
+            (FromEntityKind,FromLocalId,ToEntityKind,ToLocalId,Kind,Provenance,CreatedAt) VALUES ('message',?,'idea',?,'mentions','provider',?)''',
+                                            (str(msg()), str(idea()), NOW))),
+        ('a member moved by hand', lambda: w('''UPDATE processing_member SET ItemId=(SELECT ItemId FROM processing_member WHERE RetiredAt IS NULL
+            ORDER BY random() LIMIT 1) WHERE MemberId=?''', (pick('SELECT MemberId FROM processing_member WHERE RetiredAt IS NULL'),))),
+    ]
+
+
+@pytest.mark.parametrize('seed', range(3))
+def test_the_census_of_what_a_write_reaches_is_the_full_census(tmp_path, monkeypatch, seed):
+    import random, sqlite3
+    rng, store = random.Random(seed), SQLiteStore(str(tmp_path / 'cut.db'))
+    tasks = [store.create_task({'Title': f'Thread {i}'}, 'fixture') for i in range(6)]
+    for i in range(30): add_message(store, task=rng.choice(tasks + [None]), subject=f'm{i}')
+    writes = _writes(store, rng)
+    for what, write in writes:                    # a world with one of each before the census settles it
+        if 'torn' not in what: write()
+    mend = dict(writes)['torn reviews mended']
+    store.reconcile_processing_membership(fixed_now=NOW, full=True)
+    cut, real = [], processing_membership.plan_since
+    monkeypatch.setattr(processing_membership, 'plan_since', lambda *a, **k: cut.append(r := real(*a, **k)) or r)
+    for step in range(60):
+        what, write = rng.choice(writes)
+        try: write()
+        except sqlite3.IntegrityError: continue
+        # ...an identity row written by hand dirties nothing a reader watches (the census's own tables never do): the copy, opened, runs one
+        store._exec('UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1')
+        before = {r[0] for r in store.cx.execute('SELECT ItemId FROM processing_item')}
+        with sqlite3.connect(str(tmp_path / f'full{step}.db')) as copy: store.cx.backup(copy)
+        full = SQLiteStore(str(tmp_path / f'full{step}.db'))
+        stamp = f'2026-09-07 10:{step:02d}:00'
+        store.reconcile_processing_membership(fixed_now=stamp, full=False)
+        full.reconcile_processing_membership(fixed_now=stamp, full=True)
+        got, want = _identity(store, before), _identity(full, before)
+        assert got == want, f'step {step}, {what}: ' + str({k: {*map(str, got[k])} ^ {*map(str, want[k])} for k in got if got[k] != want[k]})
+        full.close()
+        if store.processing_reconcile_status()['conflicts']: mend()     # ...and is mended at once, so the next steps can be cut again
+    assert sum(r is not None for r in cut) > len(cut) // 2, 'most steps took the cut road'
+    with store._processing_read() as cur:       # ...and where it left the store, a full census has nothing to write
+        assert processing_membership.plan_membership(processing_membership.census_inputs(cur), stamp=LATER,
+                                                     new_item_id=store._processing_item_id)[0] == []
+    store.close()

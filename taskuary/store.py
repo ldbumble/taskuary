@@ -174,6 +174,7 @@ def request_reads():
 _HELD_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:setting|doc)\b', re.I)
 CENSUS_CHUNK = 500     # census writes per turn on the writer: a press waits for one turn, never the whole pass
 CENSUS_TRIES = 3       # census passes raced by a write before one is run under a single lock, so a busy store still settles
+CENSUS_FULL_EVERY = 600.0   # seconds between full censuses: the rest read only what their writes reach (processing_membership.plan_since)
 _CENSUS_COUNTS = ('created_items', 'created_members', 'moved_members', 'retired_members', 'redirected_items',
                   'created_aliases', 'created_relations', 'retired_relations')
 READERS_KEPT = 16      # reader connections kept open for reuse: a request pool's worth of threads reading at once
@@ -786,7 +787,8 @@ CREATE TABLE IF NOT EXISTS processing_reconcile_state (
   ConflictsJson TEXT NOT NULL DEFAULT '[]',
   DiagnosticsJson TEXT NOT NULL DEFAULT '[]',
   MembershipGeneration INTEGER NOT NULL DEFAULT 0,
-  CensusGeneration INTEGER NOT NULL DEFAULT -1);
+  CensusGeneration INTEGER NOT NULL DEFAULT -1,
+  CensusMark INTEGER);
 INSERT OR IGNORE INTO processing_reconcile_state (Singleton) VALUES (1);
 -- Which rows changed, for the rail (processing_rail): re-project those roots, reuse the rest. `Tbl`: the table the write was to - a
 -- comment's or a transcript's moves its task's card alone, never the census (processing_rail.CENSUS_TABLES, CARD_ONLY)
@@ -938,6 +940,7 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_processing_alias_entity ON processing_alias(EntityKind, LocalId, RetiredAt)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_processing_relation_active ON processing_relation(FromEntityKind, FromLocalId, ToEntityKind, ToLocalId, Kind) WHERE RetiredAt IS NULL',
     'CREATE INDEX IF NOT EXISTS idx_processing_redirect ON processing_item(RedirectItemId)',
+    'CREATE INDEX IF NOT EXISTS idx_processing_relation_to ON processing_relation(ToEntityKind, ToLocalId) WHERE RetiredAt IS NULL',
     'CREATE INDEX IF NOT EXISTS idx_processing_evidence_item ON processing_legacy_evidence(ItemId, EvidenceId)',
     'CREATE INDEX IF NOT EXISTS idx_processing_evidence_entity ON processing_legacy_evidence(EntityKind, LocalId, EvidenceId)',
     'CREATE INDEX IF NOT EXISTS idx_processing_context_item ON processing_context_snapshot(ItemId, MigrationVersion)',
@@ -1297,6 +1300,7 @@ class SQLiteStore:
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
         self._processing_display_cache = {}
+        self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
         self._conn_cache = None       # list_connectors(): (the connectors' change_gen, the rows read at it)
         self._processing_ignored_writes = 0
@@ -1750,6 +1754,7 @@ class SQLiteStore:
                 self.cx.execute('ALTER TABLE processing_reconcile_state ADD COLUMN MembershipGeneration INTEGER NOT NULL DEFAULT 0')
             if 'CensusGeneration' not in rscols:
                 self.cx.execute('ALTER TABLE processing_reconcile_state ADD COLUMN CensusGeneration INTEGER NOT NULL DEFAULT -1')
+            if 'CensusMark' not in rscols: self.cx.execute('ALTER TABLE processing_reconcile_state ADD COLUMN CensusMark INTEGER')
             processing_membership.install_census_triggers(self.cx)
             try: self.cx.execute(KB_FTS); self.kb_fts = True
             except sqlite3.OperationalError as e:
@@ -3854,17 +3859,20 @@ class SQLiteStore:
             due = r['DirtyGeneration'] != r['AttemptedGeneration'] and r['MembershipGeneration'] != r['CensusGeneration']
             return r['MembershipGeneration'] if due else None
 
-    def _census_plan(self, cur, stamp):
+    def _census_plan(self, cur, stamp, full):
         """What a census would do, read on `cur`: the reconcile state, the MembershipGeneration it was read at, whether the census
-        can be skipped (nothing it reads moved since a clean one), and its writes and result - worked out in Python, with no lock."""
-        from .processing_membership import census_current, census_inputs, plan_membership
+        can be skipped (nothing it reads moved since a clean one), and its writes and result - worked out in Python, with no lock. Of
+        only what the writes since the last clean one can reach (processing_membership.plan_since), unless `full` or that is not known."""
+        from .processing_membership import census_current, census_inputs, plan_membership, plan_since
         before = self._processing_reconcile_status_cursor(cur)
-        gen = cur.execute('SELECT MembershipGeneration FROM processing_reconcile_state WHERE Singleton=1').fetchone()[0]
+        gen, mark = cur.execute('SELECT MembershipGeneration, CensusMark FROM processing_reconcile_state WHERE Singleton=1').fetchone()
         if before['dirty_generation'] == before['reconciled_generation']: return {'before': before, 'current': True}
         if census_current(cur):         # only writes the census never reads: its answer cannot have moved
             return {'before': before, 'current': False, 'gen': gen, 'skip': True, 'ops': [],
                     'result': {**dict.fromkeys(_CENSUS_COUNTS, 0), 'conflicts': before['conflicts'], 'diagnostics': before['diagnostics']}}
-        ops, result = plan_membership(census_inputs(cur), stamp=stamp, new_item_id=self._processing_item_id)
+        kw = {'stamp': stamp, 'new_item_id': self._processing_item_id}
+        cut = None if full or before['conflicts'] else plan_since(cur, mark, before['diagnostics'], **kw)
+        ops, result = cut or plan_membership(census_inputs(cur), **kw)
         return {'before': before, 'current': False, 'gen': gen, 'skip': False, 'ops': ops, 'result': result}
 
     def _census_apply(self, cur, plan, ops, last, stamp):
@@ -3882,7 +3890,7 @@ class SQLiteStore:
         from . import processing_rail
         st, result = self._processing_reconcile_status_cursor(cur), plan['result']
         complete = not result['conflicts']
-        if not plan['skip']: mark_census(cur, complete)
+        mark_census(cur, complete)        # a skip's too: what it saw is current, so the next census reads only what comes after it
         # a write the census does not read may have landed since it was planned: it settles with it, as under one transaction
         cur.execute('''UPDATE processing_reconcile_state SET AttemptedGeneration=?, ReconciledGeneration=?, LastAttemptAt=?,
             ConflictsJson=?, DiagnosticsJson=? WHERE Singleton=1''',
@@ -3907,7 +3915,7 @@ class SQLiteStore:
             finally:
                 cur.close()
 
-    def reconcile_processing_membership(self, *, fixed_now=None):
+    def reconcile_processing_membership(self, *, fixed_now=None, full=None):
         """Reconcile exact raw entity relationships, uncapped.
 
         This is an explicit startup/background operation. Inventory and API getters
@@ -3918,13 +3926,18 @@ class SQLiteStore:
         lock; its writes go in turns of CENSUS_CHUNK, the lock let go between. Each turn first finds MembershipGeneration where
         the last one left it - else something the census read was written in between, and it is planned again from what is
         there now (which carries on from the turns already applied). After CENSUS_TRIES such races, one pass under one lock.
+
+        It reads only what the writes since the last clean census can reach (processing_membership.plan_since) - in full when `full`, and
+        when None on this store's first census and once every CENSUS_FULL_EVERY after, the check that what was cut stayed whole.
         """
         stamp = fixed_now or _now()
         if not isinstance(stamp, str) or not stamp:
             raise ValueError('fixed_now must be a non-empty string')
+        if full is None: full = time.monotonic() - self._census_full_at >= CENSUS_FULL_EVERY
+        if full: self._census_full_at = time.monotonic()
         def already(plan): return {**plan['before'], **dict.fromkeys(_CENSUS_COUNTS, 0), 'status': 'already_current'}
         for _ in range(CENSUS_TRIES):
-            with self._processing_read() as cur: plan = self._census_plan(cur, stamp)
+            with self._processing_read() as cur: plan = self._census_plan(cur, stamp, full)
             if plan['current']: return already(plan)
             chunks = [plan['ops'][i:i + CENSUS_CHUNK] for i in range(0, len(plan['ops']), CENSUS_CHUNK)] or [[]]
             for i, chunk in enumerate(chunks):
@@ -3933,7 +3946,7 @@ class SQLiteStore:
                 if i < len(chunks) - 1: time.sleep(0.001)     # the lock is not fair: let whoever waits for it in before the next turn
             else: return out
         def under_lock(cur):
-            plan = self._census_plan(cur, stamp)
+            plan = self._census_plan(cur, stamp, full)
             return already(plan) if plan['current'] else self._census_apply(cur, {**plan, 'gen': None}, plan['ops'], True, stamp)
         return self._census_turn(under_lock)
 

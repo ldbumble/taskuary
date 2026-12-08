@@ -137,11 +137,16 @@ def _warm_reads():
     the cards), and a read the page makes after a write still sees the write.
     The rail last - built from nothing it is the long one - and once the launch's new chat is in place (_new_walk): built before it, the new
     dock task moved the rail under it and the page's first read built it all again."""
+    # ...the rail on a thread of its own, from the start: behind the three reads before it, the page asked for it first and waited out
+    # the agents read too (the owner's restart, 2026-12-08: "agents" 3.4 s, then the rail - its first read took 7 s)
     from . import firstrun, setup as setup_mod
-    for name, read in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents),
-                       ('rail', lambda: (_walk_settled(), _pile_payload()))):
-        try: read()
+    def read(name, f):
+        try: f()
         except Exception as e: logger.debug(f'warm reads: {name} not made ahead - {e}')
+    rail = threading.Thread(target=read, args=('rail', lambda: (_walk_settled(), _pile_payload())), daemon=True, name='warm-rail')
+    rail.start()
+    for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents)): read(name, f)
+    rail.join()
 
 
 def _new_walk():

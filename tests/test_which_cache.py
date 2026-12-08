@@ -150,3 +150,18 @@ def test_the_start_makes_the_pages_first_reads_so_the_page_finds_them_made(monke
     setup_mod.page(server.store); server.first_run_state(); server.agents()
     assert n[0] == 0, f'the page scanned PATH {n[0]} times after the start had'
     pathcache.forget()
+
+
+def test_the_rail_is_made_ahead_beside_the_other_first_reads_not_behind_them(monkeypatch):
+    """The owner's restart, 2026-12-08: the rail was made last, behind the agents read (3.4 s), so the page asked for it first and its first
+    read took 7 s. It is made on its own thread from the start: here it is made while the agents read is still going."""
+    import threading
+    from taskuary import server
+    from taskuary.store import MemoryStore
+    monkeypatch.setattr(server, 'store', MemoryStore())
+    rail_made, seen = threading.Event(), []
+    monkeypatch.setattr(server, 'agents', lambda: seen.append(rail_made.wait(5)))
+    monkeypatch.setattr(server, '_walk_settled', lambda *a, **k: True)
+    monkeypatch.setattr(server, '_pile_payload', lambda *a, **k: rail_made.set())
+    server._warm_reads()
+    assert seen == [True], 'the rail waited behind the agents read'

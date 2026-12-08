@@ -949,3 +949,17 @@ def test_it_reads_his_work_first_hand_with_what_came_with_it_and_which_tasks_an_
     monkeypatch.setattr(funnel, 'working_tids', lambda store, *a, **k: {tid})
     lines, _ = lookout.tasks(s)
     assert any('Renew the Payworth contract - its agent is working on it now' in l for l in lines), lines
+
+
+def test_an_idea_the_advisor_opened_itself_is_never_told_to_its_agent_as_taken_up_by_him():
+    """His live task, 2026-12-05: the Advisor's own triage opened a task from an idea and started its agent - and the agent was told the idea
+    was "taken up by the owner", who had pressed nothing. Who took it up is said as it happened: his press stamps `took`."""
+    s = MemoryStore()
+    i = s.upsert_idea({'key': 'idea:meeting-prep', 'kind': 'reminder', 'text': 'Prep the Monday items for Erin and Gail', 'action': {}}, ago(minutes=5))
+    tid = s.create_task({'Title': 'Prep the Monday items', 'Kind': 'general', 'Status': 'open', 'Source': 'assistant',
+                         'SourceRef': f"assistant:idea:{i['IdeaId']}"}, 'assistant')
+    s.set_idea_action(i['IdeaId'], {'tid': tid})
+    m = assistant.idea_material(s, tid)
+    assert 'opened by the Advisor itself' in m and 'taken up by the owner' not in m, m
+    s.set_idea_action(i['IdeaId'], {'tid': tid, 'took': 'agent'})
+    assert 'taken up by the owner' in assistant.idea_material(s, tid)

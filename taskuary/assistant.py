@@ -2189,7 +2189,9 @@ def idea_material(store, tid: int) -> str:
     for i in ideas:
         try: a = json.loads(i.get('ActionJson') or '{}')
         except ValueError: a = {}
-        x = f"ADVISOR IDEA, taken up by the owner: {str(a.get('title') or i.get('Text') or '').strip()}"
+        # ...WHO TOOK IT UP, AS IT HAPPENED (his live task, 2026-12-05: an idea the Advisor's own triage opened was told to its agent as his):
+        # his press stamps `took` (_make_task); one the Advisor opened from what it read has none
+        x = f"ADVISOR IDEA, {'taken up by the owner' if a.get('took') else 'opened by the Advisor itself - the owner has not asked for it'}: "             f"{str(a.get('title') or i.get('Text') or '').strip()}"
         if a.get('title') and i.get('Text') and i['Text'] != a['title']: x += f"\n{str(i['Text']).strip()}"
         if a.get('why'): x += f"\nWhy the Advisor raised it: {a['why']}"
         if a.get('suggest'): x += f"\nIts suggestion: {a['suggest']}"

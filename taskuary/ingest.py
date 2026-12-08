@@ -2462,6 +2462,7 @@ def reach_why(store, tid, msg: dict, mid, follow: dict | None, kind: str, own: b
     # ...nor a line that reads as steering an AI (the owner, 2026-10-28): it waits for the owner's press
     if not own and (d := danger(store, msg, mid, follow)): return f'it reads as an attempt to steer an AI ({d})'
     if lack or (own and live) or vouched: return lack
+    msg = {**msg, 'task_id': tid}             # ...his Trust on this task covers its sender's next line here (senders.known)
     ok, why = senders.known(store, msg, exclude_mid=mid, deep=True) if live else auto_start_ok(store, msg, mid, kind, own=own)
     return '' if ok else str(why)
 

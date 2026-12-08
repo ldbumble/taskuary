@@ -299,6 +299,11 @@ def _known(store, msg: dict, exclude_mid=None, deep: bool = False, memo: dict = 
     who = _person(msg, addr)
     # before any rule that reads the address: a forged From would otherwise borrow a colleague's trust, or the owner's own
     if auth(msg) == 'fail':
+        # ...ON THE TASK HE VOUCHED FOR THEM ON, HIS PRESS STANDS (the owner, 2026-12-07: "this trust thing is still broken??? have to hit trust 50
+        # times"): a vendor whose mail always fails verification was held again on each reply, its Trust lit again. His press is remembered for
+        # that address on that task alone (vouch) - their mail anywhere else, where a forger could start an agent, is still held
+        if msg.get('task_id') and _vouched(store, f"task:{msg['task_id']}", addr, memo) in OWNER_SAID:
+            return True, _said(f'You vouched for {who} on this task, though their mail fails sender verification.')
         return False, _said(f'{addr} failed sender verification (DMARC/DKIM), so the From address may be forged and no agent starts on it by itself.', True, True)
     # ...the owner's addresses and domains read once across a memo's lines, as its settings are
     once = (lambda k, f: f()) if memo is None else (lambda k, f: memo[k] if k in memo else memo.setdefault(k, f()))
@@ -455,9 +460,9 @@ def vouch(store, rows, past=None) -> None:
     # a tracker's author, else (no author to name) its project; an alert's source - never "everyone who can raise an alert"
     elif ch in TRACKERS + ALERTS: store.remember_trust(ch, (ch in TRACKERS and _author(m)) or _place(m), 'you vouched for them')
     # ...and a mail sender too, per mailbox like the Sent Items hit: their next mail is no stranger's either ("then we won't have issue
-    # again", 2026-10-26). A From that failed verification may be forged - the task is vouched for, the address is not remembered.
-    elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')) and auth(m) != 'fail':
-        store.remember_trust(m.get('SourceName') or '', addr, 'you vouched for them')
+    # again", 2026-10-26). A From that failed verification may be forged - the address is remembered for this task alone (known).
+    elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')):
+        store.remember_trust((m.get('SourceName') or '') if auth(m) != 'fail' else f"task:{m.get('TaskId')}", addr, 'you vouched for them')
 
 
 # ── TRACKERS AND ALERTS: WHO WROTE THE ITEM (H2, the owner 2026-11-08) ─────────────────────────────────────────────────────────
@@ -573,7 +578,8 @@ def row_msg(row: dict) -> dict:
     "A stored message row as the dict known() reads."
     return {'channel': row.get('Channel') or '', 'from_email': row.get('FromEmail'), 'from_name': row.get('FromName'),
             'source_name': row.get('SourceName'), 'conversation_id': row.get('ConversationId'), 'direction': row.get('Direction'),
-            'status': row.get('Status'), 'MailMetaJson': row.get('MailMetaJson'), 'body': row.get('BodyText'), 'own_text': row.get('OwnText')}
+            'status': row.get('Status'), 'MailMetaJson': row.get('MailMetaJson'), 'body': row.get('BodyText'), 'own_text': row.get('OwnText'),
+            'task_id': row.get('TaskId')}
 
 # ONLY A PERSON'S WORDS SENT TO THE TASK HOLD IT (walk 17, K1): a vendor's automated "Ticket closed", filed onto his renewal task as context,
 # held the whole task for "Trust" and his Send on the agent's own card woke nobody; a no-reply invoice asked Trust for an address nobody

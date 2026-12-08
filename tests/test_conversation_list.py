@@ -1416,6 +1416,33 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
+    def test_a_read_in_flight_across_his_trust_never_carries_the_hold_under_the_turn_it_started(self):
+        """The owner's live task, 2026-12-08: a person he had not trusted wrote on a thread its agent had worked. He pressed Trust; his screen
+        drew "Agent · working" and its dots, and under them still "You have not trusted ... until you do" with its pointer to Trust. A read
+        begun before his press judged the hold, and found the turn his press started at work by the time it asked: one list carried both."""
+        from fastapi.testclient import TestClient
+        from taskuary import chatlog, origin, server
+        s = self.s
+        self.say('What do you suggest?'); self.rest()
+        s.add_message({'TaskId': self.tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'Subject': 'Re: Offsite venue', 'Status': 'routed',
+                       'FromName': 'Omar Keller', 'FromEmail': 'omar@other.example', 'BodyText': 'We can host you on March 12 - shall I hold the room?'})
+        self.assertTrue(self.list()['hold'])
+        n, start, real, pressed = len(self.brain.calls), general.start_session, chatlog._at_work, []
+        def at_work(*a):          # ...his press lands between the read's hold and its at-work, and its turn is at work by then
+            if not pressed:
+                pressed.append(None); pressed[0] = TestClient(server.app).post(f'/api/tasks/{self.tid}/trust')
+                self.assertTrue(until(lambda: self.brain.inside), pressed[0].text)
+            return real(*a)
+        self.brain.delay = HOLD
+        with mock.patch.object(server, 'store', s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
+             mock.patch.object(chatlog, '_at_work', at_work):
+            got = self.list()
+            self.assertEqual(pressed[0].status_code, 200, pressed[0].text); self.assertGreater(len(self.brain.calls), n)
+            self.assertTrue(got['working'], self.kinds(got))
+            self.assertIsNone(got['hold'], 'a held state is never said under the turn at work')
+            self.brain.delay = 0; self.rest()
+        self.assertIsNone(self.list()['hold']); self.assertIsNone(origin.hold(s, self.tid))
+
     def test_trust_on_a_done_task_a_held_mail_reopened_hands_that_mail_to_its_agent(self):
         """The owner's live app, 2026-11-23: a finished task, its agent's session long gone; a colleague's reply quoting an outsider reopened
         it ("new work on its thread") and was held for Trust. He pressed Trust - and no turn ran: with no live session the press took the

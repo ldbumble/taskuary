@@ -2204,6 +2204,9 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             'started': general.turn_started(tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
-            'hold': hold_ and {**{k: hold_[k] for k in ('line', 'person', 'org')},
-                               **({'line': origin.JOINED_LINE.format(who=hold_['who'])} if turns else {})},
+            # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have
+            # not trusted ... until you do" - a read begun before his Trust judged the hold, and found the turn his press started at work): the turn
+            # is the foot of the chat while it works; a hold that still stands is said once it ends
+            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org')}, **({'line': origin.JOINED_LINE.format(who=hold_['who'])} if turns else {})}
+                    if hold_ and not at_work else None,
             'ran': bool(turns)}

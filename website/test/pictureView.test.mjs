@@ -96,6 +96,13 @@ test("a press on a post card's picture opens it in the card's viewer", async () 
   assert.equal(img.props.sx.cursor, "zoom-in");
   img.props.onClick();
   assert.deepEqual(seen, [f]);
+  // ...AT ITS OWN SHAPE (the real-data audit, 2026-12-08: a 16:9 chart drawn 384 px wide in a 588x216 box, 204 px of it empty): one height from
+  // its first frame, its width following its own ratio up to the card's - never stretched to the card's width with the picture fitted inside
+  const { sx } = img.props;
+  assert.equal(sx.height, "var(--v-body)", "one height from its first frame: the card does not grow as it loads");
+  assert.equal(sx.width, "auto", "its width is its own ratio of that height, not the card's");
+  assert.equal(sx.maxWidth, "100%", "never past the card");
+  assert.ok(!("maxHeight" in sx), "no cap that leaves a picture the card's width and a band beside it");
 });
 
 test("the viewer fits the picture, zooms at + and -, and its arrows step through the others", async () => {

@@ -380,6 +380,10 @@ const Facts = ({ f }) => (
   </Box>
 );
 
+// A CARD'S PICTURE OR VIDEO IS ITS OWN SHAPE (the real-data audit, 2026-12-08: a 16:9 chart on a post card stood the card's width and the card's
+// picture height, drawn 384 px wide in a 588 px box - a 204 px empty band beside it): one height from its first frame (--v-body, so the card
+// never grows as it loads), its width its own ratio of that, never past the card - the box is the picture, never a frame round it
+export const CARD_MEDIA = { display: "block", height: "var(--v-body)", width: "auto", maxWidth: "100%", aspectRatio: "auto 1.91 / 1", objectFit: "contain", mt: 0.75, borderRadius: "8px" };
 function Field({ f, onView }) {
   const [open, setOpen] = useState(false);
   if (f.type === "change") return <Change f={f} />;
@@ -394,14 +398,13 @@ function Field({ f, onView }) {
   if (f.type === "people") return <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
   if (f.type === "read") return <Row f={f}><Typography variant="body2" data-tq-field={f.key} sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{f.value}</Typography>
     {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>;
-  // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player at the same width
+  // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player in the same box
   if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="metadata"
     data-tq-act-video={f.value} src={attUrl(f.file)} aria-label={f.alt || f.file?.name || "The post's video"}
-    sx={{ display: "block", width: "100%", height: "auto", maxHeight: "var(--v-body)", mt: 0.75, borderRadius: "8px", background: "var(--tq-media-bg, #000)" }} />;
+    sx={{ ...CARD_MEDIA, background: "var(--tq-media-bg, #000)" }} />;
   if (f.type === "picture") return <>
     <Box component="img" data-tq-act-image={f.value} src={attUrl(f.file)} alt={f.alt || f.file?.name || ""} onClick={onView ? () => onView(f.file) : undefined}
-      sx={{ display: "block", width: "100%", height: "auto", aspectRatio: "auto 1.91 / 1", maxHeight: "var(--v-body)", objectFit: "contain", mt: 0.75, borderRadius: "8px",
-        cursor: onView ? "zoom-in" : "default" }} />
+      sx={{ ...CARD_MEDIA, cursor: onView ? "zoom-in" : "default" }} />
     {f.note && <Typography data-tq-act-image-manual="" sx={{ pt: 0.5, fontSize: 11.5, color: FAINT }}>{f.note}</Typography>}</>;
   if (f.type === "fold") return <Typography {...pressable(f.onToggle)} data-tq-show-command="" aria-expanded={!!f.open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,
     color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, mb: f.open ? 0.5 : 0, "&:hover": { textDecoration: "underline" } }}>{f.label}</Typography>;

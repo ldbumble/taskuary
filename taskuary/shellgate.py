@@ -64,6 +64,18 @@ GH = {('pr', 'merge'): 'github_pr_merge', ('pr', 'create'): 'github_pr', ('pr', 
 GLAB = {('mr', 'merge'): 'gitlab_mr_merge', ('mr', 'create'): 'gitlab_mr', ('mr', 'note'): 'gitlab_mr_note', ('issue', 'create'): 'github_issue',
         ('issue', 'note'): 'gitlab_mr_note', ('issue', 'close'): 'github_close', ('issue', 'delete'): 'github_issue_delete', ('release', 'create'): 'github_release',
         ('release', 'delete'): 'github_release_delete'}
+# ...AND WHAT EACH ONLY READS, BY ITS OWN GRAMMAR - every other line of theirs writes (locked rule 9: one not listed is a write). Read off
+# the line's first words exactly as written, no option before them: `gh pr -R list merge 25` is a merge, never a list (None: every verb reads)
+HOST_READS = {'gh': {'pr': {'list', 'view', 'status', 'diff', 'checks', 'checkout'}, 'issue': {'list', 'view', 'status'},
+                     'run': {'list', 'view', 'watch', 'download'}, 'workflow': {'list', 'view'}, 'release': {'list', 'view', 'download', 'verify', 'verify-asset'},
+                     'repo': {'list', 'view', 'clone'}, 'gist': {'list', 'view', 'clone'}, 'label': {'list'}, 'secret': {'list'}, 'variable': {'list', 'get'},
+                     'cache': {'list'}, 'ruleset': {'list', 'view', 'check'}, 'attestation': {'verify', 'download', 'trusted-root'}, 'org': {'list'},
+                     'project': {'list', 'view', 'field-list', 'item-list'}, 'ssh-key': {'list'}, 'gpg-key': {'list'}, 'codespace': {'list', 'view'},
+                     'auth': {'status'}, 'search': None, 'status': None},
+              'glab': {'mr': {'list', 'view', 'diff', 'checkout'}, 'issue': {'list', 'view'}, 'ci': {'list', 'view', 'status', 'trace', 'get', 'lint'},
+                       'release': {'list', 'view', 'download'}, 'repo': {'list', 'view', 'clone', 'search'}, 'label': {'list'}, 'variable': {'list', 'get'},
+                       'auth': {'status'}}}
+HELP = frozenset({'help', 'version', 'completion', '--help', '-h', '--version'})
 PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget'}             # `<tool> publish` / `nuget push` publish a package
 _WRITES = {'post', 'put', 'patch', 'delete'}         # ...a code host's API call that writes (_api_writes)
 MAIL = dict.fromkeys(('sendmail', 'mail', 'mailx', 'mutt', 'msmtp', 'send-mailmessage', 'swaks', 'sendemail', 'blat'), 'send an email')
@@ -102,16 +114,28 @@ def _unalias(argv: list) -> list:
 
 
 def _api_writes(argv: list) -> str:
-    """The method `gh api` / `glab api` writes with ('post' for fields, which make it a POST) - '' for a read."""
-    a = [str(t) for t in argv]
+    """The method `gh api` / `glab api` writes with - '' for a read. A method named decides; else fields make it a POST - but a GraphQL query
+    sent as one reads, unless it is a mutation or comes from a file or stdin the gate cannot see."""
+    a, how, said, end = [str(t) for t in argv], '', [], ''
     for k, t in enumerate(a):
         m = t.split('=', 1)
-        if m[0] in ('-X', '--method', '--request'):
-            v = (m[1] if len(m) > 1 else a[k + 1] if k + 1 < len(a) else '').lower()
-            if v in _WRITES: return v
-        elif t.startswith('-X') and t[2:].lower() in _WRITES: return t[2:].lower()
-        if m[0] in ('-f', '-F', '--field', '--raw-field', '--input'): return 'post'
-    return ''
+        if m[0] in ('-X', '--method', '--request'): how = (m[1] if len(m) > 1 else a[k + 1] if k + 1 < len(a) else '').lower()
+        elif re.fullmatch(r'-X[A-Za-z]+', t): how = t[2:].lower()
+        elif m[0] in ('-f', '-F', '--field', '--raw-field', '--input'): said.append(m[1] if len(m) > 1 else '@' if m[0] == '--input' else a[k + 1] if k + 1 < len(a) else '')
+        elif not end and not t.startswith('-') and k and a[k - 1] not in _API_VALUED and _name(a[k - 1]) not in ('gh', 'glab'): end = t
+    if how: return how if how in _WRITES else ''
+    if not said: return ''
+    if end.strip('/') == 'graphql' and not any('@' in v.split('=', 1)[-1][:1] or re.search(r'\bmutation\b', v, re.I) for v in said): return ''
+    return 'post'
+
+
+def _host_key(tool: str, argv: list, w: list) -> str:
+    "The act key of a `gh` / `glab` line that writes (scopes.CODE_HOST) - '' for one its grammar only reads (HOST_READS); any other line writes."
+    a = [str(t) for t in argv[1:]]
+    if a[:1] == ['api']: return 'code_host_api' if _api_writes(argv) else ''
+    r = HOST_READS[tool]
+    if not a or a[0] in HELP or a[0] in r and (r[a[0]] is None or len(a) == 1 or a[1] in HELP or a[1] in r[a[0]]): return ''
+    return (GH if tool == 'gh' else GLAB).get(tuple(w[:2])) or 'code_host_api'
 
 
 # ── deleting on this computer ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -507,13 +531,12 @@ def _outward(cmd: str, comments: bool = True) -> list:
         tool, w = _words(argv)
         if tool in MOVES: moved = True
         push = tool == 'git' and w[:1] in (['push'], ['send-pack'])
-        key = ('git_push' if push else GH.get(tuple(w[:2])) if tool == 'gh' else GLAB.get(tuple(w[:2])) if tool == 'glab' else '')
-        if not key and tool in ('gh', 'glab') and w[:1] == ['api'] and _api_writes(argv): key = 'code_host_api'
+        key = 'git_push' if push else _host_key(tool, argv, w) if tool in HOST_READS else ''
         what = (CODE_HOST[key][0] if key else
                 'publish a package' if (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload'])
                 or (tool == 'docker' and w[:1] == ['push']) else MAIL.get(tool))
         k = ('ship' if tool == 'git' else 'post' if tool in MAIL else
-             'destroy_repo' if what.startswith('change something') and _api_writes(argv) == 'delete' else _kind_of(what)) if what else ''
+             'destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else _kind_of(what)) if what else ''
         if not what and tool in _HTTP and (h := _http(tool, argv))[0]: what, k, key = h
         if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if moved or tool in _HTTP else _to(tool, whole, w),
                                    **({'host_act': key} if key else {}),
@@ -1056,6 +1079,9 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "   # ...a walled call hears this as its answer
     # ...a walled agent's push runs as him only from a repo that runs nothing of its own on the way (his_git)
     env, why = his_git(cmd, cwd) if sandbox.on() and any(a.get('refs') is not None for a in _outward(cmd)) else (None, '')
+    # ...and a line of a connected card's CLI with that card's sign-in, as its unpressed reads run (host_run)
+    try: env = env if env is not None or why else host_env(store, tid, cmd, cwd)[0]
+    except PermissionError as e: why = str(e)
     if why:
         why = f'{why} - {CLEAN}'
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': why})
@@ -1080,6 +1106,61 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
                                                                    **(kept or {})})
     return {'performed': p.get('what') or cmd[:200], 'said': said[-300:], **(kept or {})}
 
+
+
+# A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"): the wall holds none of his sign-ins,
+# so a walled agent's `gh pr view` met "not logged in" and came to him as a "Run this command as you" card - a read. Its `gh` / `glab` is the gate's
+# launcher (gate.gated), which hands the line here: judged as its shell line is (a read runs, a write is his card unless his trust covers it), then
+# run here with the connected card's own key (connectorcatalog.clis) - never put in the wall, where any script could write with it
+def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | None:
+    "The connected card - with its secret - whose sign-in `tool` runs with for task `tid`: the one the repo's own source row names, else the first."
+    from . import connectorcatalog as cat
+    from .workstreams import may_use
+    spec = cat.clis().get(tool) or {}
+    got = [c for c in cat.connected(store, failing=True) if c['Type'] == spec.get('type') and may_use(store, tid, c['ConnectorId'])]
+    to = _to(tool, list(argv), _words(list(argv))[1]) if argv else ''
+    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got else None
+    c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)
+    return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
+
+
+def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
+    "(env, the card's key) a line of a card's CLI runs in as him - his git's own let go as his_git does, the card's sign-in its only one - else (None, '')."
+    from . import config, connectorcatalog as cat
+    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in HOST_READS)) and _name(a[0]) in HOST_READS), None)
+    if not argv or not (c := host_card(store, tid, (tool := _name(argv[0])), cwd, argv)) or not c.get('Secret'): return None, ''
+    env, why = his_git(cmd, cwd)
+    if why: raise PermissionError(why)
+    spec = cat.clis()[tool]
+    (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here
+    return {**env, spec['token']: c['Secret'], spec['config']: str(own), 'GH_PROMPT_DISABLED': '1', 'NO_COLOR': '1',
+            **({spec['host']: card_host(c)} if spec.get('host') else {})}, c['Secret']
+
+
+def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
+    "{rc, out, err} of a walled agent's `gh` / `glab` line (gate's launcher): the gate's answer where it does not run, else what it said, run here."
+    from . import connectorcatalog as cat, gate, redact
+    from .agenttools import answer
+    tool, a = _name(str(argv[0] if argv else '')), [str(t) for t in argv[1:]]
+    if tool not in HOST_READS or tool not in cat.clis(): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
+    cmd = ' '.join(shlex.quote(t) for t in [tool, *a])
+    if (out := gate.check(store, tid, sid, cmd, cwd)): return {'rc': 1, 'err': gate.reason(out)}
+    name = (cat.by_type(cat.clis()[tool]['type']) or {}).get('title') or tool
+    if a[:1] == ['auth'] and a[1:2] != ['status']:
+        return {'rc': 1, 'err': answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",
+                                       next=f'run `{tool}` itself - Taskuary runs it with that sign-in')}
+    try: env, key = host_env(store, tid, cmd, cwd)
+    except PermissionError as e: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {e}', next=CLEAN)}
+    if not env:
+        return {'rc': 1, 'err': answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
+                                       next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him")}
+    if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}
+    from . import spawn
+    try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{tool}` ran past 10 minutes and was stopped'}
+    clean = lambda b: redact.secrets(text(b).replace(key, '[token]'))          # ...its key never reaches the agent, its log or the chat
+    store.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': cmd[:300], 'rc': r.returncode})
+    return {'rc': r.returncode, 'out': clean(r.stdout), 'err': clean(r.stderr)}
 
 
 FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not run - a step before it failed'

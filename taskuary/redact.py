@@ -91,6 +91,7 @@ _RULES = [
     _rule(r'(?P<b>(?i:bearer)\s+)[A-Za-z0-9._~+/\-]{16,}=*', lambda m: m.group('b') + _ph('secret'), _W),
     _rule(r'A[KS]IA[0-9A-Z]{12,}\b', lambda m: _ph('aws-key'), _W),
     _rule(r'gh[pousr]_[A-Za-z0-9]{20,}\b', lambda m: _ph('github-token'), _W),
+    _rule(r'github_pat_[A-Za-z0-9_]{20,}', lambda m: _ph('github-token'), _W),
     _rule(r'xox[abpr]-[A-Za-z0-9-]{10,}', lambda m: _ph('slack-token'), _W),
     _rule(r'(?:sk|rk)-[A-Za-z0-9_\-]{16,}', lambda m: _ph('api-key'), _W),
     _rule(r'glpat-[A-Za-z0-9_\-]{16,}', lambda m: _ph('api-key'), _W),

@@ -45,6 +45,14 @@ def own_groups() -> tuple:
 def by_type(t: str) -> dict | None: return next((c for c in cards() if c['type'] == t), None)
 
 
+# WHAT A CARD'S SIGN-IN IS TO THE CLI A WALLED AGENT RUNS FOR IT (the owner, 2026-12-08: "fix all connected cards get through sandbox"): a card
+# whose system an agent drives through its own command-line tool names it as its `cli` - {name, token: the variable its key goes in, config:
+# the variable naming its config folder, host: the one naming the card's own host}. The wall never holds the key: the gate's launcher of that
+# name (gate.gated) asks Taskuary, which judges the line as any shell line and runs it with the card's key (shellgate.host_run). Every other
+# card is driven through Taskuary's own tools, which run here, with its key, already
+def clis() -> dict: return {c['cli']['name']: {**c['cli'], 'type': c['type']} for c in cards() if c.get('cli')}
+
+
 # A CARD'S SECRET CONFIG FIELDS, DECLARED ONCE: each card's `secret_config` here, and a keyed API read's `write_only` (apireads.json).
 # They are sealed in the column (store.py through vault.py) and never sent back to the browser (guard.masked_config) - by what the card
 # declares, never by a key's name. An app password kept in ConfigJson beside a sealed Secret sat there as text until 2026-11-24.

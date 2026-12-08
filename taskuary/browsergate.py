@@ -322,14 +322,16 @@ def shared_signin(url) -> bool:
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
 def read_card(store, tid, url) -> str:
-    "'' unless `url` is a site of a service whose card Taskuary reads itself, connected for task `tid` - then that fact, its read tool named."
+    """'' unless `url` is a site of a service whose card Taskuary reads itself, connected for task `tid` - then that fact, its read tool named.
+    Connected is what Connections says (connectorcatalog.connected), of the cards the agent on `tid` may use (workstreams.may_use) - any service."""
     from urllib.parse import unquote
-    from . import connectorcatalog as cat, mailboxread
-    whole = unquote(unquote(str(url or ''))).lower()
+    from . import connectorcatalog as cat
+    from .workstreams import wall
+    whole, ok = unquote(unquote(str(url or ''))).lower(), wall(store, tid)
     for c in cat.cards():
         r = c.get('reads') or {}
         if not r or not (_on(url, r['hosts']) or _on(url, r.get('via') or ()) and any(f'//{d}' in whole or f'.{d}' in whole for d in r['hosts'])): continue
-        if (got := [b for b, x in mailboxread.boxes(store, tid) if x['Type'] == c['type']]):
+        if (got := [x.get('Name') or c.get('title') or c['type'] for x in cat.connected(store, failing=True) if x['Type'] == c['type'] and ok(x['ConnectorId'])]):
             return f"{c.get('title') or c['type']} is connected ({', '.join(got)}) and Taskuary reads it itself with {r['tool']} - no sign-in of his is needed to read it"
     return ''
 

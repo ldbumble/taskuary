@@ -94,7 +94,7 @@ def _under(p, root) -> bool:
     try: return Path(p).resolve().is_relative_to(Path(root).resolve())
     except (OSError, ValueError): return False
 
-_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own: his sign-in is his card's
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
     own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is the agent

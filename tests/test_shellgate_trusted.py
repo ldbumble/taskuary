@@ -220,3 +220,95 @@ def test_his_yes_stands_for_the_exact_line_not_for_another_amount_number_or_repo
         n = len(_cards(s, tid))
         assert _held(s, tid, other, str(tmp_path)), other              # another amount, number or repo is put to him
         assert len(_cards(s, tid)) == n + 1
+
+
+# ── A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work ... it's also asking me
+# permission a bunch of times"). His live shape, with an invented repo: a coding agent on a checkout of a repo his connected GitHub card
+# watches ran `gh pr view 25 --json state,mergeCommit` from inside the wall - no sign-in there, so every read came to him as a "Run this
+# command as you" card. Its `gh` is the gate's launcher: the line is judged as any shell line and run by Taskuary with the card's key.
+KEY = 'ghp_' + 'N0rthw1ndStandInKey' * 2
+
+
+def _connected(scope='write'):
+    s, tid = _world(scope)
+    gh = s.get_connector_by_type('github')
+    s.save_connector({'ConnectorId': gh['ConnectorId'], 'Secret': KEY}, 't')
+    return s, tid
+
+
+class _Host(_Git):
+    "git as the checkout answers it, and `gh` as GitHub does - each run of gh kept with the environment it was given."
+    def __init__(self): super().__init__(); self.ran = []
+    def __call__(self, argv, **k):
+        if 'gh' not in str(argv[0]): return super().__call__(argv, **k)
+        self.ran.append(([str(a) for a in argv], k.get('env') or {}))
+        return mock.Mock(returncode=0, stdout=b'{"state":"MERGED"} token ' + KEY.encode(), stderr=b'')
+
+
+def _run(s, tid, line, cwd='C:/work/ledger'):
+    import shlex
+    host = _Host()
+    with mock.patch('taskuary.spawn.run', side_effect=host), mock.patch.object(shellgate.shutil, 'which', lambda n: f'C:/tools/{n}.exe'):
+        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd), host.ran
+
+
+def test_a_walled_agents_gh_read_runs_with_his_connected_cards_key_and_raises_no_card():
+    from taskuary import config
+    s, tid = _connected('read')                       # ...a read runs whatever his trust: no card is ever raised for it
+    out, ran = _run(s, tid, 'gh pr view 25 --json state,mergeCommit')
+    assert out['rc'] == 0 and '"state":"MERGED"' in out['out'] and _cards(s, tid) == []
+    [(argv, env)] = ran
+    assert argv == ['C:/tools/gh.exe', 'pr', 'view', '25', '--json', 'state,mergeCommit']
+    assert env['GH_TOKEN'] == KEY and env['GH_CONFIG_DIR'] == str(config.home() / 'cli' / 'gh')    # ...never his own gh config
+    assert KEY not in json.dumps(out)                 # ...and its key never comes back to the agent
+
+
+def test_a_walled_agents_gh_write_is_his_card_unless_his_trust_covers_it():
+    s, tid = _connected('read')
+    out, ran = _run(s, tid, 'gh pr merge 25 --squash')
+    assert out['rc'] == 1 and 'Taskuary held this' in out['err'] and ran == []
+    assert [p['command'] for p in _cards(s, tid)] == ['gh pr merge 25 --squash']
+    for line in ('gh pr edit 25 --title x', 'gh api graphql -f query="mutation { x }"', 'gh pr -R list merge 25'):
+        assert _run(s, tid, line)[1] == [], line      # ...a write by any verb, never run unpressed
+    s2, tid2 = _connected('admin')
+    out, ran = _run(s2, tid2, 'gh pr merge 25 --squash')
+    assert out['rc'] == 0 and len(ran) == 1 and _cards(s2, tid2) == []
+
+
+def test_no_connected_card_and_its_own_sign_in_run_nothing_and_say_why():
+    s, tid = _world('write')                          # ...a card with no key is not connected
+    out, ran = _run(s, tid, 'gh run list')
+    assert ran == [] and 'GitHub is not connected in Taskuary' in out['err']
+    s, tid = _connected()
+    out, ran = _run(s, tid, 'gh auth token')
+    assert ran == [] and out['rc'] == 1
+
+
+def test_his_press_on_a_held_gh_line_runs_it_with_the_cards_key(tmp_path):
+    s, tid = _connected('read')
+    _run(s, tid, 'gh pr merge 25 --squash', str(tmp_path))
+    [p] = _cards(s, tid)
+    seen = {}
+    with mock.patch('taskuary.spawn.run', side_effect=_Host()), mock.patch.object(shellgate, '_tell'), \
+         mock.patch.object(shellgate.serve, 'run', lambda argv, cwd, tid, command='', env=None: seen.update(env=env) or (0, 'merged', None)):
+        shellgate.perform(s, tid, p)
+    assert seen['env']['GH_TOKEN'] == KEY
+
+
+def test_the_walled_shells_gh_is_the_launcher_that_asks_its_own_tasks_door():
+    "Every card that names its CLI gets the gate's launcher by that name, and its door answers a session on its own task only."
+    from fastapi.testclient import TestClient
+    from taskuary import config, gate, guard, server
+    assert {'gh', 'glab'} <= set(gate.gated())
+    srv = config.load()['server']
+    s, tid = _connected()
+    other = s.create_task({'Title': 'Another task', 'Status': 'open'}, 'owner')
+    body = {'task': tid, 'sid': 's1', 'argv': ['gh', 'run', 'list'], 'cwd': 'C:/work/ledger'}
+    host = _Host()
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.spawn.run', side_effect=host), \
+         mock.patch.object(shellgate.shutil, 'which', lambda n: f'C:/tools/{n}.exe'):
+        hdr = lambda t: {'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, t)}
+        r = TestClient(server.app).post('/api/agent/host-cli', headers=hdr(tid), json=body)
+        assert r.status_code == 200 and r.json()['rc'] == 0 and len(host.ran) == 1
+        assert TestClient(server.app).post('/api/agent/host-cli', headers=hdr(other), json=body).status_code == 403
+    assert len(host.ran) == 1

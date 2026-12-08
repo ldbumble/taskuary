@@ -67,6 +67,20 @@ class Reading(unittest.TestCase):
         self.assertEqual([a['args'] for a in bg.acts('agent-browser fill @e2 "Suite #4"')], [['fill', '@e2', 'Suite #4']])
         self.assertEqual([a['args'] for a in bg.acts('echo ok#; agent-browser click @e3')], [['click', '@e3']])
 
+    def test_a_code_host_cli_writes_by_any_verb_it_does_not_only_read(self):
+        """The wall now reaches GitHub with his card's sign-in (shellgate.host_run), so what `gh` / `glab` only read is a closed list and
+        every other line of theirs writes (locked rule 9: one not listed is a write) - an edit, a rerun, a sync, a verb hidden behind an
+        option before it, a GraphQL mutation, a query from a file the gate cannot see."""
+        for cmd in ('gh pr edit 3 --title x', 'gh run rerun 5', 'gh repo sync', 'gh label create bug', 'gh pr -R list merge 25',
+                    'gh api graphql -f query="mutation { addStar(input: {}) { clientMutationId } }"', 'gh api graphql -F query=@q.graphql',
+                    'gh workflow enable ci.yml', 'gh issue reopen 4', 'glab mr approve 3', 'glab ci run', 'gh auth token', 'gh extension install x/gh-y'):
+            self.assertTrue(sg.acts(cmd), cmd)
+        self.assertEqual(sg.acts('gh label delete bug')[0]['kind'], 'destroy_repo')
+        for cmd in ('gh pr view 25 --json state,mergeCommit', 'gh run list --limit 5', 'gh pr checks 25', 'gh api -X GET search/issues -f q=bug',
+                    'gh api graphql -f query="query { viewer { login } }"', 'gh search prs --repo northwind/ledger fix', 'gh auth status',
+                    'glab mr list', 'glab ci status', 'gh --version', 'gh pr view 25 --json state | jq .state'):
+            self.assertEqual(sg.acts(cmd), [], cmd)
+
     def test_looking_and_working_locally_pass(self):
         for cmd in ('git status', 'git commit -m "push the fix"', 'git log --grep push', 'gh pr view 12', 'gh api repos/northwind/ledger',
                     'echo git push', 'npm install', 'pytest -q', 'rm -rf build', 'git pull', 'git fetch origin', 'gh pr list',

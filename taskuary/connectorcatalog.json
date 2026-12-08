@@ -162,6 +162,8 @@
     },
     {
       "type": "github",
+      "cli": {"name": "gh", "token": "GH_TOKEN", "config": "GH_CONFIG_DIR"},
+      "reads": {"tool": "`gh` in its shell, which Taskuary runs with this card's sign-in", "hosts": ["github.com"]},
       "lists": {"word": "repo", "tool": "github_repos", "name": "full_name"},
       "title": "GitHub",
       "group": "Developer",
@@ -849,6 +851,8 @@
     },
     {
       "type": "gitlab",
+      "cli": {"name": "glab", "token": "GITLAB_TOKEN", "config": "GLAB_CONFIG_DIR", "host": "GITLAB_HOST"},
+      "reads": {"tool": "`glab` in its shell, which Taskuary runs with this card's sign-in", "hosts": ["gitlab.com"]},
       "title": "GitLab",
       "group": "Developer",
       "planned": false,

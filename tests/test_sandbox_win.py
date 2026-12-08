@@ -209,3 +209,29 @@ def test_a_walled_pane_is_a_pty_the_agents_user_makes(wall, capsys):
     assert isinstance(t.p, sw.Walled) and t.alive() and spawn.ours(t.p.pid)
     t.kill()
     assert t.p.wait(timeout=15) is not None and not t.alive()
+
+@proof
+def test_a_walled_gh_is_answered_by_taskuary_and_its_sign_in_never_enters_the_wall(wall, allow_test_port, monkeypatch):
+    """The owner, 2026-12-08: "i need my github/sql stuff to just work". The walled shell's `gh` is the gate's launcher: it hands its line to
+    Taskuary (here a stand-in of its door) and prints what came back - and the wall's environment holds no key of his card."""
+    import http.server
+    from taskuary import gate, spawn
+    heard = []
+    class Door(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            heard.append((self.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+            body = json.dumps({'rc': 0, 'out': 'stand-in ran it\n'}).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(('127.0.0.1', 0), Door); port = allow_test_port(srv.server_address[1])
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv('GH_TOKEN', 'ghp_' + 'HisOwnKeyNeverWalled' * 2)
+    exe = str(Path(gate.folder()) / 'gh.cmd')
+    p = spawn.agent(['cmd', '/c', exe, 'pr', 'view', '25', '&', 'set', 'GH_TOKEN'], task='t1', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    env={**os.environ, 'TASKUARY_URL': f'http://127.0.0.1:{port}', 'TASKUARY_TASK': '1'})
+    out, err = p.communicate(timeout=120)
+    srv.shutdown()
+    assert 'stand-in ran it' in out, (out, err)
+    assert heard and heard[0][0] == gate.HOST and heard[0][1]['argv'] == ['gh', 'pr', 'view', '25'], heard
+    assert 'HisOwnKeyNeverWalled' not in out + err

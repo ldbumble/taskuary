@@ -6819,6 +6819,17 @@ async def agent_gate(body: dict, request: Request):
     return {'why': await _judged(lambda: gate.judge(store, tid, sid, cmd, str(body.get('cwd') or '')), gate.WAIT - 15, gate.unjudged)}
 
 
+@app.post('/api/agent/host-cli')
+def agent_host_cli(body: dict, request: Request):
+    """A walled agent's `gh` / `glab` (gate.host): judged as its shell line, run here with the connected card's sign-in (shellgate.host_run)."""
+    from . import shellgate
+    tid = int(body.get('task') or 0) if str(body.get('task') or '').isdigit() else 0
+    _own_task_only(request, tid)
+    if not tid or not store.get_task(tid): raise HTTPException(404, 'no such task')
+    argv = [str(a) for a in body.get('argv') or []]
+    return shellgate.host_run(store, tid, str(body.get('sid') or ''), argv, str(body.get('cwd') or ''))
+
+
 @app.post('/api/agent/propose')
 def agent_propose(body: AgentProposeBody, request: Request):
     """An agent asks for one act only the owner's press runs (proposals.py) - a GitHub comment, a pull request, a send on a system -

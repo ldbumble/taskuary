@@ -455,8 +455,11 @@ def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
 # a command that only looks goes straight to the real program; every other one asks the server (/api/agent/gate -> judge) BEFORE it runs.
 # Held, it prints why and exits 1 without running; Taskuary unreachable, an act fails closed the same way. Not covered, said plainly: an
 # agent that reaches the real program by its full path, or drives Chrome or the desktop some other way.
-GATED = ('agent-browser', 'agent-desktop')
-MARK = '/api/agent/gate'
+# ...and the command-line tool of each card that names one (connectorcatalog.clis: gh, glab): the server runs it, with the card's sign-in (HOST)
+GATE, MARK, HOST = ('agent-browser', 'agent-desktop'), '/api/agent/gate', '/api/agent/host-cli'
+def gated() -> tuple:
+    from .connectorcatalog import clis
+    return (*GATE, *clis())
 WAIT = 150                      # a snapshot and one verdict (browsergate.JUDGE_WAIT), and a page launched for its first open
 _DIR: dict = {}
 LAUNCHER = b'-m taskuary.gate'          # ...in every launcher folder() writes (the older `taskuary.gatecmd` ones too): how one is told from the real program
@@ -477,7 +480,7 @@ def folder() -> str:
     root = str(Path(__file__).resolve().parent.parent)
     try:
         d.mkdir(parents=True, exist_ok=True)
-        for n in GATED:
+        for n in gated():
             _write(d / f'{n}.cmd', f'@set "PYTHONPATH={root};%PYTHONPATH%"\r\n@"{py}" -m taskuary.gate "%~dp0." {n} %*\r\n')
             _write(d / n, f'#!/bin/sh\nPYTHONPATH="{root.replace(chr(92), "/")}:$PYTHONPATH" exec "{py.replace(chr(92), "/")}" -m taskuary.gate '
                           f'"$(dirname "$0")" {n} "$@"\n', 0o755)
@@ -538,17 +541,26 @@ def ask(name: str, args: list) -> str:
         return wall(f'it could not be asked whether this press may run ({str(e)[:120]}), so nothing was done', 'Run it again to ask again.')
 
 
-def post(cmd: str, wait: float = WAIT) -> dict:
-    "The server's answer on one line of this session's (/api/agent/gate)."
+def post(cmd: str, wait: float = WAIT, mark: str = MARK, **more) -> dict:
+    "The server's answer on one line of this session's (/api/agent/gate, or `mark`)."
     from . import config, hooks
     from .guard import TASK_ENV, TASK_HDR
     env, srv = os.environ, config.load()['server']
-    body = json.dumps({'task': env.get('TASKUARY_TASK') or '', 'sid': env.get('TASKUARY_SID') or '', 'cmd': cmd, 'cwd': os.getcwd()}).encode()
+    body = json.dumps({'task': env.get('TASKUARY_TASK') or '', 'sid': env.get('TASKUARY_SID') or '', 'cmd': cmd, 'cwd': os.getcwd(), **more}).encode()
     hdr = {'Content-Type': 'application/json', **({'X-Taskuary-Token': srv['token']} if srv.get('token') else {}),
            **({TASK_HDR: env[TASK_ENV]} if env.get(TASK_ENV) else {})}
     import urllib.request
-    req = urllib.request.Request((env.get('TASKUARY_URL') or hooks.base_url()) + MARK, body, hdr)
+    req = urllib.request.Request((env.get('TASKUARY_URL') or hooks.base_url()) + mark, body, hdr)
     with urllib.request.urlopen(req, timeout=wait) as r: return json.load(r)
+
+
+def host(name: str, args: list) -> int:
+    "A card's CLI from an agent's shell: the server judges the line and runs it with the card's sign-in (shellgate.host_run) - what it said, here."
+    try: r = post(shlex.join([name, *args]), 660, HOST, argv=[name, *args])
+    except Exception as e: print(f'{name} was not run - Taskuary could not be asked ({str(e)[:160]})', file=sys.stderr); return 1
+    for k, f in (('out', sys.stdout), ('err', sys.stderr)):
+        if r.get(k): f.write(r[k]); f.flush()
+    return int(r.get('rc') or 0)
 
 
 def main(argv: list = None) -> int:
@@ -561,6 +573,7 @@ def main(argv: list = None) -> int:
     # THE BROWSER IS TASKUARY'S `browser` TOOL, never a shell's (the owner, 2026-11-29, after walk 27: PowerShell ate a bare @e10, agent-browser
     # answered `fill "12-3456789"` "Done", and a form went without three of its fields): an agent's shell line is answered with the tool, run never
     if name == 'agent-browser': print(shell_refused(), file=sys.stderr); return 1
+    if name not in GATE: return host(name, args)
     exe = real(name, gate)
     if not exe: print(f'{name} is not installed on this computer.', file=sys.stderr); return 127
     why = ask(name, args)

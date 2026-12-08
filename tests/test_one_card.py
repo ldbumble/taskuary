@@ -323,7 +323,9 @@ STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'failed': ({'Status': 'superseded', 'ActError': 'the site refused it', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'failed'),
           'withdrawn': ({'Status': 'superseded', 'DecidedBy': 'agent', 'DecidedAt': AT}, 'withdrawn'),
           'set_aside': ({'Status': 'superseded', 'DecideNote': 'set aside when you moved on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
-          'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside')}
+          'page_left': ({'Status': 'superseded', 'DecideNote': 'the browser left the page it was held on', 'DecidedBy': 'taskuary', 'DecidedAt': AT}, 'aside'),
+          # ...his Mark done put it down (concierge.close_task): no press of his on it - greyed as set aside, never "No reply needed" beside a Dismiss
+          'closed': ({'Status': 'no_reply', 'DecideNote': 'the owner closed the task', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'aside')}
 ONLY = {'handed': ('post', {'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT,
                             'FinalText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A good quarter.', 'result': {'browser': True, 'told': True}})}, 'handed')}
 

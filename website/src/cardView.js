@@ -8,6 +8,8 @@ import { label } from "./buttons.js";
 
 // ── the server's rules, for a row that came without its view (taskuary/card.py state_of, view; proposals.passed; cardqueue.handed) ──
 const PASSED = ["set aside when you moved on", "not needed - the agent finished without it", "the browser left the page it was held on", "replaced by the routine's next run"];
+// ...and one his close put down (card.closed_with): he pressed nothing on it
+const CLOSED = "the owner closed the task";
 const FAILED = ["it failed - the agent was told and goes on from there", "not run - a step before it failed"];
 const REPLACED = "superseded - a later turn's reply took its place";
 export const REPLACED_SAID = "Replaced by the agent's later reply";
@@ -22,7 +24,7 @@ const stateOfRow = (r) => {
   const s = r?.Status, n = String(r?.DecideNote || "");
   if (["pending", "held"].includes(s)) return r.DeliveryClaim || r.DeliveryState === "sending" ? "pressed" : "pending";
   if (handedRow(r)) return "handed";
-  if (s === "superseded" && PASSED.includes(n)) return "set_aside";
+  if (s === "superseded" && PASSED.includes(n) || n === CLOSED) return "set_aside";
   if (s === "superseded" && (FAILED.includes(n) || !!r.ActError)) return "failed";
   if (["approved", "edited", "sent"].includes(s)) return "done";
   return ["rejected", "no_reply", "closed_unsent"].includes(s) && !TAKERS.includes(r?.DecidedBy) ? "done" : "withdrawn";
@@ -40,7 +42,7 @@ export const built = (r) => {
     waits, lit: waits, aside: mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",
     doubt: ["unknown", "sending"].includes(r.DeliveryState) || !!r.DeliveryClaim, send: String(r.DeliveryState || ""), post: "" };      // ...where a post he pressed stands is the server's alone (cardqueue.post_state)
 };
-const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it",
+const asideOf = (r) => ({ "not needed - the agent finished without it": "Not needed - the agent finished without it", [CLOSED]: "Set aside - the task was closed with it waiting",
   "replaced by the routine's next run": "Replaced by the routine's next run - nothing of it was done" })[r.DecideNote] || "";
 const EMPTY = { id: null, state: "", verb: "", words: "", mark: "", error: "", url: "", presses: [], waits: false, lit: false, aside: "", doubt: false, send: "", post: "" };
 

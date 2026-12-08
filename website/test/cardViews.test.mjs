@@ -25,7 +25,7 @@ test("every cell has its view, and a row without one reads the same by the same 
 
 test("a card the chat moved past is greyed as passed on every surface - the page leaving it too - never his no", () => {
   for (const { kind, state, row } of CELLS) {
-    const aside = ["set_aside", "page_left"].includes(state);
+    const aside = ["set_aside", "page_left", "closed"].includes(state);
     assert.equal(isPassed(row), aside, `${kind} ${state}`);
     if (aside && kind === "post") assert.doesNotMatch(actState(cardOf(row)).said, /dismissed/i, "he dismissed nothing");
     if (aside && kind === "bulk") assert.deepEqual(rowState(row, null), { aside: true });

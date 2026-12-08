@@ -60,7 +60,7 @@ def state_of(r: dict) -> str:
     from .verdicts import under_way
     if s in ('pending', 'held'): return 'pressed' if r.get('DeliveryClaim') or r.get('DeliveryState') == 'sending' or under_way(r.get('ReviewId')) else 'pending'
     if cq.handed(r): return 'pressed' if cq.posting(r) else 'handed'       # ...his press under way on the card (sitepost), else the agent's
-    if passed(r): return 'set_aside'
+    if passed(r) or closed_with(r): return 'set_aside'       # ...his close put it down: he pressed nothing on it (the live app, 2026-12-08)
     if failed(r): return 'failed'
     if s in ('approved', 'edited', 'sent'): return 'done'
     return 'done' if s in ('rejected', 'no_reply', 'closed_unsent') and r.get('DecidedBy') not in TAKERS else 'withdrawn'
@@ -89,7 +89,7 @@ def told_failed(store, rows) -> None:
 
 VERBS = {'approved': 'yes', 'sent': 'yes', 'edited': 'edited', 'rejected': 'no', 'no_reply': 'no', 'closed_unsent': 'no'}
 # ...A CARD HIS CLOSE PUT DOWN IS NO ANSWER TO IT (the real-AI walk, 2026-12-08: told "he turned it down" of a reply his Mark done had closed
-# unsent, both roads told him he had marked it "not needed"): said as what happened - the task closed with it unsent
+# unsent, both roads told him he had marked it "not needed"; on screen it read "No reply needed" beside a Dismiss marked as his press): set aside
 def closed_with(r: dict) -> bool:
     "Was card row `r` put down by its task's close (concierge.close_task), never answered itself?"
     from .concierge import CLOSED_TASK
@@ -350,7 +350,6 @@ def did(store, c: dict, verb: str = None) -> str:
         if r.get('DeliveryState') == 'unknown': return f"Maybe sent - {c['error']}; whether {what} went is not known yet. Check delivery before anything else."
         return f"{'Not sent' if letter else 'Not done'} - {err}. It waits for a press again."
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
-    if v == 'no' and closed_with(r): return f"{'Not sent' if letter else 'Not done'}: {what} - the task was closed with it waiting."
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)

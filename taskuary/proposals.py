@@ -1204,6 +1204,8 @@ def _written_past(store, tid: int) -> dict:
 def passed_why(store, r: dict) -> str:
     """WHY A CARD STANDS GREYED (aside): said as the chat set it aside and kept on it - or, moved past and not yet heard by its agent, said from
     the input that moved past it (written_past). Never worked out again from the thread."""
+    from .card import closed_with
+    if closed_with(r): return CLOSED_WHY
     if r.get('DecideNote') == NOT_NEEDED: return 'Not needed - the agent finished without it'
     if r.get('DecideNote') == PAGE_LEFT: return ''
     if r.get('DecideNote') == RUN_REPLACED: return "Replaced by the routine's next run - nothing of it was done"
@@ -1213,6 +1215,7 @@ def passed_why(store, r: dict) -> str:
 # ...the sentence his line greys a card with - sent with each card it could grey (conversation `aside`), so the page says it from the frame he
 # presses Enter, his line cut as _cut cuts it (chatStream.withMine), never words of its own that the read then swaps
 WROTE_PAST = 'Not sent - you wrote "{line}" after it'
+CLOSED_WHY = 'Set aside - the task was closed with it waiting'
 def _cut(w: str, n: int = 60) -> str: return (w := ' '.join(str(w or '').split()))[:n] + ('…' if len(w) > n else '')
 
 

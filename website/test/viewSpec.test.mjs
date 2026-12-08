@@ -234,3 +234,14 @@ test("drawn, the tile reads the slider's value; a bad expression is a line in th
     rows: [[1001, "Payworth", 1200, 95], [1002, "Payworth", 15000, 64], [1004, "Spendly", 300, 71]] } } } }));
   assert.match(inv, />1001</); assert.doesNotMatch(inv, /1,001/); assert.match(inv, />15,000</); assert.match(inv, />95</);
 });
+
+// NOTHING A VIEW DRAWS IN THE CHAT SCROLLS DOWN INSIDE ITSELF (the owner, 2026-12-07: "weird scroll bars"; the real-data audit, 2026-12-08: his
+// tables, lists and a team held at the window's height, each over a second scrollbar in the chat's): a table, a list, a checklist, ranked bars,
+// a team stand whole and the chat scrolls - only a table wider than its card scrolls, sideways, in its own box
+test("no block of a view holds its own height and scrolls down inside the chat", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/viewSpec.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const bad = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(^|;)\s*overflow(-y)?\s*:\s*[^;]*\b(auto|scroll)\b/.test(body)
+    && /(^|;)\s*max-height\s*:\s*(?!none)/.test(body)).map(([, sel]) => sel.trim());
+  assert.deepEqual(bad, []);
+});

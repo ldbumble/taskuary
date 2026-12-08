@@ -22,7 +22,7 @@ import { isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
-import { CODE, CODE_WRAP } from "./codeBox.js";
+import { CODE_WRAP } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
@@ -420,8 +420,8 @@ function Field({ f, onView }) {
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
   // read-only once it went, three lines and the rest a press away
   const long = String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260;
-  // ...A COMMAND, A QUERY, A SCRIPT (f.code) read-only: drawn whole and wrapped, scrolled down only past a generous height (codeBox.js)
-  if (f.code && !f.editable && !f.box) return <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE}
+  // ...A COMMAND, A QUERY, A SCRIPT (f.code) read-only: drawn whole and wrapped (codeBox.js)
+  if (f.code && !f.editable && !f.box) return <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP}
     sx={{ m: 0, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK }}>{f.value}</Box>;
   if (!f.editable && !f.box) return <>
     <Typography data-tq-act-text="" data-tq-sent-text="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.dim ? DIM : INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
@@ -437,11 +437,11 @@ function Field({ f, onView }) {
 }
 
 // ...A BULK JOB IS THE SAME CARD WITH ITS ROWS (taskuary/bulkcard.py): whom or what each goes to, its one line, what to check, its tick box, and
-// the first few open in their own card to review - every row standing, held only past the chat's height (appTheme.css --v-chat). THE FILES A TURN MADE ARE THE SAME ROWS (TurnFiles): its name a press that shows it in the one
+// the first few open in their own card to review - every row standing, never a scroller inside the chat's (viewSpec.css). THE FILES A TURN MADE ARE THE SAME ROWS (TurnFiles): its name a press that shows it in the one
 // preview under them (`onPick`, `picked`), its kind and size the line, its Download the row's `tail`
 const LEAD = 22;      // ...a small tick box with its padding
 export const Items = ({ items }) => (
-  <Box component="ul" data-tq-review-items="" sx={{ listStyle: "none", m: 0, p: 0, maxHeight: "var(--v-chat)", overflowY: "auto" }}>
+  <Box component="ul" data-tq-review-items="" sx={{ listStyle: "none", m: 0, p: 0 }}>
     {items.map((x, i) => <Box component="li" key={x.id} data-tq-bulk-row={x.id} {...(x.picked ? { "data-tq-picked": "" } : {})}
       sx={{ borderTop: i ? `1px solid ${BORDER}` : "none", py: 0.5, ...(x.onPick ? { px: 0.75, borderRadius: "4px", bgcolor: x.picked ? "var(--tq-inset, #eef2f5)" : "transparent" } : {}) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>

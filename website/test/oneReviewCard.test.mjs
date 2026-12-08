@@ -333,17 +333,15 @@ test("a card keeps the width it was drawn at, under its cap; its height is its c
   }
 });
 
-// WALK, 2026-12-07: a six-email bulk card cut its second email under a 420 px cap and an inner scrollbar. Its rows stand whole, held only past
-// the chat's own height (appTheme.css --v-chat) - open or not
-test("a bulk card's rows stand whole, held only past the chat's own height", async () => {
+// WALK, 2026-12-07: a six-email bulk card cut its second email under a 420 px cap and an inner scrollbar. Its rows stand whole - open or not -
+// and never in a scroller of their own inside the chat's (the real-data audit, 2026-12-08: 965 px of rows in a box held at the window's height)
+test("a bulk card's rows stand whole, never in a scroller inside the chat's", async () => {
   const { items } = await P, rule = (html) => { const cls = (html.match(/<ul[^>]*data-tq-review-items=""[^>]*class="([^"]+)"/)?.[1] || html.match(/<ul class="([^"]+)"[^>]*data-tq-review-items/)?.[1] || "").split(" ");
     return [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => c && r.includes(`.${c}{`))) || ""; };
   for (const open of [false, true]) {
     const r = rule(items([1, 2, 3, 4, 5, 6].map((i) => ({ id: i, target: `p${i}@northwind.example`, line: "Portal tips", open: open && i < 3, body: "Hi - tips." }))));
-    assert.match(r, /max-height:var\(--v-chat\)/, r);
+    assert.doesNotMatch(r, /max-height|overflow/, r);
   }
-  const { readFileSync } = await import("node:fs"), css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
-  assert.match(css, /--v-chat:/, "the chat's own height is one variable");
 });
 
 // WALK 11 (.43): a settled card's head stuck 14-18 px under the chat's top - the scroller's own top padding - and the card's words scrolled

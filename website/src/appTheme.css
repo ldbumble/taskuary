@@ -25,9 +25,6 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
    fifths of the chat, 150-300px, and scrolls or fits inside itself - at 1024x700 a post's chart pushed its words off the screen beside its Post
    (the screen walk, 2026-12-02) */
 :root { --v-body: clamp(150px, calc((100svh - 360px) * .4), 300px); }
-/* ...BUT ROWS STAND WHOLE (walk, 2026-12-07: a 7-step checklist showed 6, a 6-email bulk card cut its second email, each over an inner scrollbar):
-   a list, a table, a card's rows grow to their content and the chat scrolls - held only past the chat's own height (the window less its frame) */
-:root { --v-chat: max(300px, calc(100svh - 160px)); }
 /* ...in the dark a step lighter than the chat it stands on - the same colour as the chat, it did not stand at all */
 html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2925) 90%, #fff); --tq-frame-shadow: 0 1px 3px rgb(0 0 0 / .45), 0 1px 2px -1px rgb(0 0 0 / .45); }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */

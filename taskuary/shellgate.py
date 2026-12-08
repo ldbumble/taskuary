@@ -964,7 +964,10 @@ def his_git(cmd: str, cwd: str) -> tuple:
     env = _no_git_env()
     if os.name == 'nt' and (b := git_bash()): env['PATH'] = os.pathsep.join([os.path.dirname(b), env.get('PATH', '')])
     # ...and each repo it checked named safe (spawn.git): one the walled agent made is the wall's user's, which git as him refuses
-    kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never'), *(('safe.directory', t) for t in sorted({spawn.git_top(f) for f in at if f} - {''}))]
+    # ...the local remote it pushes into too, checked above (_runs_in): the walled agent made it as well, and git's receive-pack refuses it alike
+    safe = {spawn.git_top(f) for f in at if f} | {os.path.realpath(p).replace('\\', '/') for f in at if f for k, v in _own_config(f)
+                                                  if re.fullmatch(r'remote\..+\.(push)?url', k, re.I) and (p := _local_remote(v, f))}
+    kv = [('core.hooksPath', str(none)), ('protocol.ext.allow', 'never'), *(('safe.directory', t) for t in sorted(safe - {''}))]
     return {**env, 'GIT_CONFIG_COUNT': str(len(kv)), **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}, ''
 
 

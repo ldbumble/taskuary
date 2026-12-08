@@ -19,7 +19,7 @@ def _check(s, tid, cmd, repo='northwind/ledger', urls=None):
     """`urls`: origin's push URLs as git prints them (one per line); by default the repo on github.com."""
     out = '\n'.join(urls if urls is not None else [f'https://github.com/{repo}.git'])
     # ...a `git -C` into another folder reads THAT folder's origin: ../other is someone else's checkout
-    run = lambda argv, **k: mock.Mock(stdout='https://github.com/someone/else.git' if 'other' in str(argv[2]) else out)
+    run = lambda argv, **k: mock.Mock(stdout='https://github.com/someone/else.git' if 'other' in str(argv[argv.index('-C') + 1]) else out)
     with mock.patch('taskuary.spawn.run', side_effect=run):
         return shellgate.check(s, tid, 's1', cmd, cwd='C:/work/ledger')
 

@@ -21,10 +21,15 @@ if PORT in (7787, 7790, 7796, 7797):
 FRESH = os.environ.get("TASKUARY_FIXTURE_FRESH") == "1"
 # FROZEN: a frozen copy of a real home (tools/frozen_copy.py), looked at by the real-data audit (real-audit.mjs) - taskuary/frozen.py shuts it
 FROZEN = os.environ.get("TASKUARY_FROZEN") == "1"
-if not os.environ.get("TASKUARY_HOME") or (os.environ.get("TASKUARY_DEMO") != "1" and not FRESH and not FROZEN):
+# CAPTURE: a copy of a real home with its sign-ins, the real agents at work, every write caught (taskuary/capture.py, tools/real_walk.py)
+CAPTURE = os.environ.get("TASKUARY_CAPTURE") == "1"
+if not os.environ.get("TASKUARY_HOME") or (os.environ.get("TASKUARY_DEMO") != "1" and not FRESH and not FROZEN and not CAPTURE):
     raise RuntimeError("the browser fixture requires an isolated demo home")
 if FROZEN and (FRESH or os.environ.get("TASKUARY_DEMO") or Path(os.environ["TASKUARY_HOME"]).resolve() == (Path.home() / ".taskuary").resolve()):
     raise RuntimeError("a frozen fixture is a copy of a home, never the owner's own nor the demo")
+if CAPTURE and (FRESH or FROZEN or os.environ.get("TASKUARY_DEMO") or Path(os.environ["TASKUARY_HOME"]).resolve() == (Path.home() / ".taskuary").resolve()
+                or not os.environ.get("TASKUARY_AGENT_HOME") or Path(os.environ["TASKUARY_AGENT_HOME"]).resolve() == (Path.home() / ".taskuary-agent").resolve()):
+    raise RuntimeError("a captured fixture is a copy of a home and an agent home, never the owner's own nor the demo")
 if FRESH and os.environ.get("TASKUARY_DEMO"):
     raise RuntimeError("a fresh fixture is not the demo")
 
@@ -816,7 +821,7 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_WALK") == "1":
         from fixture_walk import install as install_walk
         install_walk(app, store)
-    if not FRESH and not FROZEN:
+    if not FRESH and not FROZEN and not CAPTURE:
         from fixture_changes import install_processing_changes
         install_processing_changes(app, store)
     # ...a start from an item with a stand-in agent (item-start.mjs), never set in CI

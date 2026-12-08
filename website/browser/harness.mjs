@@ -158,7 +158,10 @@ async function warmVite(ui, timeout = 240000) {
 // `tour`: the canvas opens on the demo's tour, as a visitor's first view does (demo.opens) - off for the rest, written against the greeting
 // `frozen`: a frozen copy of a real home (tools/frozen_copy.py) instead of the demo world - the real app, shut by taskuary/frozen.py, the home
 // kept at close (the real-data audit, real-audit.mjs)
-export async function startHarness({ fresh = false, bin = "", tour = false, claudeConfigDir = "", frozen = "" } = {}) {
+// `capture`: a copy of a real home WITH its sign-ins (tools/real_walk.py) - the real app and real agents at work, every write caught and logged by
+// taskuary/capture.py; `agentHome` the walled agents' own copy of theirs. The server gets the person's own environment (their CLIs, git, node),
+// and their Claude hooks' live ports are sent to a closed one. The home kept at close; the page reads the web (pictures in mail) but never posts.
+export async function startHarness({ fresh = false, bin = "", tour = false, claudeConfigDir = "", frozen = "", capture = "", agentHome = "", captureLog = "" } = {}) {
   const backendPort = await freePort();
   const frontendPort = await freePort(new Set([backendPort]));
   if (backendPort === frontendPort || forbiddenPorts.has(backendPort) || forbiddenPorts.has(frontendPort)) {
@@ -215,6 +218,16 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
   if (frozen) {
     backendEnv = { ...isolated, TASKUARY_HOME: frozen, TASKUARY_FROZEN: "1", TASKUARY_AGENT_HOME: path.join(home, "agent") };
     delete backendEnv.TASKUARY_DEMO; delete backendEnv.TASKUARY_DEMO_ANSWERS;
+  }
+  if (capture) {
+    if (!agentHome) throw new Error("a captured run needs an agent home of its own (agentHome)");
+    mkdirSync(xdgConfig, { recursive: true });
+    const rc = liveHookPorts.map((p) => `connect-to = "127.0.0.1:${p}:127.0.0.1:9"`).join("\n") + "\n";
+    for (const n of [".curlrc", "_curlrc"]) writeFileSync(path.join(xdgConfig, n), rc);
+    backendEnv = { ...process.env, TASKUARY_HOME: capture, TASKUARY_CAPTURE: "1", TASKUARY_AGENT_HOME: agentHome, TASKUARY_PORT: String(backendPort),
+      TASKUARY_API: fixtureApi, TASKUARY_TOKEN: isolated.TASKUARY_TOKEN, TASKUARY_FIXTURE_ALLOW: "*", TASKUARY_FIXTURE_LOOPBACK: "1", CURL_HOME: xdgConfig,
+      ENABLE_CLAUDEAI_MCP_SERVERS: "false", NO_PROXY: "127.0.0.1,localhost", PYTHONUNBUFFERED: "1", ...(captureLog ? { TASKUARY_CAPTURE_LOG: captureLog } : {}) };
+    for (const k of ["TASKUARY_DEMO", "TASKUARY_DEMO_ANSWERS", "TASKUARY_FROZEN", "TASKUARY_FIXTURE_FRESH"]) delete backendEnv[k];
   }
   if (fresh) {
     // the interpreter by its full path: the backend's own PATH no longer finds it
@@ -326,6 +339,8 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
         const url = request.url();
         const protocol = new URL(url).protocol;
         if (["data:", "blob:", "about:"].includes(protocol) || new URL(url).origin === ui) {
+          request.continue();
+        } else if (capture && ["GET", "HEAD"].includes(request.method())) {
           request.continue();
         } else if (["fonts.googleapis.com", "fonts.gstatic.com"].includes(new URL(url).hostname)) {
           blockedAssets.push(url);

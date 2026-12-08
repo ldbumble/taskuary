@@ -1658,7 +1658,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_the_act_is_the_kind_with_its_fields_in_the_schema(self):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
-        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'break_out'})
+        self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out'})
         self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
         for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')

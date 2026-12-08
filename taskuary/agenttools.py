@@ -308,9 +308,9 @@ TOOLS = {
     # agent asked for three posts found none of them and wrote prose. One door; its `kind` is the road the press takes (_review) - the card is
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
-    'propose': ('propose', "One card in his chat for his press - the draft itself, his to edit; nothing runs until he "
-                           "presses it. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
-                           "a write on his systems, a setting, a command run as him (`text` in `cwd`, with his own sign-in), a part of this task broken out. Each call is a new card unless it `replaces` an "
+    'propose': ('propose', "One card for his press - the draft itself, his to edit; nothing runs before his "
+                           "press. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
+                           "a write on his systems, a setting, a command run as him, a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS), 'description': "needs: "

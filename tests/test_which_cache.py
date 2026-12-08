@@ -66,10 +66,19 @@ class WhichCacheTests(unittest.TestCase):
             self.assertEqual(pathcache.which('nwtool'), '/x/one'); self.assertIsNone(pathcache.which('nwtool'))
         self.assertEqual(self.n[0], 1, 'the doubles were asked, never the real scan')
 
-    def test_no_answer_outlives_max_age(self):
-        pathcache.which('nwtool')
-        with mock.patch.object(pathcache, 'MAX_AGE', 0): pathcache.which('nwtool')
-        self.assertEqual(self.n[0], 2)
+    def test_an_aged_answer_is_given_at_once_and_looked_again_behind_it(self):
+        # the live shape: every answer aged out together and each request rescanned behind the lock - 5-18 s a page load
+        import time
+        f = self.put(self.b); first = pathcache.which('nwtool')
+        with mock.patch.object(pathcache, 'MAX_AGE', 0):
+            slow = lambda *a, **k: (time.sleep(0.5), self.n.__setitem__(0, self.n[0] + 1))[1] or shutil.which(*a, **k)
+            with mock.patch.object(pathcache, '_scan', slow):
+                t = time.monotonic(); self.assertEqual(pathcache.which('nwtool'), first); self.assertLess(time.monotonic() - t, 0.3)
+                for _ in range(100):
+                    if self.n[0] == 2: break
+                    time.sleep(0.05)
+        self.assertEqual(self.n[0], 2, 'looked again once, behind the answer')
+        f.unlink(); self.assertIsNone(pathcache.which('nwtool'), 'a folder that changed is scanned before it answers')
 
     def test_a_mode_or_explicit_path_is_its_own_question(self):
         self.put(self.b); pathcache.which('nwtool'); pathcache.which('nwtool', path=self.b); pathcache.which('nwtool', mode=os.F_OK)

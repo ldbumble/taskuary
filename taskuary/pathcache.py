@@ -75,6 +75,11 @@ def which(cmd, mode=_F, path=None):
                 and (hit[2] is None or _ok(hit[2], mode)))
     hit = _hits.get(k)
     if fresh(hit): return hit[2]
+    # ...AGED, NOT CHANGED, IS ANSWERED AT ONCE AND LOOKED AGAIN BEHIND IT (the owner's log, 2026-12-07: "tasks still take too long to load" -
+    # /api/problems and /api/concierge 5-18 s, finishing in the same second): every answer on every PATH aged out together each MAX_AGE, and the
+    # next requests rescanned them all one by one behind _miss. Nothing it searched changed (_sig), so this is the answer a scan gives now
+    if hit is not None and hit[1] == _sig(p, cwd) and (hit[2] is None or _ok(hit[2], mode)):
+        _again(k, p, cwd, cmd, kw); return hit[2]
     with _miss:                          # single flight: the 4-6 requests of one page load scan once, not 4-6 times
         hit = _hits.get(k)
         if fresh(hit): return hit[2]
@@ -82,3 +87,17 @@ def which(cmd, mode=_F, path=None):
         r = _scan(cmd, **kw)
         _hits[k] = (t, s, r)
     return r
+
+
+_due = set()
+def _again(k, p, cwd, cmd, kw) -> None:
+    """Scan `cmd` again on a thread of its own, once however many ask - its new answer serves the next look."""
+    with _miss:
+        if k in _due: return
+        _due.add(k)
+    def run():
+        try:
+            t, s = time.monotonic(), _sig(p, cwd); r = _scan(cmd, **kw)
+            with _miss: _hits[k] = (t, s, r)
+        finally: _due.discard(k)
+    threading.Thread(target=run, name='which-again', daemon=True).start()

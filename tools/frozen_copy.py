@@ -6,11 +6,17 @@ The database is copied with SQLite's backup API from the source opened read-only
 attachments and artifacts are copied beside it, and every path in the copy that named the source home names the copy's instead. Then every
 way out is taken from the copy: connectors' secrets and keys, the browser's saved sign-ins and their one-time tokens, an AI card's keys,
 and settings that hold a key - so even a bug in a frozen run has nothing to reach an account with. Prints what it made as JSON."""
-import argparse, json, os, re, shutil, sqlite3, sys, tempfile
+import argparse, json, os, re, shutil, sqlite3, sys, tempfile, time
 from pathlib import Path
 
 SECRET = re.compile(r'secret|token|passw|api_?key|apikey|auth|cookie|bearer|credential|refresh|private', re.I)
-FILES = ('attachments', 'artifacts')
+FILES = ('attachments', 'artifacts', 'scratch/outputs')      # ...the files a task's agent made are drawn from scratch/outputs
+RECENT = {'scratch/outputs': 30}
+BIG = 25e6                                                   # bytes: a file past this is a data extract, never what a page draws
+DRAWN = re.compile(r'\.(png|jpe?g|gif|webp|svg|pdf|html?|md|txt|csv|json)$', re.I)    # ...and in an agent's outputs, only what a card draws
+def _big(d, names):
+    p = lambda n: os.path.join(d, n)
+    return [n for n in names if n in ('.git', 'node_modules', '.venv') or os.path.isfile(p(n)) and (os.path.getsize(p(n)) > BIG or 'outputs' in d and not DRAWN.search(n))]                             # days: only the folders of tasks worked lately (the whole is gigabytes)
 
 
 def scrub(o):
@@ -71,7 +77,12 @@ def copy(src: Path, out: Path, files=True) -> dict:
     got = {'home': str(out), 'db_mb': round((out / 'taskuary.db').stat().st_size / 1e6)}
     if files:
         for d in FILES:
-            if (src / d).is_dir(): shutil.copytree(src / d, out / d, dirs_exist_ok=True)
+            if not (src / d).is_dir(): continue
+            since = time.time() - RECENT[d] * 86400 if d in RECENT else 0
+            for f in (src / d).iterdir():
+                if f.stat().st_mtime < since: continue
+                if f.is_dir(): shutil.copytree(f, out / d / f.name, dirs_exist_ok=True, ignore=_big)
+                elif f.stat().st_size <= BIG: (out / d).mkdir(parents=True, exist_ok=True); shutil.copy2(f, out / d / f.name)
     with cx: got['paths'], got['stripped'] = rehome(cx, src, out), strip(cx)
     cx.close()
     return got

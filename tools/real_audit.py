@@ -23,6 +23,7 @@ OUT = Path(tempfile.gettempdir()) / 'tq-audit'
 KINDS = {   # kind -> (what it is, rank: lower is worse)
     'truth': ('an agent said something its own records contradict or do not support', 0),
     'blank-chat': ('a chat the store holds items for, drawn empty', 1),
+    'not-a-chat': ('a task whose transcript holds items, opened in a view with no chat', 1),
     'reload-resize': ('a card that changes size when the page is loaded again', 2),
     'inner-scroll': ('a scrollbar inside the chat (a box or a frame that scrolls inside what already scrolls)', 3),
     'frame-blank': ('an email or page frame with a large blank tail', 4),
@@ -63,7 +64,13 @@ def screen(out, widths='1400,1000'):
             home.mkdir(exist_ok=True)
             for f in home.glob('taskuary.db*'): f.unlink()
             src = sqlite3.connect(f'file:{Path(out, "home", "taskuary.db").as_posix()}?mode=ro', uri=True); dst = sqlite3.connect(home / 'taskuary.db')
-            src.backup(dst); src.close(); dst.close()
+            src.backup(dst); src.close()
+            # ...and its paths its own: the app serves a file only from inside its own home, so the first copy's paths drew every picture broken
+            sys.path.insert(0, str(REPO / 'tools')); import frozen_copy
+            for d in frozen_copy.FILES:
+                if not (home / d).exists() and Path(out, 'home', d).is_dir(): shutil.copytree(Path(out, 'home', d), home / d)
+            with dst: frozen_copy.rehome(dst, Path(out, 'home').resolve(), home.resolve())
+            dst.close()
         cmd = ['node', 'browser/real-audit.mjs', '--home', str(home), '--tasks', str(Path(out, 'tasks.json')), '--out', str(Path(out, f'screen-{w}')), '--widths', w,
                *(['--reports', str(Path(out, 'reports.json'))] if not i else [])]
         procs.append(subprocess.Popen(cmd, cwd=REPO / 'website', env=env))

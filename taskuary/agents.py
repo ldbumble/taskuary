@@ -1537,12 +1537,21 @@ def acp_launch(profile: dict) -> dict:
 
 
 def _ours_off(args: list) -> list:
-    "claude's argv without the --mcp-config file of ours (agenttools.claude_config): over ACP our server is session/new's (agenttools.acp_servers)."
+    """claude's argv without our server in its --mcp-config file (agenttools.claude_config): over ACP that is session/new's (agenttools.acp_servers)
+    - the vendor servers relayed beside it stay, in a file of their own."""
     from . import config
+    from .agenttools import SERVER
     mine = str(config.home() / 'agent-tools')
     out, it = [], iter(list(args or []))
     for a in it:
-        if a == '--mcp-config' and str(nxt := next(it, '')).startswith(mine): continue
+        if a == '--mcp-config' and str(nxt := next(it, '')).startswith(mine):
+            try: rest = {k: v for k, v in json.loads(Path(nxt).read_text(encoding='utf-8'))['mcpServers'].items() if k != SERVER}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError): rest = {}
+            if rest:
+                f = Path(nxt).with_name(Path(nxt).name.replace('.mcp.json', '.via.mcp.json')); body = json.dumps({'mcpServers': rest}, indent=1)
+                if not f.exists() or f.read_text(encoding='utf-8') != body: f.write_text(body, encoding='utf-8')
+                out += [a, str(f)]
+            continue
         out += [a] if a != '--mcp-config' else [a, nxt]
     return out
 

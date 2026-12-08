@@ -1164,7 +1164,19 @@ def _connector(store, typ, connector_id=None, with_secret=False):
     report configs. Refuse an id belonging to another connector type."""
     c = store.get_connector(int(connector_id), with_secret=with_secret) if connector_id else \
         store.get_connector_by_type(typ, with_secret=with_secret)
-    return c if c and c.get('Type') == typ else None
+    return c if c and runs_on(c, typ) else None
+
+
+def runs_on(c: dict, typ: str) -> bool:
+    "Is `c` a card executor type `typ` runs on: its own, or - for an MCP call - a vendor's MCP server Taskuary holds the sign-in to (remotemcp)."
+    from .remotemcp import MCPS
+    return (c or {}).get('Type') == typ or typ == 'mcp' and (c or {}).get('Type') in MCPS
+
+
+def mcp_connection(store, connector_id=None) -> dict:
+    "An MCP call on a vendor's card: its server, reached with Taskuary's own sign-in (remotemcp.connection) - nothing for any other card."
+    from . import remotemcp
+    return remotemcp.connection(store, connector_id) if connector_id else {}
 
 
 def tool_card(store, t: str, connector_id=None, tid=None):
@@ -1377,7 +1389,7 @@ def alpaca_connection(store, connector_id=None) -> dict:
     return _card(store, 'alpaca', 'secret_key', connector_id)
 
 
-CONNECTION_OF = {'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection,
+CONNECTION_OF = {'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
                  'exa': _apikey_card('exa'), 'tavily': _apikey_card('tavily'),
                  'firecrawl': _apikey_card('firecrawl'), 'reader': _apikey_card('reader'),
                  'brave_search': _apikey_card('brave_search'), 'serpapi': _apikey_card('serpapi'),

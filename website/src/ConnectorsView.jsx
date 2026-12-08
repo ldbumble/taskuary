@@ -3460,12 +3460,15 @@ function AgentToolDetail({ conn, reload, onBack, onCreated }) {
       {clis.map(([c, v]) => (
         <Typography key={c} variant="body2" sx={{ color: INK }}>{name[c]}: {!v.here ? "not on this computer" : !v.added ? "not added yet"
           : v.signed_in ? "added · signed in" : v.signing_in ? "added · signing in…" : "added"}</Typography>))}
+      {/* ...and Taskuary's own sign-in, which every agent reaches the server by: the key never enters their wall (remotemcp.held_state) */}
+      {st?.held && !st?.demo && <Typography variant="body2" sx={{ color: INK }}>Your agents, through Taskuary: {st.held.signed_in ? "signed in"
+        : st.held.signing_in ? "signing in…" : st.token ? "needs your token on this card" : "not signed in"}</Typography>}
       {skill && <Typography variant="body2" sx={{ color: INK }}>Skill <a href={skill.repo} target="_blank" rel="noreferrer">{skill.name}</a>: {skill.here ? "installed" : "not installed"}</Typography>}
       {(st?.missing || []).map((m) => <Typography key={m} variant="body2" sx={{ color: DIM }}>Still needs {m}.</Typography>)}
       {st?.token && !clis.some(([, v]) => v.added) && <TextField size="small" type="password" label="Personal token" value={tok} sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 320, mt: 1 }}
-        onChange={(e) => setTok(e.target.value)} onBlur={saveTok} helperText="Kept as this card's secret and written only into Claude Code's own config" />}
+        onChange={(e) => setTok(e.target.value)} onBlur={saveTok} helperText="Kept as this card's secret: your agents reach the server with it through Taskuary, and Add writes it into your own Claude Code" />}
       {!!st?.sign_in?.length && <Typography variant="body2" sx={{ color: DIM, mt: 1, maxWidth: 720 }}>
-        Sign-in is the vendor's, in the agent: press Sign in, or {st.sign_in.join("; or ")}. Taskuary never sees that sign-in, so it cannot list this server's tools - adding it here is your word that your agents may use all of them.</Typography>}
+        Your own terminal keeps a sign-in of its own: press Sign in, or {st.sign_in.join("; or ")}.</Typography>}
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 1.5 }}>
         <Button variant="outlined" disabled={busy || !st || st.ready} onClick={add} startIcon={busy ? <CircularProgress size={12} /> : null}>
           {st?.ready ? "Added" : skill && !st?.url ? "Install" : "Add"}</Button>

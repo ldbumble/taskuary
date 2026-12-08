@@ -90,6 +90,33 @@ def test_his_mcp_servers_that_need_his_secrets_or_his_own_keys_are_named(his):
     assert not sandboxsetup.needs_his({'command': 'npx', 'env': {'HOME': '${HOME}'}})       # what the walled agent does get is no break
 
 
+def test_no_key_of_his_is_in_any_file_of_the_agent_home_after_a_copy_even_one_an_older_copy_left(his):
+    """THE KEY-FILE HOLE (the owner, 2026-12-08: "close the key-file hole"): a walled agent reads its own home, so the vendor token his Add wrote
+    into his Claude config, copied there, was a key any script could use past every gate. A vendor's server is reached through Taskuary now
+    (remotemcp), so his entry for it is never copied; any other server that writes its key out stays out and is named on the card; and a
+    copy an older Taskuary made is made again, without it."""
+    c, x, h = his
+    keys = ('ghp_secret123', 'paykey' + 'Abcdefghijklmnopqrstuv', 'tok_notion_456', 'pd-token-789')
+    servers = json.loads((c / '.claude.json').read_text())['mcpServers']
+    servers.update({'github_mcp': {'type': 'http', 'url': 'https://api.githubcopilot.com/mcp/', 'headers': {'Authorization': f'Bearer {keys[0]}'}},
+                    'payments': {'command': 'pay-mcp', 'env': {'PAY_KEY': keys[1]}},
+                    'pager': {'type': 'http', 'url': 'https://pager.example/mcp', 'headers': {'Authorization': f'Token token={keys[3]}'}}})
+    (c / '.claude.json').write_text(json.dumps({'mcpServers': servers}))
+    (x / 'config.toml').write_text((x / 'config.toml').read_text() + f'\n[mcp_servers.notion_mcp]\nurl = "https://mcp.notion.com/mcp"\nbearer_token = "{keys[2]}"\n'
+                                   '\n[mcp_servers.wiki]\nurl = "https://wiki.example/mcp"\n\n[mcp_servers.wiki.http_headers]\n'
+                                   f'X-Api-Key = "{keys[2]}"\n')
+    (h / 'claude').mkdir(parents=True); (h / 'claude' / '.claude.json').write_text(json.dumps({'mcpServers': {'github_mcp': servers['github_mcp']}}))
+    sandboxsetup.sync()
+    for f in h.rglob('*'):
+        if f.is_file(): assert not any(k in f.read_text(errors='replace') for k in keys), f
+    assert set(json.loads((h / 'claude' / '.claude.json').read_text())['mcpServers']) == {'notes', 'cloud', 'tracker'}
+    assert set(sandboxsetup.tomllib.loads((h / 'codex' / 'config.toml').read_text())['mcp_servers']) == {'ledger'}
+    assert sandboxsetup.broken() == ['cloud', 'ledger', 'pager', 'payments', 'tracker', 'wiki']
+    # ...and a key is never written there, whoever asks
+    with pytest.raises(PermissionError): sandboxsetup._put(h / 'claude' / '.claude.json', json.dumps({'mcpServers': {'pager': servers['pager']}}))
+    assert not (h / 'claude' / '.claude.json').exists()
+
+
 def _cfg(tmp_path, monkeypatch):
     c = {}
     monkeypatch.setattr(config, 'load', lambda: c); monkeypatch.setattr(config, '_read', lambda: c); monkeypatch.setattr(config, 'save', lambda x: c.update(x))

@@ -6943,10 +6943,11 @@ def agent_sign_form(body: AgentSignBody, request: Request):
                                 f"the copy in your folder carries no signature. {filled}{empty}", next=on)}
 
 @app.post('/api/mcp')
-async def mcp_rpc(request: Request, task: int = 0):
+async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     """Taskuary's tools as an MCP server (agenttools) for the session on `task` - its agent token and task proof in the headers, which
     the middleware already read: a stranger's token only on its own task, served STRANGER_TOOLS alone, and every door below checks the task is
-    the session's own. JSON-RPC answered as plain JSON; a notification gets 202. Reads of the owner's history refuse a stranger's task."""
+    the session's own. JSON-RPC answered as plain JSON; a notification gets 202. Reads of the owner's history refuse a stranger's task.
+    `via`: a vendor's MCP server Taskuary holds the sign-in to, relayed for that task (remotemcp.rpc) - each call through the connector door."""
     from . import agenttools
     try: msg = await request.json()
     except ValueError: return JSONResponse({'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'not JSON'}}, status_code=400)
@@ -6998,11 +6999,18 @@ async def mcp_rpc(request: Request, task: int = 0):
         doors = {**{k: v if k in guard.STRANGER_DOORS else shut for k, v in doors.items()}, 'own_roots': agenttools.own_roots}   # ...its show, this task's files alone
     told = []
     def one(m): return agenttools.rpc(m, run, skip, task, told, store) if isinstance(m, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'not a request'}}
+    if via:
+        from . import remotemcp
+        if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
+            return JSONResponse({'jsonrpc': '2.0', 'id': (msg or {}).get('id') if isinstance(msg, dict) else None,
+                                 'error': {'code': -32001, 'message': guard.STRANGER_WHY}}, status_code=403)
+        def one(m): return remotemcp.rpc(store, task, via, m, doors['tool_run'])
     go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
-    holds = any(agenttools.holder(store, task, agenttools.runs(n, (m.get('params') or {}).get('arguments'))) for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
+    holds = any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
+                for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
@@ -8769,9 +8777,9 @@ def video_tool_add(cid: int):
 
 @app.post('/api/connectors/{cid}/tool/sign-in')
 def video_tool_sign_in(cid: int):
-    "The card's Sign in press - the owner's only (guard.DENIED): each agent CLI with the server signs in to it in the browser (remotemcp.sign_in)."
+    "The card's Sign in press - the owner's only (guard.DENIED): Taskuary, for every agent, and each CLI with the server sign in to it in the browser (remotemcp.sign_in)."
     vt, t = _video_card(cid)
-    try: return vt.sign_in(store, t, ACTOR)
+    try: return vt.sign_in(store, t, ACTOR, server=cfg['server'])
     except RuntimeError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/connectors/{cid}/test')
@@ -9576,7 +9584,7 @@ def tool_run(body: dict, request: Request):
     # agent told to fetch one with this call
     if t in OWN_RECORDS: return _tool_ran(t, None, body, ACTOR, request)
     connector_id = (body or {}).get('connector_id')
-    from .reports import tool_card
+    from .reports import runs_on, tool_card
     try: int(connector_id or 0)
     except (TypeError, ValueError): raise HTTPException(422, 'connector_id must be a number')
     try: conn = tool_card(store, t, connector_id, guard.session_tid(cfg['server'], request.headers))
@@ -9586,7 +9594,7 @@ def tool_run(body: dict, request: Request):
         from .agenttools import echo, refusal
         raise HTTPException(404, refusal(f'there is no connection {echo(connector_id)}', 'call it again with the connector_id of one of them',
                                          see=('list_systems', 'lists them')))
-    if conn and conn.get('Type') != card_of(t):
+    if conn and not runs_on(conn, card_of(t)):
         raise HTTPException(422, f'connector {connector_id} is {conn.get("Type")}, not {card_of(t)}')
     if not conn:
         # no card is not 'nothing to check' - it is nothing the owner ever switched on. Types with no

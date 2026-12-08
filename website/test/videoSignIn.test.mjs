@@ -15,3 +15,10 @@ test("the button follows what each CLI that has the server says", () => {
   assert.equal(signState({ url, demo: true }), "demo");
   assert.deepEqual([SIGN_LABEL.out, SIGN_LABEL.in], ["Sign in", "Signed in"]);
 });
+
+test("Taskuary's own sign-in, which every agent reaches the server by, lights Sign in until it is in too", () => {
+  assert.equal(signState({ url, clis: { claude: cli(true, true) }, held: cli(true) }), "out");      // his CLI is in, the agents' is not
+  assert.equal(signState({ url, clis: {}, held: cli(true) }), "out");                               // no CLI of his needed for it
+  assert.equal(signState({ url, clis: { claude: cli(true, true) }, held: cli(true, false, true) }), "signing");
+  assert.equal(signState({ url, clis: { claude: cli(true, true) }, held: cli(true, true) }), "in");
+});

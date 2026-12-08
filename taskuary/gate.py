@@ -256,8 +256,16 @@ def own_tool(server: str) -> bool:
     return server == OWN_SERVER and pp.decide([pp.act('own_store', '')])[0] == pp.RUN
 
 
+def at_our_door(server: str) -> bool:
+    """Is this a vendor's MCP server an agent reaches only through Taskuary (remotemcp.rpc - no agent's config holds one any other way,
+    sandboxsetup): each call of it is judged at that door, as a connector's is, and is never a second card here."""
+    from .remotemcp import MCPS
+    return server in MCPS
+
+
 def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
     if own_tool(server): return ALLOWED, "Taskuary's own tool - it never sends"
+    if at_our_door(server): return ALLOWED, "judged at Taskuary's door - a read runs, anything else is the owner's card there"
     # ...AN OUTSIDE TOOL THAT SENDS, OR THAT NOBODY HAS JUDGED, IS HIS CARD (the owner, 2026-11-30: "yes always cards"): it shows the call
     # exactly - server, tool, arguments - and his press makes it once (sendfilter.call). Only one Taskuary cannot open itself (a connector that
     # lives inside the CLI's own account) or with no task to put the card on is a wall, with the road through Taskuary's own tools

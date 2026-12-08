@@ -2660,20 +2660,29 @@ def own_file(cli: str, cwd):
     return undo
 
 
-def claude_config(task_id) -> str:
+def claude_config(task_id, via=()) -> str:
     """The session's --mcp-config file: our server over HTTP, the token and task proof named by env var (Claude expands ${VAR} in an
-    MCP config), so no secret is written. In Taskuary's home, one per task, rewritten only when it changes."""
+    MCP config), so no secret is written - and each vendor server `via` Taskuary, at our door (relayed). In Taskuary's home, one per task,
+    rewritten only when it changes."""
     from . import config, guard
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
     f = d / f'TQ-{int(task_id)}.mcp.json'
-    return _config(f, {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}, task_id)
+    return _config(f, {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}, task_id, via)
+def relayed(task_id, t: str) -> str:
+    "A vendor's MCP server Taskuary holds the sign-in to, as task `task_id`'s agent reaches it: at our door, never at the vendor's (remotemcp.rpc)."
+    return f'{url(task_id)}&via={t}'
+def relays(store, task_id) -> list:
+    "The vendor servers task `task_id`'s agent reaches through Taskuary (remotemcp.held), by name."
+    from . import remotemcp
+    return [c['Type'] for c in remotemcp.held(store, int(task_id))] if store is not None and str(task_id or '').isdigit() else []
 def stranger_config(task_id) -> str:
     "A stranger's session's: its token alone, which is bound to this task and is its proof (terminal.stranger_env) - STRANGER_TOOLS only."
     from . import config, guard
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
     return _config(d / f'TQ-{int(task_id)}.stranger.mcp.json', {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV}, task_id)
-def _config(f, headers: dict, task_id) -> str:
-    body = json.dumps({'mcpServers': {SERVER: {'type': 'http', 'url': url(task_id), 'headers': headers}}}, indent=1)
+def _config(f, headers: dict, task_id, via=()) -> str:
+    body = json.dumps({'mcpServers': {SERVER: {'type': 'http', 'url': url(task_id), 'headers': headers},
+                                      **{t: {'type': 'http', 'url': relayed(task_id, t), 'headers': headers} for t in via}}}, indent=1)
     if not f.exists() or f.read_text(encoding='utf-8') != body: f.write_text(body, encoding='utf-8')
     return str(f)
 def stranger_args(cli: str, task_id, argv: list = ()) -> list:
@@ -2705,7 +2714,7 @@ def card_argv(cli: str, task_id, argv: list) -> list:
     except Exception as e: raise unwired(cli, e) from e
 
 
-def codex_args(task_id) -> list:
+def codex_args(task_id, via=()) -> list:
     """Codex's own spelling (`-c mcp_servers.<name>...`, verified on codex-cli 0.164, 2026-10-25): the URL, and the headers read from
     the session's env (env_http_headers), so nothing secret is on the command line.
     ...AND ITS SANDBOX WRITES THE TASK'S OUTPUTS FOLDER (his live app, 2026-11-25: a Codex agent's picture, copied to $TASKUARY_OUTPUTS for its
@@ -2726,9 +2735,10 @@ def codex_args(task_id) -> list:
     # ...and a call of ours may wait days for his press (held): Codex's own tool timeout would cut it at once
     # ...AND OUR OWN TOOLS NEVER RAISE CODEX'S APPROVAL PROMPT (a Codex chat, 2026-12-02: 'Allow the taskuary MCP server to run tool "end_turn"?'
     # went through the ACP permission road before the turn could end): none of them sends - a write of ours is its card (gate.OWN_SERVER)
-    return codex_roots(['-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', f'mcp_servers.{SERVER}.env_http_headers={hdrs}',
-                        '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"',
-                        *harness.tool_args(), *box, *cat],
+    # ...and each vendor server Taskuary holds the sign-in to, at our door (relayed): its calls are judged there, so Codex asks nothing either
+    one = lambda n, u: ['-c', f'mcp_servers.{n}.url="{u}"', '-c', f'mcp_servers.{n}.env_http_headers={hdrs}',
+                        '-c', f'mcp_servers.{n}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{n}.default_tools_approval_mode="approve"']
+    return codex_roots([*one(SERVER, url(task_id)), *(a for t in via for a in one(t, relayed(task_id, t))), *harness.tool_args(), *box, *cat],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 
@@ -2748,11 +2758,11 @@ def session_args(store, cli: str, task_id, argv: list = ()) -> list:
     from . import hooks, sendfilter
     try:
         if cli == 'claude':
-            out = [] if '--mcp-config' in argv else ['--mcp-config', claude_config(task_id)]
+            out = [] if '--mcp-config' in argv else ['--mcp-config', claude_config(task_id, relays(store, task_id))]
             # ...a session whose own settings carry the gate keeps every tool: one that sends is his card there (hooks.browser -> gate._mcp)
             deny = [] if hooks.carries_gate(argv) else sendfilter.claude_denied(store)
             return out + (['--disallowedTools', ','.join(deny)] if deny and '--disallowedTools' not in argv else [])
-        if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id)) + sendfilter.codex_args(store)
+        if cli == 'codex': return ([] if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv) else codex_args(task_id, relays(store, task_id))) + sendfilter.codex_args(store)
     except Exception as e: raise unwired(cli, e) from e
     return []
 

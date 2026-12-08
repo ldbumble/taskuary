@@ -1,10 +1,9 @@
 """A VENDOR'S OWN REMOTE MCP SERVER IN YOUR AGENT CLI (the owner, 2026-11-08: "add more connections ... make them work well").
 
 One road for every vendor that hosts an official MCP server: the card's Add registers it in the agent CLIs the owner has (Claude Code:
-`claude mcp add --transport http --scope user <type> <url>`; Codex: `codex mcp add <type> --url <url>`), and its Sign in runs that CLI's
-own `mcp login`, which opens the vendor's OAuth page in the browser. Taskuary never holds the token, so it cannot list the server's tools
-either, and the send filter (sendfilter.py) would leave it out whole: the owner's Add press is their word on it, so the server is marked
-kept there (sendfilter.correct '*'), which the card says.
+`claude mcp add --transport http --scope user <type> <url>`; Codex: `codex mcp add <type> --url <url>`) for his own terminal, and its Sign in
+signs Taskuary in (oauth.py) - which every agent reaches the server through (connection, rpc) - and runs each CLI's own `mcp login`. The
+owner's Add press is his word on the server in his own CLIs, so it is marked kept in the send filter (sendfilter.correct '*').
 
 THE TABLE IS THE CATALOGUE: a card in connectorcatalog.json with `mcp: {url, docs}` rides this road - `docs` is the vendor's own page
 the URL was read off - and its type is the CLI's server name. A new vendor is a catalogue row, no code. Video tools that also ship a skill
@@ -56,11 +55,94 @@ def signed_in(cli: str, name: str):
         return bool(row) and str(row.get('auth_status') or '').lower() in ('o_auth', 'oauth', 'bearer_token')
     except Exception as e:
         logger.info(f'remotemcp: whether {cli} is signed in to {name} was not read: {e}'); return None
+
+
+# TASKUARY HOLDS EVERY VENDOR'S SIGN-IN FOR THE AGENTS (the owner, 2026-12-08: "yes sign in the agents too, close the key-file hole"): a walled
+# agent reads its own home, so a token written into its CLI's config was one any script there could use past every gate - and his own CLI's
+# OAuth sign-in lives where the wall keeps it from them. So the card's token, or the sign-in his Sign in press makes for Taskuary (oauth.py),
+# stays in Taskuary: each agent's config names the server at Taskuary's own door (/api/mcp?via=<type>, agenttools.relays), where a call is
+# judged as any connector's is (server.tool_run, type mcp) - a read runs with the key, anything else is his card - and its key never leaves
+def connection(store, connector_id) -> dict:
+    """{url, headers} the vendor card `connector_id`'s server is reached by with Taskuary's own sign-in to it - its bearer renewed where it
+    lapses (oauth.access) - else OAuthError saying the way on (his card's Sign in)."""
+    from . import oauth
+    c = store.get_connector(int(connector_id), with_secret=True) if str(connector_id or '').isdigit() else None
+    if not c or c['Type'] not in MCPS: return {}
+    t, tok = c['Type'], str(c.get('Secret') or '').strip()
+    if t in HEADERS and not tok: raise oauth.OAuthError(f"{MCPS[t][0]} has no token on its card - paste it there (Connections -> {MCPS[t][0]})")
+    k, _, v = (HEADERS[t].format(token=tok) if t in HEADERS else f'Authorization: Bearer {oauth.access(store, c)}').partition(':')
+    return {'url': MCPS[t][1], 'headers': {k.strip(): v.strip()}}
+def held(store, tid=None) -> list:
+    "The vendor cards task `tid`'s agent reaches through Taskuary: on, holding their sign-in, one a type, of those the task may use (workstreams.may_use)."
+    from .workstreams import may_use
+    out = {}
+    for c in store.list_connectors():
+        if c['Type'] in MCPS and c['Type'] not in out and c.get('Active') and (c.get('HasSecret') or c.get('Secret')) \
+                and (tid is None or may_use(store, tid, c['ConnectorId'])): out[c['Type']] = c
+    return list(out.values())
+
+
+def rpc(store, tid: int, t: str, m, run) -> dict | None:
+    """One JSON-RPC message to the relay of vendor `t` for task `tid` (server.mcp_rpc ?via=): its tools listed with Taskuary's sign-in, and each
+    call handed to `run` - the connector door (server.tool_run), whose gate decides: a read runs, anything else is his card."""
+    from . import agenttools, mcp, oauth
+    if not isinstance(m, dict) or 'id' not in m: return None                       # ...a notification
+    i, meth, p = m.get('id'), m.get('method'), m.get('params') or {}
+    ok, no = (lambda r: {'jsonrpc': '2.0', 'id': i, 'result': r}), (lambda n, w: {'jsonrpc': '2.0', 'id': i, 'error': {'code': n, 'message': w}})
+    said = lambda w, bad=False: ok({'content': [{'type': 'text', 'text': w}], 'isError': bad})
+    if meth == 'initialize': return ok({'protocolVersion': p.get('protocolVersion') or mcp.PROTOCOL, 'capabilities': {'tools': {}},
+                                        'serverInfo': {'name': t, 'version': '1'}})
+    if meth == 'ping': return ok({})
+    c = next((c for c in held(store, tid) if c['Type'] == t), None)
+    name = MCPS.get(t, (t, ''))[0]
+    if not c: return no(-32001, f'{name} is not connected in Taskuary for this task - its card (Connections -> {name}) signs it in')
+    if meth == 'tools/list':
+        try:
+            s = mcp._session({**connection(store, c['ConnectorId']), 'timeout': 60})
+            return ok({'tools': s.list_tools()})
+        except (oauth.OAuthError, RuntimeError, OSError, ValueError) as e: return no(-32002, f'{name}: {e}')
+        except Exception as e: return no(-32002, f'{name} did not list its tools ({str(e)[:200]})')
+    if meth != 'tools/call': return no(-32601, f'{meth} is not served here')
+    if (w := agenttools.on_him(store, tid, 'run_system')):
+        return said(agenttools.answer(not_done=f"{p.get('name')} - not done: card {w['id']} ({w['what'] or 'a card'}) waits for his press",
+                                      next='what came of it is the answer of the call that raised it, or comes as your next turn'), True)
+    try: connection(store, c['ConnectorId'])            # ...a sign-in that lapsed and would not renew is said with its fix, never made his card
+    except oauth.OAuthError as e: return said(agenttools.answer(not_done=f"{p.get('name')} - not run: {e}", next=f'his press of Sign in on its card (Connections -> {name}) signs Taskuary in again'), True)
+    try: r = run({'type': 'mcp', 'connector_id': c['ConnectorId'], 'tool': str(p.get('name') or ''), 'tool_args': p.get('arguments') or {}, 'task_id': tid})
+    except Exception as e: return said(str(getattr(e, 'detail', None) or e), True)              # ...the door's refusal, in its own words
+    r = json.loads(r.body) if hasattr(r, 'body') else r
+    if not isinstance(r, dict): return said(str(r))
+    if r.get('ok') is False: return said(str(r.get('error') or 'it failed'), True)
+    return said(str(r['output']) if 'output' in r else str(r.get('says') or json.dumps(r)))
+
+
 def signing_in(cli: str, name: str) -> bool:
     p, t0 = LOGINS.get((cli, name), (None, 0))
     if p is None or p.poll() is not None: return False
     if time.time() - t0 < LOGIN_WAIT: return True
     p.kill(); return False                                       # the browser page was left: the next press starts it again
+
+
+def held_state(store, t: str) -> dict:
+    "Taskuary's own sign-in to the server, which every agent reaches it by - as the card draws it beside the CLIs' (videoSignIn.signState)."
+    from . import oauth
+    c = store.get_connector_by_type(t, with_secret=True) if store else None
+    sp = oauth.spec(t) or {}
+    signed = bool((oauth.bundle(c) if sp else {'access_token': (c or {}).get('Secret')}).get('access_token'))
+    pending = bool(c) and any(f['cid'] == c['ConnectorId'] and time.time() - f['at'] < LOGIN_WAIT for f in list(oauth._FLOWS.values()))
+    return {'here': True, 'added': True, 'signed_in': signed, 'signing_in': pending and not signed}
+
+
+def sign_in_held(store, t: str, server: dict, opener=None) -> str:
+    "Taskuary's own sign-in to the server opened in his browser (oauth.start: the vendor's page, its answer back to this computer) -> the line said."
+    import webbrowser
+    from . import oauth
+    c = store.get_connector_by_type(t)
+    if t in HEADERS or not c or held_state(store, t)['signed_in'] or held_state(store, t)['signing_in']: return ''
+    try: url = oauth.start(store, c['ConnectorId'], server or {})
+    except Exception as e: return f'Your agents (through Taskuary): sign-in did not start ({str(e)[:200]})'
+    __import__('threading').Thread(target=opener or webbrowser.open, args=(url,), daemon=True).start()
+    return 'Your agents (through Taskuary): sign-in opened in your browser'
 
 
 def _run(argv, cwd=None, timeout=900) -> tuple:
@@ -81,6 +163,7 @@ def state(store, t: str) -> dict:
     out['clis'] = {c: {'here': bool(_which(c)), 'added': on[c], 'signed_in': on[c] if tok else signed_in(c, t) if on[c] else False,
                        'signing_in': False if tok else signing_in(c, t)} for c in clis_for(t)}      # a token is its own sign-in
     out['sign_in'] = [SIGN_IN[c].format(n=t) for c, v in out['clis'].items() if v['added'] and not v['signed_in']]
+    out['held'] = held_state(store, t)
     if tok: out['token'] = True
     if not any(v['here'] for v in out['clis'].values()): out['missing'].append('Claude Code on this computer' if tok else 'Claude Code or Codex on this computer')
     if tok and not on['claude'] and not _token(store, t): out['missing'].append('your token on this card')
@@ -119,21 +202,23 @@ def add(store, t: str, actor: str = 'owner', runner=None) -> dict:
     return finish(store, t, state(store, t), said, actor, 'mcp_tool_added')
 
 
-def sign_in(store, t: str, actor: str = 'owner', start=None) -> dict:
-    """The card's Sign in press - the owner's only (guard.DENIED): each CLI here that has the server and is not signed in to it runs its own
-    `mcp login`, which opens the vendor's sign-in in the browser. Returns state() with `said`; the card asks again until it says signed in."""
+def sign_in(store, t: str, actor: str = 'owner', start=None, server=None, opener=None) -> dict:
+    """The card's Sign in press - the owner's only (guard.DENIED): Taskuary's own sign-in to the server, which every agent reaches it by
+    (sign_in_held), and each CLI here that has the server and is not signed in to it runs its own `mcp login` - each opens the vendor's sign-in
+    in the browser. Returns state() with `said`; the card asks again until it says signed in."""
     from . import demo, spawn
     if demo.enabled(): raise RuntimeError('This is the demo - nothing signs in here.')
     if t not in MCPS or t in HEADERS: raise RuntimeError(f'{t} has no sign-in of its own' if t not in MCPS else 'This card signs in with the token pasted on it')
-    start, said = start or (lambda argv: spawn.popen(argv, stdin=spawn.subprocess.DEVNULL, stdout=spawn.subprocess.DEVNULL, outlive=True,
-                                                      stderr=spawn.subprocess.DEVNULL)), []
+    start = start or (lambda argv: spawn.popen(argv, stdin=spawn.subprocess.DEVNULL, stdout=spawn.subprocess.DEVNULL, outlive=True,
+                                               stderr=spawn.subprocess.DEVNULL))
+    said = [s] if (s := sign_in_held(store, t, server, opener)) else []
     clis = state(store, t)['clis']
     for c, v in clis.items():
         if not v['added'] or v['signed_in'] or v['signing_in']: continue
         try: LOGINS[(c, t)] = (start(login_argv(c, _which(c), t)), time.time()); said.append(f'{CLIS[c]}: sign-in opened in your browser')
         except OSError as e: said.append(f'{CLIS[c]}: sign-in did not start ({e})')
     if not said: said.append('Add it first - there is nothing to sign in to yet' if not any(v['added'] for v in clis.values()) else
-                             'The sign-in is open in your browser' if any(v['signing_in'] for v in clis.values()) else 'Already signed in')
+                             'The sign-in is open in your browser' if any(v['signing_in'] for v in [*clis.values(), held_state(store, t)]) else 'Already signed in')
     store.audit('connector', 0, 'mcp_tool_sign_in', actor, detail={'type': t, 'said': said})
     return {**state(store, t), 'said': said}
 

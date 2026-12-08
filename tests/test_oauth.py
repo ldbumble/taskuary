@@ -61,6 +61,54 @@ class TheRoad(unittest.TestCase):
                 self.assertRaisesRegex(oauth.OAuthError, 'press Sign in on the card again'):
             oauth.access(s, s.get_connector(cid, with_secret=True))
 
+    def test_a_vendors_mcp_server_signs_taskuary_in_by_his_one_press_and_every_agent_reaches_it_by_that(self):
+        """THE CARD'S SIGN IN SIGNS TASKUARY IN (the owner, 2026-12-08: "yes sign in the agents too"): his own CLI's sign-in sits where the wall keeps
+        it from every agent, so his one press now also opens the vendor's page for Taskuary - the server names where it is signed in to (RFC 9728,
+        RFC 8414) and takes Taskuary as a client of its own (RFC 7591) - and what comes back is the card's, which the relay reaches it by."""
+        from taskuary import remotemcp
+        s, opened = MemoryStore(), []
+        cid = s.get_connector_by_type('notion_mcp')['ConnectorId']
+        meta = {'https://mcp.notion.com/.well-known/oauth-protected-resource/mcp': {'authorization_servers': ['https://mcp.notion.com']},
+                'https://mcp.notion.com/.well-known/oauth-authorization-server': {
+                    'authorization_endpoint': 'https://mcp.notion.com/authorize', 'token_endpoint': 'https://mcp.notion.com/token',
+                    'registration_endpoint': 'https://mcp.notion.com/register'}}
+        get = lambda url, **k: R(meta[url]) if url in meta else R({}, 404)
+        with mock.patch.object(oauth.requests, 'get', side_effect=get), mock.patch.object(oauth.requests, 'post', return_value=R({'client_id': 'tq-1'})) as reg:
+            said = remotemcp.sign_in_held(s, 'notion_mcp', SERVER, opener=opened.append)
+        self.assertEqual(said, 'Your agents (through Taskuary): sign-in opened in your browser')
+        for _ in range(50):
+            if opened: break
+            time.sleep(.02)
+        a = q(opened[0])
+        self.assertTrue(opened[0].startswith('https://mcp.notion.com/authorize?'))
+        self.assertEqual((a['client_id'], a['resource'], a['code_challenge_method'], a['redirect_uri']),
+                         ('tq-1', 'https://mcp.notion.com/mcp', 'S256', 'http://127.0.0.1:7787/api/oauth/callback'))
+        self.assertEqual(reg.call_args.kwargs['json']['token_endpoint_auth_method'], 'none')
+        self.assertTrue(remotemcp.held_state(s, 'notion_mcp')['signing_in'])
+        with mock.patch.object(oauth.requests, 'post', return_value=R({'access_token': 'nt-1', 'refresh_token': 'nr-1', 'expires_in': 3600})) as p:
+            self.assertTrue(oauth.finish(s, 'code-1', a['state'])[0])
+        self.assertEqual((p.call_args.args[0], p.call_args.kwargs['data']['resource']), ('https://mcp.notion.com/token', 'https://mcp.notion.com/mcp'))
+        self.assertEqual(remotemcp.connection(s, cid), {'url': 'https://mcp.notion.com/mcp', 'headers': {'Authorization': 'Bearer nt-1'}})
+        self.assertEqual(remotemcp.held_state(s, 'notion_mcp'), {'here': True, 'added': True, 'signed_in': True, 'signing_in': False})
+        self.assertEqual([c['Type'] for c in remotemcp.held(s)], ['notion_mcp'])
+
+    def test_a_lapsed_mcp_sign_in_is_renewed_or_answered_with_his_cards_sign_in_never_a_card_or_a_dead_end(self):
+        from taskuary import remotemcp
+        s = MemoryStore()
+        cid = card(s, 'notion_mcp', json.dumps({'access_token': 'old', 'refresh_token': 'nr-1', 'expires_at': time.time() - 5}),
+                   oauth_authorize='https://mcp.notion.com/authorize', oauth_token='https://mcp.notion.com/token', client_id='tq-1')
+        with mock.patch.object(oauth.requests, 'post', return_value=R({'access_token': 'new', 'expires_in': 3600})) as p:
+            self.assertEqual(remotemcp.connection(s, cid)['headers'], {'Authorization': 'Bearer new'})
+        self.assertEqual((p.call_args.args[0], p.call_args.kwargs['data']['refresh_token']), ('https://mcp.notion.com/token', 'nr-1'))
+        tid = s.create_task({'Title': 'Tidy the wiki', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        s.save_connector({'ConnectorId': cid, 'Secret': json.dumps({'access_token': 'x', 'refresh_token': 'nr-1', 'expires_at': 1})}, 't')
+        ran = []
+        with mock.patch.object(oauth.requests, 'post', return_value=R({'error': 'invalid_grant'}, 400)):
+            r = remotemcp.rpc(s, tid, 'notion_mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'search', 'arguments': {}}}, ran.append)
+        text = r['result']['content'][0]['text']
+        self.assertTrue(r['result']['isError']); self.assertEqual(ran, [])                        # ...nothing run, no card raised
+        self.assertIn('Sign in on its card', text); self.assertIn('Notion', text)
+
     def test_threads_swaps_for_a_long_lived_token_and_renews_it_by_get(self):
         s = MemoryStore(); cid = card(s, 'threads', client_id='t', client_secret='ts', redirect_base='https://tunnel.northwind.example')
         url = oauth.start(s, cid, SERVER)

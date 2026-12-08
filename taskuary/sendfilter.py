@@ -282,9 +282,11 @@ def verdicts(store, cli: str) -> list:
 
 def claude_denied(store) -> list:
     "--disallowedTools for a trusted Claude session: mcp__<server>__<tool> per send, mcp__<server> for a server left out whole."
+    from .gate import at_our_door
     refresh(store)
     out = []
     for s in verdicts(store, 'claude'):
+        if at_our_door(s['server']): continue          # ...a vendor's server is reached only through Taskuary, which judges each call itself
         n = _bare(s['server'])
         if s['blocked']: out.append(f'mcp__{n}')
         out += [f"mcp__{n}__{t['name']}" for t in s['tools'] if t['blocked']]
@@ -294,9 +296,11 @@ def claude_denied(store) -> list:
 def codex_args(store) -> list:
     """Codex's spelling, per server (verified on codex-cli 0.164, 2026-10-25): `-c mcp_servers.<name>.disabled_tools=[...]`, and
     `.enabled=false` for a server left out whole. Only servers its config defines - a -c on a name it does not know fails its start."""
+    from .gate import at_our_door
     refresh(store)
     out = []
     for s in verdicts(store, 'codex'):
+        if at_our_door(s['server']): continue
         if s['blocked']: out += ['-c', f"mcp_servers.{s['server']}.enabled=false"]; continue
         off = [t['name'] for t in s['tools'] if t['blocked']]
         if off: out += ['-c', f"mcp_servers.{s['server']}.disabled_tools={json.dumps(off)}"]

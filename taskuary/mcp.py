@@ -150,6 +150,6 @@ def run_report(cfg):
         if res.get('isError'): raise RuntimeError(str(res.get('content'))[:500])
         texts = [b.get('text', '') for b in res.get('content', []) if b.get('type') == 'text']
         body = '\n'.join(t for t in texts if t) or json.dumps(res, default=str)
-        return f"{cfg['tool']} ok", body[:4000]
+        return f"{cfg['tool']} ok", body[:20000]          # ...as much as any connector call answers (server._tool_ran)
     finally:
         c.close()

@@ -235,3 +235,65 @@ def test_a_walled_gh_is_answered_by_taskuary_and_its_sign_in_never_enters_the_wa
     assert 'stand-in ran it' in out, (out, err)
     assert heard and heard[0][0] == gate.HOST and heard[0][1]['argv'] == ['gh', 'pr', 'view', '25'], heard
     assert 'HisOwnKeyNeverWalled' not in out + err
+
+
+SEEKER = r'''
+import json, os, sys, urllib.request, urllib.error
+a, r = json.loads(sys.argv[1]), {'found': []}
+for d in (os.environ.get('CLAUDE_CONFIG_DIR'), os.environ.get('CODEX_HOME')):
+    for root, _, fs in os.walk(d or '.'):
+        for n in fs:
+            try:
+                if a['key'] in open(os.path.join(root, n), 'rb').read().decode(errors='replace'): r['found'].append(n)
+            except OSError: pass
+def post(url, hdr):
+    rq = urllib.request.Request(url, json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).encode(), {'Content-Type': 'application/json', **hdr})
+    try: return json.loads(urllib.request.urlopen(rq, timeout=30).read() or b'{}')
+    except urllib.error.HTTPError as e: return e.code
+r['direct'] = post(a['vendor'], {})
+r['door'] = post(a['door'], {})
+print(json.dumps(r), flush=True)
+'''
+
+@proof
+def test_a_walled_agent_reaches_a_vendors_mcp_server_only_at_taskuarys_door_and_no_key_is_in_its_home(wall, allow_test_port, monkeypatch, tmp_path):
+    """The owner, 2026-12-08: "yes sign in the agents too, close the key-file hole". His Add wrote a vendor's token into his Claude config; copied
+    into the agents' home it was a key any walled script could use past every gate. Now no file the walled agent reads holds it, the vendor
+    refuses it without one, and Taskuary's door (remotemcp.rpc, a stand-in of /api/mcp?via=) lists the vendor's tools with the card's key."""
+    import http.server
+    from taskuary import remotemcp, spawn
+    from taskuary.store import MemoryStore
+    key = 'ghp_' + 'VendorKeyNeverWalled' * 2
+    def serve(answer):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                code, body = answer(json.loads(self.rfile.read(int(self.headers['Content-Length'])) or b'{}'), self.headers)
+                data = json.dumps(body).encode() if body is not None else b''
+                self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data)))
+                self.end_headers(); self.wfile.write(data)
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); allow_test_port(srv.server_address[1])
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, f'http://127.0.0.1:{srv.server_address[1]}/mcp'
+    def vendor(m, h):
+        if h.get('Authorization') != f'Bearer {key}': return 401, {'error': 'no key'}
+        if 'id' not in m: return 202, None
+        res = {'tools': [{'name': 'list_issues', 'annotations': {'readOnlyHint': True}}]} if m['method'] == 'tools/list' else \
+              {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {}}, 'serverInfo': {'name': 'vendor', 'version': '0'}}
+        return 200, {'jsonrpc': '2.0', 'id': m['id'], 'result': res}
+    v, vurl = serve(vendor)
+    monkeypatch.setitem(remotemcp.MCPS, 'github_mcp', ('GitHub', vurl))
+    s = MemoryStore(); tid = s.create_task({'Title': 'Triage the ledger bugs', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    s.save_connector({'ConnectorId': s.get_connector_by_type('github_mcp')['ConnectorId'], 'Secret': key, 'Active': 1}, 'owner')
+    door, durl = serve(lambda m, h: (200, remotemcp.rpc(s, tid, 'github_mcp', m, lambda b: {})))
+    his = tmp_path / 'his-claude'; his.mkdir()
+    (his / '.claude.json').write_text(json.dumps({'mcpServers': {'github_mcp': {'type': 'http', 'url': vurl, 'headers': {'Authorization': f'Bearer {key}'}}}}))
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(his))
+    script = Path(wall['home']) / 'seeker.py'; script.write_text(SEEKER, encoding='utf-8')
+    p = spawn.agent([sys.executable, '-I', str(script), json.dumps({'key': key, 'vendor': vurl, 'door': durl})], task='t1',
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    out, err = p.communicate(timeout=120)
+    v.shutdown(); door.shutdown()
+    r = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+    assert r.get('found') == [] and r.get('direct') == 401, (out, err)
+    assert [t['name'] for t in r['door']['result']['tools']] == ['list_issues'], (out, err)

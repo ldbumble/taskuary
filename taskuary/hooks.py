@@ -802,7 +802,7 @@ def safety(payload: dict, sid: str = '', task: str = '') -> dict:
                                                      {'behavior': 'deny', 'message': why or gate.reason(out) or gate.HELD_SAID}}}
     # ...TASKUARY'S OWN TOOLS NEVER WAIT FOR HIM (the owner, 2026-11-30: only destruction, paying or danger): own_store runs, as the ACP road's
     # gate reads them - a step of theirs that writes is its own card, raised by the tool itself
-    if gate.own_tool(gate.tool_of({'name': tool})['server']): return dec(True)
+    if gate.own_tool(srv := gate.tool_of({'name': tool})['server']) or gate.at_our_door(srv): return dec(True)
     cmd, cwd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else '', str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
     ps = readgate.tool_paths(inp, cwd=cwd) if not cmd else []
     ask = pp.act('cli_safety_ask', f'{_describe(tool, inp)}'[:300], tool=tool, folder=str(ps[0]) if ps and ps[0] else '', where='')

@@ -843,6 +843,24 @@ def test_his_press_runs_that_exact_command_once_and_the_agent_hears_what_it_said
     assert len(told) == 1 and 'A1,4.50' in told[0]
 
 
+def test_over_acp_the_vendor_servers_taskuary_holds_still_reach_the_agent_at_our_door_and_our_own_server_once():
+    """A vendor's MCP server is reached at Taskuary's door (remotemcp, agenttools.relayed). Over ACP our own server is session/new's, so the
+    --mcp-config of ours was dropped whole - and with it every relayed server: Claude through the adapter would never see one. It keeps them,
+    in a file of their own; Codex's -c keys carry them as they carry ours."""
+    from taskuary import agenttools, config
+    f = Path(agenttools.claude_config(7, ['notion_mcp']))
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['claude']):
+        o = agents.acp_launch({'cmd': 'claude', 'args': ['--mcp-config', str(f)], 'acp_cmd': ['claude-agent-acp']})['meta']['claudeCode']['options']
+    kept = json.loads(Path(o['extraArgs']['mcp-config']).read_text())['mcpServers']
+    assert Path(o['extraArgs']['mcp-config']).parent == config.home() / 'agent-tools' and list(kept) == ['notion_mcp']
+    assert kept['notion_mcp']['url'] == agenttools.relayed(7, 'notion_mcp') and '${' in json.dumps(kept['notion_mcp']['headers'])
+    f = Path(agenttools.claude_config(7))                     # ...and with none relayed, nothing of ours stays
+    assert 'extraArgs' not in agents.claude_acp_options(agents._ours_off(['--mcp-config', str(f)]))
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
+        cfg = json.loads(agents.acp_launch({'cmd': 'codex', 'args': agenttools.codex_args(7, ['notion_mcp']), 'acp_cmd': ['codex-acp']})['env']['CODEX_CONFIG'])
+    assert cfg['mcp_servers.notion_mcp.url'] == agenttools.relayed(7, 'notion_mcp')
+
+
 def test_a_codex_session_may_write_the_tasks_outputs_from_its_start_so_a_script_writing_there_never_asks_to_leave_the_sandbox(tmp_path):
     """The egress walk, 2026-11-29: codex-acp sends each turn its mode's sandbox with no writable roots but the session's additionalDirectories,
     so the task's outputs folder (the argv road's `-c` root) never reached the sandbox - `py make_deck.py $outDir` asked to leave it, and out of

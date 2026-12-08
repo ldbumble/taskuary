@@ -26,7 +26,8 @@ class Machine:
                    mock.patch.object(vt, 'skills_root', return_value=self.root),
                    mock.patch.object(sendfilter, 'claude_servers', side_effect=lambda: {n: {} for n in self.servers['claude']}),
                    mock.patch.object(sendfilter, 'codex_servers', side_effect=lambda: {n: {} for n in self.servers['codex']}),
-                   mock.patch.object(rm, 'signed_in', side_effect=lambda c, n: (c, n) in self.signed)]
+                   mock.patch.object(rm, 'signed_in', side_effect=lambda c, n: (c, n) in self.signed),
+                   mock.patch.object(rm, 'sign_in_held', return_value='')]           # ...Taskuary's own sign-in: test_oauth's McpServersSignIn
         self.signed = set()
         for p in self.ps: p.start()
         return self
@@ -210,6 +211,93 @@ class TokenServers(unittest.TestCase):
         with Machine(claude={'github_mcp'}):
             self.assertTrue(rm.state(s, 'github_mcp')['clis']['claude']['signed_in'])
             with self.assertRaisesRegex(RuntimeError, 'token'): rm.sign_in(s, 'github_mcp')
+
+
+class Vendor:
+    "A vendor's MCP server as Taskuary's session opens it (mcp._session): what each session was opened with, and every call it got."
+    TOOLS = [{'name': 'list_issues', 'description': 'List issues', 'annotations': {'readOnlyHint': True}, 'inputSchema': {'type': 'object'}},
+             {'name': 'create_issue', 'description': 'Open an issue', 'inputSchema': {'type': 'object'}}]
+    def __init__(self): self.opened, self.calls = [], []
+    def __call__(self, cfg):
+        self.opened.append(cfg); v = self
+        class S:
+            def list_tools(self): return Vendor.TOOLS
+            def call_tool(self, name, args=None): v.calls.append((name, args)); return {'content': [{'type': 'text', 'text': f'{name} said ok'}]}
+            def close(self): pass
+        return S()
+
+
+class AtOurDoor(unittest.TestCase):
+    """THE KEY STAYS IN TASKUARY (the owner, 2026-12-08: "yes sign in the agents too, close the key-file hole"): a walled agent reaches a vendor's
+    MCP server only at Taskuary's door (/api/mcp?via=), which opens it with the card's own sign-in - a read runs, a write is his card and runs
+    at his press, another task's session is refused - and no config an agent reads holds the key."""
+    def setUp(self):
+        from fastapi.testclient import TestClient
+        from taskuary import config, guard, server
+        self.s, self.srv, self.guard, self.c = MemoryStore(), config.load()['server'], guard, TestClient(server.app)
+        self.tid = self.s.create_task({'Title': 'Triage the ledger bugs', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        cid = self.s.get_connector_by_type('github_mcp')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_secret123', 'Active': 1}, 'owner')
+        self.v = Vendor()
+        self.ps = [mock.patch.object(server, 'store', self.s), mock.patch('taskuary.mcp._session', self.v),
+                   mock.patch('taskuary.sendfilter._brain', return_value=None)]
+        for p in self.ps: p.start()
+    def tearDown(self):
+        for p in self.ps: p.stop()
+    def hdr(self, tid): return {'X-Taskuary-Token': self.srv['agent_token'], self.guard.TASK_HDR: self.guard.task_proof(self.srv, tid)}
+    def rpc(self, method, params=None, tid=None, n=[0]):
+        n[0] += 1
+        return self.c.post(f'/api/mcp?task={self.tid}&via=github_mcp', headers=self.hdr(tid or self.tid),
+                           json={'jsonrpc': '2.0', 'id': n[0], 'method': method, **({'params': params} if params else {})})
+
+    def test_a_read_runs_with_the_cards_key_and_a_write_is_his_card_that_runs_at_his_press(self):
+        from taskuary import verdicts
+        listed = self.rpc('tools/list').json()['result']['tools']
+        self.assertEqual([t['name'] for t in listed], ['list_issues', 'create_issue'])
+        self.assertEqual(self.v.opened[0]['headers'], {'Authorization': 'Bearer ghp_secret123'})          # ...Taskuary's own sign-in, here
+        r = self.rpc('tools/call', {'name': 'list_issues', 'arguments': {'repo': 'northwind/ledger'}}).json()['result']
+        self.assertEqual((r['isError'], r['content'][0]['text']), (False, 'list_issues said ok'))
+        self.assertEqual(self.v.calls, [('list_issues', {'repo': 'northwind/ledger'})])
+        r = self.rpc('tools/call', {'name': 'create_issue', 'arguments': {'repo': 'northwind/ledger', 'title': 'Totals drift'}}).json()['result']
+        self.assertEqual(len(self.v.calls), 1, 'a write never runs before his press')
+        rv = next(r for r in self.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)))
+        p = json.loads(rv['DraftText'])
+        self.assertEqual((p['action'], p['type'], p['tool'], p['tool_args']), ('run_tool', 'mcp', 'create_issue', {'repo': 'northwind/ledger', 'title': 'Totals drift'}))
+        self.assertNotIn('ghp_secret123', json.dumps(p) + json.dumps(r))
+        from taskuary import proposals
+        self.assertEqual(proposals.tool_words(self.s, p), 'create issue on GitHub')           # ...his card names the tool, never "mcp"
+        self.assertTrue(verdicts.decide(self.s, self.s.get_review(rv['ReviewId']), 'approve')['ok'])
+        self.assertEqual(self.v.calls[-1], ('create_issue', {'repo': 'northwind/ledger', 'title': 'Totals drift'}))
+
+    def test_another_tasks_session_is_refused_and_nothing_is_opened(self):
+        other = self.s.create_task({'Title': 'Someone else', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        self.assertEqual(self.rpc('tools/list', tid=other).status_code, 403)
+        self.assertEqual(self.rpc('tools/call', {'name': 'list_issues', 'arguments': {}}, tid=other).status_code, 403)
+        self.assertEqual((self.v.opened, self.v.calls), ([], []))
+        # ...while its own session's is the vendor's server, opened with the key
+        self.assertEqual([t['name'] for t in self.rpc('tools/list').json()['result']['tools']], ['list_issues', 'create_issue'])
+        # ...and a stranger's session on its own task is refused it too: its token is bound to that task, its tools Taskuary's harmless ones
+        st = self.s.create_task({'Title': 'Look at this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
+        r = self.c.post(f'/api/mcp?task={st}&via=github_mcp', headers={'X-Taskuary-Token': self.guard.stranger_token(self.srv, st)},
+                        json={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/list'})
+        self.assertEqual((r.status_code, len(self.v.opened)), (403, 1))
+
+    def test_each_agents_config_names_our_door_and_holds_no_key(self):
+        from taskuary import agenttools, gate, sendfilter
+        f = Path(agenttools.claude_config(self.tid, agenttools.relays(self.s, self.tid)))
+        servers = json.loads(f.read_text())['mcpServers']
+        self.assertEqual(servers['github_mcp']['url'], f'{agenttools.url(self.tid)}&via=github_mcp')
+        self.assertNotIn('ghp_secret123', f.read_text())
+        x = ' '.join(agenttools.codex_args(self.tid, ['github_mcp']))
+        self.assertIn(f'mcp_servers.github_mcp.url="{agenttools.url(self.tid)}&via=github_mcp"', x); self.assertNotIn('ghp_secret123', x)
+        # ...and its calls are judged at our door alone: never a second card from the CLI's own gate, never left out by the send filter
+        self.assertEqual(gate._mcp(self.s, 'claude', 'github_mcp', 'create_issue', self.tid, {})[0], gate.ALLOWED)
+        with mock.patch.object(sendfilter, 'refresh'), mock.patch.object(sendfilter, 'verdicts', return_value=[
+                {'server': 'github_mcp', 'blocked': True, 'tools': []}, {'server': 'mail', 'blocked': False, 'tools': [{'name': 'send', 'blocked': True}]}]):
+            self.assertEqual(sendfilter.claude_denied(self.s), ['mcp__mail__send'])
+        # ...a card off, or with no sign-in held, is no server of the agent's
+        self.s.save_connector({'ConnectorId': self.s.get_connector_by_type('github_mcp')['ConnectorId'], 'Active': 0}, 'owner')
+        self.assertEqual(agenttools.relays(self.s, self.tid), [])
 
 
 if __name__ == '__main__':

@@ -779,6 +779,7 @@ def tool_words(store, p: dict) -> str:
     q = code(p) if t in RUNS else kq
     op = ' '.join(str(p[k]) for k in ('service', 'operation') if p.get(k))
     if t in SQL and (k := statement(q)) and k not in READS: verb, what = clause(q), f'on {where}' if where else ''
+    elif t == 'mcp' and str(p.get('tool') or '').strip(): verb, what = '', ' '.join(re.sub(r'[_\-.]+', ' ', str(p['tool'])).split())   # ...an MCP call is its tool
     else: what = where or (f'a {kq}' if q else op or t.replace('_', ' '))
     try: c = reports._connector(store, reports.card_of(t), p.get('connector_id'))
     except (TypeError, ValueError): c = None

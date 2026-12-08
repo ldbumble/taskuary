@@ -12,14 +12,14 @@ test("a numeric or short column never wraps; a column of sentences does", () => 
 });
 
 // THE FLICKER (the owner's recording, 2026-11-24: a report's table in its frame narrow then wide every frame), and OFF THE SCREEN (the owner,
-// 2026-12-05): the fit marks the table - its short columns, whether it scrolls - and never sets a width or a font, on it or its frame
-test("a fit marks its short columns and whether it scrolls, the same every run, and never sizes its frame or its font", () => {
+// 2026-12-05): the fit marks the table - its short columns, whether it stacks - and never sets a width or a font, on it or its frame
+test("a fit marks its short columns and whether it stacks, the same every run, and never sizes its frame or its font", () => {
   const set = [], frame = { style: { setProperty: (k, v) => set.push([k, v]) } }, cell = (text) => ({ innerText: text, toggleAttribute(k, on) { this.short = on; } });
   const rows = [["Vendor", "Notice"], ["Payworth", "60 days, in writing to accounts@vendor.example"], ["Trainly", "30 days, in writing to billing@vendor.example"]]
     .map((r) => ({ cells: r.map(cell) }));
   const t = { rows, style: {}, offsetWidth: 900 }, wrap = { dataset: {}, clientWidth: 620, querySelector: () => t, closest: () => frame };
   const runs = Array.from({ length: 3 }, () => { fitIn(wrap); return [wrap.dataset.tqFit, rows[1].cells.map((c) => c.short).join()]; });
-  assert.deepEqual(runs, Array(3).fill(["scroll", "true,false"]), "the vendor on one line, the notice wrapped at its words; wider than its box, it scrolls");
+  assert.deepEqual(runs, Array(3).fill(["stack", "true,false"]), "the vendor on one line, the notice wrapped at its words; wider than its box, it stacks");
   assert.deepEqual([set, t.style], [[], {}], "no width and no font set: the table keeps its columns");
   t.offsetWidth = 600; fitIn(wrap); assert.equal(wrap.dataset.tqFit, "fit");
 });
@@ -55,8 +55,8 @@ test("a column of words is given its longest cell's width; a short column is giv
 
 // THE REAL-AI WALK, 2026-12-08: a renewals table of ten short columns stood 919 px wide in a 612 px chat and scrolled sideways inside its card.
 // A table still wider than its box once its columns of words gave way wraps every column at its words, at the box's width; only one whose
-// words alone are wider than the box scrolls
-test("a table too wide for its card wraps its columns at their words to fit, and scrolls only where its words alone do not fit", () => {
+// words alone are wider than the box is stacked
+test("a table too wide for its card wraps its columns at their words to fit, and stacks only where its words alone do not fit", () => {
   const cell = (text) => ({ innerText: text, toggleAttribute() {}, style: { setProperty() {} } });
   const head = ["Vendor", "Owner", "Plan", "Seats", "Cost", "Renews", "Notice", "Term", "Status", "Next step"];
   const rows = [head, ["Payworth", "Erin Blake", "Business", "40", "$9,310", "14 Oct", "60 days", "Annual", "Open", "Ask for last year's rate"]].map((r) => ({ cells: r.map(cell) }));
@@ -66,7 +66,7 @@ test("a table too wide for its card wraps its columns at their words to fit, and
   const fits = at(919, 540);
   assert.deepEqual([fits.tqFit, "tqWrap" in fits], ["fit", true], "ten columns wrapped at their words fit the 612 px card");
   const no = at(919, 700);
-  assert.deepEqual([no.tqFit, "tqWrap" in no], ["scroll", true], "words alone wider than the box: it scrolls, wrapped as far as words allow");
+  assert.deepEqual([no.tqFit, "tqWrap" in no], ["stack", true], "words alone wider than the box: it stacks, a block a row");
   const small = at(500, 500);
   assert.deepEqual([small.tqFit, "tqWrap" in small], ["fit", false], "a table that fits is never wrapped");
 });
@@ -101,4 +101,22 @@ test("a wide frame - a table in the words, a dashboard - is never held to a card
     const caps = rules.filter(([s, mw]) => hits(s, el) && spec(s) >= spec(wide[0]) && s !== wide[0] && !/^(100%|none)$/.test(mw));
     assert.deepEqual(caps, [], `${el.join(".")}: held to a card's width over its wide rule`);
   }
+});
+
+// THE OWNER'S MORNING REPORT AT 1000 PX, 2026-12-08: in a 420 px card its seven columns needed 477 px with no word broken - it scrolled, its column of
+// sentences hidden at the right and every row as tall as that hidden column. Too wide even wrapped, a table is STACKED: a block a row, "1. repo" its
+// head, every other cell under it as "Header: value" - never sideways, nothing hidden; and a table again once its box is wide enough
+test("a table whose words alone are wider than its box is stacked, each cell under its header; a wide box draws it as a table again", () => {
+  const cell = (text) => ({ innerText: text, at: {}, style: { setProperty() {} }, setAttribute(k, v) { this.at[k] = v; }, toggleAttribute(k, on) { this.at[k] = on; } });
+  const head = ["#", "Repo", "Stars today", "Total ★", "Lang", "What it is"];
+  const rows = [head, ["1", "northwind/ledger-sync-for-every-site", "400", "62,066", "TypeScript", "Gives coding agents a ledger of every site."],
+    ["2", "northwind/portal", "17", "30,668", "Go", "Packages and deploys the portal on every host."]].map((r) => ({ cells: r.map(cell) }));
+  const box = { dataset: {}, clientWidth: 368 }, t = { rows, get offsetWidth() { return box.dataset.tqFit === "stack" ? 368 : 477; } };
+  box.querySelector = () => t;
+  fitIn(box, (cells) => cells.map((c) => c.innerText.length * 7.5));
+  assert.equal(box.dataset.tqFit, "stack", "477 px of whole words in a 368 px box: stacked, never scrolled");
+  rows.slice(1).forEach((r) => r.cells.forEach((c, i) => assert.equal(c.at["data-tq-head"], head[i], `${c.innerText} under its header`)));
+  assert.deepEqual(rows.slice(1).map((r) => r.cells.map((c) => "data-tq-rank" in c.at)), [[true, false, false, false, false, false], [true, false, false, false, false, false]], "the # heads its row's block");
+  box.clientWidth = 600; fitIn(box, (cells) => cells.map((c) => c.innerText.length * 7.5));
+  assert.equal(box.dataset.tqFit, "fit", "wide enough again: a table");
 });

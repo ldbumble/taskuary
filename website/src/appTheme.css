@@ -40,11 +40,26 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-cols][data-tq-cols] :is(th, td):not([data-tq-short]) { white-space: normal; min-width: min(12em, var(--tq-read, 12em)); width: min(28em, var(--tq-read, 28em)); max-width: none; }
 /* ...and one still wider than its card fits it (tableFit data-tq-wrap; the real-AI walk, 2026-12-08: ten columns scrolled sideways in the chat): every
    column but a number's wraps at its words - never inside a word - at its box's width, its cells' sides tighter. Only words wider than the box
-   together still scroll */
+   together are stacked (below) */
 [data-tq-wrap][data-tq-wrap] table { width: 100%; min-width: 0; }
 [data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n, [data-tq-short]), [data-tq-wrap][data-tq-wrap][data-tq-wrap] th { white-space: normal; min-width: 0; width: auto; }
 [data-tq-wrap=all][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n) { white-space: normal; min-width: 0; width: auto; }   /* ...a short column only where that is not enough */
 [data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(:first-child, :last-child) { padding-left: 4px; padding-right: 4px; }
+/* ...and one whose words alone are wider than its box is STACKED (tableFit data-tq-fit=stack): a block a row, its first cell its head (a row's number
+   and its first cell together), every other cell a "Header: value" line under it, wrapped at its words. Never sideways, nothing hidden. The
+   !important beats the cells' own inline alignment and the table rules above, which size cells as columns */
+[data-tq-fit=stack][data-tq-fit] :is(table, tbody, tr, td) { display: block; width: auto !important; min-width: 0 !important; max-width: none !important; }
+[data-tq-fit=stack][data-tq-fit] thead { display: none; }
+[data-tq-fit=stack][data-tq-fit] tr { padding: 8px 12px; border-bottom: 1px solid var(--tq-border, #e4e0d9); }
+[data-tq-fit=stack][data-tq-fit] tr:last-child { border-bottom: 0; }
+[data-tq-fit=stack][data-tq-fit] td { white-space: normal !important; text-align: left !important; padding: 1px 0 !important; border: 0 !important; }
+[data-tq-fit=stack][data-tq-fit] td::before { content: attr(data-tq-head) ": "; color: var(--tq-muted, #8b877e); font-weight: 600; }
+[data-tq-fit=stack][data-tq-fit] td[data-tq-head=""]::before { content: none; }
+[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td) { font-weight: 650; }
+[data-tq-fit=stack][data-tq-fit] :is(td:first-child, td[data-tq-rank] + td)::before { content: none; }
+[data-tq-fit=stack][data-tq-fit] :is(td[data-tq-rank], td[data-tq-rank] + td) { display: inline; }
+[data-tq-fit=stack][data-tq-fit] td[data-tq-rank]::after { content: ". "; }
+[data-tq-fit=stack][data-tq-fit] td[data-tq-rank] + td + td { margin-top: 2px; }
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
 .tq-turn-frame.tq-turn-wide.tq-turn-wide { max-width: 100%; width: 100%; }
 .tq-turn-frame { box-sizing: border-box; margin: 8px 0; background: var(--tq-frame-bg);

@@ -42,6 +42,9 @@ def profile(policy) -> str:
     out = ['(version 1)', '(allow default)']
     if deny: out += [f'(deny file-read* file-write* {_sub(deny)})']
     if steps: out += ['(allow file-read-metadata ' + ' '.join(f'(literal {q(s)})' for s in steps) + ')']
+    # ...and those above a part allowed back are listed, by name only (sandbox_win.holds: esbuild, vite and tsc read every folder up the tree)
+    if (above := sorted({s for s in steps for p, _ in back for f in forms(p) if s != f and _inside(f, s)})):
+        out += ['(allow file-read-data ' + ' '.join(f'(literal {q(s)})' for s in above) + ')']
     # ...and the keychain's command: with its services denied, `security add-generic-password` HANGS (phase 0: 90 s and still waiting), and
     # Claude Code writes its sign-in through it; refused at exec, Claude goes on at once to its .credentials.json in CLAUDE_CONFIG_DIR
     out += [f'(allow file-read* {_sub(rd)})', f'(allow file-write* {_sub(rw)})', f'(deny process-exec (literal {q(SECURITY)}))', '(deny appleevent-send)',

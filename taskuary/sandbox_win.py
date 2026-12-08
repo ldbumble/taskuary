@@ -131,7 +131,7 @@ INHERIT, INHERIT_ONLY, ROOT_OK = 3, 0x8, 0x80 | 0x20 | 0x100000    # SUB_CONTAIN
 def aces(path, mode: int, mask: int) -> list:
     "[(mode, mask, inheritance)] the one place carries for the agents' user - a denied folder two (above), anything else one."
     d = os.path.isdir(path)
-    if mode == DENY and d: return [(DENY, ALL, INHERIT | INHERIT_ONLY), (DENY, ALL & ~ROOT_OK, 0)]
+    if mode == DENY and d: return [(DENY, ALL, INHERIT | INHERIT_ONLY), (DENY, mask & ~ROOT_OK, 0)]
     return [(mode, mask, INHERIT if d else 0)]
 
 def has(path, s, want: list) -> bool:
@@ -164,9 +164,18 @@ def set_ace(path, s, mode: int, mask: int = 0):
     finally:
         for x in (*made, pd): k.LocalFree(x)
 
+# ...AND A DENIED FOLDER THAT HOLDS ITS WORK FOLDERS IS LISTED, BY NAME ONLY (the real-data audit, 2026-12-08: vitest in a task's own work folder
+# died "Cannot read directory ../../../..: Access is denied" - esbuild, vite and tsc read every folder up the tree for their config): the folder
+# above a part allowed back may be listed; every file in it, and every other denied place, stays shut
+LIST = 0x1                                                     # FILE_LIST_DIRECTORY
+def holds(d, policy: dict) -> bool:
+    "Does denied place `d` hold a part allowed back?"
+    d = os.path.join(os.path.normcase(os.path.abspath(d)), '')
+    return any(os.path.normcase(os.path.abspath(b)).startswith(d) for b, _ in policy['back'])
+
 def places(policy: dict) -> list:
     "[(path, mode, mask)] the wall is made of, in the order they go on: his profile, the denies, what comes back, the agent home."
-    return [(str(Path.home()), GRANT, MODIFY), *((d, DENY, ALL) for d in policy['deny']),
+    return [(str(Path.home()), GRANT, MODIFY), *((d, DENY, ALL & ~LIST if holds(d, policy) else ALL) for d in policy['deny']),
             *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
 
 def mend(policy: dict, s=None) -> list:

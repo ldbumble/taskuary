@@ -25,6 +25,10 @@ def test_profile_denies_then_allows_back_and_escapes():
     assert '(literal "/h/.taskuary")' in meta and '(literal "/h")' not in meta
     # ...every denied place itself is stat'ed, never read or listed (the walled walk, 2026-12-06: EPERM lstat on the denied home)
     assert r'(literal "/h/we\"ird\\dir")' in meta
+    # ...and the denied folder above its work folders is listed by name (the real-data audit, 2026-12-08: esbuild in a task folder died reading
+    # it); another denied place, holding nothing allowed back, never is
+    ls = next(l for l in t.splitlines() if l.startswith('(allow file-read-data'))
+    assert ls == '(allow file-read-data (literal "/h/.taskuary"))', ls
     assert all('(literal ' not in l for l in t.splitlines() if l.startswith(('(allow file-read* ', '(allow file-write*')))
     assert '(deny process-exec (literal "/usr/bin/security"))' in t and '(deny appleevent-send)' in t and 'com.apple.pasteboard.1' in t and 'com.apple.SecurityServer' in t
 

@@ -47,9 +47,10 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
     from unittest import mock
     STAT, LIST, READ_DATA = 0x80, 0x1, 0x1
     home, agent = tmp_path / '.taskuary', tmp_path / '.taskuary-agent'
-    for d in (home / 'connectors' / 'claude', home / 'scratch', agent): d.mkdir(parents=True)
-    (home / 'config.toml').write_text('owner token')
-    pol = {'deny': [str(home)], 'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
+    ssh = tmp_path / '.ssh'
+    for d in (home / 'connectors' / 'claude', home / 'scratch', agent, ssh): d.mkdir(parents=True)
+    (home / 'config.toml').write_text('owner token'); (ssh / 'id_ed25519').write_text('key')
+    pol = {'deny': [str(home), str(ssh)],'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
     put = {}
     with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))):
         sw.mend(pol, s=object())
@@ -61,7 +62,9 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
             for want in (sw.DENY, sw.GRANT):
                 if any(m == want and k & bit for m, k in level): return want == sw.GRANT
         return False
-    assert allowed(home, STAT) and not allowed(home, LIST), 'the denied folder: stat it, pass through it, never list it'
+    # ...listed by name, as the folder above its work folders (the real-data audit, 2026-12-08: esbuild in a task folder died reading it)
+    assert allowed(home, STAT) and allowed(home, LIST), 'the denied folder that holds work folders: stat it, list its names, pass through it'
+    assert not allowed(ssh, LIST) and not allowed(ssh / 'id_ed25519', READ_DATA), 'a denied place holding nothing allowed back is never listed'
     for child in (home / 'connectors', home / 'connectors' / 'claude' / 'index.js', home / 'scratch' / 'note.md'):
         assert allowed(child, STAT) and allowed(child, READ_DATA), child
     for secret in (home / 'config.toml', home / 'taskuary.db', home / 'launch'): assert not allowed(secret, READ_DATA) and not allowed(secret, STAT), secret

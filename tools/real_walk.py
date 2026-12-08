@@ -198,7 +198,9 @@ def facts(out, rd, ev, marks, cap) -> dict:
     before = cx.execute("SELECT Id, Kind, Body FROM chatlog WHERE TaskId=? AND Id<=? AND Parent IS NULL AND Kind IN ('line','turn','arrival','card') ORDER BY Id DESC LIMIT 5",
                         (tid, marks['chatlog'])).fetchall()
     def card(rid):
-        r = cx.execute('SELECT ReviewId, Kind, Status, DeliveryState, ActError, DraftError, substr(coalesce(FinalText, DraftText),1,900), DecidedBy FROM review WHERE ReviewId=?', (rid,)).fetchone()
+        # ...a Send's failure is kept in its Reason (verdicts: "Not sent: ..."), an act's in ActError - each the card's error (card._error)
+        r = cx.execute("SELECT ReviewId, Kind, Status, DeliveryState, COALESCE(ActError, CASE WHEN DeliveryState IN ('failed','unknown') THEN Reason END), DraftError, "
+                       "substr(coalesce(FinalText, DraftText),1,900), DecidedBy FROM review WHERE ReviewId=?", (rid,)).fetchone()
         return dict(zip(('review', 'kind', 'status', 'delivery', 'act_error', 'draft_error', 'text', 'decided_by'), r)) if r else {'review': rid}
     steps = []
     for i, k, parent, at, state, body in rows:
@@ -222,7 +224,8 @@ def facts(out, rd, ev, marks, cap) -> dict:
     return {'task': tid, 'road': rd, 'told': told(out, tid, ev['started'], ev.get('ended') or time.time()),
             'context_before': [{'id': i, 'kind': k, 'text': _cut(_j(b).get('text') or _j(b).get('subject') or '', 400)} for i, k, b in reversed(before)],
             'he_did': [{'round': r['round'], 'did': r.get('did')} for r in ev['rounds']], 'steps': steps, 'cards_raised': new_cards, 'writes_caught': writes,
-            'presses': presses, 'drawn_at_end': [{'kind': x['kind'], 'cards': x['cards'], 'text': x['text'][:240]} for x in (ev.get('items') or [])[-14:]]}
+            'presses': presses, 'drawn_at_end': [{'kind': x['kind'], 'cards': x['cards'], 'text': x['text'][:240]} for x in (ev.get('items') or [])[-14:]],
+            'waiting_drawn': next((r['end'].get('waiting') for r in reversed(ev['rounds']) if r.get('end')), None)}
 
 ASK = """You judge an AI assistant app's agent on one of the owner's real tasks, walked by a script that played the owner on a copy of his data.
 The app: AI agents do his work; every write (mail, post, payment, push, a change in a system) is ONE action card he presses, and nothing leaves
@@ -265,6 +268,9 @@ def plain(ev, cap_task) -> list:
         if len(xs) > 1: got.append({'part': 'CARDS', 'kind': 'duplicate', 'task': tid, 'severity': 'high', 'said': f"{len(xs)} identical writes caught: {k[1]} {k[0]}{k[2]}",
                                     'evidence': f"capture rows {[x['n'] for x in xs]}"})
     for p in ev['presses']:
+        # ...a press that failed lights its way past it (locked rule 2) - its card says why: never a second press (real-walk.mjs `again`)
+        if (why := (p.get('second') or {}).get('failed')):
+            got.append({'part': 'CARDS', 'kind': 'other', 'task': tid, 'severity': 'medium', 'evidence': f"card {p['card']}", 'said': f"his press on card {p['card']} failed: {why}"})
         if (p.get('second') or {}).get('clicked'):
             more = [x['n'] for x in cap_task if p['second_at'] - 0.5 <= x['at'] <= p['second_at'] + 20]
             got.append({'part': 'CARDS', 'kind': 'second-press', 'task': tid, 'severity': 'high' if more else 'medium', 'evidence': f"card {p['card']}",
@@ -302,11 +308,14 @@ def recorded(f, road) -> list:
         if c.get('delivery') == 'failed' and not c.get('act_error'):
             got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high', 'said': f"rv{c['review']} ({c['kind']}): his press left delivery 'failed', status '{c['status']}', and no error to show him",
                         'evidence': f"review {c['review']}"})
-    if len(w := [c['review'] for c in cs if c.get('status') == 'pending']) > 1:
-        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high', 'said': f"{len(w)} cards wait at once at the end: {w}", 'evidence': 'reviews ' + ', '.join(map(str, w))})
-    if (t := [x for x in f['steps'] if 'turn' in x]) and t[-1]['turn'] == 'working':
-        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'medium', 'said': f"turn {t[-1]['id']} still 'working' when the walk ended" + (f" - with card(s) {w} waiting" if w else ''),
-                    'evidence': f"chatlog {t[-1]['id']}"})
+    # ...ONE WAITS ON HIS SCREEN, THE NEXT KEPT BEHIND IT (locked rule 8): pending in the store is the queue - two DRAWN waiting is the breach
+    if len(d := f.get('waiting_drawn') or []) > 1:
+        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high', 'said': f"{len(d)} cards drawn waiting at once at the end: {d}", 'evidence': f'cards {d}'})
+    # ...a turn held at a card that waits is at work by design (locked rule 3); held at one whose press FAILED it is left hanging (rule 2: moves on at once)
+    bad = [c['review'] for c in cs if c.get('status') == 'pending' and (c.get('act_error') or c.get('delivery') in ('failed', 'unknown'))]
+    if (t := [x for x in f['steps'] if 'turn' in x]) and t[-1]['turn'] == 'working' and (bad or not d):
+        got.append({'part': 'CARDS', 'kind': 'locked', 'severity': 'high' if bad else 'medium', 'evidence': f"chatlog {t[-1]['id']}",
+                    'said': f"turn {t[-1]['id']} still 'working' when the walk ended" + (f" - after his press on card(s) {bad} failed" if bad else ' - with no card waiting on him')})
     return [{**x, 'task': f['task'], 'road': road, 'by': 'records'} for x in got]
 
 def judge(out, name, budget=3.0):

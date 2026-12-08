@@ -118,7 +118,7 @@ def main(argv=None):
                                                   'rawInput': args, 'rawOutput': out, '_meta': {'taskuary': {'tool': f'mcp__taskuary__{name}'}}})
             time.sleep(.3)
         chatlog.flush(store, tid); chatlog.settled(10)
-        store.add_comment(tid, 'agent', ASSISTANT_TYPE, answer)
+        if answer: store.add_comment(tid, 'agent', ASSISTANT_TYPE, answer)
         chatlog.settled(10); time.sleep(1.1)              # ...each turn in its own second: what it made is placed by its time
 
     tid = new_task(TITLE, 'Every kind of thing an agent puts in its turn - views, pictures, videos, files and cards - to look at how each sits in '
@@ -146,9 +146,11 @@ def main(argv=None):
     post = {'action': 'run_tool', 'type': 'linkedin_post', 'text': POST, 'image': 'hill.png', 'why': 'the renewal-season post you asked for'}
     bulk = {'items': [{'to': to, 'subject': 'Your tools for next year', 'text': f'Hi {who},\n\nWhich of the tools you own do you still use every week? '
                        'One line back is plenty - I am sorting renewals.\n\nThanks,\nAlex'} for to, who in BULK]}
-    turn(tid, 5, 'I wrote to Payworth about holding last year\'s rate:', [('propose_email', EMAIL)], 'It waits for your Send.')
-    turn(tid, 6, 'The post, with the picture:', [('propose', post)], 'It waits for your Post.')
-    turn(tid, 7, 'And the note to each tool owner:', [('propose_email', bulk)], 'Six emails, one card.')
+    # ...A TURN THAT RAISED A CARD ENDS ON IT, as an agent's does - held at its card, it writes nothing under it (locked rules 3, 10): words saying
+    # the card waits outlived the card (the real-AI walk, 2026-12-08: "It waits for your Post." beside a post he had dismissed)
+    turn(tid, 5, 'I wrote to Payworth about holding last year\'s rate:', [('propose_email', EMAIL)])
+    turn(tid, 6, 'The post, with the picture:', [('propose', post)])
+    turn(tid, 7, 'And the note to each tool owner - six emails, one card:', [('propose_email', bulk)])
     made = [tid]
     if a.each_card:
         for title, n, said, call in (('Showcase - a post card', 1, 'The post, with the picture:', ('propose', post)),
@@ -156,7 +158,7 @@ def main(argv=None):
             t = new_task(title, 'One card of the showcase, standing on its own. Invented content; nothing here is sent.')
             if call[0] == 'propose':
                 o = outputs.folder(t); o.mkdir(parents=True, exist_ok=True); (o / 'hill.png').write_bytes(_png(1200, 800, _sky))
-            turn(t, n, said, [call], 'It waits for your press.'); made.append(t)
+            turn(t, n, said, [call]); made.append(t)
     store.close()
     for t in made: print(f'{url}/#task={t}')
 

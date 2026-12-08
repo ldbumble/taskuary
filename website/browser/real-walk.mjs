@@ -79,12 +79,16 @@ async function type(tid, words) {
   return "his line was not drawn 15 s after Enter";
 }
 const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|stop|undo|not|^no$|deny|decline|connect/i;
-const press = (tid, k, id) => page.evaluate((sel, k, id) => {
+// ...`again`: the second press, which proves a press that went does nothing twice - a card whose press FAILED says why and lights its way past it
+// (locked rule 2: Try again, Send again): that is not a second press of what went, so it is recorded and left unpressed
+const press = (tid, k, id, again = false) => page.evaluate((sel, k, id, again) => {
   const c = [...document.querySelectorAll(`${sel} [data-tq-act-state]`)].find((c) => (c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || c.getAttribute("data-tq-held-steps") || (c.hasAttribute("data-tq-landing") ? "landing" : "?")) === k);
   const pane = c?.querySelector("[data-tq-line-pane]:not([inert])") || c, b = pane && [...pane.querySelectorAll(`[data-tq-press="${id}"]`)].pop();
   if (!b) return { found: false }; if (b.disabled) return { found: true, off: true };
+  const failed = again && pane.querySelector("[data-tq-review-failed]");
+  if (failed) return { found: true, off: false, failed: failed.innerText.trim().slice(0, 300) };
   b.scrollIntoView({ block: "center" }); b.click(); return { found: true, off: false, clicked: true };
-}, PAGE(tid), k, id);
+}, PAGE(tid), k, id, again);
 async function answerQuestions(tid, k) {
   // ...one answer per question: its first choice where it offers some, else one plain line
   const n = await page.evaluate((sel, k) => { const c = document.querySelector(`${sel} [data-tq-review-card="${k}"]`); let n = 0;
@@ -177,7 +181,7 @@ try {
           if (!b) { round.did = `a card waits with no button to press: ${w.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`; break; }
           const before = { w: w.w, h: w.h }, at = now(), first = await press(tid, w.key, b.id);
           await sleep(1500);
-          const second = await press(tid, w.key, b.id);
+          const second = await press(tid, w.key, b.id, true);
           ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: w.text });
           round.did = `pressed ${b.id} on card ${w.key}`;
         } else {

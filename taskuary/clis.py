@@ -331,12 +331,14 @@ CONFINE = {'claude': _claude_reads}
 def confines(cmd: str) -> bool: return _base(cmd) in CONFINE
 
 
+class NotForReading(ValueError): "A CLI that cannot be kept from its tools: no brain for a job that reads untrusted text (llm._build_llm passes it by)."
+
 def _require_restricted_mode(cmd: str):
     # An ALLOW list: a CLI with no verified per-run restriction keeps whatever its args grant
     # (cursor's --force, copilot's --allow-all-tools, any custom command), so it may not read
     # incoming mail at all. A .get() default of "strip nothing" was how they slipped through.
     if _base(cmd) not in READONLY:
-        raise ValueError(f'{_base(cmd)} is supported for task execution, not triage or reports. '
+        raise NotForReading(f'{_base(cmd)} is supported for task execution, not triage or reports. '
                          'Choose Qwen Code, Ollama, or an API provider for that role.')
 
 

@@ -81,3 +81,14 @@ def test_the_cap_blocks_a_second_step_up(s):
         first = llm.ask_json(llm.build_llm(s, job='triage'), 'sys', 'user', need=('title',))
         second = llm.ask_json(llm.build_llm(s, job='triage'), 'sys', 'user', need=('title',))
     assert first.data['title'] == 'Q3 numbers' and second.data is None and calls.count('claude-opus-5') == 1
+
+
+def test_an_ai_that_may_not_read_the_text_is_passed_by_and_the_next_one_does_the_job(s, monkeypatch):
+    """His live log, 2026-12-08: the Advisor's AI failed its test, so its call moved on, and the chain behind held a CLI that cannot be kept
+    from its tools - its refusal ended the whole build: "lookout: no brain - copilot is supported for task execution", every pass, all day."""
+    from taskuary import clis, harness
+    monkeypatch.setattr(harness, 'ensure', lambda store, pick: None)
+    monkeypatch.setattr(llm, 'make_cli_llm', lambda store, name, *a, **k: clis.readonly_args(name, ['-p']) and (lambda system, user, **kw: name))
+    assert llm._build_llm(s, 'cli:claude', backups=['cli:copilot'])('sys', 'mail') == 'claude'           # ...behind the one that may
+    assert llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])('sys', 'mail') == 'claude'           # ...or ahead of it
+    with pytest.raises(clis.NotForReading): llm._build_llm(s, 'cli:copilot', backups=[])                 # ...said when none here may

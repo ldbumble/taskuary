@@ -894,7 +894,7 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
         if identity not in identities:
             picks.append(candidate); identities.add(identity)
 
-    from . import origin as origin_mod, harness
+    from . import origin as origin_mod, harness, clis
     # AN AGENT'S TURN - a task's (`general:`) or the Assistant's chat (`dock:`) - on an AI card runs on that card's harness, its backups' too (a
     # backup starts no conversation of its own, so it carries none of `keep`): never the card's endpoint directly (the owner, 2026-12-01)
     agent = str(keep or '').startswith(('general:', 'dock:'))
@@ -922,6 +922,10 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
             except hub_agents.NoAI:
                 if first: raise
                 return None
+            # ...and ONE THAT MAY NOT READ THIS TEXT is passed by, the first too: the next that may does the job (his live log, 2026-12-08: the
+            # Advisor's chain held copilot, and its refusal ended every pass "lookout: no brain"). Said only when no brain here may
+            except clis.NotForReading as e:
+                unfit.append(e); return None
         # AN API CARD'S AGENT WORK RUNS ON ITS HARNESS CLI (harness.py): the Codex road, pointed at the card - its gear in the card's own models
         if agent and (to := harness.road(store, candidate)) != candidate:
             return _Cooling(store, candidate, make_cli_llm(
@@ -951,8 +955,10 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
                 return _Cooling(store, candidate, make_llm(full['Type'], config, full.get('Secret')))
         return None
 
+    unfit = []
     brains = [(candidate, one(candidate, i == 0)) for i, candidate in enumerate(picks)]
     brains = [(candidate, brain) for candidate, brain in brains if brain]
+    if not brains and unfit: raise unfit[0]
     if not brains: return None
     if len(brains) == 1 and brains[0][0] == primary: return brains[0][1]
 

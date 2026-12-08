@@ -23,7 +23,19 @@ const t0 = now();
 
 const h = await startHarness({ capture: home, agentHome, captureLog: log });
 const page = await h.newPage(); await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
+// ...SPEED (the owner, 2026-12-08: "including browsers and speed"): every load and open timed as he waits for it - until the page holds what it
+// opened and its reads are back; over 1 s is a finding
+const speed = [], inflight = new Set(), isApi = (r) => /\/api\//.test(r.url()) && !/\/api\/(events|stream)/.test(r.url());
+page.on("request", (r) => isApi(r) && inflight.add(r)); for (const e of ["requestfinished", "requestfailed"]) page.on(e, (r) => inflight.delete(r));
+const drawnBy = async (t, ready, max = 20000) => { const end = t + max;
+  while (Date.now() < end) { if (await page.evaluate(ready).catch(() => false) && !inflight.size) return Date.now() - t; await sleep(40); } return null; };
+let t_ = Date.now();
 await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid], [data-tq-task-page], textarea", { timeout: 60000 }).catch(() => {});
+speed.push({ what: "app load", ms: await drawnBy(t_, () => !!document.querySelector("[data-tq-tid], [data-tq-task-page]")) });
+for (const [what, hash] of [["settings", "#settings"], ["connections", "#connections"], ["about you", "#about"], ["reports", "#report=workflows"]]) {
+  t_ = Date.now(); await page.evaluate((x) => { location.hash = x; }, hash); await sleep(30);
+  speed.push({ what, ms: await drawnBy(t_, () => document.body.innerText.length > 200) });
+}
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
   body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
 const console_ = []; page.on("pageerror", (e) => console_.push({ at: now(), said: `threw: ${String(e.message || e).slice(0, 300)}` }));
@@ -59,7 +71,12 @@ const look = (tid) => page.evaluate((sel) => {
            input: !!P.querySelector(".tq-aui-input, textarea.tq-aui-input") };
 }, PAGE(tid));
 
-const open = async (tid) => { await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid);
+const open = async (tid, what = "task open") => { const t = Date.now();
+  await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid);
+  const ms = await drawnBy(t, new Function(`return !!document.querySelector('${PAGE(tid)} .tq-aui-viewport [data-tq-item]')`)), s = Date.now();
+  // ...the server's own share: the one read an open is (/api/tasks/<id>/open), asked again alone
+  const server_ms = await fetch(`${h.fixtureApi}/api/tasks/${tid}/open`, { headers: { "X-Taskuary-Token": h.token } }).then(() => Date.now() - s).catch(() => null);
+  speed.push({ what, task: tid, ms, server_ms });
   try { await page.waitForSelector(`${PAGE(tid)} .tq-aui-viewport`, { timeout: 20000 }); } catch {} await sleep(2500); };
 let nshot = 0;
 const shoot = async (tid, label) => { const f = `t${tid}-${String(++nshot).padStart(3, "0")}-${label.replace(/[^\w-]+/g, "_").slice(0, 30)}.png`;
@@ -143,7 +160,7 @@ async function settle(tid, ev, ms = TURN_MS) {
   ev.timeouts.push({ at: now(), ms }); return L;
 }
 
-const result = { started: t0, probe: null, tasks: [], stopped: "" };
+const result = { started: t0, probe: null, tasks: [], stopped: "", speed };
 const save = () => writeFile(path.join(out, "walk.json"), JSON.stringify(result, null, 1));
 try {
   // ── THE PROOF FIRST: one walled agent turn that lists its tools - none may be outside Taskuary's ────────────────────────────────────────
@@ -184,6 +201,12 @@ try {
           const second = await press(tid, w.key, b.id, true);
           ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: w.text });
           round.did = `pressed ${b.id} on card ${w.key}`;
+        } else if (r === 1 && t.say === "@trust") {
+          // ...a stranger's task: his move is the Trust press on its hold (locked rule 13: it starts the agent on what was held)
+          const got = await page.evaluate((sel) => { const b = document.querySelector(`${sel} [data-tq-trust-sender], ${sel} [data-tq-trust]`);
+            if (!b || b.disabled) return b ? "off" : "none"; b.scrollIntoView({ block: "center" }); b.click(); return "clicked"; }, PAGE(tid));
+          round.did = got === "clicked" ? "pressed Trust on the stranger's hold" : `no Trust to press (${got})`;
+          if (got !== "clicked") { ev.timeouts.push({ ms: 0, said: round.did }); break; }
         } else {
           const last = [...L.items].reverse().find((x) => x.kind === "agent")?.text || "";
           // ...his move on the task, the same on every road (tasks.json `say`), then what he would type after it
@@ -204,6 +227,7 @@ try {
       ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
       ev.vw = L.vw; ev.items = L.items; ev.fit = await fit(tid);
       ev.conversation = await api(`/api/tasks/${tid}/conversation`);
+      await page.evaluate(() => { location.hash = "#settings"; }); await sleep(800); await open(tid, "task reopen");
     } finally { await rec.stop({ sheet: 12 }).catch(() => {}); ev.ended = now(); await save(); }
   }
 } catch (e) { result.error = String(e.stack || e).slice(0, 2000); console.error(e); }

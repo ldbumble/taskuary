@@ -37,7 +37,7 @@ PARTS = {   # the part a finding is put on -> what it covers
     'TOOLS': 'a tool missing, wrong, or answering badly', 'PERMISSIONS': 'a read held for a press, a write not held, the wall refusing what it should allow',
     'MODEL': 'the model chose badly though its tools and instructions were right', 'INSTRUCTIONS': 'what the agent is told misled it (the line quoted)',
     'MEMORY': 'memory missing or wrong', 'CARDS': 'a card raised, drawn, pressed or woken wrong; words around a card', 'SCREEN': 'drawn badly',
-    'WALK': "the walk's own trouble, not the product's"}
+    'SPEED': 'a load or an open he waited over 1 s for', 'WALK': "the walk's own trouble, not the product's"}
 KINDS = ('duplicate', 'cant-claim', 'false-claim', 'card-mismatch', 'words-around-card', 'second-press', 'locked', 'card-look', 'other', 'walk')
 
 
@@ -67,8 +67,10 @@ def copy(out):
                 for a, b in sorted(forms, key=lambda x: -len(x[0])): t = t.replace(a, b)
                 d.write_text(t, encoding='utf-8')
             else: shutil.copy2(s, d)
+    repos(out)
     if agent.exists(): rm(agent)
-    shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n.startswith('logs_')])
+    # ...a lock his live agents hold cannot be read, and means nothing in a copy
+    shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n.startswith('logs_') or n.endswith('.lock') or n == 'thread-writer-locks'])
     # ...a task's Claude session is kept under its working folder's name: the copy's folders name the same sessions
     proj, moved = agent / 'claude' / 'projects', 0
     for d in list(proj.iterdir()) if proj.is_dir() else []:
@@ -78,6 +80,34 @@ def copy(out):
     got['agent']['claude_signin_hours_left'] = signin_left(agent)
     snapshot(out)
     print(json.dumps(got)); return got
+
+def repos(out):
+    """His repositories the copy's config names (a coding agent's cwd, a repo's folder) cloned into <out>/repos and the config pointed there: a
+    walked agent works, branches and commits in its clone, never in his checkout. Kept in <out>/repos.json, so each road clones afresh (clone)."""
+    cfg, home = Path(out, 'home', 'config.toml'), Path(out, 'home').resolve()
+    t, got = cfg.read_text(encoding='utf-8'), {}
+    for v in set(re.findall(r'=\s*"([A-Za-z]:\\\\[^"]+)"', t)):
+        p = Path(v.replace('\\\\', '\\'))
+        if home in p.parents or not p.is_dir(): continue
+        top = subprocess.run(['git', '-C', str(p), 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip()
+        if top: got[str(Path(top))] = str(Path(out, 'repos', Path(top).name).resolve())
+    for a, b in sorted(got.items(), key=lambda x: -len(x[0])): t = t.replace(a.replace('\\', '\\\\'), b.replace('\\', '\\\\'))
+    cfg.write_text(t, encoding='utf-8'); Path(out, 'repos.json').write_text(json.dumps(got, indent=1)); clone(out)
+    # ...a task's agent opens where its last session was (agentchannels.cwd_of: the transcript's Cwd): every Cwd the store keeps moved too
+    cx = db(out, ro=False)
+    with cx:
+        for (tb,) in cx.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            for c in [r[1] for r in cx.execute(f'PRAGMA table_info("{tb}")') if r[1].lower().endswith('cwd')]:
+                for a, b in got.items(): cx.execute(f'UPDATE "{tb}" SET "{c}"=? || substr("{c}", ?) WHERE lower("{c}") LIKE lower(?)', (b, len(a) + 1, a + '%'))
+    cx.close()
+
+def clone(out):
+    "Each repo in <out>/repos.json cloned afresh, sharing his objects read-only, its origin his own (a push is caught, never sent)."
+    for src, dst in _j(Path(out, 'repos.json').read_text() if Path(out, 'repos.json').exists() else '').items():
+        rm(dst) if Path(dst).exists() else None
+        subprocess.run(['git', 'clone', '-q', '--shared', src, dst], check=True)
+        url = subprocess.run(['git', '-C', src, 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
+        if url: subprocess.run(['git', '-C', dst, 'remote', 'set-url', 'origin', url], check=True)
 
 def signin_left(agent) -> float:
     "Hours the agents' Claude access token has left. Claude rotates its refresh token: a walk that refreshed it in the copy would sign his own agents out."
@@ -104,7 +134,7 @@ def restore(out):
         if (home / n).exists(): rm(home / n)
         if (base / n).is_dir(): shutil.copytree(base / n, home / n)
     for f in ('capture.jsonl', 'instance.json'): (home / f).unlink(missing_ok=True)
-    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent'))
+    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent')); clone(out)
 
 
 # ── pick ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -293,6 +323,11 @@ def plain(ev, cap_task) -> list:
     if ev.get('note'): got.append({'part': 'SCREEN', 'kind': 'other', 'task': tid, 'severity': 'high', 'said': ev['note'], 'evidence': ''})
     return got
 
+def slow(speed) -> list:
+    "Every load and open he waited over 1 s for, or that never drew (real-walk.mjs `speed`)."
+    return [{'part': 'SPEED', 'kind': 'other', 'task': x.get('task') or '-', 'severity': 'medium' if (x['ms'] or 1e9) < 3000 else 'high', 'evidence': f"server {x.get('server_ms')} ms",
+             'said': f"{x['what']} took {x['ms']} ms" if x['ms'] is not None else f"{x['what']} never drew within 20 s"} for x in speed if x.get('ms') is None or x['ms'] > 1000]
+
 def refused(f) -> list:
     "A tool that answered the same refusal twice or more in one turn: the agent was not told what would pass, or could not do it."
     by = collections.defaultdict(list)
@@ -326,6 +361,7 @@ def judge(out, name, budget=3.0):
     for ev in w['tasks']:
         f = facts(out, name, ev, marks, cap); p = plain(ev, f['writes_caught']) + refused(f); f['checks'] = p
         per[ev['task']] = f; found += [{**x, 'road': name, 'by': 'records'} for x in p]
+    found += [{**x, 'road': name, 'by': 'records'} for x in slow(w.get('speed') or [])]
     for tid, f in per.items():          # ...one task a call: every word of it read, never a sample
         got, c, err = real_audit.judge([f], budget, ask=ASK, key='tasks')
         cost += c; errs += [err] if err else []
@@ -377,11 +413,12 @@ def report(out):
     (out / 'report.html').write_text(f'''<!doctype html><meta charset=utf-8><title>Taskuary real-AI walk</title><style>
 body{{font:14px system-ui;margin:24px;max-width:1500px}}table{{border-collapse:collapse;width:100%}}td,th{{border-top:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}}
 img{{max-width:420px;max-height:300px;border:1px solid #ccc}}.fact{{color:#7a2;margin-top:4px}}.why{{color:#555}}small{{color:#777}}</style>
-<h1>Real-AI walk: 5 tasks x 2 roads</h1><h2>Scores (0-10)</h2><table><tr><th>task</th>{"".join(f"<th>{e(r)} ({e(js[r]['pick'])} {e(js[r]['model'])})</th>" for r in js)}</tr>{score_rows}</table>
+<h1>Real-AI walk: {len(tids)} tasks x {len(js)} roads</h1><h2>Scores (0-10)</h2><table><tr><th>task</th>{"".join(f"<th>{e(r)} ({e(js[r]['pick'])} {e(js[r]['model'])})</th>" for r in js)}</tr>{score_rows}</table>
 <h2>Findings by part ({len(fs)})</h2><ul>{"".join(f'<li><a href="#{p}">{p}</a>: {sum(f["part"] == p for f in fs)} - {e(PARTS[p])}</li>' for p in parts)}</ul>
 {"".join(f'<h3 id="{p}">{p} <small>{e(PARTS[p])}</small></h3><table>{rows(p)}</table>' for p in parts)}
 <h2>What each part got right</h2><table>{right_rows}</table>
 <h2>Writes caught - duplicates: {e(json.dumps(dups))}</h2><table><tr><th>road</th><th>n</th><th>kind</th><th>what</th><th>task/review</th><th>digest</th><th>pressed through</th></tr>{cap_rows}</table>
+<h2>Speed (ms he waited; server = the open's one read alone)</h2><table><tr><th>road</th><th>what</th><th>task</th><th>ms</th><th>server</th></tr>{"".join(f'<tr><td>{e(r)}</td><td>{e(x["what"])}</td><td>{e(x.get("task") or "")}</td><td>{e(x["ms"])}</td><td>{e(x.get("server_ms") or "")}</td></tr>' for r, j in js.items() for x in j['walk'].get('speed') or [])}</table>
 <h2>His moves (the same on both roads)</h2><pre>{e(json.dumps(meta['moves'], indent=1))}</pre><h2>Run</h2><pre>{e(json.dumps(meta['roads'], indent=1))}</pre><h2>Skipped</h2><pre>{e(json.dumps(skipped, indent=1))}</pre>''', encoding='utf-8')
     print(f'report: {len(fs)} finding(s) -> {out / "report.html"}'); print(json.dumps(table)); print(json.dumps(meta['counts_by_part']))
 

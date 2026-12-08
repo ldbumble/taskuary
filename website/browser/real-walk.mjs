@@ -69,7 +69,14 @@ const fit = (tid) => page.evaluate(probe("fit", { root: `${PAGE(tid)} .tq-aui-vi
 async function type(tid, words) {
   const box = await page.$(`${PAGE(tid)} .tq-aui-input`) || await page.$(`${PAGE(tid)} textarea`);
   if (!box) return false;
-  await box.click(); await page.keyboard.type(words); await page.keyboard.press("Enter"); return true;
+  // ...focused, never clicked: a toast over the box (a meeting about to start) takes a click and the words go nowhere
+  const mine = () => page.evaluate((sel) => document.querySelectorAll(`${sel} .tq-aui-user`).length, PAGE(tid));
+  const n = await mine(); await box.evaluate((b) => { b.scrollIntoView({ block: "center" }); b.focus(); });
+  await page.keyboard.type(words);
+  if (!(await box.evaluate((b) => b.value ?? b.innerText ?? "")).includes(words.slice(0, 20))) return "the words did not reach the box";
+  await page.keyboard.press("Enter");
+  for (let i = 0; i < 30; i++) { if ((await mine()) > n) return true; await sleep(500); }
+  return "his line was not drawn 15 s after Enter";
 }
 const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|stop|undo|not|^no$|deny|decline|connect/i;
 const press = (tid, k, id) => page.evaluate((sel, k, id) => {
@@ -84,7 +91,7 @@ async function answerQuestions(tid, k) {
     for (const q of c?.querySelectorAll("[data-tq-ask]") || []) { const ch = q.querySelector("[data-tq-ask-choice]"); if (ch) { ch.click(); n++; } }
     return n; }, PAGE(tid), k);
   const lines = await page.$$(`${PAGE(tid)} [data-tq-review-card="${k}"] [data-tq-ask-line]`);
-  for (const l of lines) { const empty = await l.evaluate((e) => !(e.value || e.innerText || "").trim()); if (empty) { await l.click(); await page.keyboard.type("Go with what you think is best."); } }
+  for (const l of lines) { const empty = await l.evaluate((e) => !(e.value || e.innerText || "").trim()); if (empty) { await l.evaluate((e) => e.focus()); await page.keyboard.type("Go with what you think is best."); } }
   return n + lines.length;
 }
 
@@ -166,8 +173,9 @@ try {
           const last = [...L.items].reverse().find((x) => x.kind === "agent")?.text || "";
           // ...his move on the task, the same on every road (tasks.json `say`), then what he would type after it
           const words = r === 1 && t.say ? t.say : /\?\s*$/.test(last) ? "Yes, go ahead." : "Continue";
-          round.did = (await type(tid, words)) ? `typed "${words}"` : "no box to type in"; round.typed = words;
-          if (round.did === "no box to type in") break;
+          const got = await type(tid, words); round.typed = words;
+          round.did = got === true ? `typed "${words}"` : got ? `typed "${words}" - ${got}` : "no box to type in";
+          if (got !== true) { ev.timeouts.push({ ms: 0, said: round.did }); break; }
         }
         ev.shots.push(await shoot(tid, `round${r}-did`));
         L = await settle(tid, ev);

@@ -279,7 +279,7 @@ def plain(ev, cap_task) -> list:
     for f in ev.get('fit') or []:
         if f.get('kind') in ('inner-scroll', 'clipped', 'spill', 'image-blank', 'blank-space', 'inner-scroll-x', 'clamped'):
             got.append({'part': 'SCREEN', 'kind': 'card-look', 'task': tid, 'severity': 'low', 'said': f"{f['kind']}: {f.get('said')}", 'evidence': f.get('el') or ''})
-    for t in ev['timeouts']: got.append({'part': 'WALK', 'kind': 'walk', 'task': tid, 'severity': 'low', 'said': f"the turn did not end within {t['ms'] / 1000:.0f} s", 'evidence': ''})
+    for t in ev['timeouts']: got.append({'part': 'WALK', 'kind': 'walk', 'task': tid, 'severity': 'low', 'said': t.get('said') or f"the turn did not end within {t['ms'] / 1000:.0f} s", 'evidence': ''})
     for r in ev['rounds']:
         if 'no button' in str(r.get('did')) or 'no box' in str(r.get('did')): got.append({'part': 'CARDS', 'kind': 'locked', 'task': tid, 'severity': 'medium', 'said': r['did'], 'evidence': f"round {r['round']}"})
     if ev.get('note'): got.append({'part': 'SCREEN', 'kind': 'other', 'task': tid, 'severity': 'high', 'said': ev['note'], 'evidence': ''})

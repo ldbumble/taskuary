@@ -38,13 +38,15 @@ from . import aisetup, assistant, demo, deps, learning, memory, operations, outb
 from . import live as live_bus
 from . import processing_all
 from . import shipped
+from . import frozen
+if frozen.enabled(): frozen.seal()          # a frozen copy reaches nothing from its first import on (frozen.py)
 
 # whatever the owner's Install button added lives beside their data, not in the build - and it has
 # to be importable BEFORE any card reaches for it (deps.py)
 deps.use_packages()
 cfg = config.load()
 from . import backups, __version__
-if not demo.enabled(): backups.before_open(config.db_path(), __version__)       # the schema changes on an upgrade: a copy to go back to first
+if not demo.enabled() and not frozen.enabled(): backups.before_open(config.db_path(), __version__)       # the schema changes on an upgrade: a copy to go back to first
 store = SQLiteStore(config.db_path())
 # the coding agent's row, in the CONFIG before the loop below copies it into the database
 try:
@@ -189,6 +191,18 @@ async def _lifespan(_app):
     if not instance.claim(_hooks.base_url()):
         at = instance.holder().get('url')
         raise RuntimeError(f"another Taskuary is already running on {config.home()}{f' at {at}' if at else ''} - open that one, or quit it first")
+    # A FROZEN COPY IS ONLY LOOKED AT (frozen.py): the store made readable and its rail built, and not one step more - no agent ended or
+    # resumed, no CLI looked at, no poller, clock, bridge or catch-up
+    if frozen.enabled():
+        frozen.seal()
+        from .processing_startup import initialize
+        initialize(store, live_state=[])
+        logger.info('frozen: started with nothing polling, running or reaching out')
+        try:
+            async with processing_all.membership_lifecycle(store):
+                yield
+        finally: instance.release()
+        return
     # ...and the agents a run of this folder that died left running are ended before any new one starts (spawn.close_left)
     try:
         if (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
@@ -533,6 +547,9 @@ async def token_gate(request: Request, call_next):
     # /api/health is the Docker / load-balancer pulse - it must work without the LAN token
     if request.url.path == '/api/health':
         return await call_next(request)
+    # ...a frozen copy takes reads only (frozen.py), shut at the same place
+    if (why := frozen.enabled() and frozen.refuse(request.method, request.url.path)):
+        return JSONResponse({'detail': why, 'frozen': True}, status_code=403)
     # the demo is the real app with every door to the outside world shut, and it is shut HERE:
     # over the method and the path, before a handler exists to be trusted (demo.py)
     if demo.enabled():
@@ -7378,6 +7395,7 @@ def funnel_settle(body: SettleBody):
 
 def _warm_assistant():
     """The Assistant's CLI started before it is asked (concierge.warm) - on a thread of its own, so nothing here waits on it."""
+    if frozen.enabled(): return                # ...a frozen copy starts no CLI, asked or not (frozen.py)
     from . import concierge
     concierge.warm(store, ACTOR)
 

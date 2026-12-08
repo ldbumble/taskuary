@@ -76,7 +76,7 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import Artifact, { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
+import { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
 import { SetupMove } from "./QueuedStart.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
@@ -548,12 +548,6 @@ export const PressedLine = ({ line, name = "Agent" }) => { const [slot, host] = 
     <ConvLine x={line} />
     <DotsSlot.Provider value={slot}><ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} newest /></DotsSlot.Provider>
   </div>{host}</>; };
-/* A DRAFT HE SAID NO TO says what he pressed, with its words, in its own place (answered cards stay greyed saying what was pressed) */
-const NotSent = ({ c }) => <Artifact box={c.review} className="tq-conv-past" data-tq-past-card={c.status} data-tq-past-review={c.review} role="note">
-  {/* ...a letter is not sent; a step he turned down (a read of a folder, a push) is a no, never a send (walk 5: "Not sent - you said don't send ·
-      read the folder Users") */}
-  <div className="tq-conv-past-head">{c.what === "action" ? "You said no to this" : "Not sent - you said don't send"}</div>
-  {!!c.was?.text && <div className="tq-conv-past-words" dir="auto">{c.was.text}</div>}</Artifact>;
 /* A CARD THE CHAT MOVED PAST IS THE CARD IT WAS, ITS BUTTONS GREYED (the owner, 2026-11-18: "don't need reason. just keep it with buttons but
    the buttons grayed out once you moved on"): rewritten by a later turn, set aside as he wrote again, or taken back by its agent - drawn in its
    own place from the words it had then (`was`), never moved, never gone, and no line saying why */
@@ -597,12 +591,12 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   const one = (c) => {
     if (c.what === "land") return landing ? [<React.Fragment key="land">{landing}</React.Fragment>] : [];
     // ...a draft no longer to press carries what it said (`was`); one he said no to says so - an earlier version is drawn from its own words
-    // ...AND THE CARD HE SAID NO TO IS STILL THE CARD (the owner, 2026-11-26: "cards never just disappear" - a dismissed post folded to a line
-    // naming none of its words): its own card with its words, Dismissed where its buttons stood; the plain note only where it has no card of
-    // its own to draw, and for an earlier version of a card that stands again
+    // ...AND THE CARD HE SAID NO TO IS STILL THE CARD (the owner, 2026-11-26: "cards never just disappear"; 2026-12-04: a settled card keeps
+    // every option, greyed, his choice marked): its own card, Don't send marked where Send would be - never a note in its place (walk, 2026-12-07:
+    // a 334 px email turned into a 101 px line). Where it has no card of its own, or is an earlier version of one that stands again, it is the
+    // card it was, from its words (wasCard)
     const got = c.post ? [] : drawCard?.(c) || [], no = isPastCard(c) && c.status === "rejected";
-    if (no && (stands.has(c.review) || (!got.length && !c.post))) return [<NotSent key={c.id} c={c} />];
-    if (isPastCard(c) && stands.has(c.review)) return [wasCard(c, c.row)];
+    if (isPastCard(c) && (stands.has(c.review) || (no && !got.length && !c.post))) return [wasCard(c, c.row)];
     const grey = (isPastCard(c) && !no) || c.status === "passed";
     // ...a card moved past is its own card with `past`: greyed in its place, nothing to press
     if (grey && !got.length && !c.post) return c.was ? [wasCard(c, c.row)] : [];

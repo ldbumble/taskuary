@@ -44,10 +44,14 @@ test("a turn's held steps are one node: waiting whole while one step waits, pres
 
 // WALK 33 (2026-11-30): two email cards in one task; no to-do item named the second, and the page drew it nowhere. A card the log places is
 // drawn, to-do or none. Invented mail.
-test("every email that waits in a chat is its own node; one that went stays, a dropped one is no card, and a to-do's list holds its own", () => {
+// The walk, 2026-12-07: Don't send turned a 334 px email into a 101 px note - a dropped one is its own card still, greyed, Don't send marked
+test("every email that waits in a chat is its own node; one that went stays, a dropped one stays its card, and a to-do's list holds its own", () => {
   const slot = { Kind: "slot", Status: "pending", DraftText: "Hi Gail, the October close is attached." }, first = { ...slot, ReviewId: 21 }, second = { ...slot, ReviewId: 22 };
   assert.deepEqual(keys(cardNodes({ reviews: [first, second] })), ["rv:21", "rv:22"]);
-  assert.deepEqual(cardNodes({ reviews: [{ ...first, Status: "sent" }, { ...second, Status: "rejected", DecidedBy: "owner" }] }).map((n) => [n.key, n.type, n.waits]), [["rv:21", "letter", false]]);
+  assert.deepEqual(cardNodes({ reviews: [{ ...first, Status: "sent" }, { ...second, Status: "rejected", DecidedBy: "owner" }] }).map((n) => [n.key, n.type, n.waits]),
+    [["rv:21", "letter", false], ["rv:22", "letter", false]]);
+  const reply = { ReviewId: 23, Kind: "reply", Channel: "email", Status: "rejected", DecidedBy: "owner", DraftText: "Thanks Erin." };
+  assert.deepEqual(cardNodes({ reviews: [reply] }).map((n) => [n.key, n.type, n.waits]), [["rv:23", "review", false]]);
   assert.deepEqual(cardNodes({ reviews: [first], inTurns: false }), []);
 });
 

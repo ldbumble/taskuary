@@ -253,6 +253,19 @@ test("a sent email keeps Change, Cc and Bcc greyed, and its files' row the heigh
   assert.ok(tall.some((c) => files.includes(`${c}"`)), "the files' row holds the Attach's height");
 });
 
+// THE WALK, 2026-12-07: Don't send took a 334 px email away and drew a 101 px "Not sent" note in its place. His no is the same card: every
+// row it waited with, its words, Send and Don't send greyed, Don't send the one marked (as Sent marks Send) - the chat draws it (cardNodes)
+test("an email he said no to is the same card, every row kept, its presses greyed and Don't send marked", async () => {
+  const { card } = await P, d = JSON.stringify({ channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" });
+  const rows = (html) => [...html.matchAll(/data-tq-(card-head|to-line|field-row|draft-box|reply-files|press-row|after|mark-room)="/g)].map((m) => m[1]).join(" ");
+  const waits = card(reply({ Deliver: d })), no = card(reply({ Deliver: d, Status: "rejected", DecidedBy: "owner", DecidedAt: "2026-11-24 09:05:00" }));
+  assert.equal(rows(no).replace("after", "press-row"), rows(waits)); assert.match(no, /Thanks Erin/);
+  const kept = [...no.matchAll(/<button[^>]*data-tq-kept-press="([^"]*)"[^>]*>/g)];
+  assert.deepEqual(kept.map((m) => m[1]), ["approve", "reject"]); assert.ok(kept.every((m) => /disabled=""/.test(m[0])));
+  assert.deepEqual(kept.filter((m) => /data-tq-kept-took/.test(m[0])).map((m) => m[1]), ["reject"]);
+  assert.doesNotMatch(no, /Not sent - you said don't send/);
+});
+
 test("a bulk card's row opened to review draws no row of its own under it, waiting or done - the row's mark says it", async () => {
   const { inBulk } = await P;
   for (const done of [false, true]) assert.doesNotMatch(inBulk({ id: 71, kind: "email", press: [], ...(done ? { after: { mark: "sent", label: "✓ Sent" } } : {}) }), /data-tq-(after|mark-room|press-row)=""/);

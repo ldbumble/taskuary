@@ -19,11 +19,13 @@ export const cardNodes = ({ reviews = [], reply = null, asks = [], inTurns = tru
   const one = (r) => {
     if (isPassed(r)) return { type: r.Kind === "slot" ? "letter" : "review", past: true };
     if (isReplaced(r)) return { type: "review", past: true };
-    if (r.Kind === "slot") return WENT.includes(r.Status) || (inTurns && pending(r)) ? { type: "letter", waits: pending(r) } : null;
+    // ...ONE HE SAID NO TO IS STILL ITS CARD (the owner, 2026-12-04: a settled card keeps every option, greyed, his choice marked): Don't send
+    // marked where it stood, never a note of another size in its place
+    if (r.Kind === "slot") return WENT.includes(r.Status) || r.Status === "rejected" || (inTurns && pending(r)) ? { type: "letter", waits: pending(r) } : null;
     if (r.Kind === "action") return isCardReview(r) ? null : asked.has(r.ReviewId) ? { type: "review", waits: true, ask: true } : decidedAsk(r) ? { type: "review" } : null;
     if (reply && r.ReviewId === reply.ReviewId) return { type: "reply", waits: true };
     if (isUnsentReply(r)) return { type: "review", past: true };
-    return WENT.includes(r.Status) && r.ReviewId !== sentId ? { type: "review", went: true } : null;
+    return WENT.includes(r.Status) && r.ReviewId !== sentId ? { type: "review", went: true } : r.Status === "rejected" ? { type: "review" } : null;
   };
   // ...a turn's held steps are one card (heldGroups): those the chat moved past, and those it did not
   const steps = reviews.filter(isHeldStep), group = (rs, past) => heldGroups(rs).map((g) => ({ type: "held", reviews: g.reviews, past, waits: !past && g.reviews.some(pending), ask: !past && g.reviews.some(pending) }));

@@ -179,3 +179,22 @@ def test_a_coding_line_waiting_is_named_by_the_page_s_own_id_wherever_it_waits(w
         seen += [p for p in d['items'] + d['pending'] if p['kind'] == 'line' and p['text'] == LINE]
         time.sleep(0.05)                                # the sleep is the point: the beat between samples of his line while it waits
     assert seen and all(p['id'] == 'held-7' for p in seen), {p['id'] for p in seen}
+
+
+def test_a_card_his_question_set_aside_gives_one_way_on_his_answer_first():
+    # live shape: he asked "did you use the key in Downloads?" under the waiting reply; the call's answer said both "propose puts it in front of
+    # him again" and "answer his line in your words" - the agent re-raised the reply with its answer only in the card's note
+    import json, time
+    from taskuary import agenttools, chatlog, general, proposals
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Vendor upload', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'r', 'DraftText': 'Which username should we use?'})
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'did you use the key in Downloads?')
+    proposals.set_aside_drafts(s, tid, before=time.time() + 1)
+    chatlog.logged(s, tid)
+    [r] = s._rows('SELECT * FROM review WHERE TaskId=?', (tid,))
+    got = json.loads(agenttools.came(s, [r['ReviewId']], 'He wrote: did you use the key in Downloads?'))
+    assert 'propose puts it in front of him again' not in json.dumps(got) and agenttools.ANSWER_FIRST in got['not_done'], got
+    chatlog.step(s, tid, 'run1', 'm-1', {'k': 'said', 'text': 'Yes - that key, and its public half matches.'})
+    assert 'propose puts it in front of him again' in json.loads(agenttools.came(s, [r['ReviewId']], 'x'))['not_done']

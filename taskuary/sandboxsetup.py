@@ -78,15 +78,34 @@ def _file(src: Path, dst: Path):
 
 def _tree(src: Path, dst: Path):
     """A folder of his copied over its copy IN PLACE (the walled walk, 2026-12-06: "did not get a fresh copy of skills - [WinError 183]": a copy
-    deleted whole, then made again, met what a running agent still held of the old one): each file written over, what he no longer has taken out."""
+    deleted whole, then made again, met what a running agent still held of the old one): only a file that differs (size, time) is copied, beside
+    its old copy and renamed over it, what he no longer has taken out. A file a running agent holds (WinError 32, his live log 2026-12-08: a
+    copy of every file met the one an agent had open) is left as it was, and the copy is not stamped done: the next start tries it again."""
     import shutil
     if not src.is_dir() or not dst.is_dir(): _gone(dst)
     if not src.is_dir(): return
     if not dst.resolve().is_relative_to(sandbox.agent_home().resolve()): raise PermissionError(f'{dst} is not in the agent home')
-    shutil.copytree(src, dst, ignore_dangling_symlinks=True, dirs_exist_ok=True)
+    held = 0
+    for r, _, fs in os.walk(src, followlinks=True):
+        o = dst / os.path.relpath(r, src); o.mkdir(parents=True, exist_ok=True)
+        for n in fs:
+            s, d, t = Path(r) / n, o / n, o / f'{n}.taskuary-new'
+            try: a = s.stat()
+            except OSError: continue                                   # ...a link to nothing
+            try: b = d.stat()
+            except OSError: b = None
+            if b and (b.st_size, b.st_mtime_ns) == (a.st_size, a.st_mtime_ns): continue
+            try: shutil.copy2(s, t); os.replace(t, d)
+            except OSError:
+                held += 1
+                try: t.unlink(missing_ok=True)
+                except OSError: pass
     for r, ds, fs in os.walk(dst, topdown=False):
         for n in (*fs, *ds):
-            if not (src / os.path.relpath(os.path.join(r, n), dst)).exists(): _gone(Path(r) / n)
+            if not (src / os.path.relpath(os.path.join(r, n), dst)).exists():
+                try: _gone(Path(r) / n)
+                except OSError: held += 1
+    if held: raise OSError(f'{held} file(s) a running agent holds - the next start copies them')
 
 def _settings(src: Path, dst: Path):
     "Claude's settings.json - on macOS with Claude's own sandbox off: Seatbelt does not nest, and ours is the wall."
@@ -158,7 +177,7 @@ def sync() -> list:
         k, st = str(dst), f'{sys.platform}|{COPY}|{_stamp(src)}'
         if seen.get(k) == st and (dst.exists() or not src.exists()): continue
         try: how(src, dst); seen[k] = st; done.append(dst.name)
-        except OSError as e: logger.warning(f'the agents did not get a fresh copy of {src.name} - {e}')
+        except OSError as e: logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
     if done: _put(seen_f, json.dumps(seen))
     return done
 

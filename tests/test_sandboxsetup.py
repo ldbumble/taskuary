@@ -371,3 +371,23 @@ def test_a_coding_session_that_waits_for_the_wall_is_queued_like_every_start_and
     finally:
         for p in ps: p.stop()
         sandboxsetup.WAITING.discard(tid)
+
+
+def test_a_skill_file_a_running_agent_holds_is_left_unless_it_changed_and_copied_at_the_next_start(his, monkeypatch):
+    """WinError 32 (his live log, 2026-12-08): a new copy wrote every file of his skills over its copy, and met the one a running agent had
+    open - a wall of warnings each start. An unchanged file is never written again; a changed one an agent holds waits for the next start."""
+    import shutil
+    c, _, h = his
+    sandboxsetup.sync()
+    monkeypatch.setattr(sandboxsetup, 'COPY', sandboxsetup.COPY + 1)               # ...a copy made an older way: every part copied again
+    real, said = shutil.copyfile, []
+    def held(s, d, *a, **k):
+        if Path(s).name == 'SKILL.md': raise PermissionError(32, 'The process cannot access the file because it is being used by another process')
+        return real(s, d, *a, **k)
+    monkeypatch.setattr(shutil, 'copyfile', held); monkeypatch.setattr(sandboxsetup.logger, 'warning', said.append)
+    assert 'skills' in sandboxsetup.sync() and said == []                          # ...unchanged: never touched, nothing said
+    time.sleep(0.01); (c / 'skills' / 'pdf' / 'SKILL.md').write_text('pdf skill, newer')
+    assert 'skills' not in sandboxsetup.sync() and len(said) == 1 and '1 file(s)' in said[0]
+    assert (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill' and not list((h / 'claude' / 'skills').rglob('*.taskuary-new'))
+    monkeypatch.setattr(shutil, 'copyfile', real)                                     # ...the agent let go: the next start copies it
+    assert 'skills' in sandboxsetup.sync() and (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, newer'

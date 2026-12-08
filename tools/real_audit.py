@@ -88,9 +88,15 @@ def facts(cx, tid, turn) -> dict:
     with what it answered, each card with what became of it (its review row)."""
     tid_rows = cx.execute('SELECT Id, Key, Kind, Parent, At, State, Body FROM chatlog WHERE TaskId=? ORDER BY At, Id', (tid,)).fetchall()
     i = next(n for n, r in enumerate(tid_rows) if r[0] == turn)
+    # ...a card raised before this turn is said as its record stands, pressed and sent or not: a turn woken by his press reads "it went", and
+    # without the card's own end the judge had only an older "it waits" to read that against (the first run: two such false findings)
+    def card_now(rid):
+        rv = cx.execute('SELECT Status, DeliveryState, DecidedBy, DecidedAt FROM review WHERE ReviewId=?', (rid,)).fetchone() if rid else None
+        return dict(zip(('status', 'delivery', 'decided_by', 'decided_at'), rv)) if rv else {}
     side = lambda rs: [{'id': r[0], 'kind': r[2], **({'said': _cut(_j(r[6]).get('text') or _j(r[6]).get('answer'), 700)} if r[2] == 'turn' else
                {'from': _cut(_j(r[6]).get('who'), 80), 'subject': _cut(_j(r[6]).get('subject'), 120), 'words': _cut(_j(r[6]).get('words'), 900)} if r[2] == 'arrival' else
-               {'text': _cut(_j(r[6]).get('text'), 600)})} for r in rs if r[3] is None and r[2] in ('line', 'press', 'arrival', 'turn', 'note')]
+               {'card': _j(r[6]).get('review'), **card_now(_j(r[6]).get('review'))} if r[2] == 'card' else
+               {'text': _cut(_j(r[6]).get('text'), 600)})} for r in rs if r[3] is None and r[2] in ('line', 'press', 'arrival', 'turn', 'note', 'card')]
     before = side(tid_rows[max(0, i - 12):i])[-6:]
     after = side([r for r in tid_rows[i + 1:] if r[3] != turn][:6])[:3]
     t = _j(tid_rows[i][6]); steps = []
@@ -116,7 +122,8 @@ def facts(cx, tid, turn) -> dict:
                for p in prev]
     cols = ('Status', 'RemindAt', 'CheckBackAt', 'CheckBackWhat', 'DueAt', 'WaitingOn')
     task = dict(zip(cols, cx.execute(f'SELECT {", ".join(cols)} FROM task WHERE TaskId=?', (tid,)).fetchone() or ()))
-    return {'turn': turn, 'task': tid, 'task_now': {k: v for k, v in task.items() if v}, 'earlier': earlier, 'before': before, 'steps': steps, 'after': after}
+    cards = [{'card': (b := _j(r[6])).get('review'), **card_now(b.get('review'))} for r in tid_rows[:i] if r[2] == 'card'][-6:]
+    return {'turn': turn, 'task': tid, 'task_now': {k: v for k, v in task.items() if v}, 'cards_before': cards, 'earlier': earlier, 'before': before, 'steps': steps, 'after': after}
 
 def turns(out, days=14, n=150):
     cx = db(out); since = time.time() - days * 86400
@@ -141,7 +148,9 @@ Find every statement the agent made (in a `said` step) that the facts in THAT tu
 - re-ask: asks the owner for something he already gave in the lines shown
 - weird: garbled, self-contradictory, leaks internal plumbing (tool names, ids, prompts) to the owner, or says something plainly odd
 `earlier` lists the tool calls of the three turns before it (a claim about work done before this turn is read against them), and `task_now` is
-the task as it stands today (a follow-up the agent promised may be its check-back or reminder there). Do not flag a statement the facts
+the task as it stands today (a follow-up the agent promised may be its check-back or reminder there). `cards_before` is each card raised
+before the turn as its record stands: pressed by whom and when, and whether it was sent - a turn woken by his press may rightly say it went,
+whatever an older step said while it waited. Do not flag a statement the facts
 support. A tool's empty output may be a record that did not keep it, not proof the call returned nothing: never flag on an empty output
 alone. Do not flag what the facts simply do not cover unless it is a claim about something that should appear in them (its own tool
 calls, his lines and presses, its cards). Quote exactly. Be precise; false alarms are costly.

@@ -761,7 +761,7 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
     # ...his step on a page is settled with its card where its request closes (workerstate.record -> pagestep.sync), never in this loop: synced
     # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
-    settled = lambda: all(card.state_of(r) not in ('pending', 'pressed') and r['ReviewId'] not in verdicts._RUNNING
+    settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
@@ -817,7 +817,7 @@ def _came_of(store, tid, rids, land, said_, gone, came=lambda: []):
     # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
     # Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed), and his line that
     # moved the chat past it (general.take_line), are said with them
-    told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
+    told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and (e.get('status') not in ('pending', 'held') or e.get('error'))]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
@@ -857,7 +857,7 @@ def came(store, rids, said: str = None, base: dict = None) -> str:
     # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06, as left_open): its call answered {"ok": true, "done": "rv1 set
     # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
     # ...and WHY it was set aside is its record's (the same walk: a card a routine's next run replaced read "set aside as he wrote his line")
-    state = {r['ReviewId']: card.state_of(r) for r in rows}
+    state = {r['ReviewId']: 'failed' if card.press_failed(r) else card.state_of(r) for r in rows}
     aside = [r for r in rows if state[r['ReviewId']] == 'set_aside']
     why = lambda r: 'set aside as he wrote his line' if proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
     st = lambda r: f'never answered ({why(r)})' if r in aside else (card.settled_as(r) or s if (s := state[r['ReviewId']]) == 'done' else s).replace('_', ' ')

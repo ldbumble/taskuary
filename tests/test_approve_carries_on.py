@@ -636,6 +636,25 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         [n] = self.s.waiting_notes(self.tid)
         self.assertIn(words(self.s, self.rid), n['Note']); self.assertEqual(events.take(self.s, self.tid)[0], '', 'told once')
 
+    def test_a_call_held_at_a_reply_whose_send_failed_is_let_go_at_once_with_why(self):
+        """The real-AI walk, 2026-12-08: the agent's propose was held at its reply card; his Send was refused by the channel, the card kept its
+        error and its Send again - and the call stayed held, the turn "working" for eight minutes, nobody told (locked rule 2: what cannot
+        finish on the card moves on at once, its agent told what is left and why)."""
+        from taskuary import agenttools, outbound, presswait
+        got = {}
+        th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [self.rid])), daemon=True); th.start()
+        self.assertTrue(until(lambda: presswait.holding(self.rid), 5), 'the call waits at its card')
+        with mock.patch('taskuary.outbound.reply_to_message', side_effect=RuntimeError('the chat bridge refused the message')), \
+             mock.patch.object(outbound, 'send_block', return_value=''), mock.patch.object(verdicts, 'context_moved', return_value=(False, None)):
+            out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
+        self.assertEqual(out.get('delivery'), 'failed', out)
+        th.join(10)
+        self.assertFalse(th.is_alive(), 'the held call is let go once his press failed')
+        ans = json.loads(agenttools.came(self.s, [self.rid], got.get('said'), {'ok': True, 'review': self.rid}))
+        self.assertFalse(ans.get('ok', True), ans); self.assertIn('bridge refused', json.dumps(ans), 'told why')
+        self.assertNotIn('next turn', ans.get('next', ''), 'never told to wait for a press that already came')
+        self.assertEqual(self.s.get_review(self.rid)['Status'], 'pending', 'the card stays, with its Send again (the way past it)')
+
     def test_the_owners_own_words_on_a_send_that_failed_reach_its_agent(self):
         """He rewrote the reply in the box and pressed Send, and the provider refused it: its agent heard "IT DID NOT GO" and nothing of his
         words - so the one it set up again went back to its own (the stress round, 2026-11-18). His words ride with the failure, as with a yes."""

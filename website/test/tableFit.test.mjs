@@ -52,3 +52,21 @@ test("a column of words is given its longest cell's width; a short column is giv
   assert.ok(got.reduce((a, b) => a + b, 0) <= 594, `the three fit the box: ${got}`);
   assert.ok(got.every((x) => x >= 12 * 14 - 1), `none under 12em: ${got}`);
 });
+
+// THE REAL-AI WALK, 2026-12-08: a renewals table of ten short columns stood 919 px wide in a 612 px chat and scrolled sideways inside its card.
+// A table still wider than its box once its columns of words gave way wraps every column at its words, at the box's width; only one whose
+// words alone are wider than the box scrolls
+test("a table too wide for its card wraps its columns at their words to fit, and scrolls only where its words alone do not fit", () => {
+  const cell = (text) => ({ innerText: text, toggleAttribute() {}, style: { setProperty() {} } });
+  const head = ["Vendor", "Owner", "Plan", "Seats", "Cost", "Renews", "Notice", "Term", "Status", "Next step"];
+  const rows = [head, ["Payworth", "Erin Blake", "Business", "40", "$9,310", "14 Oct", "60 days", "Annual", "Open", "Ask for last year's rate"]].map((r) => ({ cells: r.map(cell) }));
+  const at = (natural, words) => { const box = { dataset: {}, clientWidth: 612 };
+    const t = { rows, get offsetWidth() { return "tqWrap" in box.dataset ? Math.max(words, box.clientWidth) : natural; } };
+    box.querySelector = () => t; fitIn(box, (cells) => cells.map((c) => c.innerText.length * 7.5)); return box.dataset; };
+  const fits = at(919, 540);
+  assert.deepEqual([fits.tqFit, "tqWrap" in fits], ["fit", true], "ten columns wrapped at their words fit the 612 px card");
+  const no = at(919, 700);
+  assert.deepEqual([no.tqFit, "tqWrap" in no], ["scroll", true], "words alone wider than the box: it scrolls, wrapped as far as words allow");
+  const small = at(500, 500);
+  assert.deepEqual([small.tqFit, "tqWrap" in small], ["fit", false], "a table that fits is never wrapped");
+});

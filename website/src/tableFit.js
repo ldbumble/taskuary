@@ -1,8 +1,9 @@
-// A TABLE KEEPS ITS COLUMNS AND SCROLLS IN ITS CARD (the owner, 2026-11-24: "I hate wrapped text" - "elementalsoul/s" broken mid-word; 2026-12-05:
-// a write-up's table ran off the screen - "this should never go off the screen"). ONE rule for every artifact's table, markdown or view: a short
-// or numeric column on one line (data-tq-short), a column of sentences wrapped at its words in a reading width (appTheme.css), the table at the
-// width that makes - never squeezed to its box, never past its card - and, wider than its box, scrolled sideways inside it with its scrollbar
-// in view. No cell is cut without a way to see it; the frame never widens for it.
+// A TABLE FITS ITS CARD (the owner, 2026-11-24: "I hate wrapped text" - "elementalsoul/s" broken mid-word; 2026-12-05: a write-up's table ran off
+// the screen - "this should never go off the screen"; the real-AI walk, 2026-12-08: a ten-column table 919 px wide in a 612 px chat, scrolled
+// sideways inside its card). ONE rule for every artifact's table, markdown or view: a short or numeric column on one line (data-tq-short), a
+// column of sentences wrapped at its words in a reading width (appTheme.css), the table at the width that makes - never squeezed mid-word, never
+// past its card. Where that is still wider than its box, every column wraps at its words (data-tq-wrap) and the table is its box's width; only a
+// table whose words alone are wider than its box scrolls sideways inside it, its scrollbar in view. No word is broken; the frame never widens for it.
 import { useLayoutEffect } from "react";
 
 // a short column - every cell a number, one word (a name, a slug, a link) or a few short words - is never wrapped: it shrinks to fit, the text columns take the rest
@@ -53,8 +54,12 @@ export function fitIn(wrap, measure = oneLine) {
     cols.forEach((col, i) => { if (short[i]) return; const x = Math.floor(w[i] - (over > 0 && all > 0 ? give[i] * Math.min(1, over / all) : 0));
       col.forEach((c) => c.style?.setProperty("--tq-read", `${x}px`)); });
   }
-  wrap.dataset.tqCols = String(n);
-  wrap.dataset.tqFit = t.offsetWidth > wrap.clientWidth + 1 ? "scroll" : "fit";
+  // ...measured as it is drawn marked (appTheme.css [data-tq-fit]): a first fit read the table squeezed to its box, unmarked, and said it fit
+  wrap.dataset.tqCols = String(n); wrap.dataset.tqFit ||= "fit";
+  const over = () => t.offsetWidth > wrap.clientWidth + 1;
+  delete wrap.dataset.tqWrap;
+  if (over()) wrap.dataset.tqWrap = "";
+  wrap.dataset.tqFit = over() ? "scroll" : "fit";
 }
 
 export function useTableFit(ref, deps = []) {

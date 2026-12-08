@@ -38,6 +38,12 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 [data-tq-fit][data-tq-fit] th, [data-tq-fit][data-tq-fit] td, [data-tq-fit][data-tq-fit] a { overflow-wrap: normal; word-break: normal; }
 [data-tq-fit][data-tq-fit] [data-tq-short] { white-space: nowrap; max-width: none; }
 [data-tq-cols][data-tq-cols] :is(th, td):not([data-tq-short]) { white-space: normal; min-width: min(12em, var(--tq-read, 12em)); width: min(28em, var(--tq-read, 28em)); max-width: none; }
+/* ...and one still wider than its card fits it (tableFit data-tq-wrap; the real-AI walk, 2026-12-08: ten columns scrolled sideways in the chat): every
+   column but a number's wraps at its words - never inside a word - at its box's width, its cells' sides tighter. Only words wider than the box
+   together still scroll */
+[data-tq-wrap][data-tq-wrap] table { width: 100%; min-width: 0; }
+[data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(.n) { white-space: normal; min-width: 0; width: auto; }
+[data-tq-wrap][data-tq-wrap][data-tq-wrap] :is(th, td):not(:first-child, :last-child) { padding-left: 4px; padding-right: 4px; }
 /* ...but a dashboard, which is looked at: the chat's whole width (the owner, 2026-11-23: "Dashboards should take up most of the screen") */
 .tq-turn-frame.tq-turn-wide.tq-turn-wide { max-width: 100%; width: 100%; }
 .tq-turn-frame { box-sizing: border-box; margin: 8px 0; background: var(--tq-frame-bg);

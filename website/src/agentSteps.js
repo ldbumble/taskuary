@@ -323,7 +323,8 @@ const TOOLS = {
 const SHOWN = { table: "a table", chart: "a chart", checklist: "a checklist", list: "a list", steps: "the steps", stats: "the figures" };
 const asked = (w) => (w ? ` for ${quoted(w)}` : ""), asking = (w) => (w ? ` for "${clip(w, 60)}"` : "");
 const OWN = {
-  mytask: () => ({ kind: "task", summary: "Looked at the task's emails" }),
+  // ...BY WHAT THE CALL READ (the real-AI walk, 2026-12-08: "looked at the task's emails" over a read of its brief alone)
+  mytask: () => ({ kind: "task", summary: "Read the task's brief" }),
   searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`,
     doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
   readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,

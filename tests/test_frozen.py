@@ -169,7 +169,7 @@ def test_a_sign_in_in_a_caught_write_never_reaches_the_log(captured):
 
 
 def test_a_captured_mail_is_never_sent_and_a_mailbox_is_only_looked_at(captured):
-    with smtplib.SMTP_SSL('smtp.northwind.example', 465, timeout=1) as s:
+    with smtplib.SMTP_SSL('smtp.northwind.example', 465, timeout=1, local_hostname='localhost') as s:   # ...never asks DNS this machine's name (a Mac runner's lookup hung 60 s)
         s.login('alex@northwind.example', 'pw'); s.sendmail('alex@northwind.example', ['erin@northwind.example'], 'Subject: Ledger\n\nDone.')
     m = imaplib.IMAP4.__new__(imaplib.IMAP4); m.host = 'imap.northwind.example'
     assert m.append('Sent', None, None, b'Subject: x') == ('OK', [b'captured']) and m.uid('STORE', '7', '+FLAGS', '(\\Seen)')[0] == 'OK'

@@ -345,3 +345,11 @@ def test_the_judged_mark_says_where_hard_work_goes_by_his_settings(s):
     assert brainroute.judged(s, tid)['hard'] == 'In AI routing, hard work runs on OpenAI API, gpt-5-pro'
     s.set_setting('ai_route_mode', 'fixed', 'owner')
     assert brainroute.judged(s, tid)['hard'].startswith('AI routing is Fixed: hard work runs on Anthropic API')
+
+
+def test_a_task_not_judged_hard_asks_nothing_of_the_routing_for_its_mark(s):
+    """His live log, 2026-12-08: every task's open ran the whole routing choice five times over for the line the hard mark carries, on tasks
+    that carry no hard mark. Only a task judged hard asks where hard work goes."""
+    with mock.patch.object(brainroute, 'hard_road', return_value='asked') as m:
+        assert brainroute.judged(s, _task(s, 'quick'))['hard'] == '' and not m.called
+        assert brainroute.judged(s, _task(s, 'hard'))['hard'] == 'asked'

@@ -140,11 +140,12 @@ def judged(store, task) -> dict:
     try: j = store.task_judged(int(tid)) if str(tid or '').isdigit() else {}
     except Exception: j = {}
     his = j.get('By') == 'owner'
-    # ...and what "hard" means for his AI routing: where hard work of this task's kind goes, per his settings (hard_road)
-    try: kind = (store.get_task(int(tid)) or {}).get('Kind') if str(tid or '').isdigit() else ''
-    except Exception: kind = ''
-    try: hard = hard_road(store, 'coding' if kind == 'coding' else 'general')
-    except Exception as e: logger.debug(f'brainroute: could not say where hard work runs - {e}'); hard = ''
+    # ...and what "hard" means for his AI routing: where hard work of this task's kind goes, per his settings (hard_road) - only on a task judged
+    # hard, the one mark that says it: every task's open ran the whole routing choice five times for a line no other task draws
+    hard = ''
+    if (j.get('Difficulty') or '') == 'hard':
+        try: hard = hard_road(store, 'coding' if (store.get_task(int(tid)) or {}).get('Kind') == 'coding' else 'general')
+        except Exception as e: logger.debug(f'brainroute: could not say where hard work runs - {e}')
     return {'difficulty': j.get('Difficulty') or '', 'sure': None if not his or j.get('Sure') is None else bool(j['Sure']),
             'data_class': j.get('DataClass') or '', 'by': j.get('By') or '', 'hard': hard}
 

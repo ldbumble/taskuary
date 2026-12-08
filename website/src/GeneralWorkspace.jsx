@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, startPending, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -478,7 +478,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
   const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(WorkCtx), open = folded || !work || level !== "summary";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
-  const doing = live ? workingLine(parts, stepLabel, { starting: t.state === "starting" || !!t.opening, later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
+  const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
   const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
   if (quiet) return null;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
@@ -546,7 +546,7 @@ const ConvLine = ({ x, more }) => {
 export const PressedLine = ({ line, name = "Agent" }) => { const [slot, host] = useDotsHost(true);
   return <><div className="tq-aui-thread" data-tq-pressed-line={line.id}>
     <ConvLine x={line} />
-    <DotsSlot.Provider value={slot}><ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} newest /></DotsSlot.Provider>
+    <DotsSlot.Provider value={slot}><ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} newest /></DotsSlot.Provider>
   </div>{host}</>; };
 /* A CARD THE CHAT MOVED PAST IS THE CARD IT WAS, ITS BUTTONS GREYED (the owner, 2026-11-18: "don't need reason. just keep it with buttons but
    the buttons grayed out once you moved on"): rewritten by a later turn, set aside as he wrote again, or taken back by its agent - drawn in its

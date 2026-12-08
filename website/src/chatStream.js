@@ -455,7 +455,7 @@ export const withMine = (list, mine) => {
   const rest = own.filter((l) => l.rest), wait = own.filter((l) => !l.rest);
   // ...and the turn it begins under it while the server's read has none yet - at rest, or at work in the beat before his line is filed there
   const live = (x) => x?.kind === "turn" && ["starting", "working"].includes(x.state);
-  const tail = rest.some((l) => !l.err) && (!list?.working || !live(items.at(-1))) ? [{ id: `t:${rest.at(-1).id}:0`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: +rest.at(-1).at / 1000 }] : [];
+  const tail = rest.some((l) => !l.err) && (!list?.working || !live(items.at(-1))) ? [{ id: `t:${rest.at(-1).id}:0`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: +rest.at(-1).at / 1000 }] : [];
   const at = items.length && rest.length && ((x) => x.kind === "turn" && ["starting", "working"].includes(x.state) && !x.text && !(x.steps || []).length)(items.at(-1)) ? items.length - 1 : items.length;
   // ...AND A REPLY DRAFT ABOVE IT GREYS IN ITS PLACE FROM THE SAME FRAME (the owner, 2026-11-12: "grey out buttons right away"): what the
   // server does as it hears the line (proposals.set_aside_drafts), drawn before its read comes back - its buttons stood lit ~300 ms
@@ -522,6 +522,10 @@ export const WAIT_SAID = 5;
 const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - st.at) : 0; return s >= WAIT_SAID ? s : 0; };
 // ...AND A MODEL ANSWERING SLOWER THAN ITS USUAL IS SAID BESIDE IT (the owner, 2026-12-04: a hard model at 45-60 s a call read as stuck): the
 // task's status says it while its calls are slow (taskstate `slow`, aiusage.pace), and it goes once they are back to usual
+// ...AND ITS START IS PENDING ONLY WHERE THE SERVER SAYS ITS AGENT IS OPENING (chatlog._now `opening`), or where the page drew the turn itself
+// before any read (`mine`): a server turn still "starting" with its CLI up is a hand-over a beat from done (task chat, 2026-12-08: "Waiting for
+// the agent to start" stood under an answered question while its agent was already at work)
+export const startPending = (t) => !!t?.opening || (t?.state === "starting" && !!t.mine);
 export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);
   return slow && !o.ask ? `${line.replace(/…$/, "")} · ${slow}` : line;

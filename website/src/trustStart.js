@@ -25,5 +25,5 @@ export const heldShown = (list) => (listAtWork(list) ? null : list?.hold || null
 // the chat's list with the turn his press started standing under it, while the list has none at work - the list's own takes its place
 export const withPressedStart = (list, at) => {
   if (!at || !list || startSeen(list, at)) return list;
-  return { ...list, items: [...(list.items || []), { id: `t:trust:${at}`, kind: "turn", state: "starting", steps: [], text: "", cards: [], started: at / 1000 }] };
+  return { ...list, items: [...(list.items || []), { id: `t:trust:${at}`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: at / 1000 }] };
 };

@@ -52,14 +52,16 @@
 .tq-aui-tool-running summary em { color: var(--tq-warning, #8a6d1f); white-space: nowrap; }
 .tq-aui-thinking { display: flex; align-items: center; gap: 5px; }
 /* THE DOTS OVER THE CHAT'S FOOT, JUST ABOVE THE BOX (GeneralWorkspace DotsSlot): a host of no height, the dots standing over it - they take no
-   room, so nothing in the chat moves as they come and go. The chat keeps a strip of that room at its foot, always, so they never cover a line */
+   room, so nothing in the chat moves as they come and go. Their strip is kept under the scroller, always, so they never cover a line */
 .tq-dots-host { position: relative; height: 0; }
 .tq-dots-host > .tq-aui-thinking { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 1; min-height: 22px; overflow: hidden; pointer-events: none; }
 [data-tq-canvas-item] .tq-dots-host > .tq-aui-thinking { bottom: calc(100% + 8px); }
 .tq-dots-under > .tq-aui-thinking { top: 0; bottom: auto; }
 .tq-dots-host button { pointer-events: auto; }          /* ...its Stop still pressed (the Assistant's answer on its way) */
 .tq-dots-host > .tq-aui-thinking .tq-aui-working-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tq-conv { padding-bottom: 28px; }
+/* ...OUTSIDE THE SCROLLER, NOT AT THE END OF ITS CONTENT (task chat, 2026-12-08: a question card brought into view, its foot at the view's foot,
+   and the dots drew over its Dismiss): room inside the scroller is room only while it stands at its very end */
+.tq-aui-viewport:has(+ .tq-aui-footer > .tq-dots-host) { margin-bottom: 32px; }
 /* ...and EACH MESSAGE OF A TURN IS A PARAGRAPH (the owner, 2026-11-11, over three messages of one working turn: stacked as consecutive lines,
    0px between): a block of its words keeps a paragraph's room under it whatever comes next - more words, its steps, its answer - at work
    and at rest, in a fold too. The room is a paragraph's own inside one message (md.jsx `& p`) */

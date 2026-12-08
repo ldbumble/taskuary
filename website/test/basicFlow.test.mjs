@@ -147,3 +147,31 @@ test("a card raised after his line is never greyed by it", () => {
   const got = withMine(read, [{ id: "l-2", kind: "line", text: "where is the button", at: typed, rest: true }]);
   assert.deepEqual(got.items[1].cards.map((c) => c.status), ["passed", "pending"]);
 });
+
+test("a start reads pending only where the server says its agent is opening, or the page drew the turn before any read", async () => {
+  const { startPending, workingLine } = await import("../src/chatStream.js");
+  const line = (t) => workingLine([], (s) => s.summary, { starting: startPending(t) });
+  // ...an answered question, the server's turn a beat from working, its CLI up: the agent is at work, never "waiting to start" (task chat, 2026-12-08)
+  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", steps: [] }), "Thinking…");
+  assert.equal(line({ id: "t:2", kind: "turn", state: "working", steps: [] }), "Thinking…");
+  // ...its CLI really opening, by the server's own trace
+  assert.equal(line({ id: "t:2", kind: "turn", state: "starting", opening: true, steps: [] }), "Waiting for the agent to start");
+  // ...and the turn the page drew under his line before its read came back
+  const got = withMine({ items: [mail], pending: [], working: false }, [{ id: "l-2", kind: "line", text: "Ask Erin", at: new Date(), rest: true }]);
+  assert.equal(line(got.items.at(-1)), "Waiting for the agent to start");
+});
+
+test("the working dots stand in a strip outside the chat's scroller - never over a line of it, wherever it is scrolled", async () => {
+  // jsdom lays nothing out: the box is read from the rules that place it. The dots hang above the footer's host; the scroller ends above them
+  const css = (await readFile(new URL("../src/generalWorkspace.css", import.meta.url), "utf-8")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel) => { const i = css.search(new RegExp(`(^|\\})\\s*${RegExp.escape?.(sel) ?? sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
+    return i < 0 ? "" : css.slice(css.indexOf("{", i + 1) + 1, css.indexOf("}", css.indexOf("{", i + 1))); };
+  // ...a property's px: the first length of its value, or the one added in a calc()
+  const px = (sel, prop, last = false) => { const v = rule(sel).match(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`))?.[1] || "";
+    const all = [...v.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]); return (last ? all.at(-1) : all[0]) || 0; };
+  const host = ".tq-dots-host > .tq-aui-thinking", dots = px(host, "bottom", true) + px(host, "min-height");
+  // ...the dots' top, above the footer's top edge: their offset over the host plus their height, less the footer's own padding over the host
+  const above = dots - px(".tq-aui-footer", "padding"), strip = px(".tq-aui-viewport:has(+ .tq-aui-footer > .tq-dots-host)", "margin-bottom");
+  assert.ok(above > 0, "the dots stand above the footer");
+  assert.ok(strip >= above, `the scroller ends ${strip}px above the footer, the dots reach ${above}px up: they would draw over the card at its foot`);
+});

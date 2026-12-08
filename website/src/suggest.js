@@ -33,6 +33,19 @@ export function locate(chip, text, caret = text.length) {
   return at >= 0 ? [at, at + m.length] : null;
 }
 
+// WHAT STILL FITS AS HE TYPES ON (the owner, 2026-12-07: "if you continue typing it should stop showing the completion if it doesn't fit anymore
+// like normal completion. It feels janky"): the list asked at his last pause stands only where each row still completes his words - what he typed
+// from where its words start is the start of its label, or still exactly the words it matched. A row found by meaning has no words to fit.
+export function fits(chip, text, caret = text.length) {
+  const m = String(chip?.match ?? "");
+  if (!m) return true;
+  const at = locate(chip, text, caret);
+  if (!at) return false;
+  const typed = text.slice(at[0], Math.max(at[1], caret)).toLowerCase();
+  return typed === m.toLowerCase() || String(chip.label ?? "").toLowerCase().startsWith(typed);
+}
+export const standing = (chips, text, caret) => (String(text ?? "").trim() ? chips.filter((c) => fits(c, text, caret)) : []);
+
 // The box once a chip is picked: a thing swaps the words it matched for its label - a token, a space after it - and the tokens after it move.
 // -> {text, toks, caret} or null where its words are no longer there
 export function pick(text, toks, chip, caret = text.length) {

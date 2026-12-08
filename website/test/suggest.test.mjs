@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { PAUSE, boxKey, cut, kindWord, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "../src/suggest.js";
+import { PAUSE, boxKey, cut, kindWord, locate, onListKey, pct, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester, fits, standing } from "../src/suggest.js";
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // a hand-turned clock and timer, so a test says exactly when he paused
@@ -241,4 +241,18 @@ test("a system's object is headed by its connector's own word; every other kind 
   assert.equal(kindWord({ kind: "skill", label: "user management skill" }), "Skill");
   assert.equal(kindWord({ kind: "routine", word: "routine", label: "Weekly payroll check routine" }), "Routine");
   assert.equal(kindWord({ kind: "routine", word: "dashboard", label: "Vendor spend dashboard" }), "Dashboard");
+});
+
+test("a row stands only while it still completes what he typed on, like any completion", () => {
+  const mail = { kind: "action", id: "email", label: "Email", match: "em", span: [0, 2] };
+  const gail = { kind: "person", id: "gail@northwind.example", label: "Gail Moreno", match: "gai", span: [5, 8] };
+  const near = { kind: "task", id: 7, label: "Menu tasting" };
+  assert.equal(fits(mail, "em"), true);
+  assert.equal(fits(mail, "ema"), true);
+  assert.equal(fits(mail, "emx"), false);
+  assert.equal(fits(mail, "email the team"), false);
+  assert.equal(fits(gail, "tell gail m"), true);
+  assert.equal(fits(gail, "tell gail x"), false);
+  assert.deepEqual(standing([mail, near], "emx", 3), [near]);
+  assert.deepEqual(standing([mail], "   ", 3), []);
 });

@@ -6,7 +6,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import api from "./api.js";
-import { cut, kindWord, onListKey, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, suggester } from "./suggest.js";
+import { cut, kindWord, onListKey, pick, picked, picking, placeList, reconcile, relayOnce, segments, skipOf, standing, suggester } from "./suggest.js";
 
 // The tokens a box's line carries, for the door that sends it: `list` is what is in the box now ({kind, id, label}), read at the send
 export function usePicks() { return useRef({ list: [] }).current; }
@@ -66,7 +66,7 @@ export function useSuggest(words, { on = false, where = "box", taskId = null, pi
     // ...a caret moved by a key or a click asks for what is under it - the same quiet timer, no redraw of the box
     const onCaret = (e) => { if (e.target === fieldOf(mark.current)) ask(); };
     // ...the list that stands: the answer for this box, or the one before it while this one is asked for - never a blank beat between keys
-    const listNow = () => (now().text.trim() ? st.get().chips : []);
+    const listNow = () => standing(st.get().chips, now().text, caretNow());
     const take = (c) => {
       const { text, toks } = now(), set = ctx.current.put, got = pick(text, toks, c, caretNow());
       if (!got || !set) return;
@@ -84,7 +84,7 @@ export function useSuggest(words, { on = false, where = "box", taskId = null, pi
       return onListKey(e, list, { active: Math.min(active, Math.max(0, list.length - 1)), take, hide, sent: () => s.sent(text), trigger: picking(text, caretNow()),
         move: (d) => st.set((v) => ({ ...v, active: (v.active + d + list.length) % list.length })) });
     };
-    return { mark, st, s, now, ask, take, hide, onKeyDownCapture, onCaret, setActive: (i) => st.set((v) => (v.active === i ? v : { ...v, active: i })) };
+    return { mark, st, s, now, caretNow, ask, take, hide, onKeyDownCapture, onCaret, setActive: (i) => st.set((v) => (v.active === i ? v : { ...v, active: i })) };
   }, [st]);
   useEffect(() => () => sg.s.cancel(), [sg]);
   return sg;
@@ -140,7 +140,7 @@ export function SuggestChips({ sg, words, on }) {
   // ...the layer is drawn again only where it shows something - a token behind his words, or a list it places: words alone redraw nothing
   const held = useRef(layer); if (layer.toks.length || held.current.toks.length || v.chips.length) held.current = layer;
   const lay = useDeferredValue(held.current);
-  const list = lay.text.trim() && text.trim() ? v.chips : [], active = Math.min(v.active, Math.max(0, list.length - 1));
+  const list = lay.text.trim() ? standing(v.chips, text, sg.caretNow()) : [], active = Math.min(v.active, Math.max(0, list.length - 1));
   const [at, setAt] = useState(null), caretAt = useRef(null);
   // ...the list stands at the start of the words it is for, not at the caret: it stays put while he types the word (the recording: it slid
   // right with every key)

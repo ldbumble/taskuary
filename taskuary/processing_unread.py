@@ -561,6 +561,10 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
         # owner had read on the rail for days (2026-09-25)
         read = read | {'unread': any(not u.get('read') for u in units if u.get('entity_kind') not in ('task', 'idea', *(('review',) if mine else ()))
                                      and not (u.get('entity_kind') == 'message' and u.get('local_id') in ours))}
+    # A CLOSED TASK BACK ON THE RAIL IS ITS TASK'S ROW: under Tasks, by its own title (the live app, 2026-12-08: a routine's task brought back from
+    # search sat under FYI, named by its agent's set-aside question - the item's newest member spoke for it, and closed read as FYI)
+    if brought: card.update(kind=card['kind'] if finished else 'todo', lane='yours', closed=True, brought=True)
+    if brought or finished: card['title'] = task.get('Title') or card['title']
     # OUR OWN SEND IS A RECEIPT, NOT AN ARRIVAL. A report's alert files the message it just sent so
     # you can see that it went (reports.send_alert) - Taskuary writing to you, on WhatsApp or
     # Telegram. It arrived on the table wearing a sender's face: "Ignore this sender", "Block them
@@ -587,7 +591,6 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     card['promoted'] = bool(card.get('urgent_request')) or (card['lane'] == 'asked' and (card['kind'] == 'idea' or row.get('Channel') == 'assistant'))
     from . import processing_reads
     processing_reads.drawn(store, item['item_id'], item['view_revision'], view.get('processing_read', {}).get('units', ()))
-    if brought: card['brought'] = True              # ...a closed task back from search: Next reads it off (railwalk.kind_of)
     card.update(key='processing:' + item['item_id'], processing_id=item['item_id'],
                 member_ids=list(item['member_ids']), context_revision=item['context_revision'],
                 view_revision=item['view_revision'], aliases=names(item)[1:],

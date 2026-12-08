@@ -284,17 +284,27 @@ def test_next_on_a_batch_reads_it_after_the_other_surface_moved_the_walk(world):
 
 # ...ONE RULE FOR EVERY KIND (the owner, 2026-12-01: "for search if you click on it, it should put it back on rail like it never left for all
 # items. one rule for all correct?"): an FYI, a report, a dashboard, an idea, a task its agent closed (D1) and a task HE closed (C1, never on it)
-@pytest.mark.parametrize('sym', ['F7', 'R1', 'R3', 'I1', 'D1', 'C1'])
+@pytest.mark.parametrize('sym', ['F7', 'R1', 'R3', 'I1', 'D1', 'C1', 'W1'])
 def test_a_search_pick_brings_it_back_until_he_reads_it(world, sym):
     """The owner, 2026-12-01: "if you bring back a fyi through search it should not go away again unless you hit all read next ... if you
     click another task the fyi stays on the rail... same for report or anything". Any item off the rail, found again by search: the pick
     puts it back on the rail unread, another task opened and walked past leaves it there, and only his own read of it takes it off - a
-    closed task stays closed. A plain open (a link, a card's Based on) shows it and brings nothing back."""
-    from taskuary import railwalk
+    closed task stays closed. A plain open (a link, a card's Based on) shows it and brings nothing back. It is back AS IT WAS: its own
+    section and its own title - a task under Tasks, by its name (the live app, 2026-12-08: W1, a routine's task made long ago whose agent's
+    question he set aside by closing it, came back under FYI named by that question)."""
+    from taskuary import lanes, railwalk
+    from taskuary.testing import Factory
     s, src = world
+    if sym == 'W1':
+        f = Factory(s); tid = f.task(title='Northwind social post drafts', status='in_progress', kind='general', Source='workflow')
+        s._exec("UPDATE task SET CreatedAt=datetime('now', '-60 days') WHERE TaskId=?", (tid,))
+        f.review(tid, status='no_reply', kind='action', reason='What idea should the posts lead with?', draft='{}')
+        s.update_task(tid, {'Status': 'done'}, 'owner'); src['W1'] = {'tid': tid}; walkworld.reconcile(s)
     w = Walk(s, src)
     on = lambda: any(walkworld.matches(r, src[sym]) for r in walkworld.rows(s))
-    if sym != 'C1': w.do(f'open {sym}'); w.do('next')
+    seen = lambda: next((lanes.level_of(r), r['title']) for r in walkworld.rows(s) if walkworld.matches(r, src[sym]))
+    was = ('task', s.get_task(src[sym]['tid'])['Title']) if sym in ('C1', 'W1') else seen()
+    if sym not in ('C1', 'W1'): w.do(f'open {sym}'); w.do('next')
     assert not on(), f'{sym}: Next did not read it off the rail'
     key = (f"idea:{src[sym]['idea']}" if 'idea' in src[sym] else f"task:{src[sym]['tid']}" if 'tid' in src[sym]
            else f"msg:{src[sym]['mid']}")                                                   # the key a search hit opens by
@@ -304,6 +314,7 @@ def test_a_search_pick_brings_it_back_until_he_reads_it(world, sym):
     assert on(), f'{sym}: the search pick did not bring it back onto the rail'
     row = next(r for r in walkworld.rows(s) if walkworld.matches(r, src[sym]))
     assert row.get('unread'), f'{sym}: back on the rail but not unread'
+    assert seen() == was, f'{sym}: back as {seen()}, it was {was}'
     if 'tid' in src[sym]: assert s.get_task(src[sym]['tid'])['Status'] == 'done', f'{sym}: bringing it back reopened the task'
     w.do('open T1'); w.do('next'); walkworld.reconcile(s)
     assert on(), f'{sym}: opening another task and its Next took it off the rail again'

@@ -2310,7 +2310,9 @@ class _Writer:
 
     def __getattr__(self, name):
         attr = getattr(self._store, name)
-        if not callable(attr): return attr
+        # ...only the store's own methods hop: its connection is callable too, and handed back as a hop it was a bare function - a re-plan that
+        # read the chat through it failed "'function' object has no attribute 'execute'" and took the chat's card writer down (2026-12-08)
+        if getattr(attr, '__self__', None) is not self._store: return attr
         def call(*a, **k):
             box, ev = {}, threading.Event()
             self._q.put((name, a, k, box, ev))

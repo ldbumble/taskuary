@@ -134,5 +134,20 @@ class ParallelPollTests(unittest.TestCase):
         self.assertEqual(s.pending_triage(), [])
 
 
+class WriterProxyTests(unittest.TestCase):
+    def test_a_store_read_through_a_poll_writer_hands_back_its_connection_not_a_hop(self):
+        """The owner's live app, 2026-12-08: a re-plan read the chat through a poll worker's writer, whose store.cx came back as a hop -
+        "'function' object has no attribute 'execute'" - and the chat's card writer died with it. Only the store's own methods hop."""
+        import os, sqlite3, tempfile
+        from taskuary.store import SQLiteStore
+        d = tempfile.mkdtemp(); s = SQLiteStore(os.path.join(d, 't.db'))
+        w = channels._Writer(s)
+        try:
+            self.assertIsInstance(w.cx, sqlite3.Connection, 'the connection, as the store holds it')
+            self.assertEqual(w.cx.execute('SELECT 1').fetchone()[0], 1)
+            self.assertEqual(w.list_tasks(), [], "the store's methods still hop onto its one thread")
+        finally: w.close(); s.close()
+
+
 if __name__ == '__main__':
     unittest.main()

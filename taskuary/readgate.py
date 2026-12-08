@@ -89,9 +89,11 @@ def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
         # ...and each of its messages' own folders whole (artifacts.attachment_dir's: one per message - named, never made), so a search across what came on the task
         # is its own work - timed on a long task, 2026-11-16: a grep over its mail's files was refused as Taskuary's data, and it worked around
         # ...in one read, not one a message: a held card's check listed every message's files again (a task open asked it per card - 2026-12-04)
+        # ...and the copies it keeps of what it handed him, each file alone, in the same read (session_artifacts.shown; the real-AI walk, 2026-12-08:
+        # the brief it had handed over was gone from its scratch, and its kept copy was Taskuary's data to it)
         ms = store._rows('SELECT m.MessageId, a.Path FROM message m LEFT JOIN attachment a ON a.MessageId=m.MessageId WHERE m.TaskId=? '
-                         'ORDER BY m.MessageId, a.AttachmentId', (int(tid),))
-        rs += [m['Path'] for m in ms if m.get('Path')] + [config.home() / 'attachments' / str(int(m)) for m in dict.fromkeys(m['MessageId'] for m in ms)]
+                         "UNION ALL SELECT NULL, Path FROM task_artifact WHERE TaskId=? AND Kind='shown' ORDER BY 1, 2", (int(tid), int(tid)))
+        rs += [m['Path'] for m in ms if m.get('Path')] + [config.home() / 'attachments' / str(int(m)) for m in dict.fromkeys(m['MessageId'] for m in ms) if m is not None]
     rs += sorted(WROTE.get(int(tid), ())) if wrote and str(tid or '').isdigit() else []
     return [_n(r) for r in dict.fromkeys(map(str, rs + checkouts(store) + named(store, tid))) if r]
 

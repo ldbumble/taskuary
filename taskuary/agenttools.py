@@ -16,7 +16,7 @@ Results that carry other people's words are fenced (terminal.fence), scrubbed (r
 import contextlib, json, re, time
 from loguru import logger
 
-from .proposals import NETWORKS
+from .proposals import NETWORKS, PICK_MAX, QUESTION_MAX
 KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out')     # propose's `kind`: what his press does (_review)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
@@ -71,7 +71,7 @@ TOOLS = {
                         _S({'id': {**_INT, 'description': 'the number read_message lists beside each file of the mail ("attachment 12")'},
                             'document': {**_STR, 'description': 'a linked document\'s id, as read_message lists it ("m1073/D1a2b3c4")'},
                             'start': {'type': 'integer', 'description': 'where to go on reading a long file - the answer says it'}}), ('GET', '/api/attachments/1')),
-    'my_task': ('read', "This task's brief: title, summary, status and checklist with each to-do's id. Read-only.", _S({}), ('GET', '/api/tasks/1')),
+    'my_task': ('read', "This task's brief: title, summary, status, checklist with each to-do's id, its files and every card it had. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
     'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
@@ -156,20 +156,23 @@ TOOLS = {
                                                        'required': ['ids']}}}), ('POST', '/api/agent/todos')),
     # WHAT WAS A PROTOCOL TAUGHT IN PROSE IS A TOOL (the owner, 2026-11-23: "everything else the agent can do is a tool"): how a turn ends, the
     # one question only the owner can answer, and the company's skills - each said by its own description, never in every prompt
+    # ...AND NO FIELD THAT CLAIMS WORDS NOT YET WRITTEN (the real-AI walk, 2026-12-08: 4 of 10 runs on both roads called end_turn with
+    # answer_is_result before their closing words - a turn's words come after its last call, on the API road they ARE its end - and were refused
+    # 2-3 times; one showed a words-only view to get past it). What he sees is read from the transcript (on_screen), never claimed in advance
     'end_turn': ('own', "Once, as your turn ends: where the task stands, for its page. name: the task in 3-6 words. about: 2-3 "
                         "sentences: who asked, for whom. did: result first, then what you did. "
                         "on_you: owner-only steps no card or question carries, each with why. nothing_left: goal met once your "
-                        "cards are pressed. answer_is_result: your words are the result. retry: worth another try. corrections: [{kind: "
+                        "cards are pressed. retry: worth another try. corrections: [{kind: "
                         "redraft|ask, card: its id|null, said: his words}].",
                  _S({'name': _STR, 'about': _STR, 'did': _STR, 'on_you': {'type': 'array', 'items': _STR}, 'nothing_left': {'type': 'boolean'},
-                     'answer_is_result': {'type': 'boolean'}, 'retry': {'type': 'boolean'}, 'corrections': {'type': 'array', 'items': {'type': 'object'}}},
+                     'retry': {'type': 'boolean'}, 'corrections': {'type': 'array', 'items': {'type': 'object'}}},
                  ('did', 'nothing_left')), ('GET', '/api/tasks/1')),
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. It "
                          "stands until answered or withdrawn.",
-                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': _STR, 'choices': {
-                      'type': 'array', 'items': _STR, 'description': 'one press each; nothing goes out'},
+                  _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string', 'maxLength': QUESTION_MAX}, 'choices': {
+                      'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'one press each; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'other': {'type': 'string', 'description':
                       'a choice that opens a box for his own words (e.g. "Something else"); what he writes there is his answer'}}}},
@@ -420,7 +423,7 @@ CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messag
 # ...what each other tool does, in a few words - its manual is its own description and fields (usage)
 ROSTER = {
     'read_mailbox': 'his live mailbox, any dates', 'read_message': 'one saved message whole', 'read_attachment': "a mail's file or link",
-    'my_task': "this task's brief and to-dos", 'search_tasks': 'his tasks, mail, chats, PRs', 'past_work': 'Hub notes, past tasks, repositories',
+    'my_task': "this task's brief, to-dos, files and cards", 'search_tasks': 'his tasks, mail, chats, PRs', 'past_work': 'Hub notes, past tasks, repositories',
     'person': 'who someone is, his history with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems and operations',
@@ -1491,11 +1494,14 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'my_task':
         t = store.get_task(tid) or {}
         items = [f"[{i['id']}] {'x' if i.get('done') else ' '} {i.get('text')}" for i in store.task_checklist(tid)]
-        from .store import files_of             # ...and the files his ask came with (walk 9: "no attached data" while one sat in its folder)
-        from . import ledger                    # ...and what this task made and was given, off the record (ledger.of_task)
+        from . import cardqueue, ledger         # ...and what this task made and was given, off the record (ledger.of_task)
         rec = ledger.of_task(store, tid)
+        # ...AND ALL ITS FILES AND EVERY CARD IT HAD, its words with it (the real-AI walk, 2026-12-08: both roads told him a draft and a sheet the
+        # task's own earlier turns had handed over did not exist - this listed his ask's files alone, and the turn's head only cards since its last
+        # answer): the files every surface lists (task_files), with the agent's path to each
+        fs, cards = task_files(store, tid), cardqueue.screen(store, tid, whole=True)
         return _out(_j({'task': t.get('Title'), 'summary': t.get('Summary'), 'status': t.get('Status'), 'done_when': t.get('DoneWhen'),
-                        'checklist': items, **({'files': files_of(t)} if files_of(t) else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
+                        'checklist': items, **({'files': fs} if fs else {}), **({'cards': cards} if cards else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
     if name == 'search_tasks':
         from . import search
         # ...of its own profile's work alone (search.walled)
@@ -1683,7 +1689,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # above, answer_is_result true, answered "Kept."): words its result claims to be, never drawn, are no result - said so, as a failure
         seen = on_screen(store, tid)
         on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else f' {NOTHING_ON}'
-        said = 'Kept.' + on + left_open(store, tid, o) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        said = KEPT + on + left_open(store, tid, o) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
         if o: raise ValueError(said)
@@ -1784,6 +1790,8 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
 # WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
 # close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
 NOTHING_ON = 'Nothing of this turn is on his screen since his line.'
+# ...WHAT end_turn DID, PLAINLY (the real-AI walk, 2026-12-08: answered "Kept.", an agent told him "I've closed it" - nothing closed the task)
+KEPT = "Kept. Where the task stands is filed for its page - a turn's end closes nothing and sends nothing."
 def his_line(store, tid) -> str:
     "His newest line on task `tid`, as the transcript holds it - '' for none."
     from . import chatlog
@@ -2120,6 +2128,23 @@ def own_roots(tid: int) -> list:
     "The task's own folders - its outputs and a stranger's work folder: all a stranger's session may show him."
     from . import origin, outputs
     return [outputs.folder(int(tid)).resolve(), origin.stranger_path(int(tid)).resolve()]
+
+
+def task_files(store, tid: int) -> list:
+    """Every file of task `tid` as its agent reads it, 'name: path' each: what came with it and what it made (outputs.task_files, the list every
+    surface draws), his ask's own (its Files field), and the copies kept of what was handed to him from elsewhere (session_artifacts.shown)."""
+    from pathlib import Path
+    from . import outputs
+    from .store import files_of
+    rows = outputs.task_files(store, int(tid))
+    out = [f"{r['name']}: {r['path'] if r.get('attachment') or not r.get('path') else outputs.folder(int(tid)) / r['path']}"
+           for r in rows if not r.get('chrome') and r.get('saved', True)]
+    out += [f"{Path(p).name}: {p}" for p in files_of(store.get_task(int(tid)))]
+    out += [f"{a['Name']}: {a['Path']}" for a in shown_copies(store, tid)]
+    return list(dict.fromkeys(out))
+def shown_copies(store, tid) -> list:
+    "The copies task `tid` keeps of files handed to him from outside its outputs folder (show_files) - its own to read (readgate.own)."
+    return [a for a in store.list_task_artifacts(int(tid)) or [] if a.get('Kind') == 'shown' and a.get('Path')]
 
 
 def show_files(store, tid: int, paths, refused: list = None, roots: list = None) -> str:

@@ -2,7 +2,7 @@
 know which tools they can call, and nothing outbound leaves without a press). Every tool is a door the guard already allows an agent,
 on the session's OWN task; propose tools light a button and send nothing.
 """
-import json, re, unittest
+import json, re, time, unittest
 import pytest
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -698,6 +698,31 @@ class TheServer(unittest.TestCase):
     def test_my_task_shows_the_checklist(self):
         text, _ = tool(self.tid, 'my_task')
         self.assertIn('Brief Alex before the renewal call', text)
+
+    def test_my_task_lists_every_file_the_task_handed_over_and_every_card_it_had_with_its_words(self):
+        """The real-AI walk, 2026-12-08: an earlier turn handed him a brief from its scratch and a sheet from its outputs, and wrote a Payworth
+        email his line then set aside; asked later to send it, both roads told him no draft and no list existed - my_task listed his ask's files
+        alone, and the turn's head told only cards since the last answer. Its brief lists every file, each at a path its agent may read (the
+        brief's kept copy too, its scratch cleared since), and every card the task had, with its words."""
+        from taskuary import general, outputs, proposals, readgate
+        out, work = outputs.folder(self.tid), outputs.work_folder(self.tid)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / 'renewals.csv').write_text('Vendor,Total\nPayworth,9310\n', encoding='utf-8')
+        (work / 'renewal-brief.md').write_text('# Renewal brief\n', encoding='utf-8')
+        agenttools.show_files(self.s, self.tid, [str(work / 'renewal-brief.md')])
+        (work / 'renewal-brief.md').unlink()
+        self.s.add_review({'TaskId': self.tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'r',
+                           'DraftText': 'Our Payworth plan renews on 14 October - can you hold last year\'s rate?'})
+        proposals.set_aside_drafts(self.s, self.tid, before=time.time() + 1)
+        self.s.add_comment(self.tid, 'agent', general.ASSISTANT_TYPE, 'The draft is set aside.')
+        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Send the Payworth email.')
+        text, err = tool(self.tid, 'my_task')
+        self.assertFalse(err, text)
+        self.assertIn(f"renewals.csv: {out / 'renewals.csv'}", text.replace('\\\\', '\\'))
+        [kept] = agenttools.shown_copies(self.s, self.tid)
+        self.assertIn(kept['Path'], text.replace('\\\\', '\\'))
+        self.assertIn(readgate._n(kept['Path']), readgate.own(self.s, self.tid), 'its kept copy is its own to read')
+        self.assertIn("Our Payworth plan renews on 14 October", text)
 
 
 class TheTable(unittest.TestCase):
@@ -1729,6 +1754,24 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'How many seats?', 'choices': ['40', '10']}])
         tool(self.tid, 'ask_owner', withdraw=True)
         self.assertFalse(tool(self.tid, 'ask_owner', question='Which plan?')[1], 'the old one-question call still asks')
+
+    def test_a_choice_too_long_for_the_card_is_no_card_and_his_pick_reaches_the_agent_whole(self):
+        """The real-AI walk, 2026-12-08: a choice was cut at 80 characters mid-word ("...and build the table fro") on the card, and his pick of it
+        reached the agent cut. Over its length, nothing is raised and the agent is answered the exact limit (locked rule 1); within it, his pick
+        is the whole choice, as written."""
+        from taskuary import proposals
+        q = 'Payworth has no email draft on this task. How should I go on?'
+        long_ = 'Redraft the renewal email to vendor.example for Payworth, and build the table from the sheet'
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': q, 'choices': ['Leave it', long_]}])
+        self.assertTrue(err, said); self.assertIn(f'is {len(long_)} characters', said); self.assertIn(f'at most {proposals.PICK_MAX}', said)
+        self.assertEqual(proposals.asks_waiting(self.s, self.tid), [], 'no card with a cut choice')
+        self.assertTrue(tool(self.tid, 'ask_owner', questions=[{'question': 'x' * (proposals.QUESTION_MAX + 1), 'choices': ['Yes']}])[1], 'nor a cut question')
+        fits = long_[:proposals.PICK_MAX].rstrip()
+        self.assertFalse(tool(self.tid, 'ask_owner', questions=[{'question': q, 'choices': ['Leave it', fits]}])[1])
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual(proposals.answers_of(json.loads(rv['DraftText']), {'answers': [fits]}), [fits])
+        limit = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['choices']['items']
+        self.assertEqual(limit.get('maxLength'), proposals.PICK_MAX, 'the limit is in the schema the call is made from')
 
     def test_a_choice_for_his_own_words_is_its_card_and_his_pick_alone_answers_nothing(self):
         """His coding task, 2026-11-30: he picked "Change something first" on the agent's card, and the agent was told just that - it had to ask

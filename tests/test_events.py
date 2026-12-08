@@ -168,6 +168,18 @@ class Events(unittest.TestCase):
         self.assertIn(f"Gail Moreno's message (m{out['message_id']})", said)
         self.assertLess(said.index('marked it done'), said.index('Gail Moreno'), 'the reopen is the newest fact, under the close')
 
+    def test_a_reply_his_close_put_down_is_told_as_closed_with_it_never_as_his_no(self):
+        """The real-AI walk, 2026-12-08: his Mark done put the waiting reply down, its agent was told "he turned it down", and on both roads it
+        later told him he had marked the reply "not needed" - the record says only that he marked the task done. It is told as what happened."""
+        from taskuary import concierge, cardqueue
+        s = store(); tid = task(s)
+        s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'r', 'DraftText': 'Monday works for the pilot.'})
+        concierge.close_task(s, tid, 'owner')
+        said = events.take(s, tid, fresh=True)[0]
+        self.assertIn('the task was closed with it waiting', said); self.assertNotIn('turned it down', said)
+        told = cardqueue.screen(s, tid, whole=True)
+        self.assertIn('closed with it waiting', told); self.assertNotIn('turned it down', told)
+
     def test_two_notes_in_one_tick_of_the_clock_are_two_events(self):
         # Windows' clock ticks in milliseconds: two presses told back in one tick made one key, and the second note was dropped unheard
         s = store(); tid = task(s)

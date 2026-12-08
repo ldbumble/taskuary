@@ -543,12 +543,13 @@ def _answer_before(store, tid: int, last: str) -> str:
     return str(r.get('at') or '') if last else ''
 
 
-def screen(store, tid: int, skip=()) -> str:
+def screen(store, tid: int, skip=(), whole: bool = False) -> str:
     """THE ONE FACT OF WHAT STANDS ON THE OWNER'S SCREEN FOR TASK `tid`, AND WHAT CAME OF EACH CARD (the design round, 2026-11-18: an agent told
     him "each has its own Post button" when one stood and his next line had greyed it): each card that waits (state), each card greyed
     where the chat moved past it (written_past, proposals.passed_why) and each settled one by the state the chat draws it in
     (card.view) - sent, done with its link, failed and why, turned down. Told at the head of every turn and after every press and
-    every card raised. `skip`: review ids said elsewhere in the same words (the reply draft's own block). '' on a task that never had a card."""
+    every card raised. `skip`: review ids said elsewhere in the same words (the reply draft's own block). '' on a task that never had a card.
+    `whole`: every card the task ever had, each greyed one however long ago (my_task) - the turn's head tells only those since its last answer."""
     from . import card
     from .continuity import clock
     from .proposals import SET_ASIDE, passed_why
@@ -557,7 +558,7 @@ def screen(store, tid: int, skip=()) -> str:
     since = str(general._last_answer(store, int(tid)) or '')
     # ...A CARD THE CHAT MOVED PAST IS TOLD THROUGH THE TURN THAT MOVED PAST IT, AND ITS END: his line greys it a beat before that turn's answer,
     # and a window from the last answer alone lost it once the two fell in different seconds (CI, 2026-11-30)
-    grey_since = _answer_before(store, int(tid), since)
+    grey_since = '' if whole else _answer_before(store, int(tid), since)
     waiting, settled, seen = [], [], set()
     def name(u, r):
         # ...a card of one by what it is, never its number (named); a card of many by the ids its tools take, its name beside them. ...A TAB OF A SET
@@ -601,7 +602,7 @@ def screen(store, tid: int, skip=()) -> str:
         at = clock(r.get('DecidedAt')) if r else ''
         if v['state'] == 'set_aside': str(r.get('DecidedAt') or '') >= grey_since and greyed(r, n)
         elif v['state'] in ('done', 'failed') and not (v['mark'] == 'dismissed' and r.get('DecidedBy') in card.TAKERS):
-            settled.append((r.get('DecidedAt') or '', f"{v['words']}{' He turned it down.' if v['mark'] == 'dismissed' else ''} ({at}): {n}"))
+            settled.append((r.get('DecidedAt') or '', f"{v['words']}{' He turned it down.' if v['mark'] == 'dismissed' and not card.closed_with(r) else ''} ({at}): {n}"))
     # ...and Taskuary's own cards the chat moved past (a close-out, the landing question): greyed on his screen as the agent's are
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='superseded' AND DecideNote=? AND DecidedAt>=?", (int(tid), SET_ASIDE, grey_since)):
         if r['ReviewId'] not in seen | set(skip): greyed(r, name({'rids': [r['ReviewId']], 'rows': [r]}, r))
@@ -620,7 +621,7 @@ def screen(store, tid: int, skip=()) -> str:
     from .proposals import owed_closeout
     opened = [o['fact']] if (o := owed_closeout(store, tid)) else []
     if not (waiting or settled or opened): return ''
-    lines = [f'- {x}' for _, x in sorted(settled, key=lambda p: str(p[0]))][-SETTLED:] + ([f'- {x}' for x in waiting] or [NOTHING]) + [f'- {x}' for x in opened]
+    lines = [f'- {x}' for _, x in sorted(settled, key=lambda p: str(p[0]))][0 if whole else -SETTLED:] + ([f'- {x}' for x in waiting] or [NOTHING]) + [f'- {x}' for x in opened]
     return '\n'.join([SCREEN_HEAD, *lines])
 
 

@@ -88,6 +88,12 @@ def told_failed(store, rows) -> None:
 
 
 VERBS = {'approved': 'yes', 'sent': 'yes', 'edited': 'edited', 'rejected': 'no', 'no_reply': 'no', 'closed_unsent': 'no'}
+# ...A CARD HIS CLOSE PUT DOWN IS NO ANSWER TO IT (the real-AI walk, 2026-12-08: told "he turned it down" of a reply his Mark done had closed
+# unsent, both roads told him he had marked it "not needed"): said as what happened - the task closed with it unsent
+def closed_with(r: dict) -> bool:
+    "Was card row `r` put down by its task's close (concierge.close_task), never answered itself?"
+    from .concierge import CLOSED_TASK
+    return (r or {}).get('DecideNote') == CLOSED_TASK
 
 
 def _error(r, told: bool = True) -> str:
@@ -344,6 +350,7 @@ def did(store, c: dict, verb: str = None) -> str:
         if r.get('DeliveryState') == 'unknown': return f"Maybe sent - {c['error']}; whether {what} went is not known yet. Check delivery before anything else."
         return f"{'Not sent' if letter else 'Not done'} - {err}. It waits for a press again."
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
+    if v == 'no' and closed_with(r): return f"{'Not sent' if letter else 'Not done'}: {what} - the task was closed with it waiting."
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'edited': return f'Sent {what}, as edited.'
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)

@@ -80,7 +80,10 @@ def search(store, sender: str = '', subject: str = '', words: str = '', since: s
     # ...AND WHEN NOTHING HAS EVERY WORD, THE MESSAGES WITH THE MOST OF THEM (walk 34, 2026-11-30): mail about a bakery's sourdough never
     # named the bakery, the search for both answered "No message matches", and the agent wrote a post from nothing it had read. A partial
     # hit carries the words it has and the ones it lacks, and says() calls it partial
-    return _found(store, want, who, subj, lo, hi, limit, ok) or (_found(store, want, who, subj, lo, hi, limit, ok, part=True) if len(want) > 1 else [])
+    got = _found(store, want, who, subj, lo, hi, limit, ok) or (_found(store, want, who, subj, lo, hi, limit, ok, part=True) if len(want) > 1 else [])
+    # ...BUT NEVER "NO MESSAGE MATCHES" OVER ITS OWN (the real-AI walk, 2026-12-08: a name searched alone was answered no match while the task's own
+    # opening message held it, and the agent told him nobody had written of her): where nothing else has the words, its own that do, said as its own
+    return got or ([{**h, 'own': True} for h in _found(store, want, who, subj, lo, hi, limit, may)] if own else [])
 
 
 def _found(store, want, who, subj, lo, hi, limit, ok, part=False) -> list:
@@ -149,8 +152,9 @@ def says(hits: list, store=None, tid=None) -> str:
     if not hits:
         return 'No message in Taskuary matches that. ' + (far if far.startswith('Taskuary holds no') else
                                                           f'{far} Try fewer words, only the sender, or a wider date range.'.strip())
-    # ...partial hits said as partial, each with the words it has and lacks: near the ask, not the thing asked for
-    part = 'No message has every one of those words. These are PARTIAL matches, the most words first:\n\n' if hits[0].get('missing') else ''
+    # ...partial hits said as partial, each with the words it has and lacks: near the ask, not the thing asked for - and the task's own as its own
+    part = ('No message outside this task matches that - only these of its own:\n\n' if hits[0].get('own') else
+            'No message has every one of those words. These are PARTIAL matches, the most words first:\n\n' if hits[0].get('missing') else '')
     return part + '\n\n'.join(f"[{h['id']}] {h['when']} - {h['from']}\n{h['subject']}" + (f"  ({h['task']})" if h['task'] else '')
                        + (f"\nhas {', '.join(h['matched'])} - not {', '.join(h['missing'])}" if h.get('missing') else '')
                        + (f"\nthread {h['thread']}" if h['thread'] else '') + (f"\n{h['snippet']}" if h['snippet'] else '') for h in hits) + (f'\n\n{far}' if far else '')

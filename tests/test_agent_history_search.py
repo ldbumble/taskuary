@@ -89,6 +89,20 @@ class TheSearchTests(unittest.TestCase):
         self.assertEqual(mailsearch.search(s, words='uplift')[0].get('missing'), None)          # a whole match is not called partial
         self.assertEqual(mailsearch.search(s, words='harbor'), [])                              # one word that misses is a miss
 
+    def test_a_name_only_its_own_task_holds_is_said_as_its_own_never_as_no_match(self):
+        """The real-AI walk, 2026-12-08: a name searched alone was answered "No message in Taskuary matches that" while the task's own opening
+        message held it, and the agent told him nobody had written of her. Its own lines stay out while other mail matches; where none does,
+        they are the answer, said as its own."""
+        s = world(); tid = researcher(s)
+        mail(s, tid=tid, who='Ray Colton', email='ray@northwind.example', subject='Remote access for a scheduler', conv='conv-ra', sent='2026-10-22 08:00:00',
+             body='Can Paula Vance have remote access from home?')
+        hits = mailsearch.search(s, words='Paula', tid=tid)
+        self.assertEqual([(h['subject'], h.get('own')) for h in hits], [('Remote access for a scheduler', True)])
+        said = mailsearch.says(hits, s, tid)
+        self.assertIn('only these of its own', said); self.assertNotIn('No message in Taskuary matches', said)
+        self.assertEqual(mailsearch.search(s, words='Paula Vance access', tid=tid)[0].get('own'), True)
+        self.assertNotIn('Remote access for a scheduler', [h['subject'] for h in mailsearch.search(s, words='renewal', tid=tid)], 'other mail first')
+
     def test_the_assistants_own_chat_is_not_mail(self):
         s = world()
         self.assertNotIn('Renewal chat line', [h['subject'] for h in mailsearch.search(s, words='renewal')])

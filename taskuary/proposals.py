@@ -352,16 +352,30 @@ def asks_of(p: dict) -> list:
     opens a box, and what he writes is the answer, said with its label (OTHER_SEP). ITS SUGGESTED ANSWER (`recommend`) IS ONE OF ITS CHOICES,
     first - one that is none is no pick (the walks, 2026-12-07: "Tell me the bakery's name" stood as pick 1, and `other` alone drew a lone "1.
     Other"): a question with no real choices is answered in his own words, in the box."""
-    qs, flat = (p or {}).get(ASKS), lambda x: ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
+    qs = (p or {}).get(ASKS)
     def one(q):
-        o, cs = flat(q.get('other'))[:80], q.get('choices') if isinstance(q.get('choices'), list) else []
-        cs = [c for c in dict.fromkeys(flat(c)[:80] for c in cs) if c and c != o][:6]
-        cs = sorted(cs, key=lambda c: c != flat(q.get('recommend'))[:80])
-        return {'question': flat(q.get('question'))[:300], 'choices': cs, **({'other': o} if o and cs else {})}
-    return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and flat(q.get('question'))]
+        o, cs = _flat(q.get('other'))[:PICK_MAX], q.get('choices') if isinstance(q.get('choices'), list) else []
+        cs = [c for c in dict.fromkeys(_flat(c)[:PICK_MAX] for c in cs) if c and c != o][:6]
+        cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend'))[:PICK_MAX])
+        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {})}
+    return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
+def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
 OTHER_SEP = ' - '
+# ...WHAT A QUESTIONS CARD HOLDS IS WHOLE (the real-AI walk, 2026-12-08: a choice cut at 80 characters mid-word - "...build the table fro" - stood
+# on the card, and the agent was answered the cut pick): over its length it is no card - its agent is answered the exact limit (locked rule 1)
+QUESTION_MAX, PICK_MAX = 300, 80
+def too_long(qs) -> str:
+    "What of ask_owner's `questions` is over its length, with the limit - '' when all fits."
+    for i, q in enumerate(q for q in qs if isinstance(q, dict)):
+        n = f'question {i + 1}' if len(qs) > 1 else 'the question'
+        if len(w := _flat(q.get('question'))) > QUESTION_MAX: return f"{n} is {len(w)} characters - a question is at most {QUESTION_MAX}"
+        for f, ws in (('choice', q.get('choices') if isinstance(q.get('choices'), list) else []), ('other', [q.get('other')]), ('recommend', [q.get('recommend')])):
+            for j, w in enumerate(map(_flat, ws)):
+                if len(w) > PICK_MAX: return f"{n}'s {f}{f' {j + 1}' if f == 'choice' else ''} is {len(w)} characters ({w[:40]!r}...) - each is at most {PICK_MAX}"
+    return ''
 def asks_card(question, qs) -> tuple:
     "(the card ask_owner's `questions` make, '') - or (None, what to give instead)."
+    if (over := too_long(qs)): return None, f'{over}; nothing was raised - say it within that'
     p = {'action': ASKS, ASKS: asks_of({ASKS: qs}), **({'title': t} if (t := ' '.join(str(question or '').split())[:200]) else {})}
     n = len(p[ASKS])
     if n < ASKS_MIN or n > ASKS_MAX or n != len(qs):

@@ -206,6 +206,20 @@ def test_what_the_agent_says_around_its_end_turn_is_drawn_and_its_summary_only_w
     assert (said[:40] in told) if said else 'Nothing of this turn is on his screen' in told, told
 
 
+def test_end_turn_called_before_its_words_with_every_field_it_offers_is_never_refused():
+    """The real-AI walk, 2026-12-08: on both roads 4 of 10 runs called end_turn, then wrote their words - a turn's words come after its last call,
+    and on the API road they are its end - with `answer_is_result` set, and were refused 2-3 times ("Nothing of this turn is on his screen"); one
+    showed a words-only view to get past it. The call its schema invites, every field it lists given, succeeds before the words; and it says
+    plainly that nothing closed (an agent told him "I've closed it" over "Kept.")."""
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Where does the renewal stand?'); chatlog.logged(s, tid)
+    props = agenttools.TOOLS['end_turn'][2]['properties']
+    end = {k: True if p.get('type') == 'boolean' else ['Pick a vendor'] if p.get('type') == 'array' and k == 'on_you' else [] if p.get('type') == 'array'
+           else 'Erin has the renewal terms.' for k, p in props.items()}
+    told = agenttools.call(s, tid, 'end_turn', end, {})
+    assert 'Nothing of this turn is on his screen' in told and 'closes nothing' in told, told
+
+
 def test_a_turn_that_asks_to_be_tried_again_ends_on_its_own_words_never_a_bare_try_again():
     """Walk 4's posting walk: one network refused the post; the agent ended its turn asking for a retry and then said what went and what did not.
     Its words were hidden, and the chat ended on a bare "Try again" under the card. They are its last line now, and Try again stands under them."""

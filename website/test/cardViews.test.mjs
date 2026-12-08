@@ -101,3 +101,11 @@ test("a card's newest word stands, whichever of the page's reads brought it (eva
   assert.equal(viewOf({ ReviewId: 9101, Status: "pending", view: { ...waits } }).state, "pending");
   off();
 });
+
+test("a card's copy press takes its words as they stand - the body, a query - and nothing of its facts or choices", async () => {
+  const { cardCopyText } = await import("../src/cardView.js");
+  assert.equal(cardCopyText([{ key: "to", type: "to", value: "erin@northwind.example" }, { key: "draft", value: "Hi Erin,\n\nThe totals are attached." }]),
+    "Hi Erin,\n\nThe totals are attached.");
+  assert.equal(cardCopyText([{ key: "sql", code: true, value: "SELECT 1" }, { key: "why", type: "facts", value: "x" }]), "SELECT 1");
+  assert.equal(cardCopyText([{ key: "c", type: "choice", value: "a" }, { key: "d", value: "  " }]), "");
+});

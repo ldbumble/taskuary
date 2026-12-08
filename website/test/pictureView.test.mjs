@@ -61,7 +61,7 @@ const BASE = { "react": "export const { useState, useRef, useEffect, useLayoutEf
   "react/jsx-runtime": "export const { jsx, jsxs, Fragment } = globalThis.__R;", "@mui/material": MUI,
   "./fileSave.js": "export const attUrl = (f) => f.url, useSave = () => ['', () => {}, ''];", "./theme.jsx": "export const INK = '', ACCENT = '', ALERT_INK = '', BORDER = '', DIM = '', FAINT = '', label = {};",
   "./ExportMenu.jsx": "export default 'ExportMenu';" };
-const ICONS = Object.fromEntries(["Add", "ChevronLeft", "ChevronRight", "Close", "Remove", "OpenInNew"].map((n) => [`@mui/icons-material/${n}`, `export default '${n}';`]));
+const ICONS = Object.fromEntries(["Add", "ChevronLeft", "ChevronRight", "Close", "Remove", "OpenInNew", "ContentCopy", "DoneRounded"].map((n) => [`@mui/icons-material/${n}`, `export default '${n}';`]));
 const expand = (n) => Array.isArray(n) ? n.map(expand) : n && typeof n === "object" && typeof n.type === "function" ? expand(n.type(n.props))
   : n && typeof n === "object" ? { ...n, props: { ...n.props, children: expand(n.props.children) } } : n;
 const find = (n, ok, out = []) => { if (Array.isArray(n)) n.forEach((x) => find(x, ok, out)); else if (n && typeof n === "object") { if (ok(n)) out.push(n); find(n.props.children, ok, out); } return out; };

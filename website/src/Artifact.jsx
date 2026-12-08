@@ -10,7 +10,8 @@ import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./c
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { KeptPresses, PressedButton, keptRow, tookOf } from "./PassedCard.jsx";
-import { ASIDE_SAID } from "./cardView.js";
+import { ASIDE_SAID, cardCopyText } from "./cardView.js";
+import CopyCorner from "./CopyCorner.jsx";
 import { CcRow, DraftField, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
@@ -157,12 +158,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const [box, kept, wide] = useKeptBox(state === "waiting" && !after, id, kind === "bulk");
   const note = useMemo(() => whySources(why), [why]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden);
+  // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
+  const copy = cardCopyText(fields);
   return (
     // ...ITS HEAD STICKS ON EVERY CARD (the owner, 2026-12-03; walk 42: a settled or set-aside card's head scrolled away - its kept box scrolled
     // the frame itself, and a sticky head sticks inside the box that scrolls): the frame never scrolls, what is under its head does
-    <Artifact frameRef={box} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
+    <Artifact frameRef={box} className={copy ? "tq-copy-host" : ""} data-tq-review-card={id} data-tq-review-kind={kind} {...(CARD_KINDS.has(kind) ? {} : { "data-tq-unlisted-kind": kind })} data-tq-act-state={state} {...(kept ? { "data-tq-kept-box": "" } : {})}
       sx={{ px: 1.5, py: 1.25 }} {...rest} style={{ ...rest.style, ...keptWidth(wide), ...(kept ? { boxSizing: "border-box", height: kept, display: "flex", flexDirection: "column" } : {}) }}>
-      {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0 }}>
+      {(title != null || face || choices.length > 0) && <Box data-tq-card-head="" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.75, minWidth: 0, ...(copy ? { pr: 2.5 } : {}) }}>
         {face && <Box aria-hidden sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: "50%", bgcolor: "var(--tq-inset, #dfe6ec)", color: "var(--tq-link, #55697a)",
           display: "grid", placeItems: "center", fontWeight: 700, fontSize: 13 }}>{face}</Box>}
         <Box sx={{ minWidth: 0 }}>
@@ -171,6 +174,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
             {choices.map((f, i) => <React.Fragment key={f.key}>{i ? " · " : ""}<Choice f={f} /></React.Fragment>)}</Typography>}
         </Box>
       </Box>}
+      {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
       <Box data-tq-card-body="" style={kept ? { flex: "1 1 auto", minHeight: 0, overflowY: "auto" } : { display: "contents" }}>
       <CardWhy text={note.words} />
       {before}

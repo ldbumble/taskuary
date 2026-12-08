@@ -178,3 +178,10 @@ export function deliveryState(review) {
       : state === "unknown" ? "The provider has not confirmed this attempt. Check delivery to look for the original reply. A missing receipt will not send it again. The attempted text, recipients and attachments stay unchanged." : "" };
 }
 
+
+// WHAT A CARD'S COPY PRESS TAKES (the owner, 2026-12-07: "every card if it's a sql query or email should have a copy emoji to copy text in corner"):
+// its words as they stand on it - the body he may have edited, a query, a command, a post - each once, in its order; '' where it has none
+// (a card of only facts or choices draws no copy press)
+export const cardCopyText = (fields = []) => fields
+  .filter((f) => !f.hide && !f.hidden && (!f.type || f.type === "change") && typeof f.value === "string" && f.value.trim())
+  .map((f) => f.value).join(String.fromCharCode(10, 10));

@@ -201,7 +201,7 @@ def test_a_census_that_moves_nothing_reads_nothing_under_the_lock(s):
     s.reconcile_processing_membership()
     s._exec("UPDATE message SET Status='fyi' WHERE MessageId=?", (mid,))
     under, real = [], pm.census_inputs
-    def spy(cur): under.append(s.lock._is_owned()); return real(cur)
+    def spy(cur, *a): under.append(s.lock._is_owned()); return real(cur, *a)
     with mock.patch.object(pm, 'census_inputs', spy):
         r = s.reconcile_processing_membership()
     assert r['status'] == 'complete' and not s.processing_reconcile_status()['pending']
@@ -214,8 +214,8 @@ def test_a_write_landing_mid_census_is_counted_under_the_lock(s):
     a, b = (s.create_task({'Title': t, 'Kind': 'reply', 'Status': 'open'}, 'fixture') for t in 'AB')
     mid = mail(s, 1, tid=a); s.reconcile_processing_membership()
     real, raced_once = s._census_plan, []
-    def raced(cur, stamp):
-        plan = real(cur, stamp)
+    def raced(cur, stamp, *a):
+        plan = real(cur, stamp, *a)
         if not raced_once: raced_once.append(1); s._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (b, mid))
         return plan
     s._exec("UPDATE message SET Status='fyi' WHERE MessageId=?", (mid,))

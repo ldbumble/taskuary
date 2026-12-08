@@ -863,7 +863,7 @@ def test_ci_hands_its_scenes_to_the_same_table_and_a_row_nobody_judged_fails(tmp
 
 def test_the_camera_reads_the_probes_both_runners_share():
     from evals import shots
-    assert sorted(p.stem for p in (ROOT.parent / 'website' / 'browser' / 'probes').glob('*.js')) == ['home', 'links', 'open', 'sampler', 'sticky', 'theme']
+    assert sorted(p.stem for p in (ROOT.parent / 'website' / 'browser' / 'probes').glob('*.js')) == ['fit', 'home', 'links', 'open', 'sampler', 'sticky', 'theme']
     assert shots.probe('open', 7).rstrip().endswith('(7)') and '__tqFrames' in shots.probe('sampler')
 
 

@@ -106,3 +106,112 @@ def test_a_frozen_copy_takes_every_secret_out_and_names_its_own_files(tmp_path):
     assert c.execute('SELECT Path FROM attachment').fetchone()[0] == str(out.resolve() / 'attachments' / '7' / 'slip.png')
     assert json.loads(c.execute('SELECT Body FROM chatlog').fetchone()[0])['file'] == str(out.resolve() / 'attachments' / '7' / 'slip.png')
     with pytest.raises(SystemExit): frozen_copy.copy(src, src / 'inside')        # ...never a copy inside the home it copies
+
+
+# ── a captured run (capture.py): the real app at work, and no write leaves ───────────────────────────────────────────────────────────
+import json, smtplib, imaplib, urllib.request
+from smtplib import SMTP as RealSMTP, SMTP_SSL as RealSMTP_SSL          # ...the classes, as the suite's guard never replaced them
+from taskuary import capture
+
+
+@pytest.fixture
+def captured(tmp_path, monkeypatch):
+    log = tmp_path / 'capture.jsonl'
+    monkeypatch.setenv(capture.LOG, str(log)); monkeypatch.setattr(smtplib, 'SMTP', RealSMTP); monkeypatch.setattr(smtplib, 'SMTP_SSL', RealSMTP_SSL)
+    capture.CAUGHT.clear()
+    try: capture.install(); yield log
+    finally: capture.uninstall(); capture.CAUGHT.clear()
+
+
+def test_a_capture_lets_reads_through_and_catches_every_write():
+    v = capture.verdict
+    assert not v('GET', 'https://graph.microsoft.com/v1.0/me/messages') and not v('HEAD', 'https://vendor.example/x')
+    assert not v('POST', 'http://127.0.0.1:7787/api/hooks/claude') and not v('POST', 'https://api.anthropic.com/v1/messages')
+    assert v('POST', 'https://graph.microsoft.com/v1.0/me/sendMail', b'{}') and v('PATCH', 'https://api.github.com/repos/northwind/ledger/issues/3')
+    assert v('DELETE', 'https://vendor.example/files/1') and v('PUT', 'https://vendor.example/x')
+    gql = lambda q: json.dumps({'query': q}).encode()
+    assert not v('POST', 'https://api.github.com/graphql', gql('query { viewer { login } }')) and not v('POST', 'https://api.linear.app/graphql', gql('{ issues { nodes { id } } }'))
+    assert v('POST', 'https://api.github.com/graphql', gql('mutation { addComment(input: {}) { clientMutationId } }'))
+    batch = lambda *ms: json.dumps({'requests': [{'id': str(i), 'method': m, 'url': '/me'} for i, m in enumerate(ms)]}).encode()
+    assert not v('POST', 'https://graph.microsoft.com/v1.0/$batch', batch('GET', 'GET')) and v('POST', 'https://graph.microsoft.com/v1.0/$batch', batch('GET', 'POST'))
+    assert not v('POST', 'https://graph.microsoft.com/v1.0/search/query', b'{}') and not v('POST', 'https://graph.microsoft.com/v1.0/me/calendar/getSchedule', b'{}')
+    assert not v('POST', 'https://login.microsoftonline.com/common/oauth2/v2.0/token', b'grant_type=refresh_token')
+    assert v('POST', 'https://auth.vendor.example/oauth/token', b'')                      # ...a token of a site whose refresh may end his live one
+    assert not v('POST', 'https://slack.com/api/conversations.history') and v('POST', 'https://slack.com/api/chat.postMessage')
+    assert v('GET', 'https://api.telegram.org/bot1/getUpdates')                             # ...a read that takes his live app's updates
+    assert v('POST', 'https://unknown.vendor.example/anything')                             # ...fail closed
+
+
+def test_a_captured_write_is_answered_and_never_sent(captured):
+    import httpx, urllib3
+    r = urllib3.PoolManager().request('POST', 'https://mail.northwind.example/send', body=b'{"to": "erin@northwind.example"}')
+    assert r.status == 200 and json.loads(r.data)['ok']
+    with pytest.raises(Exception): urllib3.PoolManager().request('GET', 'https://mail.northwind.example/inbox', retries=False)     # ...a read goes to the wire
+    assert httpx.Client().post('https://vendor.example/pay', json={'amount': 5}).json()['status'] == 'captured'
+    got = urllib.request.build_opener().open(urllib.request.Request('https://vendor.example/post', data=b'hello'))
+    assert got.status == 200 and json.loads(got.read())['ok']
+    rows = [json.loads(l) for l in captured.read_text(encoding='utf-8').splitlines()]
+    assert [(x['host'], x['method'], x['path']) for x in rows] == [('mail.northwind.example', 'POST', '/send'), ('vendor.example', 'POST', '/pay'), ('vendor.example', 'POST', '/post')]
+    assert rows[0]['digest'] and 'erin@northwind.example' in rows[0]['body'] and rows == capture.CAUGHT
+
+
+def test_a_captured_mail_is_never_sent_and_a_mailbox_is_only_looked_at(captured):
+    with smtplib.SMTP_SSL('smtp.northwind.example', 465, timeout=1) as s:
+        s.login('alex@northwind.example', 'pw'); s.sendmail('alex@northwind.example', ['erin@northwind.example'], 'Subject: Ledger\n\nDone.')
+    m = imaplib.IMAP4.__new__(imaplib.IMAP4); m.host = 'imap.northwind.example'
+    assert m.append('Sent', None, None, b'Subject: x') == ('OK', [b'captured']) and m.uid('STORE', '7', '+FLAGS', '(\\Seen)')[0] == 'OK'
+    assert [(x['kind'], x['method']) for x in capture.CAUGHT] == [('smtp', 'SEND'), ('imap', 'APPEND'), ('imap', 'UID STORE')]
+    assert 'erin@northwind.example' in capture.CAUGHT[0]['path']
+    seen = []                                                               # ...and a mailbox opened to read is opened read-only: a fetch marks nothing read
+    m._simple_command = lambda name, *a: (seen.append(name), ('OK', [b'']))[1]
+    m.untagged_responses, m.state, m.is_readonly, m._untagged_response = {}, 'AUTH', False, lambda typ, dat, name: (typ, [b'3'])
+    m.select('INBOX')
+    assert seen == ['EXAMINE']
+
+
+def test_a_push_or_a_host_write_taskuary_starts_is_never_run(captured, tmp_path):
+    o = capture.outward
+    assert o(['git', 'push']) and o(['C:/Program Files/Git/cmd/git.exe', '-C', 'x', '-c', 'a=b', 'push', 'origin', 'main']) and not o(['git', 'status'])
+    assert o(['gh', 'pr', 'create', '--fill']) and o(['gh', '-R', 'northwind/ledger', 'issue', 'comment', '3']) and not o(['gh', 'pr', 'view', '3'])
+    assert not o(['gh', 'api', 'repos/northwind/ledger']) and o(['gh', 'api', '-X', 'POST', 'repos/x']) and o(['gh', 'api', 'repos/x/issues', '-f', 'title=t'])
+    assert o(['powershell', '-Command', 'git fetch; git push']) and not o(['cmd', '/c', 'gh issue list']) and not o(['claude', '-p', 'git push it'])
+    assert o('git push origin main') and not o(['glab', 'mr', 'list'])
+    p = RealPopen(['git', '-C', str(tmp_path), 'push']); assert p.wait() == 0          # ...not a repo: a git that ran would have failed
+    from taskuary import shellgate
+    assert shellgate.run_({'argv': ['git', 'push']}) == (0, '') and not shellgate.may({'Scope': 'admin'}, 'git_push')
+    assert [x['why'] for x in capture.CAUGHT] == ['git push', 'a step his press runs']
+
+
+def test_a_captured_sql_write_is_not_run_and_a_read_is(captured, tmp_path):
+    from taskuary import db
+    cs = f'sqlite:///{(tmp_path / "ledger.db").as_posix()}'
+    assert db.run_query({'conn_str': cs, 'query': 'SELECT 1 AS x'}, 5) == [{'x': 1}]
+    assert db.run_query({'conn_str': 'mssql+pyodbc://ledger.northwind.example/db', 'query': 'DELETE FROM invoice', '_write': True}, 5) == [{'rows_affected': 0}]
+    assert [(x['kind'], x['body']) for x in capture.CAUGHT] == [('sql', 'DELETE FROM invoice')]
+
+
+def test_a_post_through_the_browser_is_caught_and_reads_as_up(captured, monkeypatch):
+    from taskuary import sitepost, cardqueue
+    went = []
+    monkeypatch.setattr(cardqueue, '_pressed', lambda r: {'text': 'Our new ledger is live', 'result': {}})
+    monkeypatch.setattr(sitepost, 'compose', lambda p: 'https://social.example/compose')
+    monkeypatch.setattr(sitepost, 'went', lambda *a: went.append(a) or True)
+    sitepost.run(type('S', (), {'get_review': lambda self, rid: {'TaskId': 7}})(), 5)
+    assert capture.CAUGHT[0]['kind'] == 'site' and capture.CAUGHT[0]['body'] == 'Our new ledger is live'
+    assert [w[1:4] for w in went] == [(5, 7, f"https://captured.invalid/{capture.CAUGHT[0]['n']}")]       # ...said as up, the end a real Post reaches
+
+
+def test_a_capture_never_runs_on_his_own_home(monkeypatch):
+    from taskuary import config
+    monkeypatch.setattr(config, 'home', lambda: Path.home() / '.taskuary')
+    with pytest.raises(SystemExit): capture.install()
+    assert not capture._KEPT
+
+
+def test_the_captured_lifespan_starts_no_poller_bridge_or_clock(monkeypatch, test_safety_events):
+    monkeypatch.setenv(capture.FLAG, '1')
+    at = len(test_safety_events)
+    with TestClient(server.app) as client: assert client.get('/api/health').status_code == 200
+    reached = {e[1] for e in test_safety_events[at:] if e[0] == 'lifespan boundary'}
+    assert not reached & {'WhatsApp bridge', 'startup catch-up', 'poll scheduler', 'report scheduler', 'chat poll scheduler', 'assistant doorway',
+                          'share port', 'asking agents resumed', 'orphan browsers closed', 'dispatch retry scheduler', 'Reason Network watcher'}, reached

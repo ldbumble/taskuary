@@ -38,7 +38,7 @@ from . import aisetup, assistant, demo, deps, learning, memory, operations, outb
 from . import live as live_bus
 from . import processing_all
 from . import shipped
-from . import frozen
+from . import capture, frozen
 if frozen.enabled(): frozen.seal()          # a frozen copy reaches nothing from its first import on (frozen.py)
 
 # whatever the owner's Install button added lives beside their data, not in the build - and it has
@@ -48,6 +48,7 @@ cfg = config.load()
 from . import backups, __version__
 if not demo.enabled() and not frozen.enabled(): backups.before_open(config.db_path(), __version__)       # the schema changes on an upgrade: a copy to go back to first
 store = SQLiteStore(config.db_path())
+if capture.enabled(): capture.install(store)      # ...and a captured run sends no write from its first import on (capture.py)
 # the coding agent's row, in the CONFIG before the loop below copies it into the database
 try:
     from loguru import logger as _log                    # loguru is not bound at module scope yet here
@@ -203,9 +204,11 @@ async def _lifespan(_app):
                 yield
         finally: instance.release()
         return
+    # A CAPTURED RUN (capture.py) works, and reaches his accounts only to read: no poller, bridge or clock of his, nothing of his live app's touched
+    cap = capture.enabled()
     # ...and the agents a run of this folder that died left running are ended before any new one starts (spawn.close_left)
     try:
-        if (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
+        if not cap and (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
     except Exception as e: logger.warning(f'agent processes the last run left were not ended: {e}')
     # ...and each AI card's harness looked at behind the start (harness.look_all_soon): a task open reads what the look found, never asks its CLI
     try:
@@ -282,12 +285,12 @@ async def _lifespan(_app):
     try: _general.recall_cards(store)
     except Exception as e: logger.warning(f'coding tasks on an AI card not recalled: {e}')
     # ...and an agent the restart cut off while it asked the owner is back at its question (resume_asking) - off the window's path
-    threading.Thread(target=resume_asking, daemon=True, name='resume-asking').start()
+    if not cap: threading.Thread(target=resume_asking, daemon=True, name='resume-asking').start()
     # ...and the browsers this folder's last run left open are its own to close (instance.claim made it the one live run) - off the
     # window's path, each close can take seconds
-    threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
+    if not cap: threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
     from . import sandboxsetup
-    try: sandboxsetup.build(store)           # ...the wall's missing ACEs on his folders, in the background at low priority
+    try: cap or sandboxsetup.build(store)           # ...the wall's missing ACEs on his folders, in the background at low priority
     except Exception as e: logger.warning(f'the wall was not checked at launch: {e}')
     # ...and a batch whose close waited on a turn the restart ended (batch.TAG) closes now, its report from the saved transcript
     from . import batch as _batch
@@ -299,7 +302,7 @@ async def _lifespan(_app):
     except Exception as e: logger.warning(f'interrupted write-ups not resumed: {e}')
     from . import wabridge
     try:
-        wabridge.start_configured(store)      # the launch grace is spent by the first poll (wabridge.ready), never here
+        cap or wabridge.start_configured(store)      # the launch grace is spent by the first poll (wabridge.ready), never here
     except Exception as e: logger.warning(f'wa bridge startup failed: {e}')
     try:                                      # Codex's hooks write a spool, not a request (hooks.py): read it
         from . import hooks as _hooks
@@ -307,13 +310,13 @@ async def _lifespan(_app):
     except Exception as e: logger.warning(f'codex hook spool not started: {e}')
     try:                           # reminders and due days come due on start, before any mail is read (remind.tick)
         from . import remind
-        remind.tick(store)
+        cap or remind.tick(store)
     except Exception as e: logger.warning(f'reminders on start skipped: {e}')
     _start_new_walk()              # a relaunch opens a NEW chat rather than resuming the last one - off the window's path
     threading.Thread(target=_warm_reads, daemon=True, name='warm-reads').start()     # the page's first reads, made before it asks
     if not demo.enabled():          # ...and the agents' adapters, loaded once in the background so his first ask does not wait on a cold start
         threading.Thread(target=prime_adapters, daemon=True, name='prime-adapters').start()
-    catch_up_on_startup()          # defined below; resolved when the app actually starts
+    cap or catch_up_on_startup()          # defined below; resolved when the app actually starts
     try:                           # archived chats past their keep-days go on the app's own clock (PW-158), never on a history read
         from . import retention
         retention.tick(store)
@@ -347,20 +350,21 @@ async def _lifespan(_app):
         if (n := proposals.cards_waiting(store)): logger.info(f'{n} waiting change card(s) now show their new words')
     except Exception as e: logger.warning(f'waiting change cards drawn as filed: {e}')
     _fold_habits()                 # the habits row of before closed: his own acts confirm a learned line now (learning.close_habits_row)
-    try: blackboard.schedule_due(store, startup=True)   # a retry backing off when the app closed is re-armed, not reset (PW-085), and a slot wait runs
+    try: cap or blackboard.schedule_due(store, startup=True)   # a retry backing off when the app closed is re-armed, not reset (PW-085), and a slot wait runs
     except Exception as e: logger.warning(f'retry scheduling skipped: {e}')
     try:                           # historical triage failures stored as filed become retriable errors, once (PW-040)
         n = store.upgrade_triage_failures()
         if n: logger.info(f'{n} historical triage failure(s) now show as errors with a retry')
     except Exception as e: logger.warning(f'triage-failure upgrade skipped: {e}')
     note_app_up(store, start=True)   # this launch, so a shut-overnight gap is not read as a dead scheduler
-    threading.Thread(target=poll_forever, daemon=True).start()
-    threading.Thread(target=reports_forever, daemon=True).start()   # the reports' own clock - never the mail's
-    threading.Thread(target=quick_forever, daemon=True).start()   # the chat clock, never behind a slow sync
-    threading.Thread(target=doorway_forever, daemon=True).start()  # the assistant chat, answered as fast as it is typed
+    if not cap:                    # ...a captured run's clocks stay still: they read his mail and his phone's chats, and write back what they read
+        threading.Thread(target=poll_forever, daemon=True).start()
+        threading.Thread(target=reports_forever, daemon=True).start()   # the reports' own clock - never the mail's
+        threading.Thread(target=quick_forever, daemon=True).start()   # the chat clock, never behind a slow sync
+        threading.Thread(target=doorway_forever, daemon=True).start()  # the assistant chat, answered as fast as it is typed
     waitroom.watch(store)          # notes queued for a working agent land when it stops
     from . import reasonnet
-    reasonnet.watch(store)         # Reason Network: held messages and replies, while its card is on (reasonnet.py)
+    cap or reasonnet.watch(store)         # Reason Network: held messages and replies, while its card is on (reasonnet.py)
     from . import asks
     asks.watch(store)              # what the owner asked for is said back at its door when it moves (asks.py)
     from . import msauth
@@ -368,7 +372,7 @@ async def _lifespan(_app):
     from . import chatgptauth
     chatgptauth.on_rotate = lambda cid, rt: store.save_connector({'ConnectorId': cid, 'Secret': rt}, 'chatgptauth')   # ...and a ChatGPT one
     from . import sharing   # imported here, before the first request: imported on the start's own thread it raced the first requests (a card's Enable read back Off)
-    threading.Thread(target=share_start, name='taskuary-share-start', daemon=True).start()   # links on: their own port
+    if not cap: threading.Thread(target=share_start, name='taskuary-share-start', daemon=True).start()   # links on: their own port
     from . import awake
     awake.start(store)             # the computer stays awake while an agent or a workflow runs, and only then (awake.py)
     try:
@@ -550,6 +554,7 @@ async def token_gate(request: Request, call_next):
     # ...a frozen copy takes reads only (frozen.py), shut at the same place
     if (why := frozen.enabled() and frozen.refuse(request.method, request.url.path)):
         return JSONResponse({'detail': why, 'frozen': True}, status_code=403)
+    if capture.enabled(): capture.VIA.set(f'{request.method} {request.url.path}')      # ...what a write caught under it was pressed for
     # the demo is the real app with every door to the outside world shut, and it is shut HERE:
     # over the method and the path, before a handler exists to be trusted (demo.py)
     if demo.enabled():

@@ -3554,14 +3554,26 @@ class SQLiteStore:
     # ── the pipe (funnel.py): surfaced / done / later, per item key ─────────────────────────
     def funnel_states(self) -> dict:
         """Every funnel_state row by key. One pile build asks three times (the cards, the order, the alerts): ~4k rows each,
-        read again only once something was written - every funnel_state write, in any process, moves DirtyGeneration and
-        leaves a dirty row (its triggers), so the pair read in the same snapshot as the rows says whether they still hold."""
+        brought up to date from funnel_state's own dirty rows: every funnel_state write, in any process, leaves one naming its key (its
+        triggers), read in the same snapshot as the rows. Only the keys written since are read again - any write anywhere moved the old
+        mark, and with an agent at work the whole table was read again for nearly every request (his live log, 2026-12-08: a task's open
+        6 s, the rail 18 s, the samples in this read). A gap in the dirty rows (trimmed past the mark) reads the table whole."""
         if not self._off_writer(): return {r['Key']: r for r in self._rows('SELECT * FROM funnel_state')}
         with self._snapshot_read() as cur:
-            mark = tuple(cur.execute('SELECT (SELECT DirtyGeneration FROM processing_reconcile_state WHERE Singleton=1), '
-                                     '(SELECT COALESCE(MAX(Id),0) FROM processing_dirty_row)').fetchone())
             got = self._states_cache
-            if got is None or got[0] != mark: got = self._states_cache = (mark, {r['Key']: dict(r) for r in cur.execute('SELECT * FROM funnel_state')})
+            low = got[0] if got else -1
+            top, first, keys = cur.execute(
+                'SELECT (SELECT COALESCE(MAX(Id),0) FROM processing_dirty_row), (SELECT MIN(Id) FROM processing_dirty_row WHERE Id>?), '
+                "(SELECT json_group_array(DISTINCT LocalId) FROM processing_dirty_row WHERE Id>? AND Tbl='funnel_state')", (low, low)).fetchone()
+            if got is None or top < low or (top > low and first != low + 1):
+                got = self._states_cache = (top, {r['Key']: dict(r) for r in cur.execute('SELECT * FROM funnel_state')})
+            elif top > low:
+                rows, ks = dict(got[1]), json.loads(keys)
+                for k in ks: rows.pop(k, None)
+                for o in range(0, len(ks), 400):
+                    part = ks[o:o + 400]
+                    rows.update({r['Key']: dict(r) for r in cur.execute(f"SELECT * FROM funnel_state WHERE Key IN ({','.join('?' * len(part))})", part)})
+                got = self._states_cache = (top, rows)
         return {k: dict(v) for k, v in got[1].items()}
     def _units_shown(self, key, iid, picture, shown):
         """What the card pressed on SHOWED (processing_reads.drawn): the revision the press carried, else the card last

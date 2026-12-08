@@ -338,6 +338,29 @@ def test_the_funnel_states_are_read_again_only_after_a_write(s, tmp_path):
     assert 'msg:2' not in big.funnel_states(), 'another process\'s write moves it too'
 
 
+def test_a_write_elsewhere_never_reads_the_funnel_states_again_and_one_to_them_reads_only_its_keys(s, tmp_path):
+    """His live log, 2026-12-08: with an agent at work every write anywhere moved the mark, and each request read all ~7,000 rows again - a task's
+    open 6 s, the rail 18 s, the samples in this read. Only funnel_state's own writes are read again, and only their keys."""
+    for i in range(5): s._exec("INSERT INTO funnel_state(Key, Status) VALUES (?, 'surfaced')", (f'msg:{i}',))
+    s.funnel_states()
+    import contextlib
+    seen, real = [], s._snapshot_read
+    @contextlib.contextmanager
+    def traced():
+        with real() as cur:
+            cur.connection.set_trace_callback(seen.append)
+            try: yield cur
+            finally: cur.connection.set_trace_callback(None)
+    read = lambda: [q for q in seen if 'FROM funnel_state' in q]
+    with mock.patch.object(s, '_snapshot_read', traced):
+        s.add_comment(s.create_task({'Title': 'Pay the Payworth invoice', 'Kind': 'reply'}, 'owner'), 'owner', 'human', 'a write elsewhere')
+        assert s.funnel_states()['msg:0']['Status'] == 'surfaced' and read() == []
+        s._exec("UPDATE funnel_state SET Status='done' WHERE Key='msg:3'"); s._exec("DELETE FROM funnel_state WHERE Key='msg:4'"); seen.clear()
+        got = s.funnel_states()
+        assert got['msg:3']['Status'] == 'done' and 'msg:4' not in got and len(got) == 4
+        assert len(read()) == 1 and 'WHERE Key IN' in read()[0]
+
+
 def test_the_cards_are_read_again_only_after_a_card_is_written(s, tmp_path):
     """The owner's restart, 2026-11-16: one page read asked list_connectors a dozen times, ~340 cards each time, and every request of the first
     minute queued behind the reads. The cards are kept until one is written - here, through any write road, or by another process."""

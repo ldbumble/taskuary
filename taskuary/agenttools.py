@@ -17,7 +17,7 @@ import contextlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS
-KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'break_out')     # propose's `kind`: what his press does (_review)
+KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out')     # propose's `kind`: what his press does (_review)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
@@ -310,7 +310,7 @@ TOOLS = {
     # task; the agent names the checklist line it fills - no name is matched here
     'propose': ('propose', "One card in his chat for his press - the draft itself, his to edit; nothing runs until he "
                            "presses it. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
-                           "a write on his systems, a setting, a part of this task broken out. Each call is a new card unless it `replaces` an "
+                           "a write on his systems, a setting, a command run as him (`text` in `cwd`, with his own sign-in), a part of this task broken out. Each call is a new card unless it `replaces` an "
                            "unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS), 'description': "needs: "
@@ -1966,6 +1966,9 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
         return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
+    if k == 'command':
+        from . import landing, shellgate
+        return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a, tid)
@@ -2056,7 +2059,7 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
 # A FIELD THE CARD DOES NOT USE IS SAID SO IN ITS ANSWER (the design audit, 2026-11-27: `subject` rode on almost every reply, `title` on others -
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
 USES = {'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
-        'setting': ('changes', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
+        'setting': ('changes', 'why'), 'command': ('text', 'cwd', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
 NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
 COMMON = ('kind', 'replaces', 'attach', 'items')
 def unused(k: str, a: dict):

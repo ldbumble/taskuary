@@ -1534,3 +1534,28 @@ def test_a_local_remote_that_holds_a_hook_is_never_pushed_into_as_him(walled_rep
     with open(os.path.join(bare, 'hooks', 'post-receive'), 'w', newline='') as f: f.write(chr(10).join(['#!/bin/sh', 'exit 0', '']))
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert 'post-receive' in r and not calls, r
+
+
+# A STEP THAT NEEDS HIS OWN SIGN-IN IS HIS CARD (the owner, 2026-12-07: "why is it saying it can't do it.."): a walled agent's extract needed his
+# Windows sign-in to the database and his share, and it told him to run the script himself. propose {kind: command} is his card with that exact
+# line; nothing runs before his press, and his press runs it as him - a line the rulebook would let run free inside the wall included.
+def test_a_walled_propose_command_is_his_card_and_his_press_runs_it_as_him(tmp_path):
+    from taskuary import agenttools
+    s = MemoryStore(); tid = Factory(s).task('Send the nightly extract')
+    line = 'echo extract-ran'
+    with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.spawn.agent', side_effect=AssertionError('never inside the wall')):
+        got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': line, 'cwd': str(tmp_path), 'why': 'it signs in as you'}, {}))
+        assert got['ok'] and 'held this for the owner' in got['says'], got
+        [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+        p = json.loads(rv['DraftText'])
+        assert (p['action'], p['command'], p['cwd']) == ('shell_act', line, str(tmp_path)) and p['what'] == 'Run this command as you'
+        ran = []
+        out = sg.perform(s, tid, p, run=lambda argv, cwd: (ran.append((argv, cwd)), (0, 'extract-ran'))[1])
+    assert ran and ran[0][1] == str(tmp_path) and line in ' '.join(map(str, ran[0][0])), 'his press ran that exact line here, in its folder'
+    assert 'extract-ran' in out['said'], out
+
+
+def test_a_propose_command_with_no_line_names_the_way_on():
+    from taskuary import agenttools
+    s = MemoryStore(); tid = Factory(s).task('Send the nightly extract')
+    with pytest.raises(ValueError, match='give the command as `text`'): agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': ''}, {})

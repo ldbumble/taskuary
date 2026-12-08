@@ -1,9 +1,10 @@
-"""Where a CLI is, asked once - and still the answer shutil.which would give now (perf report 2.7, 2026-10-19).
+"""Where a CLI is, asked once and kept - a request never looks at the disk to learn it (perf report 2.7, 2026-10-19; the owner,
+2026-12-08: "why the heck is it asking about tools every single second? why can't it do that in background once in a while?").
 
-Every setup, first-run, agents and CLI request scanned PATH for every AI CLI: ~13,300 stats a request, a second or more
-behind a bare spinner. The owner's rule for the fix: "not how it works, just working faster". So each test here pins
-an answer to the uncached one: a CLI that appears, one that goes away, a PATH that changes, a mock that stands in."""
-import os, shutil, tempfile, unittest
+Every setup, first-run, agents and CLI request scanned PATH for every AI CLI: ~13,300 stats a request. Then kept answers re-listed
+~80 PATH folders every second on the request instead. Now an answer is scanned once; what Taskuary changes (an install, Connect, Test)
+forgets them all, and an aged one is scanned again behind the look - so each test pins what a look sees and when."""
+import os, shutil, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +17,6 @@ class WhichCacheTests(unittest.TestCase):
     def setUp(self):
         self.a, self.b = tempfile.mkdtemp(), tempfile.mkdtemp()
         env = mock.patch.dict(os.environ, {'PATH': os.pathsep.join([self.a, self.b])}); env.start(); self.addCleanup(env.stop)
-        ttl = mock.patch.object(pathcache, 'SIG_TTL', 0); ttl.start(); self.addCleanup(ttl.stop)   # every look re-reads the mtimes
         self.n, real = [0], shutil.which
         def counting(*a, **k): self.n[0] += 1; return real(*a, **k)
         p = mock.patch.object(pathcache, '_scan', counting); p.start(); self.addCleanup(p.stop)
@@ -32,14 +32,26 @@ class WhichCacheTests(unittest.TestCase):
         for _ in range(5): self.assertEqual(pathcache.which('nwtool'), first)
         self.assertEqual(self.n[0], 1)
 
-    def test_a_cli_installed_after_the_first_look_is_found(self):
+    def test_a_kept_answer_reads_no_folder_however_long_after(self):
+        """His live log, 2026-12-08: a task's open and the rail sat in re-listing every PATH folder, once a second, on the request."""
+        self.put(self.b); first = pathcache.which('nwtool')
+        def disk(*a, **k): raise AssertionError('a look read a folder')
+        st = os.stat
+        def stat(p, *a, **k):     # the found file itself may be stat'ed; no folder is
+            if os.path.normcase(os.fspath(p)) != os.path.normcase(first): raise AssertionError(f'a look read {p}')
+            return st(p, *a, **k)
+        with mock.patch.object(pathcache, 'SIG_TTL', 0, create=True), mock.patch('os.listdir', disk), mock.patch('os.scandir', disk),              mock.patch('os.stat', stat):
+            time.sleep(0.01)
+            for _ in range(3): self.assertEqual(pathcache.which('nwtool'), first)
+
+    def test_a_cli_installed_after_the_first_look_is_found_once_taskuary_forgets(self):
         self.assertIsNone(pathcache.which('nwtool'))
-        self.put(self.b)
+        self.put(self.b); pathcache.forget()
         self.assertEqual(Path(pathcache.which('nwtool')).resolve(), (Path(self.b) / EXE).resolve())
 
     def test_a_copy_earlier_on_path_wins_as_it_would_uncached(self):
         self.put(self.b); pathcache.which('nwtool')
-        self.put(self.a)
+        self.put(self.a); pathcache.forget()
         self.assertEqual(Path(pathcache.which('nwtool')).resolve(), (Path(self.a) / EXE).resolve())
 
     def test_a_removed_cli_is_gone(self):
@@ -68,7 +80,6 @@ class WhichCacheTests(unittest.TestCase):
 
     def test_an_aged_answer_is_given_at_once_and_looked_again_behind_it(self):
         # the live shape: every answer aged out together and each request rescanned behind the lock - 5-18 s a page load
-        import time
         f = self.put(self.b); first = pathcache.which('nwtool')
         with mock.patch.object(pathcache, 'MAX_AGE', 0):
             slow = lambda *a, **k: (time.sleep(0.5), self.n.__setitem__(0, self.n[0] + 1))[1] or shutil.which(*a, **k)
@@ -78,7 +89,7 @@ class WhichCacheTests(unittest.TestCase):
                     if self.n[0] == 2: break
                     time.sleep(0.05)
         self.assertEqual(self.n[0], 2, 'looked again once, behind the answer')
-        f.unlink(); self.assertIsNone(pathcache.which('nwtool'), 'a folder that changed is scanned before it answers')
+        f.unlink(); self.assertIsNone(pathcache.which('nwtool'), 'a found file gone is scanned before it answers')
 
     def test_a_mode_or_explicit_path_is_its_own_question(self):
         self.put(self.b); pathcache.which('nwtool'); pathcache.which('nwtool', path=self.b); pathcache.which('nwtool', mode=os.F_OK)
@@ -108,29 +119,8 @@ class WhichCacheTests(unittest.TestCase):
         self.assertEqual(Path(pathcache.which('nwtool')).resolve(), (Path(c) / EXE).resolve())
 
 
-class SharedSignatureTests(unittest.TestCase):
-    def test_a_burst_reads_the_directories_once(self):
-        d = tempfile.mkdtemp(); pathcache.forget()
-        with mock.patch.dict(os.environ, {'PATH': d}), mock.patch.object(pathcache, '_mtime', wraps=pathcache._mtime) as m:
-            for c in ('nwa', 'nwb', 'nwc', 'nwa', 'nwb'): pathcache.which(c)
-        self.assertEqual(m.call_count, 2 if os.name == 'nt' else 1)      # the dir (and on Windows the cwd), once
-
-
 if __name__ == '__main__':
     unittest.main()
-
-
-def test_a_folder_on_many_paths_is_read_once_a_second_for_all_of_them():
-    """The owner's restart, 2026-11-16: the CLIs are looked up on a dozen PATHs (each connection's, npm's, the session's), and each read all
-    of its folders again every second - ~10 s of the page's first minute. A folder's signature now serves every PATH that holds it."""
-    a, b, c = tempfile.mkdtemp(), tempfile.mkdtemp(), tempfile.mkdtemp()
-    read, real = [], pathcache._mtime
-    pathcache.forget()
-    with mock.patch.object(pathcache, '_mtime', side_effect=lambda d: (read.append(d), real(d))[1]), mock.patch.object(pathcache, 'SIG_TTL', 60):
-        for path in (os.pathsep.join([a, b]), os.pathsep.join([b, c]), os.pathsep.join([a, c]), os.pathsep.join([c, b, a])):
-            pathcache.which('nwtool', path=path)
-    assert sorted(x for x in read if x in (a, b, c)) == sorted([a, b, c]), read
-    pathcache.forget()
 
 
 def test_the_start_makes_the_pages_first_reads_so_the_page_finds_them_made(monkeypatch):
@@ -143,7 +133,7 @@ def test_the_start_makes_the_pages_first_reads_so_the_page_finds_them_made(monke
     pathcache.forget()
     n, real = [0], pathcache._scan
     monkeypatch.setattr(pathcache, '_scan', lambda *a, **k: (n.__setitem__(0, n[0] + 1), real(*a, **k))[1])
-    monkeypatch.setattr(pathcache, 'SIG_TTL', 60); monkeypatch.setattr(pathcache, 'MAX_AGE', 600)
+    monkeypatch.setattr(pathcache, 'MAX_AGE', 600)
     server._warm_reads()
     assert n[0] > 0, 'the start looked'
     n[0] = 0

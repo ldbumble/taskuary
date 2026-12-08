@@ -160,8 +160,8 @@ class DeferredIngestTests(unittest.TestCase):
 class LaneTests(unittest.TestCase):
     """TRIAGE JUDGES CONVERSATIONS SIDE BY SIDE (the load run, 2026-11-24): one lane judged every mail of the app, so 100 mails took
     15 minutes and the agents behind them starved. Order is kept within a conversation only: a thread's reply is judged after its
-    parent has landed and joins the parent's task; different threads are judged at once; no mail is claimed twice - only a verdict that
-    would open a task while another lane opened one is read again, once, with that task in front of it."""
+    parent has landed and joins the parent's task; different threads are judged at once; no mail is claimed twice - a
+    verdict that would open a task while another lane opened one only asks whether it is that task's work."""
     def setUp(self):
         self.s = MemoryStore()
         self.s.save_source({'Channel': 'email', 'Address': OWNER, 'Owner': 'me', 'Active': 1}, 'test')
@@ -192,9 +192,9 @@ class LaneTests(unittest.TestCase):
         brain, log = self.slow_brain()
         t = time.monotonic(); n = ingest.drain(self.s, llm=brain); took = time.monotonic() - t
         self.assertEqual(n, 40)
-        again = len(log) - 40                                 # ten threads each opening a task at once: some opened beside another, read again
+        again = len(log) - 40                                 # ten threads each opening a task at once: some opened beside another, and asked
         self.assertEqual(sorted(set(log)), [(c, k) for c in range(10) for k in range(4)])
-        self.assertTrue(all(k == 0 for c, k in set(x for x in log if log.count(x) > 1)), 'only a verdict that opens a task is read again')
+        self.assertTrue(all(k == 0 for c, k in set(x for x in log if log.count(x) > 1)), 'only a verdict that opens a task asks again')
         self.assertLessEqual(again, 9)
         self.assertLess(took, 25 + again, f'{len(log)} one-second judgements took {took:.1f} s - one lane would be {len(log)} s, four about 10 + {again}')
         for c in range(10):                                   # ...each thread's mail judged in the order it came
@@ -220,9 +220,9 @@ class LaneTests(unittest.TestCase):
     def test_two_mails_of_one_matter_on_two_threads_in_one_poll_make_one_task(self):
         """The live shape (2026-12-08): a colleague's reply on a vendor's ticket and the ticket desk's own update of it, a minute apart, each on
         its own conversation, landed in one poll. Two lanes judged them side by side, each shown the open work as it stood before either had a
-        task, and both opened one - the same matter twice. The verdict that opens a task is read again where a task opened while it was made,
-        so the second is shown the first and joins it. The desk failed sender verification: joined, its words hold the task as a stranger's
-        reply on its thread would."""
+        task, and both opened one - the same matter twice. One verdict opens a task at a time, and one made while another opened asks the
+        one join decider (same_work) whether it is that task's work: the second is shown the first and joins it. The desk failed
+        sender verification: joined, its words hold the task as a stranger's reply on its thread would."""
         import re, threading
         with ingest.deferred():
             a = ingest.ingest_message(self.s, mail('a', conversation_id='conv-a', from_email='erin@corp.example', auth='pass',
@@ -241,7 +241,7 @@ class LaneTests(unittest.TestCase):
         self.assertIsNotNone(ta)
         self.assertEqual(ta, tb, 'one matter, two tasks')
         self.assertEqual(len([t for t in self.s.list_tasks() if t['Title'].startswith('Ticket 4411')]), 1)
-        self.assertEqual(len(calls), 3)                  # ...one verdict read again, never more
+        self.assertEqual(len(calls), 3); self.assertIn('New work asked by', calls[2])     # ...one narrow ask, never a second triage of the mail
         from taskuary import origin
         self.assertEqual(origin.of_task(self.s, ta)[0], 'stranger')
         self.assertIn(b, origin.withheld(self.s, ta))     # ...and its agent is not handed the desk's words before his Trust

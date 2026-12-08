@@ -14,7 +14,7 @@ from .timewords import plural
 from .routing import first_line, draft_task_fields, norm_subject, CHAT_CHANNELS     # ...and the one list of chat channels
 from .policy import evaluate
 from .triage import agent_words, classify_intent, person_name, sender_called, wrapper_of
-from .store import task_ref, auto_code_enabled, _now
+from .store import task_ref, auto_code_enabled, _now, INTERNAL_TASK_BASE
 from . import aiusage, brainroute, buttons, remind, senders, textsim, watch, wrapup, words, workstreams
 from .categories import agent_word, route_head
 
@@ -82,7 +82,8 @@ LANDING = contextvars.ContextVar('landing', default=None)     # set by a poll re
 # ONE CONVERSATION'S ARRIVALS ARE JUDGED ONE AT A TIME: two copies of one mail 3 s apart each found no task on the thread and each made
 # one - two tasks, two agents, one question asked twice (walk 11). Striped, so the locks stay few however many threads there are.
 _CONV_LOCKS = [threading.RLock() for _ in range(64)]
-_OPENING = threading.RLock()     # a task opened by a verdict that saw every task open before it (_ingest)
+_OPENING = threading.RLock()     # one verdict opens a task at a time (_ingest)
+def newest_task(store) -> int: return store._one('SELECT MAX(TaskId) m FROM task WHERE TaskId<?', (INTERNAL_TASK_BASE,))['m'] or 0
 
 
 @contextlib.contextmanager
@@ -1028,8 +1029,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             with _PENDING_LOCK: _PENDING[mid] = msg
             return {'status': 'queued', 'task_id': None, 'message_id': mid}
 
-    # the open work the verdict below is made against, as it stands now - and the message as it came, to be read again if a task opens beside it
-    opened, again = store.tasks_opened, None if '_verdict' in msg else dict(msg)
+    seen = newest_task(store)            # the open work the verdict below is made against ends at this task
     mine = owner_addresses(store)        # every mailbox the funnel reads - excludes the owner's own replies from "others"
     me = own_addresses(store)            # the owner's own address - what the To/Cc lines are measured against
     # a judgement made BEFORE routing rides in on the message (an assistant idea judged by triage_ideas,
@@ -1298,11 +1298,11 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # on a slow machine the task's wake-up went out alone - the page read the rail at once, before the message was in it, and read
         # it again a second later for the message (CI's browser runs). Held here and sent together, the page's one read holds them all.
         with store.one_poke():
-            # A TASK OPENED WHILE THIS VERDICT WAS MADE WAS NEVER SHOWN TO IT (2026-12-08: a colleague's reply on a vendor's ticket and the desk's
-            # own update of it, one poll, two threads - judged side by side by two lanes, each against the open work from before either, and both
-            # opened a task for one matter). It is read again with that task in front of it, under the lock, so nothing opens beside the second read
+            # A TASK OPENED WHILE THIS VERDICT WAS MADE WAS NEVER SHOWN TO IT (2026-12-08: two lanes, one poll, one matter on two threads, two tasks).
+            # One verdict opens at a time, and one made blind asks the one join decider (same_work) whether it is that task's work
             with _OPENING:
-                if again is not None and store.tasks_opened != opened: return _ingest(store, again, actor, llm, file_only)
+                if newest_task(store) > seen and (same := same_work(store, f"{f['title']}. {f['summary']}", _asker(msg), llm=llm) or 0) > seen:
+                    return _split_note(store, split_from, msg, land_on(store, msg, same, intent, actor, 'same', cfg=cfg, pol=pol, mine=mine, notes_note=_notes_note()))
                 tid = store.create_task({'Title': f['title'], 'Summary': f['summary'], 'Kind': f['kind'],
                                          'Priority': f['priority'], 'Source': msg.get('channel') or 'api',
                                          'SourceRef': msg.get('source_link'),

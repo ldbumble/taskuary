@@ -163,8 +163,9 @@ const headOf = (x) => x.head ? [x.head] : x.own ? ["You", ON_WORD[String(x.chann
 export const subjectOf = (x, prev) => { const sub = String(x?.subject || "").trim(), bare = (v) => String(v || "").replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, "").trim().toLowerCase();
   return !sub || x.own || bare(sub) === bare(prev?.subject) || bare(sub) === bare(x.words) ? "" : sub; };
 /* WHAT CAME IN READS IN PLACE (the owner, 2026-11-11: "you should be able to hit expand and read the whole email"): a few lines, and - only
-   where they are cut - one toggle that opens the whole message where it stands, whatever channel it came on */
-export const ArrivedWords = ({ words }) => {
+   where they are cut - one toggle that opens the whole message where it stands, whatever channel it came on. The line it quotes is cut and
+   opened the same way (the real-data audit, 2026-12-08: a quoted email stood clamped at two lines with no way to the rest): `head` over it */
+export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-words", ...rest }) => {
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
   // ...measured again whenever its box changes size: measured once, a card first drawn before its width settled read "not cut" for good, and
   // its words stood clipped with no way to read them (the owner, 2026-12-07: "where is read more on email input prompt???")
@@ -173,7 +174,7 @@ export const ArrivedWords = ({ words }) => {
     const fit = () => setCut(e.scrollHeight > e.clientHeight + 1), ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     fit(); ro?.observe(e); return () => ro?.disconnect();
   }, [words, open]);
-  return <><span ref={el} className={`tq-aui-arrived-words${open ? " tq-aui-arrived-open" : ""}`} dir="auto">{words}</span>
+  return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head}{head && " "}{words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
 // ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
@@ -194,10 +195,9 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.ma
         sender's NEW ones, the stamp and the quoted chain left out on the server (general.mail_row) */}
     {!!subjectOf(x, all[i - 1]) && <span className="tq-aui-arrived-subject" dir="auto">{x.subject}</span>}
     {/* ...and the line it answers or quotes, over its words (the owner, 2026-11-25: a Teams quote came in as a bare "follow up regarding this
-        issue") - who, when and their words, clamped; the server keeps it on the arrival (ingest.with_parent, general.replied) */}
-    {!!x.reply?.text && <span className="tq-aui-arrived-reply" data-tq-arrived-reply="" dir="auto">
-      <span className="tq-aui-arrived-reply-head">{[x.reply.who || "Earlier message", x.reply.at ? when(x.reply.at) : ""].filter(Boolean).join(" · ")}</span>
-      {" "}{x.reply.text}</span>}
+        issue") - who, when and their words, clamped with the rest a press away; the server keeps it on the arrival (ingest.with_parent, general.replied) */}
+    {!!x.reply?.text && <ArrivedWords className="tq-aui-arrived-reply" data-tq-arrived-reply="" words={x.reply.text}
+      head={<span className="tq-aui-arrived-reply-head">{[x.reply.who || "Earlier message", x.reply.at ? when(x.reply.at) : ""].filter(Boolean).join(" · ")}</span>} />}
     {!!mailWords(x) && <ArrivedWords words={mailWords(x)} />}
     <CameWith x={x} />
     {!!x.earlier?.length && <Earlier mail={x.earlier} />}

@@ -19,3 +19,44 @@ test("the subject is said once a run, never over a chat line, the owner's own, o
   assert.equal(subjectOf({ ...m, own: true }, null), "");
   assert.equal(subjectOf({ subject: "Fwd: Lunch?", words: "Lunch?" }, null), "");
 });
+
+// THE LINE A MESSAGE QUOTES IS READ IN FULL THE SAME WAY (the real-data audit, 2026-12-08: a quoted email stood clamped at two lines in the chat,
+// nothing to press for the rest): cut, it carries the one toggle its words do, and the toggle opens it where it stands. Drawn through the real
+// component in a page whose boxes say the quote runs past its clamp. Invented people.
+test("a quoted line cut at its clamp has Show all, and Show all opens it", async () => {
+  const { JSDOM, VirtualConsole } = await import("jsdom");
+  const { window } = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true, url: "http://localhost/", virtualConsole: new VirtualConsole() });
+  for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "matchMedia"]) {
+    try { globalThis[k] = k in window && typeof window[k] === "function" && /^[a-z]/.test(k) ? window[k].bind(window) : window[k]; } catch { /* a getter keeps */ }
+  }
+  globalThis.matchMedia ||= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  // ...a box measures what it holds as cut: 87 px of words under a 35 px clamp
+  Object.defineProperty(window.HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return 87; } });
+  Object.defineProperty(window.HTMLElement.prototype, "clientHeight", { configurable: true, get() { return 35; } });
+  const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a }; export default a;" })); } };
+  const hold = setInterval(() => {}, 1000);
+  let k;
+  try {
+    const { build } = await import("esbuild");
+    const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
+      import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
+      import { ArrivedWords } from "./src/GeneralWorkspace.jsx";
+      export const draw = (el, props) => { const r = createRoot(el); flushSync(() => r.render(<ArrivedWords {...props} />)); return r; };` },
+      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+      loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+    const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
+    const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-arrived-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+    k = await import(pathToFileURL(f).href);
+  } finally { clearInterval(hold); }
+  const el = document.createElement("div"); document.body.append(el);
+  k.draw(el, { className: "tq-aui-arrived-reply", "data-tq-arrived-reply": "", head: "Erin Blake · Nov 3", words: "Can you send the October numbers? ".repeat(12) });
+  await new Promise((ok) => setTimeout(ok, 20));
+  const quote = el.querySelector("[data-tq-arrived-reply]"), more = el.querySelector("[data-tq-arrived-expand]");
+  assert.ok(quote, "the quote is drawn"); assert.match(quote.textContent, /^Erin Blake · Nov 3 Can you send/);
+  assert.ok(more, "a quote cut at its clamp has its way to the rest"); assert.equal(more.textContent, "Show all");
+  more.click(); await new Promise((ok) => setTimeout(ok, 20));
+  assert.match(el.querySelector("[data-tq-arrived-reply]").className, /tq-aui-arrived-open/, "Show all opens it where it stands");
+  assert.equal(el.querySelector("[data-tq-arrived-expand]").textContent, "Show less");
+});

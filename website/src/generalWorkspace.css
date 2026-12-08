@@ -197,7 +197,7 @@
 .tq-conv-pending-row > .tq-attach-chip { flex: 0 0 auto; max-width: 200px; }
 /* ...and on his sent line a pill is never wider than its bubble: in a narrow one a long file name ran out of the bubble's side */
 [data-tq-line-came] > .tq-attach-chip { max-width: min(240px, 100%); }
-.tq-aui-arrived-words.tq-aui-arrived-open { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.tq-aui-arrived-words.tq-aui-arrived-open, .tq-aui-arrived-reply.tq-aui-arrived-open { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .tq-aui-arrived-more-btn { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--tq-muted, #8b877e); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-aui-arrived-more-btn:hover { color: var(--tq-text, #292824); text-decoration: underline; }
 /* the working line beside a turn's dots (GeneralWorkspace ConvTurn): the newest step's words, one quiet line, only its words change */

@@ -30,15 +30,17 @@ class Fixable(RuntimeError):
     "add one under Connections" with nothing to press left the owner to find it (the walk click-through, 2026-10-17)."""
     def __init__(self, msg, label, href): super().__init__(msg); self.fix = {'label': label, 'href': href}
 
-def fix_of(e) -> dict | None: return getattr(e, 'fix', None) or auth_fix(e)
+def fix_of(e, channel: str = '') -> dict | None: return getattr(e, 'fix', None) or auth_fix(e, channel)
 # A REFUSED SIGN-IN is fixed by signing in again, never by sending again: an SMTP 535 or a Graph 401/403 left the Advisor
 # advising Send, with no button to the mailbox (error sweep, 2026-10-18)
 _AUTH = re.compile(r'\((401|403)\)|\b535\b|authentication (unsuccessful|failed)|AADSTS\d+|token (has )?expired', re.I)
-def auth_fix(e) -> dict | None:
+def auth_fix(e, channel: str = '') -> dict | None:
     # ...and a sign-in the app itself found lapsed or refused, by the card's own rule (a Gmail Send with a lapsed Google sign-in offered Try again)
+    # - on the channel it was refused on: a chat bridge's 401 opened the mailboxes (the real-AI walk, 2026-12-08)
     from .connectorcatalog import lapsed
-    s = str(e)
-    return {'label': 'Sign in again', 'href': MAIL[1]} if isinstance(e, smtplib.SMTPAuthenticationError) or _AUTH.search(s) or lapsed(s) else None
+    s, ch = str(e), str(channel or 'email').lower()
+    if not (isinstance(e, smtplib.SMTPAuthenticationError) or _AUTH.search(s) or lapsed(s)): return None
+    return {'label': 'Sign in again', 'href': MAIL[1] if ch == 'email' else f'#connector={ch}'}
 MAIL = ('Connect a mailbox', words.href('mail'))          # the places, by their one link (words.json)
 # ENVELOPES THAT ARE NOT MAIL: an invoice Zoho sends and a calendar answer (calwrite.py) leave by their own provider - no reply
 # channel, no redraft, no mailbox receipt to check

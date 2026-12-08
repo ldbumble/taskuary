@@ -509,9 +509,9 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
                 return unknown(f'the provider did not establish delivery ({str(e)[:120]})')
             # said in words, once (failures.classify): a mail server's raw answer is its bookkeeping, not the owner's sentence
             from . import failures
-            error, fix = failures.classify(e, act='review.approve')['sentence'][:300], outbound.fix_of(e)
-            # ...a channel that refused because it is not connected is fixed on its own card: reconnect, then Send again (2026-11-08)
             ch = str((msg or {}).get('Channel') or attempted['envelope'].get('channel') or '').lower()
+            error, fix = failures.classify(e, act='review.approve')['sentence'][:300].rstrip('. '), outbound.fix_of(e, ch)
+            # ...a channel that refused because it is not connected is fixed on its own card: reconnect, then Send again (2026-11-08)
             if not fix and ch and outbound.refused_before_send(e): fix = {'label': f'Reconnect {ch.replace("_", " ").title()}', 'href': f'#connector={ch}'}
             # ONE sentence, said once: the reason, the comment and the card each said it again in their own words (2026-10-17)
             finished = store.finish_review_delivery(rid, token, 'failed', reason=f'Not sent: {error}.', fix=fix)

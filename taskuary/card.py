@@ -330,7 +330,8 @@ def did(store, c: dict, verb: str = None) -> str:
     owner, 2026-12-02: "Yes, one wording"), read off the card as it stands now. Said so it reads true to him and to its agent alike: no "you",
     no "I". `verb`: the press just made, for a card whose row has not moved yet."""
     st, what, r = c['state'], c['what'], c.get('row') or {}
-    letter, err = c['kind'] == SEND, (_error(r, told=False) if r else c['error']).rstrip('. ')        # ...whether its agent was told is the card's line, not what became of it
+    # ...whether its agent was told is the card's line, not what became of it; and a send's own "Not sent: " is this sentence's to say, once
+    letter, err = c['kind'] == SEND, (_error(r, told=False) if r else c['error']).rstrip('. ').removeprefix('Not sent: ')
     if st == 'handed': return _handed(store, r)
     if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}. Nothing of {what} was done."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'

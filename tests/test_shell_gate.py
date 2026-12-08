@@ -1395,11 +1395,11 @@ def walled_repo(tmp_path):
 def test_a_walled_propose_push_of_a_branch_runs_at_once_as_him(walled_repo):
     from taskuary import landing
     s, tid, work, bare, calls = walled_repo
-    got = landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work})
+    got = landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push --set-upstream origin fix-export'})
     assert got['ok'] and not got['queued'] and 'fix-export' in got['done'], got
     assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the remote'
     [(argv, cwd, env)] = calls
-    assert argv[-5:] == ['push', '--receive-pack=git-receive-pack', '--set-upstream', 'origin', 'fix-export'] and cwd == work, argv
+    assert argv[1:] == ['push', '--set-upstream', 'origin', 'fix-export'] and cwd == work, 'the line it asked, as it asked it'
     assert {k for k in env if k.startswith('GIT_')} <= {'GIT_CONFIG_COUNT', *(f'GIT_CONFIG_{x}_{i}' for x in ('KEY', 'VALUE') for i in (0, 1))},         'his own environment, no GIT_* carried in'
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'a branch of its own is no card'
 
@@ -1409,11 +1409,11 @@ def test_a_walled_propose_push_to_the_default_branch_is_his_card_and_his_press_r
     s, tid, work, bare, calls = walled_repo
     _git(work, 'switch', 'main'); _edit(work, 'three')
     was = _git(bare, 'rev-parse', 'main')
-    got = landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work})
+    got = landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin main'})
     assert got['ok'] and 'held this for the owner' in got['says'] and not calls, 'nothing pushed before his press'
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     p = json.loads(rv['DraftText'])
-    assert (p['action'], p['command'], p['cwd']) == ('shell_act', 'git push --set-upstream origin main', work)
+    assert (p['action'], p['command'], p['cwd']) == ('shell_act', 'git push origin main', work)
     assert _git(bare, 'rev-parse', 'main') == was
     sg.perform(s, tid, p)
     assert _git(bare, 'rev-parse', 'main') == _git(work, 'rev-parse', 'HEAD'), 'his press pushed it, as him'
@@ -1423,8 +1423,52 @@ def test_not_walled_a_propose_push_is_still_the_agents_own_shell(walled_repo):
     from taskuary import landing
     s, tid, work, bare, calls = walled_repo
     with mock.patch('taskuary.sandbox.on', return_value=False), pytest.raises(ValueError) as e:
-        landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work})
+        landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin fix-export'})
     assert str(e.value) == landing.PUSHED_BY_SHELL and not calls
+
+
+@pytest.mark.parametrize('line,card', [('git push origin fix-export:main', True), ('git push --force origin fix-export', True),
+                                       ('git push origin +fix-export', True), ('git push -u origin fix-export:fix-rounding', False)])
+def test_a_walled_propose_push_runs_the_refspec_the_agent_asked_and_a_push_to_main_or_a_force_is_his_card(walled_repo, line, card):
+    "The walk: a propose of `git push origin fix-rounding:main` ran as `git push --set-upstream origin fix-rounding` - a branch, no card."
+    from taskuary import agenttools, landing
+    s, tid, work, bare, calls = walled_repo
+    was = _git(bare, 'rev-parse', 'main')
+    p = agenttools.git_act(s, tid, {'how': 'push', 'cwd': work, 'text': line})
+    got = landing.from_proposal(s, tid, p)
+    rows = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    if not card:
+        assert got['ok'] and not rows and [c[0][1:] for c in calls] == [line.split()[1:]], (got, calls)
+        assert _git(bare, 'rev-parse', 'fix-rounding') == _git(work, 'rev-parse', 'HEAD'), 'its refspec, as it wrote it'
+        return
+    [rv] = rows
+    assert 'held this for the owner' in got['says'] and not calls and json.loads(rv['DraftText'])['command'] == line, 'his card shows exactly its line'
+    assert _git(bare, 'rev-parse', 'main') == was, 'nothing pushed before his press'
+
+
+def test_a_walled_propose_push_names_its_line(walled_repo):
+    from taskuary import landing
+    s, tid, work, bare, calls = walled_repo
+    for text in ('', 'git commit -am x && git push origin fix-export'):
+        with pytest.raises(ValueError) as e: landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': text})
+        assert sg.LONE in str(e.value) and not calls, e.value
+
+
+def test_a_walled_push_into_a_local_remote_finds_gits_own_sh(walled_repo, monkeypatch):
+    "The walk on Windows: git starts a local remote's receive-pack through sh, and the app's PATH named git but not Git's sh - 'cannot spawn sh'."
+    import shutil
+    from taskuary import gate
+    s, tid, work, bare, calls = walled_repo
+    if os.name == 'nt':
+        g = os.path.dirname(os.path.abspath(shutil.which('git')))
+        mingw = next((os.path.join(r, 'mingw64', 'bin') for r in (os.path.dirname(g), os.path.dirname(os.path.dirname(g)))
+                      if os.path.isfile(os.path.join(r, 'mingw64', 'bin', 'git.exe'))), None)
+        if not mingw: pytest.skip('no Git for Windows mingw64 here')
+        monkeypatch.setenv('PATH', os.pathsep.join([mingw, os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')]))
+        monkeypatch.delenv('CLAUDE_CODE_GIT_BASH_PATH', raising=False)
+    r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
+    assert gate.press_state(r) == 'completed', r
+    assert _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), 'the branch is on the local remote'
 
 
 def test_a_walled_shells_free_push_is_run_as_him_on_every_road_and_a_line_that_does_more_is_told_the_way(walled_repo):
@@ -1461,9 +1505,9 @@ def test_a_hook_the_walled_agent_planted_never_runs_as_him_free_or_pressed(walle
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert gate.press_state(r) == 'completed', r
     assert not os.path.exists(mark) and _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD')
-    assert '--receive-pack=git-receive-pack' in calls[-1][0] and not any(k.startswith('GIT_') and 'CONFIG' not in k for k in calls[-1][2])
+    assert not any(k.startswith('GIT_') and 'CONFIG' not in k for k in calls[-1][2])
     _git(work, 'switch', 'main'); _edit(work, 'three')
-    landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work})
+    landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin main'})
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     sg.perform(s, tid, json.loads(rv['DraftText']))
     assert not os.path.exists(mark) and _git(bare, 'rev-parse', 'main') == _git(work, 'rev-parse', 'HEAD'), 'his press pushed, the hook never ran'
@@ -1478,7 +1522,7 @@ def test_a_repo_whose_own_config_runs_a_program_is_never_pushed_as_him(walled_re
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert key.lower() in r.lower() and sg.CLEAN in r and not calls, r
     _git(work, 'switch', 'main'); _edit(work, 'three'); was = _git(bare, 'rev-parse', 'main')
-    landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work})
+    landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin main'})
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     with pytest.raises(RuntimeError) as e: sg.perform(s, tid, json.loads(rv['DraftText']))
     assert key.lower() in str(e.value).lower() and _git(bare, 'rev-parse', 'main') == was, 'his press refused it too, nothing pushed'

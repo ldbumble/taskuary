@@ -2001,7 +2001,8 @@ def git_act(store, tid: int, a: dict) -> dict:
     # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
     repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
     return {'action': act, **{x: str(a[x]) for x in ('why', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {})}
+            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
+            **({'text': str(a['text'])} if a.get('text') and act == 'push_direct' else {})}      # ...a push's words are its own `git push` line (push_for)
 
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,

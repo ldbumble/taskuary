@@ -887,8 +887,10 @@ _FAILED_LINE = re.compile(r'^\s*(?:error|fatal):|^\s*! \[(?:rejected|remote reje
 # push was refused as its shell's job - neither road could push. Taskuary pushes for it, as him, on every CLI: what the rulebook lets run goes
 # at once, here (walled); what waits is his card, and his press runs it here (perform). Only git's own push, rebuilt from the line's own words -
 # never the agent's line run outside the wall
-_PUSH_FLAGS = frozenset({'-u', '--set-upstream', '-v', '--verbose', '-q', '--quiet', '-n', '--dry-run', '--progress', '--no-progress', '--porcelain'})
-_PLAIN = re.compile(r'[\w][\w./@:-]*')                     # a remote or a refspec as written: no variable, no glob, no quote
+# ...a force among them: the rulebook holds it for his press (_push), and a line he let run is his line, never told it does more than push
+_PUSH_FLAGS = frozenset({'-u', '--set-upstream', '-v', '--verbose', '-q', '--quiet', '-n', '--dry-run', '--progress', '--no-progress', '--porcelain',
+                         '-f', '--force', '--force-with-lease', '--force-if-includes'})
+_PLAIN = re.compile(r'\+?[\w][\w./@:-]*')                  # a remote or a refspec as written: no variable, no glob, no quote
 LONE = 'run the push as a line of its own (`git push origin <branch>`) and Taskuary pushes it with his sign-in'
 
 
@@ -955,7 +957,11 @@ def his_git(cmd: str, cwd: str) -> tuple:
     at = {cwd} | {folder(cwd, '@' + a[i + 1]) for c in cs if _name(c[0]) == 'git' for a in [list(map(str, c))] for i, t in enumerate(a[:-1]) if t == '-C'}
     if (why := next((w for f in sorted(x for x in at if x) if (w := _runs_in(f))), '')): return None, why
     (none := config.home() / 'nohooks').mkdir(parents=True, exist_ok=True)
-    return {**_no_git_env(), 'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': str(none),
+    # ...WITH GIT'S OWN SH ON ITS PATH (the walk, 2026-12-07: a walled push into a local remote failed "cannot spawn sh"): git starts a local
+    # remote's receive-pack through sh, and on Windows that is Git's own, beside its bash - which the PATH the app was started with may not name
+    env = _no_git_env()
+    if os.name == 'nt' and (b := git_bash()): env['PATH'] = os.pathsep.join([os.path.dirname(b), env.get('PATH', '')])
+    return {**env, 'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.hooksPath', 'GIT_CONFIG_VALUE_0': str(none),
             'GIT_CONFIG_KEY_1': 'protocol.ext.allow', 'GIT_CONFIG_VALUE_1': 'never'}, ''
 
 
@@ -968,7 +974,6 @@ def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
     if (argv := lone_push(cmd)) is None: return _deny(wall("a push from inside the wall has none of the owner's sign-ins, and this line does more than push", LONE))
     if (env := his_git(cmd, cwd))[1]: return _deny(wall(env[1], CLEAN))
     from .gate import PRESS_DID, PRESS_FAILED
-    argv = [*argv[:(i := argv.index('push') + 1)], '--receive-pack=git-receive-pack', *argv[i:]]     # ...never a receivepack of the repo's
     line = ' '.join(argv)
     rc, said = run_({'argv': argv}, cwd, env=env[0])
     bad = rc != 0 or bool(_FAILED_LINE.search(said))
@@ -978,15 +983,16 @@ def walled(store, tid: int, cmd: str, cwd: str = '') -> dict:
                  f"{PRESS_FAILED if bad else 'What came of it:'}\n{said}")
 
 
-def push_for(store, tid: int, cwd: str) -> dict:
-    """A walled agent's propose {kind: git, how: push}: its checkout's branch pushed to origin, by the shell's one road - at once, as him, where
-    the rulebook lets it run (walled); else his card, whose press runs it as him (perform). Not walled, a push is its own shell's (landing)."""
+def push_for(store, tid: int, cwd: str, line: str = '') -> dict:
+    """A walled agent's propose {kind: git, how: push, text: its `git push` line}: that line as it wrote it, by the shell's one road - at once, as
+    him, where the rulebook lets it run (walled); else his card, whose press runs it as him (perform). Not walled, a push is its own shell's
+    (landing). Never a line of Taskuary's own: one built from the checkout's branch pushed `fix:main` as a branch of its own, with no card."""
     from .gate import press_state, reason
-    from .landing import head_branch
     if not (cwd and os.path.isdir(cwd)): raise ValueError("no card was raised: this task has no checkout to push from. Next: give the checkout's folder as `cwd`")
-    if not (br := head_branch(cwd)): raise ValueError(f"no card was raised: {cwd} is on no branch. Next: check out the branch to push, then ask again")
+    if lone_push(line := ' '.join(str(line or '').split())) is None:
+        raise ValueError(f"no card was raised: `text` is {'not one plain `git push`' if line else 'empty'}. Next: give the push as `text` - {LONE}")
     # ...its card is the propose call's, never a live session's: that call holds at it, and a press is never put off for its turn (mid_turn)
-    r = reason(check(store, tid, 'propose', f'git push --set-upstream origin {shlex.quote(br)}', 'Bash', cwd))
+    r = reason(check(store, tid, 'propose', line, 'Bash', cwd))
     if (st := press_state(r)): return {'ok': st == 'completed', 'queued': False, 'done' if st == 'completed' else 'not_done': r}
     if r.startswith(HELD): return {'ok': True, 'says': r}
     raise ValueError(r)

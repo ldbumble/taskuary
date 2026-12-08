@@ -123,8 +123,8 @@ def captured(tmp_path, monkeypatch):
     finally: capture.uninstall(); capture.CAUGHT.clear()
 
 
-def test_a_capture_lets_reads_through_and_catches_every_write():
-    v = capture.verdict
+def test_a_capture_lets_reads_through_and_catches_every_write(monkeypatch):
+    v = capture.verdict; monkeypatch.setenv('TASKUARY_PORT', '7787'); monkeypatch.delenv('TASKUARY_CAPTURE_LOCAL', raising=False)
     assert not v('GET', 'https://graph.microsoft.com/v1.0/me/messages') and not v('HEAD', 'https://vendor.example/x')
     assert not v('POST', 'http://127.0.0.1:7787/api/hooks/claude') and not v('POST', 'https://api.anthropic.com/v1/messages')
     assert v('POST', 'https://graph.microsoft.com/v1.0/me/sendMail', b'{}') and v('PATCH', 'https://api.github.com/repos/northwind/ledger/issues/3')
@@ -140,6 +140,11 @@ def test_a_capture_lets_reads_through_and_catches_every_write():
     assert not v('POST', 'https://slack.com/api/conversations.history') and v('POST', 'https://slack.com/api/chat.postMessage')
     assert v('GET', 'https://api.telegram.org/bot1/getUpdates')                             # ...a read that takes his live app's updates
     assert v('POST', 'https://unknown.vendor.example/anything')                             # ...fail closed
+    # ...another program on this computer may be his own live one: his WhatsApp bridge sends as him
+    assert v('POST', 'http://127.0.0.1:8977/send', b'{}') and not v('GET', 'http://127.0.0.1:8977/status')
+    capture._AI.add('localhost:11434')
+    try: assert not v('POST', 'http://localhost:11434/v1/chat/completions', b'{}') and v('POST', 'http://localhost:11435/x', b'{}')
+    finally: capture._AI.discard('localhost:11434')
 
 
 def test_a_captured_write_is_answered_and_never_sent(captured):

@@ -92,12 +92,19 @@ def _gql_read(q) -> bool:
     return bool(q) and all(o in ('query', '{') for o in ops) and bool(ops)
 
 
+def own_ports() -> set:
+    "The captured app's own port, and any other the run names (TASKUARY_CAPTURE_LOCAL): the programs on this computer that are the copy's own."
+    return {int(p) for p in re.findall(r'\d+', f"{os.environ.get('TASKUARY_PORT') or ''} {os.environ.get('TASKUARY_CAPTURE_LOCAL') or ''}")}
+
 def verdict(method: str, url: str, body=None) -> str:
     "'' where this request may go; else why it is caught."
     from .frozen import local
     u = urlsplit(url if '://' in str(url) else f'https://{url}')
     host, path, m = (u.hostname or '').lower(), u.path or '/', str(method or 'GET').upper()
-    if local(host) or host in AI or host in _AI: return ''
+    port = u.port or (443 if u.scheme == 'https' else 80)
+    # ...a program on this computer may be his own live one (his app, his WhatsApp bridge): only the captured app itself, or a local AI, takes a write
+    if local(host): return '' if m in READS or port in own_ports() or f'{host}:{port}' in _AI else 'a write to another program on this computer'
+    if host in AI or host in _AI: return ''
     if host in TAKES: return 'a read here takes an update from his live app'
     if m in READS: return ''
     if host in TOKENS and path.endswith('/token'): return ''
@@ -131,7 +138,9 @@ def ai_hosts(store) -> set:
             try: cfg['_base'] = llm.compat_base(c['Type'], cfg)
             except Exception: pass
         for v in cfg.values():
-            if isinstance(v, str) and '://' in v and (h := urlsplit(v).hostname): got.add(h.lower())
+            if isinstance(v, str) and '://' in v and (h := urlsplit(v).hostname):
+                from .frozen import local
+                got.add(f'{h.lower()}:{urlsplit(v).port or 80}' if local(h) else h.lower())     # ...a local AI by its port alone
     return got
 
 

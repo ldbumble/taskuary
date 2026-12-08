@@ -2,7 +2,7 @@
 cannot read the store, the wall's key, config.toml (his owner token) or a ~/.ssh key made after Set up; it can write its task folder and
 his ordinary files, reach localhost and the internet, talk over its pipes - and Stop ends it and what it started.
 These make a Windows user and change ACLs: they run only on a GitHub runner with SANDBOX_PROOF=1, never on a laptop."""
-import json, os, socket, subprocess, sys, threading, time
+import ctypes, json, os, socket, subprocess, sys, threading, time
 from pathlib import Path
 import pytest
 
@@ -35,6 +35,42 @@ def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monke
         with pytest.raises(sandbox.WallError) as e: sw.popen(['agent'], {'home': '.'})
         line = sandboxsetup.held(e.value)
     assert '1 of 3 done' in line and 'starts by itself' in line and 'Set up' not in line, line
+
+def test_a_wall_in_an_older_stricter_shape_lets_starts_go_while_it_is_mended(monkeypatch):
+    """The owner's live app, 2026-12-08: the deny on Taskuary's home changed shape (it may be listed now), and at his restart every agent was
+    held "0 of 3 done" for the minutes the folder took - under a wall that already shut more. Starts wait only for a place not yet walled, and
+    it goes first; the older shape is mended behind it."""
+    import threading
+    from unittest import mock
+    from taskuary import sandbox
+    pol, seen, done = {'deny': ['old', 'open'], 'back': [], 'home': 'agent'}, [], threading.Event()
+    with mock.patch.object(sw, 'sid', return_value=b'S'), mock.patch.object(sw, 'has', return_value=False), \
+         mock.patch.object(sw, 'serves', side_effect=lambda p, s, w: p in ('old', 'agent')), mock.patch.object(sw, '_dll'), \
+         mock.patch.object(sw.os.path, 'lexists', return_value=True), mock.patch.object(sw.os.path, 'isdir', return_value=True), \
+         mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k: seen.append((p, sandbox.building()))):
+        assert sw.build(pol, then=done.set) and done.wait(10)
+    assert [p for p, _ in seen if p != str(Path.home())][:2] == ['open', 'old'], seen
+    assert dict(seen)['open'] and not dict(seen)['old'], 'starts wait for the open place only, never for the older shape'
+
+def test_a_folder_s_own_ace_changes_without_walking_what_is_under_it(tmp_path, monkeypatch):
+    """...and mending that shape writes the folder alone: what its children inherit is unchanged, so Windows walks nothing under it. Real ACLs,
+    for the Guests group, on a scratch folder."""
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    d = tmp_path / 'home'; (d / 'sub').mkdir(parents=True); (d / 'sub' / 'f.txt').write_text('x')
+    sw.set_ace(d, s, sw.DENY, sw.ALL)
+    new = sw.aces(d, sw.DENY, sw.ALL & ~sw.LIST)
+    assert not sw.has(d, s, new) and sw.serves(d, s, new)
+    calls, real = [], sw._dll
+    class Spy:
+        def __init__(self, d): self.d = d
+        def __getattr__(self, n): calls.append(n); return getattr(self.d, n)
+    monkeypatch.setattr(sw, '_dll', lambda n: Spy(real(n)))
+    sw.set_ace(d, s, sw.DENY, sw.ALL & ~sw.LIST)
+    assert 'SetNamedSecurityInfoW' not in calls and 'SetFileSecurityW' in calls, calls
+    monkeypatch.setattr(sw, '_dll', real)
+    assert sw.has(d, s, new) and not sw.has(d, s, sw.aces(d, sw.DENY, sw.ALL)), 'the folder carries the new shape'
+    sw.set_ace(d, s, sw.REVOKE)
 
 def test_env_block_is_sorted_and_ends_twice():
     assert sw.env_block({'b': '1', 'A': '2'})[:].startswith('A=2\0b=1\0\0')

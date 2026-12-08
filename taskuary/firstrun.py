@@ -196,7 +196,9 @@ def state(store) -> dict:
     # About your work unanswered is the step left, not "reading your mail" (the non-coder audit, 2026-10-17)
     done_about, wall_ = about(store)['done'], wall()
     todo = ('about your work' if step in ('reading', 'done') and not done_about
-            else 'set up the agent sandbox' if step in ('reading', 'done') and wall_ and not wall_.get('walled')
+            # ..."set up" only where there is a Set up to press: a wall still going on his folders says that (the owner's live app, 2026-12-08)
+            else ('set up the agent sandbox' if wall_.get('press') else wall_.get('line') or '') if step in ('reading', 'done') and wall_
+                 and not wall_.get('walled')
             else {'ai': 'pick your AI', 'email': 'connect your main source', 'reading': 'reading what came in', 'done': ''}[step])
     out = {'step': step, 'todo': todo, 'brain': {'ready': brain['ready'], 'name': name, 'pick': pick, 'why': brain.get('why') or '',
                                                  'type': brain.get('Type') or ''}, 'fix': fix,

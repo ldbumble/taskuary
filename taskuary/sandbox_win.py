@@ -137,32 +137,70 @@ def aces(path, mode: int, mask: int) -> list:
 def has(path, s, want: list) -> bool:
     """Does `path` carry, as ACEs of its OWN (not inherited) for SID `s`, each of `want` (aces()): an allow or a deny, inherit-only or not, and
     a deny's exact mask - so a wall set up before (a DENY ALL on the folder itself) is mended to today's shape."""
-    a = _dll('advapi32'); pd, acl = _dacl(path)
-    try:
-        if not acl.value: return False
-        got = []
-        for i in range(ctypes.cast(acl, ctypes.POINTER(W.WORD))[2]):              # ACL header: rev, sbz, size, COUNT
-            ace = ctypes.c_void_p()
-            if not a.GetAce(acl, i, ctypes.byref(ace)): continue
-            h = ctypes.cast(ace, ctypes.POINTER(_ACE)).contents
-            if h.type in (0, 1) and not h.flags & 0x10 and a.EqualSid(ctypes.c_void_p(ace.value + 8), s): got.append((h.type, h.mask, h.flags & INHERIT_ONLY))
-        return all(any(t == (1 if m == DENY else 0) and f == (i & INHERIT_ONLY) and (m != DENY or k == mask) for t, k, f in got) for m, mask, i in want)
+    got = _own(path, s)
+    return all(any(t == (1 if m == DENY else 0) and f == (i & INHERIT_ONLY) and (m != DENY or k == mask) for t, k, f in got) for m, mask, i in want)
+
+def serves(path, s, want: list) -> bool:
+    """Does the wall `path` carries already do what `want` (aces()) asks, if not in today's shape - each deny there, shutting at least as much,
+    each grant there? Then a start need not wait while it is mended (the owner's live app, 2026-12-08: a narrower deny on Taskuary's home
+    held every agent for the minutes Windows took to walk the folder again, under a wall that shut more than the new one)."""
+    got = _own(path, s)
+    return all(any(t == (1 if m == DENY else 0) and f == (i & INHERIT_ONLY) and k & mask == mask for t, k, f in got) for m, mask, i in want)
+
+def _own(path, s) -> list:
+    "[(0 allow | 1 deny, mask, inherit-only bit)] of SID `s`'s ACEs on `path` that are its own, not inherited."
+    pd, acl = _dacl(path)
+    try: return [(h.type, h.mask, h.flags & INHERIT_ONLY) for _, h, o in _ours(acl, s) if o]
     finally: _dll('kernel32').LocalFree(pd)
+
+def _ours(acl, s):
+    "Each ACE of `acl` -> (its pointer, its header, is it SID `s`'s own allow or deny, not inherited)."
+    a = _dll('advapi32')
+    for i in range(ctypes.cast(acl, ctypes.POINTER(W.WORD))[2] if acl.value else 0):     # ACL header: rev, sbz, size, COUNT
+        ace = ctypes.c_void_p()
+        if not a.GetAce(acl, i, ctypes.byref(ace)): continue
+        h = ctypes.cast(ace, ctypes.POINTER(_ACE)).contents
+        yield ace, h, h.type in (0, 1) and not h.flags & 0x10 and bool(a.EqualSid(ctypes.c_void_p(ace.value + 8), s))
+
+def _without(acl, s):
+    """A copy of `acl` without SID `s`'s own ACEs - REVOKE takes off only its allows, and SetEntriesInAcl ORs a deny into the one it finds, so a
+    deny never narrowed: a wall mended to a new shape kept the old one, and every launch walked the folder again (the owner's live app, 2026-12-08)."""
+    a = _dll('advapi32')
+    rev, size = ctypes.cast(acl, ctypes.POINTER(ctypes.c_ubyte))[0], ctypes.cast(acl, ctypes.POINTER(W.WORD))[1]
+    out = ctypes.create_string_buffer(size)
+    if not a.InitializeAcl(out, size, rev): raise _fail('InitializeAcl')
+    for ace, h, o in _ours(acl, s):
+        if not o and not a.AddAce(out, rev, W.DWORD(0xFFFFFFFF), ace, h.size): raise _fail('AddAce')
+    return out
 
 def set_ace(path, s, mode: int, mask: int = 0):
     """Put SID `s`'s explicit ACEs on `path` (its earlier ones of ours go first): GRANT or DENY `mask` as aces() shapes it, or REVOKE to only
-    take ours off. Windows carries an inheritable change down the tree (that walk is what a big folder costs)."""
+    take ours off (_without). Windows carries an inheritable change down the tree (that walk is what a big folder costs) - so where what is inherited
+    stays as it is (only the folder's own ACE changes), the ACL is written on the folder alone, and nothing under it is walked."""
     a, k = _dll('advapi32'), _dll('kernel32')
+    want = aces(path, mode, mask) if mode != REVOKE else []
+    alone = want and os.path.isdir(path) and has(path, s, [x for x in want if x[2] & INHERIT])
     (pd, acl), made = _dacl(path), []
     try:
-        for m, mk, inh in [(REVOKE, 0, 0), *(aces(path, mode, mask) if mode != REVOKE else [])]:
+        if not acl.value and not want: return                                   # ...no DACL: nothing of ours to take off
+        acl = _without(acl, s) if acl.value else None
+        for m, mk, inh in want:
             ea, new = _EA(mk, m, inh, _TRUSTEE(None, 0, 0, 1, ctypes.cast(s, ctypes.c_void_p))), ctypes.c_void_p()
             if (rc := a.SetEntriesInAclW(1, ctypes.byref(ea), acl, ctypes.byref(new))): raise OSError(rc, f'SetEntriesInAcl {path} ({rc})')
             made.append(new); acl = new
+        if alone: return _set_alone(path, pd, acl)
         if (rc := a.SetNamedSecurityInfoW(str(path), 1, 4, None, None, acl, None)):
             raise OSError(rc, f'setting the ACL of {path}: {ctypes.FormatError(rc).strip()}')
     finally:
         for x in (*made, pd): k.LocalFree(x)
+
+def _set_alone(path, pd, acl):
+    "`acl` written on `path` itself, keeping its DACL's protected and auto-inherited marks: SetFileSecurity carries nothing down the tree."
+    a, sd = _dll('advapi32'), ctypes.create_string_buffer(64)
+    ctrl, rev, bits = W.WORD(), W.DWORD(), 0x1000 | 0x0400                     # SE_DACL_PROTECTED | SE_DACL_AUTO_INHERITED
+    if not (a.GetSecurityDescriptorControl(pd, ctypes.byref(ctrl), ctypes.byref(rev)) and a.InitializeSecurityDescriptor(sd, 1)
+            and a.SetSecurityDescriptorDacl(sd, True, acl, False) and a.SetSecurityDescriptorControl(sd, bits, ctrl.value & bits)
+            and a.SetFileSecurityW(str(path), 4, sd)): raise _fail(f'setting the ACL of {path}')
 
 # ...AND A DENIED FOLDER THAT HOLDS ITS WORK FOLDERS IS LISTED, BY NAME ONLY (the real-data audit, 2026-12-08: vitest in a task's own work folder
 # died "Cannot read directory ../../../..: Access is denied" - esbuild, vite and tsc read every folder up the tree for their config): the folder
@@ -199,11 +237,14 @@ def build(policy: dict = None, then=None) -> bool:
         try:
             pol, s = policy or sandbox.policy(), sid()
             todo = [x for x in places(pol) if os.path.lexists(x[0]) and not has(x[0], s, aces(*x))]
-            BUILD.update(of=len(todo), left=len(todo))
-            for p, mode, mask in todo:
-                try: set_ace(p, s, mode, mask)
-                except OSError as e: _log(f'the wall could not go on {p} - {e}; the next start tries it again')
-                BUILD['left'] -= 1
+            # ...starts wait only for a place the wall does not yet do its work on, and those go first; a place already walled in an older
+            # shape is mended behind them while agents run
+            wait = [x for x in todo if not serves(x[0], s, aces(*x))]
+            BUILD.update(of=len(wait), left=len(wait))
+            for x in wait + [x for x in todo if x not in wait]:
+                try: set_ace(x[0], s, *x[1:])
+                except OSError as e: _log(f'the wall could not go on {x[0]} - {e}; the next start tries it again')
+                if x in wait: BUILD['left'] -= 1
             if then: then()
         except Exception as e: _log(f'the wall was not put on: {e}')
         finally: BUILD['left'] = 0; k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END

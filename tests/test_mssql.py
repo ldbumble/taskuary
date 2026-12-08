@@ -12,6 +12,7 @@ class FakeCursor:
     description = [('Id',), ('Name',)]
     def execute(self, q): self.q = q; return self
     def fetchmany(self, n): return [(1, 'a'), (2, 'b')][:n]
+    def nextset(self): return False
     def fetchone(self): return ('Microsoft SQL Server 2022\nmore', 'master')
 
 class FakeConn:

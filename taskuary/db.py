@@ -37,13 +37,28 @@ _LEADS = re.compile(r'show(\s+create)?\b|(select|with|describe|desc|explain)\b|p
                     r'|exec(ute)?\s+(\w+\.){0,2}sp_(help\w*|columns|tables|pkeys|fkeys|statistics|databases|stored_procedures|sproc_columns|special_columns|'
                     r'table_privileges|column_privileges|server_info|datatype_info)\b(?!\s*\()', re.I)
 
+# ...AND A BATCH OF READS IS A READ (the owner's live app, 2026-12-08: "the agent is still asking me every time it runs a sql query"): two SELECTs
+# in one call, or a USE of a database before one, were "not provably a read", so each was a card for his press. Each statement is checked on
+# its own, by the same rule; a USE, a SET of a session option or a variable, and a DECLARE only shape the session, and still name nothing that acts.
+_SESSION = re.compile(r'use\s+[\w.$ ]+$|declare\s+@|set\s+(@\w+\s*=|(nocount|xact_abort|arithabort|ansi_\w+|quoted_identifier|concat_null_yields_null|'
+                      r'datefirst|dateformat|language|lock_timeout|deadlock_priority|rowcount|textsize|statistics\s+\w+|transaction\s+isolation\s+level)\b)', re.I)
+_ENDS = re.compile(r'^[ \t]*go[ \t]*$|^([ \t]*use[ \t]+[^\s;]+)[ \t]*$', re.I | re.M)      # ...a GO line, and a USE on its own line, end a statement
+
+def statements(query: str) -> list:
+    "The statements of a batch, its comments and quoted text blanked out (_QUOTED) - split where a ';', a GO line or a USE line ends one."
+    q = _ENDS.sub(lambda m: (m[1] or '') + ';', _QUOTED.sub(lambda m: ' ' if m[0][:2] in ('--', '/*') else ' q_ ', str(query or '')))
+    return [s.strip() for s in q.split(';') if s.strip()]
+
 def read_only(query: str) -> str:
-    "The query, when a read-level card may run it; raises ValueError naming why not."
-    q = _QUOTED.sub(' ', str(query or '')).strip().rstrip(';').strip()
-    if not q: raise ValueError('the query is empty')
-    if ';' in q: raise ValueError('a read runs one statement - this query has several')
-    if not (lead := _LEADS.match(q)): raise ValueError('a read-level card runs only a SELECT (or WITH ... SELECT), or a look at the catalogue (SHOW, DESCRIBE, EXPLAIN)')
-    if m := _ACTS.search(q, lead.end()): raise ValueError(f"a read-level card does not run {(m[1] or m[2]).upper()} - raise the card to write, or ask for a proposal")
+    "The query, when a read-level card may run it - every statement in it a read (or one that only shapes the session); raises ValueError naming why not."
+    ss = statements(query)
+    if not ss: raise ValueError('the query is empty')
+    if all(_SESSION.match(s) for s in ss): raise ValueError('the query reads nothing - add the SELECT it is for')
+    for s in ss:
+        if not (lead := _SESSION.match(s) or _LEADS.match(s)):
+            raise ValueError('a read-level card runs only SELECTs (or WITH ... SELECT), a look at the catalogue (SHOW, DESCRIBE, EXPLAIN), and the USE, '
+                             'SET or DECLARE before them')
+        if m := _ACTS.search(s, lead.end()): raise ValueError(f"a read-level card does not run {(m[1] or m[2]).upper()} - raise the card to write, or ask for a proposal")
     return query
 
 
@@ -91,14 +106,17 @@ def _rows_sqlalchemy(cs, query, n, write=False):
 # A STATEMENT THAT RETURNS NO ROWS IS DONE, NOT FAILED (the owner, 2026-11-16: an approved INSERT ... SELECT on SQL Server said "No results.
 # Previous SQL was not a query." - the fetch raised before the commit, so the approved change was rolled back and the card said it failed).
 # The batch's first result set is read; one with none says how many rows it changed, and the write is committed.
+# ...and a batch of several reads answers each: its rows marked with the result set they came from, from the second set on
 def odbc_rows(cur, n: int) -> list:
-    "Rows of the first result set a pyodbc cursor has, past any row counts; a batch with none -> [{'rows_affected': n}]."
-    changed = getattr(cur, 'rowcount', -1)
-    while cur.description is None:
-        if not cur.nextset(): return [{'rows_affected': max(changed, 0)}]
-        changed = cur.rowcount if cur.rowcount >= 0 else changed
-    cols = [c[0] for c in cur.description]
-    return [dict(zip(cols, r)) for r in cur.fetchmany(n)]
+    "Rows of every result set a pyodbc cursor has, past any row counts, `n` in all; a batch with none -> [{'rows_affected': n}]."
+    changed, sets = getattr(cur, 'rowcount', -1), []
+    while True:
+        if cur.description is not None: cols = [c[0] for c in cur.description]; sets.append([dict(zip(cols, r)) for r in cur.fetchmany(n)])
+        elif cur.rowcount >= 0: changed = cur.rowcount
+        if not cur.nextset(): break
+    if not sets: return [{'rows_affected': max(changed, 0)}]
+    if len(sets) == 1: return sets[0]
+    return [{'result': i, **r} for i, rows in enumerate(sets, 1) for r in rows][:n]
 
 
 def _rows_odbc(cs, query, n, write=False):

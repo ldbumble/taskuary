@@ -1,4 +1,4 @@
-"""A read-level database card runs one SELECT: rollback cannot take back a sent mail, a shell, MySQL DDL or anything on ClickHouse (M3)."""
+"""A read-level database card runs SELECTs: rollback cannot take back a sent mail, a shell, MySQL DDL or anything on ClickHouse (M3)."""
 import pytest
 from unittest import mock
 from taskuary import db, mssql
@@ -10,9 +10,30 @@ def test_a_plain_select_reads(q): assert db.read_only(q) == q
 @pytest.mark.parametrize('q', ['DROP TABLE t', 'select 1; delete from t', "EXEC msdb..sp_send_dbmail @recipients='x@vendor.example'",
                                'with x as (select 1) delete from t', 'select * into t2 from t', "select * from openrowset('SQLNCLI', 'x', 'y')",
                                "SELECT * FROM url('https://x.example/?d=1', CSV)", "select pg_read_file('/etc/passwd')", 'select 1 into outfile "/tmp/x"',
-                               'update t set a=1', '', 'select 1 /* ; */ ; select 2'])
+                               'update t set a=1', '', 'select 1 /* ; */ ; delete from t', 'use ledger; select 1; drop table t',
+                               'use ledger', 'set identity_insert t on; select 1', 'declare @t table (a int); insert @t values (1); select * from @t',
+                               "select 1\ngo\nexec xp_cmdshell 'dir'", 'set @x = 1; exec sp_configure'])
 def test_anything_that_acts_is_refused(q):
     with pytest.raises(ValueError): db.read_only(q)
+
+@pytest.mark.parametrize('q', ['select 1 /* ; */ ; select 2',
+                               "USE [Ledger];\nWITH v AS (SELECT * FROM (VALUES (35, CAST('2025-12-03' AS date))) x(site, d)) SELECT site FROM v",
+                               'USE Ledger\nSELECT TOP 5 * FROM dbo.Invoices', "SELECT a FROM dbo.Staff WHERE Id='17'; SELECT TOP 20 login FROM dbo.Users",
+                               'SET NOCOUNT ON; SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SELECT 1',
+                               "DECLARE @since date = '2025-12-01'; SELECT * FROM t WHERE d >= @since", 'select 1\nGO\nselect 2'])
+def test_a_batch_of_reads_reads(q):
+    """The owner's live app, 2026-12-08: "the agent is still asking me every time it runs a sql query" - two SELECTs in one call, or a USE of
+    the database before one, were not "one SELECT", so each was a card for his press. Every statement a read, or one that only shapes the
+    session, is a read; anything that acts in any of them is still refused (above)."""
+    assert db.read_only(q) == q
+
+def test_every_result_set_of_a_batch_answers():
+    class Cur:
+        def __init__(self): self.sets = [(None, 3, []), ([('a',)], -1, [(1,), (2,)]), ([('b',)], -1, [(9,)])]; self._go()
+        def _go(self): self.description, self.rowcount, self.rows = self.sets.pop(0)
+        def fetchmany(self, n): return self.rows[:n]
+        def nextset(self): return bool(self.sets) and (self._go() or True)
+    assert db.odbc_rows(Cur(), 10) == [{'result': 1, 'a': 1}, {'result': 1, 'a': 2}, {'result': 2, 'b': 9}]
 
 def test_both_roads_check_before_connecting_and_a_write_card_is_untouched():
     with mock.patch.object(mssql, '_connect') as c, pytest.raises(ValueError): mssql.run_query({'query': 'DROP TABLE t'})

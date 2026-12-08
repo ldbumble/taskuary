@@ -1600,6 +1600,30 @@ def test_a_card_raised_after_his_newest_line_stands_under_that_line_never_as_a_t
     assert mail in {r['ReviewId'] for r in d['reviews']}
 
 
+def test_a_turn_whose_end_is_recorded_before_its_words_keeps_its_card_and_its_words_in_one_turn():
+    """macOS CI, 2026-12-07: a turn raised its card, and its end was recorded (workerstate turn_end) a beat before its answer was filed. The
+    chat log's worker wrote the chat at rest in that beat - nothing read at work - and closed the turn with the card in it; the answer then
+    stood as a turn of its own under the card. Here the worker gets that beat every time: the answer is filed only once it has run. Invented post."""
+    from taskuary import general, selfclose
+    s, tid = world()
+    real = general.file_summary
+    def late(*a, **k): assert chatlog.settled(10); return real(*a, **k)      # ...the beat a slow runner gave the worker, given here always
+    def brain(system, user, **kw):
+        s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for',
+                      'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Our AP team closed October in four days.'})})
+        assert chatlog.settled(10)                                             # ...its card stands in the turn at work
+        return f'The post is set up. {selfclose.ASK_MARKER} Shall I put it on Bluesky too? | Yes | No'
+    with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), mock.patch.object(general, 'file_summary', late):
+        sess.send_prompt('Post on LinkedIn that we closed October in four days.')
+    assert chatlog.settled(10)
+    items = chatlog.read(s, tid, 'everything')['items']
+    turns = [x for x in items if x['kind'] == 'turn']
+    assert len(turns) == 1, [(x['id'], [c['review'] for c in x.get('cards') or []]) for x in turns]
+    # ...its words are that turn's answer, kept under the card while it waits (waits_from)
+    assert len(turns[0].get('cards') or []) == 1 and str(turns[0].get('answer') or '').startswith('comment-'), turns[0]
+
+
 def test_an_email_card_raised_blank_and_written_in_the_same_turn_carries_its_words():
     """Walk 33 (HIPAA AI, 2026-11-30): the agent's email was raised blank and its words written a beat later, in the same turn; the card's row
     kept the blank it was raised with, so the log said a card waited that held nothing. A card's row reads its review as it is now. Invented mail."""

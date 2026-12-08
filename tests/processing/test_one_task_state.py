@@ -16,7 +16,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import funnel, general, processing_unread, stages, taskstate, terminal, workerstate as ws
+from taskuary import chatlog, funnel, general, processing_unread, stages, taskstate, terminal, workerstate as ws
 from taskuary.store import SQLiteStore
 
 NOW = datetime.now().replace(microsecond=0)
@@ -239,6 +239,9 @@ def test_a_rail_row_reads_its_task_once(name, tmp_path):
     - four times over for one lane word."""
     s = SQLiteStore(str(tmp_path / 'one.db')); s.set_setting('funnel_hours', '72', 'fixture'); tid, _ = SAYS[name][0](s)
     s.reconcile_processing_membership(fixed_now=STAMP); s.activate_processing_reads(fixed_now=STAMP, live_state=[])
+    # ...the run's end queued the chat log's own pass (chatlog.advance_soon: a stopped run's note, its cards) - it reads the same store on its
+    # worker, and counted inside the row's window it read as the row reading its task seven times (macOS CI): done before the row is counted
+    assert chatlog.settled(10)
     funnel.invalidate(); funnel.forget_states()
     real, made, n = processing_unread.card_for, [], {}
     def card_for(store, *a, **k):

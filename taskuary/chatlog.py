@@ -1810,9 +1810,12 @@ def _soon_loop() -> None:
             del st
 def settled(timeout: float = 5.) -> bool:
     "Has the worker put everything it was told of? A reader that counts the store's writes waits for it first. Waits up to `timeout`."
+    # ...a job taken off the queue and not yet begun is owed too (_SOON_LEFT): read only by the queue and the one at work, the worker stood
+    # "settled" in the beat between the two, and a count that waited for it counted the job's own reads
+    busy = lambda: _SOON or _SOON_LEFT or _SOON_ON[0] is not None
     end = time.time() + timeout
-    while (_SOON or _SOON_ON[0] is not None) and time.time() < end: time.sleep(0.01)
-    return not (_SOON or _SOON_ON[0] is not None)
+    while busy() and time.time() < end: time.sleep(0.01)
+    return not busy()
 def written(store, tid: int, timeout: float = 3.) -> None:
     """A READ SERVES WHAT WAS WRITTEN (one transcript, pass 2): what the writes before it queued for task `tid` (advance_soon) is written by the
     worker first - waited for here, never written by the read. Up to `timeout`; never on the worker's own thread."""
@@ -1870,6 +1873,18 @@ def _at_work(store, tid: int, hold_) -> tuple:
     return at_work, ending, handed, w
 
 
+_ENDING: dict = {}
+class ending:
+    "While a turn's end is filed on task `tid` (turnend.file) its chat is not at rest: rest waits for its words, and runs once they are filed."
+    def __init__(self, store, tid): self.store, self.k = store, (id(store), int(tid))
+    def __enter__(self):
+        with _SOON_LOCK: _ENDING[self.k] = _ENDING.get(self.k, 0) + 1
+    def __exit__(self, *a):
+        with _SOON_LOCK:
+            if (n := _ENDING.pop(self.k) - 1): _ENDING[self.k] = n
+        if not n: advance_soon(self.store, self.k[1], whole=REST)
+
+
 def _job(store, tid: int, whole: int) -> None:
     "One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after."
     (catch_up if whole else advance)(store, tid)
@@ -1882,6 +1897,9 @@ def rest(store, tid: int) -> None:
     place, and a coding run that left without finishing says so under it (left_note)."""
     from . import origin
     if _at_work(store, tid, origin.hold(store, int(tid)))[0]: return
+    # ...NOR WHILE A TURN'S END IS BEING FILED (ending): its end is recorded a beat before its words are, and the turn at work, read over in that
+    # beat, was closed with its card in it - the answer then stood as a turn of its own under the card (macOS CI). Put off: it runs once filed
+    if (id(store), int(tid)) in _ENDING: return
     flush(store, tid)
     if (t := _live(store, tid)):
         with store.lock: n = store.cx.execute('SELECT COUNT(*) FROM chatlog WHERE Parent=?', (t['Id'],)).fetchone()[0]

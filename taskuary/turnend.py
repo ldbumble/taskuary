@@ -16,36 +16,38 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
     `drafted`: a letter this answer wrote; `worded`: it asks with the marker; `none_said`: its words where it said none; `closing`: its close
     marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record); `judge`: one that ended
     short is read by the turn judge; `failed`: said, never woken. -> {end: needs_him|done|working, filed, cards, reply, summ}."""
-    from . import browserview, card, general, hooks, selfclose, terminal, workerstate as ws
+    from . import browserview, card, chatlog, general, hooks, selfclose, terminal, workerstate as ws
     s = s if s is not None else terminal.SESSIONS.get(sid)
     reply, summ = general.read_summary(store, tid, general.with_marks(tid, reply), drafted)        # its marks: end_turn's summary
     reply = general.could_not(s, reply or none_said) if s is not None else reply or none_said     # its silence's question, after a wake
     reply, asks = selfclose.asked_inline(reply) if worded else (reply, [])
     reply = selfclose.unmark(reply) or closing or ''
-    try:
-        general.summary_ends(store, tid, summ, asks)
-        ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road, asks=bool(asks))
-        # ...each question one group, a button each for the choices it offered (walk 13): his press is his answer as his next line
-        g = ws.group_key(f'{sid}:' + '|'.join(q for q, _ in asks)) if len(asks) > 1 else None
-        for i, (q, c) in enumerate(asks, 1):
-            ws.record(store, tid, sid, 'input_needed', request_id=ws.question_id(g, i) if g else ws.request_id_for(q), text=q, choices=c, source=road)
-    except Exception as e: logger.debug(f'task {tid}: the turn end was not recorded - {e}')
-    # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05): a page left asking for a password raises the ask - the vault's sign-in, else the page
-    signing = False
-    if not asks:
-        try: signing = browserview.left_on_signin(store, tid, sid)
-        except Exception as e: logger.debug(f'task {tid}: the browser could not be read for a sign-in - {e}')
-    if signing:
-        try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
-        except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
-    # ...A TURN THAT SAID NOTHING, OR ENDED SHORT, IS WOKEN ONCE (general.SILENT, WAKE) - never one that asks, hands him a step, or is the dock
-    woke = False
-    if (not failed and callable(getattr(s, 'wake', None)) and not asks and not signing and closing is None
-            and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)):
-        woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
-        if not woke and judge:
-            general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
-    rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
+    # ...ITS END AND ITS WORDS ARE ONE FILING (chatlog.ending): the chat is not at rest between the two, so its turn is never closed without them
+    with chatlog.ending(store, tid):
+        try:
+            general.summary_ends(store, tid, summ, asks)
+            ws.record(store, tid, sid, 'turn_end', text=reply[:4000], source=road, asks=bool(asks))
+            # ...each question one group, a button each for the choices it offered (walk 13): his press is his answer as his next line
+            g = ws.group_key(f'{sid}:' + '|'.join(q for q, _ in asks)) if len(asks) > 1 else None
+            for i, (q, c) in enumerate(asks, 1):
+                ws.record(store, tid, sid, 'input_needed', request_id=ws.question_id(g, i) if g else ws.request_id_for(q), text=q, choices=c, source=road)
+        except Exception as e: logger.debug(f'task {tid}: the turn end was not recorded - {e}')
+        # ...AND ONE IT ONLY SAID IN WORDS (the owner, 2026-11-05): a page left asking for a password raises the ask - the vault's sign-in, else the page
+        signing = False
+        if not asks:
+            try: signing = browserview.left_on_signin(store, tid, sid)
+            except Exception as e: logger.debug(f'task {tid}: the browser could not be read for a sign-in - {e}')
+        if signing:
+            try: browserview.hand_over(store, tid, '', '', sid, sign_in=True, ended=True)
+            except Exception as e: logger.warning(f'task {tid}: the sign-in it left was not raised - {e}')
+        # ...A TURN THAT SAID NOTHING, OR ENDED SHORT, IS WOKEN ONCE (general.SILENT, WAKE) - never one that asks, hands him a step, or is the dock
+        woke = False
+        if (not failed and callable(getattr(s, 'wake', None)) and not asks and not signing and closing is None
+                and not general.is_dock(store.get_task(tid)) and not browserview.handing(store, tid)):
+            woke = general.woke_for_silence(s, reply, getattr(s, 'owned', False))
+            if not woke and judge:
+                general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
+        rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
     woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)

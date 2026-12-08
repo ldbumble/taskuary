@@ -2295,3 +2295,15 @@ def test_every_assistant_operation_refused_names_all_it_needs():
         named = re.findall(r'\w+', why.split(' needs ', 1)[-1])
         if toolcatalog.valid(kind, {n: 'bug' if n == 'kind' else 'x' for n in named}): stuck.append(f'{kind}: {why}')
     assert stuck == []
+
+
+
+class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
+    def test_a_break_out_with_nothing_to_move_names_todos_and_a_call_that_follows_it_is_judged_on_its_ids(self):
+        """His live task, 2026-12-07: a break-out with nothing to move was told to give `items` (to-do ids) - the door's field is `todos`, and
+        `items` is a bulk card's list, so the call that followed it was refused "`items` holds no objects". The refusal names the door's field,
+        and a call that follows it is judged on what it names."""
+        said, err = tool(self.tid, 'propose', kind='break_out', title='Disable an old login')
+        self.assertTrue(err, said); self.assertIn('`todos`', said); self.assertNotIn('`items`', said)
+        said, err = tool(self.tid, 'propose', kind='break_out', title='Disable an old login', todos=['t-none'])
+        self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)

@@ -710,7 +710,7 @@ def break_out(store, tid, p: dict) -> tuple:
     items = list(dict.fromkeys(str(x) for x in _many(p.get('items'))))
     if off := [f'm{m}' for m in want if m not in msgs] + [i for i in items if i not in todo]:
         return p, f"{', '.join(off)}: not on this task - name its own messages (their m-ids) and to-dos (their ids)"
-    if not want and not items: return p, 'break_out needs what goes to the new task: `messages` (their m-ids), `items` (to-do ids), or both'
+    if not want and not items: return p, 'break_out needs what goes to the new task: `messages` (their m-ids), `todos` (to-do ids), or both'
     if len(want) == len(msgs): return p, 'that moves every message off this task - break out only the part that is another matter'
     line = lambda m: f"{m.get('FromName') or m.get('FromEmail') or m.get('SourceName') or m.get('Channel') or 'message'}: " \
                      + ' '.join(str(m.get('BodyText') or m.get('Subject') or '').split())[:140]

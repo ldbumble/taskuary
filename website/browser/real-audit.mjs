@@ -126,7 +126,7 @@ try {
         const c = await api(`/api/tasks/${tid}/conversation`), n = (c?.items || []).length, chat = (c?.items || []).filter((x) => !["arrival", "press"].includes(x.kind)).length;
         if (shown.tid && shown.tid !== String(tid)) add({ kind: "opened-other", said: `#task=${tid} opened task ${shown.tid}` });
         else if (!shown.chat && chat) add({ kind: "not-a-chat", said: `its transcript holds ${chat} item(s) of a chat; it opened in a view with no chat`, shot: await shoot("[data-tq-task-page], main", "not-a-chat") });
-        else if (!shown.words && (n || c === null)) add({ kind: "blank-chat", said: c === null ? "its chat could not be read" : `the store holds ${n} item(s); nothing drawn after 11 s`, shot: await shoot("[data-tq-task-page], main", "blank") });
+        else if (!shown.words && (shown.chat && n || c === null)) add({ kind: "blank-chat", said: c === null ? "its chat could not be read" : `the store holds ${n} item(s); nothing drawn after 11 s`, shot: await shoot("[data-tq-task-page], main", "blank") });
         continue; }
       await measure(`[data-tq-task-page="${tid}"] .tq-aui-viewport`, `w${w}-t${tid}`); mark("measure");
       // ...and the screen as he would see it opened, for the report beside its findings

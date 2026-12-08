@@ -275,7 +275,7 @@ def _each(S, check, right: str):
 
 def sides(S):
     def check(f, chat):
-        l, r = f['chat']
+        l, r = f['chat']; r -= f.get('bar') or 0           # ...his bubbles stand at the scrollbar's left, where the window draws one
         return [f"his {_says(b)} is not a right-side bubble (chat {l}-{r})" for b in boxes(f, 'bubble') if abs(b.x + b.w - r) > EDGE or b.x <= l or b.w > bubble_px(chat) + EDGE] + \
                [f"{_says(b)} does not stand on the left (chat {l}-{r})" for b in boxes(f, 'frame', 'dashboard') if not b.inside and (b.x - l > GUTTER or b.x < l - EDGE)]
     return _each(S, check, 'his every line a right-side bubble, everything that came back on the left')

@@ -753,6 +753,17 @@ THIRTEEN = [  # (CI's row as rule-checks named it, what is broken, the row of th
 CI_ROWS = ['startup', 'sides', 'width', 'on-screen', 'one-card', 'line-answered', 'press-answered', 'still-line', 'still-press', 'still-turns', 'links', 'opens-fast', 'themes']
 
 
+def test_his_bubble_stands_at_the_left_of_a_scrollbar_the_window_draws():
+    "The real-data audit, 2026-12-08: his window draws its scrollbars, and every bubble held to the bar's left read 10 px off the chat's right."
+    p = painted()
+    for f in p['frames']:
+        if not f.get('chat'): continue
+        f['bar'] = 10
+        for b in f.get('boxes') or []:
+            if b[1] == 'bubble': b[2] -= 10
+    assert judged(p)['truth.sides']['pass'] is True, judged(p)['truth.sides']['why']
+
+
 def test_the_screen_as_painted_passes_every_row_of_the_table():
     got = judged(painted())
     assert {k: v['why'] for k, v in got.items() if v['pass'] is not True and k != 'truth.sticky_head_pinned'} == {}

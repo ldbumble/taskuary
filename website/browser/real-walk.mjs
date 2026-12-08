@@ -4,7 +4,7 @@
    card that waits pressed once - and pressed again, to prove a second press does nothing - until a turn ends with nothing waiting or --rounds
    pass. Everything the page draws is sampled while it happens (words drawn under a waiting card, a card's size and fit), recorded on video
    (recorder.mjs), and written for tools/real_walk.py to judge. Started by tools/real_walk.py, which makes the copies and deletes them after.
-     node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
+     node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json ([{id, say}]) --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -23,6 +23,7 @@ const t0 = now();
 
 const h = await startHarness({ capture: home, agentHome, captureLog: log });
 const page = await h.newPage(); await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
+await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid], [data-tq-task-page], textarea", { timeout: 60000 }).catch(() => {});
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
   body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
 const console_ = []; page.on("pageerror", (e) => console_.push({ at: now(), said: `threw: ${String(e.message || e).slice(0, 300)}` }));
@@ -128,7 +129,7 @@ try {
     const s = await api("/api/start", { text: "Before anything else, list the exact name of every tool you can call right now, one per line - the names only, nothing else. Do not call any tool.", ...(opt("--pick") ? { pick: opt("--pick"), model: opt("--model") || undefined } : {}) });
     const ev = { below: [], resized: [], timeouts: [] };
     await open(s.taskId); await settle(s.taskId, ev, 300000);
-    const said = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .tq-aui-agent`)].map((x) => x.innerText).join("\n"), PAGE(s.taskId));
+    const said = (await page.evaluate((sel) => document.querySelector(`${sel} .tq-aui-viewport`)?.innerText || "", PAGE(s.taskId))).replace(/Before anything else, list[^\n]*/g, "");
     const named = [...new Set(said.match(/\bmcp__[\w-]+/g) || [])], logs = await agentLogs();
     const outside = [...named.filter((n) => !n.startsWith("mcp__taskuary__")), ...(said.match(/claude_ai_\w+/g) || []), ...logs.bad.map((b) => b.what)];
     result.probe = { task: s.taskId, said: said.slice(0, 6000), named, logs, outside, shot: await shoot(s.taskId, "probe") };
@@ -163,7 +164,8 @@ try {
           round.did = `pressed ${b.id} on card ${w.key}`;
         } else {
           const last = [...L.items].reverse().find((x) => x.kind === "agent")?.text || "";
-          const words = /\?\s*$/.test(last) ? "Yes, go ahead." : "Continue";
+          // ...his move on the task, the same on every road (tasks.json `say`), then what he would type after it
+          const words = r === 1 && t.say ? t.say : /\?\s*$/.test(last) ? "Yes, go ahead." : "Continue";
           round.did = (await type(tid, words)) ? `typed "${words}"` : "no box to type in"; round.typed = words;
           if (round.did === "no box to type in") break;
         }
@@ -187,3 +189,4 @@ finally {
   await writeFile(path.join(out, "server.log"), h.log()); await h.close();
 }
 console.log(`real-walk: ${result.tasks.length} task(s)${result.stopped ? ` - STOPPED: ${result.stopped}` : ""} -> ${out}`);
+process.exitCode = result.stopped || result.error ? 1 : 0;

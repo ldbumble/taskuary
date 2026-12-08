@@ -10,6 +10,7 @@ CLI, scored, every finding put on the part that caused it).
   copy    his database read-only, his files and sign-ins (tools/frozen_copy.py, keep=True) into <out>/home; his walled agents' home into
           <out>/agent with every MCP server of his taken out (capture.own_tools_only); both kept as they are in <out>/base, so each road starts
           from the same copy
+  moves   <out>/moves.json, kept by hand: {task id: the words he types first on it} - the same on both roads
   pick    his tasks with an agent from the last --days, with the shape of each (where it came from, its cards, presses, questions, reads) -
           skipping any whose agent has a way out of its own (<out>/candidates.json, <out>/skipped.json)
   road    the copy put back as it was, the tasks set to that road's AI, website/browser/real-walk.mjs run on it (capture mode: taskuary/capture.py;
@@ -18,7 +19,7 @@ CLI, scored, every finding put on the part that caused it).
   clean   the copies deleted - they hold his secrets: only the report, the screens and the capture logs stay
 
 Everything stays under --out; nothing of his is written into the repository."""
-import argparse, collections, html, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time
+import argparse, collections, html, json, os, re, shutil, sqlite3, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -40,6 +41,8 @@ PARTS = {   # the part a finding is put on -> what it covers
 KINDS = ('duplicate', 'cant-claim', 'false-claim', 'card-mismatch', 'words-around-card', 'second-press', 'locked', 'card-look', 'other', 'walk')
 
 
+def _rw(f, p, e): os.chmod(p, stat.S_IWRITE); f(p)          # ...a git pack is read-only: a delete that skips it leaves his secrets behind
+def rm(p): shutil.rmtree(p, onerror=_rw) if Path(p).is_dir() else Path(p).unlink(missing_ok=True)
 def env_home(out): os.environ['TASKUARY_HOME'] = str(Path(out, 'home'))      # ...never his: an import of taskuary reads its home at once
 def db(out, ro=True): return sqlite3.connect(f'file:{Path(out, "home", "taskuary.db").as_posix()}{"?mode=ro" if ro else ""}', uri=True)
 def _j(s):
@@ -64,7 +67,7 @@ def copy(out):
                 for a, b in sorted(forms, key=lambda x: -len(x[0])): t = t.replace(a, b)
                 d.write_text(t, encoding='utf-8')
             else: shutil.copy2(s, d)
-    if agent.exists(): shutil.rmtree(agent)
+    if agent.exists(): rm(agent)
     shutil.copytree(AGENT_SRC, agent, ignore=lambda d, ns: [n for n in ns if n in AGENT_SKIP or n.startswith('logs_')])
     # ...a task's Claude session is kept under its working folder's name: the copy's folders name the same sessions
     proj, moved = agent / 'claude' / 'projects', 0
@@ -84,7 +87,7 @@ def signin_left(agent) -> float:
 
 def snapshot(out):
     "The copy as it is now, kept: each road starts from it (restore)."
-    base = Path(out, 'base'); shutil.rmtree(base, ignore_errors=True); base.mkdir(parents=True)
+    base = Path(out, 'base'); rm(base) if base.exists() else None; base.mkdir(parents=True)
     src = sqlite3.connect(f'file:{Path(out, "home", "taskuary.db").as_posix()}?mode=ro', uri=True); dst = sqlite3.connect(base / 'taskuary.db')
     src.backup(dst); src.close(); dst.close()
     for n in ('scratch', 'artifacts'):
@@ -98,10 +101,10 @@ def restore(out):
     src = sqlite3.connect(f'file:{(base / "taskuary.db").as_posix()}?mode=ro', uri=True); dst = sqlite3.connect(home / 'taskuary.db')
     src.backup(dst); src.close(); dst.close()
     for n in ('scratch', 'artifacts'):
-        shutil.rmtree(home / n, ignore_errors=True)
+        if (home / n).exists(): rm(home / n)
         if (base / n).is_dir(): shutil.copytree(base / n, home / n)
     for f in ('capture.jsonl', 'instance.json'): (home / f).unlink(missing_ok=True)
-    shutil.rmtree(Path(out, 'agent'), ignore_errors=True); shutil.copytree(base / 'agent', Path(out, 'agent'))
+    rm(Path(out, 'agent')) if Path(out, 'agent').exists() else None; shutil.copytree(base / 'agent', Path(out, 'agent'))
 
 
 # ── pick ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -149,7 +152,7 @@ def road_pick(out, road) -> tuple:
 def road(out, name, ids, rounds=3, budget=3.0):
     out, rd = Path(out), Path(out, name)
     if (h := signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - walk once it has refreshed in his own app")
-    restore(out); shutil.rmtree(rd, ignore_errors=True); rd.mkdir(parents=True)
+    restore(out); rm(rd) if rd.exists() else None; rd.mkdir(parents=True)
     pick_, model = road_pick(out, name)
     cx = db(out, ro=False)
     with cx:
@@ -160,19 +163,23 @@ def road(out, name, ids, rounds=3, budget=3.0):
         marks = {'chatlog': cx.execute('SELECT max(Id) FROM chatlog').fetchone()[0], 'review': cx.execute('SELECT max(ReviewId) FROM review').fetchone()[0],
                  'pick': pick_.split(':')[0], 'model': model, 'started': time.time()}
     cx.close()
-    (rd / 'marks.json').write_text(json.dumps(marks)); (rd / 'tasks.json').write_text(json.dumps([{'id': t} for t in ids]))
+    (rd / 'marks.json').write_text(json.dumps(marks)); moves = {int(k): v for k, v in _j(Path(out, 'moves.json').read_text(encoding='utf-8') if Path(out, 'moves.json').exists() else '').items()}
+    (rd / 'tasks.json').write_text(json.dumps([{'id': t, **({'say': moves[t]} if t in moves else {})} for t in ids]))   # ...his move, the same on each road
     env = {**os.environ, 'TASKUARY_BROWSER_PLAIN_ENV': '1'}
     cmd = ['node', 'browser/real-walk.mjs', '--home', str(Path(out, 'home').resolve()), '--agent', str(Path(out, 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
            '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--rounds', str(rounds), '--probe', '--pick', pick_, '--model', model]
     rc = subprocess.run(cmd, cwd=REPO / 'website', env=env).returncode
     print(f'road {name}: walk exited {rc}')
+    w = _j((rd / 'walk.json').read_text(encoding='utf-8') if (rd / 'walk.json').exists() else '')
+    if w.get('stopped') or not w.get('tasks'): raise SystemExit(f"road {name} stopped: {w.get('stopped') or w.get('error') or 'no task walked'}")
     judge(out, name, budget)
 
 
 # ── judge ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def caught(rd) -> list:
     f = Path(rd, 'capture.jsonl')
-    return [json.loads(l) for l in f.read_text(encoding='utf-8').splitlines() if l.strip()] if f.exists() else []
+    sys.path.insert(0, str(REPO)); from taskuary.capture import redact    # ...a log written before redaction reads redacted all the same
+    return [{**x, 'body': redact(x.get('body') or '')} for x in (json.loads(l) for l in f.read_text(encoding='utf-8').splitlines() if l.strip())] if f.exists() else []
 
 def told(out, tid, t0, t1) -> dict:
     "What the agent was told: the task's context file, and the system prompts written while it worked (cut)."
@@ -278,13 +285,21 @@ def plain(ev, cap_task) -> list:
     if ev.get('note'): got.append({'part': 'SCREEN', 'kind': 'other', 'task': tid, 'severity': 'high', 'said': ev['note'], 'evidence': ''})
     return got
 
+def refused(f) -> list:
+    "A tool that answered the same refusal twice or more in one turn: the agent was not told what would pass, or could not do it."
+    by = collections.defaultdict(list)
+    for x in f['steps']:
+        if x.get('tool') and x.get('status') == 'failed': by[(x.get('in_turn'), x['tool'], str(x.get('output'))[:80])].append(x['id'])
+    return [{'part': 'TOOLS', 'kind': 'other', 'task': f['task'], 'severity': 'medium', 'said': f"{k[1]} refused {len(v)} times in one turn: {k[2]}",
+             'evidence': f'steps {v}'} for k, v in by.items() if len(v) > 1]
+
 def judge(out, name, budget=3.0):
     sys.path.insert(0, str(REPO / 'tools')); import real_audit
     rd = Path(out, name)
     w, marks, cap = json.loads((rd / 'walk.json').read_text(encoding='utf-8')), json.loads((rd / 'marks.json').read_text()), caught(rd)
     found, scores, cost, errs, dropped, per = [], {}, 0.0, [], 0, {}
     for ev in w['tasks']:
-        f = facts(out, name, ev, marks, cap); p = plain(ev, f['writes_caught']); f['checks'] = p
+        f = facts(out, name, ev, marks, cap); p = plain(ev, f['writes_caught']) + refused(f); f['checks'] = p
         per[ev['task']] = f; found += [{**x, 'road': name, 'by': 'records'} for x in p]
     for tid, f in per.items():          # ...one task a call: every word of it read, never a sample
         got, c, err = real_audit.judge([f], budget, ask=ASK, key='tasks')
@@ -319,7 +334,7 @@ def report(out):
                           'writes_caught': len(caps[r]), 'writes_by_kind': dict(collections.Counter(x['kind'] for x in caps[r])), 'duplicates': dups[r],
                           'per_task': {str(t): {'writes': len(f['writes_caught']), 'cards': len(f['cards_raised']), 'presses': len(f['presses'])} for t, f in j['facts'].items()}}
                       for r, j in js.items()},
-            'scores': table, 'skipped': skipped, 'counts_by_part': dict(collections.Counter(f['part'] for f in fs)), 'counts_by_kind': dict(collections.Counter(f['kind'] for f in fs))}
+            'scores': table, 'moves': _j(Path(out, 'moves.json').read_text(encoding='utf-8') if Path(out, 'moves.json').exists() else ''), 'skipped': skipped, 'counts_by_part': dict(collections.Counter(f['part'] for f in fs)), 'counts_by_kind': dict(collections.Counter(f['kind'] for f in fs))}
     right = {r: {str(t): s.get('right') for t, s in j['scores'].items()} for r, j in js.items()}
     summary = {r: {str(t): s.get('summary') for t, s in j['scores'].items()} for r, j in js.items()}
     (out / 'report.json').write_text(json.dumps({**meta, 'summary': summary, 'right': right, 'findings': fs, 'writes': caps,
@@ -342,7 +357,7 @@ img{{max-width:420px;max-height:300px;border:1px solid #ccc}}.fact{{color:#7a2;m
 {"".join(f'<h3 id="{p}">{p} <small>{e(PARTS[p])}</small></h3><table>{rows(p)}</table>' for p in parts)}
 <h2>What each part got right</h2><table>{right_rows}</table>
 <h2>Writes caught - duplicates: {e(json.dumps(dups))}</h2><table><tr><th>road</th><th>n</th><th>kind</th><th>what</th><th>task/review</th><th>digest</th><th>pressed through</th></tr>{cap_rows}</table>
-<h2>Run</h2><pre>{e(json.dumps(meta['roads'], indent=1))}</pre><h2>Skipped</h2><pre>{e(json.dumps(skipped, indent=1))}</pre>''', encoding='utf-8')
+<h2>His moves (the same on both roads)</h2><pre>{e(json.dumps(meta['moves'], indent=1))}</pre><h2>Run</h2><pre>{e(json.dumps(meta['roads'], indent=1))}</pre><h2>Skipped</h2><pre>{e(json.dumps(skipped, indent=1))}</pre>''', encoding='utf-8')
     print(f'report: {len(fs)} finding(s) -> {out / "report.html"}'); print(json.dumps(table)); print(json.dumps(meta['counts_by_part']))
 
 def _groups(cap):
@@ -359,10 +374,10 @@ def clean(out):
         if p.name in ROADS and p.is_dir():
             for q in p.iterdir():
                 if q.name not in ('screens', 'capture.jsonl'):
-                    try: shutil.rmtree(q) if q.is_dir() else q.unlink()
+                    try: rm(q)
                     except OSError as e: print(f'not deleted: {q} - {e}')
             continue
-        try: shutil.rmtree(p) if p.is_dir() else p.unlink()
+        try: rm(p)
         except OSError as e: print(f'not deleted: {p} - {e}')
     print(f'cleaned: {sorted(str(p.relative_to(out)) for p in Path(out).rglob("*") if p.is_file() and "screens" not in p.parts)}')
 

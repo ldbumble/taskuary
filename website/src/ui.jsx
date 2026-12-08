@@ -63,6 +63,7 @@ import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
 import { devSeen, rememberDev } from "./devSeen.js";
 import { CODE_ROWS } from "./codeBox.js";
+const DRAFT_ROWS = 24;          // ...a draft's words grow to this many rows, then scroll in the box he types in
 // a waiting note the Assistant passed on keeps the owner's words and its own version apart (waitroom.SEP): the owner's are what is shown
 export const ownWords = (note) => String(note || "").split("\x1f")[0].trim();
 
@@ -1532,9 +1533,12 @@ export const SubjectRow = ({ subject, onChange, disabled }) => (
 // `marks`: [start, end] spans of the text to light - the blanks Send refuses over (blanks.js, the owner 2026-10-30). A textarea
 // cannot colour its own words, so a copy of the text set the same way lies over it, transparent but for the marks, and scrolls with it.
 // `code`: a command, a query, a script - wrapped, never scrolled sideways, and as tall as a generous height before it scrolls (codeBox.js)
+// ...ITS HEIGHT IS ITS WORDS', UP TO ONE FIXED CAP (the real-data audit, 2026-12-08: a settled post card stood 523 px, then 427 - its box's cap
+// was read off how much of its column lay under it, so a card opened below the fold shrank to four rows, and the same card was a
+// different size on every load): never where the card happens to stand
 export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, ...rest }) => {
-  const ref = useRef(null), drag = useRef(null), wrap = useRef(null);
-  const [rows, setRows] = useState(0), [cap, setCap] = useState(code ? CODE_ROWS : 24);
+  const ref = useRef(null), drag = useRef(null), wrap = useRef(null), cap = code ? CODE_ROWS : DRAFT_ROWS;
+  const [rows, setRows] = useState(0);
   const [box, setBox] = useState(null), [top, setTop] = useState(0);
   const marked = marks.length > 0;
   useLayoutEffect(() => {
@@ -1553,24 +1557,13 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
   const line = (el) => parseFloat(getComputedStyle(el).lineHeight) || 18;
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    // ...and in a task's work column, no taller than leaves Send under it with the column at its top (the owner, 2026-10-26: "why is
-    // this cut off" - a 60%-of-screen draft outgrew the column, the lit Send was scrolled up to, and "Result" rested half under the edge)
-    const col = el.closest("[data-tq-work]");
-    const fit = () => {
-      // ...64px under it: Send's row and its margins - at 56 Send stood 1-3px past the column's foot (1366, and 1440 once the silent
-      // strip gave the dock's 31px back, 2026-10-26), was scrolled to, and the column opened scrolled; four rows at least, so a short column keeps Send in view
-      const room = col ? col.clientHeight - (el.getBoundingClientRect().top - col.getBoundingClientRect().top + col.scrollTop) - 64 : Infinity;
-      setCap(code ? CODE_ROWS : Math.max(col ? 4 : 8, Math.floor(Math.min(window.innerHeight * 0.6, room) / line(el))));
-    };
-    fit(); window.addEventListener("resize", fit);
-    const cro = col && new ResizeObserver(fit); cro?.observe(col);
     // a resize while the pointer is down on the box is the handle being dragged; settle it once the drag goes quiet
     const ro = new ResizeObserver(() => { if (!drag.current) return;
       clearTimeout(drag.current.t); drag.current.t = setTimeout(() => setRows(Math.max(2, Math.round(el.clientHeight / line(el)))), 250); });
     ro.observe(el);
     const up = () => { drag.current = null; };   // the settle already queued still lands
     window.addEventListener("pointerup", up);
-    return () => { ro.disconnect(); cro?.disconnect(); window.removeEventListener("resize", fit); window.removeEventListener("pointerup", up); };
+    return () => { ro.disconnect(); window.removeEventListener("pointerup", up); };
   }, []);
   const field = <TextField fullWidth multiline minRows={Math.max(2, rows)} maxRows={Math.max(cap, rows)} value={value} onChange={onChange} {...rest}
     inputRef={ref} inputProps={{ ...inputProps, "data-tq-draft": "", onPointerDown: () => { drag.current = { t: 0 }; },

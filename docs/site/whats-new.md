@@ -2,6 +2,47 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.4.8.5 - 2026-12-08
+
+- A wall in an older shape no longer holds every agent while it is mended
+- A start the wall held keeps the task's conversation
+- A batch of SQL reads runs as a read, not a card for his press
+- A captured run: the real app at work, and no write it makes leaves
+- A captured run's agents carry Taskuary's tools alone
+- A caught write's sign-in never reaches the capture log
+- A captured run's write to another program on this computer is caught
+- The rail is made ahead at start beside the other first reads, not behind them
+- A slow request's line names where in Taskuary's code it sat
+- A chat reply the channel turned down says the channel did, with that channel's sign-in
+- A table too wide for its card wraps at its words to fit it, never scrolls sideways
+- A my_task step reads as the brief it read, never as the task's emails
+- Agent tools fit the call agents make and say what happened
+- A call held at a card whose press failed is let go at once, told why
+- A too-wide table wraps its sentences first and keeps a name whole
+- A connected card's CLI works from inside the wall; a connected service's sign-in is never put to him
+- A verdict that opens a task is read again when another lane opened one meanwhile
+- The slow-request sampler runs only while a request does, on its own clock
+- A vendor's MCP server is reached through Taskuary, and no key is copied into the agents' home
+- A copy of his skills writes only a file that changed, and leaves one a running agent holds for the next start
+- An AI that may not read the text is passed by, and the next one in the chain does the job
+- The slow-request sampler looks from the request's own loop, never a thread of its own
+- Every ODBC road meets one import, which installs a missing pyodbc in the background once a run
+- A store read through a poll's writer hands back its connection, not a hop
+- A run says how it ends, and the next start says how the last one ended when it could not
+- The SQL Server card says what it does: a read runs, a write runs at his press
+- The funnel states are brought up to date from their own writes, never read whole after a write elsewhere
+- A verdict made blind to a task opened beside it asks the one join decider, not triage again
+- A hold is never said under a turn at work: Trust takes its line off in the frame its turn appears
+- Where a CLI is is looked up once and kept: a request never re-lists the PATH folders
+- A CLI marked failed is asked again behind the read, and takes work once it is signed in
+- A task's feed reads only the ideas of the Assistant posts in it, never every idea in the store
+- Only a task judged hard asks where hard work runs, for the one mark that says it
+- A table in a report's words takes the report's width: a view's own card cap no longer beats the wide frame
+- A table too wide for its box even wrapped is stacked, a block a row, never scrolled sideways
+- A switch to another AI answers at once, and work he stopped goes on on the pick
+- A closed task brought back from search is its task's row: under Tasks, by its title
+- A card his close put down is set aside, never "No reply needed" beside his Dismiss
+
 ## 0.4.8.4 - 2026-12-08
 
 - A pull request card is raised from any checkout the agent names, a worktree included

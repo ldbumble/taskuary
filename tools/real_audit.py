@@ -162,18 +162,19 @@ An empty list where nothing is wrong.
 TURNS:
 """
 
-def judge(batch, budget):
+def judge(batch, budget, ask=None, key='findings'):
+    "One batch of facts read by the installed Claude CLI as judge, against `ask` (ASK, the truth pass's) -> (findings, cost, error)."
     env = {**os.environ}
     # ...the CLI's own sign-in, never his settings: no hooks of his (they post to his running Taskuary), no project files, no tools
     cmd = [shutil.which('claude') or 'claude', '-p', '--setting-sources', '', '--tools', '', '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
     with tempfile.TemporaryDirectory() as cwd:
         # ...and were a hook of his loaded after all, its post to a live Taskuary port goes nowhere (curl reads CURL_HOME/.curlrc)
         Path(cwd, '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in (7787, 7796, 7797))); env['CURL_HOME'] = cwd
-        r = subprocess.run(cmd, input=ASK + '\n'.join(json.dumps(f, ensure_ascii=False) for f in batch), capture_output=True, text=True, encoding='utf-8', cwd=cwd, env=env, timeout=900)
+        r = subprocess.run(cmd, input=(ask or ASK) + '\n'.join(json.dumps(f, ensure_ascii=False) for f in batch), capture_output=True, text=True, encoding='utf-8', cwd=cwd, env=env, timeout=900)
     try: res = json.loads(r.stdout); text, cost = res.get('result') or '', res.get('total_cost_usd') or 0
     except ValueError: return [], 0, (r.stderr or r.stdout)[-400:]
     m = re.search(r'\{.*\}', text, re.S)
-    try: return (json.loads(m.group(0)).get('findings') or []) if m else [], cost, ''
+    try: return (json.loads(m.group(0)).get(key) or []) if m else [], cost, ''
     except ValueError: return [], cost, f'unreadable answer: {text[:300]}'
 
 def _norm(s): return re.sub(r'[\s*_`"“”‘’\']+', ' ', str(s or '')).strip().lower()

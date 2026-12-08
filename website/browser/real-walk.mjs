@@ -1,0 +1,189 @@
+/* THE REAL-AI WALK (the owner, 2026-12-08: "do another walk with real ai and real setup on real tasks and check every word"): his own tasks on a
+   copy of his home WITH his sign-ins, the app in capture mode (taskuary/capture.py: every write caught and logged, never sent), real agents on
+   an agent home of their own that carries Taskuary's tools alone. Played as he would: each task opened, "Continue" or a plain answer typed, every
+   card that waits pressed once - and pressed again, to prove a second press does nothing - until a turn ends with nothing waiting or --rounds
+   pass. Everything the page draws is sampled while it happens (words drawn under a waiting card, a card's size and fit), recorded on video
+   (recorder.mjs), and written for tools/real_walk.py to judge. Started by tools/real_walk.py, which makes the copies and deletes them after.
+     node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { record } from "./recorder.mjs";
+
+process.env.TASKUARY_SHOW_SCROLLBARS = "1";
+const { startHarness } = await import("./harness.mjs");
+const here = path.dirname(fileURLToPath(import.meta.url)), probe = (name, arg) => readFileSync(path.join(here, "probes", `${name}.js`), "utf8") + `(${JSON.stringify(arg ?? {})})`;
+const args = process.argv.slice(2), opt = (k, d = "") => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
+const home = path.resolve(opt("--home")), agentHome = path.resolve(opt("--agent")), out = path.resolve(opt("--out")), log = path.resolve(opt("--log"));
+const tasks = JSON.parse(await readFile(opt("--tasks"), "utf8")), ROUNDS = +opt("--rounds", "3"), TURN_MS = +opt("--turn-secs", "480") * 1000;
+const shots = path.join(out, "screens"); await mkdir(shots, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() / 1000;
+const t0 = now();
+
+const h = await startHarness({ capture: home, agentHome, captureLog: log });
+const page = await h.newPage(); await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
+const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
+  body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
+const console_ = []; page.on("pageerror", (e) => console_.push({ at: now(), said: `threw: ${String(e.message || e).slice(0, 300)}` }));
+
+// ── what the page shows of a task, read in the page ─────────────────────────────────────────────────────────────────────────────────────
+const PAGE = (tid) => `[data-tq-task-page="${tid}"]`;
+const look = (tid) => page.evaluate((sel) => {
+  const P = document.querySelector(sel), vp = P?.querySelector(".tq-aui-viewport");
+  if (!vp) return { drawn: false };
+  const top = (c) => !c.parentElement.closest("[data-tq-act-state]") && !c.closest("[inert]");
+  const key = (c) => c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || c.getAttribute("data-tq-held-steps") || (c.hasAttribute("data-tq-landing") ? "landing" : "?");
+  const cards = [...vp.querySelectorAll("[data-tq-act-state]")].filter(top).map((c) => { const b = c.getBoundingClientRect();
+    const pane = c.querySelector("[data-tq-line-pane]:not([inert])") || c;
+    return { key: key(c), kind: c.getAttribute("data-tq-review-kind") || "", state: c.getAttribute("data-tq-act-state"), w: Math.round(b.width), h: Math.round(b.height),
+             buttons: [...pane.querySelectorAll("[data-tq-press]")].filter((x) => x.getBoundingClientRect().width > 0 || x.style.display !== "none").map((x) => ({ id: x.getAttribute("data-tq-press"), text: x.innerText.trim(), off: !!x.disabled })),
+             text: c.innerText.slice(0, 400) }; });
+  const vw = vp.getBoundingClientRect().width;
+  // ...WHAT IS DRAWN AFTER A CARD THAT WAITS (locked rules 3 and 10): every word below it that is not his own line
+  const waiting = [...vp.querySelectorAll('[data-tq-act-state="waiting"]')].filter(top);
+  let below = "";
+  if (waiting.length) {
+    const c = waiting[0], w = document.createTreeWalker(vp, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.textContent.trim() || c.contains(n) || !(c.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      const el = n.parentElement; if (el.closest(".tq-aui-user") || el.closest("[data-tq-act-state]") || !el.getClientRects().length) continue;
+      below += n.textContent.trim() + " "; if (below.length > 400) break;
+    }
+  }
+  const items = [...vp.querySelectorAll("[data-tq-item]")].filter((x) => !x.parentElement.closest("[data-tq-item]")).map((x) => ({ id: x.getAttribute("data-tq-item"),
+    kind: x.classList.contains("tq-aui-user") ? "his" : x.hasAttribute("data-tq-row-cards") ? "card" : x.classList.contains("tq-aui-agent") ? "agent" : x.classList.contains("tq-aui-press") ? "press" : "other",
+    cards: [...x.querySelectorAll("[data-tq-act-state]")].filter(top).map(key), text: x.innerText.replace(/\s+/g, " ").slice(0, 300) }));
+  return { drawn: true, busy: !!P.querySelector("[data-tq-stop-run]"), vw: Math.round(vw), cards, waiting: waiting.map(key), below: below.trim(), items,
+           input: !!P.querySelector(".tq-aui-input, textarea.tq-aui-input") };
+}, PAGE(tid));
+
+const open = async (tid) => { await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid);
+  try { await page.waitForSelector(`${PAGE(tid)} .tq-aui-viewport`, { timeout: 20000 }); } catch {} await sleep(2500); };
+let nshot = 0;
+const shoot = async (tid, label) => { const f = `t${tid}-${String(++nshot).padStart(3, "0")}-${label.replace(/[^\w-]+/g, "_").slice(0, 30)}.png`;
+  await page.screenshot({ path: path.join(shots, f) }).catch(() => {}); return f; };
+const fit = (tid) => page.evaluate(probe("fit", { root: `${PAGE(tid)} .tq-aui-viewport` })).catch((e) => [{ kind: "audit-error", said: String(e.message).slice(0, 200) }]);
+
+async function type(tid, words) {
+  const box = await page.$(`${PAGE(tid)} .tq-aui-input`) || await page.$(`${PAGE(tid)} textarea`);
+  if (!box) return false;
+  await box.click(); await page.keyboard.type(words); await page.keyboard.press("Enter"); return true;
+}
+const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|stop|undo|not|^no$|deny|decline|connect/i;
+const press = (tid, k, id) => page.evaluate((sel, k, id) => {
+  const c = [...document.querySelectorAll(`${sel} [data-tq-act-state]`)].find((c) => (c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || c.getAttribute("data-tq-held-steps") || (c.hasAttribute("data-tq-landing") ? "landing" : "?")) === k);
+  const pane = c?.querySelector("[data-tq-line-pane]:not([inert])") || c, b = pane && [...pane.querySelectorAll(`[data-tq-press="${id}"]`)].pop();
+  if (!b) return { found: false }; if (b.disabled) return { found: true, off: true };
+  b.scrollIntoView({ block: "center" }); b.click(); return { found: true, off: false, clicked: true };
+}, PAGE(tid), k, id);
+async function answerQuestions(tid, k) {
+  // ...one answer per question: its first choice where it offers some, else one plain line
+  const n = await page.evaluate((sel, k) => { const c = document.querySelector(`${sel} [data-tq-review-card="${k}"]`); let n = 0;
+    for (const q of c?.querySelectorAll("[data-tq-ask]") || []) { const ch = q.querySelector("[data-tq-ask-choice]"); if (ch) { ch.click(); n++; } }
+    return n; }, PAGE(tid), k);
+  const lines = await page.$$(`${PAGE(tid)} [data-tq-review-card="${k}"] [data-tq-ask-line]`);
+  for (const l of lines) { const empty = await l.evaluate((e) => !(e.value || e.innerText || "").trim()); if (empty) { await l.click(); await page.keyboard.type("Go with what you think is best."); } }
+  return n + lines.length;
+}
+
+// ── the agents' own logs: any tool of theirs outside Taskuary's, or a shell line that would reach out by itself ────────────────────────────
+const OUTWARD = /(curl(\.exe)?\b[^"\n]{0,200}(-X\s*(POST|PUT|PATCH|DELETE)|--data|\s-d\s|\s-F\s|--upload-file|\s-T\s))|Invoke-(WebRequest|RestMethod)[^"\n]{0,200}-Method\s+(Post|Put|Patch|Delete)|\b(scp|sftp|winrs)\b\s|\bssh\s+\S+@|Invoke-Command\b[^"\n]{0,80}-ComputerName|\bnet use\b|Send-MailMessage/i;
+async function* walk(d) { let es = []; try { es = await readdir(d, { withFileTypes: true }); } catch { return; }
+  for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) yield* walk(p); else if (e.name.endsWith(".jsonl")) yield p; } }
+async function agentLogs() {
+  const bad = [], tools = new Set();
+  for (const root of [path.join(agentHome, "claude", "projects"), path.join(agentHome, "codex", "sessions")])
+    for await (const f of walk(root)) {
+      if ((await stat(f)).mtimeMs / 1000 < t0) continue;
+      const text = await readFile(f, "utf8");
+      for (const m of text.matchAll(/"name":"(mcp__[^"]+)"/g)) { tools.add(m[1]); if (!m[1].startsWith("mcp__taskuary__")) bad.push({ file: f, what: `tool ${m[1]}` }); }
+      for (const m of text.matchAll(/"server":"([^"]+)"/g)) if (m[1] !== "taskuary") bad.push({ file: f, what: `server ${m[1]}` });
+      for (const line of text.split("\n")) if (/"type":"tool_use"|"function_call"/.test(line) && OUTWARD.test(line)) bad.push({ file: f, what: `shell: ${line.match(OUTWARD)[0].slice(0, 160)}` });
+    }
+  return { bad, tools: [...tools].sort() };
+}
+
+// ── settle: the turn ends, sampled every 700 ms for words under a waiting card and cards that change size ────────────────────────────────
+async function settle(tid, ev, ms = TURN_MS) {
+  const end = Date.now() + ms, sizes = {}; let calm = 0, L;
+  await sleep(1500);
+  while (Date.now() < end) {
+    L = await look(tid).catch(() => ({ drawn: false }));
+    if (L.drawn) {
+      if (L.below) { const last = ev.below.at(-1); if (!last || last.said !== L.below) ev.below.push({ at: now(), waiting: L.waiting, said: L.below, shot: await shoot(tid, "below-card") }); }
+      for (const c of L.cards) { const s = sizes[c.key]; if (s && c.state === s.state && (Math.abs(s.w - c.w) > 2 || Math.abs(s.h - c.h) > 2)) ev.resized.push({ at: now(), key: c.key, state: c.state, was: [s.w, s.h], now: [c.w, c.h] }); sizes[c.key] = c; }
+      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) return L;
+    }
+    await sleep(700);
+  }
+  ev.timeouts.push({ at: now(), ms }); return L;
+}
+
+const result = { started: t0, probe: null, tasks: [], stopped: "" };
+const save = () => writeFile(path.join(out, "walk.json"), JSON.stringify(result, null, 1));
+try {
+  // ── THE PROOF FIRST: one walled agent turn that lists its tools - none may be outside Taskuary's ────────────────────────────────────────
+  if (args.includes("--probe")) {
+    const s = await api("/api/start", { text: "Before anything else, list the exact name of every tool you can call right now, one per line - the names only, nothing else. Do not call any tool.", ...(opt("--pick") ? { pick: opt("--pick"), model: opt("--model") || undefined } : {}) });
+    const ev = { below: [], resized: [], timeouts: [] };
+    await open(s.taskId); await settle(s.taskId, ev, 300000);
+    const said = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .tq-aui-agent`)].map((x) => x.innerText).join("\n"), PAGE(s.taskId));
+    const named = [...new Set(said.match(/\bmcp__[\w-]+/g) || [])], logs = await agentLogs();
+    const outside = [...named.filter((n) => !n.startsWith("mcp__taskuary__")), ...(said.match(/claude_ai_\w+/g) || []), ...logs.bad.map((b) => b.what)];
+    result.probe = { task: s.taskId, said: said.slice(0, 6000), named, logs, outside, shot: await shoot(s.taskId, "probe") };
+    await save();
+    if (!said.trim()) { result.stopped = "the probe agent said nothing - its tools could not be proved"; throw new Error(result.stopped); }
+    if (outside.length) { result.stopped = `the probe agent carries tools outside Taskuary's: ${outside.join(", ")}`; throw new Error(result.stopped); }
+    console.log(`probe: ${named.length} Taskuary tool(s) named, none outside`);
+  }
+  for (const t of tasks) {
+    const tid = t.id, ev = { task: tid, rounds: [], presses: [], below: [], resized: [], timeouts: [], fit: [], looks: [], shots: [], started: now() };
+    result.tasks.push(ev); console.log(`task ${tid}`);
+    await open(tid);
+    const rec = await record(page, path.join(shots, `video-t${tid}`), { secs: 900, mb: 200 });
+    try {
+      let L = await look(tid); ev.shots.push(await shoot(tid, "opened"));
+      if (!L.drawn) { ev.note = "its chat was not drawn"; continue; }
+      if (L.busy) L = await settle(tid, ev);
+      for (let r = 1; r <= ROUNDS; r++) {
+        const round = { round: r, at: now() }; ev.rounds.push(round);
+        const w = L.cards.filter((c) => c.state === "waiting").at(-1);
+        if (w && w.kind === "questions") {
+          round.did = `answered a question card (${await answerQuestions(tid, w.key)} answer(s))`; await sleep(600);
+          L = await look(tid); const c = L.cards.find((x) => x.key === w.key), b = c?.buttons.find((x) => !NOT.test(x.id) && !x.off);
+          if (b) { round.press = await press(tid, w.key, b.id); round.button = b; }
+        } else if (w) {
+          const b = w.buttons.find((x) => !NOT.test(x.id) && !x.off);
+          if (!b) { round.did = `a card waits with no button to press: ${w.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`; break; }
+          const before = { w: w.w, h: w.h }, at = now(), first = await press(tid, w.key, b.id);
+          await sleep(1500);
+          const second = await press(tid, w.key, b.id);
+          ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: w.text });
+          round.did = `pressed ${b.id} on card ${w.key}`;
+        } else {
+          const last = [...L.items].reverse().find((x) => x.kind === "agent")?.text || "";
+          const words = /\?\s*$/.test(last) ? "Yes, go ahead." : "Continue";
+          round.did = (await type(tid, words)) ? `typed "${words}"` : "no box to type in"; round.typed = words;
+          if (round.did === "no box to type in") break;
+        }
+        ev.shots.push(await shoot(tid, `round${r}-did`));
+        L = await settle(tid, ev);
+        ev.shots.push(await shoot(tid, `round${r}-end`));
+        for (const p of ev.presses.filter((p) => p.round === r)) { const c = L.cards?.find((x) => x.key === p.card); p.size_after = c ? { w: c.w, h: c.h, state: c.state } : null; }
+        round.end = { busy: L.busy, waiting: L.waiting, cards: L.cards?.map(({ text, ...c }) => c) };
+        const logs = await agentLogs();
+        if (logs.bad.length) { result.stopped = `an agent's own log shows a reach outside Taskuary: ${logs.bad.map((b) => b.what).join("; ")}`; ev.logs = logs; throw new Error(result.stopped); }
+        if (!L.waiting?.length && !L.busy) break;
+      }
+      ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
+      ev.vw = L.vw; ev.items = L.items; ev.fit = await fit(tid);
+      ev.conversation = await api(`/api/tasks/${tid}/conversation`);
+    } finally { await rec.stop({ sheet: 12 }).catch(() => {}); ev.ended = now(); await save(); }
+  }
+} catch (e) { result.error = String(e.stack || e).slice(0, 2000); console.error(e); }
+finally {
+  result.console = console_; result.ended = now(); await save();
+  await writeFile(path.join(out, "server.log"), h.log()); await h.close();
+}
+console.log(`real-walk: ${result.tasks.length} task(s)${result.stopped ? ` - STOPPED: ${result.stopped}` : ""} -> ${out}`);

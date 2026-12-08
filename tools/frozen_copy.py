@@ -65,7 +65,8 @@ def rehome(cx, src: Path, out: Path) -> int:
     return n
 
 
-def copy(src: Path, out: Path, files=True) -> dict:
+def copy(src: Path, out: Path, files=True, keep=False) -> dict:
+    "`keep`: its secrets kept - a captured walk's copy (tools/real_walk.py), which signs in as he does and is deleted when it ends."
     src, out = src.resolve(), out.resolve()
     if out == src or src in out.parents or out in src.parents: raise SystemExit(f'the copy must be outside the source home: {out}')
     out.mkdir(parents=True, exist_ok=True)
@@ -83,7 +84,7 @@ def copy(src: Path, out: Path, files=True) -> dict:
                 if f.stat().st_mtime < since: continue
                 if f.is_dir(): shutil.copytree(f, out / d / f.name, dirs_exist_ok=True, ignore=_big)
                 elif f.stat().st_size <= BIG: (out / d).mkdir(parents=True, exist_ok=True); shutil.copy2(f, out / d / f.name)
-    with cx: got['paths'], got['stripped'] = rehome(cx, src, out), strip(cx)
+    with cx: got['paths'], got['stripped'] = rehome(cx, src, out), ({} if keep else strip(cx))
     cx.close()
     return got
 

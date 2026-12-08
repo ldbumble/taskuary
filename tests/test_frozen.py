@@ -197,6 +197,7 @@ def test_a_push_or_a_host_write_taskuary_starts_is_never_run(captured, tmp_path)
 
 def test_a_captured_sql_write_is_not_run_and_a_read_is(captured, tmp_path):
     from taskuary import db
+    pytest.importorskip('sqlalchemy')
     cs = f'sqlite:///{(tmp_path / "ledger.db").as_posix()}'
     assert db.run_query({'conn_str': cs, 'query': 'SELECT 1 AS x'}, 5) == [{'x': 1}]
     assert db.run_query({'conn_str': 'mssql+pyodbc://ledger.northwind.example/db', 'query': 'DELETE FROM invoice', '_write': True}, 5) == [{'rows_affected': 0}]

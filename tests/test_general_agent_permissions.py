@@ -87,6 +87,7 @@ class FakeCursor:
     def __init__(self, cx): self.cx, self.description = cx, [('n',)]
     def execute(self, q): self.cx.ran.append(q); return self
     def fetchmany(self, n): return [(1,)]
+    def nextset(self): return False
 
 
 class FakeCx:
@@ -111,9 +112,9 @@ class SqlReadIsReadTests(unittest.TestCase):
         return out, cx
 
     def test_at_read_a_batch_that_writes_is_refused(self):
-        # M3: rollback cannot take back a sent mail or DDL, so a read-level card runs ONE SELECT and never sends the batch
+        # M3: rollback cannot take back a sent mail or DDL, so a read-level card never sends a batch with a statement that acts in it
         out, cx = self.run_tool(MemoryStore(), {'query': 'INSERT INTO t VALUES (1); SELECT 1 AS n'}, scope='read')
-        self.assertFalse(out['ok'], out); self.assertIn('one statement', json.dumps(out))
+        self.assertFalse(out['ok'], out); self.assertIn('runs only SELECTs', json.dumps(out)); self.assertEqual(cx.ran, [])
         self.assertEqual(cx.committed, 0, 'a read-level connection committed a write')
 
     def test_at_read_a_select_runs_and_is_rolled_back(self):

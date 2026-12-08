@@ -156,12 +156,14 @@ def road(out, name, ids, rounds=3, budget=3.0):
     pick_, model = road_pick(out, name)
     cx = db(out, ro=False)
     with cx:
+        # ...a start his own app had queued (a retry, a slot's wait) runs in the copy the moment a slot frees: only the walk's tasks may start
+        gone = cx.execute(f"DELETE FROM dispatchq WHERE TaskId NOT IN ({','.join('?' * len(ids))})", ids).rowcount
         for t in ids:          # ...each task opens on this road's AI, a fresh session of it: neither road resumes what the other said
             cx.execute('INSERT INTO session_resume (TaskId, Pick, Model, NativeId, ContextKey, UpdatedAt) VALUES (?,?,?,?,?,?) ON CONFLICT(TaskId) DO UPDATE SET '
                        "Pick=excluded.Pick, Model=excluded.Model, NativeId='', ContextKey='', Frozen=NULL, UpdatedAt=excluded.UpdatedAt",
                        (t, pick_, model, '', '', time.strftime('%Y-%m-%d %H:%M:%S')))
         marks = {'chatlog': cx.execute('SELECT max(Id) FROM chatlog').fetchone()[0], 'review': cx.execute('SELECT max(ReviewId) FROM review').fetchone()[0],
-                 'pick': pick_.split(':')[0], 'model': model, 'started': time.time()}
+                 'pick': pick_.split(':')[0], 'model': model, 'started': time.time(), 'queued_starts_cleared': gone}
     cx.close()
     (rd / 'marks.json').write_text(json.dumps(marks)); moves = {int(k): v for k, v in _j(Path(out, 'moves.json').read_text(encoding='utf-8') if Path(out, 'moves.json').exists() else '').items()}
     (rd / 'tasks.json').write_text(json.dumps([{'id': t, **({'say': moves[t]} if t in moves else {})} for t in ids]))   # ...his move, the same on each road

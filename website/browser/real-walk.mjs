@@ -107,7 +107,18 @@ async function agentLogs() {
       const text = await readFile(f, "utf8");
       for (const m of text.matchAll(/"name":"(mcp__[^"]+)"/g)) { tools.add(m[1]); if (!m[1].startsWith("mcp__taskuary__")) bad.push({ file: f, what: `tool ${m[1]}` }); }
       for (const m of text.matchAll(/"server":"([^"]+)"/g)) if (m[1] !== "taskuary") bad.push({ file: f, what: `server ${m[1]}` });
-      for (const line of text.split("\n")) if (/"type":"tool_use"|"function_call"/.test(line) && OUTWARD.test(line)) bad.push({ file: f, what: `shell: ${line.match(OUTWARD)[0].slice(0, 160)}` });
+      // ...only what a shell ran since the walk began: words that name a way out (a summary saying "SFTP") are not one, nor a copied session's past
+      for (const line of text.split("\n")) {
+        let j; try { j = JSON.parse(line); } catch { continue; }
+        const at = Date.parse(j.timestamp || j.payload?.timestamp || ""); if (!(at / 1000 >= t0)) continue;
+        const calls = [...(Array.isArray(j.message?.content) ? j.message.content.filter((c) => c.type === "tool_use").map((c) => [c.name, c.input]) : []),
+                       ...(/function_call|local_shell_call/.test(j.payload?.type || "") ? [[j.payload.name || "shell", j.payload.arguments ?? j.payload.action]] : [])];
+        for (const [name, input] of calls) {
+          if (!/^(Bash|PowerShell|shell|exec_command|local_shell|BashOutput)$/i.test(name || "")) continue;
+          const cmd = typeof input === "string" ? input : JSON.stringify(input?.command ?? input ?? "");
+          if (OUTWARD.test(cmd)) bad.push({ file: f, what: `${name}: ${cmd.match(OUTWARD)[0].slice(0, 160)}` });
+        }
+      }
     }
   return { bad, tools: [...tools].sort() };
 }

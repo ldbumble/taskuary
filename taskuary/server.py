@@ -482,6 +482,8 @@ async def watch_ends(request: Request, call_next):
 @app.middleware('http')
 async def request_log(request: Request, call_next):
     t0 = _time.time()
+    from . import slowwhere
+    watch = slowwhere.begin(request.scope)          # ...and where its time went, said on its slow line (slowwhere)
     try:
         # what this request spent queued on store.lock, as against running - the context rides into the thread pool with it
         with store_mod.lock_wait_meter() as waited: resp = await call_next(request)
@@ -492,6 +494,7 @@ async def request_log(request: Request, call_next):
         # owner had no reason to know a log file existed (the owner, 2026-09-22: "it's not showing
         # the error anywhere"). One line of it here, and where the rest of it is.
         logger.exception(f'{request.method} {request.url.path} crashed')
+        slowwhere.end(watch)
         if not request.url.path.startswith('/api'): raise
         from . import logs
         return JSONResponse({'detail': f'{type(e).__name__}: {str(e)[:300] or "no message"}',
@@ -499,6 +502,7 @@ async def request_log(request: Request, call_next):
                              'log': logs.where(), 'code': 'crashed'}, status_code=500)
     # ...except a status poll that answered: the page asks every second or so, and those lines were three
     # quarters of taskuary.log - the 5 MB rotation then kept a day and a half of anything else (P13)
+    sat = slowwhere.end(watch)
     if request.url.path.startswith('/api') and not (request.method == 'GET' and request.url.path in QUIET_GETS and resp.status_code < 300):
         took = _time.time() - t0
         # A SLOW ONE SAYS WHERE ITS TIME WENT (2026-10-23): waited on the store's lock, or ran (its own work, the thread pool, the
@@ -508,7 +512,7 @@ async def request_log(request: Request, call_next):
         # owner (2026-11-16) when no lock was ever held - the time was the handler's own work
         w = waited[0]
         why = ('' if took < SLOW_REQUEST else f' - slow: its own work took {took:.1f}s, no lock waited on' if w < 0.05
-               else f' - store.lock wait {w:.1f}s, ran {max(0.0, took - w):.1f}s')
+               else f' - store.lock wait {w:.1f}s, ran {max(0.0, took - w):.1f}s') + (f'; {sat}' if sat and took >= SLOW_REQUEST else '')
         (logger.info if took >= SLOW_REQUEST else logger.debug)(
             f'{request.method} {request.url.path} -> {resp.status_code} ({int(took * 1000)}ms){why}')
     return resp

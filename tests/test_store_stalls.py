@@ -192,5 +192,18 @@ class TheLoopStaysFree(unittest.TestCase):
         waited = float(line.split('store.lock wait ')[1].split('s')[0])
         self.assertGreater(waited, 0.1, 'the wait rode into the thread pool with the request')
 
+    def test_a_slow_request_names_where_in_our_code_it_sat(self):
+        """The owner's live app, 2026-12-08: the rail took 5 s a read for a day and nothing said where. A slow request's line names the
+        places in Taskuary's code its thread sat in, sampled while it ran."""
+        from fastapi.testclient import TestClient
+        from taskuary import slowwhere
+        def slow(*a, **k): time.sleep(0.8); return {}         # the sleep is the point: a handler busy in its own work
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(server, 'SLOW_REQUEST', 0.1), \
+             mock.patch.object(slowwhere, 'AFTER', 0.05), mock.patch.object(server, '_task_detail', slow), Logs() as log:
+            TestClient(server.app).get(f'/api/tasks/{self.tid}')
+        line = next((l for l in log.having(f'GET /api/tasks/{self.tid} -> ')), '')
+        self.assertRegex(line, r'it sat in server\.py:\d+ task_detail\b.*\(\d+%\)')
+        self.assertFalse(slowwhere._RUN, 'a request ended is no longer watched')
+
 
 if __name__ == '__main__': unittest.main()

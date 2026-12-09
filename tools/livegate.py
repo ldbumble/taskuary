@@ -89,7 +89,7 @@ if __name__ == '__main__':
     if a.check: bad = check(ev)
     else:
         was = git('symbolic-ref', '--short', '-q', 'HEAD') or git('rev-parse', 'HEAD'); print(f'from {was} to {sha}')
-        bad = restart('master' if sha == git('rev-parse', '--short=9', 'origin/master') else sha, ev)
+        bad = restart('master' if sha == git('rev-parse', '--short=9', 'origin/master') else a.ref, ev)
     print('PASS' if not bad else 'FAIL: ' + '; '.join(bad), f'(evidence: {ev})')
     if bad and not a.check:
         print(f'rolling back to {was}'); (rb := ev / 'rollback').mkdir(exist_ok=True); back = restart(was, rb)

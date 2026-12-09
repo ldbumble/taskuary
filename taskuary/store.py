@@ -902,6 +902,9 @@ INDEXES = (
     # ...and by arrival: store.talked_with walks a chat from each of their lines to the owner's next one
     'CREATE INDEX IF NOT EXISTS idx_message_conversation_id ON message(ConversationId, MessageId)',
     'CREATE INDEX IF NOT EXISTS idx_message_task ON message(TaskId)',
+    # ...and what a search reads of a message (search_ids), beside its task: SourceLink stands behind the body in the row, so a search
+    # of the table read every mail whole - on every arrival, for triage's found_tasks. This one answers it from the index alone
+    'CREATE INDEX IF NOT EXISTS idx_message_search ON message(TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink)',
     # ...by status, and over the task and arrival beside it: the rail's census and window (store._rail_coverage, _rail_selected) count and
     # walk every message on every rebuild, and a mail row carries its whole body - a scan of the table read 300 MB for three columns
     # (his live app, 2026-12-02: 0.3 s a scan, two a rebuild). This one answers them from the index alone; it replaces Status's own
@@ -2904,8 +2907,9 @@ class SQLiteStore:
         t = _fold(term).replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
         return f'%{t}%'
 
-    def _search_where(self, q, shown=False):
-        """AND of the typed words; each word may match the task OR any of its messages.
+    def search_ids(self, qs, shown=False) -> list:
+        """For each search in `qs`, the ids of the tasks it finds: AND of its typed words; each word may match the task OR any of its
+        messages.
 
         Taken from PR #49, which had the field list right - the same eighteen the Tasks tab used to
         filter on in the browser, so a search means the same thing now that it runs here. The one
@@ -2920,19 +2924,37 @@ class SQLiteStore:
         # ONE FOLD PER ROW, NOT ONE PER FIELD (the load run, 2026-11-24): eighteen tq_fold calls a task and a message, each a hop into Python,
         # made triage's found_tasks ~100 ms a mail on 150 open tasks. The fields are joined by char(31) - a word never holds it (split() cuts
         # on it), so a word is found in the join exactly where it is found in one of the fields
+        # ...AND ONE SCAN FOR EVERY SEARCH ASKED TOGETHER, ANSWERED IN IDS (a replay of his store, 2026-12-09: triage puts nine searches to
+        # each arrival, and each one folded every task and message again, then loaded every hit whole with its review, run and note - hundreds
+        # for a common word, counted and thrown away - 7-12 s of a pushed mail's request). Each row is folded once, each word read off that;
+        # who wants the rows asks list_tasks for the ids it kept
         cols = ['t.Title', 't.Summary', 't.Kind', *(() if shown else ('t.Status', 't.Priority')), 't.Assignee', 't.Source', 't.SourceRef', 't.Tags',
                 "printf('TQ-%04d', t.TaskId)", 'CAST(t.TaskId AS TEXT)']
         mcols = ['m.Channel', 'm.SourceName', 'm.Subject', 'm.FromName', 'm.FromEmail', 'm.ExternalId', 'm.SourceLink']
         join = lambda cs: "tq_fold(" + "||char(31)||".join(f"IFNULL({c},'')" for c in cs) + ")"
-        where, p = [], []
-        for term in str(q or '').split():
-            pat = self._like_pat(term)
-            where.append(f"""({join(cols)} LIKE ? ESCAPE '\\' OR ('tq-' || t.TaskId) LIKE ? ESCAPE '\\'
-                OR EXISTS (SELECT 1 FROM message m WHERE m.TaskId=t.TaskId AND {join(mcols)} LIKE ? ESCAPE '\\'))""")
-            # "TQ-796" finds TQ-0796: the ref is matched with its padding zeros read as none
-            ref = re.sub(r'^tq-?0*(?=\d)', 'tq-', _fold(term))
-            p.extend([pat, self._like_pat(ref), pat])
-        return where, p
+        qs = [str(q or '').split() for q in qs]
+        terms = list(dict.fromkeys(w for q in qs for w in q))
+        if not terms: return [set() for _ in qs]
+        # "TQ-796" finds TQ-0796: the ref is matched with its padding zeros read as none
+        ref = lambda w: self._like_pat(re.sub(r'^tq-?0*(?=\d)', 'tq-', _fold(w)))
+        esc, like = "LIKE ? ESCAPE '\\'", self._like_pat
+        hit = lambda own='': ', '.join(f"MAX(H {esc}{own})" for _ in terms)
+        mine = f" OR ('tq-' || TaskId) {esc}"
+        # (LIMIT -1 keeps the fold a pass of its own: SQLite otherwise writes it into every word's LIKE, and folds each row once per word.
+        # The hovering guide's task-shaped record is application chrome, not work: list_tasks)
+        query = (f"SELECT 1, TaskId, {hit(mine)} FROM (SELECT t.TaskId, {join(cols)} H FROM task t WHERE IFNULL(t.SourceRef,'') <> 'assistant:dock' LIMIT -1) "
+                 f"GROUP BY TaskId UNION ALL "
+                 f"SELECT 0, TaskId, {hit()} FROM (SELECT m.TaskId, {join(mcols)} H FROM message m WHERE m.TaskId IS NOT NULL LIMIT -1) GROUP BY TaskId")
+        found, tasks = [set() for _ in terms], set()
+        # ...READ ON A READER CONNECTION, NEVER UNDER THE WRITER'S LOCK (his live app, 2026-11-23: triage's found_tasks ran a search per word
+        # and held the lock 3-4 s each, every other request - a press, the list - queued behind it for up to 10 s). Read only, so any snapshot serves
+        with self._snapshot_read() as cur:
+            for own, tid, *on in cur.execute(query, [x for w in terms for x in (like(w), ref(w))] + [like(w) for w in terms]):
+                if own: tasks.add(tid)
+                for k, v in enumerate(on):
+                    if v: found[k].add(tid)
+        at = {w: found[i] & tasks for i, w in enumerate(terms)}      # a message's task is one that stands
+        return [set.intersection(*(at[w] for w in q)) if q else set() for q in qs]
 
     def worked_today_task_ids(self) -> set:
         """Tasks the owner handled on the work rail today - put on the table, passed or settled there. Read from the
@@ -2942,8 +2964,8 @@ class SQLiteStore:
             "SELECT DISTINCT m.LocalId FROM funnel_state f JOIN processing_member m ON f.Key='processing:'||m.ItemId "
             "WHERE m.EntityKind='task' AND m.RetiredAt IS NULL AND f.By IN ('owner','you') "      # (kinds.OWNER_ACTORS)
             "AND f.At >= date('now','localtime')") if str(r['LocalId']).isdigit()}
-    def list_tasks(self, status=None, active_only=False, q=None, also=(), shown=False):
-        """Task rows, each carrying its latest review, run and handover note.
+    def list_tasks(self, status=None, active_only=False, q=None, also=(), shown=False, ids=None):
+        """Task rows, each carrying its latest review, run and handover note. `ids`: of these tasks only.
 
         `q` searches HERE rather than in the browser. It used to be six more GROUP_CONCAT(DISTINCT)
         columns over the WHOLE message table - seven temp B-trees, 34ms of a 35ms query and 69KB of
@@ -2964,8 +2986,8 @@ class SQLiteStore:
             where.append("(t.Status IN ('open','in_progress','waiting') "
                          "OR (t.Status='done' AND IFNULL(t.ClosedAt, t.UpdatedAt) >= date('now','localtime'))"
                          + ''.join(f" OR t.TaskId={int(i)}" for i in also) + ")")
-        qw, qp = self._search_where(q, shown)
-        where += qw; p += qp
+        if str(q or '').split(): found = self.search_ids([q], shown)[0]; ids = found if ids is None else found & set(ids)
+        if ids is not None: where.append(f"t.TaskId IN ({','.join(str(int(i)) for i in ids)})")
         # ...THE TASKS FIRST, then what each one carries - for those tasks only (the owner's restart, 2026-11-16): the latest review, run,
         # handover and sources were each built over the whole table and then joined to the thirty open tasks, ~90 ms a call on his store,
         # and one page read asks for the open tasks several times
@@ -2993,9 +3015,8 @@ class SQLiteStore:
                    SELECT TaskId, GROUP_CONCAT(DISTINCT SourceName) SearchSources
                    FROM message WHERE TaskId IN ids GROUP BY TaskId
                ) ms ON ms.TaskId=t.TaskId'''
-        # ...A SEARCH READS ON A READER CONNECTION, NEVER UNDER THE WRITER'S LOCK (his live app, 2026-11-23: triage's found_tasks ran a search per
-        # word and held the lock 3-4 s each, every other request - a press, the list - queued behind it for up to 10 s). Read only, so any snapshot serves
-        # ...and so does the plain list, whose WITH _rows never took for a read: triage's open_goals held the writer 80-200 ms a mail (load run, 11-24)
+        # ...what a search found reads on a reader connection as the search did (search_ids), and so does the plain list, whose WITH _rows
+        # never took for a read: triage's open_goals held the writer 80-200 ms a mail (load run, 11-24)
         if q or self._off_writer():
             with self._snapshot_read() as cur: return [dict(r) for r in cur.execute(query + ' ORDER BY t.TaskId DESC', p).fetchall()]
         return self._rows(query + ' ORDER BY t.TaskId DESC', p)

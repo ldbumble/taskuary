@@ -579,3 +579,34 @@ class OneReadPerRequestTests(unittest.TestCase):
         with self.req():
             self.s.get_task(self.tid)['Title'] = 'changed by a caller'
             self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close')
+
+
+class ArrivalSearchTests(unittest.TestCase):
+    """Triage puts a search per word of an arrival to the owner's own search (context.found_tasks). Each was a read of every task and
+    every message of its own, and loaded every hit whole - seconds of a pushed mail's request on a full store. They are one read now."""
+
+    def _setup(self, s):
+        self.ids = [s.create_task({'Title': t}, 't') for t in ('Ledger export for the auditors', 'Payworth renewal', 'Lunch on Friday')]
+        for i, (tid, subj) in enumerate(zip(self.ids, ('Re: the ledger export', 'Renewal quote', 'Friday'))):
+            s.add_message({'TaskId': tid, 'ExternalId': f'x{i}', 'Channel': 'email', 'Subject': subj, 'FromName': 'Erin Blake',
+                           'FromEmail': 'erin@northwind.example', 'BodyText': 'words ' * 2000, 'Status': 'routed'})
+
+    def test_every_word_of_an_arrival_is_searched_in_one_read_that_opens_no_mail(self):
+        from taskuary import context
+        msg, got = {'subject': 'Auditors ledger export', 'body': 'Could the auditors have the ledger export before the renewal?'}, []
+        s, seen = _traced(self._setup, lambda s: got.extend(context.found_tasks(s, msg)))
+        self.assertTrue(got and f'(tid {self.ids[0]})' in got[0] and all(f'(tid {self.ids[2]})' not in l for l in got), got)
+        reads = [q for q in seen if q.lstrip().upper().startswith('SELECT') and 'tq_fold' in q]
+        self.assertEqual(len(reads), 1, 'one search for all its words')
+        self.assertEqual(_message_scans(s, seen), [], 'answered from the index: no mail row is read')
+        self.assertIn('idx_message_search', _plan(s, reads[0]))
+        s.close()
+
+    def test_searches_asked_together_find_what_each_finds_alone(self):
+        s = MemoryStore(); self._setup(s)
+        qs = ['ledger', 'LEDGER export', 'renewal', 'erin', 'friday auditors', 'nothing-here', f'TQ-{self.ids[1]}', '100%', '']
+        alone = [{t['TaskId'] for t in s.list_tasks(q=q)} if q else set() for q in qs]
+        self.assertEqual(s.search_ids(qs), alone)
+        self.assertEqual(alone[:6] + alone[7:], [{self.ids[0]}, {self.ids[0]}, {self.ids[1]}, set(self.ids), set(), set(), set(), set()])
+        self.assertIn(self.ids[1], alone[6])
+

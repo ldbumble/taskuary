@@ -417,7 +417,7 @@ def _item(t: dict, *tail, waits: str = '') -> str:
 # CLOSED WORK IS FOUND BY THE OWNER'S OWN SEARCH (the owner, 2026-11-04: triage should "check if there is something like this"). A follow-up
 # on a matter closed last week, from a new sender on a new thread, ties to nothing structural and is past recent_closures' days, so it
 # opened a fresh task beside the one it reopens. The arrival's subject and its longest words are put to the search box's own engine
-# (store.list_tasks q=, what search.everything and the agents' search_tasks run), one word at a time; a word that finds more than
+# (store.search_ids, what list_tasks q=, search.everything and the agents' search_tasks run), each word its own search; a word that finds more than
 # SEARCH_COMMON tasks says nothing about this one and is dropped, and a task found by two words or more - or by the whole subject - is
 # shown with its status: open or watched, or closed and when. The model says whether it is this; a done task it names reopens only on
 # work owed (ingest.land_on). A dropped task is never rejoined (ingest.joinable), so it is not shown. ~10 lines of 140: ~1.4K characters.
@@ -434,13 +434,13 @@ def search_words(msg: dict) -> list:
 def found_tasks(store, msg: dict, skip=(), limit: int = SEARCH_HITS) -> list:
     """Tasks open or done that the owner's own search finds for this arrival, best found first, one line each with its status (see above)."""
     from collections import Counter
-    hits, rows = Counter(), {}
-    subj = ' '.join(str(msg.get('subject') or '').split())
-    for q, weight in [*((x, 1) for x in search_words(msg)), *([(subj, 2)] if len(subj.split()) > 1 else [])]:
-        got = store.list_tasks(None, q=q, shown=True)
+    hits, subj = Counter(), ' '.join(str(msg.get('subject') or '').split())
+    qs = [*((x, 1) for x in search_words(msg)), *([(subj, 2)] if len(subj.split()) > 1 else [])]
+    for (q, weight), got in zip(qs, store.search_ids([q for q, _ in qs], shown=True)):
         if len(got) > SEARCH_COMMON: continue          # counted over every task, shown or not: commonness is the word's, not this list's
-        for t in got:
-            if t['TaskId'] not in skip and t.get('Status') != 'dropped': hits[t['TaskId']] += weight; rows[t['TaskId']] = t
+        for i in got - set(skip): hits[i] += weight
+    rows = {t['TaskId']: t for t in store.list_tasks(ids=hits) if t.get('Status') != 'dropped'} if hits else {}
+    hits = {i: n for i, n in hits.items() if i in rows}
     best = sorted((i for i, n in hits.items() if n >= 2), key=lambda i: (-hits[i], -i))[:limit]
     def state(t):
         if t.get('Status') != 'done': return 'watching' if t.get('WatchedAt') else 'open'

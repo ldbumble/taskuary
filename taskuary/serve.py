@@ -23,6 +23,7 @@ POLL, TAIL, GRACE, EVERY = 0.2, 4000, 5.0, 1.0
 _LOCK = threading.Lock()
 RUNS: dict = {}               # run id -> its wrapper's Popen, for the runs started by this process (the rest are read by pid off their record)
 _WATCHED: set = set()
+_GEN = [0]                    # ...each watcher follows for the generation it started in: reset() ends them all, nothing handed on
 # A LOCAL ADDRESS AS A SERVER PRINTS ONE - structure (a scheme, this computer's host, a port), never what the words around it mean
 LOCAL_URL = re.compile(r'\bhttps?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{1,5})?(?:/[^\s"\'<>)\]]*)?', re.I)
 _ANY = {'0.0.0.0': 'localhost', '[::]': 'localhost', '[::1]': 'localhost', '127.0.0.1': '127.0.0.1', 'localhost': 'localhost'}
@@ -186,7 +187,7 @@ def watch(store, rid: str, job: dict = None):
     with _LOCK:
         if rid in _WATCHED: return
         _WATCHED.add(rid)
-    threading.Thread(target=_follow, args=(store, rid), daemon=True, name=f'run-{rid}').start()
+    threading.Thread(target=_follow, args=(store, rid, _GEN[0]), daemon=True, name=f'run-{rid}').start()
 
 
 def then(rid: str, nxt: dict) -> bool:
@@ -196,16 +197,17 @@ def then(rid: str, nxt: dict) -> bool:
         _save({**m, 'next': nxt}); return True
 
 
-def _follow(store, rid: str):
+def _follow(store, rid: str, gen: int):
     try:
         while (st := state(rid))['running']:
+            if gen != _GEN[0]: return
             # ...a server slower to come up than GRACE: its agent hears where it listens once it does, as one up at the press would
             if st['url'] and (m := _meta(rid)).get('job') and not m.get('heard'):
                 _save({**m, 'heard': st['url']})
                 from . import shellgate
                 shellgate.listens(store, m, st['url'])
             time.sleep(EVERY)
-        ended(store, rid)
+        if gen == _GEN[0]: ended(store, rid)
     except Exception as e: logger.warning(f'serve: run {rid} - its end was not handed on - {e}')
     finally:
         with _LOCK: _WATCHED.discard(rid)
@@ -222,6 +224,17 @@ def ended(store, rid: str) -> bool:
         from . import shellgate
         shellgate.ran_out(store, m, state(rid))
     return True
+
+
+def reset() -> int:
+    """Every kept run of this home ended and its watching dropped, nothing handed on - the store its watchers report to is going (a test's end).
+    How many were running."""
+    _GEN[0] += 1
+    left = [m for m in _all() if not m.get('done')]
+    n = sum(stop(m['run']) for m in left)
+    for m in left: _save({**m, 'done': True})
+    with _LOCK: RUNS.clear(); _WATCHED.clear()
+    return n
 
 
 def resume(store) -> int:

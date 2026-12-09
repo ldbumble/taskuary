@@ -108,6 +108,14 @@ def _blocked(kind, target):
     raise AssertionError(f'P0-ISOLATION blocked unmocked {kind}: {target}')
 
 
+@pytest.fixture(autouse=True)
+def _kept_runs_end_with_their_test():
+    """A command a test's press kept running (serve.py) ends with that test, its watcher with it: never told into the next test's store."""
+    yield
+    import sys as _sys
+    if (serve := _sys.modules.get('taskuary.serve')) is not None: serve.reset()
+
+
 @pytest.fixture
 def allow_test_port():
     """Register a harness-owned loopback port for real HTTP in one test."""

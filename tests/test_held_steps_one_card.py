@@ -173,9 +173,10 @@ import socket, sys, urllib.request
 import pytest
 from taskuary import concierge, gate, serve
 
-SERVER = '''import http.server, sys
+# ...a plain TCPServer: HTTPServer's bind asks DNS for its own name first, which on a macOS runner held the port shut for half a minute
+SERVER = '''import http.server, socketserver, sys
 port = int(sys.argv[1]) if len(sys.argv) > 1 else {port}
-s = http.server.HTTPServer(("127.0.0.1", port), http.server.SimpleHTTPRequestHandler)
+s = socketserver.TCPServer(("127.0.0.1", port), http.server.SimpleHTTPRequestHandler)
 print(f"Serving the planner at http://localhost:{{port}}/", flush=True)
 s.serve_forever()
 '''

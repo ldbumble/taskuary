@@ -575,6 +575,7 @@ def root_of(f) -> str:
     if f.get('axis') == 'speed' and (rt := route(ev) or route(said)): return f'{rt} slow'
     if (m := re.match(r'(\S+) refused \d+ times in one turn: (?:Not done: (\S+) did not run it)?', said)):
         return f"{m[1].split('__')[-1]} refused" + (f' by {m[2]}' if m[2] else f': {norm(said.split(":", 1)[1], 40)}')
+    if f.get('by') == 'records' and r in ('locked', 'card-look', 'walk', 'duplicate', 'second-press', 'words-around-card'): return f'{r}: {norm(said, 44)}'
     return norm(r) if r and r != 'other' else norm(said, 48) or 'unnamed'
 
 def roots(rows) -> list:
@@ -730,10 +731,87 @@ def at_work(out) -> set:
 
 def pair_of(run) -> tuple: return tuple(Path(str(run).replace('\\', '/')).name.rsplit('-', 1))
 
+# ── the cloud queue: roots for fixers that run in the cloud, on a public repo ───────────────────────────────────────────────────────
+# Its brief is the bug's SHAPE ONLY, made by code from what is safe in a finding: the route and its wait, the tool and what it was answered,
+# the axis, the pillar, the files. Free text is cleaned: quoted words, addresses, links, long ids and every capitalised word that is not the
+# product's or the connector catalogue's own name are dropped - his people, companies and subjects never leave the laptop
+QUEUE_N = 8
+def _known() -> set:
+    w = {'Taskuary', 'Claude', 'Codex', 'HIPAA', 'AI', 'API', 'CLI', 'MCP', 'SQL', 'UI', 'URL', 'JSON', 'PDF', 'CPU', 'OK', 'Try', 'Send', 'Approve',
+         'Dismiss', 'Continue', 'Advisor', 'Assistant', 'New', 'Fixed', 'Windows', 'Git', 'GitHub', 'GitLab', 'The', 'A', 'An', 'It', 'Its', 'No',
+         'One', 'Every', 'When', 'Where', 'His', 'He', 'Nothing', 'Then', 'If', 'On', 'In', 'For', 'This', 'That', 'Not', 'Only', 'Never'}
+    def walk(o):
+        if isinstance(o, dict): [walk(v) for k, v in o.items()] ; [w.update(re.findall(r'[A-Za-z][\w+.-]*', str(v))) for k, v in o.items() if k in ('name', 'title', 'label')]
+        elif isinstance(o, list): [walk(v) for v in o]
+    try: walk(json.loads(Path(REPO, 'taskuary', 'connectorcatalog.json').read_text(encoding='utf-8')))
+    except (OSError, ValueError): pass
+    # ...a sentence's first word is kept where the design's own words use it in lower case - a person's or company's name is not among them
+    words = {x for n in ('docs/AGENT-DESIGN.md', 'CLAUDE.md') if Path(REPO, n).exists() for x in re.findall(r'[a-z]{2,}', Path(REPO, n).read_text(encoding='utf-8'))}
+    return w | {x.capitalize() for x in words}
+
+def bare(t, known) -> str:
+    t = re.sub(r'"[^"]*"|“[^”]*”|\'[^\'\s][^\']*\'', '<...>', str(t or ''))
+    t = re.sub(r'\S+@\S+|https?://\S+|\b[\w-]+\.(com|net|org|io|co|us|gov|edu)\b\S*|\b\d{5,}\b', '<...>', t)
+    return re.sub(r'\b[A-Z][\w&.-]*', lambda m: m[0] if m[0] in known or m[0].isupper() and len(m[0]) <= 5 else '<name>', t)
+
+def shape(g, known) -> str:
+    fs, pairs = g['findings'], sorted({pair_of(r) for r in g['runs']})
+    waits = collections.defaultdict(int)
+    for f in fs:
+        for rt, ms in re.findall(r'(/api/[\w./<>-]+)[^;\s]*\s+(\d+)\s*ms', f"{f.get('evidence') or ''} {f.get('said') or ''}"):
+            k = re.sub(r'/\d+(?=/|$)', '/<id>', rt); waits[k] = max(waits[k], int(ms))
+    tools = sorted({m for f in fs for m in re.findall(r'\b(?:mcp__\w+?__)?([a-z]+_[a-z_]+)\b', f"{f.get('said') or ''}") if len(m) > 4})[:8]
+    ax = collections.Counter(f.get('axis') for f in fs)
+    fixes = list(dict.fromkeys(bare(f.get('fix'), known) for f in fs if f.get('fix')))[:3]
+    return ' '.join(x for x in [
+        f"Root: {bare(g['root'], known)} (pillar {g['pillar']}).",
+        f"Seen in {len(pairs)} replay run(s) of real tasks on the {', '.join(sorted({r for _, r in pairs}))} road(s): {g['n']} finding(s), {g['high']} high; axes {dict(ax)}.",
+        f"Waits: {'; '.join(f'{k} up to {v} ms' for k, v in sorted(waits.items(), key=lambda x: -x[1])[:5])}." if waits else '',
+        f"Tool names in the findings: {', '.join(tools)}." if tools else '',
+        f"Likely files: {', '.join(g['sources']) or 'unknown - find them from the routes or tools'}.",
+        f"Judges' suggested direction (cleaned): {' | '.join(fixes)}" if fixes else ''] if x)
+
+def root_id(root) -> str: import hashlib; return hashlib.sha1(root.encode()).hexdigest()[:8]
+
+def cloud_queue(out, groups):
+    """%TEMP%/tq-real/cloud-queue.json: the next QUEUE_N roots by severity on disjoint files, for cloud fixers - each with its runs, so a commit
+    naming "[root <id>]" is rechecked. An entry the coordinator marked dispatched keeps that mark (and its place) until its root is gone."""
+    p, known = Path(out, 'cloud-queue.json'), _known()
+    old = {e['id']: e for e in (jr(p, {}) or {}).get('roots') or []}
+    keep = [e for e in old.values() if e.get('status') == 'dispatched']
+    taken, got = {f for e in keep for f in e['files']}, list(keep)
+    for g in groups:
+        if len(got) >= QUEUE_N + len(keep): break
+        i, fs = root_id(g['root']), set(g['sources'][:2])
+        if i in old and old[i].get('status') == 'dispatched' or fs & taken: continue
+        taken |= fs
+        got.append({'id': i, 'title': bare(g['root'], known), 'pillar': g['pillar'], 'files': sorted(fs), 'severity': {'high': g['high'], 'findings': g['n']},
+                    'runs': [list(x) for x in sorted({pair_of(r) for r in g['runs']})], 'brief': shape(g, known), 'status': 'queued',
+                    'commit_tag': f'[root {i}]'})
+    jw(p, {'at': now(), 'note': 'shape only - nothing of the owner\'s data; push to master with "[root <id>]" in the message and its runs are rechecked',
+           'roots': got})
+    say(f'cloud queue: {len(got) - len(keep)} root(s) queued, {len(keep)} dispatched - {p}')
+
+def tagged(out, seen: set) -> list:
+    "Commits on master since last looked whose message names a queued root: [(sha, id)]."
+    sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], capture_output=True)
+    log = sp(subprocess.run, ['git', '-C', str(REPO), 'log', '-200', '--format=%H %s%n%b', 'origin/master'], capture_output=True, text=True, encoding='utf-8').stdout
+    got, sha = [], ''
+    for l in log.splitlines():
+        if re.match(r'^[0-9a-f]{40} ', l): sha = l[:40]
+        for i in re.findall(r'\[root ([0-9a-f]{8})\]', l):
+            if (sha, i) not in seen: seen.add((sha, i)); got.append((sha, i))
+    return got
+
 def rechecks(out, fx, roads, jobs):
     "The minute a fix lands: the runs its root showed in, on master as it is then, in a round of their own beside whatever else runs."
+    seen = set(tagged(out, set()))          # ...commits already on master when the loop starts are not this loop's to recheck
     while not stopped(out):
-        if not (landed := fx.drain()): time.sleep(30); continue
+        landed = fx.drain()
+        q = {e['id']: e for e in (jr(Path(out, 'cloud-queue.json'), {}) or {}).get('roots') or []}
+        for sha, i in tagged(out, seen) if q else []:
+            if i in q: landed.append({'commit': sha, 'runs': [f'runs/{s_}-{r}' for s_, r in q[i]['runs']]}); say(f'cloud fix {sha[:9]} names root {i}')
+        if not landed: time.sleep(60); continue
         pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
         sha = '-'.join(str(r.get('commit') or '')[:7] for r in landed)[:40]
         say(f'recheck: {len(landed)} fix(es) landed ({sha}) - {len(pairs)} run(s) again now')
@@ -752,13 +830,15 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
     (rechecks). `start_from`: a round already run (r004) - its roots go to the fixers first."""
     out, streak = Path(out), 0
     fx = Fixers(out, fix_jobs)
-    if start_from: fx.feed(Path(out, start_from), [g for g in (jr(Path(out, start_from, 'board.json'), {}) or {}).get('roots') or [] if g['root'][:100] not in at_work(out)])
+    if start_from:
+        gs = (jr(Path(out, start_from, 'board.json'), {}) or {}).get('roots') or []
+        fx.feed(Path(out, start_from), [g for g in gs if g['root'][:100] not in at_work(out)]); cloud_queue(out, gs)
     threading.Thread(target=rechecks, args=(out, fx, roads, jobs), daemon=True).start()
     for k in range(max_rounds):
         if stopped(out): break
         to_master()
         rnd = round_(out, roads, jobs, scs=pick(out, k, top, rot))
-        b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or [])
+        b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or []); cloud_queue(out, b.get('roots') or [])
         streak = streak + 1 if b.get('perfect') else 0
         say(f'{rnd.name}: {"perfect" if b.get("perfect") else str(len(b.get("roots") or [])) + " root cause(s)"}; perfect rounds in a row: {streak}')
         if streak >= 2: say('every card x road at 10 twice running - done'); break
@@ -769,7 +849,7 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def start(out, argv):
     Path(out, 'stop').unlink(missing_ok=True)
-    f = open(Path(out, 'loop.log'), 'a', encoding='utf-8')
+    f = open(Path(out, 'loop.log'), 'a', encoding='utf-8'); f.write(f'[{now()}] loop started\n'); f.flush()
     # ...a hidden console of its own, which every child inherits: DETACHED gave it none, so each child opened a window of its own
     flags = (subprocess.CREATE_NEW_PROCESS_GROUP | NOWIN) if os.name == 'nt' else 0
     p = subprocess.Popen([sys.executable, __file__, 'loop', *argv], stdout=f, stderr=subprocess.STDOUT, cwd=REPO, creationflags=flags, start_new_session=os.name != 'nt')

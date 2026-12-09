@@ -1971,8 +1971,17 @@ def repos_block(store) -> str:
 # the facts about them, what he confirmed of what was learned. Late, so a line said on another task since reaches a conversation under way
 def learned_block(store, tid: int) -> str:
     from . import memory
-    if not (got := memory.of_task(store, tid)): return ''
-    return f'{LEARNED_HEAD} - what bears on this task (owner_memory has the rest):\n' + re.sub(r'(?m)^## ', '', got)
+    from .workstreams import of_task
+    try:
+        ms, t = store.list_messages(tid), store.get_task(tid) or {}
+        got = memory.for_task(store, set().union(*(memory.people_of(m) for m in ms)) if ms else set(), of_task(store, tid), target=f'task:{tid}',
+                              topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
+    except Exception as e: logger.debug(f'learned block: {e}'); return ''
+    out = [l for l in got.splitlines() if l.startswith('- ')]
+    if not out: return ''
+    # ...and how to lean on them (2026-11-09, after the Model Spec's ladder): silently when little rides on it, named when it decides money,
+    # a recipient or a date - and never over the thread, which is newer than anything learned
+    return f'{LEARNED_HEAD} - what bears on this task (owner_memory has the rest):\n' + '\n'.join(out)
 
 
 # HOW HE WANTS IT WRITTEN REACHES THE ONE WHO WRITES (the memory audit, 2026-11-12): what the owner said after editing a draft (STYLE.md's

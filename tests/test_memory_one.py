@@ -39,24 +39,6 @@ def test_his_meeting_hours_said_on_one_task_reach_every_other_task_after_a_reloa
     assert 'Gail Moreno books' not in context.build(s, _task(s, 'coding')), 'a line about someone else stays with the tasks they are on'
 
 
-def test_every_road_hands_its_agent_the_same_lines_about_the_owner_his_signature_among_them():
-    """The replays, 2026-12-09: drafting a post in his voice, the agent wrote "I run IT" - a role nothing it was given said. What is true about
-    him rode two roads, each built its own way: the CLI and ACP brief (context.build) and a chat's every turn (general.learned_block) - and his
-    saved signature reached neither. One function (memory.of_task) gives both the same lines, his signature among what he said."""
-    s = _store()
-    s.set_setting('email_signature', 'Alex Doyle\nOperations lead, Northwind', 't')
-    memory.remember(s, 'I lead operations at Northwind; I do not run IT', 'my role', about='Alex')
-    memory.remember(s, 'Ray Colton owns the quarterly review', 'quarterly review', about=RAY)
-    lines = lambda text: {l for l in text.splitlines() if l.startswith('- ')} & {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
-    tid = _task(s, 'general')
-    want = {'- His saved email signature: Alex Doyle / Operations lead, Northwind', '- I lead operations at Northwind; I do not run IT',
-            '- Ray Colton owns the quarterly review'}
-    have = {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
-    assert want <= {l.split(' [subject:')[0] for l in have}, have
-    for read in (context.build(s, tid), general.learned_block(s, tid)):
-        assert lines(read) == have, (read, have)
-
-
 def test_a_correction_on_the_same_subject_replaces_the_old_line_and_nobody_reads_both():
     """Walk 6: a correction left both lines standing, and two lines that disagree were read as two truths. Matched by the subject, never
     by the words - and his word replaces a line Taskuary had learned on that subject too."""

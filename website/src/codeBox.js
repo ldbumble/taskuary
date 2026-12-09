@@ -4,10 +4,3 @@
 // while it waits and once settled
 export const CODE_ROWS = 28;                       // ...the rows a box that can be typed into grows to (a box he types in scrolls, as any does)
 export const CODE_WRAP = { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-word" };
-// ...AND ONE RULE BOUNDS EVERY CARD'S HEIGHT, EVERY KIND (the owner, 2026-12-09: "all cards are the same code why are they different?" - a routine's
-// card stood 355 x 8101 px, another held 1526 px of words in a 359 px scroller of its own): a field longer than FOLD.rows folds to its first
-// FOLD.shown lines, its whole a click away (Artifact FoldPress); opened, it stands whole and grows as he types - never a scroller inside a card
-export const FOLD = { rows: 24, shown: 3, cols: 90 };
-export const foldRows = (text) => String(text ?? "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / FOLD.cols)), 0);
-export const folds = (text) => foldRows(text) > FOLD.rows;
-export const FOLDED = { display: "-webkit-box", WebkitLineClamp: FOLD.shown, WebkitBoxOrient: "vertical", overflow: "hidden" };

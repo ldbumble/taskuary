@@ -506,29 +506,6 @@ def for_task(store, people=(), workstream: str = '', target: str = '', topic: st
     return '\n\n'.join(f'{h}\n' + '\n'.join(ls) for h, ls in parts if ls)
 
 
-def signature(store) -> str:
-    "His saved email signature on one line ('' for none) - the Memory page shows it among what he said, and every task's agent is given it (of_task)."
-    return ' / '.join(l.strip() for l in str(store.get_setting('email_signature') or '').splitlines() if l.strip())
-
-
-def of_task(store, tid) -> str:
-    """WHAT IS TRUE ABOUT THE OWNER THAT BEARS ON TASK `tid` - THE ONE BLOCK EVERY ROAD HANDS ITS AGENT: the brief a CLI or ACP session opens on
-    (context.build) and every turn of a chat's (general.learned_block). What he said - his saved signature among it - the facts about the people
-    on it, what his acts bore out (for_task). Two roads each read it their own way, and a line on one was missing on the other (the replays,
-    2026-12-09: a drafted post claimed his role from nothing it was given). '' on a stranger's task: what he knows is not theirs to read (origin.py)."""
-    from . import origin
-    from .workstreams import of_task as ws_of
-    try:
-        if tid and origin.of_task(store, tid)[0] == 'stranger': return ''
-        ms, t = (store.list_messages(tid), store.get_task(tid) or {}) if tid else ([], {})
-        got = for_task(store, set().union(*map(people_of, ms)) if ms else set(), ws_of(store, tid) if tid else '', target=f'task:{tid}',
-                       topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
-    except Exception as e: logger.debug(f'memory of task {tid}: {e}'); return ''
-    if not (sig := signature(store)): return got
-    line = f'- His saved email signature: {sig}'
-    return got.replace(SAID_HEAD + '\n', f'{SAID_HEAD}\n{line}\n', 1) if SAID_HEAD in got else '\n\n'.join(x for x in (f'{SAID_HEAD}\n{line}', got) if x)
-
-
 def whole(store, reader: str = 'triage', target: str = '', cap: int = WHOLE_CAP, people: bool = True, subject: bool = False, tid=None) -> str:
     """Everything in use, in the order it was kept - for a reader that decides on all of it (triage, the routing judge, the Assistant).
     Lines about one sender or topic come too: triage weighs them for mail about that. Past `cap` the learned lines about one sender or topic
@@ -625,7 +602,8 @@ def page(store) -> dict:
     from .capabilities import has_ai
     base = {'evidence': [], 'steps': [], 'effective': None, 'seen': '', 'over_budget': []}
     out = []
-    if sig := signature(store): out.append({**base, 'key': 'signature', 'text': 'Your email signature: ' + sig,
+    sig = str(store.get_setting('email_signature') or '').strip()
+    if sig: out.append({**base, 'key': 'signature', 'text': 'Your email signature: ' + ' / '.join(l.strip() for l in sig.splitlines() if l.strip()),
                         'status': 'live', 'section_slug': 'said', 'own': True, 'subject': ''})
     for r in rows(store):
         own = r['Kind'] == SAID

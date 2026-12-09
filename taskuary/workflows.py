@@ -90,9 +90,13 @@ def uses_skill(store) -> dict:
 def definition(store, src) -> dict:
     """The workflow as data (PW-203), read from the source it has always been stored on."""
     cfg = cfg_of(src); sid = src.get('SourceId') if isinstance(src, dict) else None
-    # a saved flow that is one agent step carries its words on that step (flow.steps_of), not on the config
+    # a saved flow that is one agent step carries its words on that step (flow.steps_of), not on the config. ...BEHIND OTHER STEPS ITS OWN WIN, as
+    # its run reads them (flow.agent_brief) and a change card saves them (a real-data replay, 2026-12-09: a card showed "Skill: old -> new" on such
+    # a routine, the press saved it on the step, and the routine read back still said the skill kept on the routine itself)
     lone = cfg['flow'][-1] if isinstance(cfg.get('flow'), list) and cfg['flow'] and isinstance(cfg['flow'][-1], dict) else {}
-    if lone.get('kind') == 'agent': cfg = {**cfg, 'prompt': cfg.get('prompt') or lone.get('prompt'), 'skill': cfg.get('skill') or lone.get('skill')}
+    if lone.get('kind') == 'agent':
+        first, then = (lone, cfg) if len(cfg['flow']) > 1 else (cfg, lone)
+        cfg = {**cfg, 'prompt': first.get('prompt') or then.get('prompt'), 'skill': first.get('skill') or then.get('skill')}
     skill = str(cfg.get('skill') or '').strip().lstrip('/')
     steps = skill_text(cfg, skill)
     return {'source_id': sid, 'type': cfg.get('type'), 'title': cfg.get('title') or (src.get('Address') if isinstance(src, dict) else '') or '',

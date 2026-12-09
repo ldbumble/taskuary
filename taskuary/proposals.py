@@ -1509,7 +1509,10 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '') if p['flow'] != now else []      # re-validated there, and audited
         # ...its clock and its name through the same one save the editor uses (workflows.save): one card, one press
         if p.get('patch'): workflows.save(store, {'SourceId': int(p['source_id']), 'ConfigPatch': p['patch']}, actor)
-        out = {'workflow': int(p['source_id']), 'changed': (str(p.get('changes') or '') or flow.diff_text(d))[:1200], **({'skill': k['slug']} if k else {})}
+        # ...and its answer is the routine as the store now holds it, read back - never the card's words echoed
+        held = store.get_source(int(p['source_id'])) or {}
+        said = workflows.change_card({**p, 'flow': flow.steps_of(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
+        out = {'workflow': int(p['source_id']), 'changed': said[:1200], 'now': workflows.facts(store, held), **({'skill': k['slug']} if k else {})}
     elif a == 'change_setup':
         from . import workflows
         src = store.get_source(int(p['source_id']))

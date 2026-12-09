@@ -1531,8 +1531,7 @@ export const SubjectRow = ({ subject, onChange, disabled }) => (
 // ...ITS HEIGHT IS ITS WORDS', UP TO ONE FIXED CAP (the real-data audit, 2026-12-08: a settled post card stood 523 px, then 427 - its box's cap
 // was read off how much of its column lay under it, so a card opened below the fold shrank to four rows, and the same card was a
 // different size on every load): never where the card happens to stand
-// `whole`: on a card - it grows with every row it has, never a scroller inside the card (codeBox.FOLD folds a long one, a click away)
-export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, whole = false, ...rest }) => {
+export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code = false, ...rest }) => {
   const ref = useRef(null), drag = useRef(null), wrap = useRef(null), cap = code ? CODE_ROWS : DRAFT_ROWS;
   const [rows, setRows] = useState(0);
   const [box, setBox] = useState(null), [top, setTop] = useState(0);
@@ -1561,7 +1560,7 @@ export const DraftField = ({ value, onChange, sx, inputProps, marks = [], code =
     window.addEventListener("pointerup", up);
     return () => { ro.disconnect(); window.removeEventListener("pointerup", up); };
   }, []);
-  const field = <TextField fullWidth multiline minRows={Math.max(2, rows)} maxRows={whole ? undefined : Math.max(cap, rows)} value={value} onChange={onChange} {...rest}
+  const field = <TextField fullWidth multiline minRows={Math.max(2, rows)} maxRows={Math.max(cap, rows)} value={value} onChange={onChange} {...rest}
     inputRef={ref} inputProps={{ ...inputProps, "data-tq-draft": "", onPointerDown: () => { drag.current = { t: 0 }; },
       onScroll: (e) => { if (marked) setTop(e.currentTarget.scrollTop); inputProps?.onScroll?.(e); } }}
     sx={{ ...sx, "& textarea": { ...(sx?.["& textarea"] || {}), resize: "vertical", ...(code ? { overflowX: "hidden" } : {}) } }} />;

@@ -33,7 +33,7 @@ def stop():
     (HOME / 'instance.json').unlink(missing_ok=True)
 
 def start():
-    subprocess.run(['powershell', '-NoProfile', '-Command', f"Start-Process taskuary.exe -WindowStyle Hidden -WorkingDirectory '{REPO}'"], creationflags=NOWIN)
+    subprocess.run(['powershell', '-NoProfile', '-Command', f"Start-Process cmd.exe -ArgumentList '/k title Taskuary & taskuary.exe' -WorkingDirectory '{REPO}'"], creationflags=NOWIN)
 
 def move(ref, ev):
     "His checkout to `ref`, his uncommitted edits to tracked files carried over (kept in the evidence too)."

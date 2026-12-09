@@ -1,5 +1,58 @@
 # The real loop
 
+This is THE walk process: how an agent change is tested, judged and fixed. `website/browser/FULL-WALK.md` is the older
+screen-by-screen walk on a scratch app; it still covers clicking every screen, but agent work is judged here.
+
+## How we iterate (the cycle)
+
+1. **Fixers push to `core`**, one general fix per commit, each with a test that fails on the old code.
+2. **`watch` replays his core task on every new head of `origin/core`**, on two roads at once (`api` = his HIPAA AI card,
+   `codex`), and writes one line per run to `core-trend.md`: the six scores, moves played (`8/8`), why it stopped, which model
+   judged, the tool calls (find_tools and run_system counted), and the findings fixed / new / still open since the last round.
+3. **Findings go back to fixers** the same hour: each traced to its pillar (docs/AGENT-DESIGN.md) and fixed at its one source,
+   never as a special case.
+4. **His 8 most complex tasks** (`core --set 8`) run only once the big changes have landed and the one-task score is high. It is
+   the check before `core` merges to master.
+5. **His app moves only through the live gate** (`python tools/livegate.py <ref>`). It moves his checkout, restarts his app in a
+   VISIBLE window titled Taskuary, checks that it answers and opens a task fast, and rolls back if anything fails. If his app
+   breaks, the update broke it.
+
+## The rules (the owner's; never traded for speed)
+
+- **Never his home, his app, his accounts.** Every run is a copy under `%TEMP%\tq-real`. His own mailboxes and social accounts are
+  never test targets. Nothing from a copy is ever committed. Cloud fixer briefs carry the bug's shape, never his data.
+- **A replay never says yes for him.** A card he did not press in his history is dismissed as not his, and the judge sees that.
+  A post or browser-act card is approved only by his recorded press on the same kind of card.
+- **Default deny, browser included.** In a captured run every write is caught at one gate (`capture.gate`), and every browser
+  act (click, type, upload, submit, script) on a host that is not a fixture is refused and logged (`capture.browser`). The
+  browser starts with an empty home of its own: agent-browser reads `HOME`, not only `AGENT_BROWSER_HOME`. A round runs only on
+  code whose `tests/test_capture_browser_gate.py` passes.
+- **The judge is Fable.** When Fable is out of its allowance, Opus judges (`REALLOOP_MODEL_2`) and the trend line says so. Opus
+  scores are not compared with Fable scores as if they were the same.
+- **A fix is general, at its source.** It never adds a sentence to what an agent is told and never adds a special case. It deletes
+  more than it adds. Locked tests (`tests/contract`, `LOCK`) change only with his written OK, quoted in the commit.
+- **Never "fixed" from a stand-in.** A fix is done when a real replay of his task shows it, and it reaches him through the live gate.
+
+## What keeps iteration fast (learned the hard way)
+
+- **One task, two roads, every head.** Small rounds and every push measured beat a big round of 8 nobody waits for.
+- **A run can never hang silently.** Every read of the replayed app's server gives up after 60 s; two minutes with no answer ends
+  the run, which is judged as it stood, and the server's threads are dumped (py-spy) into `server-hang.txt`. A press gives up after
+  30 s, and any dialog it opens is answered and logged. A hang is an app bug: read the dump, fix the lock, add a test that hangs
+  on the old code.
+- **Slots, not fresh copies.** Each road keeps a home that was walled (the sandbox ACLs) once, while it was empty. It is updated in
+  place and moved into the run whole, so the first agent start pays ~0.1 s, not 25-35 s.
+- **Test the code you think you are testing.** On this laptop `taskuary` can import from the main checkout. In a worktree, check
+  `python -c "import taskuary; print(taskuary.__file__)"`, and set `PYTHONPATH` to the worktree if it points elsewhere.
+- **Cloud fixers push each fix as soon as its tests pass.** A run that hits its model's usage limit loses whatever it held. Check a
+  cloud run's log before assuming it is working, and give a disabled one-shot trigger a manual run, not a past `run_once_at`.
+- **Findings are matched by their wording**, so the trend's fixed/new/open counts are real. A round that stopped early (moves
+  played below 8/8) says little about fixes.
+- **Count, don't guess.** Database statements and transactions per press have locked bounds
+  (`tests/processing/test_presses_count_statements.py`), lowered as they fall and never raised.
+
+## Before this: the real loop
+
 The owner's own tasks from the last two weeks, replayed on a second Taskuary that runs on a copy of his home. The copy has his
 connectors, sign-ins and AI roads. Each run is recorded, judged by a fresh agent and put on a scoreboard of cards x roads. Each
 root cause goes to a fixer, and the loop runs again until every cell scores 10 in two rounds in a row.

@@ -1,5 +1,7 @@
 # The full walk - every screen, every button, every agent road
 
+> Agent work is now tested and judged by the real loop: see [tools/realloop/README.md](../../tools/realloop/README.md) for the process, its rules and how we iterate. This page still covers clicking every screen.
+
 A walk is an agent playing the owner on a scratch app, judged by what the screen shows. Run it on all three agent roads, then fix the
 design flaws it finds - the patterns behind them, never one symptom at a time. Read the repo CLAUDE.md first; its rules are the bar.
 

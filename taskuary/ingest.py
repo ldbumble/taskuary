@@ -3535,7 +3535,12 @@ def _spawn(fn, *args, **kw):
     # ...and so is an input handed to a chat agent, from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
     # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
-    if fn is _auto_general: turnend.start(args[0], args[1])
+    if fn in (_auto_general, _auto_code):
+        turnend.start(args[0], args[1])
+        if fn is _auto_code:        # ...let go once its session has the turn, or it did not start (_auto_general's own start lets go in it)
+            def fn(*a, _f=fn, **k):
+                try: _f(*a, **k)
+                finally: turnend.unstart(a[0], a[1])
     elif fn in (_pass_general, _pass_coding, _replan_pass):
         from . import chatlog
         chatlog.came_in(args[0], args[1])        # ...under what came in: the message stands in the chat, its turn starting under it
@@ -3720,9 +3725,9 @@ def hand_unheard(store, tid, actor: str = 'router') -> str:
     if m := next((m for m in reversed(news) if not is_ours(m)), None) or (news[-1] if news else None):
         msg = _row_msg(m)
         if thread_moved(store, tid, msg, m['MessageId'], None, actor, own=is_ours(m), vouched=True): return 'handed'
+    # ...his kept lines go in NOW, by the road the waiting room's clock takes them (waitroom.hand) - never left to a later tick with nothing started
     worked = live_agent(store, tid) or general.history(store, tid) or store.last_transcript(tid)
-    if worked and general.waiting_lines(store, tid): waitroom.later(store, 0.2); return 'handed'
-    return ''
+    return 'handed' if worked and general.waiting_lines(store, tid) and waitroom.hand(store, tid) else ''
 
 
 def _start_general(store, tid, brief: str = None) -> bool | None:

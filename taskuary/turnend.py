@@ -200,7 +200,7 @@ def start(store, tid: int, at: float = None, behind: bool = False, handed: bool 
     tid, was = int(tid), None
     try:
         with store.lock:
-            ahead(store, tid, at)
+            chatlog._ahead(store, tid, at or time.time(), {})
             if not (t := chatlog._live(store, tid)): return
             # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began); a row
             # put up for it (ahead) began at the press already
@@ -216,13 +216,6 @@ def start(store, tid: int, at: float = None, behind: bool = False, handed: bool 
     from . import cardqueue
     cardqueue.moved(store)
     if not was: _moved(tid)
-def ahead(store, tid: int, at: float = None) -> None:
-    """The turn on its way stands `starting` under his press, where none is open - with no start of its own behind it: a hand-over already on
-    its way holds the task at work (its own start), and its turn takes this row over. One nothing takes is over once the task rests (unowned)."""
-    from . import chatlog
-    try:
-        with store.lock: chatlog._ahead(store, int(tid), at or time.time(), {})
-    except Exception as e: logger.warning(f'task {tid}: the turn on its way was not written to its chat - {e}')
 def unstart(store, tid: int, handed: bool = False) -> None:
     """THE START `start` BEGAN IS THROUGH. Its turn has the row - at work, held, ended: the row says which - or the start did not happen (queued
     for room, refused, failed before its hand-over), and then its row is over: never left reading that something is on its way with nothing

@@ -2593,18 +2593,15 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
         return 'started' if lifted and rv and rv.get('Kind') in ('draft', 'draft_reply') and _ing.reply_to_agent(store, task_id, rv['ReviewId']) else ''
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
     if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
-    # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard)
-    # ...and its turn stands starting in the chat from this press (turnend.start): either start runs behind the answer, seconds on a cold CLI -
-    # a hand-over that already began its turn keeps that one
-    if _ing.hand_unheard(store, task_id): turnend.ahead(store, task_id); return 'handed'
+    # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard).
+    # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
+    # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
+    if _ing.hand_unheard(store, task_id): return 'handed'
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
     if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
-    if general.handles(t): _ing._spawn(_ing._auto_general, store, task_id)
-    else:
-        def go():
-            try: start_session(store, task_id, None, None)
-            finally: turnend.unstart(store, task_id)
-        turnend.start(store, task_id); _ing._spawn(go)
+    # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
+    # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
+    _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)
     return 'started'
 
 def _calendar_of(task_id: int, msgs=None):

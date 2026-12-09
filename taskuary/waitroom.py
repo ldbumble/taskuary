@@ -432,12 +432,18 @@ def tick(store) -> int:
     kept = [r['TaskId'] for r in store._rows('SELECT DISTINCT TaskId FROM comment WHERE ActorType=?', (WAITING_TYPE,))]
     for tid in sorted(set(store.tasks_with_waiting()) | set(kept)):
         # ...a chat's own turn takes its lines itself - and where none is left to (a restart), one begins for them (general.run_kept)
-        try: n += 0 if general.run_kept(store, tid) else deliver(store, tid)['delivered']
+        try: n += hand(store, tid)
         except Exception as e: logger.warning(f'waiting room: {task_ref(tid)}: {e}')
     from . import peers                        # ...and the notes agents left each other, on the same clock (peers.py)
     try: n += peers.tick(store)
     except Exception as e: logger.warning(f'peer notes tick failed: {e}')
     return n
+
+
+def hand(store, tid: int) -> int:
+    "What waits on task `tid` goes in now: a chat's kept lines begin its turn (general.run_kept), else the notes its agent takes (deliver). -> how many."
+    from . import general
+    return 1 if general.run_kept(store, tid) else deliver(store, tid)['delivered']
 
 
 def watch(store):

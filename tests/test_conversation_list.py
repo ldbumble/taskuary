@@ -1428,6 +1428,75 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
+    def _trust(self, tid, inline=True, then=None):
+        """His Trust press on task `tid` - the press's answer. `inline`: its starts run in line, the order fixed (else on their threads, as live,
+        and `then` - what the press must come to - is waited on with the process boundary still in place)."""
+        from contextlib import nullcontext
+        from fastapi.testclient import TestClient
+        from taskuary import ingest, server
+        start = general.start_session
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
+             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext(), mock.patch.object(ingest, 'PASS_GATHER', 0):
+            r = TestClient(server.app).post(f'/api/tasks/{tid}/trust')
+            self.assertEqual(r.status_code, 200, r.text)
+            if then: self.assertTrue(until(then), self.kinds())
+        return r.json()
+
+    def _ended(self, tid, words, n):
+        """Trust's turn ran on what was held and ended: the agent heard `words`, answered, and no row reads starting or working with nothing
+        behind it - read at once, never left to a later pass that may not come (rule 4, no dead ends)."""
+        self.assertTrue(any(words in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
+        rows = [r['State'] for r in self.s.cx.execute("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL", (tid,))]
+        self.assertTrue(rows and rows[-1] == 'done' and not set(rows) & set(turnend.LIVE), rows)
+        self.assertFalse(general.working(self.s, tid)); self.assertIsNone(self.list()['hold'])
+
+    def test_trust_starts_a_turn_on_what_was_held_and_it_ends_every_time(self):
+        """The owner, 2026-12-09: "i feel like trust button still does not work". His presses lifted the hold, the held mail was handed over - and
+        no answer came, the chat reading working for good: the press put up a row "starting" after the hand-over, for a turn that had already
+        answered, and nothing ended it (CI: 1 run in 3). Thirty presses, on a fresh task a stranger's mail made and on its thread an outsider
+        then joined: each runs one turn on what was held, and ends."""
+        for i in range(30):
+            tid = self.tid = self.s.create_task({'Title': f'A quote for the offsite {i}', 'Kind': 'general', 'Status': 'open'}, 'router')
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'q{i}', 'ConversationId': f'conv-q{i}', 'Channel': 'email', 'Subject': 'Offsite quote',
+                                'Status': 'routed', 'FromName': 'Paula Vance', 'FromEmail': f'paula@vendor{i}.example', 'BodyText': f'Our quote {i} is 900 for 40 people.'})
+            self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+            self.assertEqual(self._trust(tid)['started'], 'started')
+            self._ended(tid, f'Our quote {i} is 900', n)
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'o{i}', 'ConversationId': f'conv-q{i}', 'Channel': 'email', 'Subject': 'Re: Offsite quote',
+                                'Status': 'routed', 'FromName': 'Omar Keller', 'FromEmail': f'omar@other{i}.example', 'BodyText': f'Room {i} is free on March 12.'})
+            self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+            self.assertEqual(self._trust(tid)['started'], 'handed')
+            self._ended(tid, f'Room {i} is free', n)
+            self.end()
+
+    def test_trust_on_a_task_whose_agent_idled_out_starts_it_again_and_it_answers(self):
+        """The owner's live audit, 2026-12-09: Trust on a task whose agent had closed quietly between turns (general.idle_out); the mail was handed
+        over and nothing answered until the next day. The press starts the same run again, it answers, and nothing is left at work."""
+        self.say('What do you suggest?'); self.rest()
+        sid = general.session_for(self.tid).sid
+        self.assertTrue(general.session_for(self.tid).idle_out(time.time() + 10 ** 6)); self.assertTrue(general.idled(self.tid, self.s))
+        self.s.add_message({'TaskId': self.tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'Subject': 'Re: Offsite venue',
+                            'Status': 'routed', 'FromName': 'Omar Keller', 'FromEmail': 'omar@other.example', 'BodyText': 'We can host you on March 12.'})
+        self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+        self.assertEqual(self._trust(self.tid)['started'], 'handed')
+        self._ended(self.tid, 'host you on March 12', n)
+        self.assertEqual(general.session_for(self.tid).sid, sid, 'the same run, started again')
+
+    def test_trust_where_no_agent_can_start_says_why_on_the_task_with_the_way_on(self):
+        """A Trust whose start cannot run (no AI here) is never "You trusted the sender" over nothing: on a coding task the press's own start broke
+        in a bare thread and nothing said so. Every kind starts as an arrival's does, and a start that fails is said with its retry."""
+        for kind in ('general', 'coding'):
+            tid = self.tid = self.s.create_task({'Title': f'Fix the totals {kind}', 'Kind': kind, 'Status': 'open'}, 'router')
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'c-{kind}', 'ConversationId': f'conv-{kind}', 'Channel': 'email', 'Subject': 'Totals',
+                                'Status': 'routed', 'FromName': 'Ray Colton', 'FromEmail': f'ray@{kind}.vendor.example', 'BodyText': 'The totals are off by a cent.'})
+            self.assertTrue(self.list()['hold'])
+            with mock.patch.object(general, 'provider_options', return_value=[]), mock.patch('taskuary.capabilities.has_ai', return_value=False), \
+                 mock.patch('taskuary.agents.ready_brains', return_value=[]), mock.patch('taskuary.agents.cli_ready', return_value=False), \
+                 mock.patch('taskuary.agents.coding_ready', return_value=False):
+                said = lambda: [c['Body'] for c in self.s.list_comments(tid) if c.get('Actor') in ('router', 'assistant')]
+                self._trust(tid, inline=False, then=lambda: any("couldn't start" in x and 'connect' in x and 'trying again' in x for x in said()))   # why, and the way on
+            self.assertFalse(general.working(self.s, tid), (kind, self.kinds()))
+
     def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):
         """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. The pass at rest a write
         queues ends it (rest asks the session's own word) - a read of the chat writes and queues nothing (the owner, 2026-12-09: "no need to

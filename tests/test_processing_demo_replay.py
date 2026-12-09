@@ -11,7 +11,7 @@ def test_demo_terminal_reconnect_replays_and_reaches_ready_without_closing_recor
     store = MemoryStore()
     with mock.patch.object(demo.Replay, '_play'):
         replay = demo.Replay(store, 1)
-    replay._emit('persisted fixture output\r\n')
+    replay._out('persisted fixture output\r\n')
     replay.last -= 100
     client = TestClient(server.app)
     try:
@@ -36,7 +36,7 @@ def test_demo_attach_does_not_turn_recording_into_an_interactive_worker():
     with mock.patch.object(demo.Replay, '_play'):
         replay = demo.Replay(MemoryStore(), 1)
     try:
-        replay._emit('recorded output')
+        replay._out('recorded output')
         before = replay.scrollback()
         replay.quiet_for(10)
         replay.resize(40, 120)

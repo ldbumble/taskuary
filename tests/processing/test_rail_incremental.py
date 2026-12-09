@@ -354,6 +354,31 @@ def test_a_queued_start_re_presents_its_task_in_the_next_rail_read(db, monkeypat
         _same_as_cold(db, got)
 
 
+def test_a_turn_s_row_re_presents_its_task_and_what_it_holds_leaves_no_mark(db, monkeypatch):
+    """A task's state is read off its turn's row (turnend, its one writer), and the row left no change-log row: a turn that began, was held
+    at his card or ended kept the task's old state on the rail until some other write. Each change of its State is the task's own row, like
+    every other the rail reads - and a step under it, written every few seconds while it works, is none."""
+    from taskuary import chatlog, turnend
+    tids = [db.create_task({'Title': f'Turn task {n}', 'Kind': 'general', 'Status': 'open', 'Assignee': 'agent:assistant'}, 'fixture') for n in range(3)]
+    for n, tid in enumerate(tids): mail(db, n, tid=tid)
+    db.reconcile_processing_membership()
+    asked = _watch_states(db, monkeypatch)
+    for write in (lambda t: turnend.begin(db, t, 't:1', {'started': 1.0, 'text': ''}), lambda t: turnend.working(db, t, 'sid'),
+                  lambda t: turnend.hold(db, t, 7), lambda t: turnend.release(db, t), lambda t: turnend.close_row(db, t, 't:1', 'done')):
+        chatlog.settled(); funnel.pile(db, force=True); funnel.pile(db); asked.clear()
+        assert write(tids[1])
+        got = funnel.pile(db)
+        assert asked == [tids[1]], 'the task whose turn moved is presented again, and only it'
+        _same_as_cold(db, got)
+    turnend.begin(db, tids[1], 't:2', {'started': 2.0, 'text': ''}); chatlog.settled()
+    marks = lambda: db.cx.execute("SELECT COUNT(*) FROM processing_dirty_row WHERE Tbl='chatlog'").fetchone()[0]
+    was = marks()
+    chatlog.step(db, tids[1], 'sid', 'a', {'k': 'said', 'text': 'Reading the thread'})             # ...its first step: the turn is at work
+    chatlog.step(db, tids[1], 'sid', 'b', {'k': 'tool', 'name': 'search_messages', 'status': 'completed'})
+    chatlog.step(db, tids[1], 'sid', 'b', {'k': 'tool', 'name': 'search_messages', 'status': 'completed', 'out': '2 found'})
+    assert marks() == was + 1, 'starting -> working once; no step of it, and no change to a step, is a mark'
+
+
 @pytest.mark.parametrize('scope', ['person', 'org'])
 def test_a_trust_press_re_presents_every_task_it_lifts_in_the_next_rail_read(db, monkeypatch, scope):
     """The rail re-presents only the tasks a write named (railtail, 2026-11-24), and a trust is a person's or an organisation's (sender_trust,

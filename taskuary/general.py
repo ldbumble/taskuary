@@ -8,13 +8,13 @@ attachments, the Wall, browser association, and session lifetime all point at on
 import base64, contextvars, json, mimetypes, re, threading, time, uuid
 from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
-from collections import deque
 from datetime import datetime
 from pathlib import Path
 
 from loguru import logger
 
 from . import kinds as _kinds, llm as llm_mod, turnend, words, wrapup
+from .road import Session
 from .buttons import label as L          # the action card's buttons by their one name (buttons.json)
 from .timewords import plural
 from .readgate import ALLOWED as READ_ALLOWED    # a held read's yes, as its card says it
@@ -448,7 +448,6 @@ SETUP_SKILL_CHARS = 8_000
 SETUP_EXTERNAL = 'setup:external'
 EXTERNAL_WALK = ("This walk is not about configuring Taskuary: it is about a system of the owner's own. Your browser is beside this "
                  "conversation, and the owner can take its keyboard.")
-SCROLLBACK = 200_000
 # LEAN BY DEFAULT, THE REST ON ASK (the owner, 2026-11-05: "in general we should limit the amount of text as possible but it can search
 # the full context if it needs"): the brief carries the newest mails and turns, the older ones compacted to a line each, and every cut
 # says how to read it whole (READ_WHOLE) - the model opens what it needs instead of being handed everything
@@ -2477,12 +2476,12 @@ def _one_reading(f):
     return turn
 
 
-class GeneralSession:
+class GeneralSession(Session):
     """A connector-backed conversation with the live-session contract used by the terminal."""
     mode = 'assistant'
     blocks_on_owner = False              # a turn that ended holds nothing up: no prompt to park at (PW-226)
     argv = []
-    _cwd, dirty0, _files = '', None, ([], 0.)
+    _cwd = ''
     # WHAT THE OPEN CHAT IS TOLD AS THE TURN MOVES (stress round, 2026-11-18): the page read the task's whole conversation every 600 ms while
     # a turn ran - 100 builds a minute, through half a minute of silent thinking as much as through a stream of steps - because nothing of a
     # chat's turn was pushed. Every step it records bumps trace_revision and a turn's start and end flip busy: each tells the task's tabs
@@ -2537,8 +2536,7 @@ class GeneralSession:
         from . import brainroute
         self.stood_for = p if (p := saved.get('Pick')) and p != self.pick and brainroute.down(store, p) else ''
         self.started = datetime.now().isoformat(sep=' ', timespec='seconds')
-        self.buf, self.n, self.ended, self.last, self.seen = deque(), 0, None, time.time(), 0.0
-        self.subs, self.taps = [], []
+        self._stream(); self.ended, self.last, self.seen = None, time.time(), 0.0
         self.alive, self.busy = True, False
         self.spoke = False                   # a turn of this session has ended: before one, a session being opened is not an answer
         self.rows, self.cols = 32, 110
@@ -2677,20 +2675,6 @@ class GeneralSession:
         self.pick, self.provider, self.model = chosen
         self._remember_session()
 
-    def _append(self, text):
-        if not text: return
-        self.buf.append(text); self.n += len(text)
-        while self.n > SCROLLBACK and len(self.buf) > 1: self.n -= len(self.buf.popleft())
-
-    def _emit(self, text):
-        self._append(text)
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, text)
-            except RuntimeError: pass
-        for fn in list(self.taps):
-            try: fn(text)
-            except Exception as e: logger.debug(f'assistant session tap failed: {e}')
-
     def _restore_terminal(self):
         title = (self.store.get_task(self.task_id) or {}).get('Title') or f'Task {self.task_id}'
         self._append(f'\x1b[1;36mAgent\x1b[0m  {self.provider or "no AI connector"} {self.model}\r\n'
@@ -2702,23 +2686,6 @@ class GeneralSession:
                 self._append(f'\x1b[1;32massistant>\x1b[0m {row.get("Body") or ""}\r\n\r\n')
         self._append('\x1b[1;34myou>\x1b[0m ')
 
-    def subscribe(self, loop, q): self.subs.append((loop, q))
-    def unsubscribe(self, q): self.subs = [(loop, item) for loop, item in self.subs if item is not q]
-    def tap(self, fn): self.taps.append(fn)
-    def untap(self, fn): self.taps = [item for item in self.taps if item is not fn]
-    def scrollback(self): return ''.join(self.buf)
-    def resize(self, rows, cols): self.rows, self.cols = int(rows), int(cols)
-    def quiet_for(self, _secs: float):
-        """Satisfy the shared terminal-session attach contract.
-
-        A coding PTY emits a full-screen repaint when it is attached or resized, so its
-        implementation temporarily excludes that output from activity tracking. A general
-        session only updates its stored dimensions and emits no repaint; there is therefore
-        nothing to suppress, but the websocket must still be able to treat both session types
-        uniformly.
-        """
-        return None
-    def idle(self): return round(time.time() - self.last, 1)
     @property
     def cwd(self) -> str:
         """THE CHECKOUT A CODING TASK ON AN AI CARD WORKS IN - where its work started (place_coding), or the one its agent took with use_repo:
@@ -2731,12 +2698,7 @@ class GeneralSession:
     def cwd(self, path): self._cwd = str(path or '')
     def files(self):
         "What it has changed in that checkout so far, counted as a pane's is (Term.files): dirty now, less what was dirty as its first turn began."
-        return self._files[0] if self.cwd and self.dirty0 is not None else []
-    def look_files(self):
-        if not self.cwd or self.dirty0 is None: return
-        from .terminal import Term
-        Term.look_files(self)
-    def phase(self): return 'working' if self.busy else 'parked'
+        return self._files[0][:20] if self.cwd and self.dirty0 is not None else []
     def turn_mark(self): return self.last if self.alive and self.busy else None      # its turn's start (send_prompt's t0) while one is at work (turn_of)
     # ...and a session OPENED for a turn that has not taken yet is not waiting either (turnend.starting): the header read "answered / waiting on
     # you" eight seconds into a start, while the run was only about to begin (email walk 2026-10-29)
@@ -2825,9 +2787,6 @@ class GeneralSession:
                 if not rows: return ''
             return events.render(rows, fresh=True)
         return clipool.steer(self.keep(), lines if said is None else said)
-    def tail(self, n=3):
-        from .terminal import plain
-        return [line for line in plain(self.scrollback()[-8000:]).splitlines() if line.strip()][-n:]
 
     @staticmethod
     def _trace_detail(kind, detail):
@@ -2894,18 +2853,18 @@ class GeneralSession:
             if ch in ('\r', '\n'):
                 prompt, self._input = self._input.strip(), ''
                 if prompt:
-                    self._emit('\r\n')
+                    self._out('\r\n')
                     threading.Thread(target=self.send_prompt, args=(prompt,), kwargs={'echo': False}, daemon=True).start()
                 continue
             if ch in ('\x08', '\x7f'):
                 if self._input:
-                    self._input = self._input[:-1]; self._emit('\b \b')
+                    self._input = self._input[:-1]; self._out('\b \b')
                 continue
             if ch == '\x03':
-                self._emit('^C\r\n\x1b[1;34myou>\x1b[0m '); self._input = ''
+                self._out('^C\r\n\x1b[1;34myou>\x1b[0m '); self._input = ''
                 continue
             if ch >= ' ':
-                self._input += ch; self._emit(ch)
+                self._input += ch; self._out(ch)
 
     @_one_reading
     def send_prompt(self, text: str, attachments=None, connector_id=None, model=None, echo=True,
@@ -3023,7 +2982,7 @@ class GeneralSession:
                     self.resume_notice = 'Who this task runs for changed, so its agent starts again from the saved conversation.'
                     self._remember_session()
             if echo and as_owner:
-                for w in lines: self._emit(f'\x1b[1;34m{"taskuary" if brief else "you"}>\x1b[0m {w}\r\n')
+                for w in lines: self._out(f'\x1b[1;34m{"taskuary" if brief else "you"}>\x1b[0m {w}\r\n')
             # the owner's words are kept FIRST, and the run says it is working only once it has an AI: with none, the message was
             # lost under "Started the selected agent" and a `working` record for an agent that never could start (2026-10-22 walk)
             if as_owner and not kept:
@@ -3113,7 +3072,7 @@ class GeneralSession:
                     # a browser that did not open is SAID - in the turn and to the agent - not left for it to guess at (2026-10-25)
                     why = browserview.failed_why(self.sid) if browserview.installed() else setup_why or 'the browser is not installed on this computer'
                     self.browser_failed = why
-                    self._emit(f'\x1b[33mThe browser did not open: {why}.\x1b[0m\r\n')
+                    self._out(f'\x1b[33mThe browser did not open: {why}.\x1b[0m\r\n')
                     self._remember_trace('progress', 'browser', f'The browser did not open: {why}.')
                     late.append(browserview.FAILED_LINE.format(why=why))
                 elif browser_offered(self.store, self.task_id, run):
@@ -3197,14 +3156,14 @@ class GeneralSession:
                 if trace: trace(kind, name, detail)
                 if kind == 'tool_call':
                     target = next(iter((detail.get('args') or {}).values()), '') if isinstance(detail, dict) else ''
-                    self._emit(f'\x1b[33mtool>\x1b[0m {name} {str(target)[:180]}\r\n')
+                    self._out(f'\x1b[33mtool>\x1b[0m {name} {str(target)[:180]}\r\n')
                 elif kind == 'live' and isinstance(detail, str) and name not in ('thinking', 'writing'):      # ...snapshots are the chat's, not the pane's
                     # the ACP road's progress (a tool call, its completion, a plan) - the argv road's
                     # stream-json arrives as `tool_call` above; over ACP it is a `live` line, and the pane
                     # and the Board card showed nothing but "you>" for the whole turn (2026-09-20)
-                    self._emit(f'\x1b[2m{name}> {detail[:180]}\x1b[0m\r\n')
+                    self._out(f'\x1b[2m{name}> {detail[:180]}\x1b[0m\r\n')
                 elif kind == 'tool_result' and isinstance(detail, dict) and detail.get('is_error'):
-                    self._emit(f'\x1b[31mtool error>\x1b[0m {str(detail.get("result") or "")[:240]}\r\n')
+                    self._out(f'\x1b[31mtool error>\x1b[0m {str(detail.get("result") or "")[:240]}\r\n')
             # ...AND A RUN OVER ACP HANDS IN THE AGENT'S OWN UPDATES (agents.run_acp): they are this chat's record, kept as a coding session's is -
             # one row per call, patched in place - its trace (above) the pane's, the transcript's and the account's
             from . import chatlog
@@ -3434,7 +3393,7 @@ class GeneralSession:
             except Exception as skipped: logger.warning(f'task {self.task_id}: the try again was not queued - {skipped}')
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
-            self._emit(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
+            self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
             self._unusable(e)
             # A TURN THAT DIED IS NOT A TURN STILL RUNNING. The turn opened with a `working`
             # event and, on this road, closed with nothing - so `working` stayed the last word
@@ -3492,7 +3451,7 @@ class GeneralSession:
             if self.alive or not terminal.CLOSING.is_set():
                 from . import sessionrecord
                 sessionrecord.drop_live(self.task_id)
-            self._emit('\x1b[1;34myou>\x1b[0m ')
+            self._out('\x1b[1;34myou>\x1b[0m ')
             self._lock.release()
             origin.OWNER_SPEAKS.reset(own_tok)
             # ...and the slot it held is free: what waits in the queue starts (blackboard.freed) - unless a line of its own takes the turn next
@@ -3606,7 +3565,7 @@ class GeneralSession:
             self.store.add_comment(self.task_id, 'taskuary', 'agent', late); chatlog.made_late(self.store, self.task_id, late)
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
                          {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
-        self._emit(f'\x1b[1;32massistant>\x1b[0m {reply}\r\n\r\n')
+        self._out(f'\x1b[1;32massistant>\x1b[0m {reply}\r\n\r\n')
         # ...a closing marker it writes anyway is read and dropped, never acted on: only the owner closes (2026-11-05) - the agent RECOMMENDS closing
         if closing is not None and (self.store.task_detail(self.task_id) or {}).get('messages'):
             logger.info(f'task {self.task_id}: its agent said it was done - the task stays open for the owner to close')
@@ -3651,25 +3610,11 @@ class GeneralSession:
             why = 'its CLI was closed while it sat between turns' if self.cli_gone() else f'it was idle for {int((now or time.time()) - max(self.last, self.seen))}s'
             self.alive, self.ended = False, time.time()
         finally: self._lock.release()
-        from . import browserview, clipool, handraise, terminal
+        from . import clipool
         clipool.close(f'general:{self.task_id}')
-        try:
-            st = browserview.state(self.sid, fresh=True)
-            if st.get('open'): browserview.keep_page(self.task_id, st.get('url'))
-            # ...and closed whether or not its view answers: a daemon whose screencast went quiet kept its Chrome alive past the session
-            # (the product audit, 2026-11-08) - close() asks only agent-browser's own files whether there is one to close
-            browserview.close(self.sid, self.task_id)
-        except Exception as e: logger.debug(f'the browser of task {self.task_id} was not closed on idle: {e}')
         IDLED[self.task_id] = self.sid
-        terminal.SESSIONS.pop(self.sid, None)
-        self._forget_tools()
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, None)
-            except RuntimeError: pass
-        from . import workerstate
-        workerstate.idled(self.store, self.task_id, self.sid)
+        self._left(); self._forget_tools()
         logger.info(f'task {self.task_id}: its agent closed quietly - {why}; the next input starts it again')
-        handraise.moved(self.task_id)
         return True
 
     def _forget_tools(self):
@@ -3745,16 +3690,14 @@ class GeneralSession:
             try: browserview.keep_page(self.task_id, browserview.state(self.sid, fresh=True).get('url'))
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
             browserview.close(self.sid, self.task_id)
-        self._emit('\r\n\x1b[2msession closed\x1b[0m\r\n')
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, None)
-            except RuntimeError: pass
+        self._out('\r\n\x1b[2msession closed\x1b[0m\r\n')
+        self._emit(None)
 
     def info(self, tail=0, details=True):
         # ...and the ONE sentence for its state, as a pty session carries it (terminal.worker_fields):
         # without it the Timeline row of a chat waiting on the owner had AgentWaiting and no AgentLine
         from . import workerstate as ws
-        waiting = self.waiting() or _asks(self)
+        waiting = rests(self.store, self)
         # ...and WHAT IT ASKED: a [[TASKUARY-ASK]] is recorded as an open request with its choices, and `request` was
         # hardcoded None here - so a regular agent's question and its answer pills never reached the rail or the chat
         # card (A9, 2026-09-25). The request's own kind leads, as a pty session's does (terminal.worker_fields).
@@ -3877,17 +3820,23 @@ def at_work(store, tid: int) -> bool: return starting(store, tid) or _at_work(_l
 # agent was handed and has not begun on yet (`owed`: a pane takes seconds to say it works)
 OWED = 120                    # seconds a line handed to a live agent reads "at work" before its turn shows
 def waits(store, s) -> bool:
-    "Does this live session wait on the owner, by its own word - the `waiting` of its info, without building the rest."
-    if isinstance(s, GeneralSession): return bool(s.waiting()) or _asks(s)
+    """Does this live session wait on the owner, BY ITS OWN WORD - the `waiting` of its info, without building the rest: what decides whether
+    it can take a line or hold a call this moment, and what the chat's worker writes its turn's row from (chatlog.rest)."""
+    if _asks(s): return True                  # ...a request its agent raised that stands is waiting on him, whatever its process says
     # ...and a session whose own protocol says when its turn ends (ACP's prompt answered): at rest is waiting, whatever the run's record last
     # said (the owner's live task, 2026-11-17: a turn that ended on a held push read `working` in the record, and spun "Thinking..." 20 min)
-    from .acpcoding import ACPCoding
-    if isinstance(s, ACPCoding): return bool(s.waiting()) or _asks(s)
+    if _ours(s): return bool(s.waiting())
     from . import terminal
-    # ...and by the one rule of _at_work: a request its agent raised that stands is waiting on him, whatever its process says
-    if _asks(s): return True
     try: return bool(terminal.worker_fields(store, s)['waiting'])
     except Exception: return not _at_work(s)
+def _ours(s) -> bool:
+    from .acpcoding import ACPCoding
+    return isinstance(s, (GeneralSession, ACPCoding))
+def rests(store, s) -> bool:
+    """Does it wait on him AS EVERY SURFACE DRAWS IT: where Taskuary runs its turns itself (an API loop, ACP) its turn's row says (turnend.at) -
+    the one record the chat, the header and the rail read, whatever its process is still doing. A pane's turn is its CLI's own: its word."""
+    if not _ours(s): return waits(store, s)
+    return _asks(s) or not starting(store, s.task_id) and turnend.at(store, s.task_id) not in ('starting', 'working')
 def line_pending(store, tid: int, s=None) -> bool:
     "A line the live agent was handed (the ledger's newest `line`) under two minutes ago, its turn not begun, not stopped and not failed since."
     s = s if s is not None else _live_of(tid)
@@ -3907,9 +3856,10 @@ def line_pending(store, tid: int, s=None) -> bool:
     if waits(store, s) and r['At'] < (getattr(s, 'worked_at', 0) or 0) <= time.time() - terminal.PHASE_DWELL: return False
     # ...a CLI with no hooks never says its turn began: its own record does (a step after the hand-over)
     return isinstance(s, GeneralSession) or not any(x['T'] > r['At'] for _sid, _live, steps in conversation._session_steps(store, tid) for x in steps)
-def working(store, tid: int) -> bool:
+def working(store, tid: int, said: bool = False) -> bool:
+    "`said`: by its session's own word (waits), for what is decided of the session itself; every surface reads `rests`."
     s = _live_of(tid)
-    return starting(store, tid) or (s is not None and not waits(store, s)) or line_pending(store, tid, s)
+    return starting(store, tid) or (s is not None and not (waits if said else rests)(store, s)) or line_pending(store, tid, s)
 def turn_started(tid: int):
     "The clock of the turn at work: from the press that began it (PRESSED), else the session's own start of it."
     s = _live_of(tid)
@@ -3966,7 +3916,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...AND A TURN HE STOPPED IS AT REST FOR HIS NEXT LINE, though its CLI has not let go (the bug hunt's stop, 2026-11-12): the page drew the
     # line under the stop, kept unheard it went down by the box, and came back up seconds later when the stopped turn ended. It begins the
     # next turn as a line that waited at the stop does (stop_turn) - heard now, taken when the session is free (send_prompt waits its lock)
-    rest = not working(store, tid) or getattr(session_for(tid), 'letting_go', lambda: False)()
+    rest = not working(store, tid, True) or getattr(session_for(tid), 'letting_go', lambda: False)()
     if rest: PRESSED[tid] = time.time()       # the turn's clock: the press
     # ...AND HIS LINE NEVER WAITS ON IT (the owner's live task, 2026-11-12: a chat poll held its lock, the start waited 45 s on it and was
     # refused, and his line came back red with "messages are still syncing ... try again" glued to it): the line is kept and heard first,
@@ -4079,12 +4029,15 @@ def idled(tid, store=None) -> bool:
 
 
 def idle_sweep(now: float = None) -> list:
-    "Every chat session idle past idle_for(), closed quietly - [task ids]. Run on the waiting room's clock (waitroom.tick)."
-    from . import terminal
+    """Every chat session and coding session over ACP idle past its period, closed quietly - [task ids]. Run on the waiting room's clock
+    (waitroom.tick) - and one at rest whose turn's row still reads open has it written at rest (chatlog.rest: no surface reads a turn at work
+    off a row its session has left)."""
+    from . import chatlog, terminal
     out = []
-    for s in [x for x in list(terminal.SESSIONS.values()) if isinstance(x, GeneralSession)]:
+    for s in [x for x in list(terminal.SESSIONS.values()) if callable(getattr(x, 'idle_out', None))]:
         try:
             if s.idle_out(now): out.append(s.task_id)
+            elif s.store and s.task_id and not s.busy and turnend.at(s.store, s.task_id): chatlog.advance_soon(s.store, s.task_id, whole=chatlog.REST)
         except Exception as e: logger.debug(f'task {s.task_id}: idle check failed - {e}')
     return out
 

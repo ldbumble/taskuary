@@ -27,6 +27,8 @@ from pathlib import Path
 
 from loguru import logger
 
+from .road import Session
+
 FLAG = 'TASKUARY_DEMO'
 
 
@@ -1585,7 +1587,7 @@ def seed_ai_usage(store) -> int:
     return n
 
 
-class Replay:
+class Replay(Session):
     """A coding session that never was: a recorded transcript, typed out at reading speed.
 
     It wears the same live-session surface as terminal.Term - the Board, the Wall and the task
@@ -1601,7 +1603,7 @@ class Replay:
         self.store, self.task_id, self.label = store, task_id, label
         self.lines = list(lines or TRANSCRIPT)
         self.started = datetime.now().isoformat(sep=' ', timespec='seconds')
-        self.buf, self.subs, self.taps = [], [], []
+        self._stream()
         self.alive, self.busy, self.ended = True, True, None
         self.rows, self.cols = 32, 110
         self.last = time.time()
@@ -1611,7 +1613,7 @@ class Replay:
         for text, pause in self.lines:
             if not self.alive: return
             time.sleep(pause)
-            self._emit(f'{text}\r\n'); self._record(text)
+            self._out(f'{text}\r\n'); self._record(text)
         # ...ending on its question to the owner, recorded as a real run's is (workerstate): the row said "waiting on you" over a chat that
         # showed nothing it waited on (the walk audit, 2026-11-10)
         if self.lines and str(self.lines[-1][0]).rstrip().endswith('?'):
@@ -1620,7 +1622,7 @@ class Replay:
         self.busy = False
         # the Board and the task card show a TAIL of this as text, not as a terminal - the dim
         # escape rode along with it and printed as a literal [2m on every card
-        self._emit('\r\nthe agent is waiting for you - this is a demo, so it waits forever\r\n')
+        self._out('\r\nthe agent is waiting for you - this is a demo, so it waits forever\r\n')
         self._moved()                                # working -> waiting on you
 
     def _record(self, text):
@@ -1638,29 +1640,8 @@ class Replay:
         # ...a question its own paragraph, as an agent writes one: the chat says it once, on its card (askOnce.withoutAsked)
         elif text.strip() and not text.startswith('$'):
             put({'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': f'\n\n{text.strip()}' if text.rstrip().endswith('?') else text.strip() + ' '}})
-    def _emit(self, text):
-        self.buf.append(text)
-        self.last = time.time()
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, text)
-            except RuntimeError: pass
-        for fn in list(self.taps):
-            try: fn(text)
-            except Exception: pass
-
-    def scrollback(self): return ''.join(self.buf)
-    def subscribe(self, loop, q): self.subs.append((loop, q))
-    def unsubscribe(self, q): self.subs = [(l, i) for l, i in self.subs if i is not q]
-    def tap(self, fn): self.taps.append(fn)
-    def untap(self, fn): self.taps = [f for f in self.taps if f is not fn]
+    def _out(self, text): self.last = time.time(); super()._out(text)
     def write(self, data): pass                      # a replay does not take dictation
-    def quiet_for(self, secs):
-        # Terminal attachment suppresses resize repaint activity. A recording's resize
-        # emits nothing, so there is no synthetic activity to suppress or idle clock to reset.
-        pass
-    def resize(self, rows, cols): self.rows, self.cols = rows, cols
-    def idle(self): return time.time() - self.last
-    def phase(self): return 'working' if self.busy else 'parked'
     def waiting(self): return not self.busy
     def files(self):                                 # what ITS recording edited, not the month-end export on every board card
         return [] if self.busy else [m.group(1) for t, _ in self.lines for m in [re.search(r'→ Edit: (\S+)', t)] if m]

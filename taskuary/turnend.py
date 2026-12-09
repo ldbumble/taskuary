@@ -214,7 +214,7 @@ def unstart(store, tid: int) -> None:
     if not e: return
     _moved(tid)
     try:
-        if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid): return
+        if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid, True): return
         close_row(store, tid, e[0], 'done', was='starting')
     except Exception as x: logger.warning(f"task {tid}: the start that did not happen was not ended in its chat - {x}")
 def unstart_any(tid: int) -> None:
@@ -273,6 +273,9 @@ def working(store, tid: int, sid: str = '', road: str = '') -> bool:
 def _open_(store, tid: int, where: str = LIVE_SQL):
     r = store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND {where} ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return (dict(r), json.loads(r['Body'] or '{}')) if r else (None, {})
+def at(store, tid: int):
+    "Where the newest turn of task `tid` stands while it is open - starting, working or needs_him - None once it is over, or with none."
+    with store.lock: return (_open_(store, tid)[0] or {}).get('State')
 def hold(store, tid: int, on) -> bool:
     "THE TURN AT WORK ON TASK `tid` IS HELD AT HIS CARD `on` (a review's id, the landing question, a held call's token): its row reads needs_him."
     from . import chatlog

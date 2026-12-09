@@ -23,13 +23,12 @@ An adapter that does not start runs nothing - no terminal takes its place, where
 why and the way on (_not_started). A turn that fails part-way is said, never retried."""
 import os, re, threading, time, uuid
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
-from collections import deque
 from datetime import datetime
 from loguru import logger
 
 from . import acp as acp_mod, codingchat, general
+from .road import Session
 
-SCROLLBACK = 200_000
 HOT_S = 30                        # a file touched this recently is "under its hands" (touching)
 ECHO_SECS = 600                   # how long a steer's echo is waited for: it comes when the CLI takes the words in, after the tool at work
 # What a turn under his stop is told (_unanswered): his stop stands - only what he wrote into the stopped turn is answered
@@ -75,7 +74,7 @@ def _unfence(s: str) -> str:
     return m.group(1) if m else str(s or '')
 
 
-class ACPCoding:
+class ACPCoding(Session):
     """One coding session on one ACP connection, registered in terminal.SESSIONS in a Term's shape (see the module's docstring)."""
     acp = True
     transport = 'acp'
@@ -93,9 +92,9 @@ class ACPCoding:
         self.argv, self.cwd, self.opened_in, self.label, self.task_id, self.agent, self.cli = list(argv), cwd, cwd, label, task_id, agent, cli
         self.rows, self.cols = rows, cols
         self.started, self.started_ts = datetime.now().isoformat(sep=' ', timespec='seconds'), time.time()
-        self.buf, self.n, self.writes, self.ended, self.last, self.wrote_at, self.calm_until = deque(), 0, 0, None, time.time(), 0., 0
+        self._stream(); self.writes, self.ended, self.last, self.wrote_at, self.calm_until = 0, None, time.time(), 0., 0
         self.seeded, self.accepted, self.seeding, self.draft, self.keyed_at, self.keep_transcript = '', None, True, '', 0., True
-        self.subs, self.taps, self.geom_owner, self.failover, self.signed_out, self.relogin = [], [], None, None, False, False
+        self.geom_owner, self.failover, self.signed_out, self.relogin = None, None, False, False
         self.witness, self.ext_id, self.resumed_from = witness.Witness(), '', resume or ''
         self.dirty0, self._files = bb.dirty(cwd), ([], 0.)
         try: proof.mark_start(store, task_id, cwd)
@@ -118,24 +117,10 @@ class ACPCoding:
     # ── the terminal a Wall cell and the Terminal toggle show ──────────────────────────────────────────────────────────────
     def _out(self, s: str, output: bool = False):
         if not s: return
-        self.buf.append(s); self.n += len(s); self.writes += 1; self.wrote_at = self.last = time.time()
-        while self.n > SCROLLBACK and len(self.buf) > 1: self.n -= len(self.buf.popleft())
+        self.writes += 1; self.wrote_at = self.last = time.time()
         if output: self.has_output = True
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, s)
-            except RuntimeError: pass
-        for f in list(self.taps):
-            try: f(s)
-            except Exception as e: logger.debug(f'acp coding tap failed: {e}')
+        super()._out(s)
 
-    def subscribe(self, loop, q): self.subs.append((loop, q))
-    def unsubscribe(self, q): self.subs = [(l, x) for l, x in self.subs if x is not q]
-    def tap(self, fn): self.taps.append(fn)
-    def untap(self, fn): self.taps = [f for f in self.taps if f is not fn]
-    def scrollback(self): return ''.join(self.buf)
-    def tail_chars(self, n): return self.scrollback()[-n:]
-    def resize(self, rows, cols): self.rows, self.cols = int(rows), int(cols)
-    def quiet_for(self, _secs: float): return None             # no TUI repaints on attach: nothing to mute
     def keyed(self, _s: str): return None                      # the box is the chat's: no half-typed line lives in a screen here
 
     def write(self, data):
@@ -160,14 +145,9 @@ class ACPCoding:
         threading.Thread(target=lambda: general.to_agent(self.store, self.task_id, line, frm='owner', wait=False), daemon=True).start()
 
     # ── what the rest of Taskuary reads off a session ──────────────────────────────────────────────────────────────────────
-    def idle(self) -> float: return round(time.time() - self.last, 1)
-    def phase(self) -> str: return 'working' if self.alive and self.busy else 'parked'
     def waiting(self) -> bool: return self.alive and not self.busy
     def turn_mark(self): return self.turns if self.alive and self.in_turn else None     # the prompt at work: its count (general.turn_of)
     def status_tail(self, n=8) -> list: return []              # no chooser can be drawn: a question comes as a typed request
-    def tail(self, n=3) -> list:
-        from .terminal import plain
-        return [l for l in plain(self.scrollback()[-6000:]).splitlines() if l.strip()][-n:]
     def screen_lines(self, n: int = 32) -> list:
         "What a read-only snapshot shows (terminal.screen): the agent's last words, then what it is doing."
         lines = [l for kind, text in self.history[-12:] for l in str(text).splitlines() if kind != 'you' and l.strip()]
@@ -176,13 +156,6 @@ class ACPCoding:
         """What THIS session changed: dirty at the last look (look_files: git, as a pty's) and every file a call of its edited - by the call's
         own word, so a peer sees it the moment it lands. A read: the Board polls it."""
         return sorted(set(map(str, self._files[0])) | {_rel(p, self.root) for p, v in self.touched.items() if v.get('edit')})[:20]
-
-    def look_files(self):
-        "Dirty now minus dirty at open, kept for files() - on the kept lists' clock (terminal.look_all_files)."
-        if not self.alive: return
-        from . import blackboard as bb
-        try: self._files = (sorted(bb.dirty(self.cwd) - self.dirty0), time.time())
-        except Exception: pass
 
     def touching(self) -> list:
         "The files under its hands NOW - 'path:line' where the call named one - from its calls' locations, newest first."
@@ -295,7 +268,7 @@ class ACPCoding:
         why = agents.signed_out_msg(self.cli, 'not signed in', self.cli) if out else agents.HELD_ONLY.format(cli=self.cli.capitalize(), why=f' ({_said(e)})')
         general.say_failure(self.store, self.task_id, [], why)
         term.release_task(self.store, self.task_id, 'terminal')
-        self._emit_end()
+        self._emit(None)
 
     def _watch(self):
         "The adapter ended by itself (it crashed, the CLI quit): the session ends as a pty's does when its process exits."
@@ -553,6 +526,7 @@ class ACPCoding:
         from . import chatlog                       # ...its last words, held back a beat as they streamed (CHUNK_S), go into the log at its end
         chatlog.flush(self.store, self.task_id)
         general.answered(self.task_id, 0)          # the turn is over: "at work" stays only for a line still kept for the next one
+        if self.store and self.task_id: chatlog.advance_soon(self.store, self.task_id, whole=chatlog.REST)       # ...and its row says so (chatlog.rest)
         if said: self.witness.note({'k': 'done', 'text': said})
         if turn: self._event('Stop', last_assistant_message=said, **({'taskuary_failed': True} if failed else {}))
         from . import handraise, waitroom, live
@@ -662,18 +636,13 @@ class ACPCoding:
         try: self.store.add_transcript(self.task_id, self.sid, self.transcript_text(), self.agent, self.cwd, self.ext_id, brain=self.cli); self._kept = True
         except Exception as e: logger.warning(f'could not file the transcript for {self.sid}: {e}')
 
-    def _emit_end(self):
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, None)
-            except RuntimeError: pass
-
     def close(self):
         self.closing = True
         self.keep()
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()
         if self.client: self.client.close()
-        self._emit_end()
+        self._emit(None)
 
     def _gone(self):
         "Its process ended by itself: filed, and the task released as a pty's exit releases it (Term._pump's ending)."
@@ -681,7 +650,7 @@ class ACPCoding:
         general.answered(self.task_id, every=True)          # ...no turn will take the lines it was opened for: never "working" over nothing
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()
-        self.keep(); self._emit_end()
+        self.keep(); self._emit(None)
         from . import blackboard, browserview as bv, handraise, terminal as term, waitroom
         bv.close(self.sid, self.task_id)
         if self.store and self.task_id:
@@ -716,20 +685,8 @@ class ACPCoding:
         self.keep()
         IDLED[self.task_id] = self
         if self.client: self.client.close()
-        from . import browserview, handraise, terminal as term
-        try:
-            st = browserview.state(self.sid, fresh=True)
-            if st.get('open'): browserview.keep_page(self.task_id, st.get('url'))
-            # ...and closed whether or not its view answers: a daemon whose screencast went quiet kept its Chrome alive past the session
-            # (the product audit, 2026-11-08) - close() asks only agent-browser's own files whether there is one to close
-            browserview.close(self.sid, self.task_id)
-        except Exception as e: logger.debug(f'the browser of task {self.task_id} was not closed on idle: {e}')
-        term.SESSIONS.pop(self.sid, None)
-        self._emit_end()
-        from . import workerstate
-        workerstate.idled(self.store, self.task_id, self.sid)
+        self._left()
         logger.info(f'task {self.task_id}: its agent was idle for {int(general.idle_for())}s and closed quietly - the next input starts it again')
-        handraise.moved(self.task_id)
         return True
 
 
@@ -764,14 +721,3 @@ def wake(store, tid):
         t = term.open_session(store, old.agent, tid, None, old.opened_in, old.rows, old.cols, 'router', old.model, resume=old.ext_id, sid=old.sid)
         if term.is_acp(t): t.history = list(old.history) + t.history
         return t
-
-
-def idle_sweep(now: float = None) -> list:
-    "Every coding session over ACP idle past its period, closed quietly - [task ids]. On the waiting room's clock, beside general.idle_sweep."
-    from . import terminal as term
-    out = []
-    for s in [x for x in list(term.SESSIONS.values()) if isinstance(x, ACPCoding)]:
-        try:
-            if s.idle_out(now): out.append(s.task_id)
-        except Exception as e: logger.debug(f'task {s.task_id}: idle check failed - {e}')
-    return out

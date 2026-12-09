@@ -382,21 +382,21 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     monkeypatch.setenv('FAKE_ACP_RESUME', '1')
     later = waitroom.later; monkeypatch.setattr(waitroom, 'later', lambda *a, **k: None)  # a turn's end ticks the clock; its sweep raced ours on slow CI
     t = open_(s, tid, repo, seed='look at the totals'); assert idle(t)
-    assert acpcoding.idle_sweep() == [] and t.alive                                                    # not idle long enough
+    assert general.idle_sweep() == [] and t.alive                                                    # not idle long enough
     # ...the note first, then the short period: added after it, a sweep on slow CI closed the session in the gap (2026-11-08)
     s.add_waiting(tid, 'a held note', 'owner')
     monkeypatch.setattr(clipool, 'IDLE_SECONDS', 0.1)
-    assert until(lambda: t.idle_why() == 'notes wait for it', 5) and acpcoding.idle_sweep() == []
+    assert until(lambda: t.idle_why() == 'notes wait for it', 5) and general.idle_sweep() == []
     s.deliver_waiting([w['WId'] for w in s.waiting_notes(tid)], 'typed')
     # ...NOR UNDER A CALL OF IT HELD AT HIS CARD (agenttools.held, the owner 2026-12-01): his press may come days later, and is that call's answer
     from taskuary import presswait
     rid, done = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'}), threading.Event()
     th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
     assert until(lambda: presswait.holding(rid), 5)
-    try: assert t.idle_why() == 'a call of it waits for his press' and acpcoding.idle_sweep() == [] and t.alive
+    try: assert t.idle_why() == 'a call of it waits for his press' and general.idle_sweep() == [] and t.alive
     finally: done.set(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')
     said_before, sid = [c['Body'] for c in s.list_comments(tid)], t.sid
-    assert acpcoding.idle_sweep() == [tid]
+    assert general.idle_sweep() == [tid]
     assert not t.alive and t.sid not in terminal.SESSIONS and acpcoding.idled(tid, s)
     assert [c['Body'] for c in s.list_comments(tid)] == said_before                                     # not a word on the task
     d = chatlog.serve(s, tid)

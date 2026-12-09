@@ -1544,9 +1544,14 @@ class TheCodingRoadsSignInTests(unittest.TestCase):
         ws.record(s, tid, 'acp-2', 'working', source='hook')
         with mock.patch.object(general, '_live_of', return_value=sess), mock.patch.object(general, 'starting', return_value=False), \
                 mock.patch.object(general, 'line_pending', return_value=False):
-            self.assertTrue(general.waits(s, sess)); self.assertFalse(general.working(s, tid))
-            sess.busy = True
-            self.assertFalse(general.waits(s, sess)); self.assertTrue(general.working(s, tid), 'a turn its protocol has open is at work')
+            self.assertTrue(general.waits(s, sess)); self.assertTrue(general.rests(s, sess)); self.assertFalse(general.working(s, tid))
+            # ...and a turn its protocol has open is at work: by its own word, and by the turn's row every surface reads (turnend)
+            from taskuary import turnend
+            sess.busy = True; turnend.begin(s, tid, 't:1', {'started': 1.0, 'text': ''})
+            self.assertFalse(general.waits(s, sess)); self.assertFalse(general.rests(s, sess))
+            self.assertTrue(general.working(s, tid), 'a turn its protocol has open is at work')
+            turnend.close_row(s, tid, 't:1', 'done')                    # ...its row over, no surface reads it at work, whatever its process says
+            self.assertTrue(general.rests(s, sess)); self.assertFalse(general.working(s, tid))
 
 
 if __name__ == '__main__':

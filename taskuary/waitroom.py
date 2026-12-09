@@ -421,10 +421,8 @@ def tick(store) -> int:
     # The same clock also backs chat hand-raises. It must look at every session, not only tasks
     # with queued notes, and it is separate so note delivery remains deterministic.
     from . import general, handraise
-    from . import acpcoding
-    for sweep in (general.idle_sweep, acpcoding.idle_sweep):    # a chat or ACP coding agent idle past its period closes quietly (idle_out)
-        try: sweep()
-        except Exception as e: logger.warning(f'idle sweep failed: {e}')
+    try: general.idle_sweep()          # a chat or ACP coding agent idle past its period closes quietly (idle_out)
+    except Exception as e: logger.warning(f'idle sweep failed: {e}')
     try: handraise.tick(store)
     except Exception as e: logger.warning(f'hand raise tick failed: {e}')
     n = 0

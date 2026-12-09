@@ -1841,7 +1841,7 @@ def serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tru
     with mail_once(): return _serve(store, tid, level, known, catch)
 
 
-def _at_work(store, tid: int, hold_) -> tuple:
+def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
     """Is task `tid`'s agent at work, as its chat is read: (at_work, ending, handed, w) - its turn's answer filed and its session not yet let go
     (`ending`), an input handed over on its turn (`handed`), his oldest line waiting (`w`). One reading for the read (serve) and the writer
     that writes the chat at rest (rest)."""
@@ -1850,7 +1850,8 @@ def _at_work(store, tid: int, hold_) -> tuple:
     # the turn went on with the chat at rest under it (walk 38: "agent working" on the header, nothing at work in the chat, for its last steps)
     # ...its turn at work whether or not a card waits on him (taskstate.at_work); the task's status says his move (taskstate.working)
     busy = bool(getattr(general._live_of(tid), 'busy', False))
-    at_work = (taskstate.at_work(store, tid) or busy and taskstate.owes_him(store, tid)) if not hold_ else busy
+    # ...`said`: by its session's own word, as the writer of the chat at rest asks (rest) - every reader asks the turn's row (general.rests)
+    at_work = ((general.working(store, tid, True) if said else taskstate.at_work(store, tid)) or busy and taskstate.owes_him(store, tid)) if not hold_ else busy
     # ...A TURN WHOSE ANSWER IS FILED IS OVER (recorded 2026-11-12: its session read busy a beat after the answer was filed, and the dots stood
     # under that answer): with nothing heard since and no line of his waiting, nothing works - a hand-over on its way writes its turn as it goes
     # ...IN ONE VIEW OF THE HAND-OVER (Windows CI, 2026-11-21): the turn and what waits are read under the lock take_kept holds while it hears his
@@ -1893,7 +1894,7 @@ def rest(store, tid: int) -> None:
     still held back (a coding turn files no answer) are written, a turn the log holds at work - left by a process that is gone - is over in
     place, and a coding run that left without finishing says so under it (left_note)."""
     from . import origin
-    if _at_work(store, tid, origin.hold(store, int(tid)))[0]: return
+    if _at_work(store, tid, origin.hold(store, int(tid)), True)[0]: return
     # ...NOR WHILE A TURN'S END IS BEING FILED (ending): its end is recorded a beat before its words are, and the turn at work, read over in that
     # beat, was closed with its card in it - the answer then stood as a turn of its own under the card (macOS CI). Put off: it runs once filed
     if (id(store), int(tid)) in _ENDING: return

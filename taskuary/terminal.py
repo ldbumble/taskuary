@@ -13,11 +13,11 @@ from loguru import logger
 
 from .timewords import plural
 from . import redact     # imports nothing of ours: safe at module level
+from .road import SCROLLBACK, Session
 
 
 class NeedsRepo(ValueError): "The checkout guard's refusal: a repository named with no checkout found, or a working folder gone - the owner picks where (funnel.needs_repo)."
 
-SCROLLBACK = 200_000        # chars kept for late joiners / reconnects
 # Put in every socket's queue, in order with the bytes, when the pty changes size. A pane kept alive out of sight goes
 # on taking output; it has to wrap at the size the child is painting for, or it is wrong when it is shown again.
 RESIZED = object()
@@ -304,7 +304,7 @@ class _UnixPty:
         except Exception: pass
 
 
-class Term:
+class Term(Session):
     """One live pty session. The reader thread fans output out to every attached socket
     and keeps a scrollback so reopening the tab shows the session as it stands."""
 
@@ -392,10 +392,6 @@ class Term:
         self.buf = deque(([seed] if seed else []) + rest)      # swapped whole: a reader joining it never sees half
         self.n = sum(map(len, self.buf))
 
-    def _emit(self, data):
-        for loop, q in list(self.subs):
-            try: loop.call_soon_threadsafe(q.put_nowait, data)
-            except RuntimeError: pass                     # socket's loop is gone; unsubscribe follows
     def _pump(self):
         while True:
             try: data = self.pty.read()
@@ -616,19 +612,6 @@ class Term:
         self.seeding = True
         threading.Thread(target=seeding, daemon=True).start()
 
-    def tap(self, fn): self.taps.append(fn)
-    def untap(self, fn): self.taps = [f for f in self.taps if f is not fn]
-
-    def subscribe(self, loop, q): self.subs.append((loop, q))
-    def unsubscribe(self, q): self.subs = [(l, x) for l, x in self.subs if x is not q]
-    def scrollback(self): return ''.join(self.buf)
-    def tail_chars(self, n):
-        """The last n characters, without joining the whole 200 KB scrollback to slice off its end."""
-        out, got = [], 0
-        for chunk in reversed(self.buf):
-            out.append(chunk); got += len(chunk)
-            if got >= n: break
-        return ''.join(reversed(out))[-n:]
     def write(self, s):
         if self.alive: self.pty.write(s)
     def keyed(self, s: str):
@@ -669,27 +652,9 @@ class Term:
         self.alive, self.ended = False, time.time()
         self.pty.kill()
         self._emit(None)
-    def idle(self) -> float:
-        """Seconds since this session last printed anything. An agent that has gone quiet is
-        not working - it is waiting at its own prompt, which means it is waiting on YOU."""
-        return round(time.time() - self.last, 1)
-
-    def tail(self, n=3) -> list:
-        """The last few readable lines - a card-sized peephole into what it is doing."""
-        lines = [l for l in plain(''.join(self.buf)[-6000:]).splitlines() if l.strip()]
-        return lines[-n:]
-
     def files(self) -> list:
         "What THIS session has modified so far, as last looked at (look_files) - a read: the Board polls it, and the look is a git status."
-        return self._files[0]
-
-    def look_files(self):
-        "Dirty now minus dirty at open, kept for files() - on the kept lists' clock (look_all_files), never a page's read (the owner's live log, 2026-12-08: /api/runs/live 8 s in git)."
-        if not (self.task_id and self.alive): return
-        from . import blackboard as bb
-        try: got = sorted(bb.dirty(self.cwd) - self.dirty0)[:20]
-        except Exception: got = []
-        self._files = (got, time.time())
+        return self._files[0][:20]
 
     def status_tail(self, n=8) -> list:
         """The bottom of the screen the owner can actually see, not the raw repaint bytes.

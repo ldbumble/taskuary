@@ -34,6 +34,9 @@ DIRTY_ROWS = {
     'connector': [("'connector'", 'ConnectorId')],
     'task_artifact': [("'task'", 'TaskId')],
     'transcript': [("'task'", 'TaskId')],
+    # ...and A TURN'S ROW (turnend, its one writer): a task's state is read off it, so its beginning, each change of its State and its end
+    # leave a row - never a step, a line or a card of the chat (ROW_WHEN)
+    'chatlog': [("'task'", 'TaskId')],
     'report_run': [("'message'", 'MessageId')],
     'funnel_state': [("'state'", 'Key')],
     'processing_display_summary': [("'state'", 'Key')],
@@ -50,7 +53,9 @@ DIRTY_ROWS = {
 # other than the stamp moved, or the connector is failing (once the rail's "stopped answering" row; that row is gone, 2026-10-26).
 # Every other column stays in: a column added to the table must be added here (test_rail_incremental pins the list).
 CONNECTOR_COLUMNS = ('ConnectorId', 'Type', 'Name', 'ConfigJson', 'Secret', 'Active', 'LastError', 'LastErrorAt', 'Roles', 'Scope', 'Workstream')
-UPDATE_WHEN = {'connector': 'NEW.LastError IS NOT NULL OR ' + ' OR '.join(f'OLD.{c} IS NOT NEW.{c}' for c in CONNECTOR_COLUMNS)}
+UPDATE_WHEN = {'connector': 'NEW.LastError IS NOT NULL OR ' + ' OR '.join(f'OLD.{c} IS NOT NEW.{c}' for c in CONNECTOR_COLUMNS),
+               'chatlog': 'OLD.State IS NOT NEW.State'}
+ROW_WHEN = {'chatlog': "{r}.Kind='turn' AND {r}.Parent IS NULL"}       # which of a table's rows leave one, on every action
 KEEP_ROWS = 10_000     # a rail older than this many dirty rows rebuilds in full
 # WHAT A WRITE CAN MOVE, BY ITS TABLE (his live app, 2026-12-02: an agent at work writes a comment, a transcript or a run every few seconds,
 # and each one counted the census and walked the window again, and made every Advisor and report row's card again - ~1 s behind every
@@ -59,7 +64,7 @@ KEEP_ROWS = 10_000     # a rail older than this many dirty rows rebuilds in full
 CENSUS_TABLES = ('message', 'task', 'review', 'idea', 'processing_item', 'processing_member')
 # ...and these move nothing but the card of the task they belong to: what its own row reads (its comments, its agent's transcript and
 # runs, its files, its place in the queue)
-CARD_ONLY = ('comment', 'transcript', 'run', 'task_artifact', 'waitroom', 'dispatchq')
+CARD_ONLY = ('comment', 'transcript', 'run', 'task_artifact', 'waitroom', 'dispatchq', 'chatlog')
 
 
 def census_moved(cur, mark) -> bool:
@@ -99,7 +104,8 @@ def triggers(setting_names):
             body = ''.join(f"INSERT INTO processing_dirty_row(Kind, LocalId, Tbl) SELECT {_ref(k, r)}, CAST({r}.{i} AS TEXT), '{table}' WHERE {r}.{i} IS NOT NULL"
                            + (f" AND OLD.{i} IS NOT NEW.{i}" if action == 'UPDATE' and r == 'OLD' else '') + ";\n"
                            for r in rows for k, i in pairs)
-            when = f' WHEN {UPDATE_WHEN[table]}' if action == 'UPDATE' and table in UPDATE_WHEN else ''
+            conds = [ROW_WHEN.get(table, '').format(r=rows[0]), UPDATE_WHEN.get(table) if action == 'UPDATE' else '']
+            when = ' WHEN ' + ' AND '.join(f'({c})' for c in conds if c) if any(conds) else ''
             out.append(f'CREATE TRIGGER IF NOT EXISTS rail_dirty_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN\n{body}END')
     names = ','.join("'" + n + "'" for n in setting_names)
     for action, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):

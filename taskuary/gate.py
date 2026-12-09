@@ -125,8 +125,8 @@ def wall(why: str, instead: str) -> str:
     return f"{NOT_RUN_SAID}: {str(why).strip().rstrip('. ')}. {str(instead).strip()}"
 NEVER_INSTEAD = pp.way_on('secret')
 def instead(never: str) -> str:
-    "The way on for a step the read gate walled (readgate.judge's `never`, its rule's why): that rule's own."
-    return pp.instead(never) or NEVER_INSTEAD
+    "The way on for a step the read gate walled (readgate.judge's `never`, its rule's why): the path's own where it has one (readgate.Holds), else that rule's."
+    return getattr(never, 'instead', '') or pp.instead(never) or NEVER_INSTEAD
 
 
 def unjudged(why: str = '') -> str:

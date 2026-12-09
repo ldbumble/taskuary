@@ -277,7 +277,9 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         # is a folder that holds one (red team #3: `grep -r token /`, `tar c ~`, `find / -exec cat` read config.toml past the never-list)
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
-        if sec: return [], pp.wall_of([pp.act('own_skills' if _in(p, _n(skills_folder())) else 'secret', f'{verb} {raw}')])[0]
+        if sec:
+            why = pp.wall_of([pp.act('own_skills' if _in(p, _n(skills_folder())) else 'secret', f'{verb} {raw}')])[0]
+            return [], why if any(_in(p, r) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
@@ -295,6 +297,22 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read'),f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
+
+
+# A FOLDER THAT ONLY HOLDS A NEVER-PLACE IS WALLED WHOLE, AND SAYS WHAT IN IT IS OPEN (the real loop, 2026-12-09: a search over the folder above
+# the task's checkouts was refused in the words of a read of the sign-ins themselves - "go on with the task from what it holds" - so the agent gave
+# up on code it could have searched one folder down). The rule's why as ever, and the way on that is true of THIS path: the task's folders in it
+class Holds(str):
+    "judge's `never` for a path that holds a never-place: the rule's why, with its own way on (`instead` - gate.instead says it on every road)."
+    def __new__(cls, why, path, verb, opens):
+        o = super().__new__(cls, why)
+        o.instead = (f"{path} holds such a place, so it is not {'written' if verb == 'write' else 'read'} whole. "
+                     + (f"Open in it, each by its own path: {', '.join(opens)}." if opens else 'A folder inside it is taken by its own path.'))
+        return o
+def _under(p: str, roots: list, nev: list, most: int = 6) -> list:
+    "The folders of `roots` inside `p` that are outside every never-place - the outermost of them, in the roots' own order."
+    rs = [r for r in dict.fromkeys(roots) if r != p and _in(r, p) and not any(_in(r, n) for n in nev) and os.path.isdir(r)]
+    return [r for r in rs if not any(o != r and _in(r, o) for o in rs)][:most]
 
 
 def ask(folder: str, names: list, write: bool, kind: str) -> dict:

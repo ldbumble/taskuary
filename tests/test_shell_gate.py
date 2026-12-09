@@ -1205,6 +1205,25 @@ def test_a_folder_its_agent_wrote_in_is_its_own_to_read_back():
     finally: shutil.rmtree(d, ignore_errors=True)
 
 
+def test_a_search_over_a_folder_that_holds_a_sign_in_place_is_told_which_folders_in_it_are_open(tmp_path, monkeypatch):
+    """The real loop, 2026-12-09: a Grep over the folder above the task's checkout was walled in the words of a read of the sign-ins themselves,
+    with a way on that named no folder - and the agent gave up on code one folder down. The wall stands; its way on names what is open in it."""
+    from taskuary import floor, gate, readgate
+    keys, work = tmp_path / 'keys', tmp_path / 'ledger'
+    keys.mkdir(); work.mkdir(); (work / 'src').mkdir()
+    monkeypatch.setattr(floor, 'kept_secret', lambda: [keys])
+    s = MemoryStore(); tid = s.create_task({'Title': 'Find where the board is drawn', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    said = gate.reason(gate.check(s, tid, 'sid-1', paths=[str(tmp_path)], cwd=str(work)))
+    assert pp.why('secret') in said and gate.NOT_RUN_SAID in said, 'the folder is still never read whole'
+    assert readgate._n(work) in said and readgate._n(keys) not in said, f'what is open in it is named, the kept place is not: {said}'
+    assert readgate._n(work / 'src') not in said.replace(readgate._n(work), '', 1), 'a folder inside one already named is not named again'
+    assert gate.check(s, tid, 'sid-1', paths=[str(work)], cwd=str(work)) == {}, 'and the search runs there'
+    # ...a read of the kept place itself keeps the rule's own way on: nothing in it is open
+    assert pp.way_on('secret') in gate.reason(gate.check(s, tid, 'sid-1', paths=[str(keys / 'token')], cwd=str(work)))
+    # ...and a shell line's search over it is told the same (one road: readgate.judge)
+    assert readgate._n(work) in gate.reason(gate.check(s, tid, 'sid-1', cmd=f'grep -r board {tmp_path.as_posix()}', cwd=str(work)))
+
+
 def test_a_browser_screenshot_it_takes_is_its_own_picture_never_a_read_to_approve():
     """Walk 16: `agent-browser screenshot <a folder of the owner's>/s1.png 2>&1|tail -2` stood as a card "Read s1.png in Temp - outside this
     task's own folders" - the picture's path read as a read. What the screenshot writes is the agent's own work, and reading it back is too."""

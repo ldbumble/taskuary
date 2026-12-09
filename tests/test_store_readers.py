@@ -364,6 +364,7 @@ def test_a_write_elsewhere_never_reads_the_funnel_states_again_and_one_to_them_r
 def test_the_cards_are_read_again_only_after_a_card_is_written(s, tmp_path):
     """The owner's restart, 2026-11-16: one page read asked list_connectors a dozen times, ~340 cards each time, and every request of the first
     minute queued behind the reads. The cards are kept until one is written - here, through any write road, or by another process."""
+    s.KEPT_LOOK = 0
     first = s.list_connectors(); n, kept = len(first), s._kept['connector']
     assert s.list_connectors() == first and s._kept['connector'] is kept, 'read again with nothing written: the kept rows'
     first[0]['Name'] = 'a caller edited its copy'
@@ -375,6 +376,30 @@ def test_the_cards_are_read_again_only_after_a_card_is_written(s, tmp_path):
     assert next(c for c in s.list_connectors() if c['ConnectorId'] == cid)['LastError'] == 'refused'
     peer = sq.connect(str(tmp_path / 'readers.db')); peer.execute("UPDATE connector SET Name='Payworth inbox' WHERE ConnectorId=?", (cid,)); peer.commit(); peer.close()
     assert next(c for c in s.list_connectors() if c['ConnectorId'] == cid)['Name'] == 'Payworth inbox', "another process's write moves it too"
+
+
+def test_the_kept_cards_and_sources_are_a_look_and_every_write_road_moves_them(s):
+    """The owner's task reopen, 2026-12-09: with nothing written, every list_connectors still took a reader connection and asked the database
+    for the cards' count - a dozen times a read, 33-60% of an 11 s task open. Kept rows are answered from memory, and what moves them is
+    the writer's own count of its statements - so a road that writes past _exec (poll metadata, a check-in) moves them as well."""
+    cid = s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1}, 'owner')
+    sid = s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'ConfigJson': '{}', 'Active': 1}, 'owner')
+    s.list_connectors(); s.list_sources(); s.get_settings()
+    real, opened = s._snapshot_read, []
+    s._snapshot_read = lambda: opened.append(1) or real()
+    for _ in range(12): s.list_connectors(); s.connectors_by_type('imap'); s.list_sources()
+    assert opened == [], f'{len(opened)} reads of the database with nothing written'
+    s.touch_connector(cid)                                              # a check-in sets the writer's busy_timeout: no table's rows
+    s.get_settings(); s.list_sources(); s.list_connectors(); s.list_connectors()
+    assert len(opened) == 1, f'a check-in re-reads the cards, once, and nothing else: {len(opened)} reads'
+    assert s.patch_source_poll_state(sid, config_set={'cursor': 'c2'})
+    assert '"c2"' in next(o for o in s.list_sources() if o['SourceId'] == sid)['ConfigJson']
+    with s.lock:                                                        # a write counted and not yet committed is never kept as read
+        s.cx.execute("UPDATE connector SET Name='Payworth inbox' WHERE ConnectorId=?", (cid,))
+        seen = []
+        t = threading.Thread(target=lambda: seen.append(s.connectors_by_type('imap')[0]['Name'])); t.start(); t.join()
+        s.cx.commit()
+    assert seen == ['Northwind mail'] and s.connectors_by_type('imap')[0]['Name'] == 'Payworth inbox'
 
 
 def test_a_build_reads_each_setting_once_and_its_own_write_fresh(s):

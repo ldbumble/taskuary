@@ -65,7 +65,8 @@ class _Writer(sqlite3.Connection):
     def cursor(self, factory=None): return super().cursor(factory or _WriterCursor)
     def _wrote(self, q):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
-        if head.startswith(('SELECT', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END')) or (head.startswith('PRAGMA') and '=' not in q): return
+        # ...a PRAGMA writes no table's rows: the check-in road's busy_timeout (_touch) moved every count, twice a check-in
+        if head.startswith(('SELECT', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'PRAGMA')): return
         gen = self.__dict__.setdefault('gen', {})
         m = _WRITES.match(q) if isinstance(q, str) else None
         if not m: gen.clear(); self.__dict__['epoch'] = self.__dict__.get('epoch', 0) + 1; self.__dict__.pop('fires', None); return
@@ -171,7 +172,6 @@ def request_reads():
     try: yield
     finally: _REQ.reset(tok)
 # ...and A WRITE TO WHAT IS HELD lets go of it, whoever wrote it (_exec): the statement's own target table, read off its grammar
-_KEPT_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(setting|source)\b', re.I)
 _HELD_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:setting|doc)\b', re.I)
 CENSUS_CHUNK = 500     # census writes per turn on the writer: a press waits for one turn, never the whole pass
 CENSUS_TRIES = 3       # census passes raced by a write before one is run under a single lock, so a busy store still settles
@@ -1334,7 +1334,7 @@ class SQLiteStore:
         self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
         self._kept = {}               # _kept_rows(): table -> (its count, the rows read at it)
-        self._gen, self._looked = {}, (float('-inf'), None)   # this process's writes per kept table; when another's commits were last looked at
+        self._looked = (float('-inf'), None)                  # when another connection's commits were last looked at, and their count then
         self._processing_ignored_writes = 0
         self._writes = 0
         with self.lock:
@@ -2398,12 +2398,15 @@ class SQLiteStore:
     def _rows(self, q, p=()):
         if (m := _REQ.get()) is None or q.lstrip()[:6].upper() != 'SELECT' or _VOLATILE.search(q) or _UNSURE.search(q): return self._read(q, p)
         k, now = (id(self), q, repr(p)), time.monotonic()
-        gen = self.cx.read_gen(sorted({x.lower() for x in _READS.findall(q)})) if hasattr(self.cx, 'read_gen') else self.cx.total_changes
+        gen = self._written(sorted({x.lower() for x in _READS.findall(q)}))
         if (got := m.get(k)) and got[0] == gen and now - got[1] < READ_KEPT: return [dict(r) for r in got[2]]
         open_ = self.cx.in_transaction
         rows = self._read(q, p)
         if not open_ and not self.cx.in_transaction: m[k] = (gen, now, [dict(r) for r in rows])
         return rows
+    def _written(self, tables):
+        "The writer's own count of what it wrote to `tables` (_Writer._wrote: every statement, whatever road ran it) - a look, no query."
+        return self.cx.read_gen(tables) if hasattr(self.cx, 'read_gen') else self.cx.total_changes
     def _read(self, q, p=()):
         if (pin := getattr(_PINNED, 'at', None)) and pin[0] is self and q.lstrip()[:6].upper() == 'SELECT' and not self.lock._is_owned():
             return [dict(r) for r in pin[1].execute(q, p).fetchall()]
@@ -2415,7 +2418,6 @@ class SQLiteStore:
     def _exec(self, q, p=()):
         with self.lock, self._undone():
             cur = self.cx.execute(q, p); self.cx.commit(); self._writes += 1
-        if m := _KEPT_TABLES.match(q): self._gen[t] = self._gen.get(t := m[1].lower(), 0) + 1
         # EVERY WRITER OF A HELD SETTING OR DOCUMENT, ONE ROAD (robustness review, 2026-11-18): this thread's hold (held_settings) lets go
         # once the write is in - a writer that dropped its own key first and then read the old value back (save_doc's line diff) held it
         # stale, and one that wrote the table directly dropped nothing
@@ -6726,27 +6728,25 @@ class SQLiteStore:
     _CONN_SAFE = "ConnectorId, Type, Name, ConfigJson, Active, Roles, Scope, Workstream, LastSyncAt, LastError, LastErrorAt, (Secret IS NOT NULL AND Secret != '') HasSecret"
     def list_connectors(self):
         """Every card, secrets left out. ASKED A DOZEN TIMES A PAGE READ (the owner's restart, 2026-11-16: /api/setup, the first run, the
-        agents and the rail each asked it again, ~340 cards each time): kept until a connector is written - change_gen's trigger counts every
-        write, from any process - and read with that count in one snapshot. A copy each time: callers edit what they get."""
+        agents and the rail each asked it again, ~340 cards each time): kept until a connector is written (_kept_rows). A copy each time:
+        callers edit what they get."""
         return [dict(r) for r in self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)]
     def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs):
-        """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE - the connectors' by their change_gen count (its triggers count every write to
-        them); settings and sources by this process's own count of its writes to them (_exec bumps it, so a write pays nothing for it) and
-        another process's commits by SQLite's count on the writer (data_version moves only with OTHER connections' commits), looked at
-        most once a KEPT_LOOK seconds. The kept value itself: a caller copies what it hands on. The writer's own thread reads afresh."""
+        """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE, ONE WAY FOR EVERY KEPT TABLE (the cards, the settings, the sources): by the
+        writer's own count of what it wrote to the table (_written - every statement, so no write road is missed) and another process's
+        commits by SQLite's count on the writer (data_version moves only with OTHER connections' commits), looked at most once a KEPT_LOOK
+        seconds. A read with nothing written is a look at those counts: no connection, no query (the owner's task reopen, 2026-12-09: the
+        cards' count was asked of the database on every call, 33-60% of an 11 s read). The kept value itself: a caller copies what it
+        hands on. The writer's own thread reads afresh."""
         read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql)])
         if not self._off_writer():
             with self.lock: return read(self.cx)
-        if tbl != 'connector':
-            key, got = (self._gen.get(tbl, 0), self._others()), self._kept.get(tbl)
-            if got is None or got[0] != key:
-                with self._snapshot_read() as cur: got = self._kept[tbl] = (key, read(cur))      # ...read after the count: never older than it
-            return got[1]
-        with self._snapshot_read() as cur:
-            gen = cur.execute("SELECT Gen FROM change_gen WHERE Tbl='connector'").fetchone()
-            if gen is None: return read(cur)
-            got = self._kept.get(tbl)
-            if got is None or got[0] != gen[0]: got = self._kept[tbl] = (gen[0], read(cur))
+        key, got = (self._written((tbl,)), self._others()), self._kept.get(tbl)
+        if got is not None and got[0] == key: return got[1]
+        # ...the count moves at the statement, the rows at its commit: what is read while the writer's transaction is open is not kept
+        open_ = self.cx.in_transaction
+        with self._snapshot_read() as cur: got = (key, read(cur))             # ...read after the count: never older than it
+        if not open_: self._kept[tbl] = got
         return got[1]
     KEPT_LOOK = 1.0
     def _others(self):

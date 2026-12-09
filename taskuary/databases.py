@@ -171,6 +171,7 @@ def runner(engine: str):
             from . import deps
             if (m := deps.missing(e, engine)): raise m from e
             raise RuntimeError(f"{engine}'s driver ({ENGINES[engine][2]}) is not installed on this computer") from e
-    run.__doc__ = (f'{{"query"}} - run a read-only SQL query against {engine} through SQLAlchemy. '
+    run.__doc__ = (f'{{"query"}} - run a SQL query against {engine} through SQLAlchemy: a read runs at once, '
+                   'a statement that changes anything is a card that runs at his press. '
                    f'Give the card host/database/user (password is its secret), or a full conn_str.')
     return run

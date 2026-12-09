@@ -584,5 +584,31 @@ class WiringTests(unittest.TestCase):
         self.assertNotIn('smb_read', REQUIRED)     # the card's root IS a folder worth reading
 
 
+class ACardWithNoShareReadsAnyShareByItsPath(unittest.TestCase):
+    """2026-12-08: a walled agent runs as a Windows user of its own, so a share his session opens refused it. A share card with no root set
+    reads the share a call names in full, as him - and never one on this computer, whose files the wall keeps from the agent."""
+
+    def test_the_full_path_names_the_share_and_the_path_under_it(self):
+        with mock.patch.object(files, '_here', return_value=False):
+            self.assertEqual(files._where({'path': r'\\fs.example\Ops\Vendors\a.csv'}), (r'\\fs.example\Ops', 'Vendors/a.csv'))
+            self.assertEqual(files._where({'path': '//fs.example/Ops/'}), (r'\\fs.example\Ops', ''))
+
+    def test_a_read_goes_to_the_named_share_as_him(self):
+        seen = []
+        with mock.patch.object(files, '_here', return_value=False), \
+             mock.patch.object(files, 'under_local', lambda root, rel: seen.append((root, rel)) or Path(root)), \
+             mock.patch('taskuary.reports.run_local_file', return_value=('1 row', '{}')):
+            files.run_smb_read({'path': r'\\fs.example\Ops\Vendors\a.csv'})
+        self.assertIn((r'\\fs.example\Ops', 'Vendors/a.csv'), seen)
+
+    def test_this_computer_is_never_a_share_it_reads(self):
+        for p in (r'\\localhost\C$\Users', r'\\127.0.0.1\C$', '//localhost/C$', r'\\?\C:\Users', r'\\.\C:'):
+            with self.assertRaises(files.Refused, msg=p): files.run_smb_read({'path': p})
+
+    def test_a_relative_path_on_a_card_with_none_says_what_to_give(self):
+        with self.assertRaises(files.Refused) as e: files.run_smb_read({'path': 'Vendors/a.csv'})
+        self.assertIn('full path', str(e.exception))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -146,3 +146,25 @@ class AWriteThatReturnsNoRows(unittest.TestCase):
         with mock.patch.dict('sys.modules', {'pyodbc': fake}):
             rows = db._rows_odbc('DRIVER=x', 'UPDATE t SET a=1', 5, write=True)
         self.assertEqual(rows, [{'rows_affected': 3}]); self.assertTrue(cx.committed)
+
+
+class APressedBackupRunsOutsideATransaction(unittest.TestCase):
+    """2026-12-08: a BACKUP the owner asked for is a card, and his press ran it inside the transaction pyodbc opens by default - which SQL Server
+    refuses for BACKUP, RESTORE and ALTER DATABASE. A pressed write connects in autocommit; a read still runs in a transaction, rolled back."""
+    def _run(self, cfg):
+        from taskuary import db
+        cx = AWriteThatReturnsNoRows.Cx(AWriteThatReturnsNoRows.Cur())
+        fake = mock.MagicMock(); fake.connect.return_value = cx
+        with mock.patch.dict('sys.modules', {'pyodbc': fake}), mock.patch.object(db, 'read_only', lambda q: q):
+            mssql.run_query({'driver': 'D', **cfg})
+        return fake.connect.call_args.kwargs['autocommit'], cx
+
+    def test_a_pressed_backup_autocommits_and_a_read_does_not(self):
+        on, _ = self._run({'query': "BACKUP DATABASE ledger TO DISK = 'D:/b/ledger.bak'", '_write': True})
+        off, cx = self._run({'query': 'SELECT 1'})
+        self.assertEqual((on, off, cx.rolled), (True, False, True))
+
+    def test_an_agents_backup_is_a_card_never_a_read(self):
+        from taskuary import scopes
+        self.assertNotEqual(scopes.kind_of('mssql', {'query': "BACKUP DATABASE ledger TO DISK = 'D:/b/ledger.bak'"}), 'read')
+        self.assertEqual(scopes.kind_of('mssql', {'query': 'SELECT @@VERSION'}), 'read')

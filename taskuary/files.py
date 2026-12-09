@@ -265,19 +265,49 @@ def _mapped(cfg) -> str:
     return root
 
 
+# A CARD WITH NO SHARE READS ANY SHARE HE CAN, BY ITS FULL PATH (the owner's live task, 2026-12-08: a walled agent runs as a Windows user of its own,
+# so a \\server\H$ share refused it - his Windows session reaches it, the agent's never will): the call names \\server\share\..., and Taskuary opens
+# it as him. Never on this computer - \\localhost\C$ would hand over the very places the wall keeps from the agent (sandbox.denied)
+_UNC = re.compile(r'^\\\\(?P<host>[^\\]+)\\(?P<share>[^\\]+)\\?(?P<rest>.*)$', re.S)
+
+
+def _here(host: str) -> bool:
+    "Is `host` this computer, by any of its names or addresses?"
+    import ipaddress, socket
+    h = host.split('@')[0].rstrip('.').lower()
+    def addrs(n):
+        try: return {a[4][0].split('%')[0] for a in socket.getaddrinfo(n, None)}
+        except (OSError, UnicodeError): return set()
+    def loop(a):
+        try: return ipaddress.ip_address(a).is_loopback or ipaddress.ip_address(a).is_unspecified
+        except ValueError: return False
+    me, got = {'localhost', '.', '?', socket.gethostname().lower(), socket.getfqdn().lower(), (os.environ.get('COMPUTERNAME') or '').lower()}, addrs(h)
+    return h in me or any(map(loop, got)) or bool(got & addrs(socket.gethostname()))
+
+
+def _where(cfg, key: str = 'path') -> tuple:
+    r"(root, the call's `key` under it): the card's share - or, on a card with none, the share its full \\server\share\... path names."
+    if str(cfg.get('share') or '').strip(): return _mapped(cfg), cfg.get(key) or ''
+    m = _UNC.match(str(cfg.get(key) or '').strip().replace('/', '\\'))
+    if not m: raise Refused(r'this card has no share set - give the full path, \\server\share\folder, or set the share on the card')
+    if _here(m['host']): raise Refused(rf"\\{m['host']} is this computer - a share card reads other computers' shares; this one's files are the agent's own to open")
+    return rf"\\{m['host']}\{m['share']}", m['rest'].replace('\\', '/')
+
+
 def run_smb_read(cfg):
-    """{"path": "Vendors/2026/*.pdf", "tail": 50, "sheet": "Sheet1", "pick": "name"} - a file,
+    r"""{"path": "Vendors/2026/*.pdf", "tail": 50, "sheet": "Sheet1", "pick": "name"} - a file,
     folder or glob under the share, through the same parsers a local path gets: after the root
-    check it IS a local path.
+    check it IS a local path. On a card with no share set, `path` is the full \\server\share\...
+    path of a share on another computer, opened with the owner's own Windows sign-in.
 
     A glob is resolved HERE rather than inside run_local_file, so the file the glob chose is
     re-checked against the root - a pattern is inside the share, but the newest thing matching it
     could be a symlink that is not.
     """
     from .reports import run_local_file, _newest
-    root = _mapped(cfg)
+    root, rel = _where(cfg)
     base = under_local(root, '')
-    p = under_local(root, cfg.get('path') or '')
+    p = under_local(root, rel)
     if any(ch in str(p) for ch in '*?['): p = _inside(base, _newest(str(p), cfg.get('pick')))
     # only the keys run_local_file reads travel on: the card's password has no business in a
     # nested call's config just because it shared a dict with the path
@@ -293,11 +323,11 @@ def run_smb_write(cfg):
     gets, which is the rename. Needs `write` on the card, so at the shipped `read` this arrives as
     a proposal the owner approves (proposals.py) - the road a QuickBooks bill already takes.
     """
-    root = _mapped(cfg)
+    root, to = _where(cfg)
     data, src, own = _source(cfg)
     n = _size(data, src)
     _check_size(n)
-    rel = _dest_rel(cfg.get('path'), own)
+    rel = _dest_rel(to, own)
     base = under_local(root, '')
     rel, note = _free(lambda r: (base / r).exists(), rel, bool(cfg.get('overwrite')))
     target = under_local(root, rel)
@@ -312,12 +342,16 @@ def run_smb_move(cfg):
     """{"path": "Inbox/statement.pdf", "to": "Filed/2026/acme-statement.pdf", "overwrite": false} -
     rename or move WITHIN the share. Both ends are checked against the root, so this cannot be used
     to walk a document out of the folder the card names."""
-    root = _mapped(cfg)
-    src = under_local(root, cfg.get('path') or '')
+    root, frm = _where(cfg)
+    src = under_local(root, frm)
     if not src.exists(): raise Refused(f"{cfg.get('path')} does not exist on the share")
     if not str(cfg.get('to') or '').strip(): raise Refused('nothing to rename to - give "to"')
+    to = cfg['to']
+    if _UNC.match(str(to).strip().replace('/', '\\')):         # ...a full path on a card with none: on the same share, or refused
+        r2, to = _where({'path': to})
+        if r2.lower() != root.lower(): raise Refused(f'{cfg["to"]} is on another share - a move stays on {root}')
     base = under_local(root, '')
-    rel, note = _free(lambda r: (base / r).exists(), _dest_rel(cfg.get('to'), src.name), bool(cfg.get('overwrite')))
+    rel, note = _free(lambda r: (base / r).exists(), _dest_rel(to, src.name), bool(cfg.get('overwrite')))
     target = under_local(root, rel)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(target))
@@ -494,6 +528,7 @@ def test_smb(store, c) -> str:
     when it works here and fails on the server."""
     from .reports import smb_connection
     cfg = smb_connection(store, c.get('ConnectorId'))
+    if not str(cfg.get('share') or '').strip(): return r'no share set - a call names the share by its full \\server\share path, opened with your own Windows session'
     root = _mapped(cfg)
     p = under_local(root, '')
     if not p.is_dir(): raise RuntimeError(f'{root} is not reachable as a folder from this machine')

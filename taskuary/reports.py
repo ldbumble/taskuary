@@ -175,8 +175,9 @@ def run_sqlite(cfg):
 
 
 def run_mssql(cfg):
-    """{"query": "SELECT TOP 5 name FROM sys.tables", "max_rows": 200} - one read-only T-SQL query on the server and database the card
-    names, signed in as the card says; its rows come back. The connection ("server", "database", "auth", "username", "password",
+    """{"query": "SELECT TOP 5 name FROM sys.tables", "max_rows": 200} - one T-SQL batch on the server and database the card names, run by
+    Taskuary signed in as the card says (Windows sign-in: as the owner); its rows come back. A read runs at once; a batch that changes anything
+    (an INSERT, a CREATE, a BACKUP) is a card that runs at his press. The connection ("server", "database", "auth", "username", "password",
     "driver") is the card's, set on the Connections tab - see mssql.py."""
     from .mssql import run_report
     return run_report(cfg)

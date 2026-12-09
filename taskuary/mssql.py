@@ -27,9 +27,9 @@ def conn_str(cfg: dict) -> str:
     return ';'.join(parts)
 
 
-def _connect(cs: str):
+def _connect(cs: str, write: bool = False):
     from .db import odbc
-    return odbc(cs)
+    return odbc(cs, write)
 
 
 def run_query(cfg: dict, limit: int = None) -> list:
@@ -42,7 +42,7 @@ def run_query(cfg: dict, limit: int = None) -> list:
     limit = limit or row_limit(cfg)[0]
     from .db import read_only, odbc_rows
     q = cfg['query'] if cfg.get('_write') else read_only(cfg['query'])      # rollback cannot take back a sent mail or a shell (db.read_only)
-    cx = _connect(conn_str(cfg))
+    cx = _connect(conn_str(cfg), bool(cfg.get('_write')))
     try:
         rows = odbc_rows(cx.cursor().execute(q), limit)       # a write's batch returns no rows - said as its count, then committed
         cx.commit() if cfg.get('_write') else cx.rollback()

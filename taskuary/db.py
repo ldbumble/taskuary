@@ -126,11 +126,13 @@ def pyodbc_():
     return deps.need('pyodbc', 'SQL Server')
 
 
-def odbc(cs: str): return pyodbc_().connect(cs, timeout=10)
+# A PRESSED WRITE RUNS OUTSIDE A TRANSACTION (the owner's live task, 2026-12-08: a BACKUP he asked for): pyodbc opens one by default, and SQL Server
+# refuses BACKUP, RESTORE and ALTER DATABASE inside one - so his press ran into an error after he had said yes. A read stays in one, rolled back
+def odbc(cs: str, write: bool = False): return pyodbc_().connect(cs, timeout=10, autocommit=write)
 
 
 def _rows_odbc(cs, query, n, write=False):
-    cx = odbc(cs)
+    cx = odbc(cs, write)
     try:
         rows = odbc_rows(cx.cursor().execute(query), n)
         cx.commit() if write else cx.rollback()          # read is read (mssql.run_query)

@@ -252,14 +252,6 @@ def complete(token: str, model: str, system: str, user: str, max_tokens: int, wa
     return _streamed(token, model, body, timeout)[0]
 
 
-def respond(token: str, model: str, instructions: str, items: list, tools: list, timeout: int = 180, **extra) -> list:
-    """ONE STEP OF A TOOL LOOP on the plan (apiagent.py): the Responses `input` items so far and the function tools, in; the output
-    items - a message, function_call items - out. The plan's model calling Taskuary's tools, as an API card's does through `chat`."""
-    body = {'model': model, 'instructions': instructions, 'store': False, 'stream': True, 'input': items,
-            **({'tools': tools} if tools else {}), **extra}
-    return _streamed(token, model, body, timeout)[1]
-
-
 def _streamed(token: str, model: str, body: dict, timeout: int) -> tuple:
     "(the answer's text, its output items) for one streamed call, an optional field the plan refuses taken out and asked again."
     # An OPTIONAL field the plan names as unsupported is taken out and the question asked again - the schema then

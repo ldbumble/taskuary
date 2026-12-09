@@ -789,8 +789,7 @@ class _Scrubbed:
     """
     def __init__(self, brain): object.__setattr__(self, '_brain', brain)
     def __call__(self, system, user, *a, **kw): return self._brain(_scrubbed(system), redact.scrub(user), *a, **kw)
-    # ...AND ITS OTHER WAYS OUT, the same: an API agent's every step (a brain's `chat` - its tool answers, a page it read, his mail),
-    # its own web search, and a CLI's instructions warmed before the first call - each went past __call__ through __getattr__ as it was.
+    # ...AND ITS OTHER WAYS OUT, the same: its own web search, and a CLI's instructions warmed before the first call - each went past __call__ through __getattr__ as it was.
     # Only where the brain has one: what it can do is read off it by name (concierge's warm)
     def __getattr__(self, k):
         f = getattr(object.__getattribute__(self, '_brain'), k)
@@ -804,19 +803,7 @@ def _scrub(brain): return _Scrubbed(brain) if brain else brain
 def _scrubbed(system): return system.map(redact.scrub) if isinstance(system, Stable) else redact.scrub(system)
 
 
-def _said(m: dict) -> dict:
-    """One chat message as it may leave, EVERY PART OF IT (the owner, 2026-11-26): its words, a tool's answer - a file the agent opened by
-    itself, a page, a command's output - each part of a list (redact.scrub_parts), and the arguments of the calls it made, which ride back
-    on every later step. The conversation Taskuary keeps is not changed: only the copy that is sent."""
-    c = m.get('content')
-    if isinstance(c, (str, list)): m = {**m, 'content': _scrubbed(c) if isinstance(c, str) else redact.scrub_parts(c)}   # ...a Stable system keeps its cache blocks
-    if m.get('tool_calls'):
-        m = {**m, 'tool_calls': [{**k, 'function': {**f, 'arguments': redact.scrub_json(f['arguments'])}}
-                                 if isinstance(f := k.get('function'), dict) and isinstance(f.get('arguments'), str) else k for k in m['tool_calls']]}
-    return m
-
-
-_OUT = {'chat': lambda msgs: [_said(m) for m in msgs], 'search': redact.scrub, 'warm': _scrubbed}
+_OUT = {'search': redact.scrub, 'warm': _scrubbed}
 
 
 class _Cooling:
@@ -841,10 +828,7 @@ class _Cooling:
     def __bool__(self): return bool(object.__getattribute__(self, '_brain'))
     def __getattr__(self, k):
         v = getattr(object.__getattribute__(self, '_brain'), k)
-        # ...and EVERY STEP OF AN AGENT'S LOOP the same (a brain's `chat`): a spent card, a quota, a fallback are each step's too
-        if k != 'chat' or not callable(v): return v
-        def chat(*a, **kw): return self._asked(v, a, kw)
-        return chat
+        return v
     def __setattr__(self, k, v): setattr(object.__getattribute__(self, '_brain'), k, v)
 
 
@@ -993,8 +977,6 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
     failover.is_failover, failover.route = True, None     # build_llm hands it its route row, for a backup to be written on
     failover.takes_want = True          # it forwards one to each brain that can carry it, and drops it for the rest
     failover.takes_web = any(getattr(b, 'takes_web', False) for _, b in brains)
-    # a tool loop runs on the primary alone: a backup's own tools and conversation are not this one's (apiagent.py)
-    failover.chat = getattr(brains[0][1], 'chat', None) if brains[0][0] == primary else None
     return failover
 
 
@@ -1216,16 +1198,10 @@ def _chatgpt_llm(cfg: dict, refresh_token: str):
             picked['model'] = cfg.get('model') or (listed[0] if listed else '')
             if not picked['model']: raise RuntimeError('the ChatGPT plan lists no models this account can use')
         return picked['model']
-    # A TOOL LOOP ON THE PLAN (apiagent.py) through its Responses API, the conversation carried in the OpenAI chat shape like every card
-    def chat(messages, tools, max_tokens=MAX_TOKENS, tool_choice=None, **_):
-        tok = ca.access_token(cfg, refresh_token)
-        system, items, fns = to_responses(messages, tools)
-        try: return from_responses(ca.respond(tok, model_of(tok), system, items, fns, **({'tool_choice': tool_choice} if tool_choice else {})))
-        except ca.Unsupported as e: raise RuntimeError(f'chatgpt error 400: {e}') from e
     def search(question, max_tokens=2000):
         tok = ca.access_token(cfg, refresh_token)
         return ca.complete(tok, model_of(tok), SEARCH_ASK, question, max_tokens, web=True)
-    llm.chat, llm.search = chat, search
+    llm.search = search
     llm.takes_want = llm.takes_web = True
     return llm
 
@@ -1505,15 +1481,6 @@ def cache_mode(cfg: dict, model: str, answered: str = '') -> str:
     return cfg.get('cache') or ('explicit' if _CLAUDE.search(str(answered or model or '')) else 'implicit')
 
 
-def mark_last(msgs: list) -> list:
-    "The conversation with its last message marked, so the next step reads all before it from the cache: a user line in its content, else the message."
-    if not msgs: return msgs
-    m, c = msgs[-1], msgs[-1].get('content')
-    if m.get('role') != 'user': return [*msgs[:-1], {**m, 'cache_control': EPHEMERAL}]
-    parts = [{'type': 'text', 'text': c}] if isinstance(c, str) else list(c or [])
-    return [*msgs[:-1], {**m, 'content': parts[:-1] + [{**parts[-1], 'cache_control': EPHEMERAL}]}] if parts else msgs
-
-
 def unmark(msgs: list) -> bool:
     "Every cache marker taken out of `msgs`, in place - a system of blocks back to its words. Whether there was one."
     had = False
@@ -1669,23 +1636,12 @@ def make_llm(t, cfg: dict, key: str):
                 call = next((b for b in r.content if b.type == 'tool_use'), None)
                 if call is not None: return json.dumps(call.input)
             return next((b.text for b in r.content if b.type == 'text'), '')
-        # ONE STEP OF A TOOL LOOP (apiagent.py) on the Messages API: the conversation and tools arrive in the OpenAI shape every other
-        # card speaks and go back in it, so the loop, its gate and its tools are the one road (to_anthropic / from_anthropic)
-        def chat(messages, tools, max_tokens=MAX_TOKENS, tool_choice=None, **_):
-            system, msgs, fns = to_anthropic(messages, tools)
-            if fns: fns[-1] = {**fns[-1], 'cache_control': EPHEMERAL}
-            if msgs and msgs[-1]['content']: msgs[-1]['content'][-1] = {**msgs[-1]['content'][-1], 'cache_control': EPHEMERAL}
-            kw = {'tools': fns, **({'tool_choice': {'type': tool_choice}} if tool_choice in ('none', 'auto', 'any') else {})} if fns else {}
-            try: r = ask(model=model, max_tokens=max_tokens, messages=msgs, **({'system': cached(system, marks=2)} if system else {}), **kw)
-            except anthropic.BadRequestError as e: raise RuntimeError(f'anthropic error 400: {str(e)[:300]}') from e
-            if r.stop_reason == 'refusal': raise RuntimeError('model refused the request')
-            return from_anthropic(r.content)
         # ...and its OWN web search: Anthropic's server tools, on a call of its own as on every card (the CLI's WebSearch)
         def search(question, max_tokens=2000):
             got = _anthropic_web(ask, model, SEARCH_ASK, [{'type': 'text', 'text': question}], max_tokens)
             if not (got or '').strip(): raise RuntimeError('anthropic: web search is not available on this model')
             return got
-        llm.chat, llm.search = chat, search
+        llm.search = search
         llm.takes_want = llm.takes_web = True
         return llm
     urls, headers, model = endpoint(t, cfg, key)
@@ -1799,34 +1755,6 @@ def make_llm(t, cfg: dict, key: str):
                     raise OutOfRoom(ROOM_LINE.format(name=card_name(t), model=words(model) or 'model', room=ROOM)) from None
                 raise NoAnswer(f"The AI stopped before it answered: {card_name(t)}'s {words(model) or 'model'} sent back nothing (it stopped on '{e}') - "
                                "pick another model on its card") from None
-    # ONE STEP OF A TOOL LOOP (apiagent.py): the model's message - its words and/or tool_calls - for a whole conversation and the tools
-    # it may call, in the OpenAI schema every endpoint here speaks. Without it an API brain was one system + one user message and nothing
-    # it could DO: a HIPAA-only install, with no CLI, answered "logging in cannot be done from here" (the owner, 2026-11-09). LiteLLM
-    # carries `tools` on to the Gemini and Claude models behind a gateway (verified live on the HIPAA AI card, 2026-11-09).
-    def chat(messages, tools, max_tokens=MAX_TOKENS, **extra):
-        last = None
-        # ...where the model caches only what is marked, the conversation too: each step reads every step before it from the cache
-        if messages and messages[0].get('role') == 'system': messages = [{**messages[0], 'content': marked(messages[0].get('content') or '', 2)}, *messages[1:]]
-        if marking() and claude() and len(messages) > 1: messages = mark_last(messages)
-        for url in urls:
-            for tok_param in ('max_completion_tokens', 'max_tokens'):
-                body = {'messages': messages, 'tools': tools, tok_param: max_tokens, **extra, **({'model': model} if model else {}),
-                        **({'reasoning_effort': effort} if effort and ek not in _NO_EFFORT else {})}
-                r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT))
-                if unmarked(r, messages): body['messages'] = messages; r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT))
-                if budget_spent(r): raise BudgetSpent(BUDGET_LINE.format(name='HIPAA AI' if t == 'hipaa_ai' else t))
-                if r.status_code in (400, 422) and body.pop('reasoning_effort', None) and _EFFORT_REFUSED.search(r.text or ''):
-                    r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT))
-                if r.status_code == 200:
-                    aiusage.openai(r.json(), getattr(r, 'headers', None)); heard(r)
-                    return (r.json().get('choices') or [{}])[0].get('message') or {}
-                last = r
-                if r.status_code == 404: break
-                if r.status_code == 400 and 'max_completion_tokens' in (r.text or ''): continue
-                raise refused(t, r, url, model)
-        raise refused(t, last, urls[-1], model)
-    llm.chat = chat
-
     # THE MODEL'S OWN WEB SEARCH, through the gateway (the owner, 2026-11-09: "why can't the model itself do web search?"): LiteLLM's
     # web_search_options is Google Search grounding for a Gemini model and Anthropic's web search for a Claude one. Asked on a call of its
     # own - beside function tools it is ignored (Gemini called the other tool, Claude said it could not search; verified live 2026-11-09)
@@ -1853,7 +1781,7 @@ def make_llm(t, cfg: dict, key: str):
         if not said: _NO_SEARCH.add(ek); raise RuntimeError('the search came back empty')
         return said + ('\n\nSOURCES\n' + '\n'.join(c for c in cites if c) if any(cites) else '')
     # ...only where the card HAS a search of its own: a model asked with an option it ignores answers from memory as if it had looked
-    # (groq, mistral, a local model); without one apiagent's web_search goes to a connected search card and says when there is none
+    # (groq, mistral, a local model); without one web_search goes to a connected search card and says when there is none
     if t in NATIVE_SEARCH: llm.search = search
     llm.takes_want = True
     llm.takes_web = t in ('openai', 'azure_openai')
@@ -1896,78 +1824,6 @@ def _args(a) -> dict:
     if isinstance(a, dict): return a
     try: return json.loads(a or '{}') or {}
     except ValueError: return {}
-
-
-def _anthropic_parts(c) -> list:
-    "A chat message's content as Messages API blocks: its text, and a data-url picture as an image block."
-    if not isinstance(c, list): return [{'type': 'text', 'text': str(c)}] if str(c or '').strip() else []
-    out = []
-    for p in c:
-        if not isinstance(p, dict): continue
-        u = str((p.get('image_url') or {}).get('url') or '') if p.get('type') == 'image_url' else ''
-        if u.startswith('data:') and ';base64,' in u:
-            ct, b64 = u[5:].split(';base64,', 1)
-            out.append({'type': 'image', 'source': {'type': 'base64', 'media_type': ct, 'data': b64}})
-        elif str(p.get('text') or '').strip(): out.append({'type': 'text', 'text': p['text']})
-    return out
-
-
-def to_anthropic(messages: list, tools: list) -> tuple:
-    """An OpenAI-shaped conversation and its function tools as the Messages API takes them: (system, messages, tools). A tool's answer is a
-    tool_result block in the next user turn; turns of one role in a row are one turn (the API alternates)."""
-    sys, out = [], []
-    def add(role, blocks):
-        if out and out[-1]['role'] == role: out[-1]['content'] += blocks
-        else: out.append({'role': role, 'content': blocks})
-    for m in messages:
-        r, c = m.get('role'), m.get('content')
-        if r == 'system': sys.append(str(c or '')); continue
-        if r == 'tool': add('user', [{'type': 'tool_result', 'tool_use_id': m.get('tool_call_id') or '', 'content': str(c or '')}]); continue
-        blocks = _anthropic_parts(c) + [{'type': 'tool_use', 'id': x.get('id') or '', 'name': (x.get('function') or {}).get('name') or '',
-                                         'input': _args((x.get('function') or {}).get('arguments'))} for x in m.get('tool_calls') or []]
-        if blocks: add('assistant' if r == 'assistant' else 'user', blocks)
-    fns = [{'name': f['name'], 'description': f.get('description') or '', 'input_schema': f.get('parameters') or {'type': 'object', 'properties': {}}}
-           for x in tools or [] for f in [x.get('function') or x]]
-    return '\n\n'.join(x for x in sys if x.strip()), out, fns
-
-
-def from_anthropic(blocks) -> dict:
-    "The Messages API's answer as the chat message apiagent reads: its words, and each tool_use as a tool_call."
-    g = lambda b, k: b.get(k) if isinstance(b, dict) else getattr(b, k, None)
-    calls = [{'id': g(b, 'id'), 'type': 'function', 'function': {'name': g(b, 'name'), 'arguments': json.dumps(g(b, 'input') or {})}}
-             for b in blocks or [] if g(b, 'type') == 'tool_use']
-    said = '\n\n'.join(g(b, 'text') or '' for b in blocks or [] if g(b, 'type') == 'text').strip()
-    return {'role': 'assistant', 'content': said, **({'tool_calls': calls} if calls else {})}
-
-
-def to_responses(messages: list, tools: list) -> tuple:
-    "The same conversation as Responses API input items: (instructions, items, tools)."
-    sys, items = [], []
-    for m in messages:
-        r, c = m.get('role'), m.get('content')
-        if r == 'system': sys.append(str(c or '')); continue
-        if r == 'tool': items.append({'type': 'function_call_output', 'call_id': m.get('tool_call_id') or '', 'output': str(c or '')}); continue
-        if r == 'assistant':
-            if (said := said_text({'content': c})).strip(): items.append({'role': 'assistant', 'content': said})
-            items += [{'type': 'function_call', 'call_id': x.get('id') or '', 'name': (x.get('function') or {}).get('name') or '',
-                       'arguments': (x.get('function') or {}).get('arguments') or '{}'} for x in m.get('tool_calls') or []]
-            continue
-        parts = c if isinstance(c, list) else [{'type': 'text', 'text': str(c or '')}]
-        items.append({'role': 'user', 'content': [{'type': 'input_image', 'image_url': p['image_url']['url']} if p.get('type') == 'image_url'
-                                                  else {'type': 'input_text', 'text': str(p.get('text') or '')} for p in parts if isinstance(p, dict)]})
-    fns = [{'type': 'function', 'name': f['name'], 'description': f.get('description') or '',
-            'parameters': f.get('parameters') or {'type': 'object', 'properties': {}}}
-           for x in tools or [] for f in [x.get('function') or x]]
-    return '\n\n'.join(x for x in sys if x.strip()), items, fns
-
-
-def from_responses(items: list) -> dict:
-    "Responses output items as the chat message apiagent reads."
-    calls = [{'id': o.get('call_id') or o.get('id'), 'type': 'function', 'function': {'name': o.get('name'), 'arguments': o.get('arguments') or '{}'}}
-             for o in items or [] if o.get('type') == 'function_call']
-    said = '\n\n'.join(c.get('text') or '' for o in items or [] if o.get('type') == 'message'
-                        for c in o.get('content') or [] if c.get('type') == 'output_text').strip()
-    return {'role': 'assistant', 'content': said, **({'tool_calls': calls} if calls else {})}
 
 
 def _google_url(t, cfg, model) -> str:

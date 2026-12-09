@@ -15,6 +15,7 @@ test("an add_skill card names the skill, where it goes and its other files - and
   assert.equal(p.title, "Add the skill user-review");
   assert.equal(p.destination, "Reports → Skills → user-review");
   assert.deepEqual(p.rows, [{ label: "With it", now: "notes.md" }]);
+  assert.deepEqual(p.texts, [{ key: "skill", label: "The skill user-review", was: "", now: SKILL.text }], "the skill's words, as its press saves them, are on the waiting card");
   assert.equal(reviewText(r), "", "no box of raw fields: the skill's words are its own box (texts)");
   assert.equal(proposalPresentation(card({ action: "add_skill", adds_skill: { ...SKILL, into: "user-review" } })).title, "Change your skill user-review");
 });
@@ -23,4 +24,7 @@ test("a routine that carries the skill it uses says this one press adds it - and
   const p = proposalPresentation(card({ action: "save_routine", title: "Weekly user review", prompt: "Run it.", runs: "every Monday at 09:00", skill: "user-review", adds_skill: SKILL }));
   assert.match(p.leadWhy, /uses the skill user-review, added to your skills by this press/);
   assert.doesNotMatch(JSON.stringify(p), /[Ii]mport/);
+  const boxed = proposalPresentation(card({ action: "save_routine", title: "Weekly user review", prompt: "Run it.", adds_skill: SKILL,
+    texts: [{ key: "skill", label: "The skill user-review", was: "", now: SKILL.text }] }));
+  assert.equal(boxed.texts[0].now, SKILL.text, "the skill the routine's press adds is on its card too");
 });

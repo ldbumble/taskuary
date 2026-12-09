@@ -199,6 +199,9 @@ export const heldPost = (p) => {
 const skillRows = (k) => [
   ...((k?.files || []).length ? [{ label: "With it", now: k.files.map((f) => f.name).join(", ") }] : []),
   ...((k?.ignored || []).length ? [{ label: "Not used here", now: k.ignored.join(", ") }] : [])];
+// ...and the skill's SKILL.md as the press saves it (proposals.carried: its box in `texts`), drawn while it waits - a card without it showed the
+// skill's name and files but not the words its Approve saves
+const skillBox = (p) => (Array.isArray(p?.texts) ? { texts: p.texts } : {});
 export const proposalPresentation = (review) => {
   if (review?.Kind !== "action") return null;
   const proposal = proposalFrom(review);
@@ -417,7 +420,7 @@ export const proposalPresentation = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: adds.into ? `Change your skill ${adds.slug}` : `Add the skill ${adds.slug}`,
     leadWhy: proposal.why ? upFirst(String(proposal.why).replace(/[.\s]*$/, ".")) : String(adds.description || ""),
-    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}), ...skillBox(proposal),
     destinationLabel: "Save to",
     destination: `Reports → Skills → ${adds.slug}`,
     approveLabel: APPROVE,
@@ -433,7 +436,7 @@ export const proposalPresentation = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
-    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}), ...skillBox(proposal),
     destinationLabel: "It does",
     destination: String(proposal.prompt || ""),
     approveLabel: APPROVE,

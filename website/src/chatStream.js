@@ -525,6 +525,9 @@ const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - 
 // ...AND ITS START IS PENDING ONLY WHERE THE SERVER SAYS ITS AGENT IS OPENING (chatlog._now `opening`), or where the page drew the turn itself
 // before any read (`mine`): a server turn still "starting" with its CLI up is a hand-over a beat from done (task chat, 2026-12-08: "Waiting for
 // the agent to start" stood under an answered question while its agent was already at work)
+// ...AND A TURN AT WORK THAT HAS DRAWN NOTHING YET - no words, step, card, question or failure - has no head of its own: its dots say it works
+export const unborn = ({ drawn = [], said = "", marks = [], ask = null, asked = null, t = {} } = {}) =>
+  !hasParts(drawn) && !said && !marks.length && !ask && !asked?.length && !t.fail;
 export const startPending = (t) => !!t?.opening || (t?.state === "starting" && !!t.mine);
 export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);

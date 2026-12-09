@@ -20,7 +20,7 @@ from urllib.parse import urlsplit, urlunsplit
 from loguru import logger
 
 POLL, TAIL, GRACE, EVERY = 0.2, 4000, 5.0, 1.0
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 RUNS: dict = {}               # run id -> its wrapper's Popen, for the runs started by this process (the rest are read by pid off their record)
 _WATCHED: set = set()
 _GEN = [0]                    # ...each watcher follows for the generation it started in: reset() ends them all, nothing handed on
@@ -56,10 +56,14 @@ def answers(url: str, wait: float = 0.5) -> bool:
     except OSError: return False
 
 
-def _read(path: str) -> str:
+def _read(path: str, last: int = 0) -> str:
+    "What it printed - its `last` bytes only where given: a long job's log grows for hours, and its card reads its tail every beat."
     from .shellgate import text
     try:
-        with open(path, 'rb') as f: return text(f.read())
+        with open(path, 'rb') as f:
+            if last and f.seek(0, os.SEEK_END) > last: f.seek(-last, os.SEEK_END)
+            else: f.seek(0)
+            return text(f.read())
     except OSError: return ''
 
 
@@ -79,9 +83,24 @@ def _meta(rid) -> dict:
     except (OSError, ValueError): return {}
 def _save(m: dict):
     f = _dir() / f"{m['run']}.json"; t = f.with_suffix('.part')
-    t.write_text(json.dumps(m), encoding='utf-8'); os.replace(t, f)
+    with _LOCK:
+        t.write_text(json.dumps(m), encoding='utf-8')
+        # ...Windows refuses a replace while a reader has the record open (its card's read, its watcher's beat): a moment later it goes
+        for i in range(40):
+            try: return os.replace(t, f)
+            except PermissionError:
+                if i == 39: raise
+                time.sleep(0.05)
 def _safe(rid) -> str: return re.sub(r'[^\w-]', '', str(rid))
-def _all() -> list: return [m for f in sorted(_dir().glob('*.json')) if (m := _meta(f.stem))]
+_ALL: dict = {}
+def _all() -> list:
+    "Every run's record - read again only once the folder changed (a record written, a run dropped): every task's status asks it."
+    d = _dir()
+    try: at = (str(d), d.stat().st_mtime_ns)
+    except OSError: at = None
+    if at is None or _ALL.get('at') != at:
+        _ALL.update(at=at, all=[m for f in sorted(d.glob('*.json')) if (m := _meta(f.stem))])
+    return [dict(m) for m in _ALL['all']]
 def _code(m: dict):
     "Its command's exit code, from the wrapper's file - None while it runs, or where it never wrote one (ended from outside)."
     try: return int((_dir() / f"{m['run']}.exit").read_text().strip())
@@ -148,14 +167,98 @@ def run(argv: list, cwd: str = '', tid=None, command: str = '', env: dict = None
 
 
 def state(rid: str) -> dict:
-    "What a kept run is now: running, since when, its link, the tail of what it printed, and its exit code once it ended."
+    """What a kept run is now: running, since when, its link, the tail of what it printed, its exit code once it ended - and, said once for
+    the card, the pill and its agent alike, its `phase` (running | finished | failed | stopped | gone), `secs` it ran or has run, `ended` when."""
     m = _meta(rid)
-    if not m: return {'run': str(rid), 'running': False, 'url': '', 'tail': '', 'gone': True}
+    if not m: return {'run': str(rid), 'running': False, 'url': '', 'tail': '', 'gone': True, 'phase': 'gone', 'secs': None, 'ended': None}
     rc = _code(m)
-    running, tail = rc is None and _alive(m), _read(m.get('log') or '')
+    running, tail = rc is None and _alive(m), _read(m.get('log') or '', 4 * TAIL)
     if running and not m.get('url') and (url := listening(tail)): _save(m := {**m, 'url': url})
+    end = None if running else _ended_at(m)
+    try: secs = max(0, int(((end or datetime.now()) - datetime.fromisoformat(m['since'])).total_seconds()))
+    except (KeyError, TypeError, ValueError): secs = None
+    phase = 'running' if running else 'stopped' if m.get('stopped') else 'gone' if rc is None and not end else 'finished' if rc == 0 else 'failed'
     return {'run': m['run'], 'running': running, 'url': m.get('url') if running else '', 'tail': tail[-TAIL:], 'exit': rc,
-            'stopped': bool(m.get('stopped')), 'tid': m.get('tid'), 'since': m.get('since'), 'log': m.get('log')}
+            'stopped': bool(m.get('stopped')), 'tid': m.get('tid'), 'since': m.get('since'), 'log': m.get('log'), 'command': m.get('command') or '',
+            'cwd': m.get('cwd') or '', 'what': (lambda p: p.get('about') or p.get('what') or '')((m.get('job') or {}).get('p') or {}), 'task': m.get('task'),
+            'phase': phase, 'secs': secs, 'ended': end and end.isoformat(timespec='seconds'), 'progress': progress(tail)}
+def _ended_at(m: dict):
+    "When it ended: its exit file's time - None where it wrote none (ended from outside)."
+    try: return datetime.fromtimestamp((_dir() / f"{m['run']}.exit").stat().st_mtime)
+    except (OSError, KeyError): return None
+
+
+# ── HOW FAR IT IS, AS ITS OUTPUT COUNTS IT: a counter ("batch 3/5", "3 of 5") or a percent ("42%") in its last lines - a pattern of the
+# output's structure, never what its words mean. The newest one wins; a "3/5" whose first number is past its second is no counter (a date)
+_COUNT = re.compile(r'(?:([A-Za-z][\w-]{0,30})\s+)?\b(\d{1,7})\s*(?:/|\bof\b)\s*(\d{1,7})\b', re.I)
+_PCT = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d+)?)\s?%')
+def progress(tail: str) -> dict | None:
+    "{'done', 'of', 'pct', 'text'} read off the newest counter or percent in `tail`'s last lines - None where it shows none."
+    for ln in reversed(str(tail or '').splitlines()[-40:]):
+        got = [(x.start(), {'done': int(x[2]), 'of': int(x[3]), 'pct': round(100 * int(x[2]) / int(x[3])), 'text': ' '.join(filter(None, (x[1], f'{x[2]}/{x[3]}')))})
+               for x in _COUNT.finditer(ln) if 0 < int(x[3]) and int(x[2]) <= int(x[3])]
+        got += [(x.start(), {'done': None, 'of': None, 'pct': min(100, round(float(x[1]))), 'text': f'{x[1]}%'}) for x in _PCT.finditer(ln) if float(x[1]) <= 100]
+        if got: return max(got, key=lambda g: g[0])[1]
+    return None
+
+
+def took(secs) -> str:
+    "A run's length as the card says it: '40 s', '12 min', '2 h 5 min'."
+    if secs is None: return ''
+    s = int(secs)
+    return f'{s} s' if s < 60 else f'{s // 60} min' if s < 3600 else f"{s // 3600} h{f' {s % 3600 // 60} min' if s % 3600 >= 60 else ''}"
+PHASES = {'running': 'Running', 'finished': 'Finished', 'failed': 'Failed', 'stopped': 'Stopped', 'gone': 'Not running now'}
+def said(st: dict, where: bool = False) -> str:
+    """A run in one line - 'Running · batch 3/5 · 12 min', 'Finished · exit 0 · 47 min', 'Failed · exit 1 · 3 min': the card's, the pills' hover
+    and its agent's. `where`: said from the task that raised it - 'Running in TQ-0012 · ...'."""
+    from .store import task_ref
+    ph = st.get('phase') or 'gone'
+    head = PHASES[ph] + (f" in {task_ref(st['task'])}" if where and st.get('task') and ph == 'running' else '')
+    return ' · '.join(x for x in (head, (st.get('progress') or {}).get('text', '') if ph == 'running' else '',
+                                   f"exit {st['exit']}" if ph in ('finished', 'failed') and st.get('exit') is not None else '',
+                                   took(st.get('secs')) if ph != 'gone' else '') if x)
+
+
+# ── A LONG RUN IS A TASK OF ITS OWN (the owner, 2026-12-08, over an hour-long job pressed from a chat: "the feedback loop for long running task
+# we need better ui, probably should be its own task"): every command his press started that runs past GRACE gets a task whose page is the run
+# - its command, its time, how far it is, its output, Stop, how it ended. Linked both ways on the run's record (`tid` raised it, `task` is it),
+# the one store of what the run is: its card, both tasks' status and what the agent hears all read state() of it
+def make_task(store, rid: str) -> int | None:
+    "Run `rid`'s own task, made once (its record keeps it) - its id, or None where it could not be made."
+    if not (m := _meta(rid)): return None
+    if m.get('task'): return int(m['task'])
+    from .store import task_ref
+    p = (m.get('job') or {}).get('p') or {}
+    what = p.get('about') or p.get('what') or m.get('command') or 'a command'        # ...the agent's own words for it first
+    try:
+        new = store.create_task({'Title': f'Run: {str(what)[:120]}', 'Summary': f"Started from {task_ref(m['tid'])} on your press: {m.get('command') or ''}"[:2000],
+                                 'Kind': 'general', 'AskedVia': 'desktop', 'OriginBase': 'owner'}, 'taskuary')
+    except Exception as e: logger.warning(f'serve: run {rid} - its own task was not made - {e}'); return None
+    try: _save({**_meta(rid), 'task': new})
+    except OSError as e: logger.warning(f'serve: run {rid} - its task {new} was not kept on its record - {e}')
+    try: store.audit('task', new, 'create', 'taskuary', detail={'from_task': m.get('tid'), 'run': rid})
+    except Exception: pass
+    return int(new)
+
+
+def of_task_run(tid) -> dict | None:
+    "The run that task `tid` IS (make_task), as state() says it - None for a task that is no run's."
+    m = max((m for m in _all() if str(m.get('task')) == str(tid)), key=lambda m: str(m.get('since') or ''), default=None)
+    return state(m['run']) if m else None
+
+
+def moment(tid) -> str:
+    "Where the runs task `tid` raised or is stand now - what no table holds and its status reads (taskstate._moment)."
+    return '|'.join(f"{m['run']}:{state(m['run'])['phase']}" for m in _all() if not m.get('url') and tid is not None
+                    and (str(m.get('tid')) == str(tid) or str(m.get('task')) == str(tid)) and (not m.get('done') or str(m.get('task')) == str(tid)))
+
+
+def running(tid) -> dict | None:
+    """The command his press started for task `tid` that runs now, as state() says it - None where none does. A server kept for it (one that
+    listens) is no job at work: the task is not "running a command" while its page is up."""
+    for m in _all():
+        if str(m.get('tid')) == str(tid) and not m.get('done') and not m.get('url') and (st := state(m['run']))['running'] and not st['url']: return st
+    return None
 
 
 def stop(rid: str) -> bool:
@@ -223,6 +326,11 @@ def ended(store, rid: str) -> bool:
     if m.get('job'):
         from . import shellgate
         shellgate.ran_out(store, m, state(rid))
+    # ...its card settles now with how it ended (card.final waits for it), and its task's status moves off "running a command"
+    if m.get('tid') and store is not None:
+        from . import chatlog
+        try: chatlog.advance_soon(store, int(m['tid'])); store._poke('task-changed', task_id=int(m['tid']))
+        except Exception as e: logger.debug(f'serve: run {rid} - its card was not settled at its end - {e}')
     return True
 
 
@@ -241,7 +349,10 @@ def resume(store) -> int:
     "On start: every kept run its press handed on and not yet ended is followed again - running still, or ended while the app was down."
     n = 0
     for m in _all():
-        if m.get('job') and not m.get('done'): watch(store, m['run']); n += 1
+        if not (m.get('job') and not m.get('done')): continue
+        # ...one started before runs had tasks of their own, still running, gets its own now: every long run reads the same way
+        if not m.get('task') and not m.get('url') and state(m['run'])['running']: make_task(store, m['run'])
+        watch(store, m['run']); n += 1
     return n
 
 

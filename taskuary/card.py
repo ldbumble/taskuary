@@ -355,6 +355,7 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
     if v == 'yes':
         got = cq._result(r) if r and st == 'done' else ''
+        if r and st == 'done' and (run := run_of(r)): got = f"{run['said']}." if run['phase'] != 'gone' else got      # ...as its run stands now
         return f"{'Answered:' if asked(r) else 'Approved' if not letter else 'Sent'} {what}{'' if what[-1:] in '.?!' else '.'}" + (f' {got}' if got else '')
     return ''
 
@@ -391,7 +392,22 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r)}
+            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'run': run} if (run := run_of(r)) else {})}
+
+
+# ...A COMMAND HIS PRESS STARTED IS THE CARD'S OWN STATE (his live task, 2026-12-08: pressed at 23:03, the command ran for an hour, and the card
+# read "approved" over a "waiting for your input" pill - "not sure what it's doing??"): what it is now, read off its run (serve.state), is
+# part of its view - running with its time and its last lines, then finished or failed with its exit code - and the card settles only once
+# it ended (final), with how it ended. The pill (taskstate) and its agent (did) read the same run.
+RUN_KEYS = ('run', 'phase', 'running', 'since', 'secs', 'ended', 'exit', 'stopped', 'url', 'tail', 'task', 'progress')
+def run_of(r: dict) -> dict | None:
+    "The run his press on held step `r` started (serve.state, its tail cut for the card), else None."
+    if (r or {}).get('Kind') != 'action' or r.get('Status') in ('pending', 'held'): return None
+    rid = (cq._pressed(r).get('result') or {}).get('run')
+    if not rid: return None
+    from . import serve
+    st = serve.state(str(rid))
+    return {**{k: st.get(k) for k in RUN_KEYS}, 'tail': str(st.get('tail') or '')[-1500:], 'said': serve.said(st, where=True)}
 
 
 def drawn(r) -> dict:
@@ -453,6 +469,7 @@ def final(store, rows: list, on: bool = False, past=()) -> dict | None:
         v = view(store, r, set())
         # ...nor while its press is still at work on it (verdicts.decide): what came of it - its agent told - is part of it
         if v['state'] not in SETTLED or v['state'] == 'failed' and pressing(r['ReviewId']): return None
+        if (v.get('run') or {}).get('running'): return None       # ...a command his press started is not over while it runs (run_of)
         if not on and (doubt(r) or v['state'] == 'failed' and r.get('ActRetry') == 1 and retryable(store, r)): return None
         out[str(r['ReviewId'])] = {**v, 'row': _as_drawn(store, r), **({'was': w} if (w := drawn(r).get('was')) else {}),
                                    **({'card': c} if (c := post(store, r)) else {})}

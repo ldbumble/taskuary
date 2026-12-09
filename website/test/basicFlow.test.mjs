@@ -175,3 +175,17 @@ test("the working dots stand in a strip outside the chat's scroller - never over
   assert.ok(above > 0, "the dots stand above the footer");
   assert.ok(strip >= above, `the scroller ends ${strip}px above the footer, the dots reach ${above}px up: they would draw over the card at its foot`);
 });
+
+// THE OWNER'S CHAT, 2026-12-08: "Agent · working 7s", an empty band, then the dots - a turn at work that has drawn nothing has no head: its dots
+// alone say it works, and its head comes with its first words, step or card
+test("a turn at work with nothing drawn yet is its dots alone", async () => {
+  const { unborn } = await import("../src/chatStream.js");
+  assert.equal(unborn({ drawn: [], t: { state: "starting" } }), true);
+  assert.equal(unborn({ drawn: [{ type: "said", text: "" }], t: { state: "working" } }), true, "an empty word is nothing drawn");
+  assert.equal(unborn({ drawn: [{ type: "said", text: "Looking" }], t: {} }), false);
+  assert.equal(unborn({ drawn: [{ type: "work", steps: [{}] }], t: {} }), false);
+  assert.equal(unborn({ drawn: [], said: "Done.", t: {} }), false);
+  assert.equal(unborn({ drawn: [], marks: [{ id: "r:1" }], t: {} }), false, "a card is drawn");
+  assert.equal(unborn({ drawn: [], asked: [{ q: "Which?" }], t: {} }), false);
+  assert.equal(unborn({ drawn: [], t: { fail: "429" } }), false);
+});

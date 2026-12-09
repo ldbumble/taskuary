@@ -597,6 +597,24 @@ export const folderSaid = (p) => {
 };
 const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
 const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };
+// A RUN IN ONE LINE, AS THE SERVER SAYS IT (serve.said): "Running in TQ-0012 · batch 3/5 · 12 min", "Finished · exit 0 · 47 min", "Failed · exit 1 ·
+// 3 min" - `more` seconds since it was read, so a running one's time moves between reads; `where`: said from the task that raised it
+export const took = (secs) => { if (secs == null) return ""; const s = Math.floor(secs);
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ` ${Math.floor((s % 3600) / 60)} min` : ""}`; };
+export const PHASES = { running: "Running", finished: "Finished", failed: "Failed", stopped: "Stopped", gone: "Not running now" };
+export const runPhase = (st) => st?.phase || (st?.running ? "running" : st?.stopped ? "stopped" : st?.gone ? "gone" : st?.exit === 0 ? "finished" : st?.exit != null ? "failed" : "gone");
+export const taskRef = (id) => `TQ-${String(id).padStart(4, "0")}`;
+export const runSaid = (st, more = 0, where = false) => { const ph = runPhase(st);
+  return [`${PHASES[ph]}${where && st?.task && ph === "running" ? ` in ${taskRef(st.task)}` : ""}`, ph === "running" ? st.progress?.text || "" : "",
+    ["finished", "failed"].includes(ph) && st.exit != null ? `exit ${st.exit}` : "",
+    ph !== "gone" && st.secs != null ? took(st.secs + (ph === "running" ? Math.max(0, more) : 0)) : ""].filter(Boolean).join(" · "); };
+// ...its page's bar (RunView): how far its output says it is; while it says nothing countable, a quiet moving bar; ended, full in how it ended
+export const barOf = (st) => {
+  const ph = runPhase(st), p = st?.progress;
+  if (ph !== "running") return { variant: "determinate", value: ph === "finished" ? 100 : p?.pct ?? 100, label: ph === "finished" ? "" : p?.text || "" };
+  return p ? { variant: "determinate", value: p.pct, label: `${p.text}${p.done != null ? ` · ${p.pct}%` : ""}` } : { variant: "indeterminate", value: 0, label: "" };
+};
+const taskOfRun = (r) => { try { return JSON.parse(r.FinalText || "{}")?.result?.task || null; } catch { return null; } };
 export const heldCard = (reviews) => {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), ps = rs.map((r) => proposalFrom(r) || {});
   const n = rs.length, lead = (p) => heldLead(p).lead;
@@ -626,6 +644,8 @@ export const heldCard = (reviews) => {
     // ...what his press KEPT RUNNING for the task (serve.py: a server): its card reads it live - running, its link, its output, Stop
     // ...and one his press started that runs on (serve.watch), however it ended: its output and how it ended stay on the card
     run: rs.map(runOf).filter(Boolean).at(-1) || "", tid: rs[0]?.TaskId,
+    // ...and how it stands, as the card's own view carries it (card.run_of) - drawn at once, before its first live read
+    runAt: rs.map((r) => viewOf(r).run).filter(Boolean).at(-1) || null, runTask: rs.map(taskOfRun).filter(Boolean).at(-1) || null,
     error: !bad ? "" : n > 1 ? `Step ${k} failed: ${why}` : `It failed: ${why}` };
 };
 // ...and once pressed it stays in the turn, pressed, until the owner writes again (general.press_lines draws it as a line from then on)

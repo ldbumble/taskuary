@@ -58,3 +58,23 @@ test("a held step that failed says the line of what went wrong, never a tracebac
   assert.equal(c.error, "It failed: ModuleNotFoundError: No module named 'pptx'");
 });
 
+
+// HIS LIVE TASK, 2026-12-08: an hour-long job pressed from a chat read "approved" and nothing else - "not sure what it's doing??". A long run is
+// a task of its own; its card says where and how far, its time moving between reads, then how it ended; its page's bar is its output's counter
+test("a long run's card says where it runs and how far, then how it ended", async () => {
+  const { barOf, runSaid } = await import("../src/reviewProposal.js");
+  const run = { run: "7-a", phase: "running", running: true, secs: 715, task: 12, progress: { done: 3, of: 5, pct: 60, text: "batch 3/5" } };
+  assert.equal(runSaid(run, 5, true), "Running in TQ-0012 · batch 3/5 · 12 min");
+  assert.equal(runSaid(run, 3600, true), "Running in TQ-0012 · batch 3/5 · 1 h 11 min", "its time moves on between reads");
+  assert.equal(runSaid({ ...run, phase: "finished", running: false, exit: 0, secs: 2820 }, 99, true), "Finished · exit 0 · 47 min");
+  assert.equal(runSaid({ ...run, phase: "failed", running: false, exit: 1, secs: 30 }), "Failed · exit 1 · 30 s");
+  assert.deepEqual(barOf(run), { variant: "determinate", value: 60, label: "batch 3/5 · 60%" });
+  assert.equal(barOf({ ...run, progress: null }).variant, "indeterminate", "nothing countable: a moving bar, the same row");
+  assert.equal(barOf({ ...run, phase: "finished", running: false }).value, 100);
+  // ...and the card knows its run's task from its press, before its first read
+  const done = { ReviewId: 4, TaskId: 7, Kind: "action", Status: "approved", DecidedAt: "2026-12-08 23:03:00",
+    DraftText: JSON.stringify({ action: "shell_act", turn: 1, command: "py full_once.py" }),
+    FinalText: JSON.stringify({ action: "shell_act", command: "py full_once.py", result: { run: "7-a", task: 12, said: "Started at 23:03" } }), view: { state: "done", mark: "approved", run } };
+  const c = heldCard([done]);
+  assert.equal(c.run, "7-a"); assert.equal(c.runTask, 12); assert.equal(c.runAt.progress.text, "batch 3/5"); assert.equal(c.said, "", "its run line says it, nothing beside");
+});

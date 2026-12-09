@@ -6,7 +6,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
-import { heldCard } from "./reviewProposal.js";
+import { heldCard, runPhase, runSaid, taskRef } from "./reviewProposal.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
@@ -75,35 +75,55 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {/* ...THE STEP THAT FAILED SAYS SO IN THIS ROW, after a reload too (heldCard's error), in the card's own sentence - its box kept (FailLine) */}
         <FailLine text={says} />
       </Box>
-      {!!c.run && <KeptRun tid={c.tid} run={c.run} />}
+      {!!c.run && <KeptRun tid={c.tid} run={c.run} at={c.runAt} task={c.runTask} />}
     </Artifact></MovedPast>
   );
 }
 
-// WHAT HIS PRESS KEPT RUNNING (serve.py: a command that keeps listening - a server - stays up for its task): running or how it ended, its
-// link (opened like any web link of the chat), the tail of what it printed, and Stop. Read live from the run, never a copy on the card
-const EVERY = 2000;
-function KeptRun({ tid, run }) {
-  const [st, setSt] = useState(null), [stopping, setStopping] = useState(false);
+// WHAT HIS PRESS KEPT RUNNING (serve.py: a server, or a long job that runs on - serve.watch): how it stands in one line, read off its one record
+// (runSaid, the server's serve.said) - a long job runs as a task of its own, and its line links there: "Running in TQ-0012 · batch 3/5 · 12 min
+// →", then "Finished · exit 0 · 47 min" or "Failed · exit 1"; a server says its link, Stop, and its last lines. The card's own view carries
+// it (card.run_of), so it is drawn whole at once, and it is read again every beat while it runs.
+// ...THE SAME BOX FOR ITS WHOLE LIFE (the owner, 2026-12-03: cards never change size): one row - and a server's tail of TAIL_LINES lines
+export const useRun = (tid, run, at) => {
+  const [st, setSt] = useState(at && at.run === run ? at : null), [read, setRead] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
+  const on = !st || st.running;
   useEffect(() => {
-    let on = true, t = 0;
+    if (!on) return undefined;
+    let live = true, t = 0;
     const look = async () => {
-      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (on) setSt(r.data); if (on && r.data?.running) t = setTimeout(look, EVERY); }
-      catch { if (on) t = setTimeout(look, EVERY * 3); }
+      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (!live) return; setSt(r.data); setRead(Date.now()); if (r.data?.running) t = setTimeout(look, EVERY); }
+      catch { if (live) t = setTimeout(look, EVERY * 3); }
     };
     look();
-    return () => { on = false; clearTimeout(t); };
-  }, [tid, run]);
-  if (!st) return null;
-  const stop = async () => { setStopping(true); try { setSt((await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`)).data); } finally { setStopping(false); } };
-  const said = st.running ? `running${st.since ? ` since ${String(st.since).slice(11, 16)}` : ""}` : st.stopped ? "stopped" : st.gone ? "not running now" : `ended${st.exit != null ? ` (exit ${st.exit})` : ""}`;
-  return (<Box data-tq-kept-run={run} data-tq-run-state={st.running ? "running" : "ended"} sx={{ mt: 0.6 }}>
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", fontSize: 12, color: DIM }}>
-      <span style={{ color: st.running ? "var(--tq-success, #47654a)" : FAINT, fontWeight: 600 }}>{st.running ? "●" : "○"} {said}</span>
-      {st.running && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
-      {st.running && <Button size="small" disabled={stopping} data-tq-run-stop="" onClick={stop} sx={{ color: ALERT_INK, minWidth: 0 }}>Stop</Button>}
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { live = false; clearTimeout(t); clearInterval(tick); };
+  }, [tid, run, on]);
+  const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(r.data); setRead(Date.now()); };
+  return { st, more: (now - read) / 1000, stop };
+};
+const EVERY = 2000, TAIL_LINES = 5, LINE = 15;
+export const RUN_INK = { running: "var(--tq-success, #47654a)", finished: "var(--tq-success, #47654a)", failed: ALERT_INK };
+export const RUN_DOT = { running: "●", finished: "✓", failed: "✗" };
+function KeptRun({ tid, run, at, task }) {
+  const { st, more, stop } = useRun(tid, run, at), [stopping, setStopping] = useState(false);
+  const ph = st ? runPhase(st) : "", own = task || st?.task;
+  const said = st ? runSaid(st, more, true) : "Reading the command…";
+  const press = async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } };
+  const tail = String(st?.tail || "").replace(/\s+$/, "").split("\n").slice(-TAIL_LINES).join("\n");
+  return (<Box data-tq-kept-run={run} data-tq-run-state={ph || "reading"} sx={{ mt: 0.6 }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "nowrap", height: 26, fontSize: 12, color: DIM, minWidth: 0 }}>
+      <span data-tq-run-said="" style={{ color: RUN_INK[ph] || FAINT, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+        {RUN_DOT[ph] || "○"} {said}</span>
+      {!!own && <a href={`#task=${own}`} data-tq-run-task={own} style={{ whiteSpace: "nowrap", fontWeight: 600 }} title={`Open ${taskRef(own)} - the run's own page`}>
+        {ph === "running" ? "→" : `${taskRef(own)} →`}</a>}
+      {st?.running && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {st.url.replace(/^https?:\/\//, "")}</a>}
+      <Box sx={{ flex: 1 }} />
+      {st?.running && <Button size="small" disabled={stopping} data-tq-run-stop="" onClick={press} sx={{ color: ALERT_INK, minWidth: 0, py: 0, lineHeight: 1.6 }}>Stop</Button>}
     </Box>
-    {!!st.tail && <Box component="pre" data-tq-run-tail="" sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM,
-      whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 140, overflowY: "auto" }}>{st.tail.split("\n").slice(-12).join("\n")}</Box>}
+    {!own && <Box component="pre" data-tq-run-tail="" sx={{ m: 0, mt: 0.4, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM,
+      lineHeight: `${LINE}px`, height: TAIL_LINES * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: "hidden",
+      display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>{tail || (st ? "Nothing printed yet." : "")}</Box>}
   </Box>);
 }

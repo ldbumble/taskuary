@@ -382,8 +382,13 @@ class TaskState:
         if live and t.get('Status') == 'done' and t.get('ClosedAt') and str(session.get('started') or '') < str(t['ClosedAt']): live = False
         # ...and HIS PRESS ON A BULK CARD at work is the task at work (bulkcard.at_work, 2026-11-17): its rows wait until each is done, and the
         # chip read "agent waiting on you" over the run doing them
+        # ...A RUN'S OWN TASK IS ITS RUN (serve.make_task): running, finished or failed is the run's record's, and nothing else's
+        if t.get('Status') in ('open', 'in_progress') and (run := run_is(tid)): return RUN_KEYS[run['phase']]
         from . import bulkcard
         if t.get('Status') in ('open', 'in_progress') and bulkcard.at_work(store, tid): return 'working'
+        # ...and A COMMAND HIS PRESS STARTED, STILL RUNNING (serve.running; his live task, 2026-12-08: an hour-long job read "waiting for your
+        # input"): the task is at work on it - a card of his that waits outranks it, as it outranks any work
+        if t.get('Status') in ('open', 'in_progress') and ran_on(tid) and not owes_him(store, tid): return 'working'
         if live:
             # ...WHAT HOLDS IT ON HIM IS HIS MOVE, whatever the turn is still doing (general.needs_him: a step on a page, waiting for his input;
             # a card its call waits at, his press) - in ANY state the task is not closed in (the visual check, 2026-12-01: his press on a turn's
@@ -525,6 +530,20 @@ def retrying(store, tid) -> bool:
     return bool(q and q.get('Turn') == RETRY_TURN and q.get('State') == 'retrying' and not at_work(store, int(tid)))
 
 
+RUNNING = 'running a command'
+RUN_KEYS = {'running': 'working', 'finished': 'agentdone', 'failed': 'broken', 'stopped': 'broken', 'gone': 'broken'}
+def run_is(tid) -> dict | None:
+    "The run task `tid` is (serve.of_task_run) - None for a task that is no run's."
+    from . import serve
+    try: return serve.of_task_run(tid) if tid else None
+    except Exception as e: logger.debug(f'taskstate: whether task {tid} is a run was not read - {e}'); return None
+def ran_on(tid) -> dict | None:
+    "The command his press started for task `tid` that still runs (serve.running) - None where none does, or where it cannot be read."
+    from . import serve
+    try: return serve.running(tid) if tid else None
+    except Exception as e: logger.debug(f'taskstate: the runs of task {tid} were not read - {e}'); return None
+
+
 def owes_him(store, tid) -> bool:
     """DOES TASK `tid` WAIT ON HIM NOW - a card of his that waits for his press on any road (card.waiting: a held shell or ACP permission card
     among them), a call held at one, the agent's ask or his step on a page (general.needs_him)? Then it is his move, whatever runs beside it."""
@@ -599,8 +618,8 @@ def _session(tid: int):
 
 def _moment(store, tid: int, live) -> str:
     "What no table holds and its status reads: its live session as the rail reads it (funnel._attention), a start in flight, a routine at work, a call held at a card."
-    from . import general, presswait, workflows
-    return json.dumps([funnel._attention(live) if live else None, general.starting(store, tid), workflows.at_work(tid), presswait.held_keys()],
+    from . import general, presswait, serve, workflows
+    return json.dumps([funnel._attention(live) if live else None, general.starting(store, tid), workflows.at_work(tid), presswait.held_keys(), serve.moment(tid)],
                       sort_keys=True, default=str)
 
 
@@ -648,6 +667,18 @@ def _status(store, t: dict, k: str, queued) -> dict:
     from . import capabilities
     if w and w.get('Kind') != 'action' and not capabilities.can_send_draft(store, w['ReviewId']): return {**words('unsendable'), 'spins': False}
     out = {**words(k), 'spins': k == 'working'}
+    # ...a run's own task says its run's state (Running, Finished, Failed), and the task that raised a run that runs says it runs a command and
+    # where - since when and what, never a model at work it is not; the card and the run's page say how far and how long
+    if t.get('Status') in ('open', 'in_progress') and k in RUN_KEYS.values() and (run := run_is(t['TaskId'])):
+        from . import serve
+        from .store import task_ref
+        came = f" from {task_ref(run['tid'])}" if run.get('tid') else ''
+        return {**out, 'word': serve.PHASES[run['phase']], 'hint': f"Started {str(run.get('since') or '')[11:16]}{came} - {run['what'] or 'a command'}", 'run': run['run'],
+                'spins': k == 'working'}
+    if k == 'working' and (run := ran_on(t['TaskId'])):
+        from .store import task_ref
+        where = f" in {task_ref(run['task'])}" if run.get('task') else ''
+        return {**out, 'word': RUNNING, 'hint': f"Running since {str(run.get('since') or '')[11:16]}{where}: {run['command'][-120:]}", 'run': run['run']}
     # ...and a model answering slower than its usual says so while it works (aiusage.pace): the hover, the rail's row and the chat's working line
     if k == 'working':
         from .aiusage import pace

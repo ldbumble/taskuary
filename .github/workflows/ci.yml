@@ -3,6 +3,9 @@ on:
   push: { branches: [master, main] }
   pull_request: { branches: [master, main] }
   workflow_dispatch: # Run required checks on a bot-created chart PR.
+  # ...and a full run on master's head every hour that no push cancels (2026-12-09): with six fixers pushing every few minutes each push
+  # run cancelled the one before, and no full run ever finished. A scheduled run keeps a group of its own, by its commit (below)
+  schedule: [{ cron: '23 * * * *' }]
 
 # Fork PRs get a read-only token. First-time outside collaborators still need a
 # maintainer to click "Approve and run workflows" (repo Actions setting) - the
@@ -10,7 +13,7 @@ on:
 permissions: { contents: read }
 
 # a push to master that a newer push replaces is cancelled, queued or running: with several fixers pushing, runs queued an hour deep behind
-# commits already superseded (2026-11-21). A release commit, a pull request and a run started by hand each keep a group of their own
+# commits already superseded (2026-11-21). A release commit, a pull request, a run started by hand and the hourly run each keep a group of their own
 concurrency:
   group: ci-${{ github.ref }}-${{ (github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'Release ')) && 'push' || github.sha }}
   cancel-in-progress: true

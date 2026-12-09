@@ -22,7 +22,7 @@ import os, shutil, threading, time
 
 _F = os.F_OK | os.X_OK
 _ORIG = _scan = shutil.which      # _ORIG: is shutil.which still the real one?  _scan: what a miss runs (tests count it)
-_hits, _due, _miss, _gen = {}, set(), threading.Lock(), [0]
+_hits, _due, _miss, _gen, _runner = {}, {}, threading.Lock(), [0], [False]   # _due: k -> (make, gen) for the one _drain
 MAX_AGE = 45.0     # an answer older than this is scanned again behind the look that found it aged
 CHECK = 2.0        # a found file is looked at once for every look this close together: a page load's looks, not one each
 
@@ -84,14 +84,26 @@ def _made(f, a):
 
 
 def _again(k, make) -> None:
-    """Make `k`'s answer again on a thread of its own, once however many ask - it serves the next look (a forget meanwhile wins)."""
+    """Make `k`'s answer again behind the look, once however many ask - it serves the next look (a forget meanwhile wins). ONE THREAD MAKES
+    EVERY AGED ANSWER, in turn: every kept answer ages together, and a thread started for each made the page read that found them aged wait
+    on each start in turn - the real-data replay, 2026-12-09: 58% of a 7.6 s task read sat in starting them while the agent worked."""
     with _miss:
         if k in _due: return
-        _due.add(k); gen = _gen[0]
-    def run():
+        _due[k] = (make, _gen[0])
+        if _runner[0]: return
+        _runner[0] = True
+    threading.Thread(target=_drain, name='which-again', daemon=True).start()
+
+
+def _drain() -> None:
+    while True:
+        with _miss:
+            if not _due: _runner[0] = False; return
+            k, (make, gen) = next(iter(_due.items()))
         try:
             t, r = time.monotonic(), make()
             with _miss:
                 if _gen[0] == gen: _hits[k] = (t, r, t)
-        finally: _due.discard(k)
-    threading.Thread(target=run, name='which-again', daemon=True).start()
+        except Exception: pass
+        finally:
+            with _miss: _due.pop(k, None)

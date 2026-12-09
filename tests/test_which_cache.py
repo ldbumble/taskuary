@@ -132,6 +132,26 @@ class WhichCacheTests(unittest.TestCase):
         self.assertEqual((pathcache.kept(slow, 'a'), n[0]), (['a', 2], 2), 'made again once, behind the answer')
         with mock.patch.object(shutil, 'which', return_value=None): self.assertEqual(pathcache.kept(slow, 'a'), ['a', 3], 'a double is never answered from memory')
 
+    def test_answers_aged_together_are_made_again_by_one_thread_not_one_each(self):
+        """The real-data replay, 2026-12-09: every kept answer ages at once, and the task read that found them aged started a thread for each -
+        58% of a 7.6 s read of the task, while its agent worked, sat in starting them one after another."""
+        made, started, real = [], [], pathcache.threading.Thread
+        slow = [0]
+        def make(x): time.sleep(slow[0]); made.append(x); return x     # a scan takes its time
+        for i in range(12): pathcache.kept(make, i)
+        made.clear(); slow[0] = 0.02
+        class Counted(real):
+            def start(self): started.append(self.name); return super().start()
+        with mock.patch.object(pathcache, 'MAX_AGE', 0), mock.patch.object(pathcache.threading, 'Thread', Counted):
+            t = time.monotonic()
+            for i in range(12): self.assertEqual(pathcache.kept(make, i), i)
+            self.assertLess(time.monotonic() - t, 0.3)
+            for _ in range(100):
+                if len(set(made)) >= 12: break
+                time.sleep(0.05)
+        self.assertEqual(sorted(set(made)), list(range(12)), 'every aged answer was made again behind the looks')
+        self.assertLessEqual(len(started), 2, f'{len(started)} threads started for 12 aged answers')
+
     def test_a_mode_or_explicit_path_is_its_own_question(self):
         self.put(self.b); pathcache.which('nwtool'); pathcache.which('nwtool', path=self.b); pathcache.which('nwtool', mode=os.F_OK)
         self.assertEqual(self.n[0], 3)

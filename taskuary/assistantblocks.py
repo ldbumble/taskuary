@@ -58,7 +58,7 @@ class Block(NamedTuple):
 OOO_SQL = ("SELECT MessageId, ConversationId, Channel, Direction, Subject, FromName, FromEmail, SentAt, Status, TaskId, SenderClass, substr(BodyText, 1, 400) BodyText "
            "FROM message WHERE Status NOT IN ('context','history','skipped') AND SentAt>=? ORDER BY SentAt DESC LIMIT ?")
 ALREADY_SAID_SQL = 'SELECT * FROM idea ORDER BY IdeaId DESC'      # store.list_ideas
-NOTES_SQL = 'SELECT * FROM setting'                               # store.get_settings -> assistant_notes, assistant_notes_at
+NOTES_SQL = 'SELECT Name, Value FROM setting'                             # store.get_settings -> assistant_notes, assistant_notes_at
 
 
 # ── the builds: one wrapper per block, each calling what already does the work ───────────────────

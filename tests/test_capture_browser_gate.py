@@ -5,7 +5,7 @@ pressed browser_act card runs - while a fixture's page is changed as ever. The t
 
 Invented sites throughout: social.example.com stands for a live network (it resolves on the internet, so it is no fixture); this computer and
 *.test / *.example for fixtures. A real agent-browser and Chrome run the same shapes in tools/browser_gate_proof.py (no browser in the suite)."""
-import json, os, smtplib
+import json, os, smtplib, sys
 from smtplib import SMTP as RealSMTP, SMTP_SSL as RealSMTP_SSL          # ...the classes, as the suite's guard never replaced them
 from pathlib import Path
 from unittest import mock
@@ -49,8 +49,10 @@ def test_a_captured_browser_changes_no_page_but_a_fixtures_and_logs_what_it_woul
 def test_a_captured_runs_browser_signs_in_to_nothing_of_his(tmp_path, monkeypatch):
     """His ~/.agent-browser keeps the cookies a new session is seeded from (browserview.seed): the replay's server read them there. A captured run
     moves its driver's home into the copy, starts it empty, and takes the copy's saved site sign-ins and its agents' browser state out."""
-    from taskuary import browserview, config, sandbox, signin
+    from taskuary import browserview, config, sandbox, signin, vault
     from taskuary.store import MemoryStore
+    from tests.test_signin import FakeKeyring
+    if sys.platform != 'win32': monkeypatch.setattr(vault, '_keyring', lambda: FakeKeyring())   # ...a saved sign-in is sealed somewhere real (CI's Linux and macOS have no keychain)
     his = Path.home() / '.agent-browser' / 'sessions'; his.mkdir(parents=True, exist_ok=True)
     (his / 'taskuary.json').write_text(json.dumps({'cookies': [{'name': 'auth', 'domain': '.social.example.com', 'path': '/', 'value': 'his'}]}))
     monkeypatch.delenv('AGENT_BROWSER_HOME', raising=False); monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path / 'agent'))

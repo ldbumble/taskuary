@@ -142,5 +142,7 @@ def popen(argv, task=None, **kw):
     if (took := time.monotonic() - t0) >= SLOW:
         from loguru import logger
         logger.info(f"wall: an agent's process took {took:.1f}s to start - slow: the wall looked at {t1 - t0:.1f}s, his settings copied {t2 - t1:.1f}s "
-                    f"({', '.join(copied) or 'nothing had changed'}), the wall mended and the process started {time.monotonic() - t2:.1f}s")
+                    f"({', '.join(copied) or 'nothing had changed'}), the wall mended and the process started {time.monotonic() - t2:.1f}s"
+                    + (f" (the wall's check {last['mend_ms']} ms, {len(last.get('mended') or ())} place(s) mended; the start as the agents' user "
+                       f"{last.get('ms', '?')} ms)" if 'mend_ms' in (last := getattr(m, 'LAST', {})) else ''))
     return p

@@ -25,6 +25,27 @@ def test_a_user_another_home_set_up_is_no_wall_here(tmp_path, monkeypatch):
     with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'):
         assert sw.why_not() == 'the wall agents run in is not set up on this computer yet'
 
+def test_the_agents_account_is_asked_of_windows_once_per_key_and_again_when_either_changes(tmp_path, monkeypatch):
+    """A replayed task, 2026-12-09: a Codex start sat ~10.7 s inside the wall's own start. Each start asked Windows for the agents' account
+    twice over, though it is only made again by a Set up, which writes a new key. Asked once per key now - and again for a new key, for
+    another user, after a sign-in Windows refused, and every time while no key is here."""
+    asked = []
+    monkeypatch.setattr(sw, '_key_file', lambda: tmp_path / 'wall.key'); monkeypatch.setattr(sw, '_KEY', {})
+    monkeypatch.setattr(sw, '_lookup', lambda name: asked.append(name) or f'sid {len(asked)}')
+    monkeypatch.setenv('USERNAME', 'alex')
+    assert sw.sid() == 'sid 1' and sw.sid() == 'sid 2', 'no key here: nothing is kept'
+    (tmp_path / 'wall.key').write_bytes(b'sealed-1'); asked.clear()
+    assert [sw.sid() for _ in range(3)] == ['sid 1'] * 3 and asked == ['tq-agent-alex'], 'a second start asks nothing'
+    (tmp_path / 'wall.key').write_bytes(b'sealed-2')                       # ...Set up again: a new key, perhaps a new account
+    assert sw.sid() == 'sid 2' and sw.sid() == 'sid 2' and len(asked) == 2
+    monkeypatch.setattr(sw, '_key', lambda: 'pw'); monkeypatch.setattr(sw, '_logon_ok', lambda pw: 1326)
+    monkeypatch.setattr(sw.ctypes, 'FormatError', lambda e: 'refused', raising=False)
+    assert 'cannot sign in' in sw.why_not() and len(asked) == 2            # ...a sign-in Windows refused: what is kept goes
+    assert sw.sid() == 'sid 3', 'an account that could not sign in is asked for again'
+    monkeypatch.setenv('USERNAME', 'erin')
+    assert sw.sid() == 'sid 4' and asked[-1] == 'tq-agent-erin'
+    assert sw.sid('someone') == 'sid 5' and sw.sid() == 'sid 4', 'another account by name is asked every time, and kept nowhere'
+
 def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monkeypatch):
     """The owner's machine, 2026-12-07: the wall went on his profile inside the admin prompt, 26 minutes at full priority, and the machine stood
     still. It goes on in the background now (build); a start meanwhile waits in the queue, told it starts by itself - never Set up again."""

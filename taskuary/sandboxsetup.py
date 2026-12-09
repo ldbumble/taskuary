@@ -196,9 +196,22 @@ def ahead():
     if not sandbox.on(): return
     def go():
         try:
-            if sandbox.why_not(fresh=True) == '': sandbox.home_ready()
-        except Exception as e: logger.warning(f"the agents' settings were not copied ahead - {str(e)[:200]}; the first start copies them")
+            if sandbox.why_not(fresh=True) != '': return
+            sandbox.home_ready()
+        except Exception as e: return logger.warning(f"the agents' settings were not copied ahead - {str(e)[:200]}; the first start copies them")
+        try: _start_ahead()
+        except Exception as e: logger.info(f"no start was made ahead as the agents' user - {str(e)[:200]}; the first agent's start is the first")
     threading.Thread(target=go, daemon=True, name='wall-settings').start()
+
+# ...AND SO IS THE FIRST START AS THE AGENTS' USER (a replayed task, 2026-12-09: a Codex start sat ~10.7 s in the wall's own start, a blank
+# wait): the first one after a launch pays what only a first one does - Windows' sign-in service woken, the user's profile read off the disk,
+# its desktop made, the wall's first look at every place. The launch makes one of nothing, by the road every agent starts on, once the wall
+# is on his folders (never beside build's walk of them), so the first agent's start is a second one
+def _start_ahead():
+    if sandbox.platform() != 'win': return
+    from . import sandbox_win, spawn
+    while sandbox_win._BUILD.locked(): time.sleep(1)
+    spawn.agent([os.environ.get('COMSPEC', 'cmd.exe'), '/c', 'exit']).wait(60)
 
 # --- his MCP servers that need what the wall keeps from them
 

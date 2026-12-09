@@ -1,6 +1,6 @@
 """Setting the wall up (sandboxsetup.py): his settings copied one way into the agents' home, his Set up press and the installer's, the agents'
 own sign-in, the start that waits for the wall, the folders he let agents into, and the card's one line. No OS change anywhere: the elevation and the wall's own checks are stand-ins."""
-import json, os, time
+import json, os, sys, time
 from pathlib import Path
 from unittest import mock
 
@@ -441,6 +441,33 @@ def test_before_the_wall_is_set_up_the_launch_copies_nothing(his, monkeypatch):
     assert not h.exists()
 
 
+def test_the_launch_makes_the_first_start_as_the_agents_user_ahead_once_the_wall_is_on(his, monkeypatch):
+    """A replayed task, 2026-12-09: a Codex start sat ~10.7 s in the wall's own start, a blank wait - the first start after a launch pays for
+    Windows' sign-in service, the user's profile and its desktop. The launch makes one start of nothing, by the agents' own road, after the
+    copy and never beside the wall going on his folders; none before Set up, none where the wall is a profile (macOS)."""
+    import threading, types, taskuary
+    from taskuary import spawn
+    seen, lock, made, real = [], threading.Lock(), [], threading.Thread
+    monkeypatch.setattr(sandboxsetup.threading, 'Thread', lambda **kw: made.append(real(**kw)) or made[-1])
+    def launch(plat, why=''):
+        seen.clear()
+        monkeypatch.setattr(sandbox, 'platform', lambda: plat); monkeypatch.setattr(sandbox, 'why_not', lambda fresh=False: why)
+        sandboxsetup.ahead()
+        return made[-1]
+    monkeypatch.setattr(sandbox, 'on', lambda: True); monkeypatch.setattr(taskuary, 'sandbox_win', types.SimpleNamespace(_BUILD=lock), raising=False)
+    monkeypatch.setitem(sys.modules, 'taskuary.sandbox_win', taskuary.sandbox_win)
+    monkeypatch.setattr(sandbox, 'home_ready', lambda: seen.append('copy') or [])
+    monkeypatch.setattr(spawn, 'agent', lambda argv, **kw: seen.append(argv[1:]) or types.SimpleNamespace(wait=lambda t: seen.append('waited')))
+    monkeypatch.setattr(sandboxsetup.time, 'sleep', lambda s: lock.release())          # ...the wall's walk of his folders ends
+    lock.acquire(); launch('win').join(5)
+    assert seen == ['copy', ['/c', 'exit'], 'waited'] and not lock.locked(), seen
+    launch('win', 'the wall is not set up').join(5); assert seen == []
+    launch('mac').join(5); assert seen == ['copy']
+    monkeypatch.setattr(spawn, 'agent', lambda argv, **kw: (_ for _ in ()).throw(sandbox.WallError('held')))
+    said = []; monkeypatch.setattr(sandboxsetup.logger, 'warning', said.append)
+    launch('win').join(5); assert seen == ['copy'] and said == [], 'a start that could not be made ahead is nobody\'s failure'
+
+
 def test_a_slow_walled_start_says_where_its_time_went_on_a_slow_line_of_the_log(his, monkeypatch):
     """The real loop, 2026-12-09: a first start sat under "Waiting for the agent to start" and the log's slow lines named no cause. A start
     that took long before its process ran says so as the log's slow lines do: the wall looked at, his settings copied, the process started."""
@@ -458,4 +485,10 @@ def test_a_slow_walled_start_says_where_its_time_went_on_a_slow_line_of_the_log(
     finally: logger.remove(sink)
     lines = [l for l in said if l.startswith('wall:')]
     assert len(lines) == 1 and ' - slow: ' in lines[0] and 'his settings copied' in lines[0] and 'skills' in lines[0], lines
+    # ...and where the wall keeps its last start's facts (Windows), the last part is told apart: the wall's check, and the start as its user
+    fake.LAST = {'mend_ms': 40, 'mended': ['a place'], 'ms': 9000}
+    sink = logger.add(said.append, format='{message}', level='INFO'); monkeypatch.setattr(sandbox, 'SLOW', 0.0)
+    try: sandbox.popen(['cli'], task=7)
+    finally: logger.remove(sink)
+    assert "the wall's check 40 ms, 1 place(s) mended; the start as the agents' user 9000 ms" in said[-1], said[-1]
 

@@ -36,14 +36,29 @@ def _key_file() -> Path:
     return config.home() / 'wall.key'
 
 # --- accounts --------------------------------------------------------------------------------------------------------------------
-def sid(name: str = None):
-    "The SID of `name` (the agents' user) as a buffer, None where no such account is."
-    a, name = _dll('advapi32'), f"{os.environ.get('COMPUTERNAME') or '.'}\\{name or user_name()}"
+def _lookup(name: str):
+    "The SID of local account `name` as a buffer, asked of Windows; None where no such account is."
+    a, name = _dll('advapi32'), f"{os.environ.get('COMPUTERNAME') or '.'}\\{name}"
     n, dn, use = W.DWORD(0), W.DWORD(0), W.DWORD()
     a.LookupAccountNameW(None, name, None, ctypes.byref(n), None, ctypes.byref(dn), ctypes.byref(use))
     if not n.value: return None
     s, dom = ctypes.create_string_buffer(n.value), ctypes.create_unicode_buffer(dn.value + 1)
     return s if a.LookupAccountNameW(None, name, s, ctypes.byref(n), dom, ctypes.byref(dn), ctypes.byref(use)) else None
+
+def sid(name: str = None):
+    """The SID of `name` (the agents' user) as a buffer, None where no such account is. The agents' own is asked of Windows once per
+    wall.key, as its password is (_key): every start asked twice, though an account is only made again by a Set up, which writes a new key
+    (prepare) - and one made again any other way cannot sign in with this key, which drops what is kept (_forget) and starts nothing."""
+    if name: return _lookup(name)
+    try: k = (user_name(), _key_file().read_bytes())
+    except OSError: return _lookup(user_name())                 # ...no key: nothing starts, nothing is kept
+    if (got := _KEY.get('sid')) and got[0] == k: return got[1]
+    if (s := _lookup(k[0])): _KEY['sid'] = (k, s)
+    return s
+
+def _forget():
+    "A sign-in Windows refused: the sign-in that went and the account's SID are asked again."
+    _KEY.pop('ok', None); _KEY.pop('sid', None)
 
 def sid_str(s) -> str:
     p = W.LPWSTR()
@@ -106,7 +121,7 @@ def why_not() -> str:
     if not sid() or not _key_file().exists(): return "the wall agents run in is not set up on this computer yet"
     try: pw = _key()
     except (OSError, UnicodeDecodeError): return "the wall's key cannot be read by this account"
-    if (e := _logon_ok(pw)): return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()})"
+    if (e := _logon_ok(pw)): _forget(); return f"the agents' Windows user cannot sign in ({ctypes.FormatError(e).strip()})"
     return ''
 
 # --- ACLs --------------------------------------------------------------------------------------------------------------------------
@@ -439,7 +454,7 @@ def popen(argv, policy: dict, task=None, **kw):
         with spawn.clean_dll_dir(): return Walled(argv, {'pw': _key(), 'desk': desk}, **kw)
     except WallError: raise
     except OSError as e:
-        if e.winerror in (1326, 1385, 1909, 1330, 1331): _KEY.pop('ok', None); raise WallError(f"the agents' Windows user cannot sign in: {e.strerror}")
+        if e.winerror in (1326, 1385, 1909, 1330, 1331): _forget(); raise WallError(f"the agents' Windows user cannot sign in: {e.strerror}")
         raise
 
 def main(argv) -> int:

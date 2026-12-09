@@ -335,12 +335,16 @@ def ended(store, rid: str) -> bool:
 
 
 def reset() -> int:
-    """Every kept run of this home ended and its watching dropped, nothing handed on - the store its watchers report to is going (a test's end).
-    How many were running."""
+    """Every kept run of this home ended, its watching dropped and its record gone, nothing handed on - the store its watchers report to is going
+    (a test's end). How many were running."""
     _GEN[0] += 1
     left = [m for m in _all() if not m.get('done')]
     n = sum(stop(m['run']) for m in left)
-    for m in left: _save({**m, 'done': True})
+    # ...and every record goes with that store: a run's task id names a task of THAT store, and the next one's tasks take the same ids
+    for m in _all():
+        for f in (_dir() / f"{m['run']}.exit", _dir() / f"{m['run']}.json"):
+            try: os.remove(f)
+            except OSError: pass
     with _LOCK: RUNS.clear(); _WATCHED.clear()
     return n
 

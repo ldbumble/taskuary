@@ -100,6 +100,17 @@ def test_the_real_rail_reads_approve_for_drafted_emails(s):
         assert asks.state(s, tid)[0] == 'approve'
 
 
+def test_the_watcher_reads_the_tasks_stored_state_and_never_builds_the_rail(s):
+    """The owner's live app, 2026-12-09: the asks watcher built the whole rail on every write to an asked task and again on each sweep - ~15% of
+    the app's work while an agent ran. A check reads the task's own state; the rail is never built for it."""
+    from taskuary import funnel, processing_unread
+    tid = made(s); slots.add(s, tid, [{'to': 'paula@northwind.example'}], 'owner')
+    slots.draft(s, tid, 'Tab 1 is fine.', to='paula@northwind.example')
+    with mock.patch.object(funnel, 'pile', side_effect=AssertionError('the rail was built')),          mock.patch.object(processing_unread, 'build', side_effect=AssertionError('the rail was built')),          mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+        lane, _ = asks.state(s, tid); asks.check(s, tid); asks.sweep(s)
+    assert lane == 'approve'
+
+
 # ── saying it moved: once, at its door ───────────────────────────────────────────────────
 from taskuary import general
 

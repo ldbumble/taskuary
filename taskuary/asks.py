@@ -44,12 +44,16 @@ AGENT_REFS = ('assistant:agent', 'assistant:handoff')      # a chat hand-off IS 
 OWNER = ('owner', 'assistant-phone')                       # who closing it means the owner did: nothing to tell them
 
 
-def _rail(store) -> list:
-    """The rail as it stands, built if it has to be - for the background check, never for a chat turn (block())."""
-    from . import funnel
-    funnel.pile(store, quiet=True)
-    rows = funnel.full_items(store) or (funnel.cached_pile(store) or {}).get('items') or []
-    return funnel.one_state(store, {'items': rows})['items']           # ...each task's row in taskstate's words, as the rail and header say it
+def _rail(store, tid: int) -> list:
+    """The ask's row as the rail draws it, read off its task's stored state (taskstate.status_of - the state every rail row wears): never a rail
+    build (the owner's live app, 2026-12-09: this watcher built the whole rail on every write to an asked task and again on each sweep, ~15% of
+    the app's work under a running agent). [] for a task that is not open."""
+    from . import taskstate
+    st = taskstate.status_of(store, tid)
+    if not st or not st.get('open'): return []
+    lane = st.get('state') or st['key']             # ...its key before the words laid over it (an unsendable draft is still his yes to give)
+    says = taskstate.said(taskstate.standing(store, tid, lane)) if lane in SAID else ''
+    return [{'tid': int(tid), 'lane': lane, 'why': says or st.get('hint') or st.get('word') or ''}]
 
 
 def _live(tid: int) -> bool:
@@ -77,7 +81,7 @@ def state(store, tid: int, rail: list = None) -> tuple:
     if t.get('Status') in ('done', 'dropped'):
         found = funnel.agent_found(store, tid)
         return 'finished', ('done' + (f': {found}' if found else '') if t.get('Status') == 'done' else 'dropped')
-    row = next((i for i in (rail if rail is not None else _rail(store)) if i.get('tid') == tid), None)
+    row = next((i for i in (rail if rail is not None else _rail(store, tid)) if i.get('tid') == tid), None)
     # ...and a task the turn's rail was built before is not quiet while its agent works: said in the rail's own words for that lane
     if not row:
         from . import lanes, taskstate

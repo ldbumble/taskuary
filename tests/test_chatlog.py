@@ -1303,6 +1303,24 @@ def test_a_turn_that_asks_him_carries_no_try_again_under_its_question():
     assert not (turn().get('summary') or {}).get('retry')
 
 
+def test_a_turn_that_left_steps_on_him_carries_no_try_again():
+    """A replay, 2026-12-09: a turn ended normally on "once you apply the fix, I go on" - its summary left that step on him, job not met, and
+    asked for Try again - and Try again was the one button under it, which would run the same blocked check again. A turn that could not
+    finish and left him nothing keeps its Try again."""
+    import json
+    from taskuary import conversation, general
+    def end(on_you):
+        s, tid = world()
+        conversation.hear(s, tid, turn=True)
+        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Half the ledger checks could not run. The fix is saved on this task; once you apply it, I go on.')
+        s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Checked the ledger', 'nothing_left': False, 'on_you': on_you, 'retry': True}))
+        out = chatlog.read(s, tid)['items']
+        chatlog.beside(s, tid, out, False, None)
+        return next(x for x in out if x['kind'] == 'turn').get('summary') or {}
+    assert not end(['Apply the fix to northwind/ledger - the checks need it']).get('retry'), 'the move is his: nothing offers to run it again'
+    assert end([]).get('retry'), 'nothing left on him: another try is the way on'
+
+
 def test_a_row_written_this_beat_on_another_connection_is_updated_not_lost(tmp_path):
     """CI, three times on macOS 2026-11-22: a card press and a chat read on two threads (two connections) both found the card's row missing;
     the second insert failed on the key, the rest of its write was dropped and the card that waited on him stood nowhere. The key names a

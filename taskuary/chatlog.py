@@ -2179,16 +2179,17 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         # ...a plain question only: a chooser's picks and a sign-in's or a hand-over's own line are drawn whatever the turn said
         mine = not ask.get('choices') and ask.get('ask', 'question') == 'question' and said(on)
         ask = {**ask, 'turn': on['id'], **({'said': True} if at or mine else {})}
-        # ...and ITS QUESTION IS THE TURN'S MOVE: no Try again its summary asked for stands under it (the walk, 2026-11-21: a two-way question
-        # with only "Try again" under it, which answered neither)
-        if isinstance(on.get('summary'), dict) and on['summary'].get('retry'): on['summary'] = {k: v for k, v in on['summary'].items() if k != 'retry'}
     # ...A SUMMARY KEPT UNDER A CARD THAT WAITED DRAWS NOTHING (agenttools end_turn, `held`): its facts stay on the turn's row, its words off the chat
     for t in turns:
         if isinstance(t.get('summary'), dict) and t['summary'].get('held'): t['summary'] = {k: v for k, v in t['summary'].items() if k not in ('about', 'did', 'on_you', 'name')}
-    # ...AND A CARD THAT WAITS ON HIM IS THE MOVE, a failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and
-    # re-ran the turn, never the post): no turn's Try again stands beside it
-    if any(isinstance(t.get('summary'), dict) and t['summary'].get('retry') for t in turns) and card.waiting(store, tid, asks=False):
-        for t in turns: t['summary'] = {k: v for k, v in t['summary'].items() if k != 'retry'} if isinstance(t.get('summary'), dict) else t.get('summary')
+    # ...AND WHAT WAITS ON HIM IS THE MOVE, ONE RULE: no Try again a turn's summary asked for stands where the move is his - under its own
+    # question (the walk, 2026-11-21: a two-way question with only "Try again" under it, which answered neither), beside a card that waits, a
+    # failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and re-ran the turn, never the post), or under a
+    # turn that left steps on him (a replay, 2026-12-09: it ended on "once you apply it, I go on", and Try again would run the blocked work again)
+    for t in turns:
+        if isinstance(sm := t.get('summary'), dict) and sm.get('retry') and ((ask or {}).get('turn') == t['id'] or any(str(o).strip() for o in sm.get('on_you') or [])
+                                                                             or card.waiting(store, tid, asks=False)):
+            t['summary'] = {k: v for k, v in sm.items() if k != 'retry'}
     # ...the turn whose letter waits for his Send (the page hangs the letters' block there), never one at work
     letters = next((x['id'] for x in reversed(turns) if x.get('state') not in LIVE
                     and any(c.get('status') == 'pending' and c.get('what') in (*DRAFTS, 'slot') for c in x.get('cards') or [])), None)

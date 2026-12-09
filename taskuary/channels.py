@@ -2298,8 +2298,7 @@ class _Writer:
     and waits. Drain stays on the poll thread, after this closes, and is still sequential.
     """
     def __init__(self, store):
-        self._store = store
-        self._q = queue.Queue()
+        self._store, self._q, self._gate, self._closed = store, queue.Queue(), threading.Lock(), False
         self._t = threading.Thread(target=self._loop, daemon=True, name='taskuary-sqlite')
         self._t.start()
         self.ident = self._t.ident
@@ -2308,36 +2307,36 @@ class _Writer:
         while True:
             item = self._q.get()
             if item is None: return
-            name, args, kwargs, box, ev = item
-            try:
-                box['r'] = args[0]() if name == '__fn__' else getattr(self._store, name)(*args, **kwargs)
-            except Exception as e:
-                box['e'] = e
-            finally:
-                ev.set()
+            fn, box, ev = item
+            try: box['r'] = fn()
+            except Exception as e: box['e'] = e
+            finally: ev.set()
 
-    def do(self, fn):
+    def _hop(self, fn):
+        # ...RUN HERE, NOT HOPPED, where waiting on the writer's thread could never end (the owner's live app, 2026-12-09: hung on restart):
+        # a thread that holds the store's lock (`with store.lock`, reached through this hop) waited on this thread while it waited on that lock;
+        # this thread asking itself waits on itself; and a hop kept past the poll (an agent's session it started) waits on a queue nobody reads
+        lk = getattr(self._store, 'lock', None)
+        if threading.get_ident() == self.ident or (lk is not None and lk._is_owned()): return fn()
         box, ev = {}, threading.Event()
-        self._q.put(('__fn__', (fn,), {}, box, ev))
+        with self._gate:
+            if self._closed: return fn()
+            self._q.put((fn, box, ev))
         ev.wait()
         if 'e' in box: raise box['e']
         return box.get('r')
+
+    def do(self, fn): return self._hop(fn)
 
     def __getattr__(self, name):
         attr = getattr(self._store, name)
         # ...only the store's own methods hop: its connection is callable too, and handed back as a hop it was a bare function - a re-plan that
         # read the chat through it failed "'function' object has no attribute 'execute'" and took the chat's card writer down (2026-12-08)
         if getattr(attr, '__self__', None) is not self._store: return attr
-        def call(*a, **k):
-            box, ev = {}, threading.Event()
-            self._q.put((name, a, k, box, ev))
-            ev.wait()
-            if 'e' in box: raise box['e']
-            return box.get('r')
-        return call
+        return lambda *a, **k: self._hop(lambda: attr(*a, **k))
 
     def close(self):
-        self._q.put(None)
+        with self._gate: self._closed = True; self._q.put(None)
         self._t.join(timeout=30)
 
 

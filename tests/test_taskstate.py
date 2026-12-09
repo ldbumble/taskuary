@@ -274,6 +274,30 @@ class StandingTests(unittest.TestCase):
         s.decide_review(rv, 'rejected', None, 'owner'); ws.record(s, tid, 'sid1', 'input_needed', text='Which vault?', source='api')
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), ('you', 'waiting for your input'))
 
+    def test_steps_in_words_never_wait_on_him_while_a_check_back_or_somebodys_answer_moves_the_task(self):
+        """The replay of real tasks, 2026-12-09: a turn ended its job unmet with a check-back set - no card, no question - and the header and the
+        rail read "waiting for your input" beside "Checks back Fri 9 AM", nothing to answer or press. What moves the task is said: its
+        check-back, or the answer awaited from somebody else - and what is owed (a card set aside) is still his."""
+        import json
+        from taskuary import checkback, general, waiton
+        s = self.s
+        def ends_unmet(title):
+            tid = _chat(s, title)
+            s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Asked for the quota', 'nothing_left': False, 'on_you': ['Watch for the approval']}))
+            return tid
+        tid = ends_unmet('Raise the quota')
+        self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you')                 # nothing moves it: his, with its steps
+        checkback.set_check(s, tid, 'in 2 days', 'the quota was approved')
+        st, on = taskstate.standing(s, tid), self.surfaces(tid)
+        self.assertEqual((st['waits_on'], bool(st['next'])), (None, True))
+        for k in ('header', 'phone'): self.assertNotEqual(on[k], 'waiting for your input', k)
+        self.assertNotEqual(on['rail'][1], 'waiting for your input')
+        self.assertIn('checks back', on['assistant']); self.assertNotIn('waiting for your input', on['assistant'])
+        checkback.cancel(s, tid)
+        self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you')                 # ...his × on the check-back: nothing moves it again
+        erin = ends_unmet('Vendor quota'); waiton.declare(s, erin, ERIN, 'agent')
+        self.assertEqual((taskstate.standing(s, erin)['waits_on'], self.surfaces(erin)['header']), ('them', "waiting for Erin's input"))
+
     def test_the_agents_question_stands_until_he_answers_the_task_closes_or_the_agent_takes_it_back(self):
         from taskuary import agenttools, concierge, workerstate as ws
         s = self.s

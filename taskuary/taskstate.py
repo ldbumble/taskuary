@@ -188,8 +188,10 @@ def _standing(store, tid, key: str = None) -> dict:
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
     # ...AND A TURN THAT ENDED WITH ITS JOB UNMET, OR WITH SOMETHING OWED, IS NEVER "agent done" (the Codex walk, 2026-12-06: end_turn said
     # nothing_left false over a reply never answered, and the header read "agent done", the rail "Finished at 10:01 PM; nothing since"): its
-    # stored end (card.met) and what is owed (agenttools.owed) - his move, with its fact
-    if base == 'agentdone' and (left := _left(store, int(tid))): return {**out, 'waits_on': 'you', 'what': left}
+    # stored end (card.met) and what is owed (agenttools.owed) - his move, with its fact. ITS STEPS IN WORDS ARE HIS ONLY WHERE NOTHING ELSE
+    # MOVES IT (the replay of real tasks, 2026-12-09: "waiting for your input" beside "Checks back Fri 9 AM", nothing asked and nothing to
+    # press): a check-back set or somebody's answer awaited is what it waits for, said below - what agenttools.unlit tells its agent
+    if base == 'agentdone' and (left := _left(store, int(tid), moves=bool(cb or w))): return {**out, 'waits_on': 'you', 'what': left}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
@@ -198,11 +200,12 @@ def _standing(store, tid, key: str = None) -> dict:
     return out
 
 
-def _left(store, tid: int) -> list:
-    "What an ended turn left on him: each thing owed - else, where it said its job is not met, the steps it left him (on_you) or that fact."
+def _left(store, tid: int, moves: bool = False) -> list:
+    """What an ended turn left on him: each thing owed - else, where it said its job is not met and nothing `moves` it (a check-back, an answer
+    awaited from somebody else), the steps it left him (on_you) or that fact."""
     from . import card, general
     from .agenttools import owed
-    unmet = card.met(store, tid) is False and not _settled_since(store, tid)
+    unmet = not moves and card.met(store, tid) is False and not _settled_since(store, tid)
     if (o := owed(store, tid, met=card.met(store, tid) is True)): return [x['what'] for x in o]
     return ([str(x) for x in general._last_said(store, tid)[1].get('on_you') or [] if str(x).strip()] or ['the agent said its job is not met']) if unmet else []
 

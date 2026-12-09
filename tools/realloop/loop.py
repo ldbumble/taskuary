@@ -669,8 +669,8 @@ class Fixers:
         with open(Path(s.out, 'fixes.jsonl'), 'a', encoding='utf-8') as f: f.write(json.dumps({'at': now(), 'round': rnd.name, **r}, default=str) + '\n')
         say(f"fixer {i} {'PUSHED ' + str(r.get('commit'))[:10] if r.get('fixed') else 'did not fix'}: {g['root'][:80]} - {str(r.get('why') or '')[:160]}")
         if r.get('fixed') and r.get('seen'):
-            w = Path(s.out, 'what-changed.md')
-            with open(w, 'a', encoding='utf-8') as f: f.write(('' if w.exists() else '# What changed (one line per fix the loop pushed)\n\n') + f"- {now()[:16]} ({str(r.get('commit'))[:9]}) {r['seen']}\n")
+            w = Path(s.out, 'what-changed.md'); new = not w.exists()
+            with open(w, 'a', encoding='utf-8') as f: f.write(('' if not new else '# What changed (one line per fix the loop pushed)\n\n') + f"- {now()[:16]} ({str(r.get('commit'))[:9]}) {r['seen']}\n")
         with s.lock:
             s.busy.pop(g['root'], None)
             if r.get('fixed'): s.landed.append(r)

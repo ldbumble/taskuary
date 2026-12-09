@@ -365,6 +365,34 @@ class HisPressIsTheSitesPost(unittest.TestCase):
             self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
             self.assertFalse(cardqueue.posting(self.s.get_review(self.rid)))
 
+    def test_a_call_held_at_the_post_is_answered_with_what_taskuary_could_not_do_and_nobody_is_woken(self):
+        """The replay, 2026-12-09: the agent's propose was held at its post card; his press wrote it approved a beat before Taskuary began
+        putting it up, the call was let go there with "Handing it over to the agent", and the agent raised its next card. The page never
+        opened: why came 25 s later as a turn queued behind that card, and the call's answer never said it. The call waits until the agent
+        has the post, and what was left is its answer (locked rules 2 and 3) - with a browser that fails, and on a computer with none."""
+        import threading, time
+        from taskuary import agenttools, browserview, cardqueue, general, presswait, sitepost
+        for can in (True, False):
+            self.setUp()
+            got, gate, woken = {}, threading.Event(), []
+            th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [self.rid])), daemon=True); th.start()
+            end = time.time() + 5
+            while not presswait.holding(self.rid) and time.time() < end: time.sleep(0.02)
+            def run(store, rid): gate.wait(10); raise RuntimeError('the composer page did not open')
+            with mock.patch.object(browserview, 'installed', return_value=can), mock.patch.object(sitepost, '_run', run), \
+                 mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: woken.append(said) or 'told'):
+                out = proposals.via_browser(self.s, self.rid, 'A short history.\nWith pictures.', 'owner', {'title': 'Strollers, then and now'})
+                self.assertEqual(bool(out.get('posting')), can, out)
+                if can:
+                    time.sleep(presswait.SETTLE_EVERY * 3)
+                    self.assertTrue(th.is_alive(), 'held while Taskuary puts it up: nothing has come of his press yet')
+                gate.set(); th.join(10)
+            self.assertFalse(th.is_alive(), 'let go once the post is with its agent')
+            self.assertIn('A short history.', got.get('said') or '', 'his words, as he pressed them')
+            if can: self.assertIn('did not open', got['said'], 'and what Taskuary could not do, in the answer of the call that waited')
+            self.assertEqual(woken, [], 'that call is its answer - nobody is woken')
+            self.assertEqual(cardqueue.post_state(self.s.get_review(self.rid)), 'handed')
+
 
 def test_a_post_card_names_who_it_goes_out_as_never_its_network_again():
     "Walk 28: the X card's head read \"X (Twitter) · X\" - the card's own default name stood where the person it posts as belongs."

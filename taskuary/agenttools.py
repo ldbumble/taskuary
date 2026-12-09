@@ -761,7 +761,10 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     said_ = lambda: [e for e in events.pending(store, tid) if e['kind'] in ('note', 'said') and e['id'] > began]
     # ...his step on a page is settled with its card where its request closes (workerstate.record -> pagestep.sync), never in this loop: synced
     # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
+    # ...a post his press hands to the agent is settled once the agent HAS it (cardqueue.post_state: handed, never handing - its words
+    # are this call's answer, proposals.hand_post)
     settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
+                          and cardqueue.post_state(r) != 'handing'
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)

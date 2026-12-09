@@ -243,7 +243,6 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
     p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
-    store.review_result(int(rid), json.dumps(p))
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
     lines = ''.join(f', {f["label"].lower()} "{p[f["key"]]}"' for f in (cat.action_for(p['type']) or {}).get('fields') or []
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
@@ -255,6 +254,12 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     def mark(how):
         for x in (int(rid), *(r['ReviewId'] for r in owed)): store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how})
         store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+    # ...AND A CALL OF ITS AGENT THAT WAITS AT THIS CARD IS ANSWERED WITH IT, NOBODY WOKEN (locked rule 3; the replay, 2026-12-09: the held call
+    # was let go by the press's first write with "Handing it over", went on to its next card, and what Taskuary could not do came 25 s later
+    # as a turn queued behind that card): the words are on the task before the one write that lets the call go (agenttools.wait_for)
+    from . import events, presswait
+    if presswait.holding(int(rid)): events.note(store, tid, said); mark('told'); return 'told'
+    store.review_result(int(rid), json.dumps(p))
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark)
     if not told:                                          # ...no agent took it: nothing runs - said on its card
         store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)

@@ -23,10 +23,19 @@
       body { margin: 0; background: #f6f4f1; color: #262521; }
       html[data-theme="dark"] body { background: #2a2925; color: #eeeae3; }
     </style>
-    <script type="module" crossorigin src="/assets/index-CGTsjsWM.js"></script>
+    <script type="module" crossorigin src="/assets/index-C0s5aEl0.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-DKiD6F6U.css">
   </head>
   <body>
     <div id="root"></div>
+    <!-- THE RAIL ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09): the first read of it waited for the bundle to load and run, a second
+         at a restart; asked here it is on its way while the bundle loads, and the rail's first read takes it (funnelPile.earlyRail) -->
+    <script>
+      try {
+        const t = localStorage.getItem("taskuary_token");
+        if (t) window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
+          .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      } catch { /* storage disabled: the rail is read as ever */ }
+    </script>
   </body>
 </html>

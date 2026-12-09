@@ -83,7 +83,7 @@ class EveryOneIsARead(unittest.TestCase):
         "Missing where nothing here can install it (deps.need): the package by name, and the card's Install as the way on."
         from taskuary import deps
         for t, mod in (('mongodb', 'pymongo'), ('redis', 'redis'), ('neo4j', 'neo4j')):
-            with self.subTest(t=t), mock.patch.dict(sys.modules, {mod: None}), mock.patch.object(deps, 'can_install', lambda: (False, 'no pip')),                  self.assertRaisesRegex(Missing, rf'{deps.pip_name(mod)} is not installed - the {nosql.TITLES[t]} card needs it - install it from the {nosql.TITLES[t]} card'):
+            with self.subTest(t=t), mock.patch.dict(sys.modules, {mod: None}), mock.patch.object(deps, 'can_install', lambda: (False, 'no pip')), mock.patch.dict(deps._FETCHING, clear=True), mock.patch.dict(deps.FAILED, clear=True),                  self.assertRaisesRegex(Missing, rf'{deps.pip_name(mod)} is not installed - the {nosql.TITLES[t]} card needs it - install it from the {nosql.TITLES[t]} card'):
                 nosql.RUN[t]({'command': 'PING'})
 
 

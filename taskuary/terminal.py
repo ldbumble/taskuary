@@ -686,15 +686,16 @@ class Term:
         return lines[-n:]
 
     def files(self) -> list:
-        """What THIS session has modified so far: dirty now minus dirty at open. Cached a few
-        seconds - the board polls, and a git status per poll per session adds up."""
-        got, at = self._files
-        if time.time() - at < 4 or not (self.task_id and self.alive): return got
+        "What THIS session has modified so far, as last looked at (look_files) - a read: the Board polls it, and the look is a git status."
+        return self._files[0]
+
+    def look_files(self):
+        "Dirty now minus dirty at open, kept for files() - on the kept lists' clock (look_all_files), never a page's read (the owner's live log, 2026-12-08: /api/runs/live 8 s in git)."
+        if not (self.task_id and self.alive): return
         from . import blackboard as bb
         try: got = sorted(bb.dirty(self.cwd) - self.dirty0)[:20]
         except Exception: got = []
         self._files = (got, time.time())
-        return got
 
     def status_tail(self, n=8) -> list:
         """The bottom of the screen the owner can actually see, not the raw repaint bytes.
@@ -3011,6 +3012,16 @@ def transcript_for(store, task_id) -> tuple:
         if text.strip(): return text, (t.agent or 'agent'), t.sid
     row = store.last_transcript(task_id) or {}
     return (row.get('Text') or ''), (row.get('Agent') or 'agent'), row.get('Sid')
+
+
+def look_all_files():
+    "Every live session's changed files looked at again, one git status a checkout (blackboard.one_status) - the kept lists' clock calls it."
+    from . import blackboard as bb
+    with bb.one_status():
+        for t in list(SESSIONS.values()):
+            if t.alive and (f := getattr(t, 'look_files', None)):
+                try: f()
+                except Exception as e: logger.debug(f'session {t.sid}: its files not looked at - {e}')
 
 
 def live_sessions(tail=3, details=True):

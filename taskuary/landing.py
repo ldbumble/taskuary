@@ -17,6 +17,7 @@ command for his press (shellgate). Asked as a card (propose kind git, how push),
 """
 from .timewords import plural
 import bisect, json, os, re, time
+from pathlib import Path
 from loguru import logger
 
 from .store import task_ref
@@ -189,7 +190,13 @@ def has_checkout(store, tid: int, cwd: str = '') -> bool:
     """CODE THINGS ONLY WHERE THERE IS CODE (the owner, 2026-11-06: "diff shows up if there is branch or checkout stuff available"): the task's
     work started in a checkout (mark_start), or a session of it works in a folder inside a git repo - whatever kind the task is."""
     if record(store, tid).get('start'): return True
-    return bool(cwd) and os.path.isdir(cwd) and bool(sha(cwd, 'HEAD'))
+    return bool(cwd) and os.path.isdir(cwd) and in_repo(cwd)
+
+
+def in_repo(cwd) -> bool:
+    "Is `cwd` inside a git checkout - a .git (folder, or a worktree's file) here or above, read off the disk: a task's open runs no git."
+    at = Path(os.path.abspath(cwd))
+    return any((p / '.git').exists() for p in (at, *at.parents))
 
 
 def seen(store, tid: int) -> dict:

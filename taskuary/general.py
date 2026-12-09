@@ -2731,9 +2731,11 @@ class GeneralSession:
     def cwd(self, path): self._cwd = str(path or '')
     def files(self):
         "What it has changed in that checkout so far, counted as a pane's is (Term.files): dirty now, less what was dirty as its first turn began."
-        if not self.cwd or self.dirty0 is None: return []
+        return self._files[0] if self.cwd and self.dirty0 is not None else []
+    def look_files(self):
+        if not self.cwd or self.dirty0 is None: return
         from .terminal import Term
-        return Term.files(self)
+        Term.look_files(self)
     def phase(self): return 'working' if self.busy else 'parked'
     def turn_mark(self): return self.last if self.alive and self.busy else None      # its turn's start (send_prompt's t0) while one is at work (turn_of)
     # ...and a session OPENED for a turn that has not taken yet is not waiting either (OPENING): the header read "answered / waiting on

@@ -5821,7 +5821,7 @@ def task_proof(tid: int):
     return proof.gather(store, tid)
 
 @app.get('/api/tasks/{tid}/work')
-def task_work(tid: int, diff: bool = True):
+def task_work(tid: int, diff: bool = False):
     """Said and did, for the task page: the agent's own list and tool in hand (witness), the files
     it wrote with git's +/- per file (proof.review), and where the task came from - the two
     halves side by side so a disagreement is seen BEFORE the review, not after."""

@@ -22,6 +22,7 @@ REACHES = {
     '/api/quit': 'stops the app',
     '/api/meetings/slots': "his Find times: the attendees' free and busy, asked of their calendars - nothing can keep them for anyone he names",
     '/api/update': 'his Update press: installs the new version',
+    '/api/tasks/{tid}/diff': "his Changes drawer, asked only as he opens it: the checkout's diff as git says it now",
     '/relay/card-{cid}/{path:path}': "an AI card's relay: forwards an agent's call to its provider",
     '/api/ms/callback': "Microsoft's sign-in landing", '/api/google/files/callback': "Google's sign-in landing",
     '/api/google/calendar/callback': "Google's sign-in landing", '/api/quickbooks/callback': "Intuit's sign-in landing",
@@ -59,7 +60,14 @@ def home(tmp_path, monkeypatch):
     ids = _seed(s)
     initialize(s, live_state=[])                  # ...as the app's start leaves it
     monkeypatch.setattr(server, 'store', s)
-    monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    # ...and a coding agent at work in a git checkout, as his Board polls it (the owner's live log, 2026-12-08: /api/runs/live 8 s, in git status)
+    from taskuary import acpcoding, spawn
+    repo = tmp_path / 'ledger'; repo.mkdir(); (repo / 'a.txt').write_text('one', encoding='utf-8')
+    for cmd in (['init', '-q'], ['add', '.'], ['-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', 'commit', '-qm', 'one']):
+        spawn.run([*spawn.git(str(repo)), *cmd], capture_output=True, timeout=30)
+    (repo / 'a.txt').write_text('two', encoding='utf-8')
+    run = acpcoding.ACPCoding(s, {}, ['claude-agent-acp'], [], str(repo), 'Fix the ledger', ids['task_id'], 'claude', 'claude')
+    monkeypatch.setitem(terminal.SESSIONS, run.sid, run)
     # ...as on his computer: every AI CLI installed, the AI cards' harnesses on
     monkeypatch.setattr(pathcache, 'which', lambda cmd, *a, **k: str(tmp_path / f'{cmd}.exe'))
     monkeypatch.setattr(harness, 'ON', True)

@@ -176,17 +176,16 @@ class ACPCoding:
         ws.release(self.task_id)
 
     def files(self) -> list:
-        """What THIS session changed: dirty now minus dirty at open (git, as a pty's), and every file a call of its edited - by the call's
-        own word, so a peer sees it the moment it lands. Cached a few seconds: the Board polls."""
-        got, at = self._files
-        if time.time() - at < 4 or not self.alive: return got
+        """What THIS session changed: dirty at the last look (look_files: git, as a pty's) and every file a call of its edited - by the call's
+        own word, so a peer sees it the moment it lands. A read: the Board polls it."""
+        return sorted(set(map(str, self._files[0])) | {_rel(p, self.root) for p, v in self.touched.items() if v.get('edit')})[:20]
+
+    def look_files(self):
+        "Dirty now minus dirty at open, kept for files() - on the kept lists' clock (terminal.look_all_files)."
+        if not self.alive: return
         from . import blackboard as bb
-        try: dirty = bb.dirty(self.cwd) - self.dirty0
-        except Exception: dirty = set()
-        edited = {_rel(p, self.root) for p, v in self.touched.items() if v.get('edit')}
-        got = sorted(set(map(str, dirty)) | edited)[:20]
-        self._files = (got, time.time())
-        return got
+        try: self._files = (sorted(bb.dirty(self.cwd) - self.dirty0), time.time())
+        except Exception: pass
 
     def touching(self) -> list:
         "The files under its hands NOW - 'path:line' where the call named one - from its calls' locations, newest first."

@@ -191,8 +191,10 @@ def start(store, tid: int, at: float = None, behind: bool = False) -> None:
         with store.lock:
             ahead(store, tid, at)
             if not (t := chatlog._live(store, tid)): return
-            # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began)
-            if not behind: store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**json.loads(t['Body'] or '{}'), 'began': at or time.time()}), t['Id'])); store.cx.commit()
+            # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began); a row
+            # put up for it (ahead) began at the press already
+            if not (behind or (tb := json.loads(t['Body'] or '{}')).get('ahead')):
+                store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**tb, 'began': at or time.time()}), t['Id'])); store.cx.commit()
             d = _BEHIND.setdefault(store, {}); was = d.get(tid)
             # ...a start already waiting behind this turn still waits behind it, however far the turn has got
             d[tid] = (t['Key'], behind or t['State'] != 'starting' or bool(was and was[0] == t['Key'] and was[1]))

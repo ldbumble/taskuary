@@ -3880,10 +3880,11 @@ def working(store, tid: int, said: bool = False) -> bool:
     "`said`: by its session's own word (waits), for what is decided of the session itself; every surface reads `rests`."
     s = _live_of(tid)
     return starting(store, tid) or (s is not None and not (waits if said else rests)(store, s)) or line_pending(store, tid, s)
-def turn_started(store, tid: int):
-    "The clock of the turn at work: its row's (turnend.began - the press that began it), else the session's own start of it."
-    s = _live_of(tid)
-    return turnend.began(store, tid) or getattr(s, 'turn_at', 0) or (getattr(s, 'last', 0) if getattr(s, 'busy', False) else 0) or None
+def turn_started(store, tid: int, items=None):
+    """The clock of the turn at work: its row's (turnend.began - the press that began it; or off the chat's `items` a read already holds), else
+    the session's own start of it."""
+    s, t = _live_of(tid), next((x for x in reversed(items or ()) if x['kind'] == 'turn' and x.get('state') in turnend.LIVE), None)
+    return (t.get('began') or t.get('started') if t else items is None and turnend.began(store, tid)) or getattr(s, 'turn_at', 0) or (getattr(s, 'last', 0) if getattr(s, 'busy', False) else 0) or None
 
 
 def kept_held(ref: str, out) -> str:

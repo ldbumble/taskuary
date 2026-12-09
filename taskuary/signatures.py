@@ -119,6 +119,14 @@ def post(store) -> str: return str(store.get_setting(POST) or '').strip()
 def post_signed(store, text) -> str:
     t, sig = str(text or '').rstrip(), post(store)
     return f'{t}\n\n{sig}' if t and sig and unsigned(t, sig) == t else str(text or '')
+# ...AND ITS AGENT IS ANSWERED THAT IT IS THERE (a replay, 2026-12-09: a post for a forum that takes no promotion stood under the note "nothing is
+# linked", ending with his footer and its address - the agent had never been told its words got one, and after his no it raised the same card):
+# said where a card is answered - raised (agenttools.card_roads) and whatever came of it (events._card) - never left for it to find on his screen
+def post_said(store, text=None) -> str:
+    "The fact that a post's words end with his saved post signature, quoted - '' with none saved, or where `text` (given) does not end with it."
+    sig = post(store)
+    if not sig or text is not None and unsigned(text, sig) == str(text or '').rstrip(): return ''
+    return f'its words end with his saved post signature, which Taskuary puts under every post: "{" ".join(sig.split())}"'
 
 
 def told(store) -> str:

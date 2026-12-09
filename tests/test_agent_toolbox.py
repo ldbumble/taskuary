@@ -1541,6 +1541,26 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual(old['DraftText'], was); self.assertTrue(self.words(old).endswith(self.SIG))
         self.assertEqual(self.words(new), 'Quarter two is in.\n\n-- Alex at Northwind')
 
+    def test_the_agent_is_answered_that_its_post_ends_with_his_saved_signature_raised_and_turned_down(self):
+        """A replay, 2026-12-09: a post for a forum that takes no promotion went up under the note "nothing is linked", ending with his saved
+        footer and its address; he turned it down, the agent was answered only that he had, and its next card said the same over the same
+        ending. What Taskuary put under its words is said where the card is answered - as it is raised and whatever comes of it - in the one
+        sentence every road's agent hears of a card; a post it did not sign says nothing."""
+        from taskuary import events
+        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close.')
+        self.assertFalse(err, said); self.assertNotIn('signature', said); self.assertNotIn('signature', events.stands(self.s, [self.cards()[-1]['ReviewId']]))
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close a month.',
+                         why='Nothing is named or linked.')
+        self.assertFalse(err, said); rid = self.cards()[-1]['ReviewId']
+        flat = ' '.join(self.SIG.split())
+        for heard in (' '.join(json.loads(said)['cards_stand_as']), events.stands(self.s, [rid])):
+            self.assertIn('his saved post signature', heard); self.assertIn(flat, heard)
+        self.s.decide_review(rid, 'rejected', None, 'owner')
+        heard = events.stands(self.s, [rid])
+        self.assertIn('he turned it down', heard); self.assertIn('his saved post signature', heard); self.assertIn(flat, heard)
+
     def test_a_pictures_description_rides_on_its_card_and_a_field_its_network_has_not_is_left_off(self):
         """The owner's live task, 2026-11-25: the LinkedIn card was refused for its picture's `alt` ("would run unseen under it"), so the agent
         put the alt text in each card's why and wrote a drafts file beside the cards to hold it. A picture's description is the picture's, and

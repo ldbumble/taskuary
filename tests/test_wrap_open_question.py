@@ -176,3 +176,33 @@ def test_a_turn_that_ends_its_job_unmet_with_nothing_he_can_press_is_told_so_wit
     # ...and the card that asks them for it stands in front of him: kept under it, as any end under a card that waits
     s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply', 'DraftText': 'Could you send it again?'})
     assert 'nothing moves it on' not in end(nothing_left=False)
+
+
+def test_every_card_his_line_set_aside_is_owed_whatever_its_kind_until_it_stands_again():
+    """The replay of real tasks, 2026-12-09: a routine's run raised a change to the routine, then a post; his line about something else set
+    each aside as it waited, and the turn ended its job unmet with neither in front of him again - end_turn and the task's state read only a
+    reply or an email as owed, and only the newest, so nothing said either was left. One rule for every card the agent raised: each one his
+    line set aside since a card of its last stood or was settled is owed, said once by its name; a step Taskuary held is no card of its."""
+    import json, pytest
+    from taskuary import agenttools, proposals, taskstate
+    s = MemoryStore(); tid, mid = vendor_task(s)
+    s.update_task(tid, {'OriginBase': 'owner'}, 't')
+    act = lambda why, **p: s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': why, 'DraftText': json.dumps(p)})
+    grey = lambda rid: s.decide_review(rid, 'superseded', None, 'taskuary', note=proposals.SET_ASIDE)
+    end = lambda **a: agenttools.call(s, tid, 'end_turn', {'did': 'Answered his line.', **a}, {})
+    grey(act('change the routine "Weekly posts"', action='update_routine'))
+    post = act('post the launch note', action='run_tool', type='linkedin_post', text='We shipped.'); grey(post)
+    # ...a step Taskuary held in the turn after is not what the agent owes, and hides neither card
+    s.decide_review(act('held before it ran: read the page', action='shell_act', command='curl northwind.example'), 'approved', None, 'owner')
+    facts = [o['fact'] for o in agenttools.owed(s, tid)]
+    assert len(facts) == 2 and 'Weekly posts' in facts[0] and 'ost the launch note' in facts[1] and all('never answered' in f for f in facts)
+    assert [w for w in taskstate._left(s, tid) if 'never answered' in w] == [o['what'] for o in agenttools.owed(s, tid)]
+    with pytest.raises(ValueError, match='Weekly posts[^$]*never answered[^$]*ost the launch note[^$]*Next: propose'): end(nothing_left=False)
+    # ...the held call that raised it says so too, with the way on (it answered an act card "never answered" and nothing after)
+    assert 'Next: propose' in json.loads(agenttools.came(s, [post], 'He wrote: and the picture?'))['not_done']
+    # ...the same card written twice and set aside twice is one thing owed, by its name
+    grey(act('post the launch note', action='run_tool', type='linkedin_post', text='We shipped it.'))
+    assert len(agenttools.owed(s, tid)) == 2
+    # ...and a card of its standing again is what he presses: nothing older is owed behind it
+    act('post the launch note', action='run_tool', type='linkedin_post', text='We shipped it today.')
+    assert agenttools.owed(s, tid) == [] and 'never answered' not in end(nothing_left=False)

@@ -1889,23 +1889,31 @@ def unlit(store, tid) -> str:
             "asks what only he has, check_back comes back to it")
 def _at(x): return str(x or '').replace('T', ' ')[:19]
 def aside(store, tid, met: bool = False) -> list:
-    "[{what, fact}]: task `tid`'s newest card his line set aside before he pressed or dismissed it - unless `met`, the agent reading his line as settling it."
+    """[{what, fact}]: each card of task `tid`'s agent his line set aside before he pressed or dismissed it, since a card of its last stood or was
+    settled - unless `met`, the agent reading his line as settling them."""
+    from . import card
     from .cardqueue import what
     from .channels import by_card
     from .proposals import greyed_by_input
-    tid, out, at = int(tid), [], _at
-    cards = store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))
-    r = next((c for c in reversed(cards) if c.get('Kind') != 'action'), None)
+    tid, at = int(tid), _at
+    if met: return []
+    # ...EVERY KIND, AND EACH ONE (the replay of real tasks, 2026-12-09: a routine's run raised a change to the routine, then a post; his line on
+    # another matter set each aside, and this read only the newest reply or email - so neither was said as left, at its end or on his screen):
+    # one rule for every card the agent raised, back to the newest that stood or was settled - a step Taskuary held (sort_of) is no card of its
+    run = []
+    for c in reversed(store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))):
+        if card.sort_of(c) == 'held': continue
+        if not greyed_by_input(c): break
+        run.append(c)
     # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
     # up to finish the task"): never answered - "set aside" and "greyed" read as something decided, and five walks left it there
     # ...and a card he answered past with his own mail on its thread (he replied himself, outside the app) is answered, not owed
-    if r and not met and greyed_by_input(r) and not any(at(m.get('SentAt') or m.get('CreatedAt')) >= at(r.get('CreatedAt')) for m in store._rows(
-            "SELECT * FROM message WHERE TaskId=? AND (Status='context' OR Direction='out')", (tid,)) if not by_card(m)):
-        w = what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True)
-        out.append({'what': f'{w} - never answered', 'fact': f"{w.capitalize()} was never answered: he neither pressed nor dismissed it - it left his screen "
-                    "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place."
-                    + (" His line has no words of yours yet: answer it first." if unanswered_aside(store, tid) else '')
-                    + "\nNext: propose puts it in front of him again"})
+    mail = [m for m in store._rows("SELECT * FROM message WHERE TaskId=? AND (Status='context' OR Direction='out')", (tid,)) if not by_card(m)] if run else []
+    ws = list(dict.fromkeys(what(store, {'rids': [r['ReviewId']], 'rows': [r]}, addr=True) for r in reversed(run)
+                            if not any(at(m.get('SentAt') or m.get('CreatedAt')) >= at(r.get('CreatedAt')) for m in mail)))      # ...written twice, owed once
+    out = [{'what': f'{w} - never answered', 'fact': f"{w[:1].upper()}{w[1:]} was never answered: he neither pressed nor dismissed it - it left his screen "
+            "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place."} for w in ws]
+    if out: out[-1]['fact'] += (" His line has no words of yours yet: answer it first." if unanswered_aside(store, tid) else '') + "\nNext: propose puts it in front of him again"
     return out
 def came_in(store, tid) -> list:
     """[{what, fact}]: each mail a person wrote to task `tid` while its agent worked, after his last line, that nothing answered - no card raised on

@@ -7,7 +7,7 @@ import pytest
 from taskuary import card
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import config, guard, proposals, scopes, server
+from taskuary import browserview, config, guard, proposals, scopes, server
 from taskuary.reports import REGISTRY
 
 c = TestClient(server.app)
@@ -698,7 +698,7 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
     s.decide_review(rd, 'rejected', None, 'owner')
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
-    assert taskstate.needs_owner(None, taskstate.browser_acts(s, tid), 's1'), 'the browser shows the press that waits on him'
+    assert browserview.pane(s, tid, 's1', None)['waits'], 'the browser shows the press that waits on him'
     # ...his press on Publish ran on the site: the X card is done
     s.decide_review(held, 'approved', None, 'owner')
     assert cardqueue.done(s, tid, 'Posted on x.example') == [x]

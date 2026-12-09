@@ -15,6 +15,11 @@ from tests.waiting import until, stays
 PAY, SITE = 'https://pay.vendor.example/checkout', 'vendor.example'      # the one name of a site (signin.site_name)
 
 
+def signin_mod():
+    from taskuary import signin
+    return signin
+
+
 class DoneIsAPress(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the course fee')
@@ -33,6 +38,30 @@ class DoneIsAPress(unittest.TestCase):
     def lines(self): return [m['content'][0]['text'] for m in general.press_lines(self.s, self.tid)]
     def said(self): return [c['Body'] for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE]
     def open(self): return [r['RequestId'] for r in ws.open_requests(ws.events(self.s, self.tid))]
+
+    def test_every_answer_says_whether_the_page_is_on_his_screen_and_his_line_past_the_step_tells_the_agent_it_left(self):
+        """The owner, 2026-12-09 (real Codex, his live log): the agent wrote "I opened the portal, it's waiting for you to sign in" over
+        nothing on his screen - the browser tool said "on his screen" whatever his view drew, and his line greying the step's card took the
+        page off it with its agent never told. ONE fact (browserview.pane) is what his view draws by and what every answer says."""
+        import json, time
+        from taskuary import agenttools, apiagent, pagestep, proposals
+        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'pay the course fee on the portal')
+        with mock.patch.object(apiagent, 'browse', return_value='DONE: Opened it.'):
+            opened = agenttools.call(self.s, self.tid, 'browser', {'act': 'open', 'url': PAY}, {})
+        self.assertIn('NOT on his screen', opened, 'it browses with no step of his on the page: his view draws no page, and the answer says so')
+        self.assertNotIn('on his screen', agenttools.TOOLS['browser'][1], 'the tool says what it does, never where his eyes are')
+        with mock.patch.object(signin_mod(), 'shows_signin', return_value=False), mock.patch.object(bg, 'page_error', return_value=''), \
+             mock.patch('taskuary.presswait.raised'):
+            got = browserview.hand_over(self.s, self.tid, 'tick the "I\'m not a robot" box', '', 'run1', watch=None)
+        self.assertIn('is on his screen', got['says']); self.assertTrue(browserview.pane(self.s, self.tid)['shown'])
+        card = pagestep.card_id(self.s, self.tid, self.open()[0])
+        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'forget the portal - just send me the invoice')
+        self.assertIn(card, proposals.set_aside_drafts(self.s, self.tid, before=time.time() + 1))
+        self.assertFalse(browserview.pane(self.s, self.tid)['shown'], 'his line moved past the step: its page is off his screen')
+        self.assertIn('NOT on his screen', json.loads(agenttools.came(self.s, [card], '')).get('page', ''), 'and the call held at its card says so')
+        try: ended = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Opened the portal.', 'nothing_left': False}, {})
+        except ValueError as e: ended = str(e)                          # ...refused over what it owes or kept, its answer says the same facts
+        self.assertIn('NOT on his screen', ended, 'the turn\'s end says it too')
 
     def test_done_on_the_view_closes_the_step_and_is_never_a_line_the_owner_typed(self):
         from taskuary import pagestep

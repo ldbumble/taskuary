@@ -265,21 +265,6 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual(tidy({'T2': 'live.example'}), ['/json/close/T1', '/json/close/T3'])
         self.assertEqual(tidy({'': 'proton.example'}), [])
 
-    def test_work_over_with_nothing_waiting_closes_every_tab_the_one_worked_too(self):
-        """The recorded re-walk, 2026-12-02: the page a post went up on, and a portal's last page after his hand-off, stood open once the turn
-        had ended - tidy keeps the tab worked. The work over and nothing of the task waiting, its browser closes whole; a card that still
-        waits keeps it, only the stray tabs going."""
-        from taskuary import browsergate, card, general
-        s = MemoryStore(); tid = s.create_task({'Title': 'Post the opening hours', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        def end(waiting):
-            with mock.patch.object(browserview, 'state', return_value={'open': True}), mock.patch.object(general, 'at_work', return_value=False), \
-                 mock.patch.object(browsergate, 'owner_tabs', return_value={}), mock.patch.object(card, 'waiting', return_value=waiting), \
-                 mock.patch.object(browserview, 'close') as close, mock.patch.object(browserview, 'put_away') as put:
-                browserview.done_with(s, tid, 'run-a')
-            return close.call_count, put.call_count
-        self.assertEqual(end([]), (1, 0), 'nothing waits: every tab closes')
-        self.assertEqual(end([{'state': 'pending'}]), (0, 1), 'a card waits: only the stray tabs go')
-
     def test_the_tabs_a_turn_left_close_as_the_next_begins_never_under_its_last_words_and_that_turn_is_told(self):
         """Walk 13: the turn ended "open the Trello sign-up tab in the browser pane" and that tab was closed a beat later, at the turn's end. A
         turn's end closes nothing; the next turn's start puts them away, and that turn is told which tabs stand and which were closed."""

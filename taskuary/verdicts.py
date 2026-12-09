@@ -813,9 +813,7 @@ def _row_ended(store, tid: int, actor: str) -> str:
     if events.wake_owed(store, tid): return general.to_agent(store, tid, '', actor, pressed=True)
     # ...and what came in while the cards waited, kept by the box (ingest.asked, 'card'): heard now, by the one wake
     if events.came_under(store, tid): return general.to_agent(store, tid, '', actor, pressed=True)
-    # ...and nobody woken, the browser its last turn left under the cards closes (browserview.row_over)
-    from . import browserview
-    browserview.row_over(store, tid); return ''
+    return ''
 
 
 def _reply_waiting(store, tid):

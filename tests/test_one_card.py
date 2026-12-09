@@ -511,12 +511,3 @@ def test_a_codex_turn_that_ends_under_a_card_that_waits_keeps_its_facts_draws_no
     assert w.press(a)['ok'] and len(w.woken) == woken, ('job met: nobody woken' if met else 'job unmet: woken once', w.woken)
 
 
-def test_the_browser_a_turn_left_under_a_card_closes_once_his_last_press_ends_the_row(w):
-    """Walk 5: the page a post went up on stood open after his last press - the turn had ended under the card, and no turn came after it."""
-    import threading
-    from taskuary import browserview
-    a = w.post(text='The ledger portal is live.'); shut = []
-    with mock.patch.dict(browserview.LEFT, {w.tid: 'run1'}), mock.patch.object(browserview, 'done_with', lambda st, t, sid: shut.append((t, sid))):
-        assert w.press(a, 'reject')['ok']
-        for t in [t for t in threading.enumerate() if t.name == f'tidy-row-{w.tid}']: t.join(5)
-    assert shut == [(w.tid, 'run1')] and w.woken == [], (shut, w.woken)

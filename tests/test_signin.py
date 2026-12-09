@@ -1503,14 +1503,15 @@ def test_every_open_ask_carries_its_kind_and_site_so_the_page_never_reads_the_id
     assert ws._public_request(e)['ask'] == 'signin' and ws._public_request(e)['site'] == 'toll.example'
 
 
-# WHETHER HE HAS A PART ON THE PAGE is the server's one answer (taskstate.needs_owner) - the page rebuilt it from the ask's id
+# THE ONE FACT OF A TASK'S BROWSER is the server's (browserview.pane): whether he has a part on its page, and whether it is on his screen
 def test_the_server_says_whether_he_is_needed_on_the_page():
-    from taskuary import taskstate
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the toll statement', 'Kind': 'general', 'Status': 'open'}, 'owner')
     act = lambda sid: {'DraftText': json.dumps({'action': 'browser_act', 'sid': sid})}
-    assert not taskstate.needs_owner(None) and not taskstate.needs_owner({'ask': 'question'})
-    assert taskstate.needs_owner({'ask': 'signin', 'site': 'bank.example'}) and taskstate.needs_owner({'ask': 'turn'})
-    assert taskstate.needs_owner(None, [act('s1')], 's1') and not taskstate.needs_owner(None, [act('s2')], 's1')
-    assert not taskstate.needs_owner(None, [{'DraftText': json.dumps({'action': 'shell_act', 'sid': 's1'})}], 's1')
+    waits = lambda ask, acts=(), sid='': browserview.pane(s, tid, sid, ask, list(acts))['waits']
+    assert not waits(None) and not waits({'ask': 'question'})
+    assert waits({'ask': 'signin', 'site': 'bank.example'}) and waits({'ask': 'turn'})
+    assert waits(None, [act('s1')], 's1') and not waits(None, [act('s2')], 's1')
+    assert not waits(None, [{'DraftText': json.dumps({'action': 'shell_act', 'sid': 's1'})}], 's1')
 
 
 # ...AND IT RIDES THE PAYLOAD THAT CARRIES THE ASK (chatlog.beside), every kind's: a coding task read its chat's own state once at opening, so
@@ -1529,10 +1530,16 @@ def test_the_payload_that_says_he_is_needed_on_a_page_carries_that_page():
     """Walk 6: after a reload the chat drew at its whole width, and narrowed to its half a beat later, once the page's session list and the
     view's own read of the browser answered. The payload that says he has a part on a page carries that page and its live session, so the
     first paint already stands beside it; none where he has no part, or no live session."""
-    from taskuary import browserview, taskstate
+    from taskuary import general, taskstate
+    s = MemoryStore(); tid = s.create_task({'Title': 'Comment the ledger totals', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
+    live = mock.Mock(sid='gal1', hears_mid_turn=lambda: True)
     with mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': 'https://portal.vendor.example/login', 'port': 9}):
-        assert taskstate.owner_page(True, 'gal1') == {'open': True, 'url': 'https://portal.vendor.example/login', 'sid': 'gal1'}
-        assert taskstate.owner_page(False, 'gal1') is None and taskstate.owner_page(True, '') is None
+        with mock.patch.object(taskstate, 'asking', return_value={'ask': 'turn', 'request_id': 'yourturn:1', 'text': 'sign in'}):
+            with mock.patch.object(general, '_live_of', return_value=live): got = chatlog.beside(s, tid, [], False, None)['page']
+            assert (got['open'], got['url'], got['sid'], got['shown']) == (True, 'https://portal.vendor.example/login', 'gal1', True), got
+            assert chatlog.beside(s, tid, [], False, None)['page'] is None, 'no live session'
+        with mock.patch.object(taskstate, 'asking', return_value=None), mock.patch.object(general, '_live_of', return_value=live):
+            assert chatlog.beside(s, tid, [], False, None)['page'] is None
 
 
 def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():

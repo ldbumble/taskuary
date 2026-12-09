@@ -255,7 +255,7 @@ TOOLS = {
                        _S({'why': _STR, 'card': _STR}, ('why',)), ('POST', '/api/agent/withdraw-draft')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
-    'browser': ('own', "This task's browser, on his screen. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
+    'browser': ('own', "This task's browser. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
                        "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait`: his press clicks it) | press `key` | "
                        "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it; a press "
                        "that spends money, sends his details, speaks for him or deletes waits for his press.",
@@ -439,7 +439,7 @@ ROSTER = {
     'new_task': 'a separate job as a task', 'ask_stronger': 'ask a stronger model', 'note_peers': 'a note to another coding agent',
     'add_to_task': 'notes and files to another task', 'note_lead': 'hand the Advisor something you noticed', 'use_repo': "pick this task's git checkout",
     'find_repos': 'git checkouts you may use', 'withdraw_draft': 'take back an unsent card',
-    'browser': 'a browser on his screen - open, read, fill, click, upload', 'hand_over': "his step on the browser's page - a sign-in, a code, a payment",
+    'browser': 'a browser - open, read, fill, click, upload', 'hand_over': "his step on the browser's page - a sign-in, a code, a payment",
     'sign_form': 'fill and sign a PDF form', 'answer_invite': 'answer an invite, as a card', 'set_up_meeting': 'set up a meeting, as a card',
     'share': 'share a report or dashboard, as a card', 'add_skill': 'add or change his skill, as a card'}
 # ...AND WHAT find_tools NAMES IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's tools again on its
@@ -967,7 +967,11 @@ def came(store, rids, said: str = None, base: dict = None) -> str:
     # answered with the card's greying alone - his words rode only on an event that had not come yet - and the agent said again it waited on his
     # sign-in, nothing on his screen): the line that set it aside is a fact of the answer, never left to timing
     his = {'he_wrote': w} if aside and (w := his_line(store, rows[0]['TaskId'])) and w not in (said or '') else {}
-    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", **his, 'meanwhile': said, **nxt})
+    # ...AND A STEP OF HIS ON A PAGE, SET ASIDE, SAYS WHETHER THAT PAGE IS STILL ON HIS SCREEN (browserview.pane - its step waits no more; the owner,
+    # 2026-12-09: his line greyed a sign-in's card, its page left his screen, and the agent went on saying the page waited for him there)
+    from . import browserview
+    page = {'page': b} if any(proposals._action(r) == 'page_step' for r in aside) and (b := browserview.says(browserview.pane(store, rows[0]['TaskId'], ask=None, fresh=True))) else {}
+    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", **his, **page, 'meanwhile': said, **nxt})
     # ...NOR IS ONE THAT STILL STANDS - its call's wait over before his press, which reaches the agent as its next turn - OR ONE WHOSE PRESS FAILED
     # ("done": "rv1 failed" under "ok": true read as an act that went)
     if any(x in ('pending', 'pressed') for x in state.values()):
@@ -1823,6 +1827,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # above, answer_is_result true, answered "Kept."): words its result claims to be, never drawn, are no result - said so, as a failure
         seen = on_screen(store, tid)
         on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else f' {NOTHING_ON}'
+        from . import browserview
+        on += (' ' + b) if (b := browserview.says(browserview.pane(store, tid, SID.get() or '', fresh=True))) else ''
         said = KEPT + on + left_open(store, tid, o + came_in(store, tid)) +refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
@@ -1874,6 +1880,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'browser':
         from . import apiagent
         out = apiagent.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
+        # ...and whether its page is on his screen, as his view draws it now (browserview.pane) - a fact of every answer, never a claim of the tool's
+        from . import browserview
+        out = '\n'.join(x for x in (out, browserview.says(browserview.pane(store, tid, SID.get() or '', fresh=True))) if x)
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview

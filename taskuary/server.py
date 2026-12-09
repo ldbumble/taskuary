@@ -2948,7 +2948,7 @@ def _workerstate():
 
 
 def _assistant_payload(task_id: int, session=None, left: bool = True):
-    from . import general
+    from . import browserview, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
@@ -3019,9 +3019,9 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
             # A HELD BROWSER ACT IS APPROVED IN THE CONVERSATION (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
             # by Stop and save - which closed the agent's browser, and then Approve said "the agent's browser is closed"
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
-            # ...and WHETHER HE HAS A PART ON THE PAGE, said once here (taskstate.needs_owner) - the page drew its own answer from the ask's id
-            'needsOwner': (need_ := taskstate.needs_owner(asking_, acts_, getattr(session, 'sid', '') if session else '')),
-            'page': taskstate.owner_page(need_, getattr(session, 'sid', '') if session else ''),
+            # ...and THE ONE FACT OF ITS BROWSER, said once here (browserview.pane) - the page drew its own answer from the ask's id
+            'needsOwner': (pg_ := browserview.pane(store, task_id, getattr(session, 'sid', '') if session else '', asking_, acts_))['waits'],
+            'page': pg_ if pg_['waits'] and pg_['sid'] else None,
             # triage's reading of the thread (who asks what, the owner's part, the mails aside): None before the first verdict
             'thread': store.task_thread(task_id),
             'session': session.info(tail=3) if session else None}

@@ -120,29 +120,6 @@ def browser_acts(store, tid: int) -> list:
             if proposals._action(r) in proposals.HELD_ACTS and proposals._action(r) != 'page_step']
 
 
-def needs_owner(ask: dict | None, acts: list = (), sid: str = '') -> bool:
-    """WHETHER THE OWNER HAS A PART ON THE PAGE - the one answer the task's view draws its browser by (the roads audit, 2026-11-19: the page
-    rebuilt it from the ask's id): a sign-in or a step handed over to him there, or a browser step of this session held for his press."""
-    import json
-    if (ask or {}).get('ask') in ('signin', 'turn'): return True
-    for r in acts or []:
-        try: p = json.loads(r.get('DraftText') or '{}') or {}
-        except (TypeError, ValueError): continue
-        if p.get('action') == 'browser_act' and sid and str(p.get('sid')) == str(sid): return True
-    return False
-
-
-def owner_page(need: bool, sid: str = '') -> dict | None:
-    """THE PAGE HE HAS A PART ON, as the browser's own read says it ({open, url}: browserview.state), and the live session it is on (`sid`) -
-    in the payload that says he has one (needs_owner), so the task's first paint already holds it beside the chat (walk 6: after a reload the
-    chat drew at its whole width, and narrowed to its half 0.5-5 s later, once the page's session list and the view's own first read of the
-    browser answered). None where he has no part on a page of a live session."""
-    if not (need and sid): return None
-    from . import browserview
-    st = browserview.state(sid)
-    return {'open': bool(st.get('open')), 'url': str(st.get('url') or ''), 'sid': str(sid)}
-
-
 def _chat_resting(store, t: dict) -> str | None:
     "An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None."
     from .general import ASSISTANT_TYPE, handles, is_dock

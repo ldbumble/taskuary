@@ -10,7 +10,6 @@ import pytest
 from taskuary import acpcoding, agenttools, chatlog, general, hooks, outputs, proposals, selfclose, terminal as term, turnend, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until
 
 CWD = r'C:\code\ledger'
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
@@ -79,14 +78,11 @@ def _run(road, shape):
     woken, got = [], {}
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
-    put = []
-    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False),          mock.patch('taskuary.browserview.done_with', lambda st, t, sid: put.append(sid) or False):
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
         sid = ROADS[road](s, tid, said, woken)
-        until(lambda: got.get('end') != 'done' or put, 2, step=.01)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
     summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed'),
-            'put_away': bool(put)}
+    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed')}
 
 
 @pytest.mark.parametrize('shape', SHAPES, ids=[x[0] for x in SHAPES])
@@ -95,13 +91,30 @@ def test_every_road_files_a_turns_end_the_same(shape):
     # ...a pane's CLI has no wake (its turns are typed, never owned by his press): a silent one there is over, never woken
     want = {r: ('done' if r == 'pane' and shape[3] == 'working' else shape[3]) for r in ROADS}
     assert {r: x['end'] for r, x in runs.items()} == want, runs
-    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken', 'put_away')}
+    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken')}
     assert all(same(x) == same(runs['api']) for x in runs.values()), runs
     assert all(x['summary'] == (['Read her calendar.'] if shape[2] else []) for x in runs.values()), 'end_turn is filed on every road'
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
     assert all(x['woken'] == (1 if want[r] == 'working' else 0) for r, x in runs.items()), runs
-    # ...and a finished turn's tabs are put away as it ends, on every road (the walk, 2026-12-02: they stood open until a next turn began)
-    assert all(x['put_away'] == (want[r] == 'done') for r, x in runs.items()), runs
+
+
+@pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turns_end_never_closes_its_browser(road, waits):
+    """The owner, 2026-12-09 ("browser opening and closing random times is weird"; his live log: the agent wrote "I opened the portal, it's
+    waiting for you to sign in" and the turn's end closed that browser seconds later): a browser's lifetime is its task's work, never a turn's.
+    A turn that ends - done, or over a step handed to him - leaves its browser and the page it is on as they are."""
+    from taskuary import browserview
+    s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/signin'}), \
+         mock.patch.object(browserview, 'left_on_signin', return_value=False), mock.patch.object(browserview, 'close') as close, \
+         mock.patch.object(browserview, '_devtools') as chrome, mock.patch.object(general, 'is_dock', return_value=False), mock.patch.object(hooks, 'judge_ended'), \
+         mock.patch.object(general.GeneralSession, 'close'):                   # ...the harness's own end of its session is not the turn's
+        if waits: browserview.your_turn(s, tid, 'run0', 'Sign in to the vendor portal', watch=None)
+        ROADS[road](s, tid, 'I opened the vendor portal - it is waiting for you to sign in.', [])
+        time.sleep(.3)                                                   # ...the old close ran on a thread of its own, a beat after the end
+    assert not close.call_args_list and not [c for c in chrome.call_args_list if '/json/close/' in str(c)], (road, close.call_args_list, chrome.call_args_list)
 
 
 @pytest.mark.parametrize('road', list(ROADS))
@@ -114,7 +127,7 @@ def test_a_turn_that_ends_over_a_card_he_wrote_past_wakes_its_agent_once_with_it
     s.add_comment(tid, 'owner', general.USER_TYPE, 'why did you say Friday?')
     proposals.set_aside_drafts(s, tid, before=time.time() + 1)
     told = []
-    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'),          mock.patch.object(general, 'is_dock', return_value=False), mock.patch('taskuary.browserview.done_with', lambda st, t, sid: False):
+    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'),          mock.patch.object(general, 'is_dock', return_value=False):
         for said in ('Friday was her own pick. The card closed when you wrote back.', 'The card closed when you wrote back.'):
             ROADS[road](s, tid, said, [])
     assert told == [tid], f'woken once on {road}, with what it owes (rv{rid})'
@@ -243,8 +256,7 @@ def test_a_turns_answer_and_its_summary_are_one_step_no_read_sees_one_without_th
     def answered(*a, **k):
         real(*a, **k)
         readers.append(r := threading.Thread(target=read, daemon=True)); r.start(); r.join(.3)     # ...a read on another thread, as the page's
-    with mock.patch.object(chatlog, 'answered', answered), mock.patch.object(general, 'is_dock', return_value=False), \
-         mock.patch('taskuary.browserview.done_with', lambda st, t, sid: False):
+    with mock.patch.object(chatlog, 'answered', answered), mock.patch.object(general, 'is_dock', return_value=False):
         _api(s, tid, 'Friday suits Erin.', [])
     for r in readers: r.join(5)
     assert seen and all(x == (True, True) for x in seen), seen

@@ -55,10 +55,6 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
         woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     end_ = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
-    # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -
-    # stood open until the next turn began, if one ever did) - where a card or a step still waits only its stray tabs go (browserview.done_with)
-    if end_ == 'done': threading.Thread(target=browserview.done_with, args=(store, tid, sid), daemon=True, name=f'tidy-end-{tid}').start()
-    elif cards and sid: browserview.LEFT[int(tid)] = sid             # ...under a card: it closes once his press ends the row (browserview.row_over)
     ran_on(store, tid, sid, wire or road)
     return {'end': end_, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 

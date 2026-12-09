@@ -687,27 +687,34 @@ def put_away(store, tid: int, sid: str) -> list:
     except Exception as e: logger.debug(f"task {tid}: the tabs its last turn left were not closed - {e}"); return []
 
 
-# ...AND WHEN THE WORK IS OVER AND NOTHING OF THE TASK WAITS ON HIM, ITS BROWSER CLOSES WHOLE (the recorded re-walk, 2026-12-02: the posted page
-# and a portal's last page stood open after the turn ended - tidy keeps the tab worked). Its last frame and sign-ins are kept (close); the next
-# turn that browses opens it again. Where a card or a step still waits, or a turn is at work, only the tabs left behind go (put_away).
-def done_with(store, tid: int, sid: str) -> bool:
-    "The turn on task `tid` is over: every tab of session `sid`'s browser closes where nothing of the task waits. True when it closed."
-    from . import browsergate, card, general
-    try:
-        if sid in FILLING or not state(sid, fresh=True).get('open'): return False
-        if general.at_work(store, tid) or browsergate.owner_tabs(store, tid, sid) or any(c['state'] == 'pending' for c in card.waiting(store, tid)):
-            put_away(store, tid, sid); return False
-        close(sid, tid); logger.info(f'browser {sid}: closed with its tabs - the work on task {tid} is over')
-        return True
-    except Exception as e: logger.debug(f"task {tid}: its browser was not closed as its work ended - {e}"); return False
+# THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
+# displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
+# while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
+# told him to look). Said here once: his view draws by it, and the browser, hand_over and end_turn answers say it. Its lifetime is its
+# session's - closed when the task's work is over or its agent idles out (general: never under a turn, or a step that waits on him) - never a turn's end
+def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> dict:
+    """{'open', 'url', 'sid', 'waits', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on its page -
+    a sign-in or a step handed to him there (`ask`, as the task draws it), or a browser step of this session held for his press (`acts`);
+    `shown`: the page is on his screen. Read off what was last seen of the browser (state), never its Chrome asked; `fresh`: its files read now."""
+    from . import taskstate, workerstate as ws
+    sid = str(sid or getattr(ws._live(int(tid)), 'sid', '') or '')
+    if ask is ...: ask = taskstate.asking(store, t) if (t := store.get_task(int(tid))) else None
+    waits = (ask or {}).get('ask') in ('signin', 'turn')
+    for r in (taskstate.browser_acts(store, int(tid)) if acts is None else acts) if sid and not waits else ():
+        try: p = json.loads(r.get('DraftText') or '{}') or {}
+        except (TypeError, ValueError): continue
+        if p.get('action') == 'browser_act' and str(p.get('sid')) == sid: waits = True; break
+    st = state(sid, fresh=fresh) if sid else {}
+    url = str(st.get('url') or '')
+    return {'open': bool(st.get('open')), 'url': url, 'sid': sid, 'waits': waits,
+            'shown': bool(st.get('open')) and bool(url) and not url.startswith('about:') and waits}
 
 
-# ...AND ONE LEFT OPEN UNDER A CARD CLOSES ONCE THAT CARD IS SETTLED (walk 5: the page a post went up on stood open after his last press - the
-# turn had ended under the card, and nothing ended after it): the turn's end keeps its browser (turnend), the press that ends the row closes it
-LEFT: dict = {}                 # task id -> the browser its last turn ended with, under a card that still waited
-def row_over(store, tid: int) -> None:
-    "Nothing of task `tid` waits for his press any more: the browser its last turn left under a card closes, off the caller's thread (done_with)."
-    if sid := LEFT.pop(int(tid), None): threading.Thread(target=done_with, args=(store, int(tid), sid), daemon=True, name=f'tidy-row-{tid}').start()
+def says(p: dict) -> str:
+    "The fact `pane` read, as its agent is answered it - '' with no browser open."
+    if not p.get('open'): return ''
+    return "This task's browser is on his screen, beside the chat." if p.get('shown') else \
+        "This task's browser is NOT on his screen (a step of his on its page is put in front of him by hand_over)."
 
 
 def tidy_soon(store, tid: int, sid: str) -> None:
@@ -1043,7 +1050,7 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
 HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; `site`: the domain, for a sign-in) is for a step on a page only "
              "the owner can do - a sign-in or a code you cannot type, an \"I'm not a robot\" check, paying, a fact only he knows: Taskuary "
              "signs in by itself where it can, else hands him one card on that tab, and tells you when it is done. ")
-HANDED = 'Handed to the owner as one card: "{what}", on his screen with the page open beside it. That tab is his until he presses I\'m done; you are told then.'
+HANDED = 'Handed to the owner as one card: "{what}". {page} That tab is his until he presses I\'m done; you are told then.'
 SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab; you are told when it is in.'
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
@@ -1126,7 +1133,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', page=says(pane(store, tid, sid, fresh=True)))}
 
 
 def page_url(sid: str) -> str:

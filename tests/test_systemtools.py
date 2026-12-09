@@ -155,6 +155,23 @@ def test_a_modelled_cards_operations_are_tools_found_by_words_each_with_its_mode
     assert err and name == 'aws_ce_get_cost_and_usage' and args['Granularity'] == 'DAILY' and args['Metrics'] == ['UnblendedCost'] and 'service' not in args, said
 
 
+def test_find_tools_reads_a_services_model_once_and_answers_from_what_is_kept(s, tid):
+    """His profile, 2026-12-09: find_tools took tens of seconds - each operation it named opened a new botocore session and parsed its whole
+    service model again. Three finds naming eight EC2 operations read EC2's model once; a find again reads none."""
+    pytest.importorskip('botocore')
+    import botocore.session
+    from taskuary import aws
+    _connected(s, 'aws')
+    for f in (systemtools.spec, getattr(aws, 'operation'), getattr(aws, '_model', None)): getattr(f, 'cache_clear', lambda: None)()
+    real, read = botocore.session.Session.get_service_model, []
+    with mock.patch.object(botocore.session.Session, 'get_service_model', lambda self, name, *a, **k: read.append(name) or real(self, name, *a, **k)):
+        for q in ('describe ec2 instances', 'describe ec2 volumes', 'describe ec2 security groups'):
+            said, err = _mcp(tid, 'find_tools', {'query': q}); assert not err and 'aws_ec2_describe_' in said, said
+        assert read.count('ec2') == 1, read
+        read.clear(); _mcp(tid, 'find_tools', {'query': 'describe ec2 volumes'})
+        assert read == [], read
+
+
 # ── 3. A WRITE IS HIS CARD, AND RUNS ONLY AT HIS PRESS ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.fixture

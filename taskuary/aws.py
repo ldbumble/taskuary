@@ -261,14 +261,14 @@ from functools import lru_cache
 @lru_cache(maxsize=1)
 def operations() -> dict:
     "{'<service>_<operation>': (service, operation)} for every operation botocore's models hold - local metadata, no credentials, no request."
-    import botocore, botocore.session
+    import botocore
     from botocore import xform_name
     from . import config
     f = config.home() / 'agent-tools' / f'aws-operations-{botocore.__version__}.json'
     try: return {k: tuple(v) for k, v in json.loads(f.read_text(encoding='utf-8')).items()}
     except (OSError, ValueError, AttributeError): pass
-    load = botocore.session.get_session().get_component('data_loader').load_service_model
-    got = {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in botocore.session.get_session().get_available_services() for o in load(s, 'service-2')['operations']}
+    load = _session().get_component('data_loader').load_service_model
+    got = {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in _session().get_available_services() for o in load(s, 'service-2')['operations']}
     try: f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(got), encoding='utf-8')
     except OSError as e: logger.debug(f'aws: the index of its operations was not kept - {e}')
     return got
@@ -282,13 +282,24 @@ def _schema(shape, deep: int = 3) -> dict:
     if kind == 'list': return {'type': 'array', 'items': _schema(shape.member, deep - 1) if deep else {}}
     if kind == 'map': return {'type': 'object'}
     return {'type': _SCALAR.get(kind, 'string'), **({'enum': list(shape.enum)} if getattr(shape, 'enum', None) else {})}
+# ...AND EACH SERVICE'S MODEL READ ONCE, FROM ONE SESSION (his profile, 2026-12-09: find_tools took tens of seconds - every operation it named
+# opened a new botocore session and parsed its service's whole model again, EC2's twice in one answer)
+@lru_cache(maxsize=None)
+def _model(service: str):
+    "botocore's model of `service`, read once - {xform name: its API name} beside it."
+    from botocore import xform_name
+    m = _session().get_service_model(service)
+    return m, {xform_name(o): o for o in m.operation_names}
+@lru_cache(maxsize=1)
+def _session():
+    import botocore.session
+    return botocore.session.get_session()
+@lru_cache(maxsize=None)
 def operation(key: str) -> tuple:
     "(what operation `key` of `operations` does - its model's first sentence - and its input as a JSON schema)."
-    import botocore.session
-    from botocore import xform_name
     s, op = operations()[key]
-    model = botocore.session.get_session().get_service_model(s)
-    m = model.operation_model(next(o for o in model.operation_names if xform_name(o) == op))
+    model, api = _model(s)
+    m = model.operation_model(api[op])
     doc = ' '.join(re.sub(r'<[^>]+>', ' ', m.documentation or '').split())
     return doc.split('. ')[0].rstrip('.') + '.', _schema(m.input_shape) if m.input_shape else {'type': 'object', 'properties': {}, 'required': []}
 def call(key: str, params: dict) -> dict:

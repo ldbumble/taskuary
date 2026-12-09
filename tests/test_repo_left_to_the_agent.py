@@ -228,7 +228,7 @@ class UseRepoTests(unittest.TestCase):
             self.assertEqual(r.status_code, 422); self.assertEqual(r.json()['detail'].split('\n')[1], f'{agenttools.NEXT_STEP}{step}')
 
     def test_the_tools_are_listed_and_their_doors_are_the_agents(self):
-        # ...reachable: every tool is listed up front, typed (docs/AGENT-DESIGN.md pillar 3)
+        # ...reachable: the core is listed, every other tool is found by its name through the one door (find_tools, docs/AGENT-DESIGN.md pillar 3)
         names = set(agenttools.TOOLS)
         self.assertTrue({'use_repo', 'find_repos'} <= names)
         for n in ('use_repo', 'find_repos'): self.assertEqual(guard.classify(*agenttools.TOOLS[n][3])[0], 'agent' if n == 'use_repo' else 'read')

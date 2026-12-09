@@ -1,22 +1,13 @@
-"""Freshness on the walk: select first, then validate; say when the thread moved, once; supersede what is behind (PW-050 to PW-053, PW-056, PW-057).
-
-Next without a key surfaced whatever the pile held without asking the source whether the item
-had moved; an FYI batch was never checked at all; a new line on a task with a drafted reply left
-the draft sitting as if current; the "new message" notice repeated on every render. Now the walk
-picks its item, refreshes that item's source (every channel in an FYI batch, once), re-picks when
-the refresh changed the pile, and tells the owner once per new revision - before the assistant's
-answer - that new messages came in and went through triage; a new inbound line on a task with a
-pending draft marks the draft behind and, when triage says a reply is still owed, redrafts that
-same review; the owner's own external answer retires the draft and the notice says it was answered.
-"""
+"""What a new line does to what is behind it (PW-053, PW-056): a new inbound line on a task with a pending draft marks the draft behind and,
+when triage says a reply is still owed, redrafts that same review; the owner's own external answer retires the draft. A walk move asks no
+provider: what arrives comes through the poll's own write and is pushed (the owner, 2026-12-09)."""
 import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 from fastapi.testclient import TestClient
 
-from taskuary import channels, funnel, ingest, railwalk, responder, server
+from taskuary import channels, funnel, ingest, server
 from taskuary.store import MemoryStore
-from tests.waiting import until
 
 
 def reads(covered, left=''):
@@ -49,112 +40,26 @@ def activate(s, *types):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        funnel.invalidate(); server._NOTICED.clear(); server._QUICK_LAST.clear(); server._QUICK_LAST_STORE.clear()   # a worker's earlier poll is not this test's
+        funnel.invalidate(); server._QUICK_LAST.clear()   # a worker's earlier poll is not this test's
         self.s = MemoryStore(); activate(self.s, 'teams', 'slack')
         p = mock.patch.object(server, 'store', self.s); p.start(); self.addCleanup(p.stop)
 
 
-class TheChangeCheckFollowsTheFourTests(Base):
-    """Design C (2026-09-17): Next answers from the rail, then asks the provider about what it put on the
-    table - on a thread, after the answer. The check itself is unchanged: every channel of the item(s) once."""
+class AWalkMoveAsksNoProviderTests(Base):
+    """A walk move is a view (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas. no need to reload or check the task"):
+    Next, Back and a clicked row answer from the rail and ask no provider, before the answer or after it - what arrives comes through the
+    poll's own write and is pushed. Design C (2026-09-17) had the provider asked on a thread after each answer."""
 
-    def test_the_picked_items_source_is_polled_once_after_the_answer_and_the_line_lands(self):
-        tid, first, rid = teams_task(self.s)
-        polls = []
-        def poll(*a, **k):
-            polls.append(k.get('only'))
-            later(self.s, tid); return 1                                          # the refresh brings a newer line
-        item = railwalk.top(self.s)
-        self.assertIn(f'review:{rid}', item['aliases'])
-        with mock.patch.object(server, '_poll_reports', side_effect=poll):
-            t = server._refresh_after({'item': item}); t.join(5)
-        self.assertEqual(polls, [['teams']])
-        # the line is in the store; the page's next read of the item carries it (the strip says so)
-        self.assertEqual(self.s.last_inbound_on_task(tid)['BodyText'], 'Actually it works now.')
-        self.assertIn(f"message:{self.s.last_inbound_on_task(tid)['MessageId']}", funnel.next_item(self.s, f'review:{rid}')['member_ids'])
-
-    def test_an_fyi_batch_is_checked_once_per_channel(self):
-        for i, ch in enumerate(('teams', 'slack', 'teams')):
-            self.s.add_message({'ExternalId': f'fyi{i}', 'ConversationId': f'c{i}', 'Channel': ch, 'SourceName': 'x', 'Subject': f'note {i}',
-                                'FromName': 'Sam', 'SentAt': stamp(-10 - i), 'BodyText': 'fyi only', 'Status': 'filed'})
-            self.s.add_route(i + 1, None, 'file', None, 'triage: fyi - nothing to do', [], 'triage')
-        polls = []
-        from taskuary import railwalk
-        card = railwalk.as_item(self.s, railwalk._batch(self.s, railwalk.line(funnel.pile(self.s)['items']), 0, True))   # the walk's own batch
-        self.assertEqual(card['kind'], 'fyis')
-        with mock.patch.object(server, '_poll_reports', side_effect=lambda *a, **k: polls.append(k.get('only')) or 0):
-            server._refresh_after({'item': card}).join(5)
-        self.assertEqual(sorted(p[0] for p in polls), ['slack', 'teams'])
-
-    def test_a_quiet_source_is_a_no_op(self):
-        tid, first, rid = teams_task(self.s)
-        with mock.patch.object(server, '_poll_reports', return_value=0):
-            f = server._refresh_items([railwalk.top(self.s)])
-        self.assertFalse(f['newer'])
-
-    def test_nothing_on_the_table_asks_nothing(self):
-        with mock.patch.object(server, '_poll_reports', side_effect=AssertionError('must not poll')):
-            self.assertIsNone(server._refresh_after({'item': None}))
-            self.assertIsNone(server._refresh_after({}))
-
-
-class NoticeTests(Base):
-    def stream(self, c, **body):
-        was = list(server._AFTER)
-        with c.stream('POST', '/api/concierge/stream', json={'mode': 'next', **body}) as r:
-            # the sync_messages tool event is the poll's own receipt; the notice and the answer are what is asserted - and the
-            # rail that follows the card (its own `pile` event since 2026-10-20) is not either
-            out = [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') not in ('tool_call', 'pile')]
-        # ...the stream ends at `done`, and its change-check starts just after it on the stream's own thread (design C): a wait_refresh_after
-        # read before it started waited for nothing, and the check ran after the test - on a loaded runner, polls stood empty
-        until(lambda: [t for t in server._AFTER if all(t is not w for w in was)], 3)
-        return out
-
-    def test_the_answer_comes_first_and_the_provider_is_asked_after_it(self):
-        """Design C: no notice and no wait before the answer - the rail's item is spoken as it stands, the
-        provider is polled once the answer is out, and what arrives reaches the page through its own reload
-        (the strip's "New message from ... arrived" line, funnelPile.currentItemFromPile)."""
+    def test_next_and_a_clicked_row_ask_no_provider(self):
         tid, first, rid = teams_task(self.s)
         c = TestClient(server.app)
-        polls = []
-        def poll(*a, **k):
-            polls.append(k.get('only')); later(self.s, tid); return 1
-        with mock.patch.object(server, '_poll_reports', side_effect=poll), mock.patch.dict(server.hub_term.SESSIONS, {}, clear=True):
-            lines = self.stream(c)
-            self.assertEqual([l['type'] for l in lines], ['done'])
-            self.assertIn(f'review:{rid}', lines[0]['item']['aliases'])
-            self.assertEqual(lines[0]['item']['mid'], first, 'spoken as the rail had it - the check had not run yet')
-            server.wait_refresh_after(5)
-        self.assertEqual(polls, [['teams']])
-        newest = self.s.last_inbound_on_task(tid)['MessageId']
-        self.assertNotEqual(newest, first)
-        cur = c.get('/api/funnel/pile', params={'force': 1, 'current': f'review:{rid}'}).json()['current']
-        self.assertIn(f'message:{newest}', cur['member_ids'], "the page's next read carries the line that arrived")
-
-    def test_a_clicked_row_opens_at_once_and_its_source_is_checked_after(self):
-        """A row you click opened only after its mailbox had been polled - 9 of the 12 seconds a click took (the owner,
-        2026-10-01: "open now, check after"). It answers from the rail like Next, and the line that lands after it
-        reaches the page on its next read."""
-        tid, first, rid = teams_task(self.s)
-        c = TestClient(server.app)
-        polls = []
-        def poll(*a, **k):
-            polls.append(k.get('only')); later(self.s, tid); return 1
-        with mock.patch.object(server, '_poll_reports', side_effect=poll), mock.patch.dict(server.hub_term.SESSIONS, {}, clear=True):
-            lines = self.stream(c, key=f'review:{rid}')
-            self.assertEqual([l['type'] for l in lines], ['done'], 'no notice and no wait before the answer')
-            server.wait_refresh_after(5)
-        self.assertEqual(polls, [['teams']], 'the source is still checked - after')
-        cur = c.get('/api/funnel/pile', params={'force': 1, 'current': f'review:{rid}'}).json()['current']
-        self.assertIn(f"message:{self.s.last_inbound_on_task(tid)['MessageId']}", cur['member_ids'])
-
-    def test_a_provider_that_cannot_be_reached_does_not_fail_the_answer(self):
-        tid, first, rid = teams_task(self.s)
-        c = TestClient(server.app)
-        with mock.patch.object(server, '_poll_reports', return_value=False), mock.patch.dict(server.hub_term.SESSIONS, {}, clear=True):
-            lines = self.stream(c)
-            server.wait_refresh_after(5)
-        self.assertEqual([l['type'] for l in lines], ['done'])
+        with mock.patch.object(server, '_poll_reports', side_effect=AssertionError('a view polled its provider')),                 mock.patch.dict(server.hub_term.SESSIONS, {}, clear=True):
+            for body in ({}, {'key': f'review:{rid}'}):
+                with c.stream('POST', '/api/concierge/stream', json={'mode': 'next', **body}) as r:
+                    out = [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') != 'pile']
+                self.assertEqual([e['type'] for e in out], ['done'], out)
+            c.post('/api/concierge/next', json={'key': f'review:{rid}'}).raise_for_status()
+            c.post('/api/walk/open', json={'key': f'review:{rid}'}).raise_for_status()
 
 
 def mail_task(s):
@@ -239,15 +144,12 @@ class SupersedeTests(Base):
                                            'from_name': 'Gail Moreno'}, llm=llm)
         self.assertEqual([(c.args[0], c.args[2:4]) for c in spawn.call_args_list], [(ingest.reply_to_agent, (tid, rid))])
 
-    def test_the_owners_external_answer_retires_the_draft_and_the_notice_says_so(self):
+    def test_the_owners_external_answer_retires_the_draft(self):
         tid, first, rid = teams_task(self.s)
         sent = {'ConversationId': 'teams:robin', 'SentAt': stamp(), 'Channel': 'teams', 'BodyText': 'done, reset it'}
         with reads('covered'): channels.owner_line(self.s, tid, {'channel': 'teams'}, None, sent)      # a reply task no agent works: the one read
         rv = self.s.get_review(rid)
         self.assertEqual(rv['Status'], 'superseded')
-        line = server._context_update_line({'after': {'FromName': 'You', 'BodyText': 'done, reset it'}, 'item': {'ref': 'TQ-0001', 'rid': rid, 'tid': tid}})
-        self.assertIn('answered', line.lower()); self.assertIn('nothing to send', line.lower())
-        self.assertNotIn('redraft', line.lower())
 
 
 if __name__ == '__main__':

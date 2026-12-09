@@ -1460,17 +1460,6 @@ def left_page(store, tid: int, sid: str, url: str = '') -> list:
     return out
 
 
-def left_now(store, tid: int) -> list:
-    """Grey task `tid`'s held steps whose own tab has left its page NOW - called where the card is served and while the view watches its
-    session, so a stale Approve is never drawn live. -> their review ids."""
-    sids = set()
-    for r in store._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (int(tid),)):
-        try: p = json.loads(r.get('DraftText') or '{}') or {}
-        except (TypeError, ValueError): continue
-        if p.get('action') == 'browser_act' and p.get('sid'): sids.add(str(p['sid']))
-    return [rid for sid in sids for rid in left_page(store, tid, sid)]
-
-
 def _same_page(a: str, b: str) -> bool: return a.split('#', 1)[0].rstrip('/') == b.split('#', 1)[0].rstrip('/')
 
 

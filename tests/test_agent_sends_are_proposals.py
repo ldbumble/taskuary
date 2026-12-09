@@ -151,6 +151,13 @@ class ARedditPostFromItsInboxCard(unittest.TestCase):
         self.assertIn('flair - one of: Question', str(e.exception))
 
 
+def test_a_system_write_is_told_as_what_the_system_answered():
+    "A run_system write pressed: its agent hears the record the system handed back, never only how many rows came."
+    out = proposals._ran({'rows': [{'id': 'C-12', 'stage': 'won', 'changed': True}], 'columns': ['id', 'stage', 'changed']}, True)
+    told = verdicts.in_words(out)
+    assert 'id C-12; stage won' in told, told
+
+
 class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
     """Security round 5 (C5): the AWS card's any-operation executor was classed a read whole, so an agent's SES send, EC2 terminate or
     presigned upload link ran with no press. Its read is what only looks, by the operation; anything else is his card (locked rule 9)."""

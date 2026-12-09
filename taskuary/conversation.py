@@ -339,6 +339,8 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     if new:
         from . import chatlog
         chatlog.heard(store, tid, new, now)
+        # ...and a turn handed over is its row's to read at work from here (chatlog.reconcile, by the log's worker): the hand-over is that write
+        if turn: chatlog.advance_soon(store, tid, whole=True)
     # ...a line of his, or a message, heard is the conversation moving past any reply draft that waited above it (proposals.set_aside_drafts):
     # the turn that hears it drafts again under it where a reply is still owed (the rail walk, 2026-11-12: the sender wrote again, and the
     # draft to refresh stood above her new mail)

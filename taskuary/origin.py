@@ -3,7 +3,7 @@
 Computed ON READ from the task's messages, worst wins - so a road that attaches a message without passing ingest
 (attach_message, a split, a batch) cannot skip it. Only the owner raises it (raise_to), and only through the messages
 it has seen: a stranger who writes afterwards lowers it again."""
-import contextlib, contextvars, functools, json, os, re, subprocess
+import contextlib, contextvars, functools, json, os, re, subprocess, weakref
 from . import senders
 from .store import cited_mids
 
@@ -85,12 +85,31 @@ def one_reading():
 
 
 def of_task(store, tid: int, msgs=None) -> tuple:
-    "(origin, why) for a task, refreshing the card's cache. `msgs`: its messages when already read, in list_messages' order."
+    "(origin, why) for a task - read, never written: judge writes it. `msgs`: its messages when already read, in list_messages' order."
     kept = _READING.get()
     if kept is not None and (id(store), tid) in kept: return kept[(id(store), tid)]
     o, why = _of_task(store, tid, msgs)
     if kept is not None: kept[(id(store), tid)] = (o, why)
     return o, why
+
+
+def judge(store, tid: int) -> bool:
+    """WHAT A TASK'S WORDS MAKE IT, WRITTEN BY THE WRITE THAT MOVED THEM (the owner, 2026-12-09: "if anything changes it comes in on the agent
+    canvas. no need to reload or check the task"): its origin and the card's cache of it, a trusted line's lift, a hold no sender keeps any more
+    dropped, and its hold kept (origin_hold) - run by the chat log's worker on every write to the task (chatlog._job), never by a read.
+    -> whether anything it is judged on had moved."""
+    if not (r := store._one(_SIG, (int(tid),))) or r['Sig'] == (sig := _sig(store, r)): return False       # ...nothing it was judged on moved
+    # ...NOR WHERE ONLY WHO IS TRUSTED MOVED, ELSEWHERE (change_gen 'trust' - any card's status, any setting): its own words did not, and every
+    # press re-judged the task it was pressed on for that. A read finds it stale and judges it in this process (_judged), never writing
+    if r['Sig'] and _sig_own(r['Sig']) == _sig_own(sig): return False
+    # ...its origin judged once for the hold and the quiet below too (one_reading): each asked it again, every sender of the thread re-read
+    with one_reading():
+        _READING.get()[(id(store), int(tid))] = _of_task(store, int(tid), msgs := store.list_messages(int(tid)), keep=True)
+        # ...kept under what was read BEFORE it was judged: a line landing mid-judgement leaves it stale, and that line's own pass judges it
+        # again. Its own lift (TrustedThrough) is what it judged, so it counts
+        if (r2 := store._one(_SIG, (int(tid),))) and (r2['n'], r2['m'], r2['g']) == (r['n'], r['m'], r['g']): sig = _sig(store, r2)
+        store._exec('INSERT OR REPLACE INTO origin_hold (TaskId, Sig, HoldJson) VALUES (?,?,?)', (int(tid), sig, json.dumps(_hold_of(store, int(tid), msgs))))
+    return True
 
 
 def _memo(store) -> dict:
@@ -100,10 +119,15 @@ def _memo(store) -> dict:
     return cardqueue.fresh(store, ('origin-memo',), dict)
 
 
-def _of_task(store, tid: int, msgs=None) -> tuple:
+def _of_task(store, tid: int, msgs=None, keep: bool = False) -> tuple:
     o, why, t = _judge(store, tid, msgs, _memo(store), {})
-    # a bare UPDATE: a read must not move UpdatedAt/UpdatedBy and reorder the lists
-    if (t.get('Origin'), t.get('OriginWhy')) != (o, why): store._exec('UPDATE task SET Origin=?, OriginWhy=? WHERE TaskId=?', (o, why, tid))
+    if not keep: return o, why
+    # ...and the workstream its messages say, in the same write (workstreams.of_rows) - a bare UPDATE: the judge's write must not move
+    # UpdatedAt/UpdatedBy and reorder the lists
+    from . import workstreams
+    ws = '' if t.get('Workstream') else workstreams.of_rows(store, msgs if msgs is not None else store.list_messages(tid))
+    if (t.get('Origin'), t.get('OriginWhy')) != (o, why) or ws:
+        store._exec("UPDATE task SET Origin=?, OriginWhy=?, Workstream=COALESCE(NULLIF(Workstream, ''), NULLIF(?, '')) WHERE TaskId=?", (o, why, ws, tid))
     if t.get('_lifted') and t['_lifted'][0] > int(t.get('TrustedThrough') or 0): _lift(store, t, o)
     if o != 'stranger': _drop_stale_hold(store, t, why)
     return o, why
@@ -396,21 +420,28 @@ RULES = 7
 _SIG = """SELECT t.Status, t.TrustedThrough, t.JoinedLate, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
     (SELECT MAX(MessageId) FROM message WHERE TaskId=t.TaskId) m, (SELECT Gen FROM change_gen WHERE Tbl='trust') g,
     h.Sig, h.HoldJson FROM task t LEFT JOIN origin_hold h ON h.TaskId=t.TaskId WHERE t.TaskId=?"""
+def _sig_own(sig: str) -> list: return (lambda x: x[:6] + x[7:])(json.loads(sig))       # ...its signature but the trust generation
+def _sig(store, r) -> str: return json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['JoinedLate'], r['OriginBase'], store.held_gen(r['g']), senders.start_held(r)])
 def _judged(store, tid, closed: bool = False) -> dict | None:
     """{hold, own (his_own, read only where a hold stands), quiet} for an open task - and a closed one where `closed` - from origin_hold while
-    it is current, else judged and kept. No rule reads a task's status, so a closed task's judgment is kept like an open one's (a closed
-    task's chat read its hold afresh on every read, ~150 statements each)."""
+    it is current, else judged (_hold_of); kept only by the write that moved it (judge), never by a read. No rule reads a task's status, so a
+    closed task's judgment is kept like an open one's."""
     if not tid or not (r := store._one(_SIG, (int(tid),))) or (r['Status'] in ('done', 'dropped') and not closed): return None
-    sig = json.dumps([RULES, r['n'], r['m'], r['TrustedThrough'], r['JoinedLate'], r['OriginBase'], store.held_gen(r['g']), senders.start_held(r)])
-    if r['Sig'] == sig:
+    if r['Sig'] == (sig := _sig(store, r)):
         try: return json.loads(r['HoldJson'])
         except (TypeError, ValueError): pass
-    # ...its thread read once for all three: judging it writes the task row at most, never a message
-    h = _hold(store, int(tid), t := store.get_task(int(tid)) or {}, msgs := store.list_messages(int(tid)))
-    got = {'hold': h, 'own': his_own(store, tid, msgs) if h else None, 'quiet': _quiet(store, int(tid), t, msgs)}
-    # ...kept under what it was judged ON: a write meanwhile (its own lift, another process) leaves it stale, so it is judged again
-    store._exec('INSERT OR REPLACE INTO origin_hold (TaskId, Sig, HoldJson) VALUES (?,?,?)', (int(tid), sig, json.dumps(got)))
+    # ...A READ THAT FINDS IT STALE (a sender's trust moved elsewhere: change_gen 'trust') judges it once for that signature and keeps it in this
+    # process (_READ), never in the store: the task's own next write keeps it there
+    if (hit := _READ.get(k := (id(store), int(tid)))) and hit[0] == sig and hit[2]() is store: return hit[1]
+    got = _hold_of(store, int(tid), store.list_messages(int(tid)))
+    if len(_READ) > 2048: _READ.clear()
+    _READ[k] = (sig, got, weakref.ref(store))
     return got
+_READ: dict = {}          # (store id, task) -> (signature, judgment, the store) a read made where the stored one was stale
+def _hold_of(store, tid: int, msgs) -> dict:
+    "{hold, own, quiet} judged off task `tid` and its thread `msgs`, read once for all three: it writes nothing."
+    h = _hold(store, tid, t := store.get_task(tid) or {}, msgs)
+    return {'hold': h, 'own': his_own(store, tid, msgs) if h else None, 'quiet': _quiet(store, tid, t, msgs)}
 # ...AND WHAT THE HOLD NAMES IS HANDED TO NO AGENT (the red team, 2026-11-24, F5: a stranger's reply on his trusted thread rode his full-power
 # agent's next turn as an event, under a page that said "the agent hears nothing more"): every road that hands a task's messages to its agent -
 # its events, its brief, its context file, a coding seed - leaves these out until his Trust, and then hands them once (events.commit)

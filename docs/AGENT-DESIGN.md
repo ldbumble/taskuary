@@ -95,22 +95,23 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 Tools come in three layers, **the same on every road**: his own CLIs over MCP and an AI card's harness alike.
 
 1. **Feeding.**
-   - One catalogue, every tool up front (the owner, 2026-12-09: "why is it searching tools?"). Every road lists, typed and
-     whole, every tool it may call on the task: Taskuary's own (the browser and hand_over where the task has the browser), every
-     operation of every connection - the task's own connections first (agenttools.systems) - and which services are connected now, as
-     a fact from live state. What does not fit one list is found: a vendor model's thousands of operations (AWS), and connections' operations
-     past SYSTEMS_MAX (OpenAI takes 128 functions in all).
+   - One catalogue, a short list up front, the rest found at once - as the best harnesses defer tools behind a search (the owner,
+     2026-12-09: "anything already connected the agent should know in really short list. it can look into it more what tools are
+     available if it needs it"). Whole up front: the core (CORE: show, propose, ask_owner, end_turn, find_tools, search_messages), the
+     browser and hand_over where the task has the browser, and the tools of a connection the task is about (agenttools.own_systems).
+     Everything else is one line of find_tools' `query` (agenttools.roster): each connected service with the names of its tools, and
+     Taskuary's other tools by name.
    - Every operation of every connection is a tool of its own, generated (systemtools.py, 2026-12-09): its name the
      operation's, its schema from the connector's own definition - an executor's fields, AWS's own service model. A read
      answers its data as JSON; a write is his card. No catch-all, no prose manual between an agent and a system.
    - Each description says what the tool does, in a few lines, never how to behave. A long description means the shape
      is wrong.
-   - The core's size has a test cap.
+   - The core's size has a test cap, and so has the whole list on a task with ten connections.
 2. **Discovery.**
-   - `find_tools` is for what the list lacks: a service not connected (and its way in), an operation past the list, his skills,
-     routines and how-tos. It reads only what is kept - no fetch, no model load - so it answers at once.
-   - What it finds is callable at once on every road. There is no two-hop wrapper, and no re-reading instructions turn
-     after turn.
+   - `find_tools` with a name or `select:a,b` hands those tools whole at once (from what is kept, under 50 ms) and lists them from then
+     on (tools/list_changed); words find tools, services not connected and their way in, his skills and routines.
+   - A tool called by its name runs without a find, and is listed from then on; where a road does not list again, `find_tools` with
+     `run` runs it. A name that is no tool is answered with the closest ones.
 3. **Results.** Every tool answers in one shape:
    - **done:** what Taskuary itself recorded happened. Facts from its records, never an echo of the claim.
    - **not done:** what did not happen, and why.

@@ -1398,7 +1398,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const pileSeen = useRef({ seq: null, at: 0 });
   const seePile = (data) => { const at = Number(data?.generated_at) || 0; if (at >= pileSeen.current.at) pileSeen.current = { seq: data?.live_seq ?? null, at }; };
   const currentRef = useRef(null); const surfaceRef = useRef(null); const speakRef = useRef(null);
-  const noticedRef = useRef(null);      // the context notice the stream already showed this turn
   const only = useRef(null);                                       // "mail" once the owner chose to start with the mail
   const fyiWant = useRef(FYI_PAGE);                                // how many plain FYI the rail asks for whole (funnel.page_fyi)
   // THE CANVAS (2026-09-29): the task view takes the chat body's height, Expand hides the conversation around it, and
@@ -1515,7 +1514,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const stop = new AbortController(); stopRef.current = stop;
     const plain = async () => {
       const endpoint = body.mode === "open" ? "/api/concierge/open" : "/api/concierge/say";
-      return (await api.post(endpoint, body.mode === "say" ? { text: body.text, key: body.key, context_mid: body.context_mid, images: body.images || [], ...(body.view ? { view: body.view } : {}) } : {})).data;
+      return (await api.post(endpoint, body.mode === "say" ? { text: body.text, key: body.key, images: body.images || [], ...(body.view ? { view: body.view } : {}) } : {})).data;
     };
     // The public demo is intentionally a local script. Do not even attempt the streaming AI
     // endpoint: its invented threads should never look like a model is working behind the page.
@@ -1543,11 +1542,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         const error = new Error(ev.error || `${ASSISTANT_NAME} could not answer.`);
         error.code = ev.code; error.detail = ev.detail;
         throw error;
-      }
-      // the thread moved while we were about to speak (PW-052): said now, before the answer, once
-      if (ev.type === "context_update" && ev.say) {
-        setMsgs((m) => [...m, { id: `context${Date.now()}`, role: "assistant", text: ev.say }]);
-        noticedRef.current = ev.say;
       }
       // only real work shows under the dots - a command, a read, a call - never the CLI's own housekeeping
       if (ev.type === "tool_call" && !/^(ToolSearch|TodoWrite|TaskCreate|TaskUpdate|TaskList|Skill)$/.test(ev.name || ""))
@@ -2397,14 +2391,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // ...and NOW NO PAGE CARRIES THE TASK UNDER IT (the owner, 2026-11-05): with Settings, Connections, Reports, the Hub or New on the canvas
       // the question is about that page alone - its view goes, the task beneath does not
       const subject = browsing ? null : tableKey || current || cardRef.current;
-      const ask = () => turn({ mode: "say", text: t, key: subject, context_mid: currentItem?.mid && subject === current ? currentItem.mid : null,
+      const ask = () => turn({ mode: "say", text: t, key: subject,
                                open_card: openCardRef.current, images, ...(view ? { view } : {}) });
       const data = await ask().catch(async (e) => { if (!isCoveragePending(e)) throw e; await new Promise((r) => setTimeout(r, 1200)); return ask(); });
-      if (data.context_update && noticedRef.current !== data.context_update) {   // not already said by the stream event
-        setMsgs((m) => [...m, { id: `context${Date.now()}`, role: "assistant", text: data.context_update }]);
-        say(data.context_update);
-      }
-      noticedRef.current = null;
       if (data.item) {
         landed(data, rowsDrawn.current !== drawn0);      // the words pointed at something: it is on the table now (unless a row was drawn since)
         // ...and the chat window says so: its words ride the card on the canvas, and the owner's line stood alone in the window
@@ -2422,7 +2411,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           setMsgs((m) => [...m, { id: aid, role: "assistant", text: data.say || "", options: data.options || [], chips: data.chips || [], steps: data.steps || [] }]);
         // ...but IN THE CHAT POP-UP a turn that only acted still ends on words (actReceipt): there is no card in it to wear the badge, and the
         // owner's line stood alone over the task (2026-10-27). A drafted reply (`decision`) writes its own receipt
-        else if (winOnRef.current && !data.context_update && !data.decision) { const r = actReceipt(data, tableKey || current); receipt(r.text, r.status); }
+        else if (winOnRef.current && !data.decision) { const r = actReceipt(data, tableKey || current); receipt(r.text, r.status); }
         // WHAT IT BRINGS UP ON THE PAGE (pageView.run): a page opened, a thing pointed at - each a step on this answer as it lands. Nothing is
         // filled or pressed there (the owner, 2026-11-18: "it should just open the task, not do anything on the tasks")
         if (ops.length) {

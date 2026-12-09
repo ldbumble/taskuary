@@ -498,3 +498,25 @@ def test_a_tasks_agent_works_in_a_folder_of_its_own_never_the_shared_scratch():
         held, never = readgate.judge(s, 7, [str(other)], got['cwd'])
         assert held or never, "another task's scratch work is not this task's"
         assert readgate.judge(s, 7, [str(outputs.work_folder(7) / 'mine.md')], got['cwd']) == ([], '')
+
+
+def test_a_task_reopened_resolves_and_compares_no_file_again():
+    """The owner's live app, 2026-12-09: a task's reopen took 5-24 s in turn_versions - every file's path resolved twice for every turn, and each
+    turn's kept copy compared whole with the file, on every open. A file unchanged since a turn is a stat; a comparison is made once while both
+    files stand as they are."""
+    import filecmp, time
+    tid, f = 43, outputs.folder(43) / 'deck.md'
+    f.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        t0 = time.time() - 5
+        f.write_text('version one', encoding='utf-8'); outputs.keep_turn(tid, 3, t0)
+        f.write_text('version two, longer', encoding='utf-8'); os.utime(f, (time.time() + 2, time.time() + 2)); outputs.keep_turn(tid, 9, t0)
+        real_cmp, real_resolve, cmps, bare = filecmp.cmp, outputs.resolve, [], []
+        def cmp(a, b, shallow=True): cmps.append((a, b)); return real_cmp(a, b, shallow)
+        def resolve(t, rel, base=None): (bare.append(rel) if base is None else None); return real_resolve(t, rel, base)
+        with mock.patch.object(filecmp, 'cmp', cmp), mock.patch.object(outputs, 'resolve', resolve):
+            first = outputs.turn_versions(tid); again = outputs.turn_versions(tid)
+        assert [o['turn'] for o in first] == ['comment-3'] and first == again
+        assert bare == [] and len(cmps) <= 1
+    finally:
+        shutil.rmtree(outputs.folder(tid), True); shutil.rmtree(outputs.turns_folder(tid), True)

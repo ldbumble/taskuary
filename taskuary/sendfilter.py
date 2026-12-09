@@ -144,7 +144,7 @@ def call(cli: str, server: str, tool: str, args: dict) -> str:
     finally: s.close()
     said = '\n'.join(str(c.get('text') or '') for c in (r or {}).get('content') or [] if isinstance(c, dict) and c.get('type', 'text') == 'text')
     if (r or {}).get('isError'): raise RuntimeError(said[:500] or f'{server}/{tool} failed')
-    return said[:4000] or 'done, with no words back'
+    return said[:4000] or f'{server}/{tool} answered with no words'
 
 
 def _list(cfg: dict) -> list:

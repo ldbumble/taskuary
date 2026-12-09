@@ -2500,7 +2500,8 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
     from . import origin
     t = store.get_task(tid) or {}
     if not store.task_has_tag(tid, HOLD_TAG) or live_agent(store, tid) or started(store, tid): return None
-    if origin.of_task(store, tid)[0] == 'stranger' or (kind := t.get('Kind')) not in task_kinds.AGENT: return None    # ...it drops the hold
+    origin.judge(store, tid)                    # ...what her line makes the task, written by this arrival: a trusted line drops the hold
+    if origin.of_task(store, tid)[0] == 'stranger' or (kind := t.get('Kind')) not in task_kinds.AGENT: return None
     ok, who = auto_start_ok(store, msg, mid, kind)
     if not ok: not_started(store, tid, who); return False
     store.add_comment(tid, 'router', 'agent', f"{_who_said(msg)}, whom you trust, wrote on it - it starts as if they had opened it.")

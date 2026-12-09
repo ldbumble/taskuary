@@ -1108,7 +1108,7 @@ def tool_calls(rd) -> dict:
     return {'find_tools': c.pop('find_tools', 0), 'run_system': c.pop('run_system', 0), 'typed': sum(c.values()), **dict(c.most_common(12))}
 
 def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> dict:
-    out = Path(out); RUN_SECS_[0] = 1200          # ...a core run is minutes: a turn with nothing new for 5 is a stall, and the whole run stops at 20
+    out = Path(out); RUN_SECS_[0] = 2700          # ...each move is cut at 5 minutes by the walk: 8 real turns plus the probe ran past 20 (2026-12-09, 6/8 played)
     scs = pick(out, 0, n, 0) if n else [s for s in scenarios(out) if s['id'] == task]
     if not scs: raise SystemExit(f'no scenario {task}')
     sweep()

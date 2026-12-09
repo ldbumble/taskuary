@@ -323,9 +323,14 @@ def _kept_copy(tid: int, path: str, made: list):
 
 
 def _same(a, b) -> bool:
-    import filecmp
-    try: return bool(a and b) and filecmp.cmp(a, b, shallow=False)
+    "Do the two files say the same - compared once per pair as they stand (their sizes and stamps in the key), never again on a reopen."
+    try: return bool(a and b) and _same_as_they_stand(str(a), *_stamp(a), str(b), *_stamp(b))
     except OSError: return False
+def _stamp(p): st = os.stat(p); return st.st_size, st.st_mtime_ns
+@lru_cache(maxsize=2048)
+def _same_as_they_stand(a, sa, ta, b, sb, tb) -> bool:
+    import filecmp
+    return sa == sb and filecmp.cmp(a, b, shallow=False)
 
 
 def keep_turn(tid: int, turn: int, since: float) -> list:
@@ -403,13 +408,19 @@ def turn_versions(tid: int) -> list:
     from urllib.parse import quote
     made_ = turns_made(tid)
     if not made_: return []
-    now, out = {r['path']: r for r in listing(tid)}, []
+    # ...OFF THE FOLDER'S ONE LISTING (the owner's live app, 2026-12-09: a reopen resolved every file's path twice for every turn and compared each
+    # kept copy whole, 5-24 s): a file listing found is resolve's answer already (a walk that never follows a link), so it is a stat; a turn's
+    # copy is looked for only where the file changed since that turn, and each comparison is kept while both files stand as they are (_same)
+    now, out, base = {r['path']: r for r in listing(tid)}, [], folder(tid)
     for turn, made in made_:
         for k in made:
-            cur, p = now.get(k['path']), resolve(tid, k['path'])
+            cur = now.get(k['path']); p = base.joinpath(*k['path'].split('/')) if cur else None
+            try: st = p.stat() if p else None
+            except OSError: st = p = None
+            if st and (st.st_mtime, st.st_size) == (k['mtime'], k['size']): continue
             c = resolve(tid, k['path'], turn_folder(tid, turn)) if k.get('kept') else None
             # ...nor one written back since as it was (keep_turn): the file as it is now IS this turn's
-            if cur and p and ((p.stat().st_mtime, p.stat().st_size) == (k['mtime'], k['size']) or _same(c, p)): continue
+            if cur and p and _same(c, p): continue
             mine = {'id': f"output:{k['path']}@{turn}", 'turn': f'comment-{turn}', 'by': f'comment-{turn}'}
             if c:
                 out.append({**row(tid, c, k['path']), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})

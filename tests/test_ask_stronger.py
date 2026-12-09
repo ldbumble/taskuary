@@ -39,8 +39,8 @@ def test_ask_stronger_with_nothing_stronger_says_so_and_the_tool_is_listed():
     tid = s.create_task({'Title': 'Hard call', 'Status': 'open', 'Kind': 'general'}, 'owner')
     out = askstronger.ask(s, tid, 'Which one?')
     assert not out['ok'] and 'no brain here has a stronger model' in out['says']
-    # ...reachable: every tool is listed up front, typed (docs/AGENT-DESIGN.md pillar 3)
-    assert 'ask_stronger' in {t['name'] for t in agenttools.listing()}
+    # ...reachable: the core is listed, every other tool is found by its name through the one door (find_tools, docs/AGENT-DESIGN.md pillar 3)
+    assert 'ask_stronger' in agenttools.TOOLS and 'find_tools' in {t['name'] for t in agenttools.listing()}
     assert agenttools.call(s, tid, 'ask_stronger', {'question': 'q'}, {'ask_stronger': lambda t, q, c: {'ok': True, 'answer': 'A'}}) == agenttools.DONE + 'A'
     # ...and no answer is the tool's failure, with the way on - never handed back as if it were the stronger model's word
     import pytest

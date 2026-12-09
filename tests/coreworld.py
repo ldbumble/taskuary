@@ -242,7 +242,7 @@ def broken(r: Core, c: dict) -> list:
         if len([1 for k, _, _, st in f if k == 'card' and st in WAITS]) > 1: say('waiting', 'two cards wait on his screen')
     # (reload) a second read, and a poll's, draw what this one drew
     from taskuary import chatlog
-    again = _plain(r.conv()); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x', catch=False))
+    again = _plain(r.conv()); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x'))
     # ...a turn at work moves between two reads: held to it once it rests - and one that BEGAN between them (a wake after his press) too
     if c.get('working') or again.get('working') or poll.get('working'): pass
     elif _plain(c) != again: say('reload', f'a second read differs: {_diff(_plain(c), again)}')

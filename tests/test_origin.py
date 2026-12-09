@@ -109,9 +109,10 @@ def test_an_older_strangers_line_that_joins_a_trusted_task_after_his_press_is_he
     origin.raise_to(s, t, 'trusted', 'owner')                                           # his Trust now covers it
     assert origin.of_task(s, t)[0] == 'trusted' and not origin.hold(s, t)
 
-def test_the_card_reads_the_cache_of_task_detail():
+def test_the_card_reads_the_cache_the_arrival_wrote():
+    from taskuary import chatlog
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
-    _mail(s, t, 'someone@vendor.example'); origin.of_task(s, t)
+    _mail(s, t, 'someone@vendor.example'); chatlog.settled(10)
     assert s.get_task(t)['Origin'] == 'stranger'
 
 def test_the_lines_his_press_puts_on_a_start_reach_its_agent_and_vouch_nothing_else(monkeypatch):
@@ -141,10 +142,16 @@ def test_the_lines_his_press_puts_on_a_start_reach_its_agent_and_vouch_nothing_e
     later = _mail(s, t, 'news1@vendor.example')                                         # ...nor their sender's next line
     assert later in origin.withheld(s, t)
 
-def test_reading_the_origin_does_not_touch_the_task_s_update_stamp():
+def test_reading_the_origin_writes_nothing_and_its_judge_leaves_the_update_stamp():
+    """A read of a task writes nothing (the owner, 2026-12-09: "no need to reload or check the task"); the write that brought its mail judges
+    it (origin.judge, on the chat log's worker) - and that judgement must not move UpdatedAt/UpdatedBy and reorder the lists."""
+    from taskuary import chatlog
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
-    _mail(s, t, 'someone@vendor.example'); was = s.get_task(t)
-    origin.of_task(s, t); now = s.get_task(t)
+    _mail(s, t, 'someone@vendor.example'); chatlog.settled(10)
+    s._exec('UPDATE task SET Origin=NULL WHERE TaskId=?', (t,)); was = s.get_task(t)
+    assert origin.of_task(s, t)[0] == 'stranger' and s.get_task(t)['Origin'] is None, 'read, never written'
+    s._exec('DELETE FROM origin_hold WHERE TaskId=?', (t,))
+    assert origin.judge(s, t); now = s.get_task(t)
     assert (now['UpdatedAt'], now['UpdatedBy']) == (was['UpdatedAt'], was['UpdatedBy']) and now['Origin'] == 'stranger'
 
 def test_an_owner_promoted_advisor_idea_is_a_stranger_s_until_the_owner_says_otherwise():

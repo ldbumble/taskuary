@@ -99,9 +99,11 @@ class TheTasksReadAsksEachSettingOnce(unittest.TestCase):
         self.assertEqual(sorted(n for n in set(names) if names.count(n) > 1), [], 'a setting asked again within one read')
 
     def test_the_count_does_not_grow_with_the_store(self):
-        tid = made(); c.get(f'/api/tasks/{tid}')
+        from taskuary import chatlog
+        tid = made(); chatlog.settled(10); c.get(f'/api/tasks/{tid}')       # ...what its mail's own pass writes is that write's, not the read's
         few = len(self.queries(tid))
         for k in range(40): made()
+        chatlog.settled(10)
         # ...as warm as the first: making forty tasks takes long enough on a slow runner that a cache of a second had gone cold, and the read
         # asked once more for that, not for the store's size (Windows CI, 2026-11-18: 123 against 122)
         c.get(f'/api/tasks/{tid}')

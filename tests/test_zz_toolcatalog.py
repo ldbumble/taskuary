@@ -196,21 +196,21 @@ class FreshnessBelongsAtLoadTimeTests(unittest.TestCase):
         s = T.store(); item = self._open_item(s)
         c = self.client(s)
         for words in ('what is in the pipe?', 'next', 'close it'):
-            with mock.patch.object(server, '_refresh_chat_key') as refresh,                  mock.patch.object(terminal, 'live_sessions', return_value=[]):
+            with mock.patch.object(server, '_refresh_chat_context') as refresh,                  mock.patch.object(terminal, 'live_sessions', return_value=[]):
                 r = c.post('/api/concierge/say', json={'text': words, 'key': item['key']})
             self.assertEqual(r.status_code, 200, r.text[:160])
             self.assertFalse(refresh.called, f'{words!r} re-triaged an item that was checked on load')
             self.assertIsNone(r.json().get('context_update'))
         print('  three typed turns -> source polls: 0')
 
-    def test_pulling_an_item_into_the_chat_does_check_it(self):
+    def test_pulling_an_item_into_the_chat_asks_no_provider(self):
+        """A view (the owner, 2026-12-09): what arrives on it comes through its own write and is pushed - nothing reloads or checks it."""
         s = T.store(); item = self._open_item(s)
         c = self.client(s)
-        with mock.patch.object(server, '_refresh_chat_key', return_value={}) as refresh,              mock.patch.object(terminal, 'live_sessions', return_value=[]):
+        with mock.patch.object(server, '_refresh_chat_context', return_value={}) as refresh,              mock.patch.object(terminal, 'live_sessions', return_value=[]):
             r = c.post('/api/concierge/next', json={'key': item['key']})
         self.assertEqual(r.status_code, 200, r.text[:160])
-        self.assertTrue(refresh.called, 'loading an item into the chat must check it for new lines')
-        print('  loading it into the chat -> source polls: 1')
+        self.assertFalse(refresh.called, 'loading an item into the chat asked its provider')
 
 
 class ReadsTests(unittest.TestCase):

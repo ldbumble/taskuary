@@ -139,5 +139,5 @@ def test_an_idea_line_joining_a_colleague_s_task_lowers_it_only_when_it_cites_a_
 def test_a_held_idea_task_whose_citations_are_trusted_is_no_longer_held():
     s = _store(); a = _mail(s, 'erin@northwind.example'); t = _task(s, _idea(s, why=f'mid {a}'))
     s.update_task(t, {'Tags': HOLD_TAG}, 'router')
-    origin.of_task(s, t)
+    origin.judge(s, t)                    # ...by the write that moved what it is judged on (chatlog._job), never a read
     assert HOLD_TAG not in str(s.get_task(t).get('Tags') or '')

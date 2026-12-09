@@ -191,32 +191,39 @@ def history(out, days=14):
     for (tid,) in cx.execute("SELECT DISTINCT TaskId FROM chatlog WHERE Kind='turn' AND At>? ORDER BY TaskId", (since,)).fetchall():
         rows = cx.execute('SELECT Id, Kind, At, Body FROM chatlog WHERE TaskId=? ORDER BY Id', (tid,)).fetchall()
         ev = []
-        # ...an arrival written before rows named their message ('legacy') is the task's next message of the same side, in order
-        left = {own: [m for (m,) in cx.execute(f"SELECT MessageId FROM message WHERE TaskId=? AND Direction {'=' if own else '!='} 'out' ORDER BY MessageId", (tid,))]
-                for own in (True, False)}
+        # ...an arrival written before rows named their message ('legacy') is the task's next message of the same side and channel, in order -
+        # never one a later row names itself (a legacy row took the first message of the task whatever it was, and the same one arrived twice)
+        named = {int(j['mid']) for i, k, at, b in rows if k == 'arrival' and str((j := rw._j(b)).get('mid') or '').isdigit()}
+        left = {own: [(m, c) for m, c in cx.execute(f"SELECT MessageId, Channel FROM message WHERE TaskId=? AND Direction {'=' if own else '!='} 'out' "
+                                                    "ORDER BY MessageId", (tid,)) if m not in named] for own in (True, False)}
         for i, k, at, b in rows:
             j = rw._j(b)
-            if k == 'line' and (j.get('text') or '').strip(): ev.append((at, i, {'do': 'say', 'text': j['text']}))
+            if k == 'line' and (j.get('text') or '').strip(): ev.append((at, i, {'do': 'say', 'text': j['text']}, None))
             elif k == 'arrival':
-                mid = int(j['mid']) if str(j.get('mid') or '').isdigit() else (left[bool(j.get('own'))] or [None])[0]
-                if mid in left[bool(j.get('own'))]: left[bool(j.get('own'))].remove(mid)
+                side = left[bool(j.get('own'))]
+                if str(j.get('mid') or '').isdigit(): mid = int(j['mid'])
+                elif (got := next((x for x in side if not j.get('channel') or x[1] == j['channel']), None)): mid = got[0]; side.remove(got)
+                else: mid = None
                 m = message(cx, mid) if mid else {}
                 if not m and j.get('channel') == 'routine':
                     # ...a routine run has no message: its run's instruction is what started it, given as his words
                     w = cx.execute("SELECT Body FROM comment WHERE TaskId=? AND ActorType='assistant_user' ORDER BY CommentId LIMIT 1", (tid,)).fetchone()
-                    if w: ev.append((at, i, {'do': 'say', 'text': w[0]}))
+                    if w: ev.append((at, i, {'do': 'say', 'text': w[0]}, None))
                     continue
                 if not m: continue
                 if j.get('own') or m['_out']:
                     ev.append((at, i, {'do': 'own', 'channel': m['channel'], 'conversation': m['conversation_id'], 'source': m['source_name'], 'subject': m['subject'],
-                                       'body': m['body'], 'to': m['_to'] if isinstance(m['_to'], list) else []}))
-                else: ev.append((at, i, {'do': 'arrive', 'message': {k_: v for k_, v in m.items() if not k_.startswith('_')}}))
+                                       'body': m['body'], 'to': m['_to'] if isinstance(m['_to'], list) else []}, mid))
+                else: ev.append((at, i, {'do': 'arrive', 'message': {k_: v for k_, v in m.items() if not k_.startswith('_')}}, mid))
         for rid, kind, st, draft, final, at in cx.execute("SELECT ReviewId, Kind, Status, DraftText, FinalText, DecidedAt FROM review WHERE TaskId=? AND DecidedBy='owner'", (tid,)):
             if st not in PRESSED: continue
             edit = final if final and final != draft and not str(final).startswith('{') else ''
-            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], **({'edit': edit} if edit else {})}))
+            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], **({'edit': edit} if edit else {})}, None))
         ev.sort(key=lambda x: (x[0], x[1]))
-        first = next((e for e in ev if e[2]['do'] in ('say', 'arrive')), None)
+        # ...its origin is the arrival that made the task, where one did: an arrival's time is when it was sent, so a message of its thread
+        # that came days before and was filed (a bare link, a picture whose file is gone) sorted first, and the replay began on it
+        made = (cx.execute("SELECT MessageId FROM route WHERE TaskId=? AND Decision='create' ORDER BY RouteId LIMIT 1", (tid,)).fetchone() or [None])[0]
+        first = next((e for e in ev if made and e[3] == made and e[2]['do'] == 'arrive'), None) or next((e for e in ev if e[2]['do'] in ('say', 'arrive')), None)
         if (why := way_out(out, cx, tid)): skipped.append({'task': tid, 'why': why}); continue
         if not first: skipped.append({'task': tid, 'why': 'it starts from neither an arrival nor his words'}); continue
         o = first[2]

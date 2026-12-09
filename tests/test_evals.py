@@ -384,6 +384,42 @@ def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged
     assert brainroute.spent(store(home), pick) and lp.road_off(home, pick) == ''
 
 
+def test_a_replay_begins_on_the_arrival_that_made_its_task_not_the_oldest_line_of_its_thread(tmp_path, monkeypatch):
+    """The real loop, round 4: two replays put his arrival on no task - one began on a bare link a colleague sent days before an Advisor
+    idea made the task, the other on a picture whose file was gone, sent minutes before the line that made it. An arrival's time is when
+    it was sent, so the oldest line of the thread sorted first; and a row from before arrivals named their message took the task's first
+    message whatever it was, so the link arrived twice. The origin is the arrival its route says created the task."""
+    import importlib.util, sqlite3, sys, time as t_
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    spec = importlib.util.spec_from_file_location('realloop_loop', ROOT.parent / 'tools' / 'realloop' / 'loop.py')
+    lp = importlib.util.module_from_spec(spec); spec.loader.exec_module(lp)
+    (tmp_path / 'home').mkdir(); cx = sqlite3.connect(tmp_path / 'home' / 'taskuary.db')
+    cx.executescript("""CREATE TABLE connector (Type, Active); CREATE TABLE session_resume (TaskId, Pick); CREATE TABLE task (TaskId, Title);
+        CREATE TABLE chatlog (Id INTEGER PRIMARY KEY, TaskId, Kind, At, Body, State); CREATE TABLE comment (CommentId, TaskId, ActorType, Body);
+        CREATE TABLE message (MessageId, TaskId, ExternalId, Channel, Subject, BodyText, FromName, FromEmail, ConversationId, SourceName, SourceLink,
+                              Direction, RecipientsJson);
+        CREATE TABLE attachment (AttachmentId, MessageId, Name, ContentType, Inline, Path); CREATE TABLE route (RouteId, MessageId, TaskId, Decision);
+        CREATE TABLE review (ReviewId, TaskId, Kind, Status, DeliveryState, ActError, Reason, DraftText, FinalText, DecidedAt, DecidedBy)""")
+    now, conv = t_.time(), 'teams:northwind-erin'
+    msg = lambda mid, ch, body, frm: cx.execute('INSERT INTO message VALUES (?,1,?,?,?,?,?,?,?,?,?,?,?)',
+                                                (mid, f'{ch}:{mid}', ch, '', body, frm, '', conv, frm, '', 'in', None))
+    msg(10, 'teams', 'https://portal.northwind.example/guide', 'Erin Blake'); msg(11, 'assistant', 'Today is the day you proposed to talk with Erin.', 'Advisor')
+    msg(12, 'teams', 'can we talk at two?', 'Erin Blake')
+    cx.execute("INSERT INTO task VALUES (1, 'Talk with Erin')")
+    cx.executemany('INSERT INTO route VALUES (?,?,1,?)', [(1, 11, 'create'), (2, 12, 'attach')])
+    cx.executemany('INSERT INTO chatlog (TaskId, Kind, At, Body, State) VALUES (1,?,?,?,?)', [
+        ('arrival', now - 600, json.dumps({'own': False, 'channel': 'assistant'}), None),            # ...a row from before arrivals named their message
+        ('arrival', now - 3 * 86400, json.dumps({'mid': 10, 'own': False, 'channel': 'teams'}), None),
+        ('arrival', now - 610, json.dumps({'mid': 11, 'own': False, 'channel': 'assistant'}), None),
+        ('turn', now - 590, json.dumps({'text': 'A time is set up for your press.'}), 'done'),
+        ('arrival', now - 300, json.dumps({'mid': 12, 'own': False, 'channel': 'teams'}), None)])
+    cx.commit(); cx.close()
+    lp.history(tmp_path)
+    sc = json.loads((tmp_path / 'scenarios' / 'h1.json').read_text(encoding='utf-8'))
+    assert sc['origin'] == {'kind': 'line', 'text': 'Today is the day you proposed to talk with Erin.'}
+    assert [m['message']['body'] for m in sc['moves'] if m['do'] == 'arrive'] == ['can we talk at two?']
+
+
 def test_a_gateway_that_only_stalled_skips_that_task_and_the_next_one_runs(tmp_path, monkeypatch):
     import evals.run as er
     ran, waits = [], []

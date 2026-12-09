@@ -104,7 +104,9 @@ def test_a_new_store_never_sees_another_stores_sent_mail():
     """CI 2026-10-05: the cache was keyed by id(store); a closed store's id came back for the next one, and its
     recipients answered for it."""
     import gc
-    for _ in range(200):
+    # ...a few tries: CPython hands a freed id back at once when it does at all, and each try builds two stores (a third of a second each
+    # on a busy runner) - 200 of them ran past the test's minute on Windows CI (2026-12-09) where no id came back
+    for _ in range(12):
         a = MemoryStore(); sent(a, ['gail.moreno@northwind.example']); people.written_to(a); aid = id(a); a.close(); del a; gc.collect()
         b = MemoryStore(); sent(b, ['murray.jones@vendor.example'])
         try:

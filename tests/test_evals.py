@@ -7,6 +7,7 @@ must then fail, and that the ones beside it still pass. The specs themselves are
 scored, and nobody real is in them (CLAUDE.md: invented people only - asserted as the invariant, never by naming a real domain)."""
 import copy, json, re, time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -428,7 +429,9 @@ def test_a_gateway_that_only_stalled_skips_that_task_and_the_next_one_runs(tmp_p
         ran.append(spec['id'])
         return {'task': spec['id'], 'road': road, 'model': model, 'spec': spec, 'owner': {}, 'conversations': {}, 'records': {}, 'sites': [], 'shots': [],
                 'error': 'RuntimeError: did not connect', 'connect': [slow] * 3 if len(ran) == 1 else [{'secs': 1, 'ok': True, 'why': ''}], 'wall': 1.0}
-    monkeypatch.setattr(er, 'run_task', fake); monkeypatch.setattr(er.time, 'sleep', waits.append)
+    # ...the run's own clock only: time.sleep patched for the whole process set every other thread spinning on a sleep that returned at once,
+    # and the run stalled past its minute under them (macOS CI, 2026-12-09)
+    monkeypatch.setattr(er, 'run_task', fake); monkeypatch.setattr(er, 'time', SimpleNamespace(**{**vars(time), 'sleep': waits.append}))
     run = report.load(er.run('standin', tasks=None, out=str(tmp_path / 'r'), shots=False))
     assert len(ran) == len(run['tasks']) > 1 and waits == [er.STALL_WAIT]
     assert run['tasks'][0]['skipped'] == 'no AI (gateway timeout)' and not any(t['skipped'] for t in run['tasks'][1:])

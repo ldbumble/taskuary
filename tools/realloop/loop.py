@@ -345,6 +345,8 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
             if p.poll() is None:
                 kill(p.pid)
                 if not off: row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
+            # ...the walk ends itself with 0, or 1 where it stopped and said why: any other end was done to it, and its record stands as it was
+            elif (code := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {code}): judged as it stood'
         if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
         row.update(judge(rd, sc, road))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)

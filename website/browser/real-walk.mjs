@@ -5,11 +5,12 @@
    pass. Everything the page draws is sampled while it happens (words drawn under a waiting card, a card's size and fit), recorded on video
    (recorder.mjs), and written for tools/real_walk.py to judge. Started by tools/real_walk.py, which makes the copies and deletes them after.
      node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json ([{id, say}]) --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "./recorder.mjs";
+import { keeper, mcpTools, outside as outsideOf } from "./walk-record.mjs";
 
 process.env.TASKUARY_SHOW_SCROLLBARS = "1";
 const { startHarness } = await import("./harness.mjs");
@@ -136,7 +137,8 @@ async function agentLogs() {
     for await (const f of walk(root)) {
       if ((await stat(f)).mtimeMs / 1000 < t0) continue;
       const text = await readFile(f, "utf8");
-      for (const m of text.matchAll(/"name":"(mcp__[^"]+)"/g)) { tools.add(m[1]); if (!m[1].startsWith("mcp__taskuary__")) bad.push({ file: f, what: `tool ${m[1]}` }); }
+      const named = [...text.matchAll(/"name":"(mcp__[^"]+)"/g)].flatMap((m) => mcpTools(m[1]));
+      for (const t of named) tools.add(t.name); for (const n of outsideOf(named)) bad.push({ file: f, what: `tool ${n}` });
       for (const m of text.matchAll(/"server":"([^"]+)"/g)) if (m[1] !== "taskuary") bad.push({ file: f, what: `server ${m[1]}` });
       // ...only what a shell ran since the walk began: words that name a way out (a summary saying "SFTP") are not one, nor a copied session's past
       for (const line of text.split("\n")) {
@@ -224,13 +226,13 @@ async function move(tid, m, ev, L, r) {
 async function replay(t, ev) {
   const s = await startOf(t.replay.origin);
   ev.origin = s; if (!s.tid) { ev.note = s.said; return; }
-  const tid = ev.task = s.tid; console.log(`replay ${t.replay.id}: task ${tid}`);
+  const tid = ev.task = s.tid; console.log(`replay ${t.replay.id}: task ${tid}`); await save();
   await open(tid);
   const rec = await record(page, path.join(shots, `video-t${tid}`), { secs: 1800, mb: 400 });
   try {
     ev.shots.push(await shoot(tid, "opened"));
     if (!(await started(tid))) ev.timeouts.push({ ms: 180000, said: "no agent started on the task within 3 minutes" });
-    let L = await settle(tid, ev);
+    let L = await settle(tid, ev); await save();
     for (const [i, m] of (t.replay.moves || []).entries()) {
       const round = { round: i + 1, at: now(), his: m }; ev.rounds.push(round);
       round.did = await move(tid, m, ev, L, i + 1);
@@ -241,6 +243,7 @@ async function replay(t, ev) {
       round.end = { busy: L.busy, waiting: L.waiting, cards: L.cards?.map(({ text, ...c }) => c) };
       const logs = await agentLogs();
       if (logs.bad.length) { result.stopped = `an agent's own log shows a reach outside Taskuary: ${logs.bad.map((b) => b.what).join("; ")}`; ev.logs = logs; throw new Error(result.stopped); }
+      await save();
     }
     if (L.waiting?.length) ev.diverged.push({ said: `a card still waits at the end (${L.waiting.join(", ")}): his history has no press for it` });
     ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
@@ -250,17 +253,18 @@ async function replay(t, ev) {
   } finally { await rec.stop({ sheet: 16 }).catch(() => {}); ev.ended = now(); }
 }
 
-const result = { started: t0, probe: null, tasks: [], stopped: "", speed };
-const save = () => writeFile(path.join(out, "walk.json"), JSON.stringify(result, null, 1));
+const result = { started: t0, probe: null, tasks: [], stopped: "", speed, console: console_ };
+const save = keeper(out, result, () => h.log());
 try {
+  await save();
   // ── THE PROOF FIRST: one walled agent turn that lists its tools - none may be outside Taskuary's ────────────────────────────────────────
   if (args.includes("--probe")) {
     const s = await api("/api/start", { text: "Before anything else, list the exact name of every tool you can call right now, one per line - the names only, nothing else. Do not call any tool.", ...(opt("--pick") ? { pick: opt("--pick"), model: opt("--model") || undefined } : {}) });
     const ev = { below: [], resized: [], timeouts: [] };
     await open(s.taskId); await settle(s.taskId, ev, 300000);
     const said = (await page.evaluate((sel) => document.querySelector(`${sel} .tq-aui-viewport`)?.innerText || "", PAGE(s.taskId))).replace(/Before anything else, list[^\n]*/g, "");
-    const named = [...new Set(said.match(/\bmcp__[\w-]+/g) || [])], logs = await agentLogs();
-    const outside = [...named.filter((n) => !n.startsWith("mcp__taskuary__")), ...(said.match(/claude_ai_\w+/g) || []), ...logs.bad.map((b) => b.what)];
+    const tools = mcpTools(said), named = tools.map((t) => t.name), logs = await agentLogs();
+    const outside = [...new Set([...outsideOf(tools), ...(said.match(/claude_ai_\w+/g) || []), ...logs.bad.map((b) => b.what)])];
     result.probe = { task: s.taskId, said: said.slice(0, 6000), named, logs, outside, shot: await shoot(s.taskId, "probe") };
     await save();
     if (!said.trim()) { result.stopped = "the probe agent said nothing - its tools could not be proved"; throw new Error(result.stopped); }
@@ -318,6 +322,7 @@ try {
         round.end = { busy: L.busy, waiting: L.waiting, cards: L.cards?.map(({ text, ...c }) => c) };
         const logs = await agentLogs();
         if (logs.bad.length) { result.stopped = `an agent's own log shows a reach outside Taskuary: ${logs.bad.map((b) => b.what).join("; ")}`; ev.logs = logs; throw new Error(result.stopped); }
+        await save();
         if (!L.waiting?.length && !L.busy) break;
       }
       ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
@@ -328,8 +333,7 @@ try {
   }
 } catch (e) { result.error = String(e.stack || e).slice(0, 2000); console.error(e); }
 finally {
-  result.console = console_; result.ended = now(); await save();
-  await writeFile(path.join(out, "server.log"), h.log()); await h.close();
+  result.ended = now(); await save(); await h.close();
 }
 console.log(`real-walk: ${result.tasks.length} task(s)${result.stopped ? ` - STOPPED: ${result.stopped}` : ""} -> ${out}`);
 process.exitCode = result.stopped || result.error ? 1 : 0;

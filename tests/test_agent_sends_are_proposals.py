@@ -233,6 +233,62 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
         self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([o for o, _ in self.calls], ['start_instances'])
 
 
+class AnAzureCallIsWhatItsMethodIs(unittest.TestCase):
+    """The real loop: an agent on a task to fix two alerts found the Azure card could only GET, wrote a script nobody could run and ended with
+    no card raised - a connection at full Authority with no write he could press. The ARM tool takes any method by the road the AWS card
+    rides: a GET reads, anything else is his card (locked rule 9), and his press runs exactly that."""
+    PATH = '/subscriptions/s1/resourceGroups/portal/providers/Microsoft.Insights/metricAlerts/cpu-high'
+    def setUp(self):
+        from taskuary import azure
+        s = server.store
+        self.tid = s.create_task({'Title': 'Fix the Northwind portal alerts', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.card = s.get_connector_by_type('azure')
+        s.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 1, 'Roles': 'report,tool'}, 'test')
+        self.calls = calls = []
+
+        def send(method, url, tok, **kw):
+            calls.append((method, url, kw.get('json')))
+            return mock.Mock(status_code=200, content=b'{}', json=lambda: {'name': 'cpu-high', 'properties': {'enabled': True}})
+        self.patches = [mock.patch.object(azure, '_send', send), mock.patch.object(azure, 'token', lambda cfg, scope: 'tok')]
+        for p in self.patches: p.start()
+
+    def tearDown(self):
+        for p in self.patches: p.stop()
+        server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 0}, 'test')
+
+    def _call(self, who, **body): return c.post('/api/tools/run', headers=who, json={'type': 'azure', 'task_id': self.tid, 'why': 'w', 'path': self.PATH, **body})
+
+    def test_an_agents_get_runs_and_anything_else_waits_for_his_press(self):
+        r = self._call(agent(self.tid))
+        self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([m for m, *_ in self.calls], ['GET'])
+        body = {'properties': {'enabled': True}}
+        for method in ('PUT', 'post', 'DELETE', 'patch'):
+            del self.calls[:]
+            r = self._call(agent(self.tid), method=method, body=body)
+            self.assertEqual(r.status_code, 202, (method, r.text)); self.assertTrue(r.json()['queued'])
+            self.assertEqual(self.calls, [], method)                       # nothing ran before the press
+        proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
+        self.assertEqual([(m, j) for m, _, j in self.calls], [('PATCH', body)])           # ...and his press runs exactly that
+        self.assertTrue(self.calls[0][1].startswith('https://management.azure.com/subscriptions/s1/'))
+        # ...and its card says what runs, never "read"
+        words = proposals.tool_words(server.store, {'type': 'azure', 'method': 'patch', 'path': self.PATH})
+        self.assertTrue(words.startswith(f'run PATCH {self.PATH}'), words)
+
+    def test_the_executor_itself_only_reads_unpressed(self):
+        from taskuary import azure
+        with self.assertRaises(PermissionError): azure.run_azure({'path': self.PATH, 'method': 'DELETE'})
+        with self.assertRaises(ValueError): azure.run_azure({'path': self.PATH, 'method': 'CONNECT', '_write': True})
+        self.assertEqual(self.calls, [])
+        for cfg in ({}, {'method': 'get'}, {'method': ' GET '}):
+            self.assertTrue(azure.is_read(cfg), cfg); self.assertEqual(scopes.reaches('azure', cfg), '', cfg)
+        for cfg in ({'method': 'PUT'}, {'method': ['GET']}, {'method': 'GET x'}):
+            self.assertFalse(azure.is_read(cfg), cfg); self.assertTrue(scopes.reaches('azure', cfg), cfg)
+
+    def test_the_owner_still_runs_a_write_directly(self):
+        r = self._call(owner(), method='POST', path=self.PATH + '/restart')
+        self.assertTrue(r.json().get('ok'), r.text); self.assertEqual([m for m, *_ in self.calls], ['POST'])
+
+
 class WhatReaches(unittest.TestCase):
     def test_every_write_to_a_connector_waits_for_his_press(self):
         """The owner, 2026-11-25: "to write to the systems or any connector should require approval mechanically". Every executor that is

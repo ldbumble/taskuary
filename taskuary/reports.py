@@ -667,7 +667,7 @@ def run_cwlogs(cfg):
 
 
 def run_azure(cfg):
-    """{"path", "api_version"} - GET any Azure Resource Manager object. See azure.py."""
+    """{"path": "/subscriptions/<id>/...", "api_version", "method": "GET", "body": {}} - any Azure Resource Manager call: a GET reads; PUT, PATCH, POST or DELETE changes it, on the owner's press."""
     from .azure import run_azure as _run
     return _run(cfg)
 

@@ -778,8 +778,9 @@ def tool_words(store, p: dict) -> str:
     if (h := head(act, p)): return h[:1].lower() + h[1:]
     verb = {'read': 'read', 'write': 'write', 'admin': 'run'}.get(scopes.needs(t), 'run')
     if t.endswith('_move'): verb = 'move'
-    # ...a call that is not the read its executor is classed as (an AWS operation that changes something) is said as what it runs
-    if verb == 'read' and scopes.reaches(t, p): verb = 'run'
+    # ...a call that is not the read its executor is classed as (an AWS operation that changes something, an ARM PUT) is said as what it
+    # runs - its method with it, where the call names one
+    if verb == 'read' and scopes.reaches(t, p): verb = ' '.join(('run', str(p.get('method') or '').upper())).strip()
     where = next((str(p[k]) for k in WHERE_KEYS if p.get(k)), '')
     # ...A SQL STATEMENT IS NAMED BY WHAT IT DOES, read off its own grammar in its leading clause ("delete from invoices"): a DELETE is never
     # "read this query", whichever field names it (databases.code, the one reader) - and the code itself stands once, in the card's body

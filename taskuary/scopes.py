@@ -115,7 +115,7 @@ ACTIONS = {
     'handbook_search': 'read', 'handbook_write': 'write', 'handbook_vote': 'write',
     'hub_search': 'read', 'hub_write': 'write', 'hub_vote': 'write', 'hub_comment': 'write',
     'aws': 'read', 's3_object': 'read', 'cloudwatch_logs': 'read',     # aws: its Describe/List/Get operations; any other is his press (reaches)
-    'azure': 'read', 'azure_blob': 'read', 'azure_logs': 'read',
+    'azure': 'read', 'azure_blob': 'read', 'azure_logs': 'read',       # azure: its GETs; any other method is his press (reaches)
     'entra_users': 'read', 'entra_groups': 'read', 'entra_signins': 'read', 'entra_licenses': 'read',
     'prometheus': 'read', 'datadog': 'read',
     # search and page-reading: they fetch, nothing upstream moves
@@ -207,8 +207,10 @@ REACHES = {
     **{f'{t}_assign': f'assigns a {n} item to somebody - {n} tells them' for t, n in _TRACKERS.items()},
     **{f'{t}_close': f'moves a {n} item to done - {n} tells the people following it' for t, n in _TRACKERS.items()},
 }
-# ...and the AWS card's any-operation call is what its operation is (aws.is_read): SES sends, EC2 terminates, S3 takes an upload
-AWS_ACTS = 'runs an AWS operation that is not a read - it may send, change or delete'
+# ...and a cloud card's any-call executor is what its call is, by its own module's one rule (aws.is_read: SES sends, EC2 terminates, S3
+# takes an upload; azure.is_read: an ARM PUT, PATCH, POST or DELETE) - what his press would do, in words for his card
+BY_CALL = {'aws': 'runs an AWS operation that is not a read - it may send, change or delete',
+           'azure': 'runs an Azure Resource Manager call that is not a read - it may change, start or delete a resource'}
 # ...AND EVERY OTHER WRITE WAITS FOR HIS PRESS TOO (the owner, 2026-11-25: "why would file uploads, QuickBooks bills or Intacct records have
 # their own rules? ... to write to the systems or any connector should require approval mechanically"). What an executor IS is its line in
 # ACTIONS above - a read runs, anything else (an unclassified one included) is a card - so there is no list of quiet writes to keep. The one
@@ -257,9 +259,9 @@ def _kind(action, cfg, tool) -> str:
     if a == 'mcp':
         from .gate import kind_of_tool
         return 'read' if kind_of_tool(tool, (tool or {}).get('sends')) == 'read' else 'send_connector'
-    if a == 'aws':
-        from .aws import is_read
-        return 'read' if is_read(cfg) else 'send_connector'
+    if a in BY_CALL:
+        import importlib
+        return 'read' if importlib.import_module(f'.{a}', __package__).is_read(cfg) else 'send_connector'
     from . import databases
     if a == 'graphql': return 'read' if all(_gql_op(q) in ('query', 'subscription') for q in databases.stated(cfg) or ['']) else 'send_connector'
     if a in databases.SQL: return databases.kind(cfg)          # ...a SQL statement is what its grammar does, whatever field carried it
@@ -274,7 +276,7 @@ def reaches(action, cfg: dict = None, tool: dict = None, store=None, tid=None) -
     a = (action or '').strip().lower()
     if k == 'spend': return pp.over(store, tid, a)
     if k == 'unknown' and a in ONCE: return f"runs {(cfg or {}).get(ONCE[a]) or 'one'} on {a.capitalize()}, which you have not run before - {pp.why(k)}; once you have, it runs without asking"
-    if a in ('mcp', 'aws', 'graphql'): return REACHES['mcp'] if a == 'mcp' else AWS_ACTS if a == 'aws' else REACHES['graphql']
+    if a in BY_CALL: return BY_CALL[a]
     if a in REACHES: return REACHES[a]
     from .reports import card_of
     from . import databases

@@ -1,9 +1,11 @@
 """Azure connector - client-credentials tokens over plain requests, the same app-registration
 road Outlook/Teams already ride (leave the card blank and it borrows the Outlook app; one
 registration can hold Graph permissions AND Azure RBAC roles). Three report/tool types:
-'azure' GETs ANY Azure Resource Manager path, 'azure_blob' reads or lists a storage
-container, 'azure_logs' runs KQL against a Log Analytics workspace. The app needs a role
-on the target: Reader for ARM, Storage Blob Data Reader, Log Analytics Reader.
+'azure' calls ANY Azure Resource Manager path (a GET reads; any other method is a write that
+runs on his press - is_read), 'azure_blob' reads or lists a storage container, 'azure_logs'
+runs KQL against a Log Analytics workspace. The app needs a role on the target: Reader for
+ARM reads (Contributor or a narrower role for what it changes), Storage Blob Data Reader,
+Log Analytics Reader.
 """
 import json, os, re, requests
 from datetime import datetime
@@ -27,11 +29,13 @@ def token(cfg: dict, scope: str) -> str:
     return r.json()['access_token']
 
 
-def _get(url, tok, **kw):
-    r = requests.get(url, headers={'Authorization': f'Bearer {tok}', 'x-ms-version': STORAGE_VER},
-                     timeout=60, **kw)
+def _send(method, url, tok, **kw):
+    r = requests.request(method, url, headers={'Authorization': f'Bearer {tok}', 'x-ms-version': STORAGE_VER},
+                         timeout=60, **kw)
     if r.status_code >= 400: raise RuntimeError(f'{r.status_code}: {r.text[:300]}')
     return r
+
+def _get(url, tok, **kw): return _send('GET', url, tok, **kw)
 
 
 def _subs(tok) -> list:
@@ -292,13 +296,26 @@ def test_entra(cfg: dict) -> dict:
                                   + (f" · not permitted: {', '.join(missing)}" if missing else '')}
 
 
+# WHAT ONLY LOOKS is ARM's own verb: a GET reads. Every other method changes, starts or deletes something (a POST action too: restart, run a
+# command, list a key) - the one line the gate reads (scopes.BY_CALL, rule 9), as an AWS call is what its operation is (aws.is_read)
+METHODS = ('GET', 'PUT', 'PATCH', 'POST', 'DELETE')
+def _method(cfg) -> str: return str((cfg or {}).get('method') or 'GET').strip().upper()
+def is_read(cfg: dict) -> bool: return _method(cfg) == 'GET'
+
+
 def run_azure(cfg: dict):
-    """{"path": "/subscriptions/<id>/..." (or a full https URL), "api_version",
-    "path_expr": "a.b"} - GET any ARM object with the app's token. An ARM list (a 'value'
-    array) comes back row-capped and honest; a single object comes back as JSON."""
+    """{"path": "/subscriptions/<id>/..." (or a full https URL), "api_version", "method": "GET",
+    "body": {}, "path_expr": "a.b"} - any ARM call with the app's token. An ARM list (a 'value'
+    array) comes back row-capped and honest; a single object comes back as JSON.
+
+    READ IS READ, as on the AWS card (aws.run_aws): a method that is not GET runs only with `_write` - his press on its card
+    (proposals._run), or his own call on a card at write."""
     from .reports import row_limit, rows_out, BODY_CHARS
     from .aws import dot_path
-    path = str(cfg.get('path') or '')
+    path, method = str(cfg.get('path') or ''), _method(cfg)
+    if method not in METHODS: raise ValueError(f"method must be one of {', '.join(METHODS)}")
+    if not is_read(cfg) and not cfg.get('_write'):
+        raise PermissionError(f'{method} {path} is not a read - it runs only on your press, as a card on a task')
     if path.startswith('http'):
         # the header carries the app's management token, so a full URL may only point at ARM itself
         # - one typed by an agent used to take the token anywhere (audit 2026-09-02)
@@ -308,7 +325,14 @@ def run_azure(cfg: dict):
     else: url = ARM + '/' + path.lstrip('/')
     params = dict(cfg.get('params') or {})
     params.setdefault('api-version', cfg.get('api_version') or '2022-12-01')
-    data = _get(url, token(cfg, f'{ARM}/.default'), params=params).json()
+    tok = token(cfg, f'{ARM}/.default')
+    if is_read(cfg): data = _get(url, tok, params=params).json()
+    else:
+        r = _send(method, url, tok, params=params, **({'json': cfg['body']} if cfg.get('body') is not None else {}))
+        # ...a write ARM took and answers nothing to (202 Accepted, 204) says so with its status, never an empty "ok"
+        try: data = r.json() if r.content else None
+        except ValueError: data = None
+        if data is None: return f'{method} {path} - {r.status_code}', ''
     if cfg.get('path_expr'): data = dot_path(data, cfg['path_expr'])
     if isinstance(data, dict) and isinstance(data.get('value'), list): data = data['value']
     if isinstance(data, list):

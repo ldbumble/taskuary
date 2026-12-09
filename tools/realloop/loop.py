@@ -1095,7 +1095,8 @@ CORE = 'h1500'      # ...routine + three networks' posts + the browser + his thr
 def played(rd) -> dict:
     "How far the replay got: his moves played of all, and what stopped it."
     w = jr(Path(rd, 'walk.json'), {}) or {}; e = (w.get('tasks') or [{}])[0]; n = len((jr(Path(rd, 'tasks.json'), [{}]) or [{}])[0].get('replay', {}).get('moves') or [])
-    return {'moves': f"{len(e.get('rounds') or [])}/{n}", 'stopped': rw._cut(str(w.get('error') or w.get('stopped') or ''), 160)}
+    cuts = '; '.join(dict.fromkeys(t.get('said') or f"cut at {t.get('ms', 0) // 1000} s" for t in e.get('timeouts') or []))
+    return {'moves': f"{len(e.get('rounds') or [])}/{n}", 'stopped': rw._cut(str(w.get('stopped') or w.get('error') or cuts), 200)}
 
 def tool_calls(rd) -> dict:
     "The replayed task's tool calls by name (find_tools and run_system named first), off the run's own log."

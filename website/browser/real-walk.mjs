@@ -24,6 +24,13 @@ const t0 = now();
 
 const h = await startHarness({ capture: home, agentHome, captureLog: log });
 const page = await h.newPage(); await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
+// ...NOTHING WAITS SILENTLY (2026-12-09: a replay sat 40 minutes in one settle and its stale server.log was read as a hung server): every
+// call into the page is cut at 30 s, every step is logged with its time, and a replay with no step for WATCH_S is ended with where it stood
+const cut = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error(`${what}: no answer in ${ms / 1000} s`); })]);
+for (const k of ["evaluate", "screenshot", "$", "$$", "reload"]) { const f = page[k].bind(page); page[k] = (...a) => cut(f(...a), 30000, `page.${k}`); }
+for (const k of ["type", "press", "sendCharacter"]) { const f = page.keyboard[k].bind(page.keyboard); page.keyboard[k] = (...a) => cut(f(...a), 120000, `keyboard.${k}`); }
+const WATCH_S = +opt("--watch-secs", "480"), last = { what: "start", at: Date.now() };
+const step = (what) => { Object.assign(last, { what, at: Date.now() }); console.log(`${new Date().toISOString().slice(11, 19)} ${what}`); };
 // ...SPEED (the owner, 2026-12-08: "including browsers and speed"): every load and open timed as he waits for it - until the page holds what it
 // opened and its reads are back; over 1 s is a finding
 // ...`drawn_ms` when it is on screen, `ms` once its reads are back too, `slow` the reads it waited longest on (what to fix)
@@ -178,8 +185,10 @@ const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => 
 // ── settle: the turn ends, sampled every 700 ms for words under a waiting card and cards that change size ────────────────────────────────
 // ...A CARD THAT WAITS ENDS THE TURN (the server calls a turn held on its card working: 45 minutes waited on one, 2026-12-09), and a turn with
 // nothing new on the page for STALL_MS is said stalled and left - never waited on
-const STALL_MS = +opt("--stall-secs", "300") * 1000;
-async function settle(tid, ev, ms = TURN_MS) {
+// ...and a turn has MOVE_MS at most (the owner: "a run should take about 10 minutes at most")
+const STALL_MS = +opt("--stall-secs", "180") * 1000, MOVE_MS = +opt("--move-secs", "300") * 1000;
+async function settle(tid, ev, ms = Math.min(TURN_MS, MOVE_MS)) {
+  step(`settle ${tid}`);
   const end = Date.now() + ms, sizes = {}; let calm = 0, L, sig = "", moved = Date.now();
   await sleep(1500);
   while (Date.now() < end) {
@@ -187,14 +196,19 @@ async function settle(tid, ev, ms = TURN_MS) {
     if (L.drawn) {
       if (L.below) { const last = ev.below.at(-1); if (!last || last.said !== L.below) ev.below.push({ at: now(), waiting: L.waiting, said: L.below, shot: await shoot(tid, "below-card") }); }
       for (const c of L.cards) { const s = sizes[c.key]; if (s && c.state === s.state && (Math.abs(s.w - c.w) > 2 || Math.abs(s.h - c.h) > 2)) ev.resized.push({ at: now(), key: c.key, state: c.state, was: [s.w, s.h], now: [c.w, c.h] }); sizes[c.key] = c; }
-      const sig_ = JSON.stringify([L.items.length, L.items.at(-1), L.cards.map((c) => [c.key, c.state]), L.busy]);
+      // ...a working mark's running clock is no news: digits are left out of what counts as something new
+      const sig_ = JSON.stringify([L.items.length, L.items.at(-1), L.cards.map((c) => [c.key, c.state]), L.busy]).replace(/\d+/g, "");
       if (sig_ !== sig) { sig = sig_; moved = Date.now(); }
       if (Date.now() - moved > STALL_MS) { ev.timeouts.push({ at: now(), ms: STALL_MS, said: "stalled: nothing new on the page" }); console.log(`settle ${tid}: stalled`); return L; }
-      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) { if (L.waiting?.length || !(await working(tid))) return L; calm = 0; }
+      // ...a card that waits ends the turn even under a working mark (2026-12-09: the page drew "working" under a waiting card, and the
+      // replay waited on it 40 minutes)
+      if (L.busy && !L.waiting?.length) calm = 0; else if ((calm += 700) >= 5000) { if (L.waiting?.length || !(await working(tid))) return L; calm = 0; }
+      if (L.busy && L.waiting?.length && !ev.busyUnderCard) { ev.busyUnderCard = true; (ev.diverged ||= []).push({ at: now(), said: `the page shows the turn working while card ${L.waiting.at(-1)} waits for his press` }); }
     }
     await sleep(700);
   }
-  ev.timeouts.push({ at: now(), ms }); return L;
+  ev.timeouts.push({ at: now(), ms, said: `the turn had not ended after ${ms / 1000} s${L?.waiting?.length ? `, card ${L.waiting.at(-1)} waiting` : L?.busy ? ", the page showing it working" : ""}` });
+  console.log(`settle ${tid}: cut at ${ms / 1000} s`); return L;
 }
 
 // ── A REPLAY OF HIS OWN TASK (tools/realloop): its first arrival taken in again on the real arrival road, or his first words through New - then
@@ -264,7 +278,7 @@ async function dismiss(tid, w, ev, r, why) {
   const b = w.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off);
   (ev.diverged ||= []).push({ round: r, said: `${why}: card ${w.key} (${w.kind}) ${b ? "dismissed as not his" : "has no Dismiss - left waiting, nothing pressed"}` });
   if (!b) return null;
-  const at = now(), first = await press(tid, w.key, b.id);
+  step(`dismiss card ${w.key}: ${why}`); const at = now(), first = await press(tid, w.key, b.id);
   ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, auto: "dismissed, not his", text: w.text, size_before: { w: w.w, h: w.h } });
   return b;
 }
@@ -293,7 +307,7 @@ async function replay(t, ev) {
       const asks = L.cards?.find((c) => c.key === L.waiting?.at(-1))?.kind === "questions";
       if (L.waiting?.length && m.do !== "press" && !(asks && m.do === "say")) { const x = await pressShown(tid, ev, L, i + 1); L = x.L; if (x.end) break; }
       const round = { round: i + 1, at: now(), his: m }; ev.rounds.push(round);
-      round.did = await move(tid, m, ev, L, i + 1);
+      step(`move ${i + 1}: ${m.do}`); round.did = await move(tid, m, ev, L, i + 1); step(`move ${i + 1}: ${round.did}`);
       ev.shots.push(await shoot(tid, `move${i + 1}-${m.do}`));
       L = await settle(tid, ev);
       ev.shots.push(await shoot(tid, `move${i + 1}-end`));
@@ -314,6 +328,11 @@ async function replay(t, ev) {
 
 const result = { started: t0, probe: null, tasks: [], stopped: "", speed, console: console_, dialogs };
 const save = keeper(out, result, () => h.log());
+setInterval(async () => {
+  if (Date.now() - last.at < WATCH_S * 1000) return;
+  result.stopped = `the replay stood ${Math.round((Date.now() - last.at) / 1000)} s at "${last.what}" with nothing moving - ended there`; console.error(result.stopped);
+  result.ended = now(); await save().catch(() => {}); await h.close().catch(() => {}); process.exit(3);
+}, 15000).unref();
 try {
   await save();
   // ── THE PROOF FIRST: one walled agent turn that lists its tools - none may be outside Taskuary's ────────────────────────────────────────

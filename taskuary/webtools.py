@@ -300,7 +300,7 @@ def search(store, tid: int, q: str, brain, system, fetch) -> str:
     web_search and the tool server's (agenttools: an API card's agent on its harness CLI): `system(card)` runs a search card, `fetch(url)` a page."""
     if callable(getattr(brain, 'search', None)):
         try: return _cut(brain.search(q))
-        except Exception as e: logger.info(f'apiagent: task {tid} native search refused, trying a search card - {e}')
+        except Exception as e: logger.info(f'webtools: task {tid} native search refused, trying a search card - {e}')
     cards = [c for c in store.list_connectors() if c['Type'] in SEARCHERS and c['Active'] and c.get('HasSecret')]
     if cards: return system({'type': cards[0]['Type'], 'connector_id': cards[0]['ConnectorId'], 'query': q})
     from urllib.parse import quote

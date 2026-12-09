@@ -766,7 +766,6 @@ def pair_of(run) -> tuple: return tuple(Path(str(run).replace('\\', '/')).name.r
 # Its brief is the bug's SHAPE ONLY, made by code from what is safe in a finding: the route and its wait, the tool and what it was answered,
 # the axis, the pillar, the files. Free text is cleaned: quoted words, addresses, links, long ids and every capitalised word that is not the
 # product's or the connector catalogue's own name are dropped - his people, companies and subjects never leave the laptop
-QUEUE_N = 8
 def _known() -> set:
     w = {'Taskuary', 'Claude', 'Codex', 'HIPAA', 'AI', 'API', 'CLI', 'MCP', 'SQL', 'UI', 'URL', 'JSON', 'PDF', 'CPU', 'OK', 'Try', 'Send', 'Approve',
          'Dismiss', 'Continue', 'Advisor', 'Assistant', 'New', 'Fixed', 'Windows', 'Git', 'GitHub', 'GitLab', 'The', 'A', 'An', 'It', 'Its', 'No',
@@ -804,24 +803,55 @@ def shape(g, known) -> str:
 
 def root_id(root) -> str: import hashlib; return hashlib.sha1(root.encode()).hexdigest()[:8]
 
-def cloud_queue(out, groups):
-    """%TEMP%/tq-real/cloud-queue.json: the next QUEUE_N roots by severity on disjoint files, for cloud fixers - each with its runs, so a commit
-    naming "[root <id>]" is rechecked. An entry the coordinator marked dispatched keeps that mark (and its place) until its root is gone."""
+def done_roots(out) -> set:
+    "Roots a fixer already pushed or found fixed: fixes.jsonl and the loop log's fixer lines, by their words."
+    got = {norm(x.get('root')) for x in jl(Path(out, 'fixes.jsonl')) if x.get('fixed') or 'already fixed' in str(x.get('why')).lower()}
+    log = Path(out, 'loop.log').read_text(encoding='utf-8', errors='replace') if Path(out, 'loop.log').exists() else ''
+    got |= {norm(r) for r, why in re.findall(r'fixer \d+ (?:PUSHED \S+|did not fix): (.*?) - (.*)', log) if 'PUSHED' in why or 'already fixed' in why.lower()}
+    got |= {norm(r) for r in re.findall(r'fixer \d+ PUSHED \S+: (.*?) - ', log)}
+    return got
+
+def backlog(out, since='r004', most=30):
+    """THE WHOLE BACKLOG for cloud fixers (cloud-queue.json): every root of every round from `since` on, minus what a fixer pushed or found fixed
+    and what is dispatched, merged by the file it centres on into at most `most` groups a fixer can own - each on files no other group
+    names, highest severity first (a newer round's findings count double). Shape only (shape/bare): nothing of his data."""
     p, known = Path(out, 'cloud-queue.json'), _known()
     old = {e['id']: e for e in (jr(p, {}) or {}).get('roots') or []}
-    keep = [e for e in old.values() if e.get('status', 'queued') != 'queued']        # ...dispatched to the cloud or to a local agent
-    taken, got, busy = {f for e in keep for f in e['files']}, list(keep), at_work(out)      # ...nor a root a local fixer left at work holds
-    for g in groups:
-        if len(got) >= QUEUE_N + len(keep): break
-        i, fs = root_id(g['root']), set(g['sources'][:2])
-        if i in old and old[i].get('status', 'queued') != 'queued' or fs & taken or g['root'][:100] in busy: continue
-        taken |= fs
-        got.append({'id': i, 'title': bare(g['root'], known), 'pillar': g['pillar'], 'files': sorted(fs), 'severity': {'high': g['high'], 'findings': g['n']},
-                    'runs': [list(x) for x in sorted({pair_of(r) for r in g['runs']})], 'brief': shape(g, known), 'status': 'queued',
-                    'commit_tag': f'[root {i}]'})
+    keep = [e for e in old.values() if e.get('status', 'queued') != 'queued']
+    gone = done_roots(out) | {norm(t) for e in keep for t in [e['title'], *e.get('covers', [])]}
+    rows = []
+    for rnd in sorted(Path(out).glob('r[0-9]*')):
+        if rnd.name < since or not rnd.name[1:].isdigit(): continue
+        rows += [{**x, '_w': 1 + (rnd.name > since)} for p_ in rnd.glob('runs/*/result.json') if (x := jr(p_, {})).get('findings')]
+    by = collections.defaultdict(list)
+    ui = lambda f: 'website/src' if re.match(r'taskuary/(web|static)/', f) else f      # ...a built bundle is fixed in its source
+    for g in roots(rows):
+        if norm(g['root']) in gone or root_id(g['root']) in old and old[root_id(g['root'])].get('status', 'queued') != 'queued': continue
+        g = {**g, 'sources': list(dict.fromkeys(ui(f) for f in g['sources']))}
+        by[g['sources'][0] if g['sources'] else 'speed: page reads with no file named' if g['root'].startswith('/api') else f"{g['pillar'].lower()}: from the records"].append(g)
+    # ...a file with more causes than one fixer can own is split by pillar: those groups share it, and say so
+    for k in [k for k, gs in by.items() if len(gs) > 12]:
+        for g in by.pop(k): by[f'{k} [{g["pillar"].lower()}]'].append(g)
+    sev = lambda gs: (sum(g['high'] for g in gs), sum(len(g['runs']) for g in gs))
+    groups = sorted(by.items(), key=lambda kv: tuple(-x for x in sev(kv[1])))[:most]
+    mains = {k for k, _ in groups} | {f for e in keep for f in e['files']}
+    got = list(keep)
+    for k, gs in groups:
+        gs = sorted(gs, key=lambda g: (-g['high'], -len(g['runs'])))
+        also = collections.Counter(f for g in gs for f in g['sources'][1:])
+        main = k.split(' [')[0]
+        files = ([main] if re.search(r'\.(py|js|jsx|mjs)$|^website/src$', main) else []) + [f for f, n in also.most_common() if f not in mains and f != main][:2]
+        mains |= set(files)
+        pairs = sorted({pair_of(r) for g in gs for r in g['runs']})
+        brief = (f"{len(gs)} related cause(s) found by replays of real tasks, centred on {k}" + (" - other groups work in that file too, so keep to these causes and rebase before pushing" if ' [' in k else '') + ". The runs were on builds from earlier today: check master "
+                 f"first - some may be fixed already. Fix each at its source, generally, for every AI road.\n" +
+                 '\n'.join(f'- {shape(g, known)}' for g in gs[:6]) + (f'\n- ...and {len(gs) - 6} more of the same area: {"; ".join(bare(g["root"], known) for g in gs[6:14])}' if len(gs) > 6 else ''))
+        got.append({'id': root_id(k), 'title': f"{bare(gs[0]['root'], known)}" + (f' (+{len(gs) - 1} related)' if len(gs) > 1 else ''), 'pillar': gs[0]['pillar'],
+                    'files': files, 'severity': {'high': sev(gs)[0], 'runs': len(pairs), 'causes': len(gs)}, 'runs': [list(x) for x in pairs],
+                    'covers': [bare(g['root'], known) for g in gs], 'brief': brief, 'status': 'queued', 'commit_tag': f'[root {root_id(k)}]'})
     jw(p, {'at': now(), 'note': 'shape only - nothing of the owner\'s data; push to master with "[root <id>]" in the message and its runs are rechecked',
            'roots': got})
-    say(f'cloud queue: {len(got) - len(keep)} root(s) queued, {len(keep)} dispatched - {p}')
+    say(f'cloud queue: {len(got) - len(keep)} group(s) queued from the backlog, {len(keep)} dispatched - {p}')
 
 def tagged(out, seen: set) -> list:
     "Commits on master since last looked whose message names a queued root: [(sha, id)]."
@@ -871,13 +901,13 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
     fx = Fixers(out, fix_jobs)
     if start_from:
         gs = (jr(Path(out, start_from, 'board.json'), {}) or {}).get('roots') or []
-        fx.feed(Path(out, start_from), [g for g in gs if g['root'][:100] not in at_work(out)]); cloud_queue(out, gs)
+        fx.feed(Path(out, start_from), [g for g in gs if g['root'][:100] not in at_work(out)]); backlog(out)
     threading.Thread(target=rechecks, args=(out, fx, roads, jobs), daemon=True).start()
     for k in range(max_rounds):
         if stopped(out): break
         to_master()
         rnd = round_(out, roads, jobs, scs=pick(out, k, top, rot))
-        b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or []); cloud_queue(out, b.get('roots') or [])
+        b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or []); backlog(out)
         streak = streak + 1 if b.get('perfect') else 0
         say(f'{rnd.name}: {"perfect" if b.get("perfect") else str(len(b.get("roots") or [])) + " root cause(s)"}; perfect rounds in a row: {streak}')
         if streak >= 2: say('every card x road at 10 twice running - done'); break
@@ -920,7 +950,7 @@ def clean(out, all_=False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean'])
+    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog'])
     ap.add_argument('--out', default=str(OUT)); ap.add_argument('--road', default='api'); ap.add_argument('--roads', default='')
     ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=FIX_JOBS)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
@@ -938,6 +968,7 @@ if __name__ == '__main__':
         rows = [{**jr(p, {}), **judge(p.parent, jr(Path(a.out, 'scenarios', f"{jr(p, {})['scenario']}.json")), jr(p, {})['road'])} for p in rnd.glob('runs/*/result.json')]
         jw(rnd / 'results.json', rows); board(a.out, rnd)
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
+    elif a.step == 'backlog': backlog(a.out)
     elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.jobs, a.fix_jobs, a.max_rounds, top=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])
     elif a.step == 'stop': stop(a.out, a.hard)

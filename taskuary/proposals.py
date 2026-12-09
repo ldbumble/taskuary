@@ -351,6 +351,10 @@ def cards_waiting(store) -> int:
 
 # ── the agent's questions, one card (ACTIONS 'questions') ────────────────────────────────────────────────────────────────────────────────
 ASKS, ASKS_MIN, ASKS_MAX = 'questions', 1, 6
+# ...AND THE PRESS AN ACT'S CARD DRAWS, by verb - the one place that says it (card.presses records it, and website/test/cardViews.test.mjs
+# holds what the page draws to that record): Approve, but for the agent's questions, whose card draws his picks and no Approve - his answer is its press
+PRESS = {ASKS: 'answer'}
+def press_of(p: dict) -> str: return PRESS.get((p or {}).get('action'), 'approve')
 def asks_of(p: dict) -> list:
     """A questions card's questions as given: [{question, choices}] - whatever was filed that is not one is left out. ITS CHOICE FOR HIS OWN
     WORDS (`other`, its label; the owner, 2026-11-30: "If you write change something it should be input box to type in what"): picked, the card

@@ -65,7 +65,8 @@ class World:
         drawn = self.cards().get(rid)
         assert drawn and drawn['status'] == 'pending', f'not drawn as a card to press: {drawn}'
         mine = next(k for k in card.waiting(self.s, self.tid) if rid in k['rids'])
-        assert mine['state'] == 'pending' and 'approve' in mine['presses'], mine
+        # ...with the one press its kind draws (card.presses): Approve - the agent's questions, his answer
+        assert mine['state'] == 'pending' and mine['presses'] == (('answer',) if card.asked(self.s.get_review(rid)) else ('approve',)), mine
         out = self.press(rid)
         assert out.get('ok'), out
         assert len(ran) == 1, f'executed {len(ran)} times'

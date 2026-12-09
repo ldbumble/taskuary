@@ -33,6 +33,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -68,6 +74,12 @@
     "doubt": true,
     "send": "sending",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -103,6 +115,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -138,6 +156,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -173,6 +197,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -208,6 +238,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -243,6 +279,12 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -264,20 +306,26 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv8",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv8",
+    "lit": false,
+    "mark": "aside",
+    "post": "",
+    "presses": [],
     "send": "",
-    "post": ""
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -299,20 +347,26 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv9",
-    "state": "set_aside",
-    "verb": null,
-    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went.",
-    "mark": "aside",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "Set aside - the task was closed with it waiting",
     "doubt": false,
+    "error": "",
+    "id": "rv9",
+    "lit": false,
+    "mark": "aside",
+    "post": "",
+    "presses": [],
     "send": "",
-    "post": ""
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past the reply to Erin Blake; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "No mailbox is connected",
+    "label": "Connect email",
+    "href": "#connector=outlook"
    }
   }
  },
@@ -350,7 +404,9 @@
     "doubt": false,
     "send": "",
     "post": ""
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -371,21 +427,23 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv11",
-    "state": "done",
-    "verb": "yes",
-    "words": "Approved do it.",
-    "mark": "approved",
-    "error": "",
-    "url": "",
-    "presses": [],
-    "waits": false,
-    "lit": false,
     "aside": "",
     "doubt": false,
+    "error": "",
+    "id": "rv11",
+    "lit": false,
+    "mark": "approved",
+    "post": "",
+    "presses": [],
     "send": "",
-    "post": ""
-   }
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Approved do it."
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -420,7 +478,9 @@
     "verb": "no",
     "waits": false,
     "words": "Dismissed: do it - nothing ran."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -455,7 +515,9 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it. Nothing of do it was done."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -490,7 +552,9 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - do it will not go."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -525,7 +589,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -560,7 +626,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -595,7 +663,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -632,6 +702,13 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -667,6 +744,13 @@
     "doubt": true,
     "send": "sending",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -702,6 +786,13 @@
     "verb": "yes",
     "waits": false,
     "words": "Approved do it."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -737,6 +828,13 @@
     "verb": "no",
     "waits": false,
     "words": "Dismissed: do it - nothing ran."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -772,6 +870,13 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it; his LinkedIn connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -807,6 +912,13 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - do it will not go."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -842,6 +954,13 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -877,6 +996,13 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -912,6 +1038,13 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -949,7 +1082,9 @@
     "doubt": false,
     "send": "",
     "post": ""
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -984,7 +1119,9 @@
     "verb": "yes",
     "waits": false,
     "words": "Approved held before it ran."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1019,7 +1156,9 @@
     "verb": "no",
     "waits": false,
     "words": "Dismissed: held before it ran - nothing ran."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1054,7 +1193,9 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it. Nothing of held before it ran was done."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1089,7 +1230,9 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - held before it ran will not go."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1124,7 +1267,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past held before it ran; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1159,7 +1304,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past held before it ran; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1194,7 +1341,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past held before it ran; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1231,7 +1380,9 @@
     "doubt": false,
     "send": "",
     "post": ""
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1266,7 +1417,9 @@
     "verb": "yes",
     "waits": false,
     "words": "Approved northwind/ledger#7."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1301,7 +1454,9 @@
     "verb": "no",
     "waits": false,
     "words": "Dismissed: northwind/ledger#7 - nothing ran."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1336,7 +1491,9 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it. Nothing of northwind/ledger#7 was done."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1371,7 +1528,9 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - northwind/ledger#7 will not go."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1406,7 +1565,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past northwind/ledger#7; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1441,7 +1602,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past northwind/ledger#7; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1476,7 +1639,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past northwind/ledger#7; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1513,7 +1678,9 @@
     "doubt": false,
     "send": "",
     "post": ""
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1548,7 +1715,9 @@
     "doubt": true,
     "send": "sending",
     "post": ""
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1583,7 +1752,9 @@
     "verb": "yes",
     "waits": false,
     "words": "Sent the email to ray@northwind.example."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1618,7 +1789,9 @@
     "verb": "no",
     "waits": false,
     "words": "Not sent: the email to ray@northwind.example - nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1653,7 +1826,9 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it. Nothing of the email to ray@northwind.example was done."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1688,7 +1863,9 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - the email to ray@northwind.example will not go."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1723,7 +1900,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1758,7 +1937,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1793,7 +1974,9 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past the email to ray@northwind.example; nothing went."
-   }
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -1830,6 +2013,13 @@
     "doubt": false,
     "send": "",
     "post": ""
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -1865,6 +2055,13 @@
     "verb": "yes",
     "waits": false,
     "words": "Approved do it."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -1900,6 +2097,13 @@
     "verb": "no",
     "waits": false,
     "words": "Dismissed: do it - nothing ran."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -1935,6 +2139,13 @@
     "verb": null,
     "waits": false,
     "words": "The press failed - the site refused it; his X (Twitter) connection: Not set up (Reconnect on its card in Connections). Nothing of do it was done."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -1970,6 +2181,13 @@
     "verb": null,
     "waits": false,
     "words": "Taken back - do it will not go."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -2005,6 +2223,13 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -2040,6 +2265,13 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  },
@@ -2075,7 +2307,349 @@
     "verb": null,
     "waits": false,
     "words": "Greyed - the chat moved past do it; nothing went."
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "X (Twitter) isn't connected",
+    "label": "Connect X (Twitter)",
+    "href": "#connector=x",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "pending",
+  "mark": "",
+  "row": {
+   "ReviewId": 60,
+   "TaskId": 60,
+   "Kind": "action",
+   "Status": "pending",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": null,
+   "DecideNote": null,
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "id": "rv60",
+    "state": "pending",
+    "verb": null,
+    "words": "Waiting for his press: answer its questions.",
+    "mark": "",
+    "error": "",
+    "url": "",
+    "presses": [
+     "answer"
+    ],
+    "waits": true,
+    "lit": true,
+    "aside": "",
+    "doubt": false,
+    "send": "",
+    "post": ""
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "pressed",
+  "mark": "",
+  "row": {
+   "ReviewId": 61,
+   "TaskId": 61,
+   "Kind": "action",
+   "Status": "pending",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": null,
+   "DecideNote": null,
+   "ActError": null,
+   "DeliveryState": "sending",
+   "view": {
+    "id": "rv61",
+    "state": "pressed",
+    "verb": null,
+    "words": "Doing answer its questions…",
+    "mark": "",
+    "error": "",
+    "url": "",
+    "presses": [],
+    "waits": false,
+    "lit": false,
+    "aside": "",
+    "doubt": true,
+    "send": "sending",
+    "post": ""
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "done",
+  "mark": "approved",
+  "row": {
+   "ReviewId": 62,
+   "TaskId": 62,
+   "Kind": "action",
+   "Status": "approved",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "owner",
+   "DecideNote": null,
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "",
+    "doubt": false,
+    "error": "",
+    "id": "rv62",
+    "lit": false,
+    "mark": "approved",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "done",
+    "url": "",
+    "verb": "yes",
+    "waits": false,
+    "words": "Answered: answer its questions."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "no",
+  "mark": "dismissed",
+  "row": {
+   "ReviewId": 63,
+   "TaskId": 63,
+   "Kind": "action",
+   "Status": "rejected",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "owner",
+   "DecideNote": null,
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "",
+    "doubt": false,
+    "error": "",
+    "id": "rv63",
+    "lit": false,
+    "mark": "dismissed",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "done",
+    "url": "",
+    "verb": "no",
+    "waits": false,
+    "words": "Dismissed: answer its questions - nothing ran."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "failed",
+  "mark": "failed",
+  "row": {
+   "ReviewId": 64,
+   "TaskId": 64,
+   "Kind": "action",
+   "Status": "superseded",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "owner",
+   "DecideNote": null,
+   "ActError": "the site refused it",
+   "DeliveryState": null,
+   "view": {
+    "aside": "",
+    "doubt": false,
+    "error": "the site refused it",
+    "id": "rv64",
+    "lit": false,
+    "mark": "failed",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "failed",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "The press failed - the site refused it. Nothing of answer its questions was done."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "withdrawn",
+  "mark": "withdrawn",
+  "row": {
+   "ReviewId": 65,
+   "TaskId": 65,
+   "Kind": "action",
+   "Status": "superseded",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "agent",
+   "DecideNote": null,
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "",
+    "doubt": false,
+    "error": "",
+    "id": "rv65",
+    "lit": false,
+    "mark": "withdrawn",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "withdrawn",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Taken back - answer its questions will not go."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "set_aside",
+  "mark": "aside",
+  "row": {
+   "ReviewId": 66,
+   "TaskId": 66,
+   "Kind": "action",
+   "Status": "superseded",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "taskuary",
+   "DecideNote": "set aside when you moved on",
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "Not sent - set aside when the chat moved on",
+    "doubt": false,
+    "error": "",
+    "id": "rv66",
+    "lit": false,
+    "mark": "aside",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past answer its questions; nothing went."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "page_left",
+  "mark": "aside",
+  "row": {
+   "ReviewId": 67,
+   "TaskId": 67,
+   "Kind": "action",
+   "Status": "superseded",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "taskuary",
+   "DecideNote": "the browser left the page it was held on",
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "",
+    "doubt": false,
+    "error": "",
+    "id": "rv67",
+    "lit": false,
+    "mark": "aside",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past answer its questions; nothing went."
+   },
+   "CanSend": false,
+   "Connect": null
+  }
+ },
+ {
+  "kind": "questions",
+  "state": "closed",
+  "mark": "aside",
+  "row": {
+   "ReviewId": 68,
+   "TaskId": 68,
+   "Kind": "action",
+   "Status": "no_reply",
+   "DraftText": "{\"action\": \"questions\", \"questions\": [{\"question\": \"Which ledger?\", \"choices\": [\"Northwind\", \"Payworth\"]}]}",
+   "FinalText": null,
+   "Reason": "the agent proposes to answer its questions",
+   "Batch": null,
+   "DecidedBy": "owner",
+   "DecideNote": "the owner closed the task",
+   "ActError": null,
+   "DeliveryState": null,
+   "view": {
+    "aside": "Set aside - the task was closed with it waiting",
+    "doubt": false,
+    "error": "",
+    "id": "rv68",
+    "lit": false,
+    "mark": "aside",
+    "post": "",
+    "presses": [],
+    "send": "",
+    "state": "set_aside",
+    "url": "",
+    "verb": null,
+    "waits": false,
+    "words": "Greyed - the chat moved past answer its questions; nothing went."
+   },
+   "CanSend": false,
+   "Connect": null
   }
  },
  {
@@ -2083,8 +2657,8 @@
   "state": "handed",
   "mark": "handed",
   "row": {
-   "ReviewId": 60,
-   "TaskId": 60,
+   "ReviewId": 69,
+   "TaskId": 69,
    "Kind": "action",
    "Status": "approved",
    "DraftText": "{\"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"A good quarter.\"}",
@@ -2096,7 +2670,7 @@
    "ActError": null,
    "DeliveryState": null,
    "view": {
-    "id": "rv60",
+    "id": "rv69",
     "state": "handed",
     "verb": "yes",
     "words": "Handed to the agent - it puts this up on LinkedIn in the browser, with these words. Nothing is posted until the site's own Post goes.",
@@ -2110,6 +2684,13 @@
     "doubt": false,
     "send": "",
     "post": "handed"
+   },
+   "CanSend": false,
+   "Connect": {
+    "says": "LinkedIn isn't connected",
+    "label": "Connect LinkedIn",
+    "href": "#connector=linkedin",
+    "waits": "the draft waits here - copy it to post it yourself"
    }
   }
  }

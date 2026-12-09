@@ -315,7 +315,9 @@ KINDS = {'reply': lambda s, t: reply(s, t), 'act': lambda s, t: act(s, t, {'acti
          'closeout': lambda s, t: act(s, t, {'action': 'merge_pr', 'repo': 'northwind/ledger', 'number': 7}, 'finishing it: merge pull request #7'),
          'bulk': lambda s, t: s.add_review({'TaskId': t, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Ray', 'Batch': 'b1',
                                             'Deliver': json.dumps({'to': ['ray@northwind.example']})}),
-         'tabs': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'x_post', 'text': 'A good quarter.'}, Batch='t1')}
+         'tabs': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'x_post', 'text': 'A good quarter.'}, Batch='t1'),
+         'questions': lambda s, t: act(s, t, {'action': 'questions', 'questions': [{'question': 'Which ledger?', 'choices': ['Northwind', 'Payworth']}]},
+                                       'the agent proposes to answer its questions')}
 AT = '2026-11-23 10:00:00'
 STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'done': ({'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'approved'),
@@ -371,13 +373,34 @@ def test_every_card_in_every_state_has_one_view_and_every_surface_says_it():
 def test_the_rows_the_components_draw_are_the_servers_views():
     """website/test/cardViews.json is what the server sends for each cell (card.views): the node test draws each through the components and
     checks each says the view's mark. Written again with UPDATE_CARD_VIEWS=1 where the view changes on purpose."""
+    from taskuary import server
     s, cells = matrix()
-    keep = ('ReviewId', 'TaskId', 'Kind', 'Status', 'DraftText', 'FinalText', 'Reason', 'Batch', 'DecidedBy', 'DecideNote', 'ActError', 'DeliveryState', 'view')
+    keep = ('ReviewId', 'TaskId', 'Kind', 'Status', 'DraftText', 'FinalText', 'Reason', 'Batch', 'DecidedBy', 'DecideNote', 'ActError', 'DeliveryState', 'view',
+            'CanSend', 'Connect')
+    def sent(r):        # ...with what the task's read says of its send beside it (server.task_detail): whether it can go, its Connect
+        memo = {}
+        with mock.patch.object(server, 'store', s): r['CanSend'], r['Connect'] = server._review_send_state(memo, r)[0], server._review_connect(memo, r)
+        return r
     now = [{'kind': k, 'state': st, 'mark': m, 'row': {c: r.get(c) for c in keep}} for k, st, m, r in
-           ((k, st, m, card.views(s, [dict(r)])[0]) for k, st, m, r in cells)]
+           ((k, st, m, sent(card.views(s, [dict(r)])[0])) for k, st, m, r in cells)]
     if os.environ.get('UPDATE_CARD_VIEWS') or not FIXTURE.exists():
         FIXTURE.write_text(json.dumps(now, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     assert json.loads(FIXTURE.read_text(encoding='utf-8')) == now, 'the server views changed: run with UPDATE_CARD_VIEWS=1 and look at what the components draw'
+
+
+def test_a_cards_record_lists_only_the_presses_its_card_draws_for_every_kind():
+    """The agent's questions card was recorded with an Approve its card never drew (his picks and Dismiss are all it has), so the phone offered
+    "Approve" on it. Every waiting card records one press (an act's: proposals.press_of) - which website/test/cardViews.test.mjs
+    then finds drawn, and nothing else, on each of these rows."""
+    from taskuary import remote_assistant as ra
+    s, cells = matrix()
+    for k, st, _m, r in cells:
+        ps = card.view(s, r)['presses']
+        if st != 'pending': assert ps == [], (k, st, ps); continue
+        assert len([p for p in ps if p != 'copy']) == 1, (k, ps)
+        said = [w for w, _ in ra.card_picks(s, {'tid': r['TaskId'], 'rid': None})]
+        assert ('Approve' in said or 'Send' in said) == ('approve' in ps), (k, ps, said)
+    assert card.view(s, next(r for k, st, _m, r in cells if (k, st) == ('questions', 'pending')))['presses'] == ['answer']
 
 
 # ── EVERY CARD QUEUES (the owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards

@@ -467,7 +467,8 @@ def scrub(t: str, out) -> str:
     return t
 
 def board(out, rnd: Path):
-    rows = jr(rnd / 'results.json', []) or []
+    # ...a round stopped part way kept no results.json: its finished runs are each in their own result.json
+    rows = jr(rnd / 'results.json', []) or [x for p in sorted(rnd.glob('runs/*/result.json')) if (x := jr(p, {})).get('scenario')]
     cards = sorted({c for r in rows for c in r['cards']}); roads_ = [r for r in ROADS if any(x['road'] == r for x in rows)]
     cell = {c: {r: [x for x in rows if c in x['cards'] and x['road'] == r] for r in roads_} for c in cards}
     rs = roots(rows)

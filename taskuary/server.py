@@ -2594,9 +2594,12 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
     if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
     # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard)
-    # ...and its turn stands starting in the chat from this press (turnend.start): either start runs behind the answer, seconds on a cold CLI -
-    # a hand-over that already began its turn keeps that one
-    if _ing.hand_unheard(store, task_id): turnend.ahead(store, task_id); return 'handed'
+    # ...and its turn stands starting in the chat from this press, put up BEFORE the hand-over, which takes the row over as every start does
+    # (turnend.start): put up after it, a hand-over whose turn had already ended left a row reading starting with nothing behind it. One that
+    # handed nothing ends it (turnend.unowned)
+    turnend.ahead(store, task_id)
+    if _ing.hand_unheard(store, task_id): return 'handed'
+    turnend.unowned(store, task_id)
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
     if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
     if general.handles(t): _ing._spawn(_ing._auto_general, store, task_id)

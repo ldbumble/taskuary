@@ -1418,6 +1418,30 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
+    def test_a_trust_whose_hand_over_ended_before_the_press_answered_leaves_no_row_starting(self):
+        """CI, 2026-12-09, about one run in three: Trust handed an outsider's mail to the agent, its turn was heard, answered and over before
+        the press put up the row its turn stands starting in - and that row, put up after it, read starting with nothing behind it, the task
+        at work for good. The row goes up before the hand-over, which takes it over."""
+        from fastapi.testclient import TestClient
+        from taskuary import ingest, server
+        s = self.s
+        self.say('What do you suggest?'); self.rest()
+        s.add_message({'TaskId': self.tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'Subject': 'Re: Offsite venue', 'Status': 'routed',
+                       'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                       'BodyText': 'See below.\n\n> The Harbour Room is free on March 12 for 40 people.'})
+        self.assertTrue(self.list()['hold'])
+        n, start, real = len(self.brain.calls), general.start_session, ingest.hand_unheard
+        def hand_unheard(st, tid, *a, **k):         # ...the hand-over's turn is over before the press goes on
+            r = real(st, tid, *a, **k)
+            self.assertTrue(until(lambda: len(self.brain.calls) > n and not general.working(st, tid, True)), self.kinds())
+            return r
+        with mock.patch.object(server, 'store', s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
+             mock.patch('taskuary.ingest._spawn', lambda f, *a, **k: f(*a, **k)), mock.patch.object(ingest, 'hand_unheard', hand_unheard):
+            r = TestClient(server.app).post(f'/api/tasks/{self.tid}/trust')
+            self.assertEqual((r.status_code, r.json().get('started')), (200, 'handed'), r.text)
+        self.rest()
+        self.assertEqual([st for k, st in self.kinds() if k == 'turn'], ['done', 'done'])
+
     def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):
         """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. The pass at rest a write
         queues ends it (rest asks the session's own word) - a read of the chat writes and queues nothing (the owner, 2026-12-09: "no need to

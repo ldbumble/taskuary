@@ -482,7 +482,7 @@ const PageHead = ({ page, first }) => (
 // `only` (the assistant canvas): draw ONE page - and on Configuration, one group of it - instead of the whole document
 function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDocSel, onCatalog, only = null }) {
   const canCode = useCapabilities().coding;                   // no coding tool connected: coding is not offered (capabilities.js)
-  const { devMode } = useAgents();                            // Phone & chats' Agent channels are a developer's
+  const { devMode, models: agentModels } = useAgents();       // Phone & chats' Agent channels are a developer's; each agent's models, off the page's one read
   const [policies, setPolicies] = useState(null);
   const [settings, setSettings] = useState([]);
   // A PAGE THAT READS ITS OWN (the canvas's one page - About you, a document, Updates) needs none of the rules, settings and notes below:
@@ -508,7 +508,6 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
   const [err, setErr] = useState("");
 
   const [brains, setBrains] = useState([]);
-  const [agentModels, setAgentModels] = useState({});
   const [connectors, setConnectors] = useState([]);
   const [mailboxes, setMailboxes] = useState(null);         // the sending mailboxes a rule can be scoped to (ruleMailbox.js); null until read - no "Applies to" until then
 
@@ -518,7 +517,6 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
       setPolicies(p.data.data || []); setSettings(s.data.data || []);
       api.get("/api/brains").then(({ data }) => setBrains(data.data || [])).catch(() => {});
       api.get("/api/mailboxes").then(({ data }) => setMailboxes(data.data || [])).catch(() => setMailboxes([]));
-      api.get("/api/agents").then(({ data }) => setAgentModels(data.models || {})).catch(() => {});
       api.get("/api/connectors").then(({ data }) => setConnectors(data.data || [])).catch(() => {});
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load settings"); }
   }, []);

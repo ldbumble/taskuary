@@ -260,7 +260,14 @@ def _configured_models(cli: str) -> tuple:
 
 
 def catalog(cli: str) -> dict:
-    """{models, current, choices} for one CLI. `choices` is the flat id list older pickers use."""
+    """{models, current, choices} for one CLI. `choices` is the flat id list older pickers use. Made once per page read (readonce): one
+    agents read asked it per profile, per connection and per choice, and the rail per row - each ask listing and stat-ing the CLI's own
+    files again (the real-data replay, 2026-12-09: 7% of a 5 s rail read). A copy each time, callers edit what they get."""
+    from .readonce import kept
+    return copy.deepcopy(kept(('cli catalog', cli), lambda: _catalog(cli)))
+
+
+def _catalog(cli: str) -> dict:
     if cli == 'codex':
         m = codex_models(); models = m or CODEX_FALLBACK
         return {'models': models, 'current': codex_current(), 'source': 'codex models_cache.json' if m else 'built-in',

@@ -97,6 +97,33 @@ class CatalogTests(unittest.TestCase):
             with self._parses() as loads: self.assertEqual(climodels.catalog('claude')['choices'], ['claude-fable-1'])
             self.assertEqual(loads.call_count, 1)
 
+    def test_one_page_read_looks_at_a_clis_files_once_however_many_ask(self):
+        # the shape: one agents read asks each CLI's catalog per profile, per connection and per choice - every ask listed the files again
+        from taskuary import readonce
+        cat = {'fetchedAt': 100, 'catalog': {'config': {'models': [{'id': 'claude-opus-5'}]}}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict('os.environ', {'CLAUDE_CONFIG_DIR': d, 'CODEX_HOME': d}):
+            cache = Path(d, 'cache', 'model-catalog'); cache.mkdir(parents=True)
+            Path(cache, 'a-cc.json').write_text(json.dumps(cat), encoding='utf-8')
+            Path(d, 'models_cache.json').write_text(json.dumps(CACHE), encoding='utf-8')
+            with mock.patch.object(climodels, 'claude_models', wraps=climodels.claude_models) as claude,                  mock.patch.object(climodels, 'codex_models', wraps=climodels.codex_models) as codex, readonce.once():
+                got = [climodels.catalog(c) for c in ('claude', 'codex', 'claude', 'claude', 'codex')]
+                got[0]['models'].clear(); got[0]['choices'].clear()        # what a caller does to its copy reaches no one else
+                self.assertEqual(climodels.catalog('claude')['choices'], ['claude-opus-5'])
+                self.assertEqual(climodels.catalog('codex')['choices'], ['gpt-5.6-sol', 'gpt-5.4-mini'])
+            self.assertEqual((claude.call_count, codex.call_count), (1, 1))
+            # ...and the next page read looks again: a model change shows without a restart
+            Path(cache, 'b-cc.json').write_text(json.dumps({**cat, 'fetchedAt': 200, 'catalog': {'config': {'models': [{'id': 'claude-sonnet-5'}]}}}), encoding='utf-8')
+            with readonce.once(): self.assertEqual(climodels.catalog('claude')['choices'], ['claude-sonnet-5'])
+
+    def test_the_agents_read_is_one_page_read(self):
+        from taskuary import server
+        asked = []
+        with mock.patch.object(server, 'store', MemoryStore()),              mock.patch.object(server, 'cfg', {**server.cfg, 'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}, 'claude-b': {'cmd': 'claude'}}}),              mock.patch.object(climodels, '_catalog', side_effect=lambda cli: (asked.append(cli), {'models': [], 'current': {}, 'source': 'built-in', 'choices': []})[1]):
+            got = server.agents()
+        self.assertEqual(set(got['brain_models']), {'claude', 'codex', 'claude-b'})
+        self.assertGreaterEqual(asked.count('claude'), 1)
+        self.assertEqual(len(asked), len(set(asked)), f'one agents read made a catalog more than once: {asked}')
+
     def test_copilot_models_come_from_the_installed_sdks_visible_choices(self):
         declaration = ('export declare const HELP_VISIBLE_MODELS: '
                        '("gpt-5.4" | "claude-sonnet-4.6" | "gpt-5.4")[];')

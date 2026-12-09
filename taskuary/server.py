@@ -10865,7 +10865,13 @@ def test_cli_connection(name: str):
 
 @app.get('/api/agents')
 def agents():
-    """data = the agent rows (the coding agent's, for its pickers); models = the quick-pick model list per agent, keyed by agent name."""
+    """data = the agent rows (the coding agent's, for its pickers); models = the quick-pick model list per agent, keyed by agent name.
+    One read (readonce): each CLI's catalog, the connection cards and config.toml are read once for all of it, as a task's open reads them."""
+    from .readonce import once
+    with once(): return _agents()
+
+
+def _agents():
     from . import climodels
 
     def _models(a):

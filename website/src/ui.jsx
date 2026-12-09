@@ -14,6 +14,7 @@ import { ButtonBar } from "./ButtonBar.jsx";
 import SearchIcon from "@mui/icons-material/Search";
 import api from "./api";
 import { SETUP_CHANGED } from "./wrote.js";
+import { sharedRead } from "./sharedRead.js";
 import { browserRecogniser, dictate, dictationError, inAppWindow, micFix } from "./dictation.js";
 import { chooseVoice, voiceChoice, micRoute } from "./voiceChoice.js";
 import { onLive, touches } from "./live.js";
@@ -650,8 +651,6 @@ export const AgentReport = ({ body, artifacts: all = [] }) => {
 
 // ...and every task page opens on the LAST READ, re-read behind it: each page read /api/agents afresh, so its agent buttons drew as
 // "nothing known yet" and flipped a beat later (the owner, 2026-10-26: "when you load task the buttons load then go gray then reload")
-let agentsLast = null, agentsAt = 0;
-const AGENTS_MS = 60000;
 const agentsOf = (data) => ({
   agentsRead: true, codingReady: data.coding_ready ?? !!(data.brain_list || []).length,
   // ...and Developer mode (agents.developer_mode): off, every job is a general agent's and no coding door is drawn (the owner, 2026-11-02)
@@ -671,18 +670,14 @@ const agentsOf = (data) => ({
 const AGENTS_UNREAD = { agents: [], models: {}, kinds: {}, brains: {}, brainList: [], brainModels: {}, generalBrains: [], generalRuns: null, codingOptions: [], codingPick: "", agentsRead: false, codingReady: false, devMode: false };
 // ...and Developer mode as this browser last read it, from the first frame (devSeen.js): the Board tab stood out of the top bar on every load
 // and came in a beat later
+// ...ONE READ, SHARED (sharedRead.js): once a minute at most, not on every view that mounts (the owner, 2026-12-03: "opening a task is just
+// loading a transcript"), and one for every view of a load's first frame - each had asked for itself before the first answer was back. A
+// change still reads at once, once: when an AI card or setting moves (wrote.movesSetup)
+const agentsRead = sharedRead(() => api.get("/api/agents").then(({ data }) => { const v = agentsOf(data); rememberDev(v.devMode); return v; }), 60000);
+if (typeof window !== "undefined") window.addEventListener(SETUP_CHANGED, agentsRead.read);
 export const useAgents = () => {
-  const [v, setV] = useState(() => agentsLast || { ...AGENTS_UNREAD, devMode: devSeen() });
-  useEffect(() => {
-    let on = true;
-    const read = () => { agentsAt = Date.now(); return api.get("/api/agents").then(({ data }) => { agentsLast = agentsOf(data); rememberDev(agentsLast.devMode); if (on) setV(agentsLast); })
-      .catch(() => { agentsAt = 0; }); };
-    // ...ONCE A MINUTE AT MOST, not on every view that mounts (the owner, 2026-12-03: "opening a task is just loading a transcript"): every task
-    // opened read every AI's state again beside its chat - a change still reads at once (SETUP_CHANGED)
-    if (!agentsLast || Date.now() - agentsAt > AGENTS_MS) read();
-    window.addEventListener(SETUP_CHANGED, read);      // ...and again when an AI card or setting moves (wrote.movesSetup)
-    return () => { on = false; window.removeEventListener(SETUP_CHANGED, read); };
-  }, []);
+  const [v, setV] = useState(() => agentsRead.last() || { ...AGENTS_UNREAD, devMode: devSeen() });
+  useEffect(() => agentsRead.hear(setV), []);
   return v;
 };
 // THE CODING AGENT IS FOUND BY ITS KIND, never by a name - and blank when there is none, so the server (which resolves the same way)

@@ -2391,6 +2391,10 @@ def card_roads(store, o, a: dict):
     if not (isinstance(o, dict) and o.get('ok')): return o
     from . import connectorcatalog, outbound, proposals, signatures
     roads = []
+    # ...what its card holds of his post signature, read off the card raised (signatures.post_said) - never the setting
+    rid = o.get('review', o.get('review_id'))
+    try: raised = json.loads((store.get_review(rid) or {}).get('DraftText') or '{}') if isinstance(rid, int) else {}
+    except ValueError: raised = {}
     for p in (a.get('items') if isinstance(a.get('items'), list) else [a]):
         act = connectorcatalog.action_for(p.get('type')) if isinstance(p, dict) and p.get('action') == 'run_tool' else None
         if not act: continue
@@ -2399,7 +2403,7 @@ def card_roads(store, o, a: dict):
                                           "the browser hands the post to you to put up on the site" if proposals.is_post(p) else
                                           f"{fix['says']} - the card shows {fix['label']} and the words to copy; nothing goes from it until he connects")
                                          if fix else f"its press ({act.get('press') or 'Approve'}) runs it on his connected account")
-                     + (f'; {sig}' if proposals.is_post(p) and (sig := signatures.post_said(store)) else ''))
+                     + (f'; {sig}' if proposals.is_post(p) and (sig := signatures.post_said(raised)) else ''))
     # ...and A REPLY OR AN EMAIL whose card stands with Connect, not Send (the walk, 2026-11-21: "press Send" told him over a card that said
     # "Connect email")
     rv = store.get_review(int(o['review_id'])) if isinstance(o.get('review_id'), int) else None

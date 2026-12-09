@@ -300,10 +300,14 @@ def _edited(p: dict, final_text, fields: dict = None) -> dict:
     """An act's box IS its words: what the owner left there is what goes (an empty box is not a post, so it stays as proposed) - in the key
     its catalogue card edits (a post's `text`, a tracker comment's `body`). `fields`: the choices the owner changed on the card (who sees a
     post, post now or save as draft), only those the card declares editable (connectorcatalog.owner_edits)."""
-    from . import connectorcatalog as cat
+    from . import connectorcatalog as cat, signatures
     t, act = str(final_text or '').strip(), cat.action_for((p or {}).get('type')) if (p or {}).get('action') == 'run_tool' else None
     k = cat.text_key(act) or ('text' if is_post(p) else None)
     if k and t and not t.startswith('{'): p = {**p, k: t}
+    # ...and a post's signature as he left its part of the card - emptied, none - joined under its words: the words that go
+    if signatures.SIG in (fields or {}) and signatures.SIG in p:
+        p, fields = {**p, signatures.SIG: str(fields[signatures.SIG] or '').strip()}, {x: v for x, v in fields.items() if x != signatures.SIG}
+    if is_post(p) and signatures.SIG in p: p = {**p, 'text': signatures.post_words(p)}
     return cat.owner_edits(p, fields) if fields else p
 
 
@@ -604,7 +608,7 @@ def unknown_tool(t) -> str:
 # fields and its picture, so a key beside them - a `script`, a `query` - would run unseen under the card's words. Only these ride beside them
 # ...and the picture's description (`alt`), drawn as the picture's own words on the card (the owner's live task, 2026-11-25: refused as "alt
 # would run unseen", the agent wrote its alt text into the card's why and a drafts file beside the cards)
-SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', PINNED, 'image_path', 'result')   # the last three never run (_run)
+SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
 def _hidden(p: dict) -> tuple:
     "(the fields a declared act's card draws, the keys of `p` beside them) - ((), []) for a tool no card declares."
     from .connectorcatalog import action_for
@@ -680,7 +684,8 @@ def validate(store, p: dict) -> tuple:
     # is told the limit and its count, and shortens it before he sees it
     from .connectorcatalog import action_for, too_long
     from . import signatures
-    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), p, signatures.post(store) if is_post(p) else '')): return False, long
+    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), {**p, 'text': signatures.post_words(p)} if is_post(p) else p, str(p.get(signatures.SIG) or ''))):
+        return False, long
     # ...NOR WITH NO WORDS AT ALL (walk 25, 2026-11-26: a LinkedIn card went up with a video and an empty box - its Post off until he wrote the
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
@@ -858,7 +863,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # so the card that stands is within it. A routine's step is his own saved words, and goes as he saved it
     if is_post(p) and actor != 'workflow':
         from . import signatures
-        p = {**p, 'text': signatures.post_signed(store, p.get('text'))}
+        p = signatures.post_card(store, p)
     ok, why = validate(store, p) if not routine else (False, routine)
     if skill_why: ok, why = False, skill_why
     if ok and several: ok, why = False, several
@@ -1586,7 +1591,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', PINNED)}
         if p.get('image'):
             from . import outputs
             if why := picture_why(tid, p): raise RuntimeError(f'{why} - nothing was posted')

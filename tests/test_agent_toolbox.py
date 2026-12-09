@@ -1499,7 +1499,10 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertFalse(err, said); self.assertNotIn('unbacked', card.view(self.s, self.cards()[-1]))
 
     SIG = "----\nI'm building northwind.example to help people with their ledgers"
-    def words(self, rv): return json.loads(rv['DraftText'])['text']
+    def words(self, rv):
+        "A post card's words as its press sends them unchanged: its words, and his signature as its own part of the card holds it."
+        from taskuary import signatures
+        return signatures.post_words(json.loads(rv['DraftText']))
 
     def test_a_post_card_carries_his_saved_post_signature_once_on_every_network(self):
         """The owner, 2026-11-26: his post went up ending with a lone word its agent wrote where his footer belongs ("It should be static").
@@ -1514,6 +1517,27 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text=f'Books are shut.\n\n{self.SIG}\n')
         self.assertFalse(err, said); self.assertEqual(self.words(self.cards()[-1]).count(self.SIG), 1)
         self.assertTrue(self.words(self.cards()[-1]).startswith('Books are shut.'))
+
+    def test_his_post_signature_is_a_part_of_the_card_he_can_leave_off_this_one_post(self):
+        """A replay, 2026-12-09: his saved footer was folded into a post's words for a forum that takes no promotion, with no way to leave it off
+        that one post. It is a part of the card of its own: what he leaves there - changed, emptied - goes under his words at the press, on the
+        connection's road and the browser's alike, and the agent hears of a signature only where the card held one."""
+        from taskuary import events, proposals
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close a month.')
+        self.assertFalse(err, said)
+        rv = self.cards()[-1]; p = json.loads(rv['DraftText'])
+        self.assertEqual((p['text'], p['signature']), ('How we close a month.', self.SIG), 'the signature is its own part, never folded into the words')
+        went = lambda f=None, t='How we close a month.': proposals.as_left(p, t, f)['text']
+        self.assertEqual(went(), f'How we close a month.\n\n{self.SIG}', 'left as it stood, it goes under his words')
+        self.assertEqual(went({'signature': ''}), 'How we close a month.', 'emptied, the post goes without it')
+        self.assertEqual(went({'signature': '-- Alex'}, 'How we close.'), 'How we close.\n\n-- Alex', 'changed, his change goes')
+        self.assertTrue(proposals.validate(self.s, proposals.as_left(p, None, {'signature': ''}))[0], 'the press runs it as he left it')
+        self.assertEqual(json.loads(proposals.left(rv, 'How we close a month.', {'signature': ''}))['text'], 'How we close a month.')
+        self.s.decide_review(rv['ReviewId'], 'approved', json.dumps({**proposals.as_left(p, None, {'signature': ''}), 'result': {}}), 'owner')
+        self.assertNotIn('signature', events.stands(self.s, [rv['ReviewId']]), 'the card he sent without it says nothing of one')
+        said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
+        self.assertFalse(err, said); self.assertIn('his saved post signature', ' '.join(json.loads(said)['cards_stand_as']))
 
     def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
         "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."

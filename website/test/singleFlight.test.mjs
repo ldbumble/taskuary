@@ -3,7 +3,26 @@
 import assert from "node:assert/strict";
 
 import test from "node:test";
-import { shared } from "../src/singleFlight.js";
+import { latest, shared } from "../src/singleFlight.js";
+
+// THE REAL-DATA WALK (2026-12-08): the turn read ended, its held step's card was put a beat after the read its review's poke began, and the card's
+// own poke joined that read - the open page drew no card until a fresh read. A read asked while one is on its way is the read after it
+test("a read asked while one is on its way reads what was written since, once for every ask meanwhile", async () => {
+  const inflight = new Map(), log = { cards: [] }, ends = [];
+  let calls = 0;
+  const start = () => { calls += 1; const seen = [...log.cards]; return new Promise((r) => { ends.push(() => r(seen)); }); };
+  const first = latest(inflight, 7, start);                    // ...the poke of the card's review: the log holds no card yet
+  await Promise.resolve();
+  log.cards.push("r:1");                                        // ...the worker puts the card's row
+  const late = [latest(inflight, 7, start), latest(inflight, 7, start)];      // ...its poke, and another, while the first read is on its way
+  ends.shift()();
+  assert.deepEqual(await first, []);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls, 2, "one read after the first, for both asks");
+  ends.shift()();
+  const got = await Promise.all(late);
+  assert.ok(got.every((g) => g.includes("r:1")), "the card is in the read the late asks get");
+});
 
 test("reads asked while one is on its way join it; the next after it lands is its own", async () => {
   const inflight = new Map(); let calls = 0, done;

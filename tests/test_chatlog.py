@@ -660,6 +660,26 @@ def test_a_card_that_settles_a_beat_after_a_read_is_still_in_the_next_read_of_th
     assert rid in kept and rid not in live, 'the card he pressed is in no read of the task'
 
 
+def test_a_card_raised_after_its_turn_ended_is_in_the_very_poll_that_says_it_waits_on_him():
+    """THE REAL-DATA WALK (2026-12-08, HIPAA AI): a turn was filed ended, its held step became its card 8 s later, and the open page's poll read
+    "waiting for your input" from the card's review while the log the worker had not yet caught up held no card - drawn nowhere for 9+ s,
+    until a fresh read. A poll that finds a card on his screen with no row yet waits for the worker's pass: the card is in that read. Invented people."""
+    from taskuary import conversation, general, proposals
+    s, tid = world()
+    general.wait_line(s, tid, 'Clear out the old export folder', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Looking at the export folder now.')
+    known = chatlog.serve(s, tid)['rev']                                  # ...the page holds the turn as ended
+    job = chatlog._job
+    def slow(*a):
+        time.sleep(0.6); job(*a)                                           # ...the worker a beat behind the write, as on a loaded machine
+    with mock.patch.object(chatlog, '_job', slow):
+        rid = proposals.queue(s, tid, {'action': 'shell_act', 'sid': 'run1', 'command': 'rm -rf /srv/northwind/export-old', 'cwd': '/w',
+                                       'what': 'delete export-old', 'why': 'outside the task'}, 'agent')['reviewId']
+        got = chatlog.serve(s, tid, known=known, catch=False)            # ...the poll the card's write woke
+    cards = [c for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+    assert got['State']['on_you'] and [c.get('review') for c in cards if (c.get('status') or c.get('state')) == 'pending'] == [rid], (got['State'], cards)
+
+
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next_press():
     """Walk 22, 2026-11-25, both homes: X and LinkedIn posts; Post via the browser on the X card; he signs in, says "post without the picture",

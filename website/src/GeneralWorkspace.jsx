@@ -28,7 +28,7 @@ import { Hunk } from "./DiffView.jsx";
 import { editHunks } from "./diffView.js";
 // ...a file he sent, by its own name: the upload's stamp (server.prompt_file) is not his, and neither is the folder
 const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{8}-\d{6}-[0-9a-f]{6}-/, "");
-import { shared } from "./singleFlight.js";
+import { latest } from "./singleFlight.js";
 import { applySince } from "./funnelPile.js";
 import WriteIcon from "@mui/icons-material/EditNoteRounded";
 import ViewSpec, { PlanRow } from "./ViewSpec.jsx";
@@ -353,7 +353,7 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // ...the list last read of each task: a chat drawn again (the pane remounts when its session starts) draws what it held at once, never a blank beat
 // ...and one never read here draws the list that was asked for ahead with its task (taskDetail.prefetchTask: the row Next brings, a rail row
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
-const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.shared)
+const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.latest)
 // ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
 const listOf = (tid) => { const l = paintable(LISTS.get(tid), heldConversation(tid)); if (l) LISTS.set(tid, l); return l; };
 // ...and what the chat stands on beside its list - the agent's state, its picks, what it holds (`/assistant`) - by the same rule: as last
@@ -365,11 +365,11 @@ export function useConversation(tid, on) {
   // ...READS LAND IN THE ORDER THEY WERE ASKED (the recorded walk, 2026-11-11: on a loaded machine an older read came back after a newer one -
   // his line vanished, the chat read "at rest" over a turn at work, and his next line was drawn as heard): one that a later read overtook is dropped
   const asked = useRef(0), shown = useRef(0);
-  // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.shared): a read on its way is joined, never doubled
+  // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.latest): one asked while a read is on its way is the one read after it, never lost
   // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list held, by row id; one said
   // against a list no longer held is read again whole
   const load = useCallback(() => { const n = ++asked.current, at = Date.now(), ask = (r) => api.get(`/api/tasks/${tid}/conversation`, { params: { rev: r, level: ownDetail(tid) || "" } });
-    return (on ? shared(READS, tid, () => ask(rev.current).then((res) =>
+    return (on ? latest(READS, tid, () => ask(rev.current).then((res) =>
     !("since" in (res.data || {})) ? res : (res.data = applySince(LISTS.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
     if (n < shown.current) return false;
     shown.current = n;

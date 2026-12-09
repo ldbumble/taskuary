@@ -1907,6 +1907,15 @@ def rest(store, tid: int) -> None:
     left_note(store, tid, False)
 
 
+def _unput(store, tid: int) -> bool:
+    "Does a card on his screen on task `tid` (cardqueue's head, as advance puts it) have no row in the log yet?"
+    from . import cardqueue
+    q = cardqueue.state(store, tid)
+    if not (rids := [u['rids'][0] for u in q['units'] if u['rids'] != [cardqueue.LAND] and not set(u['rids']) & q['queued']]): return False
+    with store.lock: keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (int(tid),))}
+    return any(f'r:{r}' not in keys for r in rids)
+
+
 def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = True) -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
@@ -1919,7 +1928,10 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     hold_ = origin.hold(store, tid)
     at_work, ending, handed, w = _at_work(store, tid, hold_)
     advance_soon(store, tid, whole=True if at_work else REST)
-    if catch: written(store, tid)
+    # ...AND A POLL THAT FINDS A CARD ON HIS SCREEN WITH NO ROW YET WAITS FOR IT (the real-data walk, 2026-12-08: a held step's card raised after
+    # its turn ended - the poll its write woke read "waiting for your input" from the review and no card from the log, and the worker's own
+    # write after it was the page's news it never read): the read that says it waits on him draws what he waits on
+    if catch or _unput(store, tid): written(store, tid)
     # ...and what the log holds is drawn as it is: a turn it holds at work while nothing works has either not begun yet (nothing of it drawn until
     # it has) or was left by a process that is gone - over (rest writes it so)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again

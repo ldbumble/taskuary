@@ -484,8 +484,10 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
     Path(rd, '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in (7787, 7796, 7797))); env['CURL_HOME'] = str(rd)
     # ...a judge whose last word was not its verdict (r009: "verdict above stands") is asked again; twice so is the harness's failure, never a 0
     cost = 0
-    for _ in range(2):
+    for k in range(2):
+        cmd[-1] = str(budget * (k + 1))          # ...a judge that ran out of budget on a long run's records gets twice as much
         r = sp(subprocess.run, cmd, input=ASK + '\n\nThe folder: ' + str(rd.resolve()), capture_output=True, text=True, encoding='utf-8', cwd=rd, env=env, timeout=1800)
+        Path(rd, f'judge-{k}.out').write_text(r.stdout[-20000:] + chr(10) + '--- stderr' + chr(10) + r.stderr[-4000:], encoding='utf-8')
         try: res = json.loads(r.stdout); text, cost = res.get('result') or '', cost + (res.get('total_cost_usd') or 0)
         except ValueError: text = ''
         m = re.search(r'\{.*\}', text, re.S)

@@ -602,8 +602,11 @@ class ACardWithNoShareReadsAnyShareByItsPath(unittest.TestCase):
         self.assertIn((r'\\fs.example\Ops', 'Vendors/a.csv'), seen)
 
     def test_this_computer_is_never_a_share_it_reads(self):
-        for p in (r'\\localhost\C$\Users', r'\\127.0.0.1\C$', '//localhost/C$', r'\\?\C:\Users', r'\\.\C:'):
-            with self.assertRaises(files.Refused, msg=p): files.run_smb_read({'path': p})
+        # ...without a reverse DNS lookup: on a host with no reverse record (macOS CI) each getfqdn took 30 s+, and the test ran past its minute
+        import socket
+        with mock.patch.object(socket, 'getfqdn', side_effect=AssertionError('a reverse lookup to say what is plainly this computer')):
+            for p in (r'\\localhost\C$\Users', r'\\127.0.0.1\C$', '//localhost/C$', r'\\?\C:\Users', r'\\.\C:'):
+                with self.assertRaises(files.Refused, msg=p): files.run_smb_read({'path': p})
 
     def test_a_relative_path_on_a_card_with_none_says_what_to_give(self):
         with self.assertRaises(files.Refused) as e: files.run_smb_read({'path': 'Vendors/a.csv'})

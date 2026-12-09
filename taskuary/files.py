@@ -289,7 +289,7 @@ def _here(host: str) -> bool:
     def loop(a):
         try: return ipaddress.ip_address(a).is_loopback or ipaddress.ip_address(a).is_unspecified
         except ValueError: return False
-    if h in ('localhost', '.', '?'): return True
+    if h in ('', 'localhost', '?'): return True                     # ...'' is the host '.' once its dot is stripped: this computer
     got = addrs(h)
     return any(map(loop, got)) or h in _my_names() or bool(got & addrs(socket.gethostname()))
 

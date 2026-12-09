@@ -370,6 +370,23 @@ def logon_start(cmd: str, pw: str, env: dict = None, cwd=None, flags: int = 0, d
     LAST.update(ms=round((time.monotonic() - t) * 1000), flags=f)
     return pi
 
+# A COMMAND LINE PAST 1024 CHARACTERS NEVER STARTS AS THE AGENTS' USER: CreateProcessWithLogonW refuses it, error 87 "The parameter is
+# incorrect" (the owner's live task, 2026-12-08: a Codex pane opened with its task as its prompt could not start, and the fresh conversation
+# meant to carry his line never opened). Such a start runs a short one of ours instead, as that user, which starts the real line from the
+# environment (run_carried) - CreateProcess's own limit, 32767, is the one that holds then.
+LOGON_MAX = 1024
+def carried(cmd: str, env: dict) -> tuple:
+    "(command line, environment) a start as the agents' user takes for `cmd`: itself where it fits, else ours carrying it."
+    if len(cmd) < LOGON_MAX: return cmd, env
+    return subprocess.list2cmdline([sys.executable, '-m', 'taskuary.sandbox_win', 'carry']), {**env, 'TASKUARY_CARRIED': cmd}
+
+def run_carried() -> int:
+    "The carried command line (carried), with this process's stdio, as this user: its exit code."
+    def ok(fd):
+        try: os.fstat(fd); return True
+        except OSError: return False
+    return subprocess.call(os.environ.pop('TASKUARY_CARRIED'), **{k: fd for k, fd in (('stdin', 0), ('stdout', 1), ('stderr', 2)) if ok(fd)})
+
 class Walled(subprocess.Popen):
     "A Popen whose child runs as the agents' user, in a job of its own (spawn._OWN): pipes, wait, poll, kill and pid as any Popen."
     def __init__(self, args, wall: dict, **kw): self._wall = wall; super().__init__(args, **kw)
@@ -380,6 +397,7 @@ class Walled(subprocess.Popen):
         k = _dll('kernel32')
         cmd = args if isinstance(args, str) else subprocess.list2cmdline(args)
         if shell: cmd = f'{os.environ.get("COMSPEC", "cmd.exe")} /c "{cmd}"'
+        cmd, env = carried(cmd, env if env is not None else dict(os.environ)) if executable is None else (cmd, env)
         std = None if -1 in (p2cread, c2pwrite, errwrite) else (int(p2cread), int(c2pwrite), int(errwrite))
         try: pi = logon_start(cmd, self._wall['pw'], env if env is not None else dict(os.environ), cwd, creationflags, self._wall['desk'], std, executable)
         finally: self._close_pipe_fds(p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite)
@@ -426,8 +444,9 @@ def popen(argv, policy: dict, task=None, **kw):
 
 def main(argv) -> int:
     """`install|uninstall --user <his name> --profile <his profile> --home <Taskuary's home> --agent-home <path>` (prepare() writes it):
-    his places, never the elevated process's own (it may be another admin's). Prints one JSON line; 0 when done."""
+    his places, never the elevated process's own (it may be another admin's). Prints one JSON line; 0 when done. `carry`: run_carried."""
     import argparse, json
+    if argv[:1] == ['carry']: return run_carried()
     ap = argparse.ArgumentParser(prog='python -m taskuary.sandbox_win')
     ap.add_argument('act', choices=('install', 'uninstall'))
     for o in ('--user', '--profile', '--home', '--agent-home'): ap.add_argument(o, required=True)

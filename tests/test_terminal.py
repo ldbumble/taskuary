@@ -2,6 +2,7 @@
 Spawns python itself (no CLI agent required), so it runs the same on every OS in CI.
 """
 import json, os, sys, tempfile, threading, time, unittest
+import pytest
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -1791,3 +1792,68 @@ class WithBrainTests(unittest.TestCase):
         prof = {'cmd': 'claude', 'model': 'a'}
         self.assertEqual(terminal.with_brain(prof, {'cmd': 'codex', 'model': 'gpt-5.4'})['model'], 'gpt-5.4')
         self.assertEqual(terminal.with_brain(prof, {}), prof)
+
+
+# ── A reopened Codex takes his line on its own command line ──────────────────────────────────────────────────────────────────────────────
+# The owner's live task, 2026-12-08: his line typed into a reopened Codex conversation with a long history. The real Codex, while it says
+# "Resuming session…", takes keys a few a second ("› F", then "› FROM THE OWNER: The owne" seconds later) - the line never stood whole in its
+# box, was retyped once and given up on. `codex resume <id> <prompt>` is Codex's own way in: nothing typed, nothing read off the screen.
+
+def test_a_reopened_codex_is_handed_its_line_after_the_id_never_typed(tmp_path):
+    server.store.upsert_agent('codex-continuation', 'coding', 'cli', json.dumps({'cmd': 'codex', 'cwd': str(tmp_path)}))
+    line = 'FROM THE OWNER: first line\n\nsecond paragraph'
+    with mock.patch.object(terminal, 'Term') as T, mock.patch('taskuary.agents._resolve_cmd', return_value=['codex']):
+        T.return_value = mock.Mock(sid='cxresume', cwd=str(tmp_path), seeding=False)
+        try: terminal.open_session(server.store, 'codex-continuation', None, None, str(tmp_path), resume='0a1b-thread', seed_fn=lambda here: line)
+        finally: terminal.SESSIONS.pop('cxresume', None)
+    argv, t = T.call_args[0][0], T.return_value
+    assert argv[argv.index('resume'):][:2] == ['resume', '0a1b-thread'] and argv[-1] == line, argv
+    assert not t.seed.called and t.accepted is True, 'the CLI submits it itself - not one key is typed into its box'
+
+
+@pytest.mark.timeout(200)
+@pytest.mark.skipif(not __import__('shutil').which('codex'), reason='the real Codex CLI is not on this machine')
+def test_the_real_codex_reopened_on_a_long_conversation_answers_his_line(tmp_path, monkeypatch):
+    """The real Codex binary through Taskuary's own pane, on a stand-in model endpoint (no account, no cost): a first turn whose long answer
+    makes its resume slow to load, the pane ended, the conversation reopened with a long line of several paragraphs - Codex must hand the
+    model that line whole, and answer it in the pane."""
+    import re, shutil
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    got, long_answer = [], '\n'.join(f'{i} oak' for i in range(1, 600))
+    def sse(text):
+        item = {'type': 'message', 'role': 'assistant', 'id': 'm', 'content': [{'type': 'output_text', 'text': text}]}
+        ev = [{'type': 'response.created', 'response': {'id': 'r'}}, {'type': 'response.output_item.done', 'item': item},
+              {'type': 'response.completed', 'response': {'id': 'r', 'usage': {'input_tokens': 1, 'output_tokens': 1, 'total_tokens': 2}}}]
+        return ''.join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ev).encode()
+    def said(body): return [c.get('text', '') for x in body.get('input', []) if isinstance(x, dict) and x.get('role') == 'user'
+                            for c in x.get('content', []) if isinstance(c, dict)]
+    class Model(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self): self.send_response(404); self.end_headers()
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get('content-length') or 0))); got.append(body)
+            out = sse('HIS-LINE-ANSWERED' if any('Reply in one word.' in x for x in said(body)) else long_answer)
+            self.send_response(200); self.send_header('content-type', 'text/event-stream'); self.send_header('content-length', str(len(out)))
+            self.end_headers(); self.wfile.write(out)
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), Model); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    home, work = tmp_path / '.codex', tmp_path / 'work'
+    home.mkdir(); work.mkdir()
+    (home / 'config.toml').write_text(f'model = "gpt-stand"\nmodel_provider = "stand"\ncheck_for_update_on_startup = false\n[model_providers.stand]\n'
+                                      f'name = "stand"\nbase_url = "http://127.0.0.1:{srv.server_port}/v1"\nwire_api = "responses"\n'
+                                      'requires_openai_auth = false\n', encoding='utf-8')
+    monkeypatch.setenv('CODEX_HOME', str(home))
+    server.store.upsert_agent('codex-continuation', 'coding', 'cli', json.dumps({'cmd': 'codex', 'cwd': str(work)}))
+    def screen(t): return terminal.render_visible(t.scrollback(), t.cols, t.rows)
+    t = terminal.open_session(server.store, 'codex-continuation', None, None, str(work), 32, 110, seed_fn=lambda here: 'Count to 600.')
+    try: assert until(lambda: '599 oak' in screen(t), 90), screen(t)
+    finally: terminal.close(t.sid)
+    ext = re.search(r'([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$', str(next((home / 'sessions').rglob('*.jsonl')))).group(1)
+    until(lambda: not t.alive, 20)
+    line = 'FROM THE OWNER: a long note.\n\n' + ' '.join(f'context{i}' for i in range(200)) + '\n\n- item one\n- item two\n\nReply in one word.'
+    t = terminal.open_session(server.store, 'codex-continuation', None, None, str(work), 32, 110, resume=ext, seed_fn=lambda here: line)
+    try:
+        assert until(lambda: 'HIS-LINE-ANSWERED' in screen(t), 90), screen(t)
+        asked = next(b for b in got if 'Reply in one word.' in ' '.join(said(b)))
+        assert terminal.paragraphs(line) in said(asked) and len(line) > 1024, 'the model was handed his line whole, paragraphs and all'
+        assert any('Count to 600.' in x for x in said(asked)), 'in the conversation it reopened'
+    finally: terminal.close(t.sid); srv.shutdown(); server.store.delete_agent('codex-continuation')

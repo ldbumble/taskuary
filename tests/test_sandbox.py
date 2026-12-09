@@ -8,6 +8,7 @@ import pytest
 import taskuary
 from taskuary import acp, agents, apiagent, clipool, config, guard, sandbox, spawn
 from taskuary.store import MemoryStore
+if os.name == 'nt': from taskuary import sandbox_win      # ...at collection: its Walled subclasses the Popen the suite's guard replaces
 
 PIPES = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
 class Stop(Exception): pass
@@ -180,6 +181,21 @@ class AWindowsPane(unittest.TestCase):
         self.assertEqual(argv, [sys.executable, '-m', 'taskuary.ptyrelay', '24', '80', 'cli', '--x'])
         self.assertEqual((kw['task'], kw['cwd'], kw['stdin'], kw['stdout']), ('7', 'C:/work', subprocess.PIPE, subprocess.PIPE))
         self.assertEqual(ptyrelay.line('r', 30, 100), b'["r", 30, 100]\n')
+
+
+@unittest.skipUnless(os.name == 'nt', 'the Windows wall')
+def test_a_command_line_past_what_a_logon_start_takes_is_carried_and_run_whole(monkeypatch):
+    """CreateProcessWithLogonW refuses a command line of 1024 characters or more (error 87): a Codex pane opened with its task as its prompt
+    never started (the owner's live task, 2026-12-08). Such a line rides in the environment of a short start of ours, which runs it whole."""
+    short, env = 'codex resume 0a1b', {'A': '1'}
+    assert sandbox_win.carried(short, env) == (short, env)
+    long = subprocess.list2cmdline(['codex', 'x' * 1100])
+    cmd, carried = sandbox_win.carried(long, env)
+    assert len(cmd) < sandbox_win.LOGON_MAX and cmd.endswith('-m taskuary.sandbox_win carry') and carried == {'A': '1', 'TASKUARY_CARRIED': long}
+    monkeypatch.setenv('TASKUARY_CARRIED', long)
+    with mock.patch.object(sandbox_win.subprocess, 'call', return_value=7) as run: assert sandbox_win.main(['carry']) == 7, 'its exit code'
+    assert run.call_args.args == (long,), 'the line run as given, whole'
+    assert 'TASKUARY_CARRIED' not in os.environ, 'and the line is not handed on to what it starts'
 
 
 class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):

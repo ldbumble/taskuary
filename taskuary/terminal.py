@@ -81,6 +81,8 @@ SEED_ARGV = {
     'devin': lambda s: ['--', s],
 }
 
+PROMPT_ON_RESUME = ('codex',)       # CLIs whose resume takes the first prompt after the id, as their fresh start does (open_session)
+
 def seed_argv(profile: dict, seed: str):
     """The argv tail that hands the CLI its first prompt directly - None when only typing can."""
     from .agents import with_cmd
@@ -1275,7 +1277,10 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     if task_id and not sid: acpcoding.IDLED.pop(task_id, None)       # any other start on the task supersedes a session that idled out
     # Reopening the CLI's own conversation, by its own id. The prompt is TYPED into a resumed pane
     # rather than handed over on the command line: `claude --resume <id> "..."` and its equivalents
-    # differ per CLI, and the typed road is the one verified against every TUI here.
+    # differ per CLI, and the typed road is the one verified against every TUI here...
+    # ...BUT CODEX TAKES IT AS ITS OWN (`codex resume <id> <prompt>`, PROMPT_ON_RESUME): a reopened Codex takes keys a few a second
+    # while it says "Resuming session…", for as long as its history takes to load, so a line typed then never stood whole in its box and
+    # was given up on (the owner's live task, 2026-12-08, his line typed twice into a long conversation and lost both times)
     from .agents import assign_argv, resume_argv
     if agent and resume and not acp_road:
         argv = codex_resume_model(list(argv) + resume_argv(profile, resume, store), model or profile.get('model'))
@@ -1302,7 +1307,7 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     if seed and task_id:
         from . import sessionrecord as _sr
         _sr.keep_seed(task_id, seed)
-    extra = seed_argv(profile, seed) if seed and not resume and not acp_road else None
+    extra = seed_argv(profile, seed) if seed and (not resume or cli_named(profile, argv) in PROMPT_ON_RESUME) and not acp_road else None
     # pywinpty joins argv with list2cmdline - correct for a direct .exe - but an npm .CMD shim
     # runs through `cmd /c`, and cmd.exe parses & | < > and stray quotes as ITS OWN syntax:
     # the seed's `subject "T&E System"` was cut AT THE AMPERSAND and half a prompt was

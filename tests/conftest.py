@@ -282,7 +282,7 @@ def isolated_runtime_boundaries():
 
     def guarded_term_init(self, argv, *args, **kwargs):
         command = str((argv or [''])[0])
-        if not reviewed_python(argv):
+        if not (reviewed_python(argv) or stand_in_codex(argv, os.environ.get('CODEX_HOME'), args[0] if args else kwargs.get('cwd'))):
             return _blocked('PTY worker', command)
         return real_term_init(self, argv, *args, **kwargs)
 
@@ -483,7 +483,11 @@ def isolated_runtime_boundaries():
         (test_harness: Codex waits at a held call) - never the owner's home, never OpenAI."""
         command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
         home, cwd = (kwargs.get('env') or {}).get('CODEX_HOME'), kwargs.get('cwd')
-        if not (len(command) > 1 and Path(command[0]).stem.lower() == 'codex' and command[1] == 'exec' and home and cwd): return False
+        return len(command) > 1 and command[1] == 'exec' and stand_in_codex(command, home, cwd)
+
+    def stand_in_codex(command, home, cwd) -> bool:
+        "Codex on a home and folder of this run's own temp root, its provider a stand-in on this machine - its pane too (test_terminal)."
+        if not (command and Path(str(command[0])).stem.lower() == 'codex' and home and cwd): return False
         if not (Path(home).resolve().is_relative_to(_TEST_ROOT) and Path(cwd).resolve().is_relative_to(_TEST_ROOT)): return False
         try: cfg = (Path(home) / 'config.toml').read_text(encoding='utf-8')
         except OSError: return False

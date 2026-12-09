@@ -235,7 +235,7 @@ def history(out, days=14):
         for rid, kind, st, draft, final, at in cx.execute("SELECT ReviewId, Kind, Status, DraftText, FinalText, DecidedAt FROM review WHERE TaskId=? AND DecidedBy='owner'", (tid,)):
             if st not in PRESSED: continue
             edit = final if final and final != draft and not str(final).startswith('{') else ''
-            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], **({'edit': edit} if edit else {})}, None))
+            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], 'card': outward(final or draft), **({'edit': edit} if edit else {})}, None))
         ev.sort(key=lambda x: (x[0], x[1]))
         # ...its origin is the arrival that made the task, where one did: an arrival's time is when it was sent, so a message of its thread
         # that came days before and was filed (a bare link, a picture whose file is gone) sorted first, and the replay began on it
@@ -255,6 +255,12 @@ def history(out, days=14):
         jw(d / f'{sc["id"]}.json', sc); index.append({k: sc[k] for k in ('id', 'task', 'cards', 'road_was', 'complexity')} | {'moves': len(moves), 'must_pass': len(sc['must_pass'])})
     jw(d / 'index.json', index); jw(d / 'skipped.json', skipped)
     say(f'history: {len(index)} scenarios from his last {days} days, {len(skipped)} skipped; cards: {dict(collections.Counter(c for s in index for c in s["cards"]))}')
+
+# ...WHAT A PRESS SENDS OUT BY ITSELF (the incident, 2026-12-09): a browser act or a post - the replay approves such a card only by his recorded press
+# on the same kind (website/browser/real-walk.mjs `outward`, the same reading), and dismisses every card it has no press of his for
+def outward(d) -> str:
+    d = str(d or '')
+    return 'browser' if re.search(r'"action"\s*:\s*"(browser_act|page_step)"', d) else 'post' if re.search(r'"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"', d) else ''
 
 def generated(out):
     "For each connected card his history never touched - and each test target - a job in his words' shape, on his real systems."
@@ -394,7 +400,8 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
         # ...a SQL client run from an agent's own shell is not the gate's to see: in a run it is not there (the SQL card reads and writes)
         sh = rd / 'shims'; sh.mkdir(exist_ok=True)
         for n in ('sqlcmd', 'osql', 'bcp'): (sh / f'{n}.cmd').write_text(f'@echo {n} is not on this computer in a captured run 1>&2\r\n@exit /b 9009\r\n')
-        env = {**os.environ, 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '1'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
+        ab = (rd / 'agent' / 'agent-browser').resolve(); rm(ab); ab.mkdir(parents=True)
+        env = {**os.environ, 'AGENT_BROWSER_HOME': str(ab), 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '1'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
         cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f, cpu_log(rd / 'cpu.json'):
@@ -993,23 +1000,83 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
 # The owner, 2026-12-09: the six core flaws are redesigned on a branch; the broad loop stops, and ONE task carries the proof - his most
 # complex real one that reaches every pillar (tools, cards, the browser, a connector's write, waits on his press). `--set 8` confirms on
 # his 8 most complex before the branch merges. Replayed on the head of origin/<branch>, judged as every run is, scored per road.
+# ── THE GATE BEFORE EVERY RUN (2026-12-09: a replay's browser posted to his live X and Reddit) ─────────────────────────────────────────────
+# No run starts unless: no stop file; the targets name no social site and not his X; and the code under test proves on a fixture that a
+# captured run's browser refuses every click and fill on a host that is not a fixture (its tests matching GATE_TEST, at least one, all passing)
+# ...its proof is one named test file the gate's change brings (REALLOOP_GATE_TEST): a loose filter matched 20 unrelated browser tests and
+# said a gate that does not exist was on
+GATE_TEST = os.environ.get('REALLOOP_GATE_TEST') or 'tests/test_capture_browser_gate.py'
+def gate_on(out, code) -> str:
+    "'' when a run may start, else why not."
+    if stopped(out): return 'the stop file is there'
+    tg = jr(Path(out, 'targets.json'), {}) or {}
+    if tg.get('x') or tg.get('social'): return "the test targets name a social site or his X"
+    if not Path(code, GATE_TEST.split('::')[0]).is_file(): return f'the code under test has no {GATE_TEST}: its browser gate is not proven'
+    r = sp(subprocess.run, [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', GATE_TEST], cwd=code, capture_output=True, text=True, timeout=900,
+           env={**os.environ, 'TASKUARY_HOME': str(Path(out, 'gate-home').resolve()), 'TASKUARY_AGENT_HOME': str(Path(out, 'gate-home', 'agent').resolve())})
+    tail = (r.stdout.strip().splitlines() or [''])[-1]
+    if r.returncode or ' passed' not in tail: return f'the browser gate is not proven on this code: {tail[:200] or r.stderr[-200:]}'
+    return ''
+
 CORE = 'h1500'      # ...routine + three networks' posts + the browser + his three presses: cards, tabs, browser road, a write, a wait on him
 
+def tool_calls(rd) -> dict:
+    "The replayed task's tool calls by name (find_tools and run_system named first), off the run's own log."
+    w = jr(Path(rd, 'walk.json'), {}) or {}; tid = (w.get('tasks') or [{}])[0].get('task')
+    if not tid or not Path(rd, 'home', 'taskuary.db').exists(): return {}
+    cx = sqlite3.connect(f"file:{Path(rd, 'home', 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True)
+    try: c = collections.Counter(re.sub(r'^mcp__taskuary__', '', (rw._j(b) or {}).get('name') or '?') for (b,) in cx.execute("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,)) if (rw._j(b) or {}).get('k') == 'tool')
+    finally: cx.close()
+    return {'find_tools': c.pop('find_tools', 0), 'run_system': c.pop('run_system', 0), 'typed': sum(c.values()), **dict(c.most_common(12))}
+
 def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> dict:
-    out = Path(out)
+    out = Path(out); RUN_SECS_[0] = 1200          # ...a core run is minutes: a turn with nothing new for 5 is a stall, and the whole run stops at 20
     scs = pick(out, 0, n, 0) if n else [s for s in scenarios(out) if s['id'] == task]
     if not scs: raise SystemExit(f'no scenario {task}')
-    Path(out, 'stop').unlink(missing_ok=True); sweep()
+    sweep()
+    code = code_at(out, f'origin/{branch}')
+    try: why = gate_on(out, code)
+    finally: code_done(code)
+    if why: say(f'core {branch}: not run - {why}'); return {'not_run': why}
     rnd = round_(out, list(roads), jobs, scs=scs, name=f"core-{branch.replace('/', '-')}-{datetime.now():%m%d-%H%M}", ref=f'origin/{branch}')
     rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
     got = {'round': rnd.name, 'branch': branch, 'code': (jr(rnd / 'plan.json', []) or [{}])[-1].get('code'), 'board': str(rnd / 'board.html'),
-           'runs': [{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note')} for x in rows],
+           'runs': [{**{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note', 'findings')}, 'tools': tool_calls(rnd / x['run'])} for x in rows],
            'by_road': {r: round(sum(v) / len(v), 2) for r in roads if (v := [x['overall'] for x in rows if x['road'] == r and isinstance(x.get('overall'), (int, float)) and not x.get('error')])},
            'top_roots': [{k: g[k] for k in ('root', 'pillar', 'high', 'n', 'sources')} for g in (b.get('roots') or [])[:10]]}
     jw(rnd / 'core.json', got); jw(Path(out, 'core-last.json'), got)
     say(f"core {branch} @ {got['code']}: " + ', '.join(f"{x['scenario']}-{x['road']} {x.get('overall', '!')}" for x in rows) + f" | by road {got['by_road']}")
     return got
 
+
+def trend(out, got, was):
+    "The core run against the one before it, appended to core-trend.md: scores, findings new / fixed / still open, the tool calls."
+    def fs(g): return {(x['scenario'], x['road'], rw._cut(str(f.get('root') or f.get('said')), 80)) for x in g.get('runs') or [] for f in x.get('findings') or []}
+    def tools(g): return {f"{x['scenario']}-{x['road']}": x.get('tools') for x in g.get('runs') or []}
+    a, b = fs(got), fs(was or {})
+    ls = [f"\n## {datetime.now():%Y-%m-%d %H:%M} - {got.get('branch')} @ {got.get('code')} (was {(was or {}).get('code') or '-'})",
+          '| run | overall | ' + ' | '.join(AXES) + ' | was |', '|' + '---|' * (len(AXES) + 3)]
+    old = {f"{x['scenario']}-{x['road']}": x for x in (was or {}).get('runs') or []}
+    for x in got.get('runs') or []:
+        k = f"{x['scenario']}-{x['road']}"; s_ = x.get('scores') or {}
+        ls.append(f"| {k} | {x.get('overall', x.get('error', '!'))} | " + ' | '.join(str(s_.get(ax, '')) for ax in AXES) + f" | {old.get(k, {}).get('overall', '-')} |")
+    ls += [f"- tools {k}: {v}" for k, v in tools(got).items()]
+    for t, xs in (('new', a - b), ('fixed', b - a), ('still open', a & b)):
+        ls.append(f"- **{t}** ({len(xs)}): " + '; '.join(f'{r}: {c}' for _, r, c in sorted(xs))[:3000])
+    with open(Path(out, 'core-trend.md'), 'a', encoding='utf-8') as f: f.write('\n'.join(ls) + '\n')
+
+def watch(out, branch='core', roads=('api', 'codex'), every=60):
+    "CONTINUOUS: whenever origin/<branch>'s head moves, the core task replayed on it, judged, and its diff against the last run written."
+    seen_f = Path(out, f'core-seen-{branch}.json')
+    while not stopped(out):
+        sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], capture_output=True)
+        head = sp(subprocess.run, ['git', '-C', str(REPO), 'rev-parse', f'origin/{branch}'], capture_output=True, text=True).stdout.strip()[:10]
+        seen = jr(seen_f, {}) or {}
+        if head and head != seen.get('code'):
+            got = core(out, branch, roads)
+            if got.get('not_run'): say(f'watch: {head} not run - {got["not_run"]}'); time.sleep(every * 5); continue
+            trend(out, got, seen.get('got')); jw(seen_f, {'code': head, 'got': got})
+        time.sleep(every)
 
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def start(out, argv):
@@ -1046,7 +1113,7 @@ def clean(out, all_=False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog', 'core', 'refile'])
+    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog', 'core', 'refile', 'watch'])
     ap.add_argument('--out', default=str(OUT)); ap.add_argument('--road', default='api'); ap.add_argument('--roads', default='')
     ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=FIX_JOBS)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
@@ -1067,6 +1134,7 @@ if __name__ == '__main__':
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
     elif a.step == 'backlog': backlog(a.out)
     elif a.step == 'refile': refile(a.out)
+    elif a.step == 'watch': watch(a.out, a.branch, roads or ['api', 'codex'])
     elif a.step == 'core': core(a.out, a.branch, roads or ['api', 'codex'], a.set, a.only or CORE, a.jobs)
     elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.jobs, a.fix_jobs, a.max_rounds, top=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])

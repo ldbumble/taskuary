@@ -372,3 +372,4 @@ def test_a_tool_call_whose_read_the_gate_held_says_it_reached_nothing(captured, 
     assert bad and said.startswith(agenttools.NOT_DONE) and 'rpc.vendor.example' in said and f'\n{agenttools.NEXT_STEP}' in said, said
     assert agenttools.reply('run_system', lambda: '{"ok": true, "headline": "3 items", "output": "x"}')[1] is False
     assert capture.UNDER.get() is None
+

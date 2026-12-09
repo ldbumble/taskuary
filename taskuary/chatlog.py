@@ -52,6 +52,12 @@ def _row(store, tid: int, key: str):
     return dict(r) if r else None
 
 
+def _keys(store, tid: int, keys) -> set:
+    "Which of `keys` the task's log holds, in one read."
+    if not (keys := list(keys)): return set()
+    with store.lock: return {r[0] for r in store.cx.execute(f"SELECT Key FROM chatlog WHERE TaskId=? AND Key IN ({','.join('?' * len(keys))})", (int(tid), *keys))}
+
+
 def _parent(store, tid: int, parent):
     if parent is None or isinstance(parent, int): return parent
     r = _row(store, tid, str(parent))
@@ -623,7 +629,9 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # its card heard his line, its rest stood at work under it, then ended empty - no item - and the next turn came in its place under another
     # key: the working turn under his line went, and another came). Nothing new heard with it, the turn that begins is that one, drawn on
     b = json.loads(o['Body'] or '{}') if (o := open_turn(store, tid)) else {}
-    fresh = any(k != 'turn' and not _row(store, tid, {'line': r, 'mail': f'm:{r}', 'press': f'p:{r}'}.get(k, '')) for k, r in new)
+    # ...in one read (a burst of sixty mails took sixty, one row at a time)
+    want = {{'line': r, 'mail': f'm:{r}', 'press': f'p:{r}'}.get(k, '') for k, r in new if k != 'turn'}
+    fresh = bool(want - _keys(store, tid, want))
     ahead = o and o['State'] in LIVE and not _kids(store, o) and (b.get('ahead') or b.get('cont') and not b.get('text') and not fresh)
     # ...one turn at work, ever: a turn the agent never answered is over when the next begins - before what this hand-over took is appended
     if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)):

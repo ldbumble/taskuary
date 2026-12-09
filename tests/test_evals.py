@@ -371,6 +371,7 @@ def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged
                 llm.rest(store(self.home), pick, llm.BudgetSpent(llm.BUDGET_LINE.format(name='HIPAA AI')))
             raise subprocess.TimeoutExpired('walk', t)
     monkeypatch.setattr(lp, 'fork', fork); monkeypatch.setattr(lp.subprocess, 'Popen', Walk)
+    monkeypatch.setattr(lp.subprocess, 'run', lambda *a, **k: types.SimpleNamespace(returncode=0, stdout='', stderr=''))     # ...the agents' copy of his settings
     monkeypatch.setattr(lp, 'kill', killed.append); monkeypatch.setattr(lp, 'sweep', lambda: None); monkeypatch.setattr(lp, 'judge', lambda rd, *a, **k: judged.append(rd.name) or {'overall': 10})
     rnd = tmp_path / 'r001'
     row = lp.run(tmp_path, rnd, {'id': 'h1', 'cards': ['shell']}, 'api')

@@ -48,6 +48,7 @@ python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one roun
 python tools/realloop/loop.py core --branch core --roads api,codex      # the one core task on origin/core's head, scored per road
 python tools/realloop/loop.py core --branch core --set 8              # his 8 most complex tasks, to confirm before a merge
 python tools/realloop/loop.py refile                                  # every scenario's arrivals given their files again
+python tools/realloop/loop.py watch --branch core --roads api,codex   # CONTINUOUS: the core task on every new head of origin/core -> core-trend.md
 python tools/realloop/loop.py start --roads api,claude,codex --jobs 3 # the whole loop, in the background (log: loop.log)
 python tools/realloop/loop.py start --roads api,claude,codex --from r003   # ...beginning with the fixes of a round already run
 python tools/realloop/loop.py status                                 # CPU/RAM, the last rounds and their boards

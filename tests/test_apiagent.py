@@ -1359,7 +1359,7 @@ class TheBrowserTool(unittest.TestCase):
         ran = []
         def run(sid, args, wait, tag, cwd=None):
             ran.append(args)
-            if args[:2] == ['get', 'value']: return 0, holds.get(args[2], '')
+            if args[:2] in (['get', 'value'], ['get', 'text']): return 0, holds.get(args[2], '')
             if args[0] == 'snapshot': return 0, after_click if any(x[0] == 'click' for x in ran) else self.SNAP
             if args[:2] == ['get', 'url']: return 0, 'https://portal.vendor.example/register'
             return 0, '✓ Done'

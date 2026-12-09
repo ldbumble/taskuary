@@ -63,6 +63,11 @@ class _Writer(sqlite3.Connection):
     def executemany(self, q, *a): r = super().executemany(q, *a); self._wrote(q); return r
     def executescript(self, q): r = super().executescript(q); self._wrote(None); return r
     def cursor(self, factory=None): return super().cursor(factory or _WriterCursor)
+    # ...ITS TRACE TOO (Windows CI, 2026-12-09): set while another thread was mid-statement, sqlite waited for that statement's connection
+    # mutex holding the GIL, and the statement's trace callback waited for the GIL - both stopped for good
+    def set_trace_callback(self, f):
+        if (st := o() if (o := getattr(self, '_owner', None)) else None) is None: return super().set_trace_callback(f)
+        with st.lock: return super().set_trace_callback(f)
     def _wrote(self, q):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
         # ...a PRAGMA writes no table's rows: the check-in road's busy_timeout (_touch) moved every count, twice a check-in

@@ -520,6 +520,8 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     (spawn.output): the daemon inherits a pipe and it never ends. `cwd`: the agent's folder, for an act that names a file by a relative path. A load
     an earlier command left stuck is stopped first, and one this command left is stopped after it - its output says so (browserview.unstick)."""
     from . import browserview, spawn
+    # ...and in a captured run nothing Taskuary itself runs changes a page but a fixture's (capture.browser) - whatever road asked for it
+    if (no := captured(None, sid, acts(shlex.join([EXE, *map(str, args)])), lambda: [address(sid)])): raise RuntimeError(no)
     exe = browserview.program()
     if not exe: raise RuntimeError('agent-browser is not installed')
     if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
@@ -1025,6 +1027,44 @@ def line_break(store, tid, act: dict, pg: dict) -> bool:
     return bool(site and site['type'] == (cat.action_for(p.get('type')) or {}).get('card') and typed and _norm(p.get('text') or p.get('body')).startswith(typed))
 
 
+# ── A CAPTURED RUN CHANGES NO PAGE BUT A FIXTURE'S (the incident, 2026-12-09: a replay's unpressed card clicked Post on his live X) ─────────────
+def captured(tid, sid, todo: list, urls, what: str = '') -> str:
+    """In a captured run, why acts `todo` are not done - each caught and logged with what it would have done (capture.browser) - '' where every one
+    may run, or the run is none. `urls`: () -> the pages they act on and go to, read only in a captured run. `what`: the act as its card said it."""
+    from . import capture
+    if not (todo and capture.enabled()): return ''
+    at, pg = urls(), _PAGES.get(str(sid)) or {}
+    rows = [r for a in todo if (r := capture.browser(a.get('verb'), at, _own_args(a.get('args') or []), tid, what or _act_said(a, pg)))]
+    return wall(f"this is a captured run, and {rows[0]['host']} is no fixture: {len(rows)} browser act(s) there were caught and not done",
+                'Go on without it, and say what you would have done.') if rows else ''
+
+
+# ── A POST'S BOX IS HIS TO WRITE IN (the incident, 2026-12-09: an agent filled his live composer, then select-all and Backspace in it, with no
+# card - typing passed unread, as "nothing leaves the page until something is pressed"). Words in a post's box are a post in his name half-sent:
+# typing or keys there wait for his press on a post card, and run under it once he pressed (his card out on that site, _card_out). Which box
+# is a post's is the page's structure (signin.COMPOSER, the one reader of a composer): its largest box of many lines, a send beside it, and
+# nothing else to fill in round it but a title - a sign-up's or a contact form's many boxes are no post, a search box is none. Never a site list.
+KEYS = frozenset('press keyboard keydown keyup'.split())
+def keys(a: dict) -> bool: return types(a.get('args') or []) or _verb(a.get('args') or [])[0] in KEYS
+def _compose_js() -> str:
+    from .signin import COMPOSER
+    return "(() => { " + COMPOSER + r""" const w = wordsBox(), at = location.href;
+  if (!w || w.closest('[role=search]') || ['combobox', 'searchbox'].includes(w.getAttribute('role'))) return { post: false, url: at };
+  const t = titleBox(w), off = ['hidden', 'file', 'checkbox', 'radio', 'submit', 'button', 'image', 'reset'];
+  const more = deepIn(scopeOf(w), 'input, select, textarea, [contenteditable]').filter((e) => e !== w && e !== t && !within(w, e) && writable(e) && !off.includes(e.type));
+  return { post: !more.length && sendsOf(w).list.length > 0, url: at }; })()"""
+def into_post(store, tid, todo: list, sid) -> str:
+    "Why typing or keys among `todo` wait for his press - they go into a post's box, and no post card he pressed covers its site - else ''."
+    if not any(keys(a) for a in todo): return ''
+    from . import signin
+    got = signin.looking(str(sid), lambda c: c.js(_compose_js()), None) or {}
+    if not got.get('post') or _card_out(store, tid, got.get('url'))[0] is not None: return ''
+    site = signin.site_name(got.get('url')) or 'this site'
+    if store and tid: store.audit('task', int(tid), 'browser_post_box_refused', 'taskuary', 'system', {'site': site})
+    return wall(f"that writes in the post box on {site} - a post in his name waits for his press before a word goes in",
+                'Raise it with propose, kind post: his press on that card puts it up.')
+
+
 # ── held: the proposal, and the agent told why ────────────────────────────────────────────────────────────────────────────
 def _pending(store, tid: int, sid: str, args: list, url: str = ''):
     """The same act already waiting on this task - an agent that tries it again gets the same card, not a second one. The same ref on
@@ -1069,7 +1109,11 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     # ...a word lost on the way is answered before anything runs, typing too: agent-browser takes `fill "12-3456789"` - its box eaten by the
     # shell - and answers it "Done" with nothing typed (walk 27)
     if (no := next((w for a in todo if (w := lost(a))), '')): return _deny(no)
-    # ...typing passes unread: nothing leaves the page until something is pressed
+    # ...a captured run changes no page but a fixture's, typing included (capture.browser) - the agent's own call as his press (_perform)
+    if (no := captured(tid, sid, todo, lambda: [address(sid), *dests(cmd)])): return _deny(no)
+    # ...and a post's box is his to write in: typing or keys there wait for his press on a post card (into_post)
+    if (no := into_post(store, tid, todo, sid)): return _deny(no)
+    # ...other typing passes unread: nothing leaves the page until something is pressed
     if not todo or all(typing(a) for a in todo):
         VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
@@ -1254,10 +1298,14 @@ def readback(sid, cmd: str) -> tuple:
     if not a or a.get('verb') not in ('fill', 'type'): return '', False
     got = [x for x in _own_args(a.get('args') or [])[1:] if not x.startswith('-')]
     if len(got) < 2: return '', False
-    try: rc, v = _run(sid, ['get', 'value', got[0]], 15, 'readback')
-    except Exception as e: logger.debug(f'browsergate: the box {got[0]} of {sid} was not read back - {e}'); return '', False
-    if rc != 0: return '', False
-    v = str(v or '').strip()
+    # ...A BOX OF WORDS THE PAGE MAKES EDITABLE HAS NO VALUE (the incident, 2026-12-09: a post's composer filled, and its fill said "the box is
+    # empty after it"): its words are its text - read where its value says nothing
+    def read(what):
+        try: rc, v = _run(sid, ['get', what, got[0]], 15, 'readback')
+        except Exception as e: logger.debug(f'browsergate: the box {got[0]} of {sid} was not read back - {e}'); return None
+        return str(v or '').strip() if rc == 0 else None
+    if (v := read('value')) is None: return '', False
+    if not v and (v := read('text')) is None: v = ''
     flat = lambda s: ' '.join(str(s).split()).casefold()
     if not v: return ' - the box is empty after it', True
     if flat(got[-1]) in flat(v) or 'password' in str(control(a, _PAGES.get(str(sid)) or {}).get('name') or '').lower(): return ' - the box holds it', False
@@ -1538,6 +1586,12 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     from .signin import form_fields, form_state
     sid, args = str(p.get('sid') or ''), list(p.get('args') or [])
     if not sid or not args: raise RuntimeError('this held act names no browser command')
+    # ...HIS PRESS CHANGES NO PAGE BUT A FIXTURE'S IN A CAPTURED RUN (capture.browser): caught and logged, and nothing runs - a sign-up's neither
+    todo = acts(shlex.join([EXE, *map(str, args)])) or [{'verb': str(args[0]).lower(), 'args': args}]
+    if (no := captured(tid, sid, todo, lambda: [u for u in (p.get('url'), browserview.state(sid).get('url')) if u] or [''], p.get('what') or '')):
+        _tell(store, tid, f"The owner's press was not run: {no}.", wake=True)
+        store.audit('task', tid, 'browser_act_captured', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what')})
+        return {'performed': None, 'refused': no}
     if p.get('signup'):                     # a sign-up: filled again where the agent has moved on, its password made and kept (signin.send_held)
         from . import signin
         return signin.send_held(store, tid, sid, p)

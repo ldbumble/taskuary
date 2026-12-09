@@ -45,7 +45,7 @@ def world(monkeypatch, tmp_path):
     def transcript_for(store, tid): order.append('harvest'); return SESSION, 'coding', f'sid-{tid}'
     def close(sid): order.append('close'); closed.append(sid); return True
     stack = [mock.patch('taskuary.terminal.transcript_for', transcript_for), mock.patch('taskuary.terminal.close', close),
-             mock.patch('taskuary.terminal.session_for', lambda tid: None), mock.patch('taskuary.llm.build_llm', return_value=brain)]
+             mock.patch('taskuary.terminal.session_for', lambda tid, *_: None), mock.patch('taskuary.llm.build_llm', return_value=brain)]
     for p in stack: p.start()
     def make():
         s = MemoryStore(); monkeypatch.setattr(server, 'store', s)
@@ -277,7 +277,7 @@ class Live:
 def test_a_close_on_a_live_agent_stops_it_and_closes_the_task(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)
-    with mock.patch('taskuary.terminal.session_for', lambda t: None if 'close' in order else Live()):
+    with mock.patch('taskuary.terminal.session_for', lambda t, *_: None if 'close' in order else Live()):
         op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()
         r = c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']}).json()
     assert r['status'] == 'done', r
@@ -289,7 +289,7 @@ def test_a_close_on_a_live_agent_stops_it_and_closes_the_task(world):
 def test_a_close_never_waits_on_a_write_up_that_would_fail(world):
     make, order = world
     s, tid = make(); c = TestClient(server.app)
-    with mock.patch('taskuary.terminal.session_for', lambda t: None if 'close' in order else Live()), \
+    with mock.patch('taskuary.terminal.session_for', lambda t, *_: None if 'close' in order else Live()), \
          mock.patch('taskuary.session_artifacts.coding', side_effect=RuntimeError('disk full')):
         op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()
         r = c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']}).json()

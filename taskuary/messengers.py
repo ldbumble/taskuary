@@ -119,6 +119,8 @@ def _wa_files(m: dict) -> tuple[list, list]:
     return got, missed
 
 
+# WHAT A CHAT LINE OF FILES ALONE SAYS FOR ITS WORDS: one spelling, and true on every road - channels.arrive says a file that did not come instead
+NO_WORDS = '(no text - see the attachment)'
 def unread_note(missed: list, where: str) -> str:
     """The line a message carries for what it held that could not be read - a picture Telegram refused (403), one the bridge never
     wrote - so it never lands as a sentence with a hole in it, or as "see the attachment" with none there. '' when nothing was missed."""
@@ -248,7 +250,7 @@ def poll_telegram(store, c, sources: list, llm=None, file_only=False) -> int:
         who = ' '.join(x for x in (frm.get('first_name'), frm.get('last_name')) if x) or frm.get('username') or 'someone'
         out = arrive(store, file_only=file_only or not transcribed, atts=atts, msg={
             'external_id': f"telegram:{cid}:{m.get('message_id')}", 'channel': 'telegram',
-            'subject': None, 'body': text or '(no text - see the attachment)',
+            'subject': None, 'body': text or NO_WORDS,
             # a display name anyone can copy is not who they are: no username, the numeric id is the key (senders.chat_key)
             'from_name': who, 'from_email': f"@{frm['username']}" if frm.get('username') else f"tg:{frm['id']}" if frm.get('id') else None,
             'conversation_id': f'telegram:{cid}',
@@ -754,7 +756,7 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
             # ...SAID AS A VOICE NOTE, A PHOTO OR A FILE TOO (the owner, 2026-11-08: two replies spoken into a group between the other side's
             # lines, and the chat showed only theirs): only typed words were kept, so a spoken answer never reached the task at all
             if ingest_own_message(store, {
-                    'external_id': ext_id, 'channel': 'whatsapp', 'subject': None, 'body': body or '(no text - see the attachment)', 'from_email': None,
+                    'external_id': ext_id, 'channel': 'whatsapp', 'subject': None, 'body': body or NO_WORDS, 'from_email': None,
                     'conversation_id': f'whatsapp:{jid}', 'sent_at': datetime.fromtimestamp(m.get('ts') or 0).strftime('%Y-%m-%d %H:%M:%S'),
                     'source_name': where(m, jid), 'quoted': (m.get('quoted') or '').strip() or None},
                     'your line in this chat - kept for context') and atts:
@@ -767,7 +769,7 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
         meta = {**({} if m.get('group') or jid.endswith('@g.us') else {'dm': True}), **({'alias': a} if (a := _wa_alias(m)) else {})}
         r = arrive(store, file_only=file_only or not transcribed, atts=atts, msg={
             'external_id': ext_id, 'channel': 'whatsapp',
-            'subject': None, 'body': body or '(no text - see the attachment)',
+            'subject': None, 'body': body or NO_WORDS,
             'from_name': m.get('name') or jid.split('@')[0],
             # Direct chats use the chat JID; groups carry the participant JID from the bridge.
             # This is the stable cross-message identity project learning needs - a display name

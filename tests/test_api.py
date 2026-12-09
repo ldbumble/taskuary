@@ -898,6 +898,17 @@ class ApiTests(unittest.TestCase):
         atts = server.store.list_attachments(out['message_id'])
         self.assertEqual([(a['Name'], a['ContentType'], bool(a['Path'])) for a in atts], [('export.png', 'image/png', True)])
 
+    def test_a_pushed_line_that_names_a_file_it_did_not_bring_never_says_see_the_attachment(self):
+        """A chat line that was only a picture, pushed in without it: it landed as "see the attachment" with none on its row, and its agent
+        searched the thread, the task and the chat app for a file Taskuary never had. Said as the pollers say a file they could not read."""
+        brain = lambda *a, **kw: json.dumps({'intent': 'fyi', 'why': 'nothing to do'})
+        with mock.patch('taskuary.server._llm', return_value=brain):
+            out = c.post('/api/ingest/push', json={'external_id': 'pic-gone-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
+                                                   'from_name': 'Gail Moreno', 'from_email': 'whatsapp:15550100', 'conversation_id': 'whatsapp:room-gone'}).json()
+        row = server.store.get_message(out['message_id'])
+        self.assertEqual(server.store.list_attachments(out['message_id']), [])
+        self.assertEqual(row['BodyText'], '[A file in this message could not be read - open the chat in WhatsApp to see it.]')
+
     def test_the_notes_page_api_is_gone(self):
         """The notes were a second memory read only on a matching word (the owner, 2026-10-27: "probably garbage, remove it"):
         every row is a LEARNED.md line now, and nothing lists, adds or switches notes any more."""

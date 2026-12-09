@@ -764,8 +764,13 @@ def arrive(store, msg: dict, atts: list, llm=None, file_only=False, ext=None) ->
     """ONE ROAD for an arrival and the files that rode on it, whatever brought it (a poll, a bridge, the push API): triage sees its
     pictures and reads its documents before the row exists, then they are kept on that row. Each connector did these three steps
     for itself and the push road did none - so an arrival pushed in with nothing typed said "see the attachment" with none there,
-    and was read as nothing to do. ingest_message's own answer."""
+    and was read as nothing to do. ingest_message's own answer.
+    ...AND A LINE THAT NAMES A FILE IT DID NOT BRING SAYS SO, as a poller says one it could not read (messengers.unread_note): a picture-only
+    line pushed in without it read "see the attachment" over no attachment, and its agent spent three turns searching for the file."""
     from . import ingest
+    from .agentchannels import LABEL
+    from .messengers import NO_WORDS, unread_note
+    if not atts and str(msg.get('body') or '').strip() == NO_WORDS: msg = {**msg, 'body': unread_note(['file'], LABEL.get(ch := msg.get('channel'), ch))}
     out = ingest.ingest_message(store, {**msg, 'images': images_for_triage(store, atts), **files_for_triage(atts)}, llm=llm, file_only=file_only)
     if atts and out.get('message_id') and out['status'] != 'duplicate':
         try: save_attachments(store, out['message_id'], atts, ext or msg['external_id'])
@@ -2639,8 +2644,8 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                     msg = slack_msg(s, m, own, names)
                     # files fetched once: a line read again (an edit is judged by ingest) does not download them again
                     atts, missed = slack_files(tok, m) if m.get('files') and not store.message_exists(msg['external_id']) else ([], [])
-                    from .messengers import unread_note
-                    msg['body'] = '\n\n'.join(x for x in (msg['body'], unread_note(missed, 'Slack')) if x) or ('(no text - see the attachment)' if atts else '')
+                    from .messengers import NO_WORDS, unread_note
+                    msg['body'] = '\n\n'.join(x for x in (msg['body'], unread_note(missed, 'Slack')) if x) or (NO_WORDS if atts else '')
                     out = arrive(store, msg, atts, llm=llm, file_only=file_only)
                     n += out['status'] != 'duplicate'
             store.touch_source(s['SourceId'])

@@ -89,6 +89,7 @@ class AwsTests(unittest.TestCase):
         for cfg in ({'path': 'QueueUrls'}, {}):                                 # no queue: SQS answers with no QueueUrls at all
             self.assertEqual(call('sqs', 'ListQueues', {}, **cfg)[0], '0 items', cfg)
         self.assertEqual(call('sqs', 'ListQueues', {'QueueUrls': ['https://sqs.example/q']}, path='QueueUrls')[0], '1 item')
+        self.assertEqual(call('sqs', 'GetQueueAttributes', {}, path='Attributes'), ('ok', '{}'))  # a map AWS left out is the empty map it is
         with self.assertRaises(LookupError) as e: aws.dot_path({'value': []}, 'items')        # an ARM object and a JSON file walk the same road
         self.assertIn('it holds value', str(e.exception))
 

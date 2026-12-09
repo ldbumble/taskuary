@@ -220,13 +220,14 @@ def poll_source(store, cfg: dict, src: dict, since, llm=None, file_only=False) -
     return n
 
 
+EMPTY = {'list': list, 'map': dict}
 def dot_path(data, path, shape=None):
     """What sits at `path` ("a.0.b") in an answer - the one walk every `path` takes (an AWS call, an ARM object, a JSON file).
 
     A PATH THAT NAMES NOTHING IS NOT AN ANSWER OF NOTHING (the replay, 2026-12-09: ten reads in a row came back "ok" over `null` - the key was
     not in the answer, and the agent went reading this file to find out why): it raises with what the answer does hold there. AWS leaves an
-    empty list out of its answer altogether, so with the operation's `shape` (botocore's model) a list the model names is the empty list it
-    is, and the refusal names what that operation answers."""
+    empty list or map out of its answer altogether (SQS's Attributes of a queue with none asked), so with the operation's `shape` (botocore's
+    model) a list or map the model names is the empty one it is, and the refusal names what that operation answers."""
     for k in (path or '').split('.'):
         if not k: continue
         if isinstance(data, list):
@@ -237,7 +238,7 @@ def dot_path(data, path, shape=None):
         held, m = data if isinstance(data, dict) else {}, getattr(shape, 'members', None) or {}
         nxt = m.get(k) or getattr(shape, 'value', None)
         if k in held: data, shape = held[k], nxt
-        elif getattr(m.get(k), 'type_name', '') == 'list': data, shape = [], nxt
+        elif (kind := getattr(m.get(k), 'type_name', '')) in EMPTY: data, shape = EMPTY[kind](), nxt
         else: raise LookupError(f"`path` {path!r} names nothing: the answer has no {k!r} there - it holds {', '.join(map(str, held)) or 'nothing'}"
                                 + (f"; this operation answers {', '.join(m)}" if m else ''))
     return data

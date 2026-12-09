@@ -116,6 +116,23 @@ def _kept_runs_end_with_their_test():
     if (serve := _sys.modules.get('taskuary.serve')) is not None: serve.reset()
 
 
+@pytest.fixture(autouse=True)
+def _sessions_and_browser_watchers_end_with_their_test():
+    """A session a test put in terminal.SESSIONS, and a browser's window follower or clock it started (browserview.start, ended by close()),
+    end with that test (CI, 2026-12-09): a dead session of task 1 left behind answered for the next test's task 1 (batch, tracker endings),
+    and a follower left polling Chrome made a later read route look like it reached the network."""
+    import sys as _sys
+    term = _sys.modules.get('taskuary.terminal')
+    had = set(term.SESSIONS) if term else set()
+    yield
+    if (term := _sys.modules.get('taskuary.terminal')) is not None:
+        for k in set(term.SESSIONS) - had: term.SESSIONS.pop(k, None)
+    if (bv := _sys.modules.get('taskuary.browserview')) is not None:
+        for d in (bv._WINDOWS, bv._CLOCKS):
+            for sid in list(d):
+                if (stop := d.pop(sid, None)) is not None: stop.set()
+
+
 @pytest.fixture
 def allow_test_port():
     """Register a harness-owned loopback port for real HTTP in one test."""

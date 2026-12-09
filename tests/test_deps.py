@@ -88,7 +88,7 @@ class DepsTests(unittest.TestCase):
         while pyodbc is on the closed list the button installs. A missing optional package is said as one, whichever card hit it."""
         from taskuary import channels, mssql
         cid = server.store.get_connector_by_type('mssql')['ConnectorId']
-        with mock.patch.object(mssql, '_connect', side_effect=ModuleNotFoundError("No module named 'pyodbc'", name='pyodbc')):
+        with mock.patch.object(mssql, 'conn_str', lambda cfg: 'DRIVER={x}'), mock.patch.object(mssql, '_connect', side_effect=ModuleNotFoundError("No module named 'pyodbc'", name='pyodbc')):
             out = channels.test_connector(server.store, cid)
         self.assertFalse(out['ok'])
         self.assertEqual(out['install']['package'], 'pyodbc')
@@ -112,7 +112,7 @@ class DepsTests(unittest.TestCase):
         def pip(cmd, **kw):
             gate.wait(5); time.sleep(0.2); sys.modules['pyodbc'] = fake; here.append(cmd)
             return mock.Mock(returncode=0, stdout='Successfully installed pyodbc', stderr='')
-        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), mock.patch.dict(deps.FAILED, clear=True),              mock.patch.object(deps, 'installed', lambda p: sys.modules.get(p) is not None), mock.patch.object(deps.spawn, 'run', side_effect=pip):
+        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), mock.patch.dict(deps.FAILED, clear=True),              mock.patch.object(deps, 'installed', lambda p: sys.modules.get(p) is not None), mock.patch.object(deps.spawn, 'run', side_effect=pip), mock.patch.object(deps, '_pip', lambda req: ['pip', 'install', req]):
             s = MemoryStore(); s.save_connector({'Type': 'mssql', 'Name': 'Ledger DB', 'Active': 1, 'ConfigJson': '{}'}, 'owner')
             deps.ensure(s)                                              # ...the clock, at start or his Connect
             self.assertEqual((mssql.drivers(), deps.state('pyodbc')['state']), ([], 'installing'))      # ...a read: what is so, nothing started

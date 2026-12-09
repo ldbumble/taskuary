@@ -248,3 +248,20 @@ def test_a_turns_answer_and_its_summary_are_one_step_no_read_sees_one_without_th
         _api(s, tid, 'Friday suits Erin.', [])
     for r in readers: r.join(5)
     assert seen and all(x == (True, True) for x in seen), seen
+
+
+def test_a_turn_that_ends_owing_goes_straight_on_to_the_wakes_turn_never_a_beat_at_rest():
+    """CI (macOS, 2026-12-09): a turn ended over a message owed an answer; the chat at rest was read after its end and before the wake's start -
+    the message last, nothing at work, while a wake was owed. The wake is filed with the end: the turn's row goes straight on to the next
+    turn's, starting, before anything can read it at rest - forced here with a wake whose start has not run yet."""
+    from taskuary import conversation
+    s = MemoryStore(); tid = Factory(s).task(title='Room for the vendor day', kind='general', status='in_progress')
+    conversation.hear(s, tid, turn=True)
+    seen = []
+    def to_agent(store, t, *a, **k):
+        seen.append([(r['State'], chatlog._ENDING.get((id(s), tid))) for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))][-1])
+        return 'told'
+    with mock.patch.object(agenttools, 'owed', return_value=[{'fact': 'Erin asked whether the Harbour Room is free.'}]), mock.patch.object(general, 'to_agent', to_agent):
+        assert turnend.file(s, tid, 'cx1', 'acp', 'Booked the Lakeside Room.', answer=True)['end'] == 'working'
+    assert seen == [('starting', 1)], f'the wake begins its turn inside the end it was filed with: {seen}'
+    assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))] == ['done', 'starting']

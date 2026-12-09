@@ -49,9 +49,11 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
             if not woke and judge:
                 general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
         rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
+        # ...AND WHAT IT OWES WAKES IT IN THE SAME FILING (CI, 2026-12-09): woken after, the chat at rest was read between its end and the wake's
+        # start - over an arrival owed an answer, nothing at work
+        cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
+        woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
-    cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-    woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     end_ = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
     # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -
     # stood open until the next turn began, if one ever did) - where a card or a step still waits only its stray tabs go (browserview.done_with)
@@ -71,8 +73,11 @@ def owes(store, tid: int, summ) -> bool:
     if general.is_dock(store.get_task(tid)) or not (o := agenttools.owed(store, tid, met=isinstance(summ, dict) and summ.get('nothing_left') is True)): return False
     said = '\n'.join(x['fact'] for x in o)
     if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(said.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
-    try: return bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
-    except Exception as e: return logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
+    start(store, tid)               # ...its turn's row goes straight on to the wake's, starting: never a beat at rest between the two, on any road
+    try: ok = bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
+    except Exception as e: ok = logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
+    if not ok: unstart(store, tid)
+    return ok
 
 
 def opening(steps: list) -> bool:

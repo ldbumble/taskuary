@@ -286,7 +286,11 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
     # on old facts and then did the whole job again
     # ...his own typed lines only: Taskuary's notes - a press, a message that came in - wait for the turn's end, as on every other agent (the
     # audit's parity, 2026-11-17: a Send pressed mid-turn was steered in, and that chat's turn read at work on through its own answer)
-    steer = st == 'working' and t is not None and (term.is_acp(t) or all(x.get('line') for x in notes)) and         bool(getattr(t, 'steerable' if term.is_acp(t) else 'can_steer', lambda: False)())
+    # ...AND HIS OWN WORDS NEVER WAIT OUT THE TURN (the owner's live task, 2026-12-09): an ACP session whose adapter cannot take them in gives
+    # way to them - the turn at work cancelled, the next begun from them (ACPCoding._next) - so they go to it now, on either road
+    his = [_by(x) == 'owner' for x in notes]
+    steer = st == 'working' and t is not None and (term.is_acp(t) or all(his)) and (
+        bool(getattr(t, 'steerable' if term.is_acp(t) else 'can_steer', lambda: False)()) or (term.is_acp(t) and any(his) and bool(getattr(t, 'in_turn', False))))
     # "WHILE YOU WERE WORKING" ONLY WHEN IT WAS (agent walk 2, 2026-11-10): a line typed to an agent at rest reached it as "While you were
     # working, the owner queued 1 note for you ... after finishing the step you are on". Only a note that waited behind a turn says so
     waited = steer or any(x['WId'] not in (new, None) for x in notes)
@@ -361,7 +365,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
         # ...the owner's own lines are his line in the chat and nothing more (a press is one quiet line): no machinery under them
         if not all(x.get('line') for x in notes):
             store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session'
-                              + (' while the agent worked.' if steer else ' once the agent stopped.')
+                              + (' while the agent worked.' if st == 'working' else ' once the agent stopped.')
                               + (f' {left} still waiting for its next stop.' if left else ''))
         store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'typed', 'left': left})
         return {'delivered': len(notes), 'state': 'steered' if steer else 'parked', 'left': left}

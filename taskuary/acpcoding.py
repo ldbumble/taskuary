@@ -111,6 +111,7 @@ class ACPCoding(Session):
         self._again = False                      # the turn about to begin answers what his stop left unanswered (_unanswered)
         self._owed = []                          # ...and what a SECOND stop left unanswered: it rides on his next prompt (_turn)
         self.owned = self.woke = self.silent = self.stop_next = False   # his turn; woken once (wake); its turn is a woken one; stop the turn as it goes
+        self.overtaken = False                   # the turn at work gave way to his words it could not take in (_next)
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
     # ── the terminal a Wall cell and the Terminal toggle show ──────────────────────────────────────────────────────────────
@@ -286,10 +287,17 @@ class ACPCoding(Session):
         if self.steerable(): threading.Thread(target=self._steer, args=(item,), daemon=True).start(); return True
         # ...at work from here: the turn that takes it begins a beat later, and read "at rest" in between the waiting room handed it over twice
         # ...its clock is its turn's row's, from his press (general.turn_started, turnend.began)
+        self._next(item)
+        return True
+
+    def _next(self, item):
+        """`item` is the next turn's. HIS WORDS NEVER WAIT OUT A TURN AT WORK (the owner's live task, 2026-12-09: his line typed mid-turn went in
+        only once the turn ended, and the turn raised a second card he had not asked for meanwhile): where they could not go into it, the turn at
+        work gives way - its remaining work cancelled, not his stop - and the next turn begins from them. Taskuary's words wait for its end."""
         with self._qlock:
             self._q.append(item); self.busy = True
+            if item[2] and self.in_turn and self.client: self.overtaken = True; self.client.cancel()
         self._wake.set()
-        return True
 
     def carries(self, shown: list):
         """The owner's own lines the opening prompt carries (waitroom.reopen_coding) - its seed's batch holds them in its words. Drawn as his NOW,
@@ -340,8 +348,7 @@ class ACPCoding(Session):
                 # ...in the turn, and not yet spoken to (an echo that beat this reply has said it was taken in)
                 self._steered.append([item, item[0] not in self._echoes])
                 return item[3] and item[3](True)
-            with self._qlock: self._q.append(item)
-            self._wake.set()
+            self._next(item)
 
     def _show(self, items: list):
         "Each prompt as the chat, the transcript and the Terminal draw it: the owner's own lines as theirs, Taskuary's words as its brief."
@@ -416,7 +423,7 @@ class ACPCoding(Session):
         self.his_stop = stop_now
         try:
             stop, said = agents.goes_on(self.client, *self.client.prompt(text, sent=self.client.cancel if stop_now else None), self.told,
-                                        lambda: self.his_stop or getattr(self, 'closing', False), self._trace); ok = True
+                                        lambda: self.his_stop or self.overtaken or getattr(self, 'closing', False), self._trace); ok = True
         except acp_mod.ACPAgentError as e:
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
@@ -452,6 +459,15 @@ class ACPCoding(Session):
             return self._gone()
         if ok: self._used(since, int((time.monotonic() - t0) * 1000))
         if not self.client.alive(): return self._gone()
+        # ...A TURN THAT GAVE WAY TO HIS WORDS (_next) is no stop of his: what it said stays where it stood, and what he wrote into it unanswered
+        # rides the turn his words begin, ahead of them
+        if stop == 'cancelled' and self.overtaken and not self.his_stop:
+            self.overtaken = False
+            with self._qlock:
+                if (left := [x[0] for x in self._steered]): self._q.insert(0, x := ('\n\n'.join(t for t, *_ in left), True, [], None)); self._drawn.add(id(x))
+            self._steered = []
+            return self._idle(said, turn=False)
+        self.overtaken = False
         # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
         if stop == 'cancelled' and self.store and self.task_id:
             from . import turnend

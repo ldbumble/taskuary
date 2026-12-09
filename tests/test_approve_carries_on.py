@@ -525,8 +525,21 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         kept the card without "the agent was told", for good. The press's outcome is whole before its card can settle."""
         from taskuary import card, chatlog
         tid = self.coding_ended(); rv = self.card(tid, 'INSERT INTO ledgr (id, amount) SELECT 1, 9.5')
-        with mock.patch.object(chatlog, 'advance_soon', lambda st, t: chatlog.advance(st, t)): self.assertTrue(self.press(rv).get('told'))
+        with mock.patch.object(chatlog, 'advance_soon', lambda st, t, whole=False: chatlog.advance(st, t)): self.assertTrue(self.press(rv).get('told'))
         self.assertIn('The agent was told', card.kept(self.s, tid)[rv['ReviewId']]['error'])
+
+    def test_a_press_that_raises_before_its_act_lets_its_claim_go_and_the_next_press_runs(self):
+        """CI, 2026-12-09: a press raised between its claim and its act (the card's own "pressed" notice), and the claim stayed held for good:
+        every later press of that card answered "This is already being done" with nothing running - in that test and every test after it."""
+        tid = self.coding_ended(); rv = self.card(tid, 'INSERT INTO ledger (id, amount) SELECT 1, 9.5')
+        real, boom = self.s._review_changed, [1]
+        def changed(rid, *a, **k):
+            if boom: boom.clear(); raise RuntimeError('the notice broke')
+            return real(rid, *a, **k)
+        with mock.patch.object(self.s, '_review_changed', changed), self.assertRaises(RuntimeError): self.press(rv)
+        self.assertFalse(verdicts.pressing(rv['ReviewId']), 'its claim is let go')
+        out = self.press(rv)
+        self.assertTrue(out['ok'], out)
 
     def test_the_agents_new_card_is_the_way_past_and_its_yes_is_told_it_went(self):
         tid = self.coding_ended(); self.press(self.card(tid, 'INSERT INTO ledgr (id, amount) SELECT 1, 9.5'))

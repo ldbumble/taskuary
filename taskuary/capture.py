@@ -405,7 +405,8 @@ def remote_of(args, cwd) -> str:
     name = rest[0] if rest else 'origin'
     if '://' in name or '@' in name: return name
     import subprocess
-    try: return subprocess.run(['git', '-C', str(cwd or '.'), 'remote', 'get-url', '--push', name], capture_output=True, text=True, timeout=20).stdout.strip()
+    from . import spawn
+    try: return subprocess.run(['git', '-C', str(cwd or '.'), 'remote', 'get-url', '--push', name], **spawn.flags(capture_output=True, text=True, timeout=20)).stdout.strip()
     except Exception: return ''
 
 

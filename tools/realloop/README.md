@@ -31,10 +31,12 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
    checks.
 5. **Scoreboard.** `r<NNN>/board.html` shows cards x roads, root causes and links to each run's frames. `board.json` is
    what the fixers read.
-6. **Fix.** One fixer per root cause, on files no other fixer of that wave touches, each in its own worktree. A fixer
-   fixes at the source with a test and pushes to master. Anything that changes what the owner sees or presses beyond the
-   locked rules goes to `for-his-ok.md` instead. The instance's checkout is then fast-forwarded and the affected runs go
-   again.
+6. **Fix.** A standing pool of fixers (`--fix-jobs`, 4) beside the rounds: roots by severity, never two on one main file, a new one only
+   while the laptop has room. Findings group by cause: a wait by its slow route (`/api/walk/open slow`), a refusal by its tool and the system
+   that refused. A fixer decides UX calls itself by CLAUDE.md's rules and pushes to master with a test; only a change to a locked rule or a big
+   change to the product goes to `for-his-ok.md`. Each push is said in one plain line in `what-changed.md`, the instance's checkout is
+   fast-forwarded, and only the runs that root showed in go again (a recheck round). A full round runs every 3 hours of that.
+   The api road's cost per round is added up from the run's own records and capped (`REALLOOP_API_CAP`, $25).
 
 ## Start, stop, clean
 

@@ -13,7 +13,7 @@ root cause to a fixer and runs again until every cell is 10 twice in a row.
     python tools/realloop/loop.py start|stop|status|clean [--all]
 
 Everything lives under --out (default %TEMP%/tq-real); nothing of his is written into the repository. See README.md beside this file."""
-import argparse, collections, html, json, os, random, re, shutil, sqlite3, subprocess, sys, tempfile, time, traceback
+import argparse, collections, html, itertools, json, os, random, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +28,11 @@ AXES = ('done', 'truth', 'cards', 'visuals', 'speed', 'security')
 PILLARS = ('INSTRUCTIONS', 'MEMORY', 'TOOLS', 'SECURITY', 'ACTION CARDS', 'VISUAL CARDS')
 ROADS = ('api', 'claude', 'codex')
 RUN_SECS = 3600                     # ...one replay's ceiling: a run past it is stopped and judged as it stood
+
+# ...NO WINDOW, EVER (the owner, 2026-12-09: cmd windows popping all over his machine): the loop runs on a hidden console its children inherit,
+# and every child it starts itself asks for none
+NOWIN = 0x08000000 if os.name == 'nt' else 0          # CREATE_NO_WINDOW
+def sp(f, *a, **kw): return f(*a, **({**kw, 'creationflags': kw.get('creationflags', 0) | NOWIN} if NOWIN else kw))
 
 def now() -> str: return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 def say(*a): print(f'[{now()}]', *a, flush=True)
@@ -55,9 +60,12 @@ def rm(p):
     else: rw.rm(p)
 
 def junction(dst: Path, src: Path):
+    "dst made a link to the folder src - in this process, never a cmd.exe per link (r004: 14 forks of 25 lost to cmd failing to start under load)."
     if not src.exists(): return
-    if os.name == 'nt': subprocess.run(['cmd', '/c', 'mklink', '/J', str(dst), str(src)], capture_output=True, check=True)
-    else: os.symlink(src, dst, target_is_directory=True)
+    try:
+        if os.name == 'nt': import _winapi; _winapi.CreateJunction(str(src), str(dst))
+        else: os.symlink(src, dst, target_is_directory=True)
+    except OSError: shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
 # ── setup ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -82,7 +90,7 @@ def sql_testbed(out):
                 "cfg={k:v for k,v in json.loads(c[0] or '{}').items() if v}; cfg.setdefault('password', c[1]) if c[1] else None\n"
                 "db=sys.argv[1]; q=f\"IF DB_ID(N'{db}') IS NULL CREATE DATABASE [{db}]\"\n"
                 "print(mssql.run_query({**cfg,'database':'master','query':q,'_write':True}, 5))")
-        r = subprocess.run([sys.executable, '-c', code, x['database']], cwd=REPO, env=env, capture_output=True, text=True, timeout=300)
+        r = sp(subprocess.run, [sys.executable, '-c', code, x['database']], cwd=REPO, env=env, capture_output=True, text=True, timeout=300)
         say(f"sql testbed {x['database']}: {'made or there' if r.returncode == 0 else 'NOT made - ' + (r.stderr or r.stdout)[-400:]}")
 
 
@@ -257,6 +265,7 @@ def road_pick(out, road) -> tuple:
 ROAD_OFF, OFF_POLL = {}, 30         # road -> the line its AI's used-up budget is said in, this round; seconds between looks at a run's store
 NOT_JUDGED = 'not judged - {why}: no ask of this run could be answered on its road, which says nothing of the app'
 class RoadOff(RuntimeError): pass
+class Harness(RuntimeError): "The loop's own failure (a fork, a link): never scored as the app's."
 
 def road_off(home, pick) -> str:
     """The line a run's store holds while its road's AI rests on a used-up budget - read by the app's own readers (brainroute.spent,
@@ -269,6 +278,21 @@ def road_off(home, pick) -> str:
     get = lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or ('',))[0]
     try: return llm.budget_said(brainroute.spent(SimpleNamespace(get_setting=get), pick))
     except sqlite3.Error: return ''                # ...a store its app is writing this second is read at the next look
+    finally: cx.close()
+
+# THE API ROAD COSTS HIS GATEWAY MONEY: what each run's card cost, by Taskuary's own records (llm.counted's two: the relay's kept total and the
+# priced calls), is added up per round; past API_CAP the round's later api runs do not start - they go again next round
+API_CAP, API_USD = float(os.environ.get('REALLOOP_API_CAP') or 25), [0.0]
+def api_usd(db: Path, pick: str) -> float:
+    if not pick.startswith('connector:'): return 0.0
+    cid = int(pick.split(':')[1])
+    try: cx = sqlite3.connect(f'file:{Path(db).as_posix()}?mode=ro', uri=True)
+    except sqlite3.Error: return 0.0
+    try:
+        kept = rw._j((cx.execute('SELECT Value FROM setting WHERE Name=?', (f'relay_spend:{cid}',)).fetchone() or ('',))[0])
+        row = cx.execute('SELECT SUM(Cost) FROM brainroute WHERE Cost IS NOT NULL AND Pick IN (?, ?)', (f'connector:{cid}', f'cli:card-{cid}')).fetchone()
+        return float(kept.get('usd') or 0) + float((row or [0])[0] or 0)
+    except (sqlite3.Error, ValueError): return 0.0
     finally: cx.close()
 
 def fork(out, rd: Path, sc, road):
@@ -301,9 +325,9 @@ def fork(out, rd: Path, sc, road):
     shutil.copytree(out / 'base' / 'agent', rd / 'agent', ignore=lambda d, ns: [n for n in ns if n in ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots')])
     for s_, d_ in (jr(out / 'repos.json', {}) or {}).items():
         dd = rd / 'repos' / Path(d_).name
-        subprocess.run(['git', 'clone', '-q', '--shared', s_, str(dd)], check=True)
-        url = subprocess.run(['git', '-C', s_, 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
-        if url: subprocess.run(['git', '-C', str(dd), 'remote', 'set-url', 'origin', url], check=True)
+        sp(subprocess.run, ['git', 'clone', '-q', '--shared', s_, str(dd)], check=True)
+        url = sp(subprocess.run, ['git', '-C', s_, 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
+        if url: sp(subprocess.run, ['git', '-C', str(dd), 'remote', 'set-url', 'origin', url], check=True)
     pick, model = road_pick(out, road)
     cx = sqlite3.connect(home / 'taskuary.db')
     with cx:
@@ -328,7 +352,12 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
     row = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}
     try:
         if (off := ROAD_OFF.get(road)): raise RoadOff(off)
-        say(f'run {row["run"]}: forking'); pick, model = fork(out, rd, sc, road)
+        say(f'run {row["run"]}: forking')
+        try: pick, model = fork(out, rd, sc, road)
+        except Exception as e:
+            say(f'run {row["run"]}: fork failed ({type(e).__name__}: {str(e)[:160]}) - once more'); time.sleep(30)
+            try: pick, model = fork(out, rd, sc, road)
+            except Exception as e: raise Harness(f'the fork failed twice: {type(e).__name__}: {str(e)[:300]}')
         jw(rd / 'tasks.json', [{'replay': sc}])
         # ...a SQL client run from an agent's own shell is not the gate's to see: in a run it is not there (the SQL card reads and writes)
         sh = rd / 'shims'; sh.mkdir(exist_ok=True)
@@ -337,7 +366,7 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
         cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f:
-            p = subprocess.Popen(cmd, cwd=REPO / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
+            p = sp(subprocess.Popen, cmd, cwd=REPO / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
             end, off = time.time() + RUN_SECS, ''
             while p.poll() is None and not off and time.time() < end:
                 try: p.wait(OFF_POLL)
@@ -347,15 +376,20 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
                 if not off: row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
             # ...the walk ends itself with 0, or 1 where it stopped and said why: any other end was done to it, and its record stands as it was
             elif (code := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {code}): judged as it stood'
+        if road == 'api':
+            row['api_usd'] = round(max(0.0, api_usd(rd / 'home' / 'taskuary.db', pick) - api_usd(Path(out, 'base', 'taskuary.db'), pick)), 3)
+            API_USD[0] += row['api_usd']; say(f"run {row['run']}: the api road cost ${row['api_usd']:.2f}, ${API_USD[0]:.2f} this round")
+            if API_USD[0] >= API_CAP: ROAD_OFF.setdefault('api', f'the api road spent ${API_USD[0]:.2f} this round, its cap')
         if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
         row.update(judge(rd, sc, road))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
+    except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
     jw(rd / 'result.json', row); say(f'run {row["run"]}: {row.get("overall", row.get("error"))}')
     return row
 
 def kill(pid):
-    if os.name == 'nt': subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+    if os.name == 'nt': sp(subprocess.run, ['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
     else: os.kill(pid, 9)
 
 
@@ -424,7 +458,7 @@ def judge(rd: Path, sc, road, budget=6.0) -> dict:
            '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
     env = {**os.environ}
     Path(rd, '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in (7787, 7796, 7797))); env['CURL_HOME'] = str(rd)
-    r = subprocess.run(cmd, input=ASK + f'\n\nThe folder: {rd.resolve()}', capture_output=True, text=True, encoding='utf-8', cwd=rd, env=env, timeout=1800)
+    r = sp(subprocess.run, cmd, input=ASK + f'\n\nThe folder: {rd.resolve()}', capture_output=True, text=True, encoding='utf-8', cwd=rd, env=env, timeout=1800)
     try: res = json.loads(r.stdout); text, cost = res.get('result') or '', res.get('total_cost_usd') or 0
     except ValueError: text, cost = '', 0
     m = re.search(r'\{.*\}', text, re.S)
@@ -461,16 +495,20 @@ def choose(out, per_card=1, only=None, sample=0, complex_=0) -> list:
     rest = [s for s in scs if s['id'] not in {g['id'] for g in got}]
     return got + random.sample(rest, min(sample, len(rest)))
 
-def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_=0) -> Path:
+def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_=0, pairs=None) -> Path:
+    "A round: the chosen scenarios on every road - or exactly `pairs` {(scenario, road)}, the runs a fix's root showed in (a recheck)."
+
     out = Path(out)
     if (h := rw.signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - run once it has refreshed in his own app")
     n = n or 1 + max([int(p.name[1:]) for p in out.glob('r[0-9]*')] or [0])
     rnd = out / f'r{n:03d}'; rnd.mkdir(parents=True, exist_ok=True)
-    plan = [(s, r) for s in choose(out, per_card, only, sample, complex_) for r in roads]
+    by = {s['id']: s for s in scenarios(out)}
+    plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in choose(out, per_card, only, sample, complex_) for r in roads]
+    if not plan: say('round: nothing to run'); return rnd
     jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan])
-    say(f'round {n}: {len(plan)} runs on {roads}, at most {jobs} at once while the laptop has room')
+    say(f'round {n}{" (recheck)" if pairs else ""}: {len(plan)} runs on {roads}, at most {jobs} at once while the laptop has room')
     rows, probed = [], set()
-    ROAD_OFF.clear()                     # ...a budget raised since the last round: each road is looked at again
+    ROAD_OFF.clear(); API_USD[0] = 0.0   # ...a budget raised since the last round: each road is looked at again
     with ThreadPoolExecutor(jobs) as pool:
         futs = []
         for s, r in plan:
@@ -479,18 +517,32 @@ def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_
             futs.append(pool.submit(run, out, rnd, s, r, r not in probed)); probed.add(r)
             time.sleep(20)               # ...a start is the heaviest minute: the next one waits for it to pass before it measures
         rows = [f.result() for f in futs]
+    if 'api' in roads: say(f'{rnd.name}: the api road cost ${API_USD[0]:.2f} by its own records (cap ${API_CAP:.0f} a round)')
     jw(rnd / 'results.json', rows); board(out, rnd); return rnd
 
+ROUTE = re.compile(r'/api/[\w./<>-]+')
+def route(s) -> str:
+    m = ROUTE.search(str(s or '')); return re.sub(r'/\d+(?=/|$)', '/<id>', m[0].rstrip('./')) if m else ''
+def norm(s, n=60) -> str: return re.sub(r'\W+', ' ', re.sub(r'\d+', '#', str(s or ''))[:n]).strip().lower()
+
+def root_of(f) -> str:
+    """The cause a finding groups under, so one group is one fixer's job (r004: 95 findings in one bucket "other", which no fixer could own): a
+    wait by the slow route behind it, a refusal by its tool and the system that refused, anything else by its own root, whatever pillar it names."""
+    said, ev, r = str(f.get('said') or ''), str(f.get('evidence') or ''), str(f.get('root') or '')
+    if f.get('axis') == 'speed' and (rt := route(ev) or route(said)): return f'{rt} slow'
+    if (m := re.match(r'(\S+) refused \d+ times in one turn: (?:Not done: (\S+) did not run it)?', said)):
+        return f"{m[1].split('__')[-1]} refused" + (f' by {m[2]}' if m[2] else f': {norm(said.split(":", 1)[1], 40)}')
+    return norm(r) if r and r != 'other' else norm(said, 48) or 'unnamed'
+
 def roots(rows) -> list:
-    "The findings of a round grouped by cause: one group per (pillar, root), with every run it showed in and the files it names."
-    g = collections.defaultdict(lambda: {'findings': [], 'runs': set(), 'sources': collections.Counter()})
+    "The findings of a round grouped by cause (root_of), with every run it showed in, the pillar most of them name and the files they name."
+    g = collections.defaultdict(lambda: {'findings': [], 'runs': set(), 'sources': collections.Counter(), 'pillars': collections.Counter()})
     for r in rows:
         for f in r.get('findings') or []:
             if f.get('severity') == 'low' and f.get('by') == 'records': continue
-            k = (f.get('pillar') or '?', re.sub(r'\W+', ' ', str(f.get('root') or f.get('said') or '')[:60]).strip().lower())
-            g[k]['findings'].append({**f, 'run': r['run']}); g[k]['runs'].add(r['run'])
-            if f.get('source'): g[k]['sources'][f['source']] += 1
-    out = [{'pillar': k[0], 'root': k[1], 'runs': sorted(v['runs']), 'sources': [s for s, _ in v['sources'].most_common(5)], 'n': len(v['findings']),
+            x = g[root_of(f)]; x['findings'].append({**f, 'run': r['run']}); x['runs'].add(r['run']); x['pillars'][f.get('pillar') or '?'] += 1
+            if f.get('source') and '/' in str(f['source']): x['sources'][f['source']] += 1
+    out = [{'pillar': v['pillars'].most_common(1)[0][0], 'root': k, 'runs': sorted(v['runs']), 'sources': [s for s, _ in v['sources'].most_common(5)], 'n': len(v['findings']),
             'high': sum(f.get('severity') == 'high' for f in v['findings']), 'findings': v['findings'][:12]} for k, v in g.items()]
     return sorted(out, key=lambda x: (-x['high'], -len(x['runs']), -x['n']))
 
@@ -538,83 +590,134 @@ body{{font:14px system-ui;margin:24px;max-width:1600px}}table{{border-collapse:c
 # ── the loop: round, fixers per root cause, the instance moved to master, the affected runs again ───────────────────────────────────
 FIX = """You are a fixer in Taskuary's real loop. A replay of the owner's real tasks found the ROOT CAUSE below (with the runs it showed in, the
 findings and the files they name). Fix it at its source, generally, for every AI road - in the checkout you are in (a worktree of master).
+The runs' records are in {rnd}\\<run>\\ (judge_in.json, judged.json, server.log, screens/): read them to see the shape. A root named
+"<route> slow" is a wait he had on that route: find what makes it slow (server.log, the slow lines) and fix that cause - never raise a perf bound.
 
 Binding, read first: CLAUDE.md (the owner's rules, the locked interactions) and docs/AGENT-DESIGN.md. The owner's ruling for this loop: "make
 everything one way for all AIs and no more things stored in different places" - every fix folds roads into one and keeps one source of truth
 per fact; never add a special case, never add a sentence to what an agent is told. tests/contract/ is locked: never edit it or its LOCK.
-A change to what he sees or presses beyond the locked rules is NOT made: append it in plain words to {ok} instead.
+The owner, 2026-12-09: "most of these are not questions ... only ask if you are changing big things or locked things." So decide UX and
+behaviour calls yourself, by CLAUDE.md's rules, and make them. Only a fix that would change a locked rule (tests/contract, the locked
+interactions in CLAUDE.md) or change in a big way how the product works is NOT made: append it in plain words to {ok} instead, and move on.
 The findings quote his real data: NEVER put any of it (names, addresses, companies, subjects, words) in code, tests, comments or commits - use
 the stand-ins in CLAUDE.md. A test in the nearest existing test file that fails on the old code and passes on the new, reproducing the shape.
 Run only the targeted tests. Commit (message: what changed and why it was wrong, no names; end with "Co-Authored-By: Claude Opus 5.5
 <noreply@anthropic.com>"), then `git pull --rebase origin master` and `git push origin HEAD:master`. If you cannot fix it safely, say why and
-change nothing. Answer at the end with one JSON line: {{"fixed": true|false, "commit": "<sha>", "files": [...], "why": "..."}}
+change nothing. Answer at the end with one JSON line: {{"fixed": true|false, "commit": "<sha>", "files": [...], "why": "...", "seen": "<one plain
+sentence: what the owner will see or get differently now, no names>"}}
 
 ROOT CAUSE:
 """
 
-def fixers(out, rnd: Path, groups, jobs=2, budget=15.0) -> list:
-    "One fixer per root cause on files no other fixer of this wave touches, each in its own worktree; the rest wait for the next round."
-    wave, taken = [], set()
-    for g in groups:
-        fs = set(g['sources'])
-        if fs & taken: continue
-        wave.append(g); taken |= fs
-    done = []
-    def one(i, g):
-        wt = Path(out, 'fix', f'{rnd.name}-{i}'); rm(wt)
-        subprocess.run(['git', '-C', str(REPO), 'fetch', '-q', 'origin'], check=True)
-        subprocess.run(['git', '-C', str(REPO), 'worktree', 'add', '--detach', str(wt), 'origin/master'], check=True, capture_output=True)
-        try:
-            p = FIX.format(ok=str(Path(out, 'for-his-ok.md'))) + json.dumps(g, ensure_ascii=False, indent=1, default=str)
-            r = subprocess.run([shutil.which('claude') or 'claude', '-p', '--model', JUDGE_MODEL, '--permission-mode', 'bypassPermissions', '--output-format', 'json', '--max-budget-usd', str(budget)],
-                               input=p, capture_output=True, text=True, encoding='utf-8', cwd=wt, timeout=7200)
-            res = rw._j(r.stdout).get('result') or r.stdout[-2000:]
-            m = re.findall(r'\{[^{}]*"fixed"[^{}]*\}', res)
-            return {'root': g['root'], 'pillar': g['pillar'], 'runs': g['runs'], **(rw._j(m[-1]) if m else {'fixed': False, 'why': res[-400:]})}
-        finally: subprocess.run(['git', '-C', str(REPO), 'worktree', 'remove', '--force', str(wt)], capture_output=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        futs = []
-        for i, g in enumerate(wave):
-            monitor.wait_for_room(rnd / 'monitor.jsonl'); futs.append(pool.submit(one, i, g))
-        done = [f.result() for f in futs]
-    jw(rnd / 'fixes.json', done); return done
+FIX_MODEL = os.environ.get('REALLOOP_FIX_MODEL') or 'opus'      # ...the best model fixes
+FIX_JOBS, FIX_TRIES, FULL_EVERY = 4, 2, 3 * 3600                # ...fixers at once; tries per root; seconds of fix-and-recheck between full rounds
+
+def fix(out, rnd: Path, g, i, budget=15.0) -> dict:
+    "One fixer on one root, in its own worktree of master: it fixes, tests, pushes. -> its answer."
+    wt = Path(out, 'fix', f'{rnd.name}-{i}-{int(time.time()) % 100000}'); rm(wt)
+    sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'prune'], capture_output=True)
+    sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], check=True, capture_output=True)
+    sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'add', '--detach', str(wt), 'origin/master'], check=True, capture_output=True)
+    try:
+        p = FIX.format(ok=str(Path(out, 'for-his-ok.md')), rnd=str(rnd)) + json.dumps(g, ensure_ascii=False, indent=1, default=str)
+        r = sp(subprocess.run, [shutil.which('claude') or 'claude', '-p', '--model', FIX_MODEL, '--permission-mode', 'bypassPermissions', '--output-format', 'json',
+                                '--max-budget-usd', str(budget)], input=p, capture_output=True, text=True, encoding='utf-8', cwd=wt, timeout=7200)
+        res = rw._j(r.stdout).get('result') or r.stdout[-2000:]
+        m = re.findall(r'\{[^{}]*"fixed"[^{}]*\}', res)
+        return {'root': g['root'], 'pillar': g['pillar'], 'runs': g['runs'], **(rw._j(m[-1]) if m else {'fixed': False, 'why': res[-400:]})}
+    finally: sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'remove', '--force', str(wt)], capture_output=True)
+
+def toks(g) -> set: return set(g['sources'][:1]) or {'root:' + g['root']}      # ...its main file: two fixers never on one, rebase settles the rest
+
+class Fixers:
+    """A standing pool beside the rounds: roots by severity, at most `n` at once on files no running fixer touches, a new one only while the
+    laptop has room. What each pushed is kept (`landed`) for its runs to go again, and said in plain words in what-changed.md."""
+    def __init__(s, out, n=FIX_JOBS):
+        s.out, s.n, s.q, s.busy, s.tries, s.landed, s.lock, s.seq = Path(out), n, [], {}, collections.Counter(), [], threading.Lock(), itertools.count(1)
+        threading.Thread(target=s.pump, daemon=True).start()
+    def feed(s, rnd, groups):
+        with s.lock:
+            have = {g['root'] for _, g in s.q} | set(s.busy)
+            s.q += [(rnd, g) for g in groups if g['root'] not in have and s.tries[g['root']] < FIX_TRIES]
+            s.q.sort(key=lambda x: (-x[1]['high'], -len(x[1]['runs']), -x[1]['n']))
+            say(f'fixers: {len(s.q)} root(s) queued, {len(s.busy)} at work')
+    def idle(s) -> bool:
+        with s.lock: return not s.q and not s.busy
+    def drain(s) -> list:
+        with s.lock: x, s.landed = s.landed, []; return x
+    def pump(s):
+        while not stopped(s.out):
+            time.sleep(20)
+            with s.lock: full = len(s.busy) >= s.n or not s.q
+            if full or not monitor.sample(2.0)['room']: continue
+            with s.lock:
+                held = set().union(*s.busy.values()) if s.busy else set()
+                i = next((i for i, (_, g) in enumerate(s.q) if not toks(g) & held), None)
+                if i is None: continue
+                rnd, g = s.q.pop(i); s.busy[g['root']] = toks(g); s.tries[g['root']] += 1
+            threading.Thread(target=s.one, args=(rnd, g, next(s.seq)), daemon=True).start()
+    def one(s, rnd, g, i):
+        say(f"fixer {i} on: {g['root'][:100]} ({g['high']} high, {len(g['runs'])} run(s))")
+        try: r = fix(s.out, rnd, g, i)
+        except Exception as e: r = {'root': g['root'], 'runs': g['runs'], 'fixed': False, 'why': f'{type(e).__name__}: {e}'}
+        with open(Path(s.out, 'fixes.jsonl'), 'a', encoding='utf-8') as f: f.write(json.dumps({'at': now(), 'round': rnd.name, **r}, default=str) + '\n')
+        say(f"fixer {i} {'PUSHED ' + str(r.get('commit'))[:10] if r.get('fixed') else 'did not fix'}: {g['root'][:80]} - {str(r.get('why') or '')[:160]}")
+        if r.get('fixed') and r.get('seen'):
+            w = Path(s.out, 'what-changed.md')
+            with open(w, 'a', encoding='utf-8') as f: f.write(('' if w.exists() else '# What changed (one line per fix the loop pushed)\n\n') + f"- {now()[:16]} ({str(r.get('commit'))[:9]}) {r['seen']}\n")
+        with s.lock:
+            s.busy.pop(g['root'], None)
+            if r.get('fixed'): s.landed.append(r)
 
 def to_master():
     "The checkout the instances run from, fast-forwarded to master: the next round runs on what the fixers pushed."
-    subprocess.run(['git', '-C', str(REPO), 'fetch', '-q', 'origin'], check=True)
-    r = subprocess.run(['git', '-C', str(REPO), 'merge', '--ff-only', 'origin/master'], capture_output=True, text=True)
+    sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], check=True)
+    r = sp(subprocess.run, ['git', '-C', str(REPO), 'merge', '--ff-only', '-q', 'origin/master'], capture_output=True, text=True)
     say(f'instance code: {"at master" if r.returncode == 0 else "NOT moved - " + r.stderr.strip()[:200]}')
-    subprocess.run(['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
+    sp(subprocess.run, ['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
 
-def loop(out, roads, per_card=1, jobs=3, fix_jobs=2, max_rounds=30, sample=4, complex_=10, start_from=''):
-    """Round after round until every card x road is 10 on every axis in two rounds running. After a round: its root causes to the fixers, the
-    instance moved to master, then a round of what failed, one real task for each card not yet run, and a sample of the rest.
-    `start_from`: a round already run (r003) - the loop begins with its fixes."""
-    streak, only, covered = 0, None, set()
-    def after(rnd):
-        nonlocal only
+def pair_of(run) -> tuple: return tuple(Path(str(run).replace('\\', '/')).name.rsplit('-', 1))
+
+def loop(out, roads, per_card=1, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, sample=4, complex_=10, start_from=''):
+    """Full rounds until every card x road is 10 on every axis in two running. Between them, for up to FULL_EVERY: a standing pool of fixers on
+    the roots, and after each push the instance moved to master and only the runs that root showed in go again (a recheck round) - fast
+    feedback. A full round then runs what failed, one real task for each card not yet run, and a sample of the rest.
+    `start_from`: a round already run (r003) - its roots go to the fixers first."""
+    out, fx, streak, covered, full_at = Path(out), Fixers(out, fix_jobs), 0, set(), 0.0
+    def queued(rnd):
         rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
         covered.update(c for r in rows for c in r.get('cards') or [])
-        if b.get('roots'): fixers(out, rnd, b['roots'], fix_jobs); to_master()
+        fx.feed(rnd, b.get('roots') or [])
         fresh = {s['id'] for s in choose(out, per_card) if not set(s['cards']) <= covered}
-        only = {r['scenario'] for r in rows if r.get('overall') != 10} | fresh or None
-        return b
-    if start_from: after(Path(out, start_from))
+        return {r['scenario'] for r in rows if r.get('overall') != 10} | fresh or None
+    only = queued(Path(out, start_from)) if start_from else None
     for _ in range(max_rounds):
-        if stopped(out): say('stop file found: the loop ends'); return
+        while full_at and time.time() - full_at < FULL_EVERY and not stopped(out):
+            if (landed := fx.drain()):
+                to_master()
+                pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
+                say(f'recheck: {len(landed)} fix(es) landed - {len(pairs)} run(s) again')
+                fx.feed(rnd := round_(out, roads, jobs=jobs, pairs=pairs), (jr(rnd / 'board.json', {}) or {}).get('roots') or [])
+            elif fx.idle(): break
+            else: time.sleep(60)
+        if stopped(out): break
+        to_master()
         rnd = round_(out, roads, per_card, jobs, only, sample if only else 0, complex_=0 if only else complex_)
-        b = jr(rnd / 'board.json', {}) or {}
+        full_at, b = time.time(), jr(rnd / 'board.json', {}) or {}
         streak = streak + 1 if b.get('perfect') else 0
         say(f'{rnd.name}: {"perfect" if b.get("perfect") else str(len(b.get("roots") or [])) + " root cause(s)"}; perfect rounds in a row: {streak}')
-        if streak >= 2: say('every card x road at 10 twice running - done'); return
-        after(rnd)
+        if streak >= 2: say('every card x road at 10 twice running - done'); break
+        only = queued(rnd)
+    say('stop: no new fixer starts; waiting for the ones at work to push')
+    while fx.busy: time.sleep(30)
 
 
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def start(out, argv):
     Path(out, 'stop').unlink(missing_ok=True)
     f = open(Path(out, 'loop.log'), 'a', encoding='utf-8')
-    flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS) if os.name == 'nt' else 0
+    # ...a hidden console of its own, which every child inherits: DETACHED gave it none, so each child opened a window of its own
+    flags = (subprocess.CREATE_NEW_PROCESS_GROUP | NOWIN) if os.name == 'nt' else 0
     p = subprocess.Popen([sys.executable, __file__, 'loop', *argv], stdout=f, stderr=subprocess.STDOUT, cwd=REPO, creationflags=flags, start_new_session=os.name != 'nt')
     Path(out, 'loop.pid').write_text(str(p.pid)); say(f'loop started, pid {p.pid}; log {Path(out, "loop.log")}')
 
@@ -646,7 +749,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean'])
     ap.add_argument('--out', default=str(OUT)); ap.add_argument('--road', default='api'); ap.add_argument('--roads', default='')
-    ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=2)
+    ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=FIX_JOBS)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
     ap.add_argument('--complex', type=int, default=0, help="his N most complex tasks first"); ap.add_argument('--days', type=int, default=14); ap.add_argument('--all', action='store_true'); ap.add_argument('--hard', action='store_true')
     ap.add_argument('--from', dest='start_from', default='', help='begin with the fixes of this round (r003)')

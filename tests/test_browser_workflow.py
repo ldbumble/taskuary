@@ -265,6 +265,19 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual(tidy({'T2': 'live.example'}), ['/json/close/T1', '/json/close/T3'])
         self.assertEqual(tidy({'': 'proton.example'}), [])
 
+    def test_a_browser_lives_as_long_as_its_tasks_work_and_closes_once_the_task_is_closed(self):
+        """The owner, 2026-12-09: "browser opening and closing random times is weird." A browser is closed with its session - idled out, or its
+        task closed - never while the task is open: the sweep leaves an open task's browser, and closes a done task's at once."""
+        from types import SimpleNamespace
+        from taskuary import general, terminal
+        s = MemoryStore(); tid = s.create_task({'Title': 'Read the vendor portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        sess = SimpleNamespace(sid='run-a', task_id=tid, store=s, busy=False, idle_out=lambda now=None: False)
+        with mock.patch.dict(terminal.SESSIONS, {'run-a': sess}, clear=True), mock.patch.object(browserview, 'close') as close, \
+             mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/'}):
+            general.idle_sweep(); self.assertEqual(close.call_count, 0, 'its task is open: the browser stays')
+            s.update_task(tid, {'Status': 'done'}, 'owner')
+            general.idle_sweep(); close.assert_called_once_with('run-a', tid)
+
     def test_the_tabs_a_turn_left_close_as_the_next_begins_never_under_its_last_words_and_that_turn_is_told(self):
         """Walk 13: the turn ended "open the Trello sign-up tab in the browser pane" and that tab was closed a beat later, at the turn's end. A
         turn's end closes nothing; the next turn's start puts them away, and that turn is told which tabs stand and which were closed."""

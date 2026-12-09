@@ -38,7 +38,7 @@ const TaskBrowser = React.createContext(null);
 export const isWebLink = (h) => /^https?:\/\//i.test(String(h || "").trim());
 const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/open`, { url }, { timeout: 0 }));
 const opener = (tid) => (url) => openLink(tid, url)
-  .then((r) => linkOpened(r.data?.sid), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
+  .then(() => linkOpened(), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
   const open = React.useMemo(() => (taskNum(tid) ? opener(taskNum(tid)) : null), [tid]);   // no task, no task browser: the link opens as the web does
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;

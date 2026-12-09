@@ -1528,8 +1528,8 @@ def test_the_chat_payload_says_whether_he_is_needed_on_the_page():
 
 def test_the_payload_that_says_he_is_needed_on_a_page_carries_that_page():
     """Walk 6: after a reload the chat drew at its whole width, and narrowed to its half a beat later, once the page's session list and the
-    view's own read of the browser answered. The payload that says he has a part on a page carries that page and its live session, so the
-    first paint already stands beside it; none where he has no part, or no live session."""
+    view's own read of the browser answered. The payload carries the browser's one fact and its live session, so the first paint already
+    stands beside it - a page the agent works in too, no step of his on it (the owner, 2026-12-09); none with no live session."""
     from taskuary import general, taskstate
     s = MemoryStore(); tid = s.create_task({'Title': 'Comment the ledger totals', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
     live = mock.Mock(sid='gal1', hears_mid_turn=lambda: True)
@@ -1539,7 +1539,8 @@ def test_the_payload_that_says_he_is_needed_on_a_page_carries_that_page():
             assert (got['open'], got['url'], got['sid'], got['shown']) == (True, 'https://portal.vendor.example/login', 'gal1', True), got
             assert chatlog.beside(s, tid, [], False, None)['page'] is None, 'no live session'
         with mock.patch.object(taskstate, 'asking', return_value=None), mock.patch.object(general, '_live_of', return_value=live):
-            assert chatlog.beside(s, tid, [], False, None)['page'] is None
+            got = chatlog.beside(s, tid, [], False, None)
+            assert got['needsOwner'] is False and (got['page']['shown'], got['page']['waits']) == (True, False), got
 
 
 def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():

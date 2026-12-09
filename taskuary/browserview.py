@@ -693,28 +693,69 @@ def put_away(store, tid: int, sid: str) -> list:
 # told him to look). Said here once: his view draws by it, and the browser, hand_over and end_turn answers say it. Its lifetime is its
 # session's - closed when the task's work is over or its agent idles out (general: never under a turn, or a step that waits on him) - never a turn's end
 def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> dict:
-    """{'open', 'url', 'sid', 'waits', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on its page -
-    a sign-in or a step handed to him there (`ask`, as the task draws it), or a browser step of this session held for his press (`acts`);
-    `shown`: the page is on his screen. Read off what was last seen of the browser (state), never its Chrome asked; `fresh`: its files read now."""
+    """{'open', 'url', 'sid', 'waits', 'hidden', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on
+    its page - a sign-in or a step handed to him there (`ask`, as the task draws it), or a browser step of this session held for his press
+    (`acts`); `shown`: the page is on his screen - whenever it is open on one, until he hides it (`hidden`, fold). Read off what was last seen
+    of the browser (state), never its Chrome asked; `fresh`: its files read now. A session of no task (`tid` None) is its own."""
     from . import taskstate, workerstate as ws
-    sid = str(sid or getattr(ws._live(int(tid)), 'sid', '') or '')
-    if ask is ...: ask = taskstate.asking(store, t) if (t := store.get_task(int(tid))) else None
-    waits = (ask or {}).get('ask') in ('signin', 'turn')
-    for r in (taskstate.browser_acts(store, int(tid)) if acts is None else acts) if sid and not waits else ():
+    sid = str(sid or tid and getattr(ws._live(int(tid)), 'sid', '') or '')
+    if ask is ...: ask = taskstate.asking(store, t) if tid and (t := store.get_task(int(tid))) else None
+    step = str(ask.get('request_id') or '?') if (ask or {}).get('ask') in ('signin', 'turn') else ''
+    for r in (taskstate.browser_acts(store, int(tid)) if acts is None else acts) if tid and sid and not step else ():
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): continue
-        if p.get('action') == 'browser_act' and str(p.get('sid')) == sid: waits = True; break
+        if p.get('action') == 'browser_act' and str(p.get('sid')) == sid: step = f"rv{r.get('ReviewId') or '?'}"; break
     st = state(sid, fresh=fresh) if sid else {}
-    url = str(st.get('url') or '')
-    return {'open': bool(st.get('open')), 'url': url, 'sid': sid, 'waits': waits,
-            'shown': bool(st.get('open')) and bool(url) and not url.startswith('about:') and waits}
+    url, kept = str(st.get('url') or ''), _folds().get(str(tid or sid), '')
+    # ...HIS HIDE IS KEPT FOR THE TASK, and a step handed to him after it is shown all the same; an agent's own file (file:) waits hidden until
+    # he opens it or has a step on it - only browsing takes room (the owner, 2026-10-09)
+    hidden = (not step or kept == HID + step) if kept.startswith(HID) else kept != SHOWN and url.startswith('file:') and not step
+    return {'open': bool(st.get('open')), 'url': url, 'sid': sid, 'waits': bool(step), 'step': step, 'hidden': hidden, **({'filling': True} if st.get('filling') else {}),
+            'shown': bool(st.get('open')) and bool(url) and not url.startswith('about:') and not hidden}
+
+
+# ...AND THE PANE SHOWS WHILE ITS AGENT WORKS IN THE BROWSER, WITH HIS HIDE (the owner, 2026-12-09: "I guess we can leave open if doing something
+# (with hide button of course)"): his fold is kept here, by task - so the fact reads "not on his screen" to its agent, and no screen of his
+# differs from another - and his own press to see a page (a link in the chat, a card's Open the page, the chip) shows it again
+HID, SHOWN = 'hidden:', 'shown'
+_FOLDS: dict = {}               # the home's folder -> {task id (a session's of no task: its sid): SHOWN | HID + the step that waited as he hid it}
+def _folds_file() -> Path:
+    from .config import home
+    return home() / 'browser_folds.json'
+def _folds() -> dict:
+    if (f := str(_folds_file())) not in _FOLDS:
+        try: _FOLDS[f] = json.loads(_folds_file().read_text(encoding='utf-8')) or {}
+        except (OSError, ValueError): _FOLDS[f] = {}
+    return _FOLDS[f]
+def fold(store, tid, sid: str = '', hidden: bool = True) -> dict:
+    "His Hide (`hidden`) or his press to see task `tid`'s browser again, kept; -> the fact as it now reads (pane)."
+    was = pane(store, tid, sid)
+    with _PAGES_LOCK:
+        _folds()[str(tid or was['sid'])] = HID + was['step'] if hidden else SHOWN
+        if tid:                                                   # ...a task's outlives the run; a bare session's goes with it
+            try: _folds_file().write_text(json.dumps({k: v for k, v in _folds().items() if k.isdigit()}), encoding='utf-8')
+            except OSError as e: logger.debug(f'his hide of the browser of task {tid} was not kept: {e}')
+    return pane(store, tid, sid)
+
+
+def work_over(store, tid: int, sid: str) -> bool:
+    "Task `tid` is closed (done, dropped) and its browser still open: closed now, its last frame kept. True when it closed one."
+    if not state(sid).get('open') or (store.get_task(int(tid)) or {}).get('Status') not in ('done', 'dropped'): return False
+    close(sid, int(tid)); logger.info(f'browser {sid}: closed - task {tid} is over')
+    return True
+
+
+def stands(store, tid, sid: str = "", **k) -> str:
+    "says(pane(...)) as an answer carries it, read now - '' where it cannot be read: an act that ran is never failed by the fact beside it."
+    try: return says(pane(store, tid, sid, fresh=True, **k))
+    except Exception as e: logger.debug(f"task {tid}: where its browser stands was not read - {e}"); return ''
 
 
 def says(p: dict) -> str:
     "The fact `pane` read, as its agent is answered it - '' with no browser open."
     if not p.get('open'): return ''
-    return "This task's browser is on his screen, beside the chat." if p.get('shown') else \
-        "This task's browser is NOT on his screen (a step of his on its page is put in front of him by hand_over)."
+    if p.get('shown'): return "This task's browser is on his screen, beside the chat."
+    return f"This task's browser is NOT on his screen{': he hid it' if p.get('hidden') else ''} (a step of his on its page is put in front of him by hand_over)."
 
 
 def tidy_soon(store, tid: int, sid: str) -> None:
@@ -1133,7 +1174,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', page=says(pane(store, tid, sid, fresh=True)))}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', page=stands(store, tid, sid))}
 
 
 def page_url(sid: str) -> str:
@@ -1360,6 +1401,7 @@ def open_link(store, tid: int, url: str) -> dict:
     # ...in a tab of its own where the browser is up, as a link opens in a browser: the page the agent works stays where it was
     try: u = navigate(s.sid, url) if state(s.sid, fresh=True).get('open') and nav(s.sid, 'new') else ask_open(s.sid, url)['url']
     except ValueError as e: return {'ok': False, 'why': str(e)}
+    fold(store, tid, s.sid, hidden=False)                    # ...his own press to see a page: shown, whatever he hid before
     return {'ok': True, 'url': u, 'sid': s.sid}
 
 
@@ -1742,9 +1784,8 @@ DOWNLOADS_LINE = 'A file the page downloads lands in {folder}; a file in your ou
 GUIDE_FACT = 'How to drive it, sign in, and hand the owner a step only they can do: the guide `browser` (the guide tool, or `taskuary --guide browser`).'
 def brief(open_now: bool = True) -> str:
     """The browser as this turn's fact: open (`open_now` - drive its bound tab), or OFFERED - opened by the `browser` tool's first open."""
-    # ...and nobody is said to be watching it (the owner, 2026-11-05: hidden unless they are needed on it; 2026-11-10: "i cant see the screen")
-    return (('A BROWSER IS OPEN for this task: the `browser` tool drives its tab; the owner sees it only when '
-             'Taskuary shows it to them. ') if open_now else f'NO BROWSER IS OPEN for this task yet; Taskuary keeps one for it: {OPEN_HOOK}. ') + GUIDE_FACT
+    # ...and whether he sees it is no claim made here: each answer of the tool says it, as his screen stands then (pane)
+    return ('A BROWSER IS OPEN for this task: the `browser` tool drives its tab. ' if open_now else f'NO BROWSER IS OPEN for this task yet; Taskuary keeps one for it: {OPEN_HOOK}. ') + GUIDE_FACT
 def offer() -> str: return brief(open_now=False)
 def how() -> str:
     "How to drive the browser: the guide's text, read when the work needs a page (guides.py)."

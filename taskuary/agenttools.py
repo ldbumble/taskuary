@@ -969,7 +969,7 @@ def came(store, rids, said: str = None, base: dict = None) -> str:
     # ...AND A STEP OF HIS ON A PAGE, SET ASIDE, SAYS WHETHER THAT PAGE IS STILL ON HIS SCREEN (browserview.pane - its step waits no more; the owner,
     # 2026-12-09: his line greyed a sign-in's card, its page left his screen, and the agent went on saying the page waited for him there)
     from . import browserview
-    page = {'page': b} if any(proposals._action(r) == 'page_step' for r in aside) and (b := browserview.says(browserview.pane(store, rows[0]['TaskId'], ask=None, fresh=True))) else {}
+    page = {'page': b} if any(proposals._action(r) == 'page_step' for r in aside) and (b := browserview.stands(store, rows[0]['TaskId'], ask=None)) else {}
     if aside: return _j({**(base or {}), 'ok': False, 'not_done': f"{done}. {left_open(store, rows[0]['TaskId']).strip()}", **his, **page, 'meanwhile': said, **nxt})
     # ...NOR IS ONE THAT STILL STANDS - its call's wait over before his press, which reaches the agent as its next turn - OR ONE WHOSE PRESS FAILED
     # ("done": "rv1 failed" under "ok": true read as an act that went)
@@ -1836,7 +1836,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         seen = on_screen(store, tid)
         on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else f' {NOTHING_ON}'
         from . import browserview
-        on += (' ' + b) if (b := browserview.says(browserview.pane(store, tid, SID.get() or '', fresh=True))) else ''
+        on += (' ' + b) if (b := browserview.stands(store, tid, SID.get() or '')) else ''
         said = KEPT + on + left_open(store, tid, o + came_in(store, tid)) +refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
@@ -1890,7 +1890,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         out = apiagent.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
         # ...and whether its page is on his screen, as his view draws it now (browserview.pane) - a fact of every answer, never a claim of the tool's
         from . import browserview
-        out = '\n'.join(x for x in (out, browserview.says(browserview.pane(store, tid, SID.get() or '', fresh=True))) if x)
+        out = '\n'.join(x for x in (out, browserview.stands(store, tid, SID.get() or '')) if x)
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview

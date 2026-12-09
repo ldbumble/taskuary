@@ -4074,12 +4074,14 @@ def idle_sweep(now: float = None) -> list:
     """Every chat session and coding session over ACP idle past its period, closed quietly - [task ids]. Run on the waiting room's clock
     (waitroom.tick) - and one at rest whose turn's row still reads open has it written at rest (chatlog.rest: no surface reads a turn at work
     off a row its session has left)."""
-    from . import chatlog, terminal
+    from . import browserview, chatlog, terminal
     out = []
     for s in [x for x in list(terminal.SESSIONS.values()) if callable(getattr(x, 'idle_out', None))]:
         try:
             if s.idle_out(now): out.append(s.task_id)
-            elif s.store and s.task_id and not s.busy and turnend.at(s.store, s.task_id): chatlog.advance_soon(s.store, s.task_id, whole=chatlog.REST)
+            elif s.store and s.task_id and not s.busy:
+                browserview.work_over(s.store, s.task_id, s.sid)      # ...a task whose work is over has its browser closed now, not an idle period on
+                if turnend.at(s.store, s.task_id): chatlog.advance_soon(s.store, s.task_id, whole=chatlog.REST)
         except Exception as e: logger.debug(f'task {s.task_id}: idle check failed - {e}')
     return out
 

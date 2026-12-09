@@ -2232,12 +2232,12 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     if task.get('Source') == 'report' and not any(x['id'] == f's:{tid}' for x in out) and (first := next((x for x in out if x['kind'] == 'line'), None)):
         m = next(iter(store.list_messages(tid)), None) or {}
         if (name := str(m.get('SourceName') or m.get('Subject') or '').strip()): first['came'] = name
-    # ...AND THE ONE FACT OF ITS BROWSER (browserview.pane: whether he has a part on its page, and the page) - in the payload that carries the
+    # ...AND THE ONE FACT OF ITS BROWSER (browserview.pane: whether he has a part on its page, the page, and whether it is on his screen) - in the payload that carries the
     # ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
     # at its opening, its page never drew (the design loop, 2026-11-20)
     from . import browserview
     pg = browserview.pane(store, tid, getattr(lv, 'sid', '') or getattr(live, 'sid', '') or '', ask)
-    return {'pending': pend, 'needsOwner': pg['waits'], 'page': pg if pg['waits'] and pg['sid'] else None, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
+    return {'pending': pend, 'needsOwner': pg['waits'], 'page': pg if pg['sid'] else None, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
             'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},

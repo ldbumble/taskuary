@@ -307,7 +307,7 @@ Take over to drive it yourself; close the session to close it."
         </Box>}
         {/* ...Snapshot only in Developer mode (audit, 2026-11-05): a frame filed as an attachment is a developer's record */}
         {devMode && <Box component="button" onClick={snapshot} title="keep this frame on the task as an attachment" sx={btn}>Snapshot</Box>}
-        {onFold && <Box component="button" onClick={onFold} title={overlay ? "back to the terminal" : "fold the browser away - the browser chip above the terminal brings it back"} sx={btn}>{overlay ? "✕" : "›"}</Box>}
+        {onFold && <Box component="button" onClick={onFold} title={overlay ? "back to the terminal" : "hide the browser - its chip brings it back, and the agent goes on working in it"} sx={overlay ? btn : { ...btn, ...sans }}>{overlay ? "✕" : "Hide"}</Box>}
       </Box>
       {/* THE TASK'S SITES AS TABS (the owner, 2026-11-15): each by its title or host, the one the agent works marked - Chrome's own tabs, each
           closed by its x and a new one opened by +, as in a regular browser (the owner, 2026-12-01) */}

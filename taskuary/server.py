@@ -3021,7 +3021,7 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
             # ...and THE ONE FACT OF ITS BROWSER, said once here (browserview.pane) - the page drew its own answer from the ask's id
             'needsOwner': (pg_ := browserview.pane(store, task_id, getattr(session, 'sid', '') if session else '', asking_, acts_))['waits'],
-            'page': pg_ if pg_['waits'] and pg_['sid'] else None,
+            'page': pg_ if pg_['sid'] else None,
             # triage's reading of the thread (who asks what, the owner's part, the mails aside): None before the first verdict
             'thread': store.task_thread(task_id),
             'session': session.info(tail=3) if session else None}
@@ -12824,7 +12824,19 @@ def terminal_browser(sid: str):
     # ...and the page it is on is kept against its task, so a restart reopens it (browserview.keep_page)
     tid = getattr(terminal.SESSIONS.get(sid), 'task_id', None)
     if tid and st.get('url'): browserview.keep_page(tid, st['url'])
-    return st
+    # ...with whether it is on his screen, the one fact his view draws by (browserview.pane)
+    return {**st, **browserview.pane(store, tid, sid)}
+
+class BrowserFoldBody(BaseModel): hidden: bool = True
+
+@app.post('/api/terminals/{sid}/browser/hide')
+def terminal_browser_hide(sid: str, body: BrowserFoldBody):
+    "His Hide on the browser beside the chat, or his press on its chip to see it again - kept for the session's task (browserview.fold)."
+    from . import browserview, terminal
+    tid = getattr(terminal.SESSIONS.get(sid), 'task_id', None)
+    got = browserview.fold(store, tid, sid, body.hidden)
+    if tid: store._poke('task-changed', task_id=tid)
+    return got
 
 @app.post('/api/tasks/{task_id}/page/open')
 def task_page_open(task_id: int):

@@ -22,8 +22,8 @@ import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
-import { paneLayout, paneShare, ratioFromPointer, rememberFold, rememberRatio, savedFold, savedRatio, shortUrl, pageShown, isLocalPage, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, isLinked, unlink, paneRead } from "./browserSplit.js";
+import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -737,9 +737,10 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // the task's kept last view (LastView). `held`, `turn`,
 // `onDecided`: what waits on the owner, drawn on the view (BrowserPane). The conversation draws their cards whether the view is open or
 // folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
-// `quiet` (a chat task's conversation, 2026-11-05): the browser is drawn only while `need` - the owner has a part on the page (needsOwner)
-// - and then BESIDE the chat, as every pane is (paneLayout); no last frame, no kept view, no "closed" line: the agent's answer is in the chat.
-// `page`: that page as the payload that says `need` read it (taskstate.owner_page) - the view's read until a read of its own session answers,
+// `quiet` (a chat task's conversation): the browser is drawn BESIDE the chat, as every pane is (paneLayout), while the server's fact says it is
+// on his screen (browserview.pane: open on a page, until his Hide - the owner, 2026-12-09); no last frame, no kept view, no "closed" line: the
+// agent's answer is in the chat. `need`: he has a part on the page (needsOwner).
+// `page`: that fact as the chat's payload read it - the view's read until a read of its own session answers,
 // so the first paint is final (walk 6: after a reload the chat drew whole, then narrowed to its half when the view's own read came 0.5-5 s on)
 export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus = true,
                              canFull = false, yourTurn = false, idle = false, stack = false, taskId = null, held = [], turn = null,
@@ -747,14 +748,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const slot = useRef(null);
   const [read, setBrowser] = useState({ open: false, url: "" });
   const [width, setWidth] = useState(0);
-  const [folded, setFolded] = useState(() => !!sid && savedFold(sid));
+  // ...his Hide or his press on the chip, drawn at once (`hide`) until the server's read says the same (browserview.fold): kept there, by task
+  const [hide, setHide] = useState(null);
   // the browser has been seen OPEN on this session: from then on a closed one folds the pane (showsBrowser)
   const [seen, setSeen] = useState(false);
-  // ...and, quiet, a page he opened himself from the chat (browserSplit.linkOpened): shown until he folds it
-  const [mine, setMine] = useState(() => isLinked(sid));
   const [ratio, setRatio] = useState(savedRatio);
   const [peek, setPeek] = useState(false);
-  const [localOk, setLocalOk] = useState(false);          // the owner unfolded a local page: it stays shown (isLocalPage)
   const lastPage = useRef("");                            // where the browser last was, for the line that says it closed
   const slow = useRef(false), kick = useRef(null);
   // ...each step handed to him counts (`handed`), and the read that answered which one (`readFor`): the page is his once a read made after the
@@ -769,7 +768,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // session, so the conversation sits inside the same tree it will sit in once one exists - swapping the
   // wrapper in mid-turn would remount the thread that is streaming the answer (GeneralWorkspace.started).
   useEffect(() => {
-    setBrowser({ open: false, url: "" }); setSeen(false); setMine(isLinked(sid)); setLocalOk(false); setFolded(!!sid && savedFold(sid)); lastPage.current = "";
+    setBrowser({ open: false, url: "" }); setSeen(false); setHide(null); lastPage.current = "";
     if (!sid) return undefined;
     let stop = false, timer = 0, asking = false;
     const tick = async () => {
@@ -793,7 +792,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   }, [sid]);
   // ...EVERY 15 S WHILE NOTHING CAN OPEN ONE (`idle`: the agent waits on the owner, no browser open): 3 s asked twenty times a minute of
   // an agent that was not running (the agents walk, 2026-10-26). Its next turn asks at once - that is when it may open one
-  const { browser, fresh } = paneRead({ sid, read, need, page, readFor, handed: handed.current });
+  const { browser, fresh } = paneRead({ sid, read, page, readFor, handed: handed.current });
   slow.current = idle && !browser.open;
   const wasIdle = useRef(idle);
   useEffect(() => { if (wasIdle.current && !idle) kick.current?.(); wasIdle.current = idle; }, [idle]);
@@ -801,11 +800,11 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   // step drew the page his with the read taken while it was typed - "Taskuary is signing in ... the picture resumes in a moment" over the code
   // box that was his to fill, for up to a poll. A step of his is raised only once any typing of Taskuary's has ended (signin._auto), so that
   // read's `filling` is over; set before the paint, then asked again at once
-  // ...and A STEP OF HIS IS SHOWN, whatever Fold was kept for this session (savedFold): a fold from an earlier look hid the page he was now
-  // asked to sign in on behind a chip (the design loop, 2026-11-20). His Fold from here folds it again
+  // ...and A STEP OF HIS IS SHOWN, whatever Hide was kept (the server's fact: a hide from an earlier look hid the page he was now
+  // asked to sign in on behind a chip - the design loop, 2026-11-20). His Hide from here hides it again
   React.useLayoutEffect(() => {
     if (!(need || yourTurn)) return;
-    handed.current += 1; setFolded(false); rememberFold(false, sid);
+    handed.current += 1; setHide(null);
     setBrowser((b) => (b.filling ? { ...b, filling: false } : b)); kick.current?.();
   }, [need, yourTurn]);  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -817,12 +816,13 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   }, []);
   // ...and the agent's canvas keeps the view once seen, on its last frame, while the session lives (`ended`)
   // ...and an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
-  const shownWas = useRef(false);
-  const showingBrowser = !!sid && pageShown({ quiet, need, fresh, was: shownWas.current, mine, kept: stack && seen, open: browser.open, url: browser.url });
-  shownWas.current = showingBrowser;
+  const showingBrowser = !!sid && pageShown({ quiet, kept: stack && seen, open: browser.open, url: browser.url });
   const ended = !quiet && stack && seen && !browser.open;
-  // ...ONE LAYOUT for every slot and kind (paneLayout): the agent's own file waits folded until he opens it, never a page his step is on
-  const layout = paneLayout(width, showingBrowser, folded || (isLocalPage(browser.url) && !localOk && !(need || yourTurn)));
+  // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
+  // or the agent's own file until he opens it - never a page a new step of his is on)
+  const hidden = hide ?? (browser.open && browser.shown === false);
+  useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
+  const layout = paneLayout(width, showingBrowser, hidden);
   const share = paneShare(ratio);
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
@@ -831,10 +831,10 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   React.useLayoutEffect(() => { onPage?.(pageAt); }, [pageAt]);  // eslint-disable-line react-hooks/exhaustive-deps
   // ...and the card's Open the page (PAGE_SHOW): the view unfolded - a phone's chip opened - and read afresh, the page it brought back drawn at once
   useEffect(() => {
-    const show = () => { setMine(isLinked(sid)); setFolded(false); rememberFold(false, sid); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
+    const show = () => { setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
     window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
   }, [sid]);
-  const fold = (f) => { if (quiet && f && mine) { unlink(sid); setMine(false); return; } setFolded(f); rememberFold(f, sid); if (!f) setLocalOk(true); };
+  const fold = (f) => { setHide(f); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {
     e.preventDefault();
@@ -845,8 +845,8 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
   };
   const fixed = height !== "100%" && !full;
-  // ...but A CHAT'S PANE HE CLOSED IS ONLY CLOSED (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing
-  // side bar"): no row is put in above the chat - its card's Open the page brings it back (PAGE_SHOW)
+  // ...but A CHAT'S PANE HE HID IS ONLY HIDDEN (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing
+  // side bar"): no row is put in above the chat - the side bar folds to its edge (`edge`), and a press there brings the page back
   const chip = (layout === "chip" || (layout === "folded" && !quiet)) && !peek && (
     // A ROW of its own, not a badge floating over the output. Absolutely positioned it sat on
     // top of the agent's first line - the one place a terminal is guaranteed to have something
@@ -913,6 +913,14 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
               ended={ended} />
           </Box>
         </>
+      )}
+      {quiet && layout === "folded" && (
+        <Box component="button" data-tq-browser-edge="" onClick={() => fold(false)} aria-label="Show the browser"
+          title={held.length ? "the browser waits for your Approve - show it" : yourTurn ? "your turn in the browser - show it" : `show the browser · ${shortUrl(browser.url, 36)}`}
+          sx={{ flex: "0 0 20px", p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "transparent", cursor: "pointer", color: "#8a8378",
+            display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, fontSize: 13, "&:hover": { bgcolor: "#00000010", color: "#4a453d" } }}>
+          <Box sx={{ width: 7, height: 7, borderRadius: 99, bgcolor: held.length || yourTurn ? CATPPUCCIN.yellow : CATPPUCCIN.green }} />‹
+        </Box>
       )}
       {/* peek is the CHIP layout's browser. Left standing when the box grew into a split - a wider
           window, the full-screen button - it mounted a second pane on the same session: two sockets,

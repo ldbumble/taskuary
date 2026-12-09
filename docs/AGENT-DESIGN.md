@@ -124,6 +124,10 @@ Further rules for tools:
   agents' own logs for wrong calls, retries and refusals: they point at design flaws.
 - **The browser is a real tool**: open, read, fill, click, upload. Each act answers with what the page actually holds
   afterwards, so a field that did not take is in its answer. No driving a browser program through a shell.
+- **Where the browser stands is one fact** (`browserview.pane`, 2026-12-09): open or not, and on his screen or not. His view
+  draws by it and every browser, hand_over and end_turn answer says it; no tool claims he sees a page. The pane shows
+  while the browser is open on a page, until his Hide (kept for the task; a step handed to him is shown all the same).
+  A browser lives as long as its task's work - closed with its session, never at a turn's end.
 - **What the owner is shown as done is built from records.** The agent's own words stay its own and are never
   rewritten. But no ✓, "sent" or "posted" appears unless the act's outcome confirmed it.
 - **Failures are said truly.** The real cause comes from Taskuary's own record (for an AI card, the relay's record of

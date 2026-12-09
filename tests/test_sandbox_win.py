@@ -57,6 +57,21 @@ def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monke
         line = sandboxsetup.held(e.value)
     assert '1 of 3 done' in line and 'starts by itself' in line and 'Set up' not in line, line
 
+def test_the_wall_is_checked_for_a_process_started_ahead_as_for_a_start_and_nothing_is_started(monkeypatch):
+    "sandbox.stands: a place made since is mended before a kept connector is handed its task, and while the wall goes on his folders it waits as a start does."
+    from unittest import mock
+    from taskuary import sandbox
+    pol = {'home': '.', 'deny': [], 'back': []}
+    with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'), mock.patch.object(sw, 'mend', return_value=['made-since']) as mend, \
+         mock.patch.object(sw, 'Walled', side_effect=AssertionError('nothing starts')):
+        sw.stands(pol)
+        mend.assert_called_once_with(pol, b'S-1-5-21'); assert sw.LAST['mended'] == ['made-since']
+        monkeypatch.setitem(sandbox.BUILD, 'of', 3); monkeypatch.setitem(sandbox.BUILD, 'left', 2)
+        with pytest.raises(sandbox.WallError): sw.stands(pol)
+        mend.assert_called_once()
+        mend.side_effect = OSError(5, 'Access is denied'); monkeypatch.setitem(sandbox.BUILD, 'left', 0)
+        with pytest.raises(sandbox.WallError, match='could not be checked'): sw.stands(pol)
+
 def test_a_wall_in_an_older_stricter_shape_lets_starts_go_while_it_is_mended(monkeypatch):
     """The owner's live app, 2026-12-08: the deny on Taskuary's home changed shape (it may be listed now), and at his restart every agent was
     held "0 of 3 done" for the minutes the folder took - under a wall that already shut more. Starts wait only for a place not yet walled, and
@@ -92,6 +107,34 @@ def test_a_folder_s_own_ace_changes_without_walking_what_is_under_it(tmp_path, m
     monkeypatch.setattr(sw, '_dll', real)
     assert sw.has(d, s, new) and not sw.has(d, s, sw.aces(d, sw.DENY, sw.ALL)), 'the folder carries the new shape'
     sw.set_ace(d, s, sw.REVOKE)
+
+def test_a_second_start_mends_nothing_two_at_once_mend_a_place_once_and_a_broken_wall_is_found_again(tmp_path, monkeypatch):
+    """A real-data replay, 2026-12-09: two agents started together on a fresh home both read every place as unwalled and both walked it - 35 s,
+    "9 place(s) mended" twice. A place is mended once, under its own lock; a start after it only looks (no ACL written); and a wall someone
+    broke since is found by the next start and by the launch's road (build) alike. Real ACLs, for the Guests group, on scratch folders."""
+    import threading
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    home, agent = tmp_path / '.taskuary', tmp_path / '.taskuary-agent'
+    for d in (home / 'scratch' / 't1', home / 'node' / 'lib', agent): d.mkdir(parents=True)
+    for i in range(20): (home / 'node' / 'lib' / f'{i}.js').write_text('x')
+    pol = {'deny': [str(home)], 'back': [(str(home / 'scratch'), True), (str(home / 'node'), False)], 'home': str(agent)}
+    real, wrote, gate = sw.set_ace, [], threading.Barrier(2)
+    def spy(p, *a): wrote.append(os.path.basename(p)); return real(p, *a)
+    monkeypatch.setattr(sw.Path, 'home', lambda: tmp_path); monkeypatch.setattr(sw, 'set_ace', spy); monkeypatch.setattr(sw, 'sid', lambda name=None: s)
+    try:
+        def start(): gate.wait(5); sw.stands(pol, s)
+        ts = [threading.Thread(target=start) for _ in range(2)]; [t.start() for t in ts]; [t.join(60) for t in ts]
+        assert sorted(wrote) == sorted({*wrote}) and len(wrote) == 5, f'each place walled once between the two: {wrote}'
+        wrote.clear(); sw.stands(pol, s)
+        assert sw.LAST['mended'] == [] and wrote == [], 'a second start writes no ACL'
+        real(home / 'node', s, sw.REVOKE)                                   # ...a wall broken since
+        sw.stands(pol, s); assert sw.LAST['mended'] == [str(home / 'node')] and wrote == ['node']
+        real(home, s, sw.REVOKE); wrote.clear(); done = threading.Event()
+        assert sw.build(pol, then=done.set) and done.wait(60)
+        assert wrote == ['.taskuary'] and all(sw.has(p, s, sw.aces(p, m, k)) for p, m, k in sw.places(pol)), 'the launch finds it too'
+    finally:
+        for p, *_ in sw.places(pol): real(p, s, sw.REVOKE)
 
 def test_env_block_is_sorted_and_ends_twice():
     assert sw.env_block({'b': '1', 'A': '2'})[:].startswith('A=2\0b=1\0\0')

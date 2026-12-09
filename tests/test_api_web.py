@@ -103,11 +103,6 @@ class ChatGptPlanTests(unittest.TestCase):
 
 
 class ChainAndAgentTests(unittest.TestCase):
-    def test_the_general_agent_asks_only_a_brain_that_can_search(self):
-        api, cli = mock.Mock(takes_web=True), mock.Mock(spec=['__call__'])
-        self.assertEqual(general._web(api), {'web': True})
-        self.assertEqual(general._web(cli), {})
-
     def test_the_failover_chain_hands_web_only_to_the_brains_that_take_it(self):
         got = {}
         def cli_brain(system, user, **kw): got['cli'] = kw; raise RuntimeError('usage limit reached')

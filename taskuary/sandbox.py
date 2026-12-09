@@ -125,6 +125,21 @@ def home_ready() -> list:
     from . import sandboxsetup
     return sandboxsetup.sync()
 
+def stands() -> None:
+    """What a start asks of the wall before its process runs (popen), asked again before a process started ahead is handed its task
+    (agents._acp_spare) - it was walled as it started, and its task starts now: the wall can be built now (NoWall, WallError - while it is
+    still going on his folders too), his settings in the agent home are today's, and on Windows a place made since is walled."""
+    if not platform(): raise NoWall(NO_WALL)
+    if (why := why_not(fresh=True)): raise WallError(why)
+    home_ready()
+    if platform() == 'win': from . import sandbox_win; sandbox_win.stands(policy())
+
+def stamp() -> str:
+    "Whose wall a process started now runs behind: one started ahead behind another's (a Set up since made the agents' user again) is never handed out."
+    if platform() != 'win': return platform()
+    from . import sandbox_win as m
+    return m.sid_str(s) if (s := m.sid()) else ''
+
 SLOW = 1.0      # a walled start that took this long before its process ran says where the time went (the log's slow lines)
 
 def popen(argv, task=None, **kw):

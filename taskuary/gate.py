@@ -3,7 +3,7 @@
 The owner's rule: the agent does everything it can. Only destruction, money, a dangerous act, and what ships or speaks for him wait for his
 press - one action card - and his saved secrets and Taskuary's own data are never an agent's. presspolicy.TABLE says each kind and decide()
 is the only place an outcome comes from; this module carries every road to it:
-  - check() is the ONE check point: a CLI's PreToolUse hook (hooks.browser), the ACP road (tool_call), the API agent (apiagent) and the
+  - check() is the ONE check point: a CLI's PreToolUse hook (hooks.browser), the ACP road (tool_call) and the
     `agent-browser` / `agent-desktop` launcher first on every task session's PATH (main -> /api/agent/gate -> judge) all call it.
   - presspolicy.answer() is the standing answer every held step meets before a card is filed: trusted, already approved on this task, his no.
 WHERE CODE CAN KNOW THE ACT IT DECIDES (the owner, 2026-11-23): a push, a publish, a mail from a script, a web write, a delete outside the

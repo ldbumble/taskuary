@@ -24,7 +24,7 @@ ROOM = 64
 _POOL = ThreadPoolExecutor(max_workers=ROOM, thread_name_prefix='taskuary-relay')
 WAIT = (15, 900)                        # seconds to connect, and between two bytes of an answer - a model thinking is not a dead line
 # what is the connection's own, the caller's sign-in, or says how a body was packed: never carried across
-_NOT_SENT = {'host', 'authorization', 'content-length', 'accept-encoding', 'connection', 'transfer-encoding', 'keep-alive', 'cookie',
+_NOT_SENT = {'host', 'authorization', 'x-api-key', 'content-length', 'accept-encoding', 'connection', 'transfer-encoding', 'keep-alive', 'cookie',
              'x-taskuary-token', 'proxy-authorization', 'upgrade', 'te'}
 _NOT_BACK = {'content-length', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive', 'set-cookie'}
 
@@ -53,9 +53,11 @@ def here(client: str, bound: str) -> bool:
 
 
 def signed(server: dict, cid, headers) -> bool:
-    a = str((headers or {}).get('authorization') or '')
+    "Does the caller hold the card's relay token - as a Bearer token, or as the x-api-key an Anthropic client sends its key in?"
+    h = {str(k).lower(): str(v) for k, v in dict(headers or {}).items()}
+    a = h.get('authorization') or ''
     from . import guard
-    return a[:7].lower() == 'bearer ' and guard.token_matches(a[7:].strip(), token(server, cid))
+    return guard.token_matches(a[7:].strip() if a[:7].lower() == 'bearer ' else h.get('x-api-key') or '', token(server, cid))
 
 
 def masked(body: bytes, headers) -> tuple:
@@ -244,7 +246,7 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.')
     if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.')
     t, cfg, key = harness._cfg(store, cid, key=True)
-    try: to, header, extra, _ = harness._provider(t, cfg)
+    try: to, header, extra, _ = harness._provider(t, cfg); key = harness.sign_in(t, cfg, key)
     except (RuntimeError, ValueError) as e: return _refused(store, cid, method, path, model, 502, str(e))
     # ...A CARD RESTING ON ITS SPENT BUDGET IS NOT ASKED (llm._Cooling's rule, the harness's calls too): its line at once, nothing sent
     if (line := brainroute.spent(store, pick)): return _refused(store, cid, method, path, model, 422, line, llm.BudgetSpent(line))

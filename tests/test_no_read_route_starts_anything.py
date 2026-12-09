@@ -70,7 +70,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setitem(terminal.SESSIONS, run.sid, run)
     # ...as on his computer: every AI CLI installed, the AI cards' harnesses on
     monkeypatch.setattr(pathcache, 'which', lambda cmd, *a, **k: str(tmp_path / f'{cmd}.exe'))
-    monkeypatch.setattr(harness, 'ON', True)
     # ...and as on CI's Mac, 2026-12-08: no card's package here yet - GET /api/mssql/drivers ran `pip install pyodbc` inside the request
     from taskuary import deps
     monkeypatch.setattr(deps, '_FETCHING', {}); monkeypatch.setattr(deps, 'installed', lambda p: False)
@@ -141,3 +140,51 @@ def test_every_read_route_starts_nothing_and_reads_the_settings_at_most_once(hom
         said = {k: v[:3] for k, v in got.items() if (v if k != 'settings' else len(v) > 1)}
         if said: bad.append(f'GET {path}: {said}')
     assert not bad, f'{len(bad)} read route(s) did more than read what is stored:\n' + '\n'.join(bad)
+
+
+@pytest.mark.timeout(300)       # ...every GET route, three times
+def test_every_read_route_read_again_with_nothing_written_recomputes_nothing(home, watched, monkeypatch):
+    """A READ SERVES STORED STATE THAT WRITES KEEP CURRENT (the owner: "slow loading are normally bad design"; the replay on his data,
+    2026-12-09: the rail rebuilt whole on every forced poll, 3 s apiece, a task's open scanned 3000 bodies per line, the cards were read per
+    card every 5 s). So every GET route, read a second time with nothing written between, builds no rail, parses no config, walks no folder
+    and reads the card list at most once - what it serves was kept by the first read or by the write that made it."""
+    import os
+    from fastapi.testclient import TestClient
+    from taskuary import config, funnel, processing_unread
+    from tests.waiting import until
+    tomllib = config.tomllib
+    s, ids = home
+    did = {'rail': [], 'config': [], 'walk': [], 'cards': []}
+    build, loads, walk = processing_unread.build, tomllib.loads, os.walk
+    monkeypatch.setattr(processing_unread, 'build', lambda *a, **k: (k.get('keys') is None and did['rail'].append(1)) or build(*a, **k))
+    monkeypatch.setattr(tomllib, 'loads', lambda *a, **k: did['config'].append(1) or loads(*a, **k))
+    monkeypatch.setattr(os, 'walk', lambda *a, **k: did['walk'].append(str(a[0] if a else '')[-40:]) or walk(*a, **k))
+    # ...a read of the card list or of one card by its id (a type's row with its secret is one indexed row), on any connection the store reads
+    # with (watched's trace asks SETTINGS_SCAN of each)
+    scan, cards_sql = SETTINGS_SCAN, re.compile(r'\bFROM\s+connector\s+(ORDER\b|WHERE\s+ConnectorId\b)', re.I)
+    class Seen:
+        def search(self, q): (cards_sql.search(q) and did['cards'].append(q[:60])); return scan.search(q)
+    monkeypatch.setitem(globals(), 'SETTINGS_SCAN', Seen())
+    monkeypatch.setattr(funnel, 'PILE_EVERY', 3600)     # ...what the clock moves (a row's age) is not a write: the walk takes longer than it
+    c = TestClient(server.app, base_url='http://127.0.0.1', headers={'X-Taskuary-Token': server.cfg['server'].get('token') or ''})
+    _, started = watched
+    bad, url = [], lambda path: re.sub(r'{(\w+)(?::\w+)?}', lambda m: str(ids[m.group(1)]), path)
+    # ...once over every route first, as a page's start does: what a first read of the home sets up (the Assistant's chat) is a write
+    for path in _reads():
+        started.clear()
+        try: c.get(url(path), follow_redirects=False)
+        except Exception: pass
+        for t in list(started): t.join(5)
+    assert did['rail'] and did['cards'], 'the counts see nothing: a first read builds the rail and reads the cards'
+    for path in _reads():
+        for _ in range(2):
+            for v in did.values(): v.clear()
+            started.clear()
+            try: c.get(url(path), follow_redirects=False)
+            except Exception: pass
+            for t in list(started): t.join(5)
+            until(lambda: not funnel.building(), 60)        # ...a rail the read left building behind it is that read's
+        said = {k: v[:3] for k, v in did.items() if (len(v) > 1 if k == 'cards' else v)}
+        if said: bad.append(f'GET {path}: {said}')
+    assert not bad, f'{len(bad)} read route(s) recomputed on a second read with nothing written:' + chr(10) + chr(10).join(bad)
+

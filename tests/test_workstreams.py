@@ -317,7 +317,7 @@ def test_the_wall_says_what_is_connected_under_the_other_profile_and_nothing_of_
     assert f'Harbor Bakery - {HB_BOX}' in next(l for l in docsync.agent_systems(two, tid=nw).splitlines() if l.startswith('CONNECTED UNDER'))
     free = f.task(title='Payroll form for the accountant')                             # under no profile: both are another's, and it is told so
     assert 'this task is under no profile' in docsync.agent_systems(two, tid=free) and NW_BOX in docsync.agent_systems(two, tid=free)
-    assert agenttools.found('northwind', {'list_systems': 'what is connected', 'tick': 'tick a box'}, two, hb)   # ...and a search for it finds where it is
+    assert 'CONNECTED UNDER' in agenttools.find(two, hb, 'northwind')                 # ...and a search for it finds where it is
 
 
 def test_an_agents_memory_lookup_reads_no_other_profiles_people(two):

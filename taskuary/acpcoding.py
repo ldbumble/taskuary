@@ -110,7 +110,6 @@ class ACPCoding(Session):
         self._carried = False                    # his lines were carried onto the turn now running, after it left the queue (carries)
         self._again = False                      # the turn about to begin answers what his stop left unanswered (_unanswered)
         self._owed = []                          # ...and what a SECOND stop left unanswered: it rides on his next prompt (_turn)
-        self._began = None                       # when the turn now queued began: his press, else the moment it was queued (prompt)
         self.owned = self.woke = self.silent = self.stop_next = False   # his turn; woken once (wake); its turn is a woken one; stop the turn as it goes
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
@@ -196,7 +195,7 @@ class ACPCoding(Session):
         launch = agents.acp_launch(prof)
         env = {**agents.spawn_env(prof, {**term.session_env(self.agent or self.label, self.task_id, self.cwd, sid=self.sid, stranger=theirs), **bv.env(self.sid)}),
                **launch['env']}
-        return prof, launch, env
+        return prof, launch, env, {**agents.spawn_env(prof), **launch['env']}
 
     def _say(self, kind, name, detail=None):
         "acp_open's progress lines: on the task, where the owner reads what happened to the start."
@@ -206,9 +205,9 @@ class ACPCoding(Session):
         from . import agents
         name = str(self.profile.get('cmd') or self.cli)
         try:
-            prof, launch, env = self._launch()
+            prof, launch, env, base = self._launch()
             self._out(f"\x1b[1;36m{self.cli} over ACP\x1b[0m \x1b[2m{launch['adapter'] or launch['cmd'][0]} - {self.cwd}\x1b[0m\r\n")
-            self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True)
+            self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True, base=base)
             if isinstance(getattr(self.client, 'fresh_from', None), str): self._carry_over()
             if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
         except Exception as e:
@@ -286,10 +285,8 @@ class ACPCoding(Session):
         item = (text, brief, list(shown or []), done)
         if self.steerable(): threading.Thread(target=self._steer, args=(item,), daemon=True).start(); return True
         # ...at work from here: the turn that takes it begins a beat later, and read "at rest" in between the waiting room handed it over twice
-        # ...AND ITS CLOCK STARTS HERE, from his press (general.turn_started reads it): the press is let go once his line is handed over - which is here,
-        # a beat before the turn begins - and in that beat the clock read the last turn's start, then the turn's own now (a loaded machine)
+        # ...its clock is its turn's row's, from his press (general.turn_started, turnend.began)
         with self._qlock:
-            if not self.in_turn and self._began is None: self._began = self.turn_at = general.PRESSED.get(self.task_id) or time.time()
             self._q.append(item); self.busy = True
         self._wake.set()
         return True
@@ -306,7 +303,6 @@ class ACPCoding(Session):
             # asked again (macOS at two releases: "turn 1 never started")
             self._carried = True
         if (lines := self._his(('', True, list(shown), None))):
-            self.turn_at = general.PRESSED.get(self.task_id) or self.turn_at     # ...the turn they ride runs from his press (turn_started)
             general.answered(self.task_id, len(lines)); self.owned, self.woke, self.silent = True, False, False
 
     def _his(self, *items, **how) -> set:
@@ -386,10 +382,9 @@ class ACPCoding(Session):
         from . import agents, gate
         text = '\n\n'.join(t for t, *_ in items)
         self._show(items); self._drawn.difference_update(map(id, items))
-        # ...ITS CLOCK IS SET ONCE, HERE (the 0.3.11.50 release run: it read the turn's start, then the CLI's own prompt hook's time, then the
-        # press - "working Ns" restarting): his press where one began it, read before anything below takes his lines and lets the press go
-        pressed, self._began = self._began or general.PRESSED.get(self.task_id), None
-        self.busy, self.seeding, self.accepted, self.stop_reason, self.turn_at = True, False, True, None, pressed or time.time()
+        # ...ITS MARK IS SET ONCE, HERE (the 0.3.11.50 release run: "working Ns" restarting as the CLI's own prompt hook set it again): the turn's
+        # clock is its row's (turnend.began), from his press
+        self.busy, self.seeding, self.accepted, self.stop_reason, self.turn_at = True, False, True, None, time.time()
         self.seeded = self.seeded or text
         self.witness.note({'k': 'turn'})
         from . import selfclose
@@ -400,10 +395,7 @@ class ACPCoding(Session):
         if self._owed and not again: text, self._owed = STOPPED_ON + '\n\n' + '\n\n'.join(self._owed) + '\n\nAnd what came in since:\n\n' + text, []
         asked, (text, lines) = text, self._begins(items, text)
         self._event('UserPromptSubmit', prompt=text)
-        # ...a turn that takes the owner's typed lines runs from his press, its clock never restarting (general.take_line, the owner 2026-11-10) - after the
-        # turn's own start record, which stamps its clock now (hooks._events)
         if (took := len(lines)):
-            self.turn_at = pressed or general.PRESSED.get(self.task_id) or self.turn_at
             general.answered(self.task_id, took)
             self.woke = self.silent = False             # ...a turn his words began may be woken once again (wake)
         # ...his by the lines it took, by the ones its opener carried onto it meanwhile (carries), or by the ones his stop left unanswered

@@ -11,9 +11,11 @@ export const isAsks = (p) => p?.action === "questions";
 // agent marks it (`other`, its label - taskuary/agenttools ask_owner); picked, a box opens on the card, and his words are the answer, said
 // with its label ("Change something - <his words>"). Picked and left empty it answers nothing: the label alone is no answer
 export const OTHER_SEP = " - ";
+// ...a question answered with a file (`file`): its card opens the chat box's own paperclip (AgentSummary.OneBox `door`)
+export const BOX_ATTACH = "tq-box-attach";
 export const asksOf = (p) => (isAsks(p) && Array.isArray(p.questions) ? p.questions : []).filter((q) => q && String(q.question || "").trim())
   .map((q) => ({ question: String(q.question).trim(), choices: (Array.isArray(q.choices) ? q.choices : []).map(String).filter(Boolean),
-    other: String(q.other || "").trim() }));
+    other: String(q.other || "").trim(), file: q.file === true }));
 // ...whether answer `v` is the question's own-words choice: picked (the label alone, nothing written yet) or written ("label - words")
 export const isOther = (q, v) => !!q?.other && (String(v ?? "") === q.other || String(v ?? "").startsWith(q.other + OTHER_SEP));
 export const otherWords = (q, v) => (isOther(q, v) ? String(v).slice(q.other.length + OTHER_SEP.length) : "");
@@ -26,7 +28,7 @@ export const answeredAny = (answers) => (answers || []).some((a) => String(a || 
 // `answers`: his, by place; `onChange(i, value)`: given only while the card waits. `said`: his answer is his own line in the chat (typed in the
 // box, or the card's press, which is that line) - the card marks each question answered and never draws his words a second time (walk 28 Q1)
 // `pics`: the card's one attachments (promptImages): his own-words box is the shared prompt box, his files go with his answers
-export const askFields = (p, answers = [], onChange = null, said = false, pics = null) => asksOf(p).map((q, i) => ({ key: `ask-${i}`, type: "ask", label: q.question, choices: q.choices, other: q.other,
+export const askFields = (p, answers = [], onChange = null, said = false, pics = null) => asksOf(p).map((q, i) => ({ key: `ask-${i}`, type: "ask", label: q.question, choices: q.choices, other: q.other, file: q.file,
   value: String(answers[i] ?? ""), editable: !!onChange, ...(said ? { said: true } : {}), ...(onChange ? { onChange: (v) => onChange(i, v), pics } : {}) }));
 // ...a questions card answered by his line in the chat (proposals.by_line marks its receipt)
 export const byLine = (receipt) => !!receipt?.result?.by_line;

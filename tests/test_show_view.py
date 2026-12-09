@@ -365,9 +365,8 @@ if __name__ == '__main__': unittest.main()
 # only that it was ready - the ruling: the agent decides what to show, code draws it). One sentence, the same on every road, and a file
 # that is plain text can be shown whatever its name - by its bytes
 def test_every_show_tool_carries_the_one_sentence_on_showing_what_it_makes():
-    from taskuary import apiagent, selfclose
+    from taskuary import selfclose
     assert selfclose.SHOW_WHAT in agenttools.TOOLS['show'][1], 'the tool a CLI session is handed'
-    assert selfclose.SHOW_WHAT in apiagent.SHOW['function']['description'], 'the tool an API brain is handed'
     assert selfclose.SHOW_WHAT in agenttools.rpc({'id': 1, 'method': 'initialize'}, None)['result']['instructions'], 'what a CLI session is told'
     assert selfclose.SHOW_WHAT in selfclose.SHOW_LINE, 'the line a chat with no tool reads'
 
@@ -411,7 +410,7 @@ def test_the_agent_is_told_what_its_tools_do_and_a_sheet_it_made_is_in_front_of_
     assert el['properties']['points']['items']['properties'] == {'label': {'type': 'string'}, 'value': {'type': 'number'}}
     try: viewspec.shown({'elements': {'c': {'type': 'bar', 'props': {'data': [1]}}}}); raise AssertionError('refused')
     except ValueError as e: assert 'A view that passes: ' in str(e) and viewspec.check(json.loads(str(e).split('A view that passes: ')[1]))
-    assert 'tick' in agenttools.ROSTER
+    assert 'tick' in {t['name'] for t in agenttools.listing()}
     s = MemoryStore(); tid = s.create_task({'Title': 'Q4 spend forecast', 'Kind': 'general'}, 'owner')
     out = outputs.folder(tid); out.mkdir(parents=True, exist_ok=True)
     wb = Workbook(); ws = wb.active; ws.append(['Vendor', 'Q3', 'Q4']); ws.append(['Payworth', 1200, '=B2*1.1']); wb.save(out / 'forecast.xlsx')
@@ -671,8 +670,8 @@ def test_every_element_and_its_contents_reach_the_model_and_a_null_or_empty_view
     """Walk 29, C: Gemini sent a table's props as null, then [null]; DeepSeek sent `elements: {}` fifteen times and the turn failed. Their
     schema never showed an element at all: an id map is `additionalProperties`, which the schema every provider is served leaves out. Now the
     elements are a list, each one's contents declared beside its type - and what a model sends with nothing in it says exactly what is missing."""
-    from taskuary import apiagent
-    top = apiagent.portable(agenttools.TOOLS['show'][2])['properties']
+    from taskuary import webtools
+    top = webtools.portable(agenttools.TOOLS['show'][2])['properties']
     assert top['elements']['type'] == 'array' and {'type', 'rows', 'columns', 'items', 'points'} <= set(top), top
     rows = [{'Vendor': 'Trainly', 'Price': 1200}]
     v = viewspec.check({'elements': [{'type': 'table', 'title': 'Quotes', 'rows': rows}]})          # ...the shape the schema now lists

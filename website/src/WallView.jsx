@@ -13,6 +13,7 @@ import DoneAllIcon from "@mui/icons-material/DoneAll";
 import { ClosingCover, completeTask } from "./closeAgent.jsx";
 import api from "./api";
 import { onLive } from "./live.js";
+import { byTask, watchRuns } from "./liveRuns.js";
 import { PANEL, BORDER, DIM, FAINT, INK, ACCENT, ROLES, mono } from "./theme.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 
@@ -73,11 +74,7 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
   useEffect(() => { if (!active) return undefined; load(); return onLive("task-changed", load); }, [active, load]);
   useEffect(() => { if (active && refresh) load(); }, [active, refresh, load]);   // the Board just started a session: show it now
   useEffect(() => {   // the work line (tool in hand, its list) arrives as run-tail, like the Board's
-    const tick = () => api.get("/api/runs/live").then(({ data }) =>
-      setLive(Object.fromEntries((data.data || []).map((r) => [r.TaskId, r])))).catch(() => {});
-    if (!active) return undefined;
-    tick(); const id = setInterval(tick, 3000);
-    return () => clearInterval(id);
+    return active ? watchRuns((rows) => setLive(byTask(rows)), true) : undefined;
   }, [active]);
 
   // keep `order` in step with what's alive: append new sids, drop the gone, honour drags

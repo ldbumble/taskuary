@@ -452,7 +452,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, stage 
       read: () => api.get("/api/ingest/status", { timeout: 10000 }).then(({ data }) => data), gather: 250,
       changed: d => applyLatest.current(d),
       failed: () => setSyncUnknown(true),
-      subscribe: refresh => { const off = onLive(["feed-changed", "ingest-status"], refresh), offWrote = onWrote(refresh); return () => { off(); offWrote(); }; },
+      subscribe: refresh => { const off = onLive("ingest-status", refresh), offWrote = onWrote(refresh); return () => { off(); offWrote(); }; },
     });
     syncObserver.current = observer;
     return () => { observer.stop(); syncObserver.current = null; clearTimeout(completionTimer.current); };

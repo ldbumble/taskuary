@@ -13,8 +13,9 @@ import pytest
 @pytest.fixture(autouse=True)
 def _mailbox_connected(monkeypatch):
     """These drafts go by email in a world with no mailbox card: as if one were connected, so the Send is what is judged (a card that says
-    Connect email lights nothing - rulebook.unconnected, tests/test_agent_lights.py)."""
-    monkeypatch.setattr(rulebook, 'unconnected', lambda store, item: False)
+    Connect email lights nothing - outbound.review_connect, the one reader of that; tests/test_agent_lights.py)."""
+    from taskuary import outbound
+    monkeypatch.setattr(outbound, 'review_connect', lambda *a, **k: None)
 
 
 SENT = {'channel': 'email', 'to': ['erin@vendor.example'], 'cc': []}
@@ -122,7 +123,7 @@ class Server(unittest.TestCase):
         """What still waits for his own press keeps it open - another email the task owes - said once; the agent hears the send with that one,
         the row's last (the owner, 2026-11-23: cardqueue.row_over)."""
         from taskuary import general, verdicts
-        self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'DraftText': 'Hello Gail', 'Status': 'pending'})
+        self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'DraftText': 'Hello Gail', 'Status': 'pending', 'Deliver': '{"to": ["gail@northwind.example"]}'})
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), \
              mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):

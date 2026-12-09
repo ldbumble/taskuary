@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 
-import { REST_LOOK_MS } from "../src/visible.js";
 import { advanceHandRaises, claimHandRaise, dismissHandRaise, enqueueHandRaise,
-  handRaiseDue, handRaiseWhat, isWatchingTask, loadHandRaiseState, nonOverlapping, pruneHandRaises,
+  handRaiseWhat, isWatchingTask, loadHandRaiseState, LOOK, LOOK_MOST, nextLook, nonOverlapping, pruneHandRaises,
   saveHandRaiseState } from "../src/handraiseState.js";
 
 const session = (overrides = {}) => ({ TaskId: 247, AgentName: "coding", cli: "codex", kind: "session",
@@ -128,13 +127,23 @@ test("a queued hand whose session has gone is let go - a task deleted while its 
   assert.deepEqual(pruneHandRaises([], []), []);
 });
 
-// AT REST THE HAND-RAISE WATCH WAITS FOR THE SOCKET (stress round, 2026-11-18): /api/runs/live was read every 8 s on every page with no
-// agent live - half the requests of an idle minute. A live agent is still read every tick (its quiet is what says it parked).
-test("with no agent live and the socket up, the hand-raise watch reads at most twice a minute", () => {
-  let reads = 0, last = 0;
-  for (let now = 8000; now <= 60000; now += 8000) if (handRaiseDue({ live: 0, socket: true, last, now })) { reads++; last = now; }
-  assert.ok(reads <= 2, `${reads} reads of the live runs in an idle minute`);
-  assert.equal(handRaiseDue({ live: 1, socket: true, last: 0, now: 8000 }), true, "a live agent is read every tick");
-  assert.equal(handRaiseDue({ live: 0, socket: false, last: 0, now: 8000 }), true, "with the socket down the tick is the only word");
-  assert.equal(handRaiseDue({ live: 0, socket: true, last: 0, now: REST_LOOK_MS }), true, "and a lost event is caught by the slow look");
+// THE HAND-RAISE WATCH ASKS NOTHING WHILE NOTHING CAN CHANGE (the owner, 2026-12-09: "if code is running for no reason it should be fixed"):
+// /api/runs/live was read every 8 s for as long as any agent was live - 4069 reads in his log, most over sessions parked on him. What moves
+// is pushed; it looks by itself only while a session is at work, or a change it saw is not yet confirmed
+test("the hand-raise watch looks by itself only while a session is at work or a change is unconfirmed, and calms while nothing is pushed", () => {
+  const parked = { kind: "session", TaskId: 1, waiting: true }, asking = { kind: "session", TaskId: 2, waiting: true, asking: true };
+  const atWork = { kind: "session", TaskId: 3, waiting: false, phase: "working", idle: 2 }, run = { kind: "run", TaskId: 4, idle: 0 };
+  assert.equal(nextLook({}, [], 0), null, "no agent live: nothing to look for");
+  assert.equal(nextLook({}, [parked, asking], 5), null, "every session waiting on him: its next move is his, and is pushed");
+  assert.equal(nextLook({}, [run], 0), null, "a headless run's end is a write, pushed");
+  assert.equal(nextLook({}, [parked, atWork], 0), LOOK, "a session at work can go quiet with no event: looked at");
+  assert.deepEqual([1, 2, 3, 9].map((q) => nextLook({}, [atWork], q)), [2 * LOOK, 4 * LOOK, 8 * LOOK, LOOK_MOST], "...more slowly while nothing is pushed");
+  let reads = 0; for (let at = 0, q = 0; at < 600000; at += nextLook({}, [atWork], q++)) reads += 1;
+  assert.ok(reads <= 13, `${reads} reads in ten silent minutes of one session at work (it was 75)`);
+  // ...and a screen Taskuary cannot read parks by its quiet alone: looked at as its 45 s come due, never later
+  assert.equal(nextLook({}, [{ kind: "session", TaskId: 5, waiting: false, idle: 30 }], 4), 16000);
+  assert.equal(nextLook({}, [{ kind: "session", TaskId: 5, waiting: false, idle: 50 }], 4), 2000, "past due and not yet said: confirmed two seconds on");
+  assert.equal(nextLook({ 3: { candidate: "waiting", count: 1 } }, [parked], 9), LOOK, "an unknown quiet screen seen once is confirmed by the next look");
+  assert.equal(nextLook({ 4: { missing: 1 } }, [], 9), LOOK, "...and a row gone once");
+  assert.equal(nextLook({ 4: { missing: 2, ended: true } }, [], 0), null, "an ended one is over");
 });

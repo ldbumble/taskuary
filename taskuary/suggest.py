@@ -580,7 +580,7 @@ def facts(store, picked, task_id=None) -> str:
         line = ''
         if kind == 'action':
             a = next((a for a in actions(store) if a['id'] == pid), None)
-            if a and a.get('tool'): line = f"[{a['label']}] the act: {a['label'][:1].lower() + a['label'][1:]} - run_system type {a['tool']}, connector_id {a['sys']}"
+            if a and a.get('tool'): line = f"[{a['label']}] the act: {a['label'][:1].lower() + a['label'][1:]} - the tool {a['tool']}, connector_id {a['sys']}"
             elif a: line = f"[{a['label']}] the act: {a['label']} - {'Taskuary' if a['on'] == ['Taskuary'] else ', '.join(a['on']) + ' connected'}"
         elif kind == 'object':
             sid, _, name = pid.partition(':')

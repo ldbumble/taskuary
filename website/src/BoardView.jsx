@@ -21,6 +21,7 @@ import NewSheet from "./NewSheet.jsx";
 import { agentName, saidOf } from "./agentWork.js";
 import { isAgentKind, isGeneralKind } from "./autostart.js";
 import { onLive } from "./live.js";
+import { byTask, watchRuns } from "./liveRuns.js";
 import { ALERT, GRADIENT, PANEL, PANEL2, BORDER, CATPPUCCIN, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
 import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, TellAgent, WorkPane, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { AGENT } from "./taskLifecycle.js";
@@ -285,18 +286,14 @@ export default function BoardView({ onOpenTask, active = true }) {
   // live tails arrive as run-tail (the cards are a status wall you watch); the task page has the full trace
   useEffect(() => {
     let sig = null;
-    const tick = () => api.get("/api/runs/live").then(({ data }) => {
-      const rows = data.data || [];
-      setLive(Object.fromEntries(rows.map((r) => [r.TaskId, r])));
+    return !active ? undefined : watchRuns((rows) => {
+      setLive(byTask(rows));
       // A SESSION THAT GOES QUIET is an agent waiting on you, and nothing else announces it: the rows are read again,
       // so the column is still the task's own state, never a second verdict made here (T9)
       const now = rows.map((r) => `${r.TaskId}:${isWaiting(r) ? 1 : 0}`).sort().join(",");
       if (sig !== null && now !== sig) load();
       sig = now;
-    }).catch(() => {});
-    if (!active) return undefined;
-    tick(); const id = setInterval(tick, 3000);
-    return () => clearInterval(id);
+    }, true);
   }, [active, load]);
 
 

@@ -300,10 +300,14 @@ def _edited(p: dict, final_text, fields: dict = None) -> dict:
     """An act's box IS its words: what the owner left there is what goes (an empty box is not a post, so it stays as proposed) - in the key
     its catalogue card edits (a post's `text`, a tracker comment's `body`). `fields`: the choices the owner changed on the card (who sees a
     post, post now or save as draft), only those the card declares editable (connectorcatalog.owner_edits)."""
-    from . import connectorcatalog as cat
+    from . import connectorcatalog as cat, signatures
     t, act = str(final_text or '').strip(), cat.action_for((p or {}).get('type')) if (p or {}).get('action') == 'run_tool' else None
     k = cat.text_key(act) or ('text' if is_post(p) else None)
     if k and t and not t.startswith('{'): p = {**p, k: t}
+    # ...and a post's signature as he left its part of the card - emptied, none - joined under its words: the words that go
+    if signatures.SIG in (fields or {}) and signatures.SIG in p:
+        p, fields = {**p, signatures.SIG: str(fields[signatures.SIG] or '').strip()}, {x: v for x, v in fields.items() if x != signatures.SIG}
+    if is_post(p) and signatures.SIG in p: p = {**p, 'text': signatures.post_words(p)}
     return cat.owner_edits(p, fields) if fields else p
 
 
@@ -366,7 +370,8 @@ def asks_of(p: dict) -> list:
         o, cs = _flat(q.get('other'))[:PICK_MAX], q.get('choices') if isinstance(q.get('choices'), list) else []
         cs = [c for c in dict.fromkeys(_flat(c)[:PICK_MAX] for c in cs) if c and c != o][:6]
         cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend'))[:PICK_MAX])
-        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {})}
+        # ...A QUESTION ANSWERED WITH A FILE (`file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one)
+        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
     return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
 def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
 OTHER_SEP = ' - '
@@ -459,13 +464,17 @@ def as_left(p: dict, final_text, fields: dict = None) -> dict:
     return _edited(p, final_text, fields)
 
 
-def _ran(res) -> dict:
+UNCONFIRMED = 'its service answered, but handed back no id or link for it - that it went is not confirmed; look on the site before pressing again'
+def _ran(res, write: bool = False) -> dict:
     """An executor's answer as the card reads it: (headline, body), or the {rows, columns} a connector returns - its first row's
-    link the place it landed. Unpacking that dict as a pair read its two KEYS: a LinkedIn post said "rows" / "columns"."""
+    link the place it landed. Unpacking that dict as a pair read its two KEYS: a LinkedIn post said "rows" / "columns".
+    `write`: a write whose own answer has an id and a link left empty is said `unconfirmed` - never done on its call returning alone."""
     from .reports import pair
     head, body = pair(res)
     rows = res.get('rows') or [] if isinstance(res, dict) else []
-    url = rows[0].get('url') or '' if rows and isinstance(rows[0], dict) else ''
+    first = rows[0] if rows and isinstance(rows[0], dict) else {}
+    url = first.get('url') or ''
+    if write and {'id', 'uri'} & set(first) and not any(first.get(k) for k in ('id', 'uri', 'url')): return {'headline': str(head)[:200], 'unconfirmed': UNCONFIRMED}
     # ...AND THAT LINK BY ITS TITLE (walk 34: the agent told him a LinkedIn post went at `https://www.linkedin.com/feed/update/urn:li:share:7001`):
     # the row's own title, else "the post's link" - an id in an address is no name for it
     title = (str(rows[0].get('title') or '').strip() or "the post's link") if url else ''
@@ -603,7 +612,7 @@ def unknown_tool(t) -> str:
 # fields and its picture, so a key beside them - a `script`, a `query` - would run unseen under the card's words. Only these ride beside them
 # ...and the picture's description (`alt`), drawn as the picture's own words on the card (the owner's live task, 2026-11-25: refused as "alt
 # would run unseen", the agent wrote its alt text into the card's why and a drafts file beside the cards)
-SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', PINNED, 'image_path', 'result')   # the last three never run (_run)
+SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 'closeout', 'image', 'alt', 'signature', PINNED, 'image_path', 'result')   # the last four never run (_run)
 def _hidden(p: dict) -> tuple:
     "(the fields a declared act's card draws, the keys of `p` beside them) - ((), []) for a tool no card declares."
     from .connectorcatalog import action_for
@@ -679,7 +688,8 @@ def validate(store, p: dict) -> tuple:
     # is told the limit and its count, and shortens it before he sees it
     from .connectorcatalog import action_for, too_long
     from . import signatures
-    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), p, signatures.post(store) if is_post(p) else '')): return False, long
+    if a == 'run_tool' and (long := too_long(action_for(p.get('type')), {**p, 'text': signatures.post_words(p)} if is_post(p) else p, str(p.get(signatures.SIG) or ''))):
+        return False, long
     # ...NOR WITH NO WORDS AT ALL (walk 25, 2026-11-26: a LinkedIn card went up with a video and an empty box - its Post off until he wrote the
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
@@ -857,7 +867,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # so the card that stands is within it. A routine's step is his own saved words, and goes as he saved it
     if is_post(p) and actor != 'workflow':
         from . import signatures
-        p = {**p, 'text': signatures.post_signed(store, p.get('text'))}
+        p = signatures.post_card(store, p)
     ok, why = validate(store, p) if not routine else (False, routine)
     if skill_why: ok, why = False, skill_why
     if ok and several: ok, why = False, several
@@ -1398,7 +1408,8 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     if not ok: raise RuntimeError(f'refused at execution: {why}')
     tid, a = rv.get('TaskId'), p['action']
     before = (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
-    try: out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
+    try:
+        with store.outside(): out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
     except Exception as e:                  # ...the act itself ran and failed (verdicts settles its card), never a refusal before it ran
         try: e.ran = True
         except AttributeError: pass
@@ -1422,7 +1433,7 @@ def go_on(store, rv: dict, out: dict) -> None:
     p = _draft(rv); a = p.get('action')
     if isinstance(p.get('flow_run'), dict) and a in ('run_tool', 'repair_workflow'):
         from . import flow, workflows
-        workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None))
+        store.after_write(lambda: workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None)))
 
 
 def _keep_skill(store, p: dict) -> dict:
@@ -1454,8 +1465,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             url = github.comment_issue(c['Secret'], repo, num, p['body'])
             out = {'commented': f'{repo}#{num}', 'url': url}
         else:
-            github.close_issue(c['Secret'], repo, num, p.get('body') or p.get('text'))
-            out = {'closed': f'{repo}#{num}'}
+            out = {'closed': f'{repo}#{num}', 'url': github.close_issue(c['Secret'], repo, num, p.get('body') or p.get('text'))}
     elif a == 'merge_pr':
         from . import ci, github, ghcloseout
         repo, num = p['repo'], int(p['number'])
@@ -1490,14 +1500,14 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             if c.get('connector'):
                 conn = store.get_connector_by_type(c['connector'])
                 if not conn: raise RuntimeError(f"no {c['connector']} connector to change")
-                store.merge_connector_config(conn['ConnectorId'], {c['name']: c['value']})
+                if not store.merge_connector_config(conn['ConnectorId'], {c['name']: c['value']}): raise RuntimeError(f"the {c['connector']} connector is gone - nothing was changed")
                 done.append(f"{c['connector']}.{c['name']} = {c['value']}")
             elif c['name'] == 'email_signature':                    # ...its one home, which re-signs the letters waiting for his Send
                 from .signatures import keep
                 done.append(f"email signature = {keep(store, c['value'], actor)!r}")
             else:
                 store.set_setting(c['name'], str(c['value']), actor)
-                done.append(f"{c['name']} = {c['value']}")
+                done.append(f"{c['name']} = {store.get_setting(c['name'])}")          # ...as it now reads back, never what was meant
         out = {'changed': done}
     elif a == 'repair_workflow':
         from . import flow, workflows
@@ -1506,10 +1516,12 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         now = flow.steps_of(workflows.cfg_of(store.get_source(int(p['source_id'])) or {}))
         if p.get('was') != now: raise RuntimeError('the steps have changed since this fix was written - run the workflow again, or Fix with AI on it')
         k = _keep_skill(store, p) if p.get(ADDS) else None          # ...the skill its step now uses, first: the step never names one not there
-        d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '') if p['flow'] != now else []      # re-validated there, and audited
-        # ...its clock and its name through the same one save the editor uses (workflows.save): one card, one press
-        if p.get('patch'): workflows.save(store, {'SourceId': int(p['source_id']), 'ConfigPatch': p['patch']}, actor)
-        out = {'workflow': int(p['source_id']), 'changed': (str(p.get('changes') or '') or flow.diff_text(d))[:1200], **({'skill': k['slug']} if k else {})}
+        # ...its steps, clock and name in the one save the editor uses (workflows.save), re-validated and audited there: one card, one press
+        d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '', p.get('patch'))
+        # ...and its answer is the routine as the store now holds it, read back - never the card's words echoed
+        held = store.get_source(int(p['source_id'])) or {}
+        said = workflows.change_card({**p, 'flow': flow.steps_of(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
+        out = {'workflow': int(p['source_id']), 'changed': said[:1200], 'now': workflows.facts(store, held), **({'skill': k['slug']} if k else {})}
     elif a == 'change_setup':
         from . import workflows
         src = store.get_source(int(p['source_id']))
@@ -1582,7 +1594,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'image_path', 'result', 'network', 'signature', PINNED)}
         if p.get('image'):
             from . import outputs
             if why := picture_why(tid, p): raise RuntimeError(f'{why} - nothing was posted')
@@ -1598,7 +1610,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...and what Taskuary's own executor files (a picture drawn on his press), it files on the card's task
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
-        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': scopes.kind_of(p['type'], cfg) != 'read'})))
+        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')})), w)
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
         from . import presspolicy
         presspolicy.press(store, p['type'], cfg, actor); presspolicy.spend(store, tid, p['type'], actor)

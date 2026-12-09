@@ -1,5 +1,7 @@
-"""AN API CARD'S AGENT RUNS ON A CLI HARNESS (the owner, 2026-11-20: "make HIPAA AI usable"): the Codex CLI road every Codex agent already takes -
-its install, Taskuary's tools, the chat, Stop, sessions - pointed at the card's own endpoint. Or OpenCode, where the owner picks it on the card.
+"""EVERY AI CARD'S AGENT RUNS ON A CLI HARNESS (the owner, 2026-11-20: "make HIPAA AI usable"; 2026-12-09: "all api cards should choose
+opencode (it uses acp) or codex ... add setting for that"): the Codex CLI road every Codex agent already takes - its install, Taskuary's
+tools, the chat, Stop, sessions - pointed at the card's own endpoint, or OpenCode; of those that speak the card's API (speaks), the one he
+picks on the card ("Runs through", harness_of). An Anthropic key and the ChatGPT sign-in too: no card's agent runs on a loop of Taskuary's own.
 
 A card's agent is the pick `cli:card-<id>`, whose row (agents.agent_row) is built here: the CLI, its gears in the card's own models, and an
 environment holding a home of its own per card (CODEX_HOME / OpenCode's config).
@@ -24,30 +26,35 @@ KEY_ENV = 'TASKUARY_CARD_KEY'            # the variable the card's relay token i
 PREFIX = 'card-'                       # cli:card-<id>
 _MARK = '\x00key\x00'                  # stands in for the key while llm.endpoint says which header carries it
 _TRIED: set = set()                    # harnesses whose install already failed in this process: not started again on every turn
-ON = True                              # tests/conftest.py turns it off: a test's API card keeps its own loop and installs nothing
 
 
 # CODEX SPEAKS ONLY THE RESPONSES API (wire_api "chat" was removed): the card kinds whose endpoint serves /v1/responses - the organisation's
-# gateway (LiteLLM), OpenAI and Azure. A fact about the kind, kept here, never a probe per run: every other kind (Vertex direct, a local
-# vLLM or Ollama, the chat-completions vendors) has OpenCode as its agent's harness unless the owner picks Codex
-RESPONSES = ('hipaa_ai', 'openai', 'azure_openai')
+# gateway (LiteLLM), OpenAI, Azure and the ChatGPT sign-in, which serves nothing else. A fact about the kind, kept here, never a probe per
+# run. OpenCode speaks chat completions and Anthropic's Messages: every other kind's one harness (Vertex direct, a local vLLM or Ollama,
+# the chat-completions vendors, an Anthropic key)
+RESPONSES = ('hipaa_ai', 'openai', 'azure_openai', 'chatgpt')
 
 
-def harness_of(cfg: dict, t: str = '') -> str:
-    "The card's chosen harness, else its kind's: Codex where the endpoint serves the Responses API, OpenCode elsewhere."
-    if (h := str((cfg or {}).get('harness') or '').strip().lower()) in HARNESSES: return h
-    return 'codex' if not t or t in RESPONSES else 'opencode'
+def speaks(t: str) -> tuple:
+    "The harnesses that can speak a card kind's API - the first its default. Every AI card has one (the owner, 2026-12-09)."
+    return ('codex',) if t == 'chatgpt' else HARNESSES if t in RESPONSES else ('opencode',)
+
+
+def harness_of(cfg: dict, t: str) -> str:
+    "THE ONE READ of what runs a card's agent: the harness he chose on the card where it speaks the card's API, else its kind's first."
+    h = str((cfg or {}).get('harness') or '').strip().lower()
+    return h if h in speaks(t) else speaks(t)[0]
 
 
 def _card(store, pick) -> dict | None:
-    "The active, keyed, OpenAI-shaped AI card a pick names (connector:<id>, connector:<type>, or blank = the default brain), else None."
+    "The active, keyed AI card a pick names (connector:<id>, connector:<type>, or blank = the default brain), else None."
     from . import llm
     p = str(pick or '').strip() or llm.effective_pick(store, '')
     if not p.startswith('connector:'): return None
     want = p[10:]
     from .readonce import connectors
     for c in connectors(store):
-        if c['Type'] not in llm.AI_TYPES or c['Type'] in ('anthropic', 'chatgpt'): continue    # not the OpenAI shape a harness speaks
+        if c['Type'] not in llm.AI_TYPES: continue
         if not (c['ConnectorId'] == int(want) if want.isdigit() else c['Type'] == want): continue
         return c if c['Active'] and (c['HasSecret'] or c['Type'] == 'ollama') else None
     return None
@@ -67,7 +74,6 @@ def _cfg(store, cid: int, key: bool = False) -> tuple:
 def where(name: str, install: bool = True) -> str:
     """The harness CLI's path here, or ''. Missing, it is installed in the background as every CLI is (cliinstall.start) - only for the
     harness a card that needs it chose, once per process if it failed; meanwhile its tasks wait for it (ensure)."""
-    if not ON: return ''
     from . import cliinstall
     if (p := cliinstall.find(name)): return p
     st = cliinstall.state()
@@ -79,7 +85,7 @@ def where(name: str, install: bool = True) -> str:
 def road(store, pick, install: bool = True) -> str:
     """The pick an API card's agent runs on: `cli:card-<id>` - its harness, here or still to come (a start waits for it: ensure) - else
     the pick itself. Its harness is installed in the background where it is missing (where) - unless `install` is False: a read's."""
-    if not ON or not (c := _card(store, pick)): return str(pick or '')
+    if not (c := _card(store, pick)): return str(pick or '')
     if install:
         t, cfg, _ = _cfg(store, c['ConnectorId'])
         where(harness_of(cfg, t))
@@ -92,7 +98,7 @@ def ready(store, pick) -> str:
     its version and read its settings - 0.4 s of a first open, 2026-12-04). Asked once per page read (readonce)."""
     from .readonce import kept
     def ask():
-        if not ON or not (c := _card(store, pick)): return ''
+        if not (c := _card(store, pick)): return ''
         return f"cli:{PREFIX}{c['ConnectorId']}" if not known(store, c['ConnectorId']) else ''
     return kept(('harness.ready', id(store), str(pick or '')), ask)
 
@@ -137,11 +143,11 @@ def look_soon(store, cid) -> None:
 def look_all_soon(store) -> None:
     """Every active AI card with a harness not yet looked at as it is now (never, or its settings or CLI changed since) looked at behind the
     start of the app and on the kept lists' clock (look_soon, keptlists): a task open reads what they found."""
-    if not ON: return
-    from .readonce import connectors
-    for c in connectors(store):
-        if _card(store, f"connector:{c['ConnectorId']}") and (_KNOWN.get(int(c['ConnectorId'])) or (None,))[0] != _seen_as(store, c['ConnectorId'])[1]:
-            look_soon(store, c['ConnectorId'])
+    from .readonce import connectors, once
+    # ...the cards read once a pass: each card's _card read every card again, every 5 s - a third of a quiet copy's server time (2026-12-09)
+    with once(): due = [c['ConnectorId'] for c in connectors(store) if _card(store, f"connector:{c['ConnectorId']}")
+                        and (_KNOWN.get(int(c['ConnectorId'])) or (None,))[0] != _seen_as(store, c['ConnectorId'])[1]]
+    for cid in due: look_soon(store, cid)
 
 
 # WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config
@@ -362,14 +368,26 @@ def folder(cid: int) -> Path:
 
 
 def _provider(t: str, cfg: dict) -> tuple:
-    "(base url, the header carrying the key ('' = a Bearer token), other headers, model) - read off llm.endpoint, the card's own calls."
+    """(base url, the header carrying the key ('' = a Bearer token), other headers, model) - read off llm.endpoint, the card's own calls; an
+    Anthropic key's and the ChatGPT sign-in's from where their own calls go (llm.make_llm, chatgptauth)."""
     from . import llm
     from .climodels import split_pick
     m, _ = split_pick(cfg.get('model'))
+    if t == 'anthropic': return 'https://api.anthropic.com/v1', 'x-api-key', {}, llm.named({**cfg, 'model': m})
+    if t == 'chatgpt':
+        from . import chatgptauth
+        return chatgptauth.API, '', {}, m
     urls, headers, model = llm.endpoint(t, {**cfg, 'model': m}, _MARK)
     base = urls[0].split('?')[0].removesuffix('/chat/completions')
     keyed = next((k for k, v in headers.items() if _MARK in str(v)), '')
     return base, '' if keyed == 'Authorization' else keyed, {k: v for k, v in headers.items() if k != keyed}, model
+
+
+def sign_in(t: str, cfg: dict, key: str) -> str:
+    "What a card's endpoint takes as its key: the card's own - for the ChatGPT sign-in, its access token, renewed as its own calls renew it."
+    if t != 'chatgpt': return key
+    from . import chatgptauth
+    return chatgptauth.access_token(cfg, key)
 
 
 def _toml(v) -> str:
@@ -443,7 +461,8 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     # ...and NEVER OpenAI's sign-in (requires_openai_auth, the default for a provider of one's own - said, so no Codex reads it otherwise)
     p = {'name': name, 'base_url': base, 'wire_api': 'responses', 'request_max_retries': 2, 'env_key': KEY_ENV, 'requires_openai_auth': False}
     top = {'model': model, 'model_provider': prov,
-           'model_context_window': int(window or 1_000_000),     # a model Codex has no metadata for warns on every run without it
+           # a model Codex has no metadata for warns on every run without it - None: a model of Codex's own catalogue, its window there
+           **({} if window is None else {'model_context_window': int(window or 1_000_000)}),
            'check_for_update_on_startup': False,      # the update check (it asks GitHub / OpenAI for the latest release)
            'web_search': 'disabled',                  # hosted web_search is OpenAI's tool: the model's own search or Taskuary's web tools
            'forced_login_method': 'api',              # no ChatGPT login: the key in the env is the only sign-in
@@ -481,17 +500,18 @@ def general_args() -> list:
     return ['-c', f'model_instructions_file={_toml(str(f))}']
 
 
-def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '') -> dict:
-    """opencode.json for a card: the card as its one provider, its models with the efforts the gears ask for, and its own roads out closed
-    (sharing, auto-update) - the rest is closed by its environment (row)."""
+def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '') -> dict:
+    """opencode.json for a card: the card as its one provider - in the API its kind speaks, Anthropic's Messages or chat completions - its
+    models with the efforts the gears ask for, and its own roads out closed (sharing, auto-update) - the rest is closed by its environment (row)."""
     opts = {'baseURL': base, 'apiKey': f'{{env:{KEY_ENV}}}'}
+    npm, effort = ('@ai-sdk/anthropic', 'effort') if t == 'anthropic' else ('@ai-sdk/openai-compatible', 'reasoningEffort')
     # ...each model once as itself and once per effort (oc_name), so a gear is a model name - the one thing its command line takes
     models = {}
     for m in dict.fromkeys(x for x in (model, strong, chosen) if x):
         models[m] = {'name': m, 'tool_call': True}
-        models.update({f'{m}-{e}': {'id': m, 'name': f'{m} ({e})', 'tool_call': True, 'options': {'reasoningEffort': e}} for e in ('low', 'medium', 'high')})
+        models.update({f'{m}-{e}': {'id': m, 'name': f'{m} ({e})', 'tool_call': True, 'options': {effort: e}} for e in ('low', 'medium', 'high')})
     return {'$schema': 'https://opencode.ai/config.json', 'model': f'card/{model}',
-            'provider': {'card': {'npm': '@ai-sdk/openai-compatible', 'name': name, 'options': opts, 'models': models}},
+            'provider': {'card': {'npm': npm, 'name': name, 'options': opts, 'models': models}},
             'enabled_providers': ['card'],     # no other provider is loaded
             'tools': {'websearch': False},     # its web search goes to Exa: Taskuary's own web tools search through the card instead
             'share': 'disabled',               # session sharing uploads to opencode.ai
@@ -553,7 +573,8 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     from . import config, relay
     from .clis import preset_args
     from .climodels import split_pick
-    model, srv = _provider(t, cfg)[3], config.load()['server']
+    # ...a ChatGPT card with no model picked runs the one its Codex itself falls back to (bundled: nothing is fetched)
+    model, srv = _provider(t, cfg)[3] or str(bundled(cmd).get('slug') or ''), config.load()['server']
     base = relay.base(srv, cid)            # ...the relay, which sends on to the card's own address (_provider) masked
     e = split_pick(cfg.get('model'))[1]
     from .brainroute import strong_of
@@ -568,9 +589,12 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     if (hit := _ROWS.get(cid)) and hit[0] == key and hit[1] == _mtimes(hit[2]): return dict(hit[3])
     if h == 'codex':
         home = d / 'codex'; home.mkdir(exist_ok=True)
-        window = int(cfg.get('context_window') or 1_000_000)
+        # ...THE CHATGPT SIGN-IN'S MODELS ARE CODEX'S OWN: its catalogue's entries and their windows stand, each called directly (DIRECT)
+        plan = t == 'chatgpt'
+        window = int(cfg.get('context_window') or 0) or (None if plan else 1_000_000)
         cat = home / 'models.json'
-        try: _write(cat, json.dumps(catalog(cmd, [x for x in dict.fromkeys((model, split_pick(hard)[0], chosen)) if x], window)))
+        try: _write(cat, json.dumps({'models': [{**m, **DIRECT} for m in bundled_all(cmd)]} if plan else
+                                    catalog(cmd, [x for x in dict.fromkeys((model, split_pick(hard)[0], chosen)) if x], window)))
         except Exception as e: cat = None; logger.warning(f'harness: no model catalogue for card {cid} - Codex says its fallback warning ({e})')
         _write(home / 'config.toml', codex_config(cid, label, base, model, window, str(cat) if cat else ''))
         # ...AND READ BY THIS CODEX FIRST (_UNREAD): settings it cannot read are dropped whole, and it would run on OpenAI with no sign-in
@@ -580,7 +604,7 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     else:
         strong = split_pick(strong)[0]
         f = d / 'opencode.json'
-        _write(f, json.dumps(opencode_config(label, base, model, strong, chosen), indent=2))
+        _write(f, json.dumps(opencode_config(label, base, model, strong, chosen, t), indent=2))
         quick, normal, hard = (oc_name(x) for x in (quick, normal, hard))
         # its own config and data folders, so the owner's other providers and sign-ins are not loaded, and nothing is fetched for them
         env = {'OPENCODE_CONFIG': str(f), 'XDG_CONFIG_HOME': str(d / 'config'), 'XDG_DATA_HOME': str(d / 'data'),
@@ -605,22 +629,22 @@ def _mtimes(files) -> tuple:
 
 
 def line(store, c: dict) -> dict | None:
-    """What an API card says of its agent's harness, for the card: {harness, choices, line, install, installed, installable, updatable}. None
-    for a card no harness runs (Claude, the ChatGPT plan). A READ: what the card's last look found (known) - the look, and an active card's
+    """What an AI card says of its agent's harness, for the card: {harness, choices, line, install, installed, installable, updatable} - its
+    choices the harnesses that speak its API (speaks). A READ: what the card's last look found (known) - the look, and an active card's
     install of its harness, are the kept lists' clock's (look_all_soon), never the card list's request (2026-12-08).
     THE CARD'S OWN PRESS (the owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall"): Install where its harness is
     not here, Update where it is - the one installer every CLI card presses (cliinstall); its tasks wait for it, never run around it."""
     from . import llm, cliinstall
-    if c.get('Type') not in llm.AI_TYPES or c.get('Type') in ('anthropic', 'chatgpt'): return None
+    if c.get('Type') not in llm.AI_TYPES: return None
     try: cfg = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: cfg = {}
     h = harness_of(cfg, c.get('Type'))
     on = bool(c.get('Active') and (c.get('HasSecret') or c.get('Type') == 'ollama'))
     p = where(h, install=False)
     st = cliinstall.state()
-    bad = known(store, c['ConnectorId']) if on and p and ON else ''
-    # ...the picker's box already names the harness under its label "Its agent runs on", and the press beside it names it again - the line
-    # under it says only what neither does (the design walk, 2026-11-20: "Its agent runs on" said three times)
+    bad = known(store, c['ConnectorId']) if on and p else ''
+    # ...the picker's box already names the harness under its label "Runs through", and the press beside it names it again - the line
+    # under it says only what neither does (the design walk, 2026-11-20: the harness said three times)
     if st.get('phase') == 'installing' and st.get('name') == h:
         said = f"{'Updating' if st.get('verb') == 'update' else 'Installing'} it now - this card's tasks start once it is ready."
     elif not on: said = 'It starts once this card is on.'
@@ -629,5 +653,5 @@ def line(store, c: dict) -> dict | None:
     elif p: said = 'Pointed at this card - nothing goes anywhere else.'
     elif cliinstall.plan(h): said = "Not on this computer yet - this card's tasks wait until it is installed."
     else: said = f"It can't be installed here ({cliinstall.why_not(h)}) - this card's tasks wait until it runs."
-    return {'harness': h, 'choices': [{'value': k, 'label': LABEL[k]} for k in HARNESSES], 'line': said, 'install': h, 'label': LABEL[h],
+    return {'harness': h, 'choices': [{'value': k, 'label': LABEL[k]} for k in speaks(c.get('Type'))], 'line': said, 'install': h, 'label': LABEL[h],
             'installed': bool(p), 'installable': bool(cliinstall.plan(h)), 'updatable': bool(p and cliinstall.update_plan(h)), 'fault': bool(bad)}

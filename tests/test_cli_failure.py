@@ -209,9 +209,7 @@ def test_a_bare_one_shot_takes_the_spare_started_by_the_call_before_and_each_ans
         assert cold > 1.5 > warm, (cold, warm)
         assert len({json.loads(l)['pid'] for l in log.read_text().splitlines() if 'turn' in l or 'result' in l}) >= 2   # ...two processes answered
         assert clipool.spares() == 1                                              # ...and the next is already starting
-    finally:
-        with clipool._LOCK: gone = list(clipool._SPARES.values()); clipool._SPARES.clear()
-        for lv in gone: lv.close()
+    finally: clipool.drop_spares()
 
 
 def test_a_one_shot_with_tools_or_a_conversation_never_takes_a_spare():

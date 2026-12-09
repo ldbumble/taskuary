@@ -2,7 +2,7 @@ import vocab from "../../taskuary/lanes.json" with { type: "json" };
 import { label } from "./buttons.js";
 import { says, subState } from "./laneSays.js";
 import { age, ago, band, minsSince } from "./timeWords.js";
-import { fmtDateTime } from "./dates.js";
+import { fmtDateTime, tsMs } from "./dates.js";
 import { LEVEL_META, LEVEL_ORDER, SECTION_WORDS, attentionBand, isUrgent, levelOf, notYet, onYou } from "./lanes.js";
 import { AGENT_SHOWN } from "./kinds.js";
 export { says, subState };
@@ -452,6 +452,11 @@ export const rowOfTask = (items, n) => (items || []).find((i) => Number(i.tid) =
 // ...`closed`: a hit on a task closed or let go, drawn as the closed card it is - with no row on the rail (pulledRow), never one drawn at the
 // press and taken off a beat later when its card came back closed (the owner, live 2026-11-20)
 export const madeRow = (tid, title, closed = false) => ({ key: `task:${tid}`, kind: "task", tid: Number(tid), title: String(title || "").slice(0, 300), ...(closed ? { closed: true } : {}) });
+// ...AND A TASK'S ROW FROM ITS OWN READ (taskDetail prefetchTask; a real-data replay, 2026-12-09: the server answered the task in 64 ms and the page
+// drew it at 1783 ms, held on the walk's move - a write behind the store's others): a first-ever open draws it from that, the move filling it in place
+export const readRow = (tid, d) => (d?.task && Number(d.task.TaskId) === Number(tid) ? madeRow(tid, d.task.Title, d.task.Status === "done") : null);
+// ...and a cold link (#task=N) holds the page only until its task stands on the table - drawn from its read - never for the move behind it
+export const linkLets = (hold, { answered, moving, request, onTable }) => !!hold && answered && (!moving || (request?.kind === "task" && Number(onTable?.tid) === Number(request.tid)));
 // ...AND A ROUTINE'S RUN IS ITS NEW TASK AT THE PRESS, as New's is (the owner, live 2026-11-25: "I hit Run on the routine for posting, it first opened
 // one I closed, then created a new one"): opened by its #task= link alone, no rail row held the run yet, so the routine's page went down at the press
 // and the task under it - the run before, closed - stood there until the new one's read came. `openTask`: the canvas's (TaskHubPage.openTask); a page
@@ -517,6 +522,10 @@ export const stillLeaving = (leaving, pile, onTable = null) => (leaving || []).f
   && !(x.at && Number(pile?.generated_at) > x.at)) || (!!x.tid && x.tid === onTable && !(pile?.items || []).some((i) => i.tid === x.tid)));
 // when a For later row comes back: its Remind me date (an open task walked past has no clock - it is back with the next walk)
 export const backAt = (item) => item?.back_at || item?.defer_until || null;
+// ...and WHEN THE RAIL NEXT CHANGES WITH NO WRITE: the soonest moment a row put off comes back (ms, 0 for none). The rail is read then -
+// every other change to it is a write, pushed (the owner, 2026-12-09: it was read every five minutes, and its chat every thirty seconds, for this)
+export const nextBack = (items, now = Date.now()) => (items || []).reduce((soon, i) => { const at = tsMs(backAt(i));
+  return at > now && (!soon || at < soon) ? at : soon; }, 0);
 // ...said by timeWords.bandUntil, and every other gutter age by timeWords.band - one rule for how a time reads
 // a GOAL's gutter is its date, not its age: for a goal the date is the clock (spec 2026-10-12)
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

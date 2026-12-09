@@ -31,7 +31,7 @@ def _row(s, cid): return next(c for c in s.list_connectors() if c['ConnectorId']
 @pytest.fixture
 def here(monkeypatch):
     "Codex and OpenCode both on this machine; no install is started."
-    harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear()
     monkeypatch.setattr(cliinstall, 'find', lambda n: {'codex': '/bin/codex', 'opencode': '/bin/opencode'}.get(n, ''))
     started = []
     monkeypatch.setattr(cliinstall, 'start', lambda n, **k: started.append(n))
@@ -109,7 +109,7 @@ def test_the_agent_turn_builds_the_codex_brain_and_triage_keeps_the_card(here):
 
 def test_a_header_keyed_cards_harness_signs_in_to_the_relay_which_adds_the_cards_own_header(here):
     s = MemoryStore()
-    cid = s.save_connector({'Type': 'vertex_ai', 'Name': 'Vertex', 'ConfigJson': json.dumps({'project': 'northwind-ai', 'model': 'm', 'harness': 'codex'}),
+    cid = s.save_connector({'Type': 'azure_openai', 'Name': 'Azure', 'ConfigJson': json.dumps({'endpoint': 'https://northwind.example', 'deployment': 'm'}),
                             'Secret': KEY, 'Active': 1}, 't')
     agents.agent_row(s, f'card-{cid}')
     p = tomllib.loads((harness.folder(cid) / 'codex' / 'config.toml').read_text(encoding='utf-8'))['model_providers'][f'card{cid}']
@@ -118,8 +118,8 @@ def test_a_header_keyed_cards_harness_signs_in_to_the_relay_which_adds_the_cards
     class Answer: status_code, headers, iter_content, close = 200, {}, lambda self, chunk_size=None: iter([b'{}']), lambda self: None
     with mock.patch('requests.request', lambda method, url, **kw: sent.update(url=url, **kw) or Answer()):
         relay.send(s, cid, 'POST', 'responses', '', {'authorization': 'Bearer x', 'content-type': 'application/json'}, b'{}')
-    assert sent['headers']['x-goog-api-key'] == KEY and not any(k.lower() == 'authorization' for k in sent['headers'])
-    assert sent['url'].startswith('https://aiplatform.googleapis.com/') and sent['url'].endswith('/endpoints/openapi/responses')
+    assert sent['headers']['api-key'] == KEY and not any(k.lower() == 'authorization' for k in sent['headers'])
+    assert sent['url'] == 'https://northwind.example/openai/v1/responses'
 
 
 def test_gears_quick_is_the_cards_model_thinking_less_hard_is_its_strong_model_never_flash(here):
@@ -164,7 +164,7 @@ def test_the_model_he_picked_is_one_the_cards_harness_offers_so_the_run_takes_it
 
 
 def test_install_no_api_card_installs_nothing_and_an_opencode_card_installs_only_opencode(monkeypatch):
-    harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear()
     started = []
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
     monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
@@ -178,7 +178,7 @@ def test_install_no_api_card_installs_nothing_and_an_opencode_card_installs_only
 
 
 def test_a_card_switched_off_starts_no_install(monkeypatch):
-    harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear()
     started = []
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
     monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
@@ -192,7 +192,7 @@ def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_it
     """The owner, 2026-12-01: "it can't talk to gateway directly. That would break the whole thing" - a card whose Codex is missing ran its
     agent on Taskuary's own loop straight at the gateway ("Taskuary's own, simpler agent works instead"). Now its start waits, in the card's
     own line with its press, and the card offers that press."""
-    harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear()
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
     monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
     monkeypatch.setattr(cliinstall, 'start', lambda n, **k: None)
@@ -216,7 +216,7 @@ def test_a_card_whose_harness_is_not_here_never_runs_its_agent_on_the_gateway_it
 
 
 def _missing(monkeypatch):
-    harness._TRIED.clear(); harness._FAULT.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear(); harness._FAULT.clear()
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
     monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [{'how': 'npm'}])
     monkeypatch.setattr(cliinstall, 'start', lambda n, **k: None)
@@ -237,9 +237,6 @@ def test_the_assistants_chat_on_a_card_speaks_through_the_cards_codex_never_its_
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
         assert concierge.brain(s, keep='concierge:3')
     assert cli.call_args.args[1] == f'card-{cid}' and cli.call_args.kwargs['keep'] == 'concierge:3' and not api.called
-    from taskuary import brainroute                                               # ...nor its quick look-up pass on the card's endpoint
-    brainroute.save_by_level(s, {'quick': {'pick': f'connector:{cid}', 'model': 'x-swift'}})
-    with mock.patch.object(llm, 'make_llm') as api: assert concierge.look_brain(s) is None and not api.called
     # ...and the dock's own session (the chat on a phone) the same, by build_llm's agent road
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
         llm._build_llm(s, f'connector:{cid}', keep='dock:3', task_id=3, gear='light')
@@ -264,18 +261,19 @@ def test_the_assistants_chat_on_a_card_whose_codex_is_missing_says_the_cards_lin
 
 def test_a_card_as_a_tasks_backup_ai_runs_on_its_codex_and_one_whose_codex_is_missing_is_no_backup(here, monkeypatch):
     """A general task's backup AI (the fallback chain) on an AI card was called on the card's endpoint directly, without tools - the one road
-    its own agent may not take. As a backup it is the card's Codex, fresh (no conversation of the first AI's); with no Codex here, none."""
+    its own agent may not take. As a backup it is the card's harness, fresh (no conversation of the first AI's); with no Codex here, none -
+    and no card of the chain, an Anthropic key's either, is ever asked at its endpoint."""
     s = MemoryStore(); cid = _card(s)
     first = s.save_connector({'Type': 'anthropic', 'Name': 'Claude', 'ConfigJson': json.dumps({'model': 'm'}), 'Secret': 'k', 'Active': 1}, 't')
     go = lambda: llm._build_llm(s, f'connector:{first}', keep='general:7', task_id=7, gear='main', cli_tools=True, backups=[f'connector:{cid}'])
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm', return_value=lambda *a, **k: 'ok') as api:
         go()
-    assert api.call_count == 1 and api.call_args.args[0] == 'anthropic'
-    assert cli.call_args.args[1] == f'card-{cid}' and cli.call_args.kwargs['keep'] is None and cli.call_args.kwargs['cli_tools'] is True
-    _missing(monkeypatch)
-    with mock.patch.object(llm, 'make_cli_llm') as cli, mock.patch.object(llm, 'make_llm', return_value=lambda *a, **k: 'ok') as api:
+    assert not api.called and [c.args[1] for c in cli.call_args_list] == [f'card-{first}', f'card-{cid}']
+    assert cli.call_args.kwargs['keep'] is None and cli.call_args.kwargs['cli_tools'] is True
+    monkeypatch.setattr(cliinstall, 'find', lambda n: {'opencode': '/bin/opencode'}.get(n, ''))
+    with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'ok') as cli, mock.patch.object(llm, 'make_llm') as api:
         go()
-    assert api.call_count == 1 and api.call_args.args[0] == 'anthropic' and not cli.called
+    assert not api.called and [c.args[1] for c in cli.call_args_list] == [f'card-{first}']
 
 
 def test_a_cards_codex_that_cannot_read_the_settings_taskuary_wrote_waits_for_its_update(here, monkeypatch):
@@ -344,9 +342,77 @@ def test_every_switch_the_gateway_proof_needed_is_pinned():
     assert c['skills']['bundled']['enabled'] is False          # ...and Codex's own bundled skills never ride a task (the review, 2026-11-23)
 
 
+@pytest.mark.acp
+def test_every_ai_card_runs_on_a_harness_that_speaks_its_api_and_the_cards_setting_switches_it(here):
+    """The owner, 2026-12-09: "all api cards should choose opencode (it uses acp) or codex ... add setting for that." An Anthropic key and the
+    ChatGPT sign-in ran on Taskuary's own tool loop. Every kind of AI card resolves to a harness CLI, started over ACP; its card offers the
+    ones that speak its API, and a pick of one that cannot is not taken."""
+    s = MemoryStore()
+    for t in llm.AI_TYPES:
+        cid = s.save_connector({'Type': t, 'Name': t, 'ConfigJson': json.dumps({'model': 'm', 'base_url': 'https://ai.example/v1', 'project': 'p',
+                                                                               'endpoint': 'https://ai.example', 'deployment': 'm'}), 'Secret': KEY, 'Active': 1}, 't')
+        can = harness.speaks(t)
+        assert can == (('codex',) if t == 'chatgpt' else ('codex', 'opencode') if t in ('hipaa_ai', 'openai', 'azure_openai') else ('opencode',)), t
+        assert harness.road(s, f'connector:{cid}') == f'cli:card-{cid}', t
+        assert [c['value'] for c in harness.line(s, _row(s, cid))['choices']] == list(can), t
+        for pick in harness.HARNESSES:
+            c = _row(s, cid); s.save_connector({**c, 'ConfigJson': json.dumps({**json.loads(c['ConfigJson']), 'harness': pick})}, 't')
+            want = pick if pick in can else can[0]
+            assert harness.line(s, _row(s, cid))['harness'] == want, (t, pick)
+            with mock.patch.object(harness, 'bundled', lambda cmd: {'slug': 'gpt-x'}), mock.patch.object(harness, '_unreadable', lambda *a: ''):
+                prof = json.loads(agents.agent_row(s, f'card-{cid}')['Config'])
+            assert agents.cli_of(prof) == want and agents._acp_road({**prof, 'acp_ok': True}), (t, pick)   # ...over ACP, as every agent's CLI
+    f = harness.opencode_config('AI', 'http://127.0.0.1:7787/relay/card-1', 'm', '', t='anthropic')
+    assert f['provider']['card']['npm'] == '@ai-sdk/anthropic' and f['provider']['card']['models']['m-low']['options'] == {'effort': 'low'}
+
+
+def test_an_anthropic_key_and_the_chatgpt_sign_in_leave_through_the_relay_in_their_own_api(here):
+    "The card's harness holds the relay's token alone: an Anthropic client sends it as x-api-key, and the relay adds the card's own key or sign-in."
+    s = MemoryStore(); srv = config.load()['server']
+    a = s.save_connector({'Type': 'anthropic', 'Name': 'Claude', 'ConfigJson': json.dumps({'model': 'm'}), 'Secret': KEY, 'Active': 1}, 't')
+    g = s.save_connector({'Type': 'chatgpt', 'Name': 'ChatGPT', 'ConfigJson': '{}', 'Secret': 'refresh-1', 'Active': 1}, 't')
+    assert relay.signed(srv, a, {'x-api-key': relay.token(srv, a)}) and not relay.signed(srv, a, {'x-api-key': relay.token(srv, g)})
+    sent = []
+    class Answer: status_code, headers, iter_content, close = 200, {}, lambda self, chunk_size=None: iter([b'{}']), lambda self: None
+    from taskuary import chatgptauth
+    with mock.patch('requests.request', lambda method, url, **kw: sent.append((url, kw['headers'])) or Answer()), \
+         mock.patch.object(chatgptauth, 'access_token', lambda cfg, refresh: f'access-of-{refresh}'):
+        relay.send(s, a, 'POST', 'messages', '', {'x-api-key': relay.token(srv, a), 'anthropic-version': '2023-06-01'}, b'{}')
+        relay.send(s, g, 'POST', 'responses', '', {'authorization': f'Bearer {relay.token(srv, g)}'}, b'{}')
+    assert sent[0] == ('https://api.anthropic.com/v1/messages', {'anthropic-version': '2023-06-01', 'Accept-Encoding': 'identity', 'x-api-key': KEY})
+    assert sent[1] == (f'{chatgptauth.API}/responses', {'Accept-Encoding': 'identity', 'Authorization': 'Bearer access-of-refresh-1'})
+
+
+@pytest.mark.acp
+@pytest.mark.parametrize('kind', ['anthropic', 'chatgpt', 'hipaa_ai', 'ollama'])
+def test_a_cards_turn_runs_over_acp_on_its_harness_and_never_on_a_loop_of_taskuarys_own(kind, card_agent, tmp_path, monkeypatch):
+    """The owner, 2026-12-09: every AI card's agent is OpenCode or Codex over ACP - "no exceptions". The task's own turn (GeneralSession),
+    the real road down to the ACP session, against the stand-in agent: its answer is the turn's, and Taskuary's old tool loop is never asked."""
+    from taskuary import clipool, general
+    rules = tmp_path / 'r.json'; rules.write_text(json.dumps([{'when': 'rye loaf', 'anywhere': True, 'first': 'The rye loaf is priced.'}]))
+    monkeypatch.setenv('FAKE_ACP_SCRIPT', str(rules))
+    s = MemoryStore()
+    cid = s.save_connector({'Type': kind, 'Name': 'His AI', 'ConfigJson': json.dumps({'model': 'm', 'base_url': 'https://ai.example/v1'}), 'Secret': KEY, 'Active': 1}, 't')
+    tid = s.create_task({'Title': 'Price the rye loaf', 'Kind': 'general', 'Status': 'in_progress', 'Assignee': 'agent:assistant'}, 'router')
+    ran = []
+    real = agents.run_cli
+    def run_cli(prof, *a, **k): ran.append((prof.get('card'), prof.get('harness'), agents._acp_road(prof))); return real(prof, *a, **k)
+    with mock.patch.object(general, '_selected', return_value=(f'connector:{cid}', 'His AI', 'm')):
+        ses = general.GeneralSession(s, tid)
+    try:
+        with mock.patch.object(agents, 'run_cli', run_cli), mock.patch.object(ses, '_end_soon'), \
+             mock.patch.object(llm, 'make_llm', side_effect=AssertionError("the card's endpoint was asked directly")):
+            assert ses.road() == f'cli:card-{cid}'
+            said = ses.send_prompt('Price the rye loaf.', brief=True)
+    finally: clipool.close(ses.keep())
+    assert 'The rye loaf is priced.' in str(said), said
+    assert ran and set(ran) == {(cid, harness.speaks(kind)[0], True)}, ran
+
+
 def test_a_chat_completions_only_card_defaults_to_opencode_and_its_websearch_is_off(here):
     assert harness.harness_of({}, 'hipaa_ai') == 'codex' and harness.harness_of({}, 'vertex_ai') == 'opencode'
-    assert harness.harness_of({'harness': 'codex'}, 'groq') == 'codex'                       # ...his pick stands
+    assert harness.harness_of({'harness': 'codex'}, 'groq') == 'opencode'                    # ...Codex cannot speak chat completions: not taken
+    assert harness.harness_of({'harness': 'opencode'}, 'hipaa_ai') == 'opencode'             # ...his pick stands where it speaks the card's API
     f = harness.opencode_config('AI', 'https://x.example/v1', 'm', '')
     assert f['tools']['websearch'] is False and f['provider']['card']['models']['m']['tool_call'] is True
 
@@ -366,26 +432,26 @@ def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(he
 
 def test_a_card_session_is_served_tool_schemas_its_model_takes():
     "Gemini behind the gateway refused the whole turn: propose's parameters were a top-level anyOf, not an OBJECT (the gateway walk, 2026-11-20)."
-    from taskuary import agenttools, apiagent
-    agenttools.FOUND['1'] = set(agenttools.TOOLS)                     # ...every tool, as find_tools would list it
-    fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
-    assert set(fit) == set(agenttools.TOOLS) and apiagent.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
+    from taskuary import agenttools, systemtools, webtools
+    agenttools.FOUND['1'] = set(systemtools.types())                     # ...every tool, his systems' generated ones too
+    with mock.patch.object(agenttools, 'browsing', return_value=True): fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
+    # ...but the old catch-all, which no session is listed
+    assert set(fit) == {*agenttools.TOOLS, *systemtools.types()} - {'run_system'} and webtools.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
     assert all(s['type'] == 'object' and 'anyOf' not in s for s in fit.values())
 
 
 def test_a_card_session_is_listed_the_core_and_calls_what_find_tools_names_by_its_own_name():
     """The review, 2026-11-23: an AI card's Codex was sent all ~40 Taskuary schemas (~14k) on every call - no tool search through a gateway -
-    so it was listed a core and ran the rest through a `use_tool` wrapper. The owner, 2026-11-29 (Pillar 3): every road gets the same core,
-    and what find_tools names is listed from then on - Codex lists the server's tools again on its list_changed - and called by its name."""
+    so it was listed a core and ran the rest through a `use_tool` wrapper. The owner, 2026-12-09 ("why is it searching tools?"): every road
+    is listed every tool whole, each called by its name - a find changes no list."""
     import json
     from taskuary import agents, agenttools
     card = agenttools.listing(agenttools.CODING_TOOLS, tid=5)
-    assert {t['name'] for t in card} == set(agenttools.CORE)
+    assert set(agenttools.CORE) | {'remind', 'calendar'} <= {t['name'] for t in card}
     ran, told = [], []
     call = lambda name, a: agenttools.rpc({'id': 7, 'method': 'tools/call', 'params': {'name': name, 'arguments': a}},
                                           lambda n, x: agenttools.find(None, 5, x['query']) if n == 'find_tools' else ran.append((n, x)) or 'set', (), 5, told)
-    assert call('find_tools', {'query': 'remind'})['result']['isError'] is False and told
-    assert 'remind' in {t['name'] for t in agenttools.listing(agenttools.CODING_TOOLS, tid=5)}
+    assert call('find_tools', {'query': 'remind'})['result']['isError'] is False and not told
     assert call('remind', {'when': 'tomorrow 9am'})['result']['isError'] is False and ran == [('remind', {'when': 'tomorrow 9am'})]
     no = call('use_tool', {'name': 'remind', 'arguments': '{"when": "tomorrow 9am"}'})['result']        # ...no wrapper, said with the way on
     assert no['isError'] and 'find_tools' in no['content'][0]['text'] and ran == [('remind', {'when': 'tomorrow 9am'})]
@@ -456,15 +522,12 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
-    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
-    from taskuary import agenttools, apiagent
+    2026-12-09: every tool listed whole, the hand-off and the browser with them on a task that has the browser."""
+    from taskuary import agenttools
     acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
-    assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER) and not (acts | lines) & apiagent.LATER
-    listed = [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in agenttools.listing()]
-    monkeypatch.setattr(apiagent, 'taskuary_tools', lambda *a, **k: listed)
-    for road in ({t['name']: t['inputSchema'] for t in agenttools.listing()},
-                 {t['function']['name']: t['function']['parameters'] for t in apiagent.tools_for(1, 'acts', browser=True, hands=False)}):
-        assert acts <= set(road) and all(f'- {n}: ' in road['find_tools']['properties']['query']['description'] for n in lines)
+    assert acts <= set(agenttools.CORE)
+    monkeypatch.setattr(agenttools, 'browsing', lambda store, tid: True)
+    assert acts | lines <= {t['name'] for t in agenttools.listing()}
 
 
 def test_the_cards_models_are_in_codexs_own_catalogue_so_no_metadata_warning_fires(here, monkeypatch):
@@ -500,7 +563,7 @@ def test_the_chip_names_the_card_as_he_knows_it_and_keeps_its_harness_apart(here
 
 def test_the_card_names_its_harness_once(monkeypatch):
     "The design walk, 2026-11-20: 'Its agent runs on' was the picker's label, the box named the harness, and the line under it said both again."
-    harness._TRIED.clear(); monkeypatch.setattr(harness, 'ON', True)
+    harness._TRIED.clear()
     monkeypatch.setattr(cliinstall, 'find', lambda n: '')
     monkeypatch.setattr(cliinstall, 'plan', lambda n, **k: [])
     s = MemoryStore(); cid = _card(s)
@@ -520,7 +583,7 @@ def test_a_card_whose_harness_runs_here_takes_a_coding_level_and_says_so(here, m
     brainroute.save_by_level(s, {'hard': {'pick': p, 'model': 'neon'}})
     assert brainroute._level(s, 'coding', 'strong', None, None, hands, None) == ((f'cli:card-{cid}', 'neon'), '')
     assert brainroute._said(s, f'cli:card-{cid}') == 'HIPAA AI'
-    monkeypatch.setattr(harness, 'ON', False)                    # no harness can run here: the card has no shell for coding
+    monkeypatch.setattr(cliinstall, 'find', lambda n: '')          # no harness is on this computer: the card has no shell for coding
     assert next(b for b in brainroute.brains(s) if b['pick'] == p)['coding'] is False
     assert 'has no shell' in brainroute._level(s, 'coding', 'strong', None, None, hands, None)[1]
 
@@ -721,3 +784,15 @@ default_tools_approval_mode = "approve"
     handed =[json.dumps(x.get('output')) for b in got[1:] for x in b.get('input', []) if isinstance(x, dict) and str(x.get('type', '')).endswith('_output')]
     assert handed and 'Script running' not in ' '.join(handed), f'the model was handed a yielding cell, not his answer: {handed} {r.stderr[-600:]!r}'
     assert any('Thursday at ten' in h for h in handed), handed
+
+
+def test_the_clocks_look_reads_the_cards_once_a_pass_whatever_their_number(here, monkeypatch):
+    # every 5 s each card's own check read every card again: a third of a quiet copy's server time (2026-12-09)
+    s = MemoryStore()
+    for n in range(5): _card(s, strong='' if n else 'neon')
+    monkeypatch.setattr(harness, 'look_soon', lambda *a: None)
+    reads, real = [], s.list_connectors
+    monkeypatch.setattr(s, 'list_connectors', lambda *a, **k: reads.append(1) or real(*a, **k))
+    harness.look_all_soon(s)
+    assert len(reads) == 1, f'{len(reads)} reads of the cards for one look'
+

@@ -83,18 +83,31 @@ export const toolWhere = (p) => {
 // holds the words alone - the words are what an edit sends - and every other field it runs stands beside them as a read-only row (toolFacts).
 // Only the plumbing, and the place the "Where" line already names, are left out
 const BODY_KEYS = ["text", "body", "message", "query", "script"];
-const bodyKey = (p) => BODY_KEYS.find((x) => p?.[x] != null && p[x] !== "");
+const bodyKey = (p) => BODY_KEYS.find((x) => p?.[x] != null && p[x] !== "" && typeof p[x] !== "object");   // ...words, never a field that holds fields: an API write's `body` object read "[object Object]"
 // ...A BODY THAT IS CODE (a query, a script, a held command), read off which field carries it: drawn whole, as code (codeBox.js)
 export const codeBody = (p) => ["shell_act", "browser_act", "desktop_act"].includes(p?.action) ? !!p.command
   : p?.action === "run_tool" ? ["query", "script"].includes(bodyKey(p)) : p?.action === "save_routine" && !!p.script;
 // ...AND A THING NAMED WITH ITS ID IS ONE ROW, BY NAME (reports.CHECKS; walk 22, 2026-11-25: "vendor id: 58 / account id: 7" was all a bill's card
 // said): "Vendor: Payworth (id 58)" - the id still on the card, beside what it is the id of
+// ...AND A FIELD THAT HOLDS FIELDS IS A ROW FOR EACH, IN WORDS (design flaw #4: an MCP tool's arguments, a record, an API write's body stood as
+// one line of JSON): every value it carries under its own name ("Title", "Items 1 · amount"), a list of plain values as one row - nothing the
+// press runs left out. Its holder's name leads only where two fields hold some
+const leaves = (v, path) => (v && typeof v === "object"
+  ? (Array.isArray(v) && v.every((x) => x == null || typeof x !== "object") ? (v.length ? [[path, v.join(", ")]] : [])
+    : Object.entries(v).flatMap(([k, x]) => leaves(x, [...path, Array.isArray(v) ? String(+k + 1) : k])))
+  : v === "" || v == null ? [] : [[path, v]]);
 const facts = (p) => { const k = bodyKey(p), w = whereKey(p), said = (v) => (typeof v === "string" ? v : JSON.stringify(v));
   const named = (x) => x.endsWith("_id") && p[x.slice(0, -3)] != null && p[x.slice(0, -3)] !== "";
-  return Object.entries(p || {}).filter(([x, v]) => x !== k && x !== w && !PLUMBING.has(x) && v !== "" && v != null && !named(x))
-    .map(([x, v]) => ({ label: upFirst(x.replace(/_/g, " ")), now: said(v) + (p[`${x}_id`] != null && p[`${x}_id`] !== "" ? ` (id ${said(p[`${x}_id`])})` : "") })); };
+  const mine = Object.entries(p || {}).filter(([x, v]) => x !== k && x !== w && !PLUMBING.has(x) && v !== "" && v != null && !named(x));
+  const several = mine.filter(([, v]) => typeof v === "object").length > 1, words = (x) => String(x).replace(/_/g, " ");
+  return mine.flatMap(([x, v]) => (typeof v === "object"
+    ? leaves(v, []).map(([path, leaf]) => ({ label: upFirst([...(several || !path.length ? [x] : []), ...path].map(words).join(" · ")), now: said(leaf) }))
+    : [{ label: upFirst(words(x)), now: said(v) + (p[`${x}_id`] != null && p[`${x}_id`] !== "" ? ` (id ${said(p[`${x}_id`])})` : "") }])); };
 export const toolFacts = (p) => (bodyKey(p) ? facts(p) : []);
 export const toolBody = (p) => { const k = bodyKey(p); return k ? String(p[k]) : facts(p).map((f) => `${f.label.toLowerCase()}: ${f.now}`).join("\n"); };
+// ...and THE REQUEST ITSELF, as the press runs it, a click away (ReviewDecision's fold) - where it holds more than words and a place
+export const toolRequest = (p) => (Object.values(p || {}).some((v) => v && typeof v === "object" && v !== p.flow_run)
+  ? JSON.stringify(Object.fromEntries(Object.entries(p).filter(([x]) => !["action", "flow_run", "why"].includes(x)))) : "");
 
 // A CHANGE'S CARD (workflows.change_card): its new words to edit ({key, label, was, now}) and the facts it changes besides ({label, was, now}),
 // led by the title and why it changes in one line
@@ -186,6 +199,9 @@ export const heldPost = (p) => {
 const skillRows = (k) => [
   ...((k?.files || []).length ? [{ label: "With it", now: k.files.map((f) => f.name).join(", ") }] : []),
   ...((k?.ignored || []).length ? [{ label: "Not used here", now: k.ignored.join(", ") }] : [])];
+// ...and the skill's SKILL.md as the press saves it (proposals.carried: its box in `texts`), drawn while it waits - a card without it showed the
+// skill's name and files but not the words its Approve saves
+const skillBox = (p) => (Array.isArray(p?.texts) ? { texts: p.texts } : {});
 export const proposalPresentation = (review) => {
   if (review?.Kind !== "action") return null;
   const proposal = proposalFrom(review);
@@ -266,6 +282,7 @@ export const proposalPresentation = (review) => {
     destinationLabel: "Where",
     destination: toolWhere(proposal),
     rows: toolFacts(proposal),
+    request: toolRequest(proposal),
     approveLabel: APPROVE,
     busyLabel: "running…",
     rejectLabel: "Dismiss",
@@ -403,7 +420,7 @@ export const proposalPresentation = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: adds.into ? `Change your skill ${adds.slug}` : `Add the skill ${adds.slug}`,
     leadWhy: proposal.why ? upFirst(String(proposal.why).replace(/[.\s]*$/, ".")) : String(adds.description || ""),
-    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    ...(skillRows(adds).length ? { rows: skillRows(adds) } : {}), ...skillBox(proposal),
     destinationLabel: "Save to",
     destination: `Reports → Skills → ${adds.slug}`,
     approveLabel: APPROVE,
@@ -419,7 +436,7 @@ export const proposalPresentation = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
-    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}),
+    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}), ...skillBox(proposal),
     destinationLabel: "It does",
     destination: String(proposal.prompt || ""),
     approveLabel: APPROVE,

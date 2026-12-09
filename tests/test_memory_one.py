@@ -39,6 +39,50 @@ def test_his_meeting_hours_said_on_one_task_reach_every_other_task_after_a_reloa
     assert 'Gail Moreno books' not in context.build(s, _task(s, 'coding')), 'a line about someone else stays with the tasks they are on'
 
 
+def test_every_road_hands_its_agent_the_same_lines_about_the_owner_his_signature_among_them():
+    """The replays, 2026-12-09: drafting a post in his voice, the agent wrote "I run IT" - a role nothing it was given said. What is true about
+    him rode two roads, each built its own way: the CLI and ACP brief (context.build) and a chat's every turn (general.learned_block) - and his
+    saved signature reached neither. One function (memory.of_task) gives both the same lines, his signature among what he said."""
+    s = _store()
+    s.set_setting('email_signature', 'Alex Doyle\nOperations lead, Northwind', 't')
+    memory.remember(s, 'I lead operations at Northwind; I do not run IT', 'my role', about='Alex')
+    memory.remember(s, 'Ray Colton owns the quarterly review', 'quarterly review', about=RAY)
+    lines = lambda text: {l for l in text.splitlines() if l.startswith('- ')} & {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
+    tid = _task(s, 'general')
+    want = {'- His saved email signature: Alex Doyle / Operations lead, Northwind', '- I lead operations at Northwind; I do not run IT',
+            '- Ray Colton owns the quarterly review'}
+    have = {l for l in memory.of_task(s, tid).splitlines() if l.startswith('- ')}
+    assert want <= {l.split(' [subject:')[0] for l in have}, have
+    for read in (context.build(s, tid), general.learned_block(s, tid)):
+        assert lines(read) == have, (read, have)
+
+
+def test_his_no_and_his_edit_on_words_in_his_voice_are_taught_with_the_words_they_were_on():
+    """The replays, 2026-12-09: he turned down a post that opened "Excited to share", and the next draft opened the same way - his press was
+    kept, what it was a press on never reached the learn road. His Dismiss (with the why he typed) and his Edit each go to learning.teach with
+    the words drafted and what went in their place; the line it writes is the memory every later task is handed. A plain Approve teaches nothing."""
+    from taskuary import verdicts
+    s = _store()
+    tid = _task(s, 'general')
+    post = lambda text: s.get_review(s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending',
+                                                   'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': text})}))
+    seen = []
+    now = lambda st, *a, background=None, **k: learning.teach(st, *a, **k)
+    with mock.patch.object(learning, '_llm', lambda st, llm=None: teacher('He never opens a post with "Excited to share"', 'post openings',
+                                                                          only_this=False, seen=seen)), \
+            mock.patch.object(learning, 'teach_soon', side_effect=now):
+        assert verdicts.decide(s, post('Excited to share our ledger launch!'), 'reject', None, 'too salesy, I never say that')['ok']
+        assert len(seen) == 1 and 'Excited to share our ledger launch!' in seen[0] and 'too salesy, I never say that' in seen[0], seen
+        went = lambda rv, final: (s._exec("UPDATE review SET Status=?, FinalText=?, DecidedBy='owner' WHERE ReviewId=?",
+                                          ('edited' if final != rv['DraftText'] else 'approved', json.dumps({**json.loads(rv['DraftText']), 'text': final}),
+                                           rv['ReviewId'])), learning.from_card(s, rv['ReviewId']))
+        went(post('Excited to share the portal.'), 'The portal is open.')
+        assert len(seen) == 2 and 'Excited to share the portal.' in seen[1] and 'The portal is open.' in seen[1], seen
+        went(rv := post('The ledger closes Friday.'), rv['DraftText'])
+    assert len(seen) == 2, 'a card that went as drafted teaches nothing'
+    assert {r['Source'] for r in memory.rows(s, memory.INFERRED)} == {'verdict:card_rejected', 'verdict:card_edited'}
+
+
 def test_a_correction_on_the_same_subject_replaces_the_old_line_and_nobody_reads_both():
     """Walk 6: a correction left both lines standing, and two lines that disagree were read as two truths. Matched by the subject, never
     by the words - and his word replaces a line Taskuary had learned on that subject too."""

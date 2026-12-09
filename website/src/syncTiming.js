@@ -1,10 +1,10 @@
 import { asUtc, clock, dayLabel } from "./dates.js";
 import { plural, span } from "./timeWords.js";
-// How long the Timeline waits before it asks the sync status again by itself. A sync that starts or ends says so on the
-// socket (store.set_setting('ingest_status') pushes ingest-status, and the observer reads at once), so an idle page only checks
-// slowly in case an event was lost. Watching twice a second for the 35 s before every due sync and the minute after it was
-// ~70-190 reads a cycle that the push already covered (stress round, 2026-11-18); a running sync is still followed closely.
-export const syncStatusDelay = ({ running = false } = {}) => (running ? 2000 : 30000);
+// When the Timeline asks the sync status again by itself: never, at rest. A sync that starts or ends says so on the socket
+// (store.set_setting('ingest_status') pushes ingest-status, and the observer reads at once), and a socket that was down says hello as it
+// comes back (live.js) - the idle page's own look every 30 s was 2 reads a minute for nothing (the owner, 2026-12-09: "if code is running
+// for no reason it should be fixed"). A running sync is still followed closely: one that died with the app is healed by its read.
+export const syncStatusDelay = ({ running = false } = {}) => (running ? 2000 : null);
 
 // One face for the sync clock, so the Timeline's caption and the pipe's chip can never disagree
 // about when the mail was last read. `lastAt` is a real Date (built from the SERVER's clock, not

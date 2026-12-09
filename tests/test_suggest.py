@@ -372,7 +372,7 @@ def test_after_query_its_tables_are_picks_read_from_its_own_catalogue_at_the_pau
     assert not [c for c in suggest.chips(w, 'send the inv', rank=True)['chips'] if c['kind'] == 'object']
     # ...his picks reach the agent as facts, read again from the store and the system's own listing
     said = suggest.facts(w, [q, {'kind': 'object', 'id': inv['id'], 'label': inv['label']}, {'kind': 'object', 'id': f'{cid}:dbo.Nothing'}])
-    assert said.splitlines() == [f'[Query Finance SQL] the act: query Finance SQL - run_system type mssql, connector_id {cid}',
+    assert said.splitlines() == [f'[Query Finance SQL] the act: query Finance SQL - the tool mssql, connector_id {cid}',
                                  f'[table dbo.Invoices] the table: dbo.Invoices in Finance SQL (connector_id {cid})']
 
 

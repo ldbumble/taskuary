@@ -359,23 +359,6 @@ def test_a_refusal_inside_what_the_wall_keeps_from_every_agent_is_the_fact_never
     assert 'which the wall keeps from every agent' in said and not _pending(s, tid)
 
 
-def test_an_api_agents_command_the_wall_refused_waits_on_the_folders_card_and_hears_his_yes(his):
-    "The same refusal on the API road (apiagent run_command): its call holds on the one card, and what his press did is its answer."
-    from taskuary import apiagent, gate, presswait, readgate, verdicts
-    s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
-    proc = mock.Mock(returncode=1); proc.communicate.return_value = (b'', f"Access to the path '{SHARED}{os.sep}plans.xlsx' is denied.".encode())
-    fake, m1, m2 = _acls(); w1, w2 = _walled()
-    real = presswait.wait
-    def press(token, **k):              # ...his press comes while the call waits on the card
-        [rv] = _pending(s, tid); assert json.loads(rv['DraftText'])['reads'] == [os.path.realpath(SHARED)]
-        assert verdicts.decide(s, rv, 'approve')['ok']
-        return real(token, timeout=5)
-    with w1, w2, m1, m2, mock.patch.object(gate, 'check', return_value={}), mock.patch.object(spawn, 'agent', return_value=proc),          mock.patch.object(apiagent, 'workdir', return_value=str(his[2])), mock.patch.object(apiagent, 'env_of', return_value={}),          mock.patch.object(presswait, 'wait', side_effect=press):
-        said = apiagent.run_tool(s, tid, 'sid-api', 'run_command', {'command': f'Get-Content {SHARED}/plans.xlsx', 'why': 'read the plans'})
-    fake.grant.assert_called_once_with(os.path.realpath(SHARED), False)
-    assert 'exit 1' in said and 'is denied' in said and said.rstrip().endswith(readgate.ALLOWED)
-
-
 def test_a_hooked_clis_command_the_wall_refused_raises_the_folders_card(his):
     "The same refusal on the hook road (a CLI's PostToolUseFailure): the one card, nothing else."
     import types
@@ -434,6 +417,29 @@ def test_a_skill_file_a_running_agent_holds_is_left_unless_it_changed_and_copied
     assert (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill' and not list((h / 'claude' / 'skills').rglob('*.taskuary-new'))
     monkeypatch.setattr(shutil, 'copy2', real)                                     # ...the agent let go: the next start copies it
     assert 'skills' in sandboxsetup.sync() and (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, newer'
+
+
+def test_a_second_start_copies_nothing_and_writes_nothing_and_a_changed_setting_is_copied(his, monkeypatch):
+    """His live log, 2026-12-09: "his settings copied 2.3s (nothing had changed)" on every start - a stat that opened each of a thousand skill
+    files, and ~/.claude.json, which his own CLI writes anew all day, copied again each time though no server of his had changed. A start
+    with nothing changed copies nothing and writes nothing in the agent home; a changed setting is copied; his CLI's rewrite of .claude.json
+    with the same servers is no copy, a new server of his is."""
+    c, _, h = his
+    for i in range(30): (c / 'skills' / f's{i}').mkdir(); (c / 'skills' / f's{i}' / 'SKILL.md').write_text(f'skill {i}')
+    assert sandboxsetup.sync()
+    before, wrote = _snap(h), []
+    real = Path.write_text
+    monkeypatch.setattr(Path, 'write_text', lambda self, *a, **k: wrote.append(self.name) or real(self, *a, **k))
+    assert sandboxsetup.sync() == [] and wrote == [] and _snap(h) == before, 'a second start: no copy, nothing written'
+    time.sleep(0.01); (c / 'skills' / 's7' / 'SKILL.md').write_text('skill 7, sharper')
+    assert sandboxsetup.sync() == ['skills'] and (h / 'claude' / 'skills' / 's7' / 'SKILL.md').read_text() == 'skill 7, sharper'
+    j = json.loads((c / '.claude.json').read_text()); j['numStartups'] = 41                # ...his CLI wrote it anew, its servers as they were
+    time.sleep(0.01); (c / '.claude.json').write_text(json.dumps(j)); wrote.clear()
+    assert sandboxsetup.sync() == [] and '.claude.json' not in wrote
+    assert sandboxsetup.sync() == [] and wrote == ['.synced.json'], 'the stamp is kept: the next start does not look at it again'
+    j['mcpServers']['wiki'] = {'command': 'wiki-mcp'}
+    time.sleep(0.01); (c / '.claude.json').write_text(json.dumps(j))
+    assert sandboxsetup.sync() == ['.claude.json'] and 'wiki' in json.loads((h / 'claude' / '.claude.json').read_text())['mcpServers']
 
 
 def test_the_copy_is_made_at_launch_ahead_of_the_first_start_and_never_twice_at_a_time(his, monkeypatch):

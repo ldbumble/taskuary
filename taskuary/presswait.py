@@ -131,8 +131,10 @@ _HELD: dict = {}                 # review id (or a card with no review row: land
 # ...WHAT ONE CALL RAISED, AS THE STORE FILED IT (store.add_review): a card some other road raised on the task while the call ran - a reply
 # owed to a mail that came in - is not the call's to wait on
 RAISED = contextvars.ContextVar('presswait_raised', default=None)
-def raised(rid) -> None:
-    if (got := RAISED.get()) is not None and rid: got.append(rid if isinstance(rid, str) else int(rid))
+def raised(rid) -> bool:
+    "Card `rid` raised by a call that holds at it (agenttools.held): kept for that call. -> was it."
+    if (got := RAISED.get()) is not None and rid: got.append(rid if isinstance(rid, str) else int(rid)); return True
+    return False
 def land(tid) -> str:
     "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
     return f'land:{int(tid)}'

@@ -13,14 +13,14 @@ import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
-import { REST_LOOK_MS, changes, looking } from "./visible.js";
+import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./taskDetail.js";
+import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -355,7 +355,10 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
 const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.latest)
 // ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
-const listOf = (tid) => { const l = paintable(LISTS.get(tid), heldConversation(tid)); if (l) LISTS.set(tid, l); return l; };
+// ...and the list this view last read is the newest word for as long as the socket has said nothing of its task since (taskDetail.unmoved):
+// back to a task left a minute ago, its chat stands at once and is not asked for behind a spinner
+const listOf = (tid) => { const own = LISTS.get(tid), ahead = heldConversation(tid), l = own && unmoved(tid, own._at) ? newerList(own, ahead) : paintable(own, ahead);
+  if (l) LISTS.set(tid, l); return l; };
 // ...and what the chat stands on beside its list - the agent's state, its picks, what it holds (`/assistant`) - by the same rule: as last
 // read here, else as asked ahead with the task; the read on mount follows and is the newest word
 const CHATS = new Map();
@@ -402,8 +405,8 @@ export function useConversation(tid, on) {
   const going = !!list?.working;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
   // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
-  // tick while the socket is down; under it every 3 s at work and 30 s at rest (restLook: not every write a chat shows pokes - a comment
-  // does not). Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a minute of the list (stress round, 2026-11-18)
+  // tick while the socket is down; under it every 3 s at work. Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a
+  // minute of the list (stress round, 2026-11-18)
   // ...AND THE ROWS IT PUSHED AS IT WROTE THEM ARE PATCHED IN AT ONCE (the owner, 2026-11-23: words stream into their row, Zed- and Obsidian-
   // style): each run-tail's rows (chatlog.pushed) go into the list in place, by their own ids, once per animation frame - never a jump each
   // 600 ms read; the read still follows, and finds the same rows
@@ -419,7 +422,10 @@ export function useConversation(tid, on) {
   }, [tid]);
   useEffect(() => {
     if (!on) return undefined;
-    const [wake, stop] = looking(load, 600, going ? 600 : 5000, going ? 3000 : REST_LOOK_MS, liveUp);
+    // ...AND AT REST NOTHING IS READ BY THE CLOCK (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - 1359 reads of
+    // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
+    // hello as it comes back (live.js), which the listeners below read
+    const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
     const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
     return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);
@@ -615,7 +621,13 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     return c.post ? [<ActReview key={`post:${c.review}`} row={{ ...c.post, view: c.view }} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
-  const draw = (cs) => (cs || []).flatMap((c) => one(c));
+  // ...WITH WHAT ITS AGENT FOUND ABOVE IT, AS ITS OWN WORDS (the owner, 2026-12-09: "yes do both"): the card holds the agent at that call, so what
+  // it found rides on the card's own record (`found`, card.raising) and stands over it wherever the card does - nothing is written under it
+  // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
+  const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
+    return got.length ? [...(c.found ? [<div key={`found:${c.id}`} className="tq-aui-said" data-tq-found=""><Md text={c.found} /></div>] : []),
+      ...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
+      ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
   const runs = runFold(items);
@@ -897,7 +909,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {/* THE ONE BOX (AgentSummary.OneBox): paperclip, chips, words, mic, Send - the same component as every other box, assistant-ui's
                 composer its root and input. Its files inside it, the one attachment look in one line (the owner, 2026-11-05), and WHERE IT CAME
                 FROM a chip at its left (2026-11-06) - a press opens it. A turn at work stops on the x of its own head, never in the box */}
-            <OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach}
+            <OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
               chips={attachmentsRef.current.length || pics?.busy || pics?.err || came || chipsWaiting.length ? <>
                 {came && ((w) => <AttachChip data-tq-came-chip="" {...(w ? { "data-tq-pending-ids": w.ids.join(" ") } : {})} name={w ? w.label : came.label}
                   title={came.title || came.label} icon={came.icon || false} onClick={came.onOpen} sx={{ cursor: came.onOpen ? "pointer" : "default" }} />)(chipsWaiting.find((c) => c.came))}
@@ -1107,7 +1119,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // sign-in's pages there is a moment with no ask open, and the page went away under them
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
   const ask = (conv.list || data)?.asking, asking = ask && ask.request_id !== answered ? ask : null;
-  // ...whether he has a part on the page is the server's one answer (taskstate.needs_owner), read from the payload that carries the ask - a coding
+  // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
   const needRaw = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered), answers = (conv.list?.items || []).filter((x) => x.kind === "turn" && x.state !== "working" && x.state !== "starting").length;
   const [needHeld, setNeedHeld] = useState(null);
@@ -1294,9 +1306,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
             or failed agent's Result, for as long as it stayed open (the agents walk, 2026-10-26) */}
         {/* ...a coding agent's browser is its session's too, shown only while he is needed on its page (the recorded coding walk, 2026-11-12:
             the agent asked to be signed in, and with no chat session to name, no page was ever shown him) */}
-        {/* ...and the live session of the page he has a part on (taskstate.owner_page) before the page's session list is read: drawn whole first,
+        {/* ...and the live session of the page on his screen (browserview.pane) before the page's session list is read: drawn whole first,
             the chat narrowed to its half a beat later (walk 6) */}
-        <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || (needNow && (conv.list || data)?.page?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
+        <SessionPane sid={(!noTools && session?.sid) || (coding && needNow && cli?.sid) || ((needNow || (conv.list || data)?.page?.shown) && (conv.list || data)?.page?.sid) || null} height="100%" yourTurn={waitsOnPage(asking)} idle={!busy}
           stack taskId={task.TaskId} held={pageBars(turn, viewActs).held} turn={turn} onDecided={decidedOnView}
           onPage={pageOnIs} quiet={chat} need={needNow} page={(conv.list || data)?.page}>{thread}</SessionPane>
       </Box>

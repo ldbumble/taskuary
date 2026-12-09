@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import apiagent, browserruntime as rt, browserview as bv, general, llm
+from taskuary import browserruntime as rt, browserview as bv, general, llm
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -124,57 +124,6 @@ class TheSetUpTests(Base):
         with mock.patch.object(rt.threading, 'Thread', side_effect=lambda **kw: made.append(kw) or mock.Mock()):
             self.assertTrue(rt.start()); self.assertFalse(rt.start())
         self.assertEqual(len(made), 1)
-
-
-class Brain:
-    "A card that takes tools: it opens the portal, then answers."
-    def __init__(self): self.seen, self.steps = [], iter([{'tool_calls': [{'id': 'c1', 'function': {'name': 'browser', 'arguments': '{"act": "open", "url": "portal.example"}'}}]}])
-    def chat(self, msgs, tools, max_tokens, **kw):
-        self.seen.append((msgs[0]['content'], [t['function']['name'] for t in tools], msgs[-1]))
-        return next(self.steps, {'content': 'Read it.'})
-
-
-class TheCardAgentTests(unittest.TestCase):
-    "THE LIVE SHAPE: an API card on a task that needs a website, on a computer with no agent-browser."
-
-    def turn(self, why=''):
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Read the denials on the scheduling portal', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        sess = general.GeneralSession(s, tid)
-        sess.pick, sess.provider, sess.model = 'connector:1', 'HIPAA AI', ''
-        brain, here = Brain(), {'yes': False}
-        def set_up(say=None):
-            if say: say('Setting up the browser - downloading Chrome (one time, about 170 MB)')
-            here['yes'] = not why
-            return why
-        with mock.patch.object(llm, 'build_llm', return_value=brain), mock.patch.object(bv, 'installed', side_effect=lambda: here['yes']), \
-             mock.patch.object(bv, 'can_set_up', side_effect=lambda: not here['yes']), mock.patch.object(bv, 'set_up', side_effect=set_up) as wait, \
-             mock.patch.object(bv, 'set_up_soon', return_value='') as soon, mock.patch.object(bv, 'state', return_value={'open': False}), \
-             mock.patch.object(bv, 'start', return_value=True) as start, mock.patch('taskuary.browsergate.check', return_value=None), \
-             mock.patch('taskuary.browsergate._run', return_value=(0, '- heading "Denials"')), mock.patch('taskuary.browsergate.address', return_value='https://portal.example/'), \
-             mock.patch.object(apiagent, 'taskuary_tools', return_value=[apiagent._fn('browser', 'b', apiagent._S({}))]):
-            sess.send_prompt(ASK, echo=False)
-        return sess, brain, SimpleNamespace(wait=wait, soon=soon, start=start)
-
-    def test_it_is_handed_the_browser_and_never_told_to_send_the_owner_to_install_one(self):
-        sess, brain, m = self.turn()
-        system, names, _ = brain.seen[0]
-        self.assertIn(apiagent.BRIEF, system); self.assertIn('browser', names)
-        m.soon.assert_called()                                                         # the download began with the turn, behind it
-
-    def test_its_first_browser_call_waits_for_the_download_and_the_turn_says_so(self):
-        sess, brain, m = self.turn()
-        m.wait.assert_called_once(); m.start.assert_called_once()                      # set up, THEN opened
-        self.assertIn('PAGE https://portal.example/', brain.seen[1][2]['content'])
-        said = [e['detail'] for e in sess.trace if e['type'] == 'progress' and e['name'] == 'browser']
-        self.assertTrue(any('downloading Chrome' in str(d) for d in said), sess.trace)
-        self.assertFalse(any("This AI can't use the browser" in str(e.get('detail')) for e in sess.trace), 'the AI was never the problem')
-
-    def test_a_download_that_cannot_be_made_reaches_the_agent_with_its_real_reason(self):
-        why = 'agent-browser could not be downloaded (GitHub: refused; npm: refused) - check the internet connection, a VPN, or a company firewall'
-        sess, brain, m = self.turn(why)
-        back = brain.seen[1][2]['content']
-        self.assertIn(why, back); self.assertIn('nothing was done in it', back); m.start.assert_not_called()   # the fact; how to go on is the agent's
 
 
 class TheCliAgentTests(unittest.TestCase):

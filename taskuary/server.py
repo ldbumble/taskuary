@@ -35,7 +35,7 @@ from . import reshape
 from . import terminal as hub_term
 from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end_task
 from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, responder, signatures, waitroom
-from . import live as live_bus
+from . import live as live_bus, pressroad
 from . import processing_all
 from . import shipped
 from . import capture, frozen
@@ -155,9 +155,12 @@ def _warm_reads():
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
     # behind a first `npm ls -g` in its request)
-    from . import acpadapter
+    # ...and what a task's open reads of the whole mailbox, kept from then on and grown by each arrival: who is who by name, and the openings
+    # a stamped lead is counted in (the frozen copy, 2026-12-09: the first open after a start built both, 1.6-3.7 s)
+    from . import acpadapter, general, ingest
     for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents),
-                    ('npm', acpadapter.installed)): read(name, f)
+                    ('npm', acpadapter.installed), ('names', lambda: ingest.known_names(store)), ('leads', lambda: general.warm_heads(store))):
+        read(name, f)
     rail.join()
 
 
@@ -438,11 +441,65 @@ class _EncodedRoute(APIRoute):
         # ...a route that names its own answer (an HTML page, a status) keeps it as FastAPI makes it
         if not asyncio.iscoroutinefunction(endpoint) and isinstance(kw.get('response_class'), DefaultPlaceholder) and kw.get('status_code') is None:
             f = endpoint
-            @functools.wraps(f)
-            def endpoint(*a, **k):
+            def answer(*a, **k):
                 with request_reads(): out = f(*a, **k)          # ...each fact read once while the answer writes nothing (store._REQ)
                 return out if isinstance(out, Response) else _encoded(out)
+            endpoint = functools.wraps(f)(answer)
+            # ...AND A PRESS NEVER HOLDS ITS REQUEST (pressroad): every route that is not a read takes the one press road, where his page asked
+            if not {'GET', 'HEAD'} & set(kw.get('methods') or ['GET']):
+                @functools.wraps(f)
+                async def endpoint(**k):
+                    if not (request := pressroad.ASKED.get()): return await run_in_threadpool(answer, **k)
+                    return await _pressed(request, answer, k)
         super().__init__(path, endpoint, **kw)
+
+
+async def _pressed(request, answer, k: dict):
+    "His press on the press road: its own answer where that is ready at once, else `working` with the press's id - its result follows by push."
+    bg = next((n for n, v in k.items() if isinstance(v, BackgroundTasks)), None)
+    after = BackgroundTasks()          # what the act leaves for after its answer runs after it, whenever that is
+    key = (request.method, request.url.path, repr(sorted((n, repr(v)) for n, v in k.items() if n != bg)))
+    p, ended = await pressroad.take(key, lambda: answer(**{**k, **({bg: after} if bg else {})}), lambda p: _press_ended(p, request, after))
+    if not ended: return JSONResponse({'working': True, 'press': p.id}, status_code=202, headers={'Preference-Applied': 'respond-async'})
+    if p.error is not None: raise p.error
+    if bg: k[bg].tasks.extend(after.tasks)
+    return p.out
+
+
+PRESS_PUSHED = 256 * 1024      # bytes: a press's answer up to this rides its push; a bigger one is read (GET /api/presses/<id>)
+
+def _press_ended(p, request, after):
+    "A press answered `working` has ended (on its worker): its answer as its request would have given it, kept and told once by push."
+    if p.error is not None:
+        try: p.out = asyncio.run(_refusal(request, p.error))
+        except Exception as e: p.out = _crashed(request, e)
+    status, body = p.out.status_code, getattr(p.out, 'body', None)
+    said = {'body': json.loads(body)} if body is not None and len(body) <= PRESS_PUSHED and 'json' in str(p.out.headers.get('content-type')) else {}
+    live_bus.tell({'type': live_bus.PRESS, 'id': p.id, 'status': status, **said})
+    try:
+        for t in after.tasks: asyncio.run(t())
+        if status < 400 and (m := WATCH_ENDS.match(request.url.path)): _end_watch(m)
+    except Exception as e: logger.warning(f'{request.method} {request.url.path}: what follows the press did not finish - {e}')
+
+
+async def _refusal(request, e):
+    "An act's exception as the answer its request gives: the app's own handler for it, else it is raised."
+    for cls in type(e).__mro__:
+        if (h := app.exception_handlers.get(cls)): return await h(request, e)
+    raise e
+
+
+def _crashed(request, e) -> JSONResponse:
+    # WHAT BROKE, IN THE PAGE. The trace goes to taskuary.log as it always has, but the browser
+    # got a bare 500 with no body - so the Timeline sat on "Loading timeline" for ever and the
+    # assistant said "Request failed with status code 500" and nothing else, on a machine whose
+    # owner had no reason to know a log file existed (the owner, 2026-09-22: "it's not showing
+    # the error anywhere"). One line of it here, and where the rest of it is.
+    logger.opt(exception=e).error(f'{request.method} {request.url.path} crashed')
+    from . import logs
+    return JSONResponse({'detail': f'{type(e).__name__}: {str(e)[:300] or "no message"}',
+                         'where': f'{request.method} {request.url.path}',
+                         'log': logs.where(), 'code': 'crashed'}, status_code=500)
 
 
 app = FastAPI(title='Taskuary', docs_url='/api/docs', lifespan=_lifespan)
@@ -497,7 +554,8 @@ def _end_watch(m) -> None:
 @app.middleware('http')
 async def watch_ends(request: Request, call_next):
     resp = await call_next(request)
-    if request.method != 'GET' and resp.status_code < 400 and (m := WATCH_ENDS.match(request.url.path)) \
+    # ...once the move has ended: a press still working ends it as it ends (_press_ended)
+    if request.method != 'GET' and resp.status_code < 400 and 'preference-applied' not in resp.headers and (m := WATCH_ENDS.match(request.url.path)) \
             and guard.scope_of(cfg['server'], request.headers) == guard.OWNER:
         # ...on anyio's own workers: asyncio.to_thread makes a threading.Thread, which a test patching it would hold forever
         try: await run_in_threadpool(_end_watch, m)
@@ -513,18 +571,9 @@ async def request_log(request: Request, call_next):
         # what this request spent queued on store.lock, as against running - the context rides into the thread pool with it
         with store_mod.lock_wait_meter() as waited: resp = await call_next(request)
     except Exception as e:
-        # WHAT BROKE, IN THE PAGE. The trace goes to taskuary.log as it always has, but the browser
-        # got a bare 500 with no body - so the Timeline sat on "Loading timeline" for ever and the
-        # assistant said "Request failed with status code 500" and nothing else, on a machine whose
-        # owner had no reason to know a log file existed (the owner, 2026-09-22: "it's not showing
-        # the error anywhere"). One line of it here, and where the rest of it is.
-        logger.exception(f'{request.method} {request.url.path} crashed')
         slowwhere.end(watch)
-        if not request.url.path.startswith('/api'): raise
-        from . import logs
-        return JSONResponse({'detail': f'{type(e).__name__}: {str(e)[:300] or "no message"}',
-                             'where': f'{request.method} {request.url.path}',
-                             'log': logs.where(), 'code': 'crashed'}, status_code=500)
+        if not request.url.path.startswith('/api'): logger.exception(f'{request.method} {request.url.path} crashed'); raise
+        return _crashed(request, e)
     # ...except a status poll that answered: the page asks every second or so, and those lines were three
     # quarters of taskuary.log - the 5 MB rotation then kept a day and a half of anything else (P13)
     sat = slowwhere.end(watch)
@@ -657,7 +706,10 @@ async def token_gate(request: Request, call_next):
         if why:
             logger.warning(f'stranger session on task {tid} refused {request.method} {request.url.path} - {why}')
             return JSONResponse({'detail': f'agents cannot do this: {why}.'}, status_code=403)
-    resp = await call_next(request)
+    # ...and his page's press, where it hears results by push, takes the press road (pressroad): answered at once, its act behind it
+    press = scope == guard.OWNER and request.method not in ('GET', 'HEAD') and pressroad.asks(request.headers) and pressroad.ASKED.set(request)
+    try: resp = await call_next(request)
+    finally: press and pressroad.ASKED.reset(press)
     # ...AND WHAT A SESSION READS IS SCRUBBED (redact.scrub): an agent's `taskuary --message`, its curl of its own task or a document goes
     # on to its provider - his store and his own page keep every number
     if scope in (guard.AGENT, guard.STRANGER): resp = await _scrubbed(resp)
@@ -1318,15 +1370,9 @@ def _review_connect(memo: dict, r: dict) -> dict | None:
 
 
 def _review_send_state(memo: dict, r: dict) -> tuple:
-    """(CanSend, SendBlock) for one draft. A message the owner STARTED - one of a task's own emails or chats (slots.py), or
-    + New's Send something - answers nothing, so its channel and recipient are in its envelope, not on a message: read off
-    the message alone it was "nothing arrived to reply to", and the card offered Copy & close instead of Send (2026-10-09)."""
-    try: env = json.loads(r.get('Deliver') or '{}') or {}
-    except (TypeError, ValueError, AttributeError): env = {}
-    if env.get('kind') in outbound.OWN_ROAD: return True, ''
-    # ...and a card that says Connect instead is no Send (the walk, 2026-11-21: "ready to send" over "No mailbox is connected")
-    ok, why = _send_state(memo, r.get('Channel') or env.get('channel'), bool(r.get('MessageId')) or bool(env.get('to')))
-    return (False, fix['says']) if ok and (fix := _review_connect(memo, r)) else (ok, why)
+    "(CanSend, SendBlock) for one draft: capabilities.send_state, the one answer its record reads too."
+    from .capabilities import send_state
+    return send_state(store, r, memo)
 
 
 @app.get('/api/feed')
@@ -2902,7 +2948,7 @@ def _workerstate():
 
 
 def _assistant_payload(task_id: int, session=None, left: bool = True):
-    from . import general
+    from . import browserview, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
@@ -2973,9 +3019,9 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
             # A HELD BROWSER ACT IS APPROVED IN THE CONVERSATION (2026-10-25): its card sat inside the hidden Close out, so the owner reached it only
             # by Stop and save - which closed the agent's browser, and then Approve said "the agent's browser is closed"
             'browserActs': (acts_ := taskstate.browser_acts(store, task_id)),
-            # ...and WHETHER HE HAS A PART ON THE PAGE, said once here (taskstate.needs_owner) - the page drew its own answer from the ask's id
-            'needsOwner': (need_ := taskstate.needs_owner(asking_, acts_, getattr(session, 'sid', '') if session else '')),
-            'page': taskstate.owner_page(need_, getattr(session, 'sid', '') if session else ''),
+            # ...and THE ONE FACT OF ITS BROWSER, said once here (browserview.pane) - the page drew its own answer from the ask's id
+            'needsOwner': (pg_ := browserview.pane(store, task_id, getattr(session, 'sid', '') if session else '', asking_, acts_))['waits'],
+            'page': pg_ if pg_['sid'] else None,
             # triage's reading of the thread (who asks what, the owner's part, the mails aside): None before the first verdict
             'thread': store.task_thread(task_id),
             'session': session.info(tail=3) if session else None}
@@ -3024,7 +3070,7 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
-def task_open(task_id: int):
+def task_open(task_id: int, ahead: bool = False):
     """OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its
     header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
     answer on one pass of the store - three reads asked side by side queued on its lock, 110-180 ms each on a 300-row task. It is also the
@@ -3033,6 +3079,7 @@ def task_open(task_id: int):
     rest, the cards) is the pass every write queues (advance_soon), never run inside it; what it writes reaches the page as every write does
     (task-changed)."""
     out = _open_read(task_id)
+    if ahead: return out        # ...the rail's read of a row nobody has opened (taskDetail.warmTasks): the same answer, and no touch
     if demo.enabled(): demo.scene_opened(store, task_id)
     assistant_seen(task_id)
     return out
@@ -4737,8 +4784,9 @@ def open_reply(mid: int, body: OpenReplyBody = None):
     promise = store.promise_task(mid) if (m.get('Status') == 'context' or m.get('Direction') == 'out') else None
     body = body or OpenReplyBody()
     if body.write and body.own and not (promise or m.get('TaskId')): return _own_reply(m, body.text)
-    tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
-    if body.write:
+    if not body.write: return _ask_reply(m, mid, promise, body)
+    with store.one_write():
+        tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
         # ...and answering a thread its last reply closed is work again (TQ-0426): the task comes back, where its card is seen
         if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): store.update_task(tid, {'Status': 'waiting'}, ACTOR)
         rv = store.pending_review(tid)
@@ -4746,9 +4794,18 @@ def open_reply(mid: int, body: OpenReplyBody = None):
                                                           'Reason': 'you opened a reply on this message'})
         if str(m.get('Channel') or '').lower() == 'email' and not store.review_envelope(rid) and (env := outbound.reply_envelope(store, m)):
             store.set_review_envelope(rid, env)
-        return {'reviewId': rid, 'taskId': tid, 'ref': task_ref(tid)}
+    return {'reviewId': rid, 'taskId': tid, 'ref': task_ref(tid)}
+
+
+def _ask_reply(m: dict, mid: int, promise, body) -> dict:
+    """His Reply as his line to the task's agent: the task made where there is none and his line taken on it - ONE TRANSACTION (store.one_write,
+    the owner, 2026-12-09: "it should be one no?"), the agent's start behind it."""
+    from . import concierge, general
     said = (body.instruction or '').strip() or buttons.label(body.verb if body.verb in ('reply', 'redraft') else 'reply')
-    try: how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False, built=not (body.instruction or '').strip())
+    try:
+        with store.one_write():
+            tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
+            how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False, built=not (body.instruction or '').strip())
     except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
     text = f'Asked the agent on {task_ref(tid)} - its card lands in the task.'
     concierge.settle(store, body.line, text, True)
@@ -7459,14 +7516,17 @@ def funnel_settle(body: SettleBody):
     from . import concierge, funnel, general
     # `read` rides only on 'surfaced': the Assistant Game's Next is the chat's Next - shown is read (2026-09-06)
     # `shown`: the card's {key: view_revision}, so what landed after it was drawn stays unread (funnel.settle)
-    try: out = funnel.settle(store, body.key, body.verb, ACTOR, body.hours, read=body.read and body.verb == 'surfaced', shown=body.shown)
+    # ...HIS PRESS, AND THE BADGE IT WEARS, ONE TRANSACTION (store.one_write, the owner 2026-12-09: "it should be one no?")
+    try:
+        with store.one_write():
+            out = funnel.settle(store, body.key, body.verb, ACTOR, body.hours, read=body.read and body.verb == 'surfaced', shown=body.shown)
+            # ...and the card wears what its press did, from the server too, so a reload draws it: "All read, next" on an fyi batch folded with
+            # its badge on the page and lost it on the next read - this road, not Next's, is the one its button takes (concierge._stamp_next)
+            # ...a button's own word, never free text: anything else is not a press of this app's
+            if body.verb in ('done', 'later', 'skip') and body.pressed and body.pressed in buttons.labels():
+                concierge._stamp_next(store, general.dock_task(store, ACTOR)[0]['TaskId'], body.key, body.pressed)
     except ValueError as e: raise HTTPException(422, str(e))
     if body.verb in ('done', 'later', 'skip'):                              # settled: the row leaves the rail; the table is the walk's (railwalk)
-        dock = general.dock_task(store, ACTOR)[0]['TaskId']
-        # ...and the card wears what its press did, from the server too, so a reload draws it: "All read, next" on an fyi batch folded with
-        # its badge on the page and lost it on the next read - this road, not Next's, is the one its button takes (concierge._stamp_next)
-        # ...a button's own word, never free text: anything else is not a press of this app's
-        if body.pressed and body.pressed in buttons.labels(): concierge._stamp_next(store, dock, body.key, body.pressed)
         # ...answered with the rail it can have at once, as the walk's light answer is: forced, Mark done waited out a whole rebuild of a
         # rail its own write had just made stale (6 s p50, 48 s at 300 mails, 2026-11-24). Nothing warm, nothing rides: the page reads it behind
         out = {**out, 'pile': _pile_along(only=body.only, fyi=body.fyi, force=False, since=body.since) if funnel.warm(store) else None}
@@ -10759,13 +10819,12 @@ def mcp_tools(body: dict):
 @app.get('/api/sendfilter')
 def sendfilter_list():
     """The owner's own MCP servers per CLI and each tool's verdict - kept, or left out of agent sessions because it sends (sendfilter):
-    what a card shows so the owner can correct it. Reading it starts a scan when the last one is stale."""
+    what a card shows so the owner can correct it. The scan is the kept lists' clock's (keptlists): a read starts nothing."""
     from . import sendfilter
-    scanning = sendfilter.refresh(store)
     cache = sendfilter._load(store, sendfilter.CACHE, {}) or {}
     at, ai = float(cache.get('at') or 0), cache.get('claudeai') or {}
     return {'claude': sendfilter.verdicts(store, 'claude'), 'codex': sendfilter.verdicts(store, 'codex'),
-            'scanned_at': at or None, 'scanning': scanning or sendfilter._RUNNING['on'],
+            'scanned_at': at or None, 'scanning': sendfilter._RUNNING['on'],
             'claudeai': {'at': ai.get('at') or None, 'error': ai.get('error') or ''}}
 
 class SendFilterFix(BaseModel): server: str; tool: str = '*'; verdict: str = ''
@@ -12225,6 +12284,13 @@ def ingest_status():
             'thinking': _thinking_line(),
             'timelineFade': store.get_setting('timeline_fade') or 'normal'}  # how old rows dim (FeedView)
 
+@app.get('/api/presses/{key}')
+def press_result(key: str, request: Request):
+    "What came of a press answered `working` (pressroad), for a page that missed its push: its own answer, or that it still runs."
+    p = pressroad.get(key) if guard.scope_of(cfg['server'], request.headers) == guard.OWNER else None
+    if not p: return JSONResponse({'detail': "What came of this press is no longer held here - its card or task shows it.", 'code': 'lost'}, status_code=410)
+    return p.out if p.out is not None else JSONResponse({'working': True, 'press': key}, status_code=202)
+
 # ── interactive terminals (real pty + websocket; the headless runs live on /api/runs) ──
 # And one socket for the rest of the UI: Timeline/Board/Studio subscribe instead of polling.
 @app.websocket('/api/events/ws')
@@ -12772,7 +12838,19 @@ def terminal_browser(sid: str):
     # ...and the page it is on is kept against its task, so a restart reopens it (browserview.keep_page)
     tid = getattr(terminal.SESSIONS.get(sid), 'task_id', None)
     if tid and st.get('url'): browserview.keep_page(tid, st['url'])
-    return st
+    # ...with whether it is on his screen, the one fact his view draws by (browserview.pane)
+    return {**st, **browserview.pane(store, tid, sid)}
+
+class BrowserFoldBody(BaseModel): hidden: bool = True
+
+@app.post('/api/terminals/{sid}/browser/hide')
+def terminal_browser_hide(sid: str, body: BrowserFoldBody):
+    "His Hide on the browser beside the chat, or his press on its chip to see it again - kept for the session's task (browserview.fold)."
+    from . import browserview, terminal
+    tid = getattr(terminal.SESSIONS.get(sid), 'task_id', None)
+    got = browserview.fold(store, tid, sid, body.hidden)
+    if tid: store._poke('task-changed', task_id=tid)
+    return got
 
 @app.post('/api/tasks/{task_id}/page/open')
 def task_page_open(task_id: int):

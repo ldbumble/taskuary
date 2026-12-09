@@ -111,22 +111,27 @@ def _say_ending(store, rid: int, gone: str):
 
 
 # THE SIGNATURE UNDER EVERY POST (the owner, 2026-11-26: a post went up ending with a lone word its agent wrote where his own footer belongs -
-# "It should be static"): Settings → Replies → Social post signature, put under a post's words as its card is built (proposals.queue), exactly as
-# saved and once - a post already ending with it is left as written. The card holds the result, so what he reads is what goes, and a later
-# change to the setting touches no card already raised. Blank: nothing is added.
-POST = 'post_signature'
+# "It should be static"): Settings → Replies → Social post signature, a part of the post's card of its own (`signature`), put on as the card is
+# built (proposals.queue) exactly as saved - and one the agent wrote under its words is taken off them into it, never twice. A part he can
+# change or empty on that one card (a replay, 2026-12-09: folded into the words it had no way to leave it off a post where it does not
+# belong): his press joins what he left there under his words (proposals._edited), and that is what goes. A later change to the setting touches
+# no card already raised. Blank: none.
+POST, SIG = 'post_signature', 'signature'
 def post(store) -> str: return str(store.get_setting(POST) or '').strip()
-def post_signed(store, text) -> str:
-    t, sig = str(text or '').rstrip(), post(store)
-    return f'{t}\n\n{sig}' if t and sig and unsigned(t, sig) == t else str(text or '')
-# ...AND ITS AGENT IS ANSWERED THAT IT IS THERE (a replay, 2026-12-09: a post for a forum that takes no promotion stood under the note "nothing is
-# linked", ending with his footer and its address - the agent had never been told its words got one, and after his no it raised the same card):
-# said where a card is answered - raised (agenttools.card_roads) and whatever came of it (events._card) - never left for it to find on his screen
-def post_said(store, text=None) -> str:
-    "The fact that a post's words end with his saved post signature, quoted - '' with none saved, or where `text` (given) does not end with it."
+def post_card(store, p: dict) -> dict:
+    "Post proposal `p` with his saved post signature as its own part - its words without it. Unchanged with none saved."
     sig = post(store)
-    if not sig or text is not None and unsigned(text, sig) == str(text or '').rstrip(): return ''
-    return f'its words end with his saved post signature, which Taskuary puts under every post: "{" ".join(sig.split())}"'
+    return {**p, 'text': unsigned(p.get('text'), sig), SIG: sig} if sig else p
+def post_words(p: dict) -> str:
+    "A post's words as they go: its words, and its signature as the card holds it under them - once."
+    t, sig = str((p or {}).get('text') or '').rstrip(), str((p or {}).get(SIG) or '').strip()
+    return f'{t}\n\n{sig}' if t and sig and unsigned(t, sig) == t else str((p or {}).get('text') or '')
+# ...AND ITS AGENT IS ANSWERED THAT IT IS THERE (a replay, 2026-12-09: a post for a forum that takes no promotion stood under the note "nothing is
+# linked", ending with his footer and its address): read off the card's own part, as raised or as his press left it - never off the setting
+def post_said(p: dict) -> str:
+    "The fact that post `p`'s words go with his saved post signature, quoted - '' where its card holds none."
+    sig = str((p or {}).get(SIG) or '').strip()
+    return f'its words end with his saved post signature, which Taskuary puts under every post: "{" ".join(sig.split())}"' if sig else ''
 
 
 def told(store) -> str:

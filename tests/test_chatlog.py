@@ -426,6 +426,27 @@ def test_a_start_his_press_queued_stands_starting_from_the_press_and_is_the_turn
     assert len(turns()) == 1, 'a second press while it starts puts up nothing more'
 
 
+def test_a_turns_clock_is_its_rows_from_his_press_through_every_part_and_never_a_turn_before_it():
+    """ONE CLOCK, ON THE TURN'S ROW (the owner, 2026-12-08: "no more things stored in different places"): his press's time stood in a dict of
+    the process (general.PRESSED) beside the row the same start wrote, and a coding session kept a third copy. The clock is the row's: from
+    his press, kept as the turn goes on under a message that came in, and a turn a mail began later runs from its own start, never his old press."""
+    from taskuary import conversation, general
+    s, tid = world()
+    assert not hasattr(general, 'PRESSED'), 'no second copy of the clock in the process'
+    pressed = time.time() - 30
+    turnend.start(s, tid, at=pressed)
+    conversation.hear(s, tid, turn=True)
+    assert general.turn_started(s, tid) == pressed, 'from his press'
+    chatlog.step(s, tid, 'sid1', 'c1', {'k': 'tool', 'what': 'Read the vendor list'})
+    chatlog.put(s, tid, 'arrival', 'm:9', {'at': '2026-12-09 09:00:00', 'text': 'One more vendor'}, src='message:9')
+    assert len(s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))) == 2 and general.turn_started(s, tid) == pressed, \
+        'the turn went on under the arrival, its clock the same'
+    turnend.unstart(s, tid); turnend.close_row(s, tid, chatlog.open_turn(s, tid)['Key'], 'done')
+    assert general.turn_started(s, tid) is None, 'over: no clock'
+    conversation.hear(s, tid, turn=True)
+    assert general.turn_started(s, tid) > pressed + 20, "a turn nothing pressed runs from its own start"
+
+
 def test_his_line_under_a_held_turn_keeps_the_turn_drawn_under_it_when_the_next_turn_begins():
     """The evals' frames, 2026-12-04: a draft to Gail waited, holding its turn at that call; his line "why did you say Friday?" was heard
     while the turn was still at work, so the rest of it went on under his line (a part of its own, at work). That turn then ended with
@@ -627,7 +648,6 @@ def test_a_held_browser_step_and_the_reply_beside_it_each_stand_where_they_were_
     cards = [c for x in items for c in x.get('cards') or []]
     assert [(c['review'], c['status']) for c in cards] == [(act, 'pending')]
     s.decide_review(act, 'approved', None, 'owner')
-    general.PRESSED.pop(tid, None)
     from taskuary import cardqueue
     cardqueue._SEEN.clear()
     items = chatlog.read(s, tid)['items']
@@ -1380,24 +1400,11 @@ def test_a_call_that_ends_after_his_line_ends_in_its_own_row_above_it():
     assert [x['k'] for x in items[2]['steps']] == ['said']
 
 
-def test_an_api_agent_turn_and_an_acp_turn_write_the_same_rows():
-    """ONE RECORD SHAPE FOR EVERY AI (the owner, 2026-11-23: "Does this work for both ACP and HIPAA AI or any AI we use?"): the API agent's own
-    tool loop (apiagent.turn, the HIPAA AI card's road) and an ACP agent doing the same work write one row per call keyed by its call id, each
-    with its input, its output and - for a file it wrote - its diff, and its words as their own row; nothing on either road is a second shape."""
-    from unittest import mock
-    from taskuary import apiagent, conversation, general
+def test_an_acp_turn_writes_one_row_per_call_keyed_by_its_call_id():
+    """ONE RECORD SHAPE FOR EVERY AI (the owner, 2026-11-23): an ACP agent's work writes one row per call keyed by its call id, each with its
+    input, its output and - for a file it wrote - its diff, and its words as their own row."""
+    from taskuary import conversation, general
     said = 'Two vendor files; the totals are in totals.csv.'
-    def api(s, tid):
-        steps = iter([{'role': 'assistant', 'content': None, 'tool_calls': [
-                           {'id': 'call_1', 'type': 'function', 'function': {'name': 'run_command', 'arguments': '{"command": "ls vendors"}'}},
-                           {'id': 'call_2', 'type': 'function', 'function': {'name': 'file_write', 'arguments': '{"path": "totals.csv", "text": "vendor,total"}'}}]},
-                      {'role': 'assistant', 'content': said}])
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): return next(steps)
-        feed = lambda kind, name, detail=None: chatlog.feed(s, tid, 'sid1', 'trace', {'type': kind, 'name': name, 'detail': detail})
-        with mock.patch.object(apiagent, 'run_tool', side_effect=lambda st, t, sid, name, a: 'payworth.csv trainly.csv' if name == 'run_command' else 'ok'):
-            assert apiagent.turn(Brain(), s, tid, 'sid1', 'sys', 'go', 500, trace=feed) == said
-        feed('progress', 'text', said)
     def acp(s, tid):
         for u in [{'sessionUpdate': 'tool_call', 'toolCallId': 'call_1', 'kind': 'execute', 'title': 'ls vendors', 'rawInput': {'command': 'ls vendors'}},
                   {'sessionUpdate': 'tool_call_update', 'toolCallId': 'call_1', 'status': 'completed',
@@ -1408,14 +1415,13 @@ def test_an_api_agent_turn_and_an_acp_turn_write_the_same_rows():
                   {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}}]:
             chatlog.feed(s, tid, 'sid1', 'acp', u)
     seen = {}
-    for road, run in (('api', api), ('acp', acp)):
+    for road, run in (('acp', acp),):
         s, tid = world(); conversation.hear(s, tid, turn=True)
         run(s, tid)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, said)
         t = chatlog.read(s, tid, 'everything')['items'][-1]
         seen[road] = ([(x['k'], x.get('status'), x.get('output'), x.get('file'), [p['new'] for p in (x.get('edit') or {}).get('parts') or []]) for x in t['steps']],
                       [k.rsplit('.', 1)[-1].rsplit(':', 1)[-1] for k in _rows(s, tid) if ':m:' not in k])
-    assert seen['api'] == seen['acp'], seen
     assert seen['acp'][1] == ['call_1', 'call_2'], 'each row keyed by its own call id'
 
 

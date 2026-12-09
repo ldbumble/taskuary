@@ -123,6 +123,7 @@ def open_page(store, tid: int, watch=...) -> dict:
         if not browserview.state(sid, fresh=True).get('open') and not browserview.start(sid, url): return {'ok': False, 'why': browserview.failed_why(sid)}
         # ...and watched on the tab it opened on, as it was when handed over (a restart forgot the watch and the tab)
         if ws.ask_of(rid)['ask'] == 'turn': browsergate.watch_turn(store, tid, sid, rid, str(h.get('Text') or ''), signin.site_name(url, sid) or 'the page', watch=watch)
+    browserview.fold(store, tid, sid, hidden=False)             # ...his press to see it: shown, whatever he hid before
     return {'ok': True, 'url': browserview.state(sid, fresh=True).get('url') or ''}
 
 

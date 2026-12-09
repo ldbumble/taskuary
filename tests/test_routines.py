@@ -330,6 +330,44 @@ class ChangeTests(unittest.TestCase):
         with mock.patch('taskuary.docsync.sync_connections'): proposals.execute(self.s, row, 'owner')
         self.assertEqual(workflows.definition(self.s, self.s.get_source(self.sid))['skill'], 'social-posts')
 
+    def test_a_skill_change_the_card_shows_is_the_skill_the_stored_routine_holds_and_its_answer_reads_it_back(self):
+        # a real-data replay, 2026-12-09: a routine of steps - a read, then its agent - kept the skill it used on the routine itself. A change
+        # card showed "Skill: old -> new", his press saved it on the agent step, and the routine read back afterwards still used the old one
+        from taskuary import agenttools, proposals, skills, verdicts
+        for k in ('weekly-digest', 'weekly-digest-short'): skills.write(k, self.POSTS.replace('social-posts', k))
+        self.addCleanup(lambda: ([skills.delete(k) for k in ('weekly-digest', 'weekly-digest-short')], skills.purge(now=10 ** 12)))
+        sid = routine(self.s, title='Digest', agent='general', prompt='Write the digest.', skill='weekly-digest', daily_at='08:00', cron=None,
+                      flow=[{'id': 'read', 'kind': 'source', 'label': 'Read the notes', 'type': 'sqlite', 'db': 'notes.db', 'query': 'SELECT note FROM notes'},
+                            {'id': 'write', 'kind': 'agent', 'label': 'Write it', 'prompt': 'Write the digest from {{read}}.'}])
+        own = self.s.create_task({'Title': 'Shorter digests', 'Kind': 'general', 'Status': 'open'}, 'o')
+        rv = proposals.queue(self.s, own, {'action': 'change_routine', 'routine': 'Digest', 'skill': 'weekly-digest-short', 'why': 'shorter'})
+        row = self.s.get_review(rv['reviewId']); p = json.loads(row['DraftText'])
+        self.assertIn({'label': 'Skill', 'was': 'weekly-digest', 'now': 'weekly-digest-short'}, p['after'])
+        with mock.patch('taskuary.docsync.sync_connections'): self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        src, out = self.s.get_source(sid), json.loads(self.s.get_review(row['ReviewId'])['FinalText'])['result']
+        self.assertEqual(workflows.definition(self.s, src)['skill'], 'weekly-digest-short', 'the stored routine holds what the card showed')
+        self.assertEqual({a['label']: a['now'] for a in p['after']}, {k: v or 'none' for k, v in workflows.facts(self.s, src).items() if v or k != 'Done when'})
+        self.assertIn('SKILL: weekly-digest-short', agenttools.call(self.s, own, 'routines', {'name': 'Digest'}, {}))
+        self.assertEqual(out['now']['Skill'], 'weekly-digest-short', "its answer is the routine as Taskuary now holds it")
+    def test_a_lone_routines_card_shows_the_skill_its_run_reads_never_a_stale_copy_on_its_step(self):
+        """A real-data replay: a lone-step routine kept its skill on the routine, a stale copy on its step. A change of its clock alone drew
+        the step's skill on the card, and its press, its steps unchanged, saved nothing of it. The card's after-facts are read off the config
+        its press saves (flow.change), so what it shows is what is stored, and what its run reads."""
+        from taskuary import proposals, skills
+        for k in ('social-posts', 'short-posts'): skills.write(k, self.POSTS.replace('social-posts', k))
+        self.addCleanup(lambda: ([skills.delete(k) for k in ('social-posts', 'short-posts')], skills.purge(now=10 ** 12)))
+        lone = [{'id': 's1', 'kind': 'agent', 'label': 'Agent works it', 'prompt': 'Write a post for each network.', 'skill': 'short-posts'}]
+        sid = routine(self.s, title='Social posts', agent='general', prompt='Write a post for each network.', skill='social-posts', flow=lone, daily_at='08:00', cron=None)
+        rv = proposals.queue(self.s, self.tid, {'action': 'change_routine', 'routine': 'Social posts', 'daily_at': '09:30', 'why': 'y'}, refused=(why := []))
+        self.assertTrue(rv, why)
+        row = self.s.get_review(rv['reviewId']); p = json.loads(row['DraftText'])
+        shown = {a['label']: a['now'] for a in p['after']}
+        self.assertEqual(shown['Skill'], 'social-posts', p['after'])
+        with mock.patch('taskuary.docsync.sync_connections'): out = proposals.execute(self.s, row, 'owner')
+        stored = workflows.facts(self.s, self.s.get_source(sid))
+        self.assertEqual(out['now'], stored, 'the answer is the routine read back as stored')
+        self.assertEqual({k: v or 'none' for k, v in stored.items() if v or k != 'Done when'}, shown, 'the card showed exactly what was stored')
+
     def test_a_change_never_renames_a_routine_unless_a_new_name_is_asked_for(self):
         # walk 26, 2026-11-27, the real Claude CLI: "make my social posts punchier ... the posts my routine writes" - its ask named the routine
         # and carried `title: "Make Social posts punchier"`, the heading it had given every earlier try of the ask (the task's own title); the

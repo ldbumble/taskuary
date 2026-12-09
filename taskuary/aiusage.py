@@ -282,12 +282,7 @@ class Metered:
                          f"out {m.get('out', f'~{est(out)} (est.)')}, {ms} ms")
     def __bool__(self): return bool(object.__getattribute__(self, '_brain'))
     def __getattr__(self, k):
-        v = getattr(object.__getattribute__(self, '_brain'), k)
-        # EVERY STEP OF AN AGENT'S LOOP IS A CALL (apiagent.turn's brain.chat): only the one-shot call was metered, so a turn of thirty
-        # steps on an AI card read as one row with no tokens - the calls that cost the most were the ones nobody counted (2026-11-10)
-        if k != 'chat' or not callable(v): return v
-        def chat(*a, **kw): return self._metered(v, a, kw)
-        return chat
+        return getattr(object.__getattribute__(self, '_brain'), k)
     def __setattr__(self, k, v): setattr(object.__getattribute__(self, '_brain'), k, v)
 
 

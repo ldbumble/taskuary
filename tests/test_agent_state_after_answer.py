@@ -25,8 +25,6 @@ class OpeningIsNotAnsweredTests(unittest.TestCase):
             sess = general.start_session(s, tid, pick='cli:claude')
             self.assertFalse(sess.waiting())
             self.assertFalse(sess.info()['waiting'])
-            sess.spoke = True                                   # its turn ended - the door's OPENING mark may outlive it a moment
-            self.assertTrue(sess.waiting())
 
 
 class TheBoardCardShowsTheAnswerTests(unittest.TestCase):

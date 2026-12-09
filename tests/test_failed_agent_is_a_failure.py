@@ -162,7 +162,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None))
         # ...its agent on the card's harness CLI (harness.road: `cli:card-<id>`), the CLI itself the brain below
         from taskuary import cliinstall
-        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+        with mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(acp.ACPAgentError):
             self.assertEqual(sess.road(), f'cli:card-{cid}')
             sess.send_prompt('compare them')
@@ -203,7 +203,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
             sess = general.GeneralSession(s, tid)
         terminal.SESSIONS[sess.sid] = sess
         self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness._FAULT.clear); self.addCleanup(harness.WAITING.clear)
-        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+        with mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch.object(general.llm_mod, 'build_llm', return_value=codex), self.assertRaises(harness.NotReady):
             sess.send_prompt('compare them')
         until(lambda: not sess.alive, 2)
@@ -214,7 +214,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         # ...it never lets go by the clock (rule 4), and his press on the card starts it at once (harness.ready_again)
         for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, harness.not_ready(s, cid, 'Authentication required'), 'x')
         self.assertTrue(taskstate.retrying(s, tid))
-        with mock.patch.object(harness, 'ON', True), mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
+        with mock.patch.object(cliinstall, 'find', lambda n: '/bin/codex'), \
              mock.patch('taskuary.blackboard.drain_later') as drain:
             self.assertTrue(harness.why_not(s, cid))                  # ...the start waits on the fault while the same Codex is there
             harness.ready_again(s, 'codex')

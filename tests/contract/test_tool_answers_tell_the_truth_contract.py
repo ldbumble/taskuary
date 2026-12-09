@@ -14,7 +14,7 @@ A test here that fails is a broken product, never a test to adjust.
 """
 import pytest
 
-from taskuary import agenttools, apiagent, viewspec
+from taskuary import agenttools, viewspec, webtools
 from taskuary.store import MemoryStore
 
 
@@ -55,8 +55,8 @@ def test_a_lookup_that_found_nothing_is_no_refusal():
 
 
 def test_a_page_read_from_one_starts_at_its_first_character():
-    page = 'PAGE https://bakery.example/\n' + 'x' * (apiagent.CAP * 2)
-    assert apiagent._part(page, {'from': 1}).startswith('PAGE https://')
-    first = apiagent._part(page, {})
-    a, b = first.split('\n...')[0], apiagent._part(page, {'from': int(first.rsplit('from=', 1)[1].split()[0])}).split('\n...')[0]
+    page = 'PAGE https://bakery.example/\n' + 'x' * (webtools.CAP * 2)
+    assert webtools._part(page, {'from': 1}).startswith('PAGE https://')
+    first = webtools._part(page, {})
+    a, b = first.split('\n...')[0], webtools._part(page, {'from': int(first.rsplit('from=', 1)[1].split()[0])}).split('\n...')[0]
     assert a + b == page[:len(a) + len(b)], 'the next part goes on where the cut said, losing nothing'

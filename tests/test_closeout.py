@@ -476,7 +476,7 @@ class IssueCloseOutTests(unittest.TestCase):
         self.assertIn('This task came from issue northwind/ledger#12', proposals.owed_closeout(s, tid)['fact'])
         self.assertEqual(finish(s, tid, ask='close', text='')['closeout'], 'close_issue')
         rv = card.pending(s, tid, 'closeout')
-        with mock.patch.object(github, 'close_issue') as close:
+        with mock.patch.object(github, 'close_issue', return_value='https://github.com/northwind/ledger/issues/12') as close:
             self.assertTrue(verdicts.decide(s, rv, 'approve', final_text='Fixed in the nightly run.')['ok'])
         self.assertEqual(close.call_args[0][1:], ('northwind/ledger', 12, 'Fixed in the nightly run.'))
         self.assertNotEqual(s.get_task(tid)['Status'], 'done')
@@ -677,3 +677,32 @@ class GithubRefusalWordsTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class GitHubReadsBackTests(unittest.TestCase):
+    """GitHub's own answer to an act is what is said of it: a merge it answered 200 to without merging, an issue its PATCH left open,
+    a pull request opened with no head said - each is read back off GitHub's answer, never taken as done because the call returned."""
+    class R:
+        def __init__(self, j, status=200): self.j, self.status_code, self.ok, self.text = j, status, status < 400, json.dumps(j)
+        def json(self): return self.j
+
+    def test_a_merge_github_did_not_confirm_is_a_failure_never_merged(self):
+        with mock.patch.object(github.requests, 'put', return_value=self.R({'merged': False, 'message': 'Base branch was modified'})):
+            with self.assertRaises(RuntimeError) as e: github.merge_pr('tok', 'northwind/ledger', 7, 'abc', p={**OPEN, 'draft': False})
+        self.assertIn('GitHub did not confirm #7 merged: Base branch was modified', str(e.exception))
+        with mock.patch.object(github.requests, 'put', return_value=self.R({'merged': True, 'sha': 'f00dcafe'})):
+            self.assertEqual(github.merge_pr('tok', 'northwind/ledger', 7, 'abc', p={**OPEN, 'draft': False}), 'f00dcafe')
+
+    def test_a_close_github_left_open_is_a_failure_and_its_comment_never_goes(self):
+        with mock.patch.object(github.requests, 'patch', return_value=self.R({'state': 'open', 'html_url': 'https://github.com/northwind/ledger/issues/9'})), \
+             mock.patch.object(github, 'comment_issue') as say:
+            with self.assertRaises(RuntimeError): github.close_issue('tok', 'northwind/ledger', 9, 'Fixed in #7.')
+            with self.assertRaises(RuntimeError): github.close_pr('tok', 'northwind/ledger', 9)
+        say.assert_not_called()
+        with mock.patch.object(github.requests, 'patch', return_value=self.R({'state': 'closed', 'html_url': 'https://github.com/northwind/ledger/issues/9'})):
+            self.assertEqual(github.close_issue('tok', 'northwind/ledger', 9), 'https://github.com/northwind/ledger/issues/9')
+
+    def test_a_pull_request_opened_says_the_head_github_holds(self):
+        j = {'number': 8, 'html_url': 'https://github.com/northwind/ledger/pull/8', 'state': 'open', 'head': {'ref': 'fix-export', 'sha': 'beef123'}}
+        with mock.patch.object(github.requests, 'post', return_value=self.R(j, 201)):
+            self.assertEqual(github.open_pr('tok', 'northwind/ledger', 'fix-export', 'main', 'Fix', '')['sha'], 'beef123')

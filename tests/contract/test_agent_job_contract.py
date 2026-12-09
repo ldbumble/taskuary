@@ -679,9 +679,9 @@ def test_a_turn_ends_needing_him_done_or_working_and_never_two_at_once(w):
     assert w.waits_on() is None
     rid, _ = w.post('linkedin', 'The portal is live.')
     assert w.waits_on() == 'you'
-    general.hand(w.tid)                                         # ...an input on its way to the agent: at work
+    general.turnend.start(w.s, w.tid, handed=True)              # ...an input on its way to the agent: at work
     try: assert w.waits_on() == 'agent'
-    finally: general.hand(w.tid, -1)
+    finally: general.turnend.unstart(w.s, w.tid, handed=True)
     w.press(rid)
     assert w.waits_on() is None, 'pressed, with no step after it: nothing is asked of anyone'
 

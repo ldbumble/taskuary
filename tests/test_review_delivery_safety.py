@@ -377,25 +377,13 @@ def test_old_unknown_envelope_migrates_without_becoming_sent(tmp_path):
 
 @pytest.mark.parametrize('verb', ['reject', 'no_reply', 'close_unsent'])
 def test_late_other_verdict_cannot_overwrite_confirmed_edited_receipt(s, verb):
+    # ...a press is one transaction under the store's lock (store.one_write), so two presses never interleave: the late one is the one that
+    # comes second, holding the card as it was before the first one's receipt
     tid, mid, rid = make_review(s)
-    entered, release = threading.Event(), threading.Event()
-    original = s.decide_review
-    expected_status = verdicts.VERB2STATUS[verb]
-    def delayed(*args, **kwargs):
-        if args[1] == expected_status:
-            entered.set()
-            assert release.wait(5)
-        return original(*args, **kwargs)
-    edited = BODY + ' Totals verified.'
-    with mock.patch.object(s, 'decide_review', side_effect=delayed), mock.patch.object(outbound, 'reply_to_message', return_value=SENT):
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            other = pool.submit(verdicts.decide, s, s.get_review(rid), verb)
-            assert entered.wait(5)
-            try:
-                assert verdicts.decide(s, s.get_review(rid), 'approve', edited)['ok']
-            finally:
-                release.set()
-            result = other.result(timeout=5)
+    stale, edited = s.get_review(rid), BODY + ' Totals verified.'
+    with mock.patch.object(outbound, 'reply_to_message', return_value=SENT):
+        assert verdicts.decide(s, s.get_review(rid), 'approve', edited)['ok']
+        result = verdicts.decide(s, stale, verb)
     assert not result['ok']
     assert result['already']
     receipt = s.sent_reply(message_id=mid)

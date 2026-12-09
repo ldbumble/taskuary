@@ -14,6 +14,7 @@
 .tq-aui-steps { margin: 0 0 12px; display: flex; flex-direction: column; gap: 1px; }
 .tq-aui-said { margin: 2px 0 6px; color: var(--tq-secondary, #4d514b); }
 .tq-aui-said p { margin: 0 0 4px; }
+.tq-aui-unbacked { margin: 0 0 6px; font-size: 12px; color: var(--tq-warning, #8a6d2b); }
 .tq-aui-step { margin: 0; border-radius: 7px; }
 .tq-aui-step summary, .tq-aui-step-line { min-height: 24px; padding: 2px 6px; display: flex; align-items: center; gap: 8px; list-style: none;
   font-size: 12.5px; line-height: 1.4; color: var(--tq-secondary, #5d6158); }

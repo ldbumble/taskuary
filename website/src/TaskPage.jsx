@@ -128,7 +128,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, watchReads } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, showing, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -658,7 +658,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-12-06: after Send the chat's read told the rail "answered", and the header beside it said the old state until its own read, up to 0.5 s)
   const [, statusRead] = useState(0);
   useEffect(() => watchReads((id) => { if (id === Number(asked)) statusRead((n) => n + 1); }), [asked]);
-  const [heldDetail, setDetail] = useState(() => (made || aheadChat(selected) ? null : heldTask(selected) || lastTask(selected)));
+  useEffect(() => (made ? undefined : showing(asked)), [asked, !made]);      // ...on screen it reads itself: the store asks nothing beside it
+  // ...a read on its way is waited for only by a task this page has never drawn: one it has stands at once as its kept copy, as every revisit
+  // does (the store reads a task again once it is left - taskDetail.feedTasks - and a step back to it inside that read stood on a spinner)
+  const waitsFor = (id) => !!aheadChat(id) && !lastTask(id);
+  const [heldDetail, setDetail] = useState(() => (made || waitsFor(selected) ? null : heldTask(selected) || lastTask(selected)));
   // ...its settled cards' reviews from its chat, where each card carries its own (chatRows) - the task's read sends only the open ones
   const chatSettled = useChatRows(selected);
   const ownDetail = React.useMemo(() => (heldDetail ? { ...heldDetail, reviews: withChatRows(heldDetail.reviews, chatSettled) } : heldDetail), [heldDetail, chatSettled]);
@@ -666,7 +670,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...A KEPT COPY IS SEEN, NEVER PRESSED (the owner, 2026-11-20): drawn from the last read on a revisit, its buttons stand as they look and take
   // no press until the fresh read has replaced it - a press never acts on a card or a state the server has moved past - and the press is held
   // till then, never lost (keptPress.js: thirty presses of Trust on a 7-18 s read sent nothing, 2026-12-03)
-  const [keptCopy, setKeptCopy] = useState(() => (made || aheadChat(selected) || heldTask(selected) ? null : lastTask(selected)));
+  const [keptCopy, setKeptCopy] = useState(() => (made || waitsFor(selected) || heldTask(selected) ? null : lastTask(selected)));
   const fromKept = !!detail && detail === keptCopy;     // ...with its chat (loadDetail)
   // Which task is on screen RIGHT NOW, readable from inside any await. Every fetch here is
   // keyed to a task, and a response that lands after you clicked another one must be dropped:
@@ -769,7 +773,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
       if (stale(id)) return;
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
-      if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
+      if (data?.same) { if (held) keepTask(id, held.data, undefined, asked); setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
       servedDetail.current = { id, data };
       noteRead(data, asked);                // ...its cards' word, over what a read asked before it said (cardView.noteRead)
       const seen = detailSeen(data);
@@ -1086,7 +1090,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       setTerm(rows.find((x) => x.taskId === tid && x.alive) || rows.find((x) => x.taskId === tid) || null);
     } catch { if (!stale(tid)) setTerm(null); }
   }, []);
-  useEffect(() => { setTerm(heldTerm(selected)); findTerm(selected); }, [selected, findTerm]);
+  // ...and the list in hand is not asked for again at every task opened (the owner, 2026-12-09: "if code is running for no reason it should be
+  // fixed"): a session that starts or ends writes to its task, which lets that task's row of the list go (taskDetail.forgetTasks) - read then
+  useEffect(() => { const h = heldTerm(selected); setTerm(h); if (h === undefined) findTerm(selected); }, [selected, findTerm]);
   // The task's own detail already carries the live session (it is where sessionAlive is read
   // from), so take it rather than wait for a re-selection to go looking. A session that has
   // ENDED is deliberately not adopted: findTerm keeps the dead one because its scrollback is

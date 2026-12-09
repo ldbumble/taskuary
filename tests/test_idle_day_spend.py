@@ -7,7 +7,7 @@ import json, threading, time
 from unittest import mock
 from tests.waiting import until
 
-from taskuary import agenttools, aiusage, apiagent, assistant, general, ingest, llm, senders
+from taskuary import aiusage, assistant, general, ingest, llm, senders
 from taskuary.store import MemoryStore
 
 ME = 'alex@northwind.example'
@@ -27,22 +27,15 @@ def drip(n=120, every=8):
                **({} if q else {'sender_class': 'bulk'})}            # a list's own headers say so (categories.header_class)
 
 
-# what a card agent's tools typically answer: a mail search of ten hits, a message read whole, a 20 KB file (cut at apiagent.CAP)
-TOOLS = ('search_mail', 'read_message', 'file_read')
-ANSWERS = {'search_mail': lambda k: NL.join(f'[m{k}-{i}] Erin Blake <erin@northwind.example> 2026-11-0{i % 9 + 1} - rota for Tuesday: '
-                                            + 'the cover plan ' * 16 for i in range(10)),
-           'read_message': lambda k: f'FROM Erin Blake (m{k}){NL}' + f'Line {k} of the rota thread, what was agreed and who covers which shift. ' * 55,
-           'file_read': lambda k: f'rota-{k}.csv{NL}' + f'{k},Tuesday,early,Erin Blake,confirmed{NL}' * 600}
-
-
 class Model:
     "The stand-in model, one per brain built: counts each call by its job and answers the cheapest way that keeps the day going."
-    spent, steps = {}, 10
+    spent = {}
     def __init__(self, job): self.job = job
     def _count(self, *parts):
         c = Model.spent.setdefault(self.job, [0, 0]); c[0] += 1; c[1] += aiusage.est(*parts)
     def __call__(self, system, user, **kw):
         self._count(system, user)
+        if self.job == 'general': return 'Tuesday is free; the reply is set up for your Send.'      # ...its agent's turn, on its CLI
         if self.job == 'triage':
             body = json.loads(user).get('body') or ''          # this mail's own words, never the thread around it
             q, hard = 'are you around' in body, 'the figures' in body
@@ -50,15 +43,6 @@ class Model:
                                'summary': 'Erin asks for the figures' if hard else 'Erin asks about Tuesday', 'checklist': [], 'asks_owner': q, 'sender_class': 'person' if q else 'bulk',
                                'difficulty': 'hard' if hard else 'easy'})
         return json.dumps({'lines': [], 'notes': ''})
-    def chat(self, msgs, tools, max_tokens, **kw):
-        self._count(msgs, tools)
-        n = sum(m.get('role') == 'tool' for m in msgs[[i for i, m in enumerate(msgs) if m.get('role') == 'user'][-1]:])
-        if kw.get('tool_choice') == 'none' or n >= Model.steps: return {'role': 'assistant', 'content': 'Tuesday is free; the reply is set up for your Send.'}
-        return {'role': 'assistant', 'content': '', 'tool_calls': [{'id': f'c{len(msgs)}', 'function': {'name': TOOLS[n % 3], 'arguments': json.dumps({'query': f'tuesday {n}'})}}]}
-
-
-def _post(url, json=None, headers=None, timeout=None):
-    r = mock.Mock(status_code=200); r.json.return_value = agenttools.rpc(json, lambda n, a: '', ()); return r
 
 
 def _busy() -> int:
@@ -73,16 +57,14 @@ def _settle(base, wait=60):
 def day(s, n=120, looks=48, model=Model, every=8) -> dict:
     "{job: (calls, est. tokens)} for one idle day of `n` mails and `looks` Advisor looks."
     Model.spent = {}
-    base, k = _busy(), iter(range(10**6))
+    base = _busy()
     # the suite's guard lets only an owner's start through; the day's starts are the router's, run here as the app runs them
-    owners, toolbox = general.start_session, apiagent.taskuary_tools
+    owners = general.start_session
     with mock.patch.object(llm, 'build_llm', side_effect=lambda store, *a, job=None, **kw: model(job or 'triage')), \
          mock.patch.object(senders, 'wrote_to', return_value=True), \
          mock.patch.object(general, 'start_session', side_effect=lambda store, tid, *a, actor='owner', **kw: owners(store, tid, *a, actor='owner', **kw)), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'connector:1', 'type': 'hipaa_ai', 'label': 'HIPAA AI', 'model': ''}]), \
-         mock.patch.object(general, '_selected', return_value=('connector:1', 'HIPAA AI', '')), \
-         mock.patch.object(apiagent, 'taskuary_tools', side_effect=lambda tid, sid, stranger=False, post=None: toolbox(tid, sid, stranger, _post)), \
-         mock.patch.object(apiagent, 'run_tool', side_effect=lambda store, tid, sid, name, a: apiagent._cut(ANSWERS.get(name, ANSWERS['search_mail'])(next(k)))):
+         mock.patch.object(general, '_selected', return_value=('connector:1', 'HIPAA AI', '')):
         for m in drip(n, every):
             ingest.ingest_message(s, m, llm=model('triage')); _settle(base)
         for _ in range(looks):                       # the Advisor's report, every thirty minutes of the day
@@ -96,7 +78,7 @@ def store():
     return s
 
 
-# per caller, for the day above: (calls, est. tokens). Triage is one call a mail; an agent turn of ten look-ups is eleven calls, and every
+# per caller, for the day above: (calls, est. tokens). Triage is one call a mail; an agent's turn is its CLI's own to step through, and every
 # question is its task's one agent's (2026-11-20: the quick lane is the same agent on its light gear, no second agent), so the 15 questions
 # cost at most 16 such turns. The Advisor looks where something moved - once here, since nothing does after the mail
 CEILING = {'triage': (20, 320_000), 'general': (16 * 12, 3_000_000), 'advisor': (3, 60_000)}
@@ -111,11 +93,10 @@ def test_an_idle_day_calls_the_model_only_for_what_arrived():
 
 
 class Worst(Model):
-    "An agent answering the worst way every time - the warm one and the full one alike: nothing at all, or the same look-up again and again."
-    def chat(self, msgs, tools, max_tokens, **kw):
-        self._count(msgs, tools)
-        if kw.get('tool_choice') == 'none' or len(msgs) % 3: return {'role': 'assistant', 'content': ''}
-        return {'role': 'assistant', 'content': '', 'tool_calls': [{'id': f'c{len(msgs)}', 'function': {'name': 'search_mail', 'arguments': '{}'}}]}
+    "An agent answering the worst way every time: nothing at all."
+    def __call__(self, system, user, **kw):
+        if self.job != 'general': return super().__call__(system, user, **kw)
+        self._count(system, user); return ''
 
 
 def _clock(at):

@@ -139,7 +139,9 @@ def _graph(st):
     return {t: [tuple(r) for r in st.cx.execute(f'SELECT * FROM {t} ORDER BY 1')]
             for t in ('processing_item', 'processing_member', 'processing_alias', 'processing_relation')} | \
            {'state': [tuple(r) for r in st.cx.execute('SELECT DirtyGeneration, AttemptedGeneration, ReconciledGeneration, '
-                                                     'MembershipGeneration, CensusGeneration, ConflictsJson, DiagnosticsJson FROM processing_reconcile_state')]}
+                                                     # ...the census's own count moves once a turn of its writes (store._Writer._flush), so a census
+                                                     # in turns counts higher than one under one lock: what is the same is that it is current
+                                                     'MembershipGeneration=CensusGeneration, ConflictsJson, DiagnosticsJson FROM processing_reconcile_state')]}
 
 
 def _story(st, *, chunk=store_mod.CENSUS_CHUNK, tries=store_mod.CENSUS_TRIES):

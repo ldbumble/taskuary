@@ -4,13 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { FIRST_DAYS, backChoices, broughtLine, syncFace, syncLine, syncStatusDelay } from "../src/syncTiming.js";
 
-test("sync status checks quietly when the scheduled refresh is far away", () => {
-  assert.equal(syncStatusDelay({ nextAt: 600_000, now: 0 }), 30_000);
-});
-
-test("an idle page does not watch the due time: the socket says when a sync starts and ends", () => {
-  assert.equal(syncStatusDelay({ nextAt: 20_000, now: 0 }), 30_000);
-  assert.equal(syncStatusDelay({ nextAt: 10_000, now: 20_000 }), 30_000);
+test("an idle page never reads the sync status by the clock: the socket says when a sync starts and ends", () => {
+  assert.equal(syncStatusDelay({ nextAt: 600_000, now: 0 }), null);
+  assert.equal(syncStatusDelay({ nextAt: 20_000, now: 0 }), null);
+  assert.equal(syncStatusDelay({ nextAt: 10_000, now: 20_000 }), null);
 });
 
 test("an observed running sync is followed every two seconds", () => {

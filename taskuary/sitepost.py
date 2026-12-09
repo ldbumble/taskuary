@@ -212,7 +212,6 @@ def went(store, rid: int, tid: int, link: str, pic, sid: str) -> bool:
     # a set is one action card - walk 5: X's tab went up and woke it under Bluesky, LinkedIn and Reddit still waiting); the press that ends
     # the row is owed that one wake then (verdicts._row_ended: cardqueue.unheard)
     if cq.row_over(store, tid): general.approved(store, tid, '', '', 'owner', review=int(rid))
-    browserview.done_with(store, tid, sid)                                 # ...and with nothing left waiting, its browser closes
     return True
 
 

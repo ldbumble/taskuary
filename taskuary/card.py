@@ -123,28 +123,30 @@ def doubt(r: dict) -> bool:
 
 def presses(store, r: dict) -> tuple:
     """THE BUTTONS A REVIEW'S CARD DRAWS, by verb - the one answer every surface that names a press reads (the phone's picks, the Assistant's
-    lines, the agent's screen fact, where it stands). A letter its channel cannot deliver (capabilities.can_send_draft) has no Send: its
-    Connect where a connection would lift it ('connect:<its label>', outbound.review_connect), else Copy - as the desk draws it (walk 21:
-    "ready to send" and a phone poll's Send over a Teams card that had only Copy); an act's card its own press (proposals.press_of: the agent's
-    questions draw his picks, 'answer', never an Approve)."""
+    lines, the agent's screen fact, where it stands). A card whose connection is not set up has no Send and no Approve: its Connect where a
+    connection would lift it ('connect:<its label>', outbound.review_connect) - a post's own road through the browser before it (locked rule
+    1), a connector's act with its words to Copy - else a letter's Copy alone, as the desk draws it (walk 21: "ready to send" and a phone
+    poll's Send over a Teams card that had only Copy; the phone's Approve on a tracker comment its tracker never connected, which went
+    nowhere); an act's card its own press (proposals.press_of: the agent's questions draw his picks, 'answer', never an Approve)."""
     from . import capabilities, outbound
+    fix = lambda: capabilities._safe(lambda: outbound.review_connect(store, r), None) or {}
     if r.get('Kind') == 'action':
-        # ...a card asking for his signature is its Connect: his save is its press (handsign.saved)
-        fix = capabilities._safe(lambda: outbound.review_connect(store, r), None) if _p(r).get('action') == 'add_signature' else None
-        from .proposals import press_of
-        return (f"connect:{fix['label']}",) if fix else (press_of(_p(r)),)
+        from .connectorcatalog import action_for
+        from .proposals import is_post, press_of
+        p = _p(r)
+        if not (lab := fix().get('label')): return (press_of(p),)
+        return (*(('browser',) if is_post(p) else ()), f'connect:{lab}', *(('copy',) if p.get('action') == 'run_tool' and action_for(p.get('type')) else ()))
     if capabilities.can_send_draft(store, r.get('ReviewId')): return ('approve',)
-    fix = capabilities._safe(lambda: outbound.review_connect(store, r), None)
-    if not (fix and fix.get('label')): return ('copy',)
-    return (f"connect:{fix['label']}", *(('copy',) if fix.get('waits') else ()))     # ...its draft kept to copy, where it says so
+    if not (f := fix()).get('label'): return ('copy',)
+    return (f"connect:{f['label']}", *(('copy',) if f.get('waits') else ()))     # ...its draft kept to copy, where it says so
 
 
 def press_words(c: dict) -> str:
     "A card's buttons by their names, for a reader that reads words: 'Copy - it cannot be sent from here'."
     from . import buttons
     ps = c.get('presses') or ()
-    return ', '.join(v.partition(':')[2] or buttons.label(v, 'action' if c.get('kind') == APPROVE else None) for v in ps) + \
-        (' - it cannot be sent from here' if c.get('kind') == SEND and 'approve' not in ps else '')
+    name = lambda v: v.partition(':')[2] or buttons.label(v, 'action' if c.get('kind') == APPROVE else None) or buttons.label('approve', v)
+    return ', '.join(map(name, ps)) + (' - it cannot be sent from here' if c.get('kind') == SEND and 'approve' not in ps else '')
 
 
 def _of(store, rows: list, front: bool = False) -> dict:
@@ -297,7 +299,15 @@ def lines(store, tid, asks: bool = True) -> list:
     if cs and cs[0]['kind'] == TRUST: return [{'rid': None, 'verb': 'trust', 'says': '', 'line': cs[0]['what']}]      # ...no press it holds open (HOLDS_CLOSE)
     for c in cs:
         r = c.get('row') or {}
-        if c['kind'] == SEND:
+        # ...AS ITS CARD STANDS (view): his press under way is said as that, never as a draft still his to send; and an act's card with no
+        # Approve by the presses it draws (presses) - the agent's questions as its question, a connection to set up by its Connect
+        if c['state'] == 'pressed': out.append({'rid': r.get('ReviewId'), 'verb': None, 'says': (w := did(store, c)), 'line': w})
+        elif c['kind'] == APPROVE and asked(r) and c['state'] == 'pending': out.append({'rid': r['ReviewId'], 'verb': 'answer_agent', 'says': f"the agent's question still waits for your answer - {c['what']}", 'line': f"the agent asks: {c['what']}"})
+        elif c['kind'] == APPROVE and c['state'] == 'pending' and 'approve' not in c['presses']:
+            w = f"a {proposals.POSTS[_p(r)['type']]} post waits" if c['sort'] == 'post' else ' '.join(str(r.get('Reason') or 'a proposal').split())[:200]
+            w = f'{w} - {press_words(c)}'
+            out.append({'rid': r['ReviewId'], 'verb': None, 'says': w, 'line': w})
+        elif c['kind'] == SEND:
             d = json.loads(r.get('Deliver') or '{}') if str(r.get('Deliver') or '').startswith('{') else {}
             to = ', '.join(d['to']) if isinstance(d.get('to'), list) else str(d.get('to') or '')
             from .continuity import answers
@@ -385,8 +395,15 @@ def _handed(store, r: dict) -> str:
 # its own reading of Status, DecideNote, ActError and DeliveryState, and they drifted (a card set aside drawn "Dismissed", a press handed to the
 # agent drawn "ran"). The server says what the card IS, here, once; every surface draws `view`. The raw fields stay for editing only.
 MARKS = {'failed': 'failed', 'handed': 'handed', 'set_aside': 'aside', 'withdrawn': 'withdrawn'}
+def unbacked(r: dict) -> dict:
+    "{'unbacked': [claim, ...]} - the claims about him on card `r` that rest on nothing he can see (sources_of) - {} for none."
+    try: got = [x['claim'] for x in json.loads((r or {}).get('Sources') or '[]') if not x.get('backed')]
+    except (ValueError, TypeError, KeyError): got = []
+    return {'unbacked': got} if got else {}
+
+
 def view(store, r: dict, off=None) -> dict:
-    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post} of review row `r`. state: STATES; words: what became of it (did);
+    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post, found} of review row `r`. state: STATES; words: what became of it (did);
     mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
@@ -396,7 +413,7 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'run': run} if (run := run_of(r)) else {})}
+            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
 
 # ...A COMMAND HIS PRESS STARTED IS THE CARD'S OWN STATE (his live task, 2026-12-08: pressed at 23:03, the command ran for an hour, and the card
@@ -440,7 +457,7 @@ def drawn(r) -> dict:
     # only "You dropped the email" was left - the basic flow's "no card gone from the canvas")
     st = {'set_aside': 'passed', 'failed': 'failed'}.get(state_of(r)) or ('withdrawn' if gone else 'passed' if r['Status'] == 'superseded'
                                                                           and r.get('DecidedBy') not in OWNER_ACTORS else r['Status'])
-    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st,
+    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r),
             'at': r['CreatedAt'], 'decided': r.get('DecidedAt'), **({'was': {'text': words if r['Kind'] == 'action' else r['DraftText']}} if words and st in ('passed', 'withdrawn', 'pending', 'rejected') else {})}
 
 
@@ -688,6 +705,51 @@ def unmet(store, tid) -> bool:
     return met(store, tid) is False or general.cut_turn(store, tid)
 
 
+FOUND_MAX = 1200                 # ...what an agent found before a card: a few sentences
+
+
+# WHAT A CARD'S WORDS SAY ABOUT HIM RESTS ON SOMETHING HE CAN SEE (the replays, 2026-12-09: drafting posts in his voice, the agent wrote "I run IT"
+# from nothing it was given, and wrote of a video it never opened). Which words are a claim about him is the agent's to say, in the call's own
+# `sources`; what each rests on is read here off records: a message on this task, a line of what it was handed about him (memory.of_task, SOUL,
+# JOB, About you), or a file its own tool calls on this task opened (the chat's steps). One resting on nothing is kept unbacked, drawn so on
+# the card; a file it never opened is refused, with the fix.
+_MID = re.compile(r'\[?m(\d+)\]?', re.I)
+_PATHY = re.compile(r'[/\\]|\.\w{1,5}$')
+def _flat(x) -> str: return ' '.join(str(x or '').split()).casefold()
+def opened(store, tid) -> list:
+    "Every file a tool call of task `tid`'s agent named and that did not fail - its own record of steps (chatlog) - and each command it ran."
+    out = []
+    for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (int(tid),)):
+        try: b = json.loads(r['Body'] or '{}')
+        except ValueError: continue
+        if b.get('k') != 'tool' or b.get('status') == 'failed': continue
+        a = b.get('args') if isinstance(b.get('args'), dict) else {}
+        out += [str(x) for x in (b.get('file'), *(b.get('paths') or ()), *(a.get(k) for k in ('file_path', 'path', 'filePath', 'absolute_path', 'file', 'url')),
+                                 a.get('command') if isinstance(a.get('command'), str) else ' '.join(a.get('command') or ())) if x]
+    return out
+def sources_of(store, tid, given) -> list:
+    """[{claim, on, backed}] of a card call's `sources`, each checked against the records - ValueError (the fix) for a file not opened here."""
+    from .agenttools import refusal
+    from .brief import background
+    from . import memory
+    items = [x if isinstance(x, dict) else {'claim': x} for x in (given if isinstance(given, list) else [given] if given else [])]
+    known, seen, out = None, None, []
+    for x in items:
+        claim, on = ' '.join(str(x.get('claim') or '').split()), ' '.join(str(x.get('on') or x.get('from') or '').split())
+        if not claim: continue
+        if (m := _MID.fullmatch(on)): backed = (store.get_message(int(m[1])) or {}).get('TaskId') == int(tid)
+        elif on and _PATHY.search(on):
+            seen = opened(store, tid) if seen is None else seen
+            f, ps = on.replace('\\', '/').rstrip('/'), {t.rstrip('/') for p in seen for t in re.split(r'[\s"\'<>|;]+', p.replace('\\', '/')) if t}
+            if not any(t == f or t.endswith('/' + f) or ('/' in t or '.' in t) and f.endswith('/' + t) for t in ps):
+                raise ValueError(refusal(f'`sources` rests "{claim[:80]}" on {on}, which no tool call of yours opened on this task - nothing was raised',
+                                         'open it and read it, then raise the card again - or leave that claim out of the words'))
+            backed = True
+        else:
+            known = _flat(memory.of_task(store, tid) + '\n' + background(store)) if known is None else known
+            backed = bool(on) and _flat(on) in known
+        out.append({'claim': claim[:300], 'on': on[:300], 'backed': backed})
+    return out
 def _standing(store, tid) -> tuple:
     from . import landing
     rows = store._rows("SELECT ReviewId, DraftText, DraftAt FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
@@ -695,13 +757,21 @@ def _standing(store, tid) -> tuple:
 
 
 @contextmanager
-def raising(store, tid, then, todo=None):
+def raising(store, tid, then, todo=None, found: str = '', sources=None):
     """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
-    landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went)."""
-    from . import landing
+    landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went).
+    `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
+    put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
+    card it raised."""
+    from . import chatlog, landing
     was = _standing(store, tid)
-    yield
-    now, then = _standing(store, tid), ' '.join(str(then or '').split())[:300]
+    with chatlog.filing(store, tid):
+        yield
+        now, found = _standing(store, tid), str(found or '').strip()[:FOUND_MAX]
+        if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
+        elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
+        for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))
+    then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
         # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way
@@ -709,7 +779,7 @@ def raising(store, tid, then, todo=None):
         if rid not in was[0] and then_of(store.get_review(rid)): continue
         store.set_review_next_step(rid, then)
         if todo: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
-    if now[1] and now[1] != was[1]: landing.keep_then(store, int(tid), then)
+    if now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'then', then)
 
 
 # THE PRESS'S RECORD IS TASKUARY'S, NEVER A TURN OF THE AGENT'S (the owner: "wake only for a real next step"; walk 22, 2026-11-25: every card

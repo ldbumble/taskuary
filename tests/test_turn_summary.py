@@ -241,7 +241,8 @@ def test_the_rows_recommended_move_reads_the_agents_own_word():
     assert rulebook.agent_word(s, tid) is None, 'no turn summary: nothing the agent said'
     turn(s, tid, f'Done.\n{block(on_you=[], nothing_left=True)}')
     assert rulebook.agent_word(s, tid) == 'nothing_left' and rulebook.recommended_task(s, tid)['verb'] == 'close'
-    turn(s, tid, f'Still Friday.\n{block()}')
+    # ...its end wakes its agent once with that fact (turnend.owes); here no wake starts, and its word stands on him
+    with mock.patch.object(general, 'to_agent', return_value=''): turn(s, tid, f'Still Friday.\n{block()}')
     assert rulebook.agent_word(s, tid) == 'on_you', 'a turn that left its job unmet with steps on him waits on him (contract: nothing owed left unsaid)'
 
 
@@ -251,7 +252,7 @@ def test_a_pending_draft_is_not_nothing_left():
     turn(s, tid, f'Done.\n{block(on_you=[], nothing_left=True)}')
     s.add_review({'TaskId': tid, 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Gail'})
     row = [{'verb': v, 'label': v} for v in ('send_close', 'approve', 'close')]
-    with mock.patch.object(rulebook, 'unconnected', return_value=False), mock.patch.object(rulebook, 'offered', lambda *a, **k: row):
+    with mock.patch('taskuary.outbound.review_connect', return_value=None), mock.patch.object(rulebook, 'offered', lambda *a, **k: row):
         assert rulebook.recommended_task(s, tid)['verb'] in ('send_close', 'approve'), 'the draft that waits is the move, not Mark done'
 
 

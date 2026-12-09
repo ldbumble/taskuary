@@ -904,23 +904,30 @@ def no_opening_carryover():
 
 
 @pytest.fixture(autouse=True)
-def no_handed_carryover():
-    """general.HANDED counts the inputs handed to a task's agent whose pass has not ended (general.hand) - a test whose told turn ran on a
-    stand-in thread that never let go left the next test's task 1 "agent working", and the rail, which reads the one task state
-    (funnel.one_state), drew every row of it at work (the release CI, 2026-11-20)."""
-    from taskuary import general
-    marks = (general.HANDED, general.PRESSED)
-    for m in marks: m.clear()                 # ...a stand-in's thread of the test before can still be letting go: each test starts with none
-    yield
-    for m in marks: m.clear()
-
-
-@pytest.fixture(autouse=True)
-def no_card_harness():
-    """An API card's agent runs on its harness CLI (harness.py) - found on this machine, or installed for it. A test's card keeps its own
-    loop and starts no install; tests/test_harness.py turns it on over stand-in CLIs."""
+def no_card_harness_install():
+    """An AI card's agent runs on its harness CLI (harness.py) in a test as it does for him - never on a loop of Taskuary's own. Only the
+    install a missing harness would start is left out here: a test's card whose harness is not on this machine waits for it, and one that
+    runs a card's turn brings the stand-in (card_agent)."""
     from taskuary import harness
-    harness.ON = False; harness._ROWS.clear(); yield; harness.ON = True; harness._ROWS.clear()     # ...and no test's card row is the next's
+    harness._ROWS.clear(); harness._TRIED.update(harness.HARNESSES); yield; harness._ROWS.clear()     # ...and no test's card row is the next's
+
+
+@pytest.fixture
+def card_agent(monkeypatch):
+    """EVERY AI CARD'S HARNESS IS THE STAND-IN ACP AGENT (tests/fake_acp_server.py): a card's turn takes the real road - harness.road, its
+    row, ACP - against it, the harness the card chose named on its row. Scripted as the stand-in's own tests script it (FAKE_ACP_*)."""
+    import json
+    from taskuary import agents, harness
+    fake = Path(__file__).parent / 'fake_acp_server.py'
+    def row(store, name, chosen=''):
+        if (cid := harness.card_id(name)) is None: return None
+        t, cfg, _ = harness._cfg(store, cid)
+        prof = {'cmd': sys.executable, 'args': [], 'acp': [str(fake)], 'acp_ok': True, 'cwd': str(fake.parent), 'card': cid, 'harness': harness.harness_of(cfg, t)}
+        return {'Name': name, 'Kind': 'general', 'Runner': 'cli', 'Config': json.dumps(prof)} if t else None
+    monkeypatch.setattr(harness, 'row', row)
+    monkeypatch.setattr(harness, 'where', lambda name, install=True: sys.executable)
+    monkeypatch.setattr(harness, 'version', lambda cmd: '')
+    monkeypatch.setattr(agents, '_resolve_cmd', lambda *a, **k: [sys.executable])
 
 
 @pytest.fixture(autouse=True)
@@ -1139,16 +1146,7 @@ def composer_page(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_spare_left_running():
-    "A one-shot's next spare (clipool.spare_turn) is a real process: none outlives the test that started it."
+    "What is started ahead (clipool: a one-shot's next spare, an ACP connector kept ready) is a real process: none outlives the test that started it."
     yield
     from taskuary import clipool
-    with clipool._LOCK: gone = list(clipool._SPARES.values()); clipool._SPARES.clear()
-    for lv in gone: lv.close()
-
-
-@pytest.fixture(autouse=True)
-def no_connector_left_running():
-    "A connector started ahead (agents._acp_ready) is a real process: none outlives the test that started it."
-    yield
-    from taskuary import agents
-    agents._close_spares()
+    clipool.drop_spares()

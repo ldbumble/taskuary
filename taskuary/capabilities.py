@@ -66,9 +66,9 @@ def send_refusal(store, channel) -> str:
 
 def draft_channel(store, rid) -> str:
     """The channel a draft would leave on: its envelope's for a message the owner started, else the message it answers.
-    '' when it is not a reply at all (an agent's proposal, an invoice) or nothing says - nothing to refuse then."""
+    '' when it is not a reply at all (an agent's proposal, an invoice) or nothing says - nothing to refuse then. `rid`: its id, or its row."""
     import json
-    r = (store.get_review(int(rid)) if store is not None and rid else None) or {}
+    r = rid if isinstance(rid, dict) else (store.get_review(int(rid)) if store is not None and rid else None) or {}
     if not r or r.get('Kind') == 'action': return ''
     try: env = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): env = {}
@@ -79,13 +79,31 @@ def draft_channel(store, rid) -> str:
     return str(m.get('Channel') or env.get('channel') or '')
 
 
+def send_state(store, r: dict, memo: dict = None) -> tuple:
+    """(can it send, why not) of draft row `r` - THE ONE ANSWER its card's Send (the row's CanSend), its record (card.presses), the rail's pill
+    and the phone read: they were two, and a letter's record said Send over a card that drew Copy. A message he STARTED (slots.py, + New's Send
+    something) answers nothing, so its channel and recipient are in its envelope; one with nobody to go to has "nothing arrived to reply to";
+    and a card that says Connect instead is no Send (the walk, 2026-11-21: "ready to send" over "No mailbox is connected"). `memo`: one
+    answer per channel for a list of rows."""
+    import json
+    from . import outbound
+    try: env = json.loads(r.get('Deliver') or '{}') or {}
+    except (TypeError, ValueError, AttributeError): env = {}
+    env = env if isinstance(env, dict) else {}
+    if env.get('kind') in outbound.OWN_ROAD: return True, ''
+    ch, memo = r.get('Channel') or draft_channel(store, r), {} if memo is None else memo
+    k = (str(ch or '').lower(), bool(r.get('MessageId')) or bool(env.get('to')))
+    if k not in memo:
+        ok = k[1] and (not ch or outbound.can_reply(store, ch))       # ...no channel known: nothing to refuse
+        memo[k] = (ok, '' if ok else outbound.send_block(store, ch) if k[1] else 'nothing arrived to reply to')
+    ok, why = memo[k]
+    return (False, fix['says']) if ok and (fix := outbound.review_connect(store, r, memo)) else (ok, why)
+
+
 def can_send_draft(store, rid) -> bool:
-    """False only where the draft's channel is known and cannot deliver - the Send that would only ever fail."""
-    ch = draft_channel(store, rid)
-    if ch and not can_send(store, ch): return False
-    # ...and never one whose card says Connect instead: one reader of that, rulebook.unconnected (the walk, 2026-11-21)
-    from . import rulebook
-    return not (store is not None and rid and _safe(lambda: rulebook.unconnected(store, {'rid': rid}), False))
+    "Can the draft of review `rid` leave from here at his Send (send_state)?"
+    r = (store.get_review(int(rid)) if store is not None and rid else None) or {}
+    return bool(r) and _safe(lambda: send_state(store, r)[0], False)
 
 
 def channels() -> tuple:
@@ -112,8 +130,6 @@ HANDS = {
             'that leaves this computer becomes his card when you run it.'),
     'look': ("Reading only: you read files and look things up, and change and run nothing - his setting "
              f"{settings_schema.link('general_agent_hands', 'General agents can')} is 'only look things up'."),
-    'none': ('Words only: this AI takes no tools - you have what this conversation holds. A file written whole in a fenced block whose first '
-             'line names it (```csv file=quotes.csv, ```xlsx file=quotes.xlsx with `a | b | c` rows) is saved to the task\'s files.'),
 }
 
 
@@ -128,24 +144,14 @@ def other_ais(store, pick: str = '', clis: bool = False, options: bool = False) 
             if o.get('pick') != pick and (o['pick'] in ready if o.get('type') == 'cli' else not clis)]
 
 
-def fact(store, hands: str, pick: str = '', tools=()) -> str:
-    """WHAT THIS AGENT CAN DO HERE, in one block: `hands` 'all' (a shell and files), 'look' (reads only) or 'none' (a card that takes no
-    tools); the AIs the owner could hand it to instead, from his own menu. Said where every turn's late facts
-    are (general), so a change - a switch flipped, an AI connected - reaches a conversation under way. `tools`: the names an AI card's agent is
-    offered this turn - its own hands among them said by their own lines, so what it can make is read off what it has, never guessed."""
-    from . import agents, words
+def fact(store, hands: str, pick: str = '') -> str:
+    """WHAT THIS AGENT CAN DO HERE, in one block: `hands` 'all' (a shell and files) or 'look' (reads only); the AIs the owner could hand it
+    to instead, from his own menu. Said where every turn's late facts are (general), so a change - a switch flipped, an AI connected -
+    reaches a conversation under way."""
     others = other_ais(store, pick)
-    # ...AND THE APP'S OWN ROADS WHERE THIS AGENT HAS NONE (design round 4, H5: an AI card told him "there is no button or setting you can press"
-    # with the install of a CLI one page away, and "I cannot schedule this" in an app that runs routines): a road that is here is named
-    cli = _safe(lambda: agents.cli_ready(store))
-    from .apiagent import LOCAL
-    mine = [n for n in tools if n in LOCAL]                 # ...by name: what each does is its own description, in the list it is offered
-    out = [FACT_HEAD, f'- {HANDS.get(hands, HANDS["none"])}',
-           *([f"- Your own hands here, as tools: {'; '.join(mine)}."] if mine else []),
+    out = [FACT_HEAD, f'- {HANDS[hands]}',
            f"- Another AI could do this task: {', '.join(others)} - he picks it in the Agent menu on this task." if others else
-           '- No other AI is connected here.',
-           # ...the road for hands it LACKS: an agent with tools has them, and was told to send him off to install one as a to-do (2026-11-19)
-           *([] if cli or hands != 'none' else [f"- An AI CLI - a shell, files and a browser on this computer - can be installed from {words.link('ai_apps')}."])]
+           '- No other AI is connected here.']
     # ...and no hints at settings or at a tool it was not asked to use (walk 9, 2026-11-23: "propose save_routine" and "Developer mode is off
     # ([Settings](#...))" on every task, whatever it was): a routine is its tool's own description, found when the work wants one
     return '\n'.join(out)

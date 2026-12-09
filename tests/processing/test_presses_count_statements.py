@@ -100,8 +100,13 @@ def _count(s, monkeypatch, press) -> int:
 # Open 78, Send 267, Approve 131, Reply 244, his words on an item 496 (2026-12-06, the owner: "reading the same thing a billion times? ... fix
 # this and lock it"): inside one answer a read asked again is the rows it read until a write touches its tables (store.request_reads) - the
 # task was read 19 times in that press, its mail 19, its comments 20. Lowered with his written OK.
-BOUND = {'open': 57, 'send': 230, 'approve': 121, 'rail': 13, 'rebuilt': 50, 'search': 137, 'reply': 273,
-         'line': 185, 'next line': 118, 'all read': 208, 'cards made': 54, 'item start': 520}
+# Open 60, Send 179, Approve 78, rail 13, search 124, Reply 167, his first line 140 and his next 70, All read 183, his words on an item 439 - the
+# most of two runs on Windows, each bound 10% over (2026-12-09, the owner: "why does typing a line take 245 database writes, it should be one no?"
+# ... "yes lower it way down"): one press is one transaction (store.one_write), its marks written once at its commit instead of a trigger a row,
+# and what his first line heard is looked up in one read. Lowered with his written OK.
+# Merged with master's measured bounds (2026-12-09): each the lower of the two. Lowered with his written OK.
+BOUND = {'open': 57, 'send': 197, 'approve': 86, 'rail': 13, 'rebuilt': 50, 'search': 137, 'reply': 184,
+         'line': 154, 'next line': 77, 'all read': 202, 'cards made': 54, 'item start': 483}
 
 
 def test_opening_a_task_reads_no_row_per_line(desk, monkeypatch):

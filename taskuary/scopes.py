@@ -258,6 +258,7 @@ def _kind(action, cfg, tool) -> str:
     a = (action or '').strip().lower()
     if a == 'mcp':
         from .gate import kind_of_tool
+        if cfg and not str(cfg.get('tool') or '').strip(): return 'read'       # ...a call that names no tool calls none: it lists them (mcp.run_report)
         return 'read' if kind_of_tool(tool, (tool or {}).get('sends')) == 'read' else 'send_connector'
     if a in BY_CALL:
         import importlib

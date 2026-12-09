@@ -46,7 +46,10 @@ The agent browser (`browserview.py:1485`) and `agent-browser` (`:1543`) are star
 **The change:** one new function, `spawn.agent(argv, task, **kw)`, in `spawn.py` beside `popen`; the five sites above call it
 instead of `spawn.popen`/`bare`. It builds the wall for this OS from one list in a new `sandbox.py` and starts the child inside it.
 Nothing else spawns an agent. The spare started ahead (`agents.py:1587`, `:1628`) starts in `config.home()` today: its cwd moves
-to the agent home (below), since the home is walled off.
+to the agent home (below), since the home is walled off. It is kept by the one pool (`clipool.ahead`), for every adapter that
+takes a session's environment with the session; walled as it started, it is asked what a start is asked (`sandbox.stands`: the wall
+can be built now, his settings copied, a place made since walled) before it is handed its task, and one started behind an agents'
+user since made again (`sandbox.stamp`) is closed, never handed out.
 
 ## What is protected (the agent cannot read or write)
 

@@ -3,7 +3,7 @@ gets context, tools and one sentence; a sentence the code scripts for it to say 
 code doing its job. This guards only that shape, over every registry an agent reads from: each tool's description and short line, and each
 guide. It names no string of today's - a new scripted line anywhere fails it."""
 import re
-from taskuary import agenttools, apiagent, guides
+from taskuary import agenttools, guides
 
 SCRIPTED = re.compile('|'.join([
     r'\bsay (?:so|it|that|why)?\s*in one (?:plain |short )?line',            # "say so in one line"
@@ -24,7 +24,6 @@ def _described(o, where):
 
 def _registries():
     for n, (_, d, s, _door) in agenttools.TOOLS.items(): yield f'tool {n}', d; yield from _described(s, f'tool {n}')
-    for t in (apiagent.SHOW, *apiagent.FILES, *apiagent.WRITE, *apiagent.WEB, *apiagent.SHELL): yield f"api {t['function']['name']}", t['function']['description']
     for t in guides.GUIDES: yield f'guide {t}', guides.read(t)
 
 

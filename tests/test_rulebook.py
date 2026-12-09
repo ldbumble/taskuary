@@ -17,8 +17,9 @@ from tests import state_world as C
 @pytest.fixture(autouse=True)
 def _mailbox_connected(monkeypatch):
     """These drafts go by email in a world with no mailbox card: as if one were connected, so the Send is what is judged (a card that says
-    Connect email lights nothing - rulebook.unconnected, tests/test_agent_lights.py)."""
-    monkeypatch.setattr(rulebook, 'unconnected', lambda store, item: False)
+    Connect email lights nothing - outbound.review_connect, the one reader of that; tests/test_agent_lights.py)."""
+    from taskuary import outbound
+    monkeypatch.setattr(outbound, 'review_connect', lambda *a, **k: None)
 
 ERIN, RAY = ('Erin Blake', 'erin@northwind.example'), ('Ray Colton', 'ray@northwind.example')
 def at(d=0, h=0): return (datetime.now() - timedelta(days=d, hours=h)).strftime('%Y-%m-%d %H:%M:%S')

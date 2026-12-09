@@ -36,12 +36,11 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { afterRead, aheadChat, aheadTask, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
-import { pollWhileActive } from "./visible.js";
-import { liveUp, onLive, taskIdsOf } from "./live.js";
+import { onLive, taskIdsOf } from "./live.js";
 import { TAB, covers, mine, wroteBy } from "./liveSeq.js";
 import { fyiHeaders } from "./fyiBatch.js";
 import { adviceShown, stripWord } from "./advice.js";
@@ -101,7 +100,7 @@ import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
-import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, madeRow, placed, pressOnto, pulledRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
+import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { STAYS, dropHeld, ghostsOf, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
@@ -430,6 +429,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   const nextTid = items.find((i) => i.key === nextKey)?.tid || 0;
   // ...again whenever the rail is drawn anew: a write in between let the held read go (taskDetail.js), and it is read once more here
   useEffect(() => { if (nextTid) prefetchTask(api, nextTid); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...and every row's, behind it, in the rail's order: a row pressed draws from what is held (taskDetail.warmTasks)
+  useEffect(() => { warmTasks(items.filter((i) => !i.settling).map((i) => i.tid)); }, [displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the ranked tail, when a connector is in bulk mode ───────────────────────────────────────
   // The server says WHICH row wears the pill and how many wait behind it; on an install that ranks
@@ -1309,7 +1310,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   useEffect(() => onPressed((id) => { if (!walkMove(id)) forgetTasks(actedTid.current ?? null); }), []);
   // ...and a write anywhere - an agent, another tab, a sync - makes that task's held read old (all of them, when it names none)
   // ...every task the event's window touched, not the last one's alone (live._merged)
-  useEffect(() => onLive("task-changed", (ev) => { const ids = taskIdsOf(ev); if (!ids) forgetTasks(null); else ids.forEach((t) => forgetTasks(t)); }), []);
+  // ...and the store keeps itself by them, reading again what a write let go (taskDetail.feedTasks)
+  useEffect(() => feedTasks(api), []);
   const [continueOn, setContinueOn] = useState(null);  // the walk's Continue: { task, anchor, ref }
   // ...and the owner's notes the Assistant lit it with ("rerun it with these notes: ..."): its box opens holding them, for that task
   const continueNote = useRef(null);
@@ -1555,8 +1557,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (answer) { setWork([]); return answer; }
     throw new Error(`${ASSISTANT_NAME} stopped without an answer.`);
   }, []);
-  // ...answered, refused or stopped, a turn can change what the sync caption shows (wrote.js)
-  const turn = useCallback(body => turnOnce(body).finally(noteWrite), [turnOnce]);
+  // ...answered, refused or stopped, a turn he typed can change what the sync caption shows (wrote.js) - a walk's move (a row opened, Next,
+  // Back, a close) changes nothing it shows, and asked the sync status again at every press
+  const turn = useCallback(body => turnOnce(body).finally(() => { if (body?.mode === "say") noteWrite(); }), [turnOnce]);
 
   const loadState = useCallback(async () => {
     const epoch = chatEpoch.current;
@@ -1850,17 +1853,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // Writes push an event and force one fresh rebuild. The timer is only a disconnected-socket
   // safety net: rebuilding this multi-source pile every five seconds starved Board, Tasks and
   // Past chats behind work whose answer had not changed.
-  // It rebuilt the pile every 30 s even under a live socket. With pushes arriving the pile only needs
-  // what no write announces - a Later coming due - so every tenth tick; the chat is still read each tick
-  // (readChat). The first call is the tab becoming active, with the live listener off until then: a full read.
+  // The tab becoming active is a full read, the live listener off until then. After it the rail and the chat are read when a write says so
+  // (feed-changed, task-changed, chat-changed - and hello, the socket back or the window shown again). The one change no write announces is a
+  // Later coming due, read at its moment (funnelPile.nextBack): a tick read the chat every 30 s and the rail every five minutes for it
+  useEffect(() => { if (active && document.visibilityState !== "hidden") loadPile(false); }, [active, loadPile]);
+  const backDue = nextBack(pile?.items);
   useEffect(() => {
-    let n = 0, first = true;
-    return pollWhileActive(active, () => {
-      if (first || !liveUp() || ++n % 10 === 0) loadPile(false);
-      else readChat().catch(() => { /* the next tick reads again */ });
-      first = false;
-    }, 30000);
-  }, [active, loadPile, readChat]);
+    if (!active || !backDue) return undefined;
+    const t = setTimeout(() => loadPile(false), Math.min(2 ** 31 - 1, Math.max(1000, backDue - Date.now() + 1000)));
+    return () => clearTimeout(t);
+  }, [active, backDue, loadPile]);
   // A TURN FROM THE PHONE shows here as it happens: the dots while WhatsApp is being answered, and the words the
   // moment they are sent - it used to wait for the 30 s tick (the owner, 2026-09-24: "it takes 20 seconds from when
   // message is responded to in whatsapp to show up on the assistant")
@@ -3145,7 +3147,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const seen = !railRow && tidOf && seenItems.current.get(tidOf);
     // ...the press's own row first (made - a search hit knows if the task is closed), and a kept copy is drawn on the table only: it is the
     // task as it stood when last seen, so it lends no rail row (offRail) - Search drew a closed task's old open row for a beat (owner, live)
-    const row = railRow || (made?.key === asked ? made : null) || (seen ? { ...seen, key: asked, offRail: true } : null);
+    // ...AND A FIRST-EVER OPEN FROM THE TASK'S OWN READ (readRow): held, or asked ahead and still on its way
+    let read = !railRow && !seen && tidOf ? readRow(tidOf, heldTask(tidOf)) : null;
+    let row = railRow || (made?.key === asked ? made : null) || (seen ? { ...seen, key: asked, offRail: true } : null) || read;
     const key = row?.key || asked;
     const ahead = () => {
       rowsDrawn.current += 1; setRailOpen(false); browseDown(); setExpanded(false);
@@ -3168,10 +3172,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...but New's own press, opening the task it just made, keeps the card up - its button spinning - until that task is on the table
     // (holdsNew): put down at the press, the task it was opened over came back under the "…" (the owner, 2026-11-09)
     const held = !made && holdsNew(msgsRef.current, browsingRef.current, pileRef.current?.items, key);
-    if ((made || seen) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
-    setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
-    const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null);
-    if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
+    // ...its read - on its way, else asked now (a cold link: nothing read it ahead) - is waited for (the task's whole answer, tens of ms) and drawn,
+    // and the move goes behind it to fill it in place
+    const go = () => {
+      if ((made || seen || read) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
+      setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
+      const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null);
+      if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
+    };
+    const coming = !row && tidOf ? aheadTask(tidOf) || prefetchTask(api, tidOf) : null;
+    if (coming) coming.then((d) => { if ((read = readRow(tidOf, d))) row = read; go(); }); else go();
   };
   pullRef.current = pull;
   // ...AND BACK OPENS BY THE SAME ROAD, BEFORE ITS ADDRESS IS WRITTEN (appLinks.navBack): the task behind is pulled as a rail press pulls it,
@@ -3428,7 +3438,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // Before paint (layout effect), so the frame that lands the pull is the first one drawn; every render, as the pull may end in any
   // state (busy, the messages, an error).
   const [linkHold, setLinkHold] = useState(() => (request?.kind === "task" && request.fromUrl ? request.n : 0));
-  useLayoutEffect(() => { if (linkHold && (doneReq.current === linkHold || request?.n !== linkHold) && !turnFlight.current) setLinkHold(0); });
+  // ...or until its task stands on the table, drawn from its own read (pull, linkLets): the move goes on behind it and fills it in place
+  useLayoutEffect(() => { if (linkLets(linkHold, { answered: doneReq.current === linkHold || request?.n !== linkHold, moving: turnFlight.current, request, onTable: currentItem })) setLinkHold(0); });
   const holding = !!linkHold && !err && !firstRun;
   // THE ROW DRAWS ONCE (actionRow.useRowHold): from the table's change, a press that leaves the item or one that acts on it, the row drawn
   // last stays up until the new one is whole - the item's verbs, the walk move over (and a cold link's pull), the Advisor's read made

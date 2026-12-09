@@ -1,7 +1,7 @@
 import { syncStatusDelay } from './syncTiming.js';
 
-// One cancellable status reader. Live events prompt a read; periodic reads also
-// discover completion when an event is lost. Elapsed time never means completion.
+// One cancellable status reader. Live events prompt a read; while a sync runs (or the read failed) it also reads by
+// itself (syncStatusDelay). Elapsed time never means completion.
 // `gather`: live events that come in a burst are read ONCE, `gather` ms after the last of them - a press of Next sends two or three
 // (the walk's settle, the rail's, the turn's), and each asked the status again (the overnight walk, 2026-10-26)
 export function observeSync({ read, changed, failed, subscribe,
@@ -22,7 +22,7 @@ export function observeSync({ read, changed, failed, subscribe,
       if (!alive) return;
       const delay = again ? 0 : syncStatusDelay({ running: running || unavailable });
       again = false;
-      timer = schedule(refresh, delay);
+      if (delay != null) timer = schedule(refresh, delay);
     });
     return flight;
   };

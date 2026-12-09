@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 
 import taskuary
-from taskuary import acp, agents, apiagent, clipool, config, guard, sandbox, spawn
+from taskuary import acp, agents, clipool, config, guard, sandbox, spawn
 from taskuary.store import MemoryStore
 if os.name == 'nt': from taskuary import sandbox_win      # ...at collection: its Walled subclasses the Popen the suite's guard replaces
 
@@ -43,16 +43,6 @@ class EveryStartIsWalled(unittest.TestCase):
         (argv,), kw = wall.call_args
         self.assertEqual(argv[0], 'opencode')
         self.assertEqual(kw, {'task': '7', **PIPES, 'cwd': '/work', 'shell': False, 'env': agents.spawn_env(agents.with_cmd(prof, None), extra)})
-
-    def test_an_api_agents_command(self):
-        from taskuary import shellgate
-        s = MemoryStore(); tid = s.create_task({'Title': 'Count the files', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        w, p, b = walled()
-        with w as wall, p, b, mock.patch('taskuary.gate.check', return_value={}), self.assertRaises(Stop):
-            apiagent.run_tool(s, tid, 'sid-w', 'run_command', {'command': 'git status', 'why': 'see'})
-        shell = 'PowerShell' if os.name == 'nt' else 'Bash'
-        wall.assert_called_once_with(shellgate._argv(shell, 'git status'), task=tid, cwd=apiagent.workdir(s, tid), env=apiagent.env_of(s, tid, 'sid-w'),
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True)
 
     @unittest.skipIf(os.name == 'nt', 'the POSIX pane')
     def test_a_posix_pane(self):
@@ -101,6 +91,26 @@ class TheStartGoesThroughTheWall(unittest.TestCase):
         with mock.patch.object(sandbox, 'platform', return_value='mac'), \
              mock.patch.object(sandbox, 'why_not', return_value='the wall is not set up on this Mac'), mock.patch.object(spawn, 'popen') as pop:
             with self.assertRaises(sandbox.WallError): spawn.agent(['cli'], task=7)
+        pop.assert_not_called()
+
+    def test_a_process_started_ahead_is_asked_what_a_start_is_before_it_is_handed_its_task(self):
+        """A connector kept ready (agents._acp_spare) was walled as it started, and its task starts later: the wall is asked again then - can it
+        be built now, his settings as they are today, and on Windows every place made since walled - and nothing is started for the asking."""
+        seen = []
+        win = types.SimpleNamespace(stands=lambda p: seen.append(('wall', p['home'])), sid=lambda: seen and b's2' or b's1', sid_str=lambda s: s.decode())
+        with mock.patch.dict(sys.modules, {'taskuary.sandbox_win': win}), mock.patch.object(taskuary, 'sandbox_win', win, create=True), \
+             mock.patch.object(sandbox, 'home_ready', side_effect=lambda: seen.append('settings') or []), mock.patch.object(spawn, 'popen') as pop, \
+             mock.patch.object(sandbox, 'popen', side_effect=AssertionError('nothing starts')):
+            for plat in ('win', 'mac'):
+                with mock.patch.object(sandbox, 'platform', return_value=plat), mock.patch.object(sandbox, 'why_not', return_value=''):
+                    before = sandbox.stamp(); sandbox.stands()
+                    # ...and whose wall it runs behind is a fact of the process: an agents' user made again since is another's
+                    self.assertEqual((before, sandbox.stamp()), ('s1', 's2') if plat == 'win' else ('mac', 'mac'))
+            self.assertEqual(seen, ['settings', ('wall', str(sandbox.agent_home())), 'settings'])        # ...the ACLs are the Windows wall's alone
+            with mock.patch.object(sandbox, 'platform', return_value='win'), mock.patch.object(sandbox, 'why_not', return_value='not set up yet'):
+                with self.assertRaises(sandbox.WallError): sandbox.stands()
+            with mock.patch.object(sandbox, 'platform', return_value=''), self.assertRaises(sandbox.NoWall): sandbox.stands()
+            self.assertEqual(len(seen), 3)                                                                # ...held before anything is copied or walked
         pop.assert_not_called()
 
 

@@ -382,9 +382,9 @@ def _moment(tid: int) -> str:
     from . import codingchat, general, presswait, workflows
     s, lv = general._live_of(tid), codingchat._live(tid)
     held = [str(r) for r in presswait._held_now()]
-    if not (s or lv or held or workflows.at_work(tid) or general.HANDED.get(tid) or general.PRESSED.get(tid)): return ''
+    if not (s or lv or held or workflows.at_work(tid)): return ''
     owes = getattr(s, 'owes_stop', None)
-    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), general.PRESSED.get(tid), bool(general.HANDED.get(tid)), workflows.at_work(tid),
+    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), workflows.at_work(tid),
            general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None, held]
     return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:8]
 
@@ -621,7 +621,8 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # marked it done" from two weeks before under that mail)
     if presses:
         top = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
-        presses = {r: m for r, m in presses.items() if _row(store, tid, f'p:{r}') or _when(m['createdAt']) >= top}
+        have = _keys(store, tid, [f'p:{r}' for r in presses])
+        presses = {r: m for r, m in presses.items() if f'p:{r}' in have or _when(m['createdAt']) >= top}
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
@@ -1710,7 +1711,7 @@ def _land_row(store, tid: int, u, queued: bool) -> None:
         return
     if st == 'pending' and (queued or u is None): return
     from .conversation import ep
-    with store.lock: put(store, tid, 'card', key, {'what': 'land', 'review': 'land', 'at': p.get('raised') or ep(at) + 1},
+    with store.lock: put(store, tid, 'card', key, {'what': 'land', 'review': 'land', 'at': p.get('raised') or ep(at) + 1, **({'found': p['found']} if p.get('found') else {})},
                          parent=(_turn_at(store, tid, at) or {}).get('Id'), state=st, src='landing')
 
 
@@ -1869,8 +1870,8 @@ def serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tru
 
 
 def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
-    """Is task `tid`'s agent at work, as its chat is read: (at_work, ending, handed, w) - its turn's answer filed and its session not yet let go
-    (`ending`), an input handed over on its turn (`handed`), his oldest line waiting (`w`). One reading for the read (serve) and the writer
+    """Is task `tid`'s agent at work, as its chat is read: (at_work, ending, w) - its turn's answer filed and its session not yet let go
+    (`ending`), his oldest line waiting (`w`). One reading for the read (serve) and the writer
     that writes the chat at rest (rest)."""
     from . import general, taskstate, workflows
     # ...A TURN HELD AT HIS CARD IS STILL AT WORK IN THE LOG (below: drawn as waiting): read as over, it was filed done, and after his press
@@ -1887,15 +1888,11 @@ def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
     # ...AND THE TURN ENDING IS NOT YET A CHAT AT REST (`ending`): what came in while it worked stays by the box until its session lets go -
     # written at the foot then (came_in), the next read (its session still busy, the turn no longer the newest) read it at work again
     with store.lock: t, w = open_turn(store, tid), _waits_from(store, tid)
-    # ...AND AN INPUT HANDED OVER ON IT (general.hand - a saved sign-in typed for the answer that asked it) KEEPS ITS TURN AT WORK until the agent
-    # hears it, where that turn is the chat's newest (below): the browser audit, 2026-11-15 - for the seconds it was typed the chat read
-    # "waiting on you" over the answer that handed it over
-    handed = at_work and bool(general.HANDED.get(tid)) and w is None
-    if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, not general.HANDED.get(tid)     # (a line of his not yet heard keeps it)
+    if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, True     # (a line of his not yet heard keeps it)
     else: ending = False
     if at_work and (h := _halted(store, tid)): at_work = _owed(store, tid, h)
     at_work = at_work or workflows.at_work(tid)           # ...a routine running its steps is at work with no agent at all (flow.turn)
-    return at_work, ending, handed, w
+    return at_work, ending, w
 
 
 _ENDING: dict = {}
@@ -1911,8 +1908,13 @@ class ending:
 
 
 def _job(store, tid: int, whole: int) -> None:
-    "One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after."
-    (catch_up if whole else advance)(store, tid)
+    """One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after.
+    A pass over its cards is one transaction (store.one_write): a card pressed or moved past is written as it now stands, and settled, at once."""
+    if whole:
+        catch_up(store, tid)
+    else:
+        with store.one_write(): advance(store, tid)
+    if whole == REST: rest(store, tid)
     if whole == REST: rest(store, tid)
 
 
@@ -1953,7 +1955,7 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # rest - is the one worker's whole pass (advance_soon), queued here; a first read (`catch`) is served once it has written, a poll is not held
     # (what is at work read first, as the read finds it: what that pass writes is its own news)
     hold_ = origin.hold(store, tid)
-    at_work, ending, handed, w = _at_work(store, tid, hold_)
+    at_work, ending, w = _at_work(store, tid, hold_)
     # ...and a row that reads open over a session of Taskuary's own roads that is in no turn is the worker's to write at rest (rest asks the
     # session's own word): read at work off that row, nothing queued the pass that ends it (a start nothing took stood `starting`, 2026-12-09)
     s = general._live_of(tid)
@@ -1971,10 +1973,9 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
     if at_work and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE and w is None and not workflows.at_work(tid):
-        at_work, ending = False, not general.HANDED.get(tid)
+        at_work, ending = False, True
     # ...and his stop that landed between the check above and the read is his stop in this read too (CI, 2026-12-01: "working" under it)
     if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
-    if handed and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE: at_work, ending, tail['state'] = True, False, 'working'
     # ...and a turn it holds at work while nothing works is drawn over, as a turn over is drawn - its level's rows, never all it wrote (read `over`)
     if not at_work and any(x['kind'] == 'turn' and x.get('state') in LIVE for x in got['items']):
         got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name, over=True); w = got.pop('also')
@@ -2134,7 +2135,8 @@ def asked_in(store, tid: int, turns: list) -> dict:
     if not turns: return {}
     evs = ws.events(store, int(tid))
     live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
-    ids, seen, n, out, said = {t['id'] for t in turns}, set(), {}, {}, {}
+    from .conversation import ep
+    ids, seen, n, out, said, lines = {t['id'] for t in turns}, set(), {}, {}, {}, None
     for i, e in enumerate(evs):
         rid = e['RequestId']
         if e['Kind'] == 'answered': n[said.get(rid, rid)] = n.get(said.get(rid, rid), 0) + 1; continue
@@ -2150,8 +2152,13 @@ def asked_in(store, tid: int, turns: list) -> dict:
         try: choices = json.loads(e.get('ChoicesJson') or '[]') or []
         except ValueError: choices = []
         got = next((a for a in evs[i + 1:] if a['Kind'] == 'answered' and a['RequestId'] == rid), None)
-        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': rid in live and not got,
-                                                                       'answer': (got.get('Text') or '') if got and got.get('Source') == 'owner' else ''})
+        # ...AND A QUESTION HIS TYPED LINE OVERTOOK IS ANSWERED BY THAT LINE (locked rule 4; a replay, 2026-12-09: his line went to the run that
+        # took the task after the one that asked, or to its pane, the asking run's record kept no answer - and the card drew "passed over")
+        if not (open_ := rid in live and not got) and not (got and got.get('Source') != 'owner'):
+            if not got and lines is None: lines = ws.his_lines(store, tid)
+            said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
+        else: said_ = ''
+        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_})
     return out
 
 
@@ -2240,13 +2247,13 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     if task.get('Source') == 'report' and not any(x['id'] == f's:{tid}' for x in out) and (first := next((x for x in out if x['kind'] == 'line'), None)):
         m = next(iter(store.list_messages(tid)), None) or {}
         if (name := str(m.get('SourceName') or m.get('Subject') or '').strip()): first['came'] = name
-    # ...AND WHETHER HE HAS A PART ON THE PAGE, by the one answer the assistant read gives (taskstate.needs_owner) - in the payload that carries
-    # the ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
+    # ...AND THE ONE FACT OF ITS BROWSER (browserview.pane: whether he has a part on its page, the page, and whether it is on his screen) - in the payload that carries the
+    # ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
     # at its opening, its page never drew (the design loop, 2026-11-20)
-    sid = getattr(lv, 'sid', '') or getattr(live, 'sid', '') or ''
-    need = taskstate.needs_owner(ask, taskstate.browser_acts(store, tid), sid)
-    return {'pending': pend, 'needsOwner': need, 'page': taskstate.owner_page(need, sid), 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
-            'started': general.turn_started(tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
+    from . import browserview
+    pg = browserview.pane(store, tid, getattr(lv, 'sid', '') or getattr(live, 'sid', '') or '', ask)
+    return {'pending': pend, 'needsOwner': pg['waits'], 'page': pg if pg['sid'] else None, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
+            'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have

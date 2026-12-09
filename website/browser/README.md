@@ -29,5 +29,8 @@ Use Node 22 (`npm exec --yes --package=node@22 -- node real-run.mjs`).
   screenshot and the walk `goal-<shape>.md`. `goals/` holds the shapes every pass replays - a finding becomes a shape there.
 - `putdown-rail.mjs <out> [routine|plain|card] [--walk] [--closed] [--last] [--slow] [--older]` presses Mark done on a routine's task, a plain
   task and a task whose card waits, and logs every frame's rail from the press: the row must leave in one step, never move first.
+- `measure-idle.mjs [out.json]` counts every `/api` request the page makes while nothing moves (a minute on the rail, a minute on an open
+  task - the target is none) and presses each rail row in turn: the milliseconds to its first frame, the frames its title stood over a
+  spinner, and the reads it waited on. `REC_DIR=<dir>` records the click-through to watch.
 - `allread-end.mjs <out>` walks the demo world to its last FYI batch and presses All read, next: what the table holds each frame, and the
   answer's time.

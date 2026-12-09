@@ -1049,19 +1049,21 @@ class TheList(unittest.TestCase):
         self.assertFalse(any(b.startswith('h:') for b in conversation.flow_breaks({'items': [mail], 'pending': [], 'dropped': ['l-2']}, held)))
 
     def test_his_outside_reply_that_starts_a_turn_stands_above_it_from_the_first_read(self):
-        """The walks, 2026-11-17: his own reply on the thread came in at rest and was handed to the agent (general.hand) - for the ~3 s before
+        """The walks, 2026-11-17: his own reply on the thread came in at rest and was handed to the agent (turnend.start) - for the ~3 s before
         the hand-over was written it sat as a chip by the box under a turn's bare dots, then jumped up into the chat. The input that starts a
         turn is drawn in its place from the first read, the turn under it, and both keep their names once it is heard."""
         self.say('Suggest two.', 'l-one'); self.rest(); next_second()              # an earlier turn: its session stays, at rest
         first = [x['id'] for x in self.list()['items']]
         mid = self.mail('I booked the Harbour Room myself.', own=True)
-        general.hand(self.tid); self.addCleanup(general.hand, self.tid, -1)
+        from taskuary import chatlog
+        chatlog.came_in(self.s, self.tid); turnend.start(self.s, self.tid, handed=True); self.addCleanup(turnend.unstart, self.s, self.tid, True)   # ...as its pass hands it (ingest._spawn)
         got = self.list()
-        # ...drawn in its place from the first read, never a chip by the box; the turn it begins is written at its hand-over, under it
-        self.assertEqual((got['pending'], [x['id'] for x in got['items']]), ([], [*first, f'm:{mid}']), self.kinds(got))
+        # ...drawn in its place from the first read, never a chip by the box; the turn it begins stands starting under it from the hand-over
+        seen = ([x['id'] for x in got['items']], got['items'][-1]['kind'], got['pending'])
+        self.assertEqual((seen[0][:-1], *seen[1:]), ([*first, f'm:{mid}'], 'turn', []), self.kinds(got))
         conversation.hear(self.s, self.tid, [], turn=True)
         got = self.list()
-        self.assertEqual(([x['id'] for x in got['items']][:-1], got['items'][-1]['kind'], got['pending']), ([*first, f'm:{mid}'], 'turn', []))
+        self.assertEqual(([x['id'] for x in got['items']], got['items'][-1]['kind'], got['pending']), seen)
 
     def test_a_message_drawn_never_goes_back_by_the_box_when_a_turn_begins_in_its_second(self):
         """The release run on macOS, 2026-11-12 (the basic flow's check, on seven coding scenarios): the first mail was drawn, a turn began in

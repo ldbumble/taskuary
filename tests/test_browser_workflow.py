@@ -265,20 +265,18 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual(tidy({'T2': 'live.example'}), ['/json/close/T1', '/json/close/T3'])
         self.assertEqual(tidy({'': 'proton.example'}), [])
 
-    def test_work_over_with_nothing_waiting_closes_every_tab_the_one_worked_too(self):
-        """The recorded re-walk, 2026-12-02: the page a post went up on, and a portal's last page after his hand-off, stood open once the turn
-        had ended - tidy keeps the tab worked. The work over and nothing of the task waiting, its browser closes whole; a card that still
-        waits keeps it, only the stray tabs going."""
-        from taskuary import browsergate, card, general
-        s = MemoryStore(); tid = s.create_task({'Title': 'Post the opening hours', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        def end(waiting):
-            with mock.patch.object(browserview, 'state', return_value={'open': True}), mock.patch.object(general, 'at_work', return_value=False), \
-                 mock.patch.object(browsergate, 'owner_tabs', return_value={}), mock.patch.object(card, 'waiting', return_value=waiting), \
-                 mock.patch.object(browserview, 'close') as close, mock.patch.object(browserview, 'put_away') as put:
-                browserview.done_with(s, tid, 'run-a')
-            return close.call_count, put.call_count
-        self.assertEqual(end([]), (1, 0), 'nothing waits: every tab closes')
-        self.assertEqual(end([{'state': 'pending'}]), (0, 1), 'a card waits: only the stray tabs go')
+    def test_a_browser_lives_as_long_as_its_tasks_work_and_closes_once_the_task_is_closed(self):
+        """The owner, 2026-12-09: "browser opening and closing random times is weird." A browser is closed with its session - idled out, or its
+        task closed - never while the task is open: the sweep leaves an open task's browser, and closes a done task's at once."""
+        from types import SimpleNamespace
+        from taskuary import general, terminal
+        s = MemoryStore(); tid = s.create_task({'Title': 'Read the vendor portal', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        sess = SimpleNamespace(sid='run-a', task_id=tid, store=s, busy=False, idle_out=lambda now=None: False)
+        with mock.patch.dict(terminal.SESSIONS, {'run-a': sess}, clear=True), mock.patch.object(browserview, 'close') as close, \
+             mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/'}):
+            general.idle_sweep(); self.assertEqual(close.call_count, 0, 'its task is open: the browser stays')
+            s.update_task(tid, {'Status': 'done'}, 'owner')
+            general.idle_sweep(); close.assert_called_once_with('run-a', tid)
 
     def test_the_tabs_a_turn_left_close_as_the_next_begins_never_under_its_last_words_and_that_turn_is_told(self):
         """Walk 13: the turn ended "open the Trello sign-up tab in the browser pane" and that tab was closed a beat later, at the turn's end. A

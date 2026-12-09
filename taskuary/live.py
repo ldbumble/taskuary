@@ -15,6 +15,8 @@ CHAT = 'chat-changed'
 # the startup catch-up finished (or outlived its wait) with a greeting held for it: the page asks for the greeting again (welcome.py)
 ARRIVE = 'arrive'
 KINDS = (FEED, INGEST, TASK, RUN, CHAT, ARRIVE)
+# what came of a press answered "working" (pressroad): its id, its status and its answer - told as it is, never folded into another's
+PRESS = 'press'
 
 # WHICH WRITES A READ HAS SEEN (the load-once pass, 2026-10-27). Every wake-up about a durable write is stamped `seq` (stamp(), taken
 # once the write committed) and a read is stamped with seq() as it begins: a read whose stamp is at least an event's began after that
@@ -137,6 +139,11 @@ def emit(kind, **payload):
         t.daemon = True
         _timers[kind] = t
         t.start()
+
+
+def tell(msg: dict):
+    """One event to every tab, as it is and at once: each is its own (a press's result), so none waits a window or rides another."""
+    _broadcast(msg)
 
 
 def flush():

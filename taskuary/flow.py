@@ -933,18 +933,22 @@ def repair(store, cfg: dict, run: dict, llm, sid=None) -> dict:
     return compose._rounds(store, llm, REPAIR_SYSTEM, user, compose.MAX_PEEKS, finish, garbled=REPAIR_GARBLED)
 
 
-def apply(store, sid: int, new: list, actor: str, why: str = '') -> list:
-    """Save a repaired list onto the workflow - re-validated, audited - and return what changed."""
+def change(new: list) -> dict:
+    """The config steps `new` are saved as: the steps, and a lone agent step's words and skill as the routine's own (workflows.definition
+    reads the routine's first), so they change together - the one object a change card shows and its press saves."""
+    return {'flow': new, **({'prompt': new[0].get('prompt') or '', 'skill': new[0].get('skill') or ''} if not is_flow({'flow': new}) else {})}
+
+
+def apply(store, sid: int, new: list, actor: str, why: str = '', patch: dict = None) -> list:
+    """Save a repaired list onto the workflow, with `patch` (its clock, its name) in the same save - re-validated, audited - and return what changed."""
     from . import workflows
     src = store.get_source(int(sid))
     if not src: raise RuntimeError('that workflow is gone')
     ok, bad = validate(store, new)
     if not ok: raise RuntimeError(f'the repaired steps do not hold: {bad}')
     cfg = workflows.cfg_of(src); d = diff(steps_of(cfg), new)
-    # ...a lone agent step is the routine's own instructions (workflows: its prompt wins over the step's), so they change together
-    lone = {'prompt': new[0].get('prompt') or '', 'skill': new[0].get('skill') or ''} if not is_flow({'flow': new}) else {}
-    workflows.save(store, {'SourceId': src['SourceId'], 'ConfigPatch': {'flow': new, **lone}}, actor)
-    store.audit('source', src['SourceId'], 'flow_repaired', actor, detail={'why': why[:300], 'diff': d})
+    workflows.save(store, {'SourceId': src['SourceId'], 'ConfigPatch': {**change(new), **(patch or {})}}, actor)
+    if d: store.audit('source', src['SourceId'], 'flow_repaired', actor, detail={'why': why[:300], 'diff': d})
     return d
 
 

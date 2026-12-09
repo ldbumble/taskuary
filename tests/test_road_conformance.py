@@ -39,7 +39,6 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          **{k['name']: {'cli': k['name'], 'acp': bool(k.get('acp'))} for k in clis.KNOWN if k['name'] not in ('claude', 'codex')},
          'card-codex': {'cli': 'codex', 'acp': True, 'card': True},
          'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
-# (an AI card's own loop, apiagent, is not a road here: the owner, 2026-12-06, ruled it deleted - an API card always runs on a harness)
 
 # ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
 # (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours - in its
@@ -344,6 +343,21 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
     assert not rogue, f"a turn's State written outside turnend: {rogue}"
 
 
+def test_a_card_logged_before_the_turn_its_held_call_opens_stands_in_that_turn():
+    """CI's flake on 'no turn was open': the chat's worker logged the card before turnend.hold opened the turn its call is held in, the turn's
+    row landed under the waiting card, and nothing under a waiting card is drawn - the turn was gone from the chat. Forced here in that order:
+    the card is that turn's, drawn in it, whichever was written first."""
+    from taskuary import chatlog, turnend
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'git push', 'wait': 'tok-first'})})
+    chatlog.advance(s, tid)
+    assert s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')), 'the card is logged before the hold begins'
+    assert turnend.hold(s, tid, rid) and turnend.held(s, tid) == rid
+    turns = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
+    assert turns and turns[-1]['state'] == 'working', 'the turn holding at the card is drawn'
+    assert [c.get('review') for c in turns[-1].get('cards') or []] == [rid], 'and the card stands in it'
+
+
 class World:
     "One owner, one task, one road: Taskuary's real server on a loopback port, the road's agent row, every send kept."
     def __init__(self, road, tmp, mp):
@@ -379,6 +393,11 @@ class World:
         mp.setattr(agents, 'connection_brains', lambda store, cfg=None: [(r['cli'], conn)])
         mp.setattr(agents, '_resolve_cmd', lambda name: list(FAKE))
         s.set_setting('assistant_ai', f"cli:{r['cli']}", 'owner')
+        self._serve(mp)
+
+    def _serve(self, mp):
+        from taskuary import learning, outbound, terminal
+        s = self.s
         def out(*a, **k):
             self.sent.append({'to': k.get('to') or (a[2] if len(a) > 2 else ''), 'body': next((x for x in a if isinstance(x, str) and len(x) > 20), '')})
             return {'channel': 'email', 'to': [ERIN], 'cc': []}
@@ -453,16 +472,16 @@ def test_a_road_its_vendors_binary_must_launch(road):
 
 
 def lifecycle(w: World):
-    core = set(agenttools.CORE) | set(agenttools.BROWSING)            # ...a general task with the browser: the same set on every road
+    core = set(agenttools.CORE) | set(agenttools.BROWSING) | {'todos', 'my_task', 'calendar'}     # ...a general task with the browser: every tool
     w.line('Ask Erin to move the renewal call to Thursday')
     # ── TURN 1 ──
-    # ...its session lists its tools once as it opens: the general task's core, whole - one set, the same on every road
+    # ...its session lists its tools once as it opens: every tool of the general task, whole - one set, the same on every road
     assert until(lambda: w.events('listed'), 30), f'{w.road}: the agent never started'
     assert until(lambda: w.calls('find_tools') or w.events('no_server'), 20), f'{w.road}: find_tools never answered: {w.events()}'
     [listed] = w.events('listed')
     if not listed['names']: raise Unwired(f"{w.road} was handed no tools of Taskuary's - every call it would make has nowhere to go")
-    assert set(listed['names']) == core and 'todos' not in listed['names'], f"{w.road} was handed {sorted(listed['names'])}, not the core {sorted(core)}"
-    # ...find_tools with `run` (flaw 14: its session never lists todos): the found tool ran as its own call, at once, once
+    assert core <= set(listed['names']), f"{w.road} was handed {sorted(listed['names'])}, not every tool {sorted(core)}"
+    # ...find_tools with `run` (flaw 14: a session that never listed a tool): the tool ran as its own call, at once, once
     [found] = w.calls('find_tools')
     assert not found['error'] and TODO in found['answer'], f'{w.road}: find_tools(run=...) did not run todos: {found}'
     assert w.todos().count(TODO) == 1, w.todos()
@@ -494,10 +513,10 @@ def lifecycle(w: World):
     assert until(lambda: len(w.events('turn')) == 2 and len(w.calls('end_turn')) == 2 and not w.page()['working'], 40), \
         f'{w.road}: the resumed turn never ended: {w.events()}'
     assert until(lambda: w.said(SECOND), 10), f'{w.road}: its resumed words were never drawn'
-    # ...resumed, never a fresh session: and its opening lists the tool found before, at once
+    # ...resumed, never a fresh session: and its opening lists the same tools
     _, again = w.events('listed')
     assert again['resumed'], f'{w.road}: his next line opened a fresh session, not the one it was working in'
-    assert set(again['names']) == core | {'todos'}, f"{w.road}: resumed it was handed {sorted(again['names'])}"
+    assert set(again['names']) == set(listed['names']), f"{w.road}: resumed it was handed {sorted(again['names'])}"
     assert not w.calls('todos')[0]['error'] and AGENDA in w.calls('todos')[0]['answer'], w.calls('todos')
     # ── EACH THING ONCE, BY TASKUARY'S OWN RECORDS ──
     assert [c['name'] for c in w.events('call')] == ['find_tools', 'propose', 'ask_owner', 'end_turn', 'todos', 'end_turn'], w.events('call')
@@ -506,7 +525,7 @@ def lifecycle(w: World):
     assert len(w.sent) == 1 and w.sent[0]['body'].startswith(LETTER), f'{w.road}: sent {len(w.sent)} times: {w.sent}'
     assert (w.todos().count(TODO), w.todos().count(AGENDA)) == (1, 1), f'{w.road}: to-dos {w.todos()}'
     # ...the transcript: two turns, each call drawn once as the tool it ran (find_tools' run as todos), each card once, each answer once
-    assert len(w.log_rows('turn')) == 2, [r['Body'][:200] for r in w.log_rows('turn')]
+    assert len(w.log_rows('turn')) == 2, [(r['Key'], r['State'], r['Body'][:400]) for r in w.log_rows('turn')]
     assert {t: len(w.steps(t)) for t in ('find_tools', 'todos', 'propose', 'ask_owner', 'end_turn')} == \
         {'find_tools': 0, 'todos': 2, 'propose': 1, 'ask_owner': 1, 'end_turn': 2}, f'{w.road}: steps {[json.loads(r["Body"]).get("name") for r in w.log_rows("step")]}'
     assert sorted(r['Key'] for r in w.log_rows('card')) == sorted(f"r:{r['ReviewId']}" for r in w.cards()), w.log_rows('card')
@@ -515,6 +534,8 @@ def lifecycle(w: World):
     assert not w.rogue, f"{w.road}: a turn's State written outside turnend: {w.rogue}"
     wire = 'acp' if ROADS[w.road]['acp'] else 'live'
     assert [json.loads(r['Body']).get('road') for r in w.log_rows('turn')] == [wire, wire], f"{w.road}: {[r['Body'][:300] for r in w.log_rows('turn')]}"
+    # ...and nothing of a turn outlives it: the thread that stands by for his Stop ends with its turn (agents.run_acp - one stayed per turn)
+    assert until(lambda: not [t for t in threading.enumerate() if t.name == 'acp-stop-backstop'], 5), f'{w.road}: a turn that ended left its stop standing by'
     # ...and no call Taskuary had already answered was made again off the turn's trace (agenttools.made_late)
     made = w.s._rows("SELECT Body FROM comment WHERE TaskId=? AND Body LIKE ?", (w.tid, "Taskuary made the agent's call%"))
     assert not made, f'{w.road}: a call it had made was made again late: {made}'

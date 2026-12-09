@@ -49,14 +49,12 @@ def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None,
             if not woke and judge:
                 general._act(store, tid, 'reading how the turn ended', hooks.judge_ended, store, tid, sid, reply[:4000], then=s.wake, summ=summ, jobs=jobs)
         rid = general.file_summary(store, tid, summ, reply if answer else None)      # ...its answer and its summary, one step
+        # ...AND WHAT IT OWES WAKES IT IN THE SAME FILING (CI, 2026-12-09): woken after, the chat at rest was read between its end and the wake's
+        # start - over an arrival owed an answer, nothing at work
+        cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
+        woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
-    cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
-    woke = woke or not (failed or asks or signing or cards or closing is not None) and owes(store, tid, summ)
     end_ = 'needs_him' if asks or signing or cards else 'working' if woke else 'done'
-    # ...AND ITS BROWSER CLOSES AS IT ENDS, on every road (the walk, 2026-12-02: a finished turn's tabs - a posted page, a portal's last page -
-    # stood open until the next turn began, if one ever did) - where a card or a step still waits only its stray tabs go (browserview.done_with)
-    if end_ == 'done': threading.Thread(target=browserview.done_with, args=(store, tid, sid), daemon=True, name=f'tidy-end-{tid}').start()
-    elif cards and sid: browserview.LEFT[int(tid)] = sid             # ...under a card: it closes once his press ends the row (browserview.row_over)
     ran_on(store, tid, sid, wire or road)
     return {'end': end_, 'filed': rid, 'cards': cards, 'reply': reply, 'summ': summ}
 
@@ -68,11 +66,20 @@ def owes(store, tid: int, summ) -> bool:
     again wakes nobody, and the task reads waiting on him with it (taskstate._left). `summ`: its end_turn's, whose job met excuses a set-aside card."""
     import hashlib
     from . import agenttools, events, general
-    if general.is_dock(store.get_task(tid)) or not (o := agenttools.owed(store, tid, met=isinstance(summ, dict) and summ.get('nothing_left') is True)): return False
-    said = '\n'.join(x['fact'] for x in o)
-    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(said.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
-    try: return bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
-    except Exception as e: return logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
+    # ...AND A JOB IT SAID IS UNMET WITH NOTHING THAT MOVES IT (the replay of real tasks, 2026-12-09: nothing_left false, its steps left on him
+    # only as words - no card, question or check-back - and its turn read done, nothing lit and nothing running): agenttools.unlit's fact, the
+    # same way - once for the steps it left him, so the same end again wakes nobody and the task reads waiting on him (taskstate._left)
+    summ = summ if isinstance(summ, dict) else {}
+    o = [x['fact'] for x in agenttools.owed(store, tid, met=summ.get('nothing_left') is True)]
+    said = '\n'.join(o) or (summ.get('nothing_left') is False and agenttools.unlit(store, tid).strip())
+    if general.is_dock(store.get_task(tid)) or not said: return False
+    key = said + ('' if o else json.dumps(summ.get('on_you') or [], ensure_ascii=False))
+    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
+    start(store, tid)               # ...its turn's row goes straight on to the wake's, starting: never a beat at rest between the two, on any road
+    try: ok = bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
+    except Exception as e: ok = logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False
+    if not ok: unstart(store, tid)
+    return ok
 
 
 def opening(steps: list) -> bool:
@@ -107,7 +114,7 @@ def stop(store, tid: int) -> bool:
     from . import general, terminal
     # ...ONCE A TURN (walk 5, 2026-11-22: Stop pressed fast wrote "You stopped the agent" 10 times): by the turn's clock; with none, a few seconds
     with _STOP_LOCK:
-        began, was = general.turn_started(tid), STOPPED_AT.get(tid, 0)
+        began, was = general.turn_started(store, tid), STOPPED_AT.get(tid, 0)
         if was and (was >= began if began else time.time() - was < STOP_AGAIN): return True
         STOPPED_AT[tid] = time.time()
     s = general.session_for(tid)
@@ -121,7 +128,6 @@ def stop(store, tid: int) -> bool:
     # them takes them as it begins (send_prompt), already heard
     if isinstance(s, general.GeneralSession) and (rows := [r for r in store.list_comments(int(tid), internal=True) if r.get('ActorType') == general.WAITING_TYPE]):
         from . import conversation
-        general.PRESSED[tid] = time.time()
         with store.lock: conversation.hear(store, tid, rows, standing=True); start(store, tid)       # ...one step: the turn under them is a start's from its first read
     return True
 def stopped_start(store, tid: int) -> bool:
@@ -153,7 +159,7 @@ def _cancel(live) -> bool:
 # the start is through, and one that did not happen ends its row; a row nothing stands behind is over (unowned). One accepted while a turn
 # works (his line behind it) waits behind that turn's row, and is the row begun under it the moment that turn ends (_moved_). What this
 # process stands behind is kept beside the rows, by the verbs that write them and nowhere else - so the rail asks without a statement a task
-_BEHIND = weakref.WeakKeyDictionary()      # store -> {task id: (key of the open turn row a start of this process stands behind, it waits behind that turn)}
+_BEHIND = weakref.WeakKeyDictionary()      # store -> {task id: (key of the open turn row a start of this process stands behind, it waits behind that turn, the inputs handed over that hold it, a start of its own holds it)}
 LIVE = ('starting', 'working', 'needs_him')         # a turn's row still open: what its agent writes goes into it
 LIVE_SQL = "State IN ('starting','working','needs_him')"
 ROADS = ('api', 'acp', 'live', 'cli', 'hook', 'run')       # the wire a turn ran on: an API loop, ACP, a kept CLI process, a one-shot CLI, a pane, a routine
@@ -168,50 +174,65 @@ def begin(store, tid: int, key: str, body: dict, *, state: str = 'starting', src
 def _moved_(store, tid: int, key: str, was: str, state) -> None:
     """Turn row `key`, `was` in one state, was written `state` (None: taken off the log) - said by every writer of a turn's State, under the
     store's lock: a start whose own row left `starting` is that turn's now, and one that waited behind a turn at work is, as that turn ends,
-    the row begun under it - never behind one that ended before it began (his Stop on a start is that start's, every line of it)."""
+    the row begun under it - never behind one that ended before it began (his Stop on a start is that start's, every line of it); an input
+    handed over on a turn that answered at once (start `handed`) is still on its way, and is."""
     d = _BEHIND.get(store) or {}
     if state == 'starting' or (e := d.get(int(tid))) is None or e[0] != key: return
-    if not e[1] or state is None or (state not in LIVE and was == 'starting'): d.pop(int(tid))
-    elif state not in LIVE:
+    if state in LIVE: e[1] or d.pop(int(tid))
+    elif state is None or not e[1] or was == 'starting' and not (e[2] and state == 'done'): d.pop(int(tid))
+    else:
         from .events import _ns
-        now = time.time(); d[int(tid)] = (k := f't:{_ns()}', False)
+        now = time.time(); d[int(tid)] = (k := f't:{_ns()}', False, *e[2:])
         store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                          (int(tid), k, 'turn', now, 'heard', json.dumps({'started': now, 'ended': None, 'text': '', 'ahead': True, 'why': {}}), 'starting'))
-def starting(store, tid: int) -> bool:
-    "Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work."
-    return int(tid) in (_BEHIND.get(store) or ())
-def start(store, tid: int, at: float = None, behind: bool = False) -> None:
+def starting(store, tid: int, handed: bool = True) -> bool:
+    """Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work.
+    Not `handed`: one a conversation coming up holds, whatever input is on its way to it besides."""
+    return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and (handed or e[3]))
+def start(store, tid: int, at: float = None, behind: bool = False, handed: bool = False) -> None:
     """A START IS IN FLIGHT ON TASK `tid` FROM HERE: its turn stands `starting` at the chat's foot (the owner, 2026-12-03: he pressed Trust and
     nothing said the agent was starting for about five seconds) - the row the start's hand-over takes over (chatlog._heard), begun here where
     none stands - and the start stands behind it until its turn has it or `unstart` ends it. Nothing begins over a turn at work: the start
     waits behind that turn, and is the row under it as it ends (_moved_) - as one the caller knows is `behind` a start still coming up does
-    (his next line, typed before the first has its agent)."""
+    (his next line, typed before the first has its agent). `handed`: an input handed to its agent (a press told, a mail's pass, a saved sign-in
+    typed) - the start stands until that hand-over is through (unstart `handed`), whatever start ends inside it."""
     from . import chatlog
     tid, was = int(tid), None
     try:
         with store.lock:
             ahead(store, tid, at)
             if not (t := chatlog._live(store, tid)): return
+            # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began); a row
+            # put up for it (ahead) began at the press already
+            # ...and an input handed over on a turn already begun (its row its own, not one put up for a turn on its way) waits behind that turn
+            tb = json.loads(t['Body'] or '{}')
+            behind = behind or t['State'] != 'starting' or handed and not tb.get('ahead')
+            if not (behind or tb.get('ahead')):
+                store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**tb, 'began': at or time.time()}), t['Id'])); store.cx.commit()
             d = _BEHIND.setdefault(store, {}); was = d.get(tid)
             # ...a start already waiting behind this turn still waits behind it, however far the turn has got
-            d[tid] = (t['Key'], behind or t['State'] != 'starting' or bool(was and was[0] == t['Key'] and was[1]))
+            d[tid] = (t['Key'], behind or bool(was and was[0] == t['Key'] and was[1]), (was[2] if was else 0) + handed, not handed or bool(was and was[3]))
     except Exception as e: logger.warning(f'task {tid}: the start was not written to its chat - {e}')
     if not was: _moved(tid)
 def ahead(store, tid: int, at: float = None) -> None:
     """The turn on its way stands `starting` under his press, where none is open - with no start of its own behind it: a hand-over already on
-    its way holds the task at work (general.hand), and its turn takes this row over. One nothing takes is over once the task rests (unowned)."""
+    its way holds the task at work (its own start), and its turn takes this row over. One nothing takes is over once the task rests (unowned)."""
     from . import chatlog
     try:
         with store.lock: chatlog._ahead(store, int(tid), at or time.time(), {})
     except Exception as e: logger.warning(f'task {tid}: the turn on its way was not written to its chat - {e}')
-def unstart(store, tid: int) -> None:
+def unstart(store, tid: int, handed: bool = False) -> None:
     """THE START `start` BEGAN IS THROUGH. Its turn has the row - at work, held, ended: the row says which - or the start did not happen (queued
     for room, refused, failed before its hand-over), and then its row is over: never left reading that something is on its way with nothing
     behind it. A turn in its first beat, or a line a live agent was just handed (general.working), keeps the row: that turn is starting."""
     from . import chatlog, general
     tid = int(tid)
-    with store.lock: e = (_BEHIND.get(store) or {}).pop(tid, None)
-    if not e: return
+    with store.lock:
+        e = (d := _BEHIND.get(store) or {}).get(tid)
+        if not e or handed > e[2]: return
+        # ...an input still on its way to the agent holds it (start `handed`), and so does the conversation coming up it was handed to
+        if (n := e[2] - handed) or handed and e[3]: d[tid] = (*e[:2], n, handed and e[3]); return
+        d.pop(tid)
     _moved(tid)
     try:
         if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid, True): return
@@ -245,10 +266,11 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
     b = json.loads(last['Body'] or '{}') if last else {}
     live = bool(last) and last['State'] in LIVE
     new = {**({'cont': last['Key']} if last else {}), 'started': time.time(), **(body or {}),
-           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')), ('waits_on', live and b.get('waits_on'))) if v}}
+           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')), ('waits_on', live and b.get('waits_on')),
+                                ('began', live and (b.get('began') or b.get('started')))) if v}}
     behind = live and (e := (_BEHIND.get(store) or {}).get(int(tid))) and e[0] == last['Key'] and _BEHIND[store].pop(int(tid))
     if live: close_row_(store, last, 'done')
-    if behind: _BEHIND[store][int(tid)] = (key, behind[1])           # ...a start in flight stands behind the row its turn goes on in
+    if behind: _BEHIND[store][int(tid)] = (key, *behind[1:])          # ...a start in flight stands behind the row its turn goes on in
     return store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                             (int(tid), key, 'turn', time.time(), src or last['Src'], json.dumps(new, default=str), last['State'] if live else 'working')).lastrowid
 
@@ -276,19 +298,33 @@ def _open_(store, tid: int, where: str = LIVE_SQL):
 def at(store, tid: int):
     "Where the newest turn of task `tid` stands while it is open - starting, working or needs_him - None once it is over, or with none."
     with store.lock: return (_open_(store, tid)[0] or {}).get('State')
+def opened_(store, tid: int):
+    """THE TURN A HELD CALL IS IN, OPEN BEFORE ANYTHING OF IT IS LOGGED: the open turn of task `tid`, else one begun here - a call held with no
+    turn of its own in the chat yet (a CLI he typed to in its pane, its log not read so far) has its turn from here, as its first step would
+    begin it (chatlog.step) - never after his Stop, which nothing of the agent's follows. Under the store's lock. -> (row, body), (None, {})."""
+    if (o := _open_(store, tid))[0]: return o
+    last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+    if last and last['State'] == 'stopped': return None, {}
+    n = store.cx.execute("SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)).fetchone()[0]
+    if not last:
+        from . import chatlog
+        chatlog.opener(store, tid)              # ...under what started the task, as its first answer or card opens on it
+    go_on_(store, tid, last, f"{last['Key']}+{n}" if last else f't:held:{n}', src='held'); store.cx.commit()
+    return _open_(store, tid)
+def raising(store, tid: int) -> None:
+    """A CARD THAT HOLDS ITS CALL IS BEING RAISED (store.add_review): its turn is opened first, so the card is logged in it - whichever of the
+    chat's worker and the hold comes next (CI, 2026-12-09: the worker logged the card, the hold then opened the turn under it, and a turn
+    under a waiting card is not drawn)."""
+    from . import chatlog
+    with store.lock:
+        if opened_(store, tid)[0] is None: return
+    chatlog._poke(store, tid)
 def hold(store, tid: int, on) -> bool:
     "THE TURN AT WORK ON TASK `tid` IS HELD AT HIS CARD `on` (a review's id, the landing question, a held call's token): its row reads needs_him."
     from . import chatlog
     with store.lock:
-        t, b = _open_(store, tid)
-        # ...a call held with no turn of its own in the chat yet (a CLI he typed to in its pane, its log not read so far) has its turn from here,
-        # as its first step would begin it (chatlog.step) - never after his Stop, which nothing of the agent's follows
-        if not t:
-            last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-            if last and last['State'] == 'stopped': return False
-            n = store.cx.execute("SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)).fetchone()[0]
-            go_on_(store, tid, last, f"{last['Key']}+{n}" if last else f't:held:{n}', src='held')
-            t, b = _open_(store, tid)
+        t, b = opened_(store, tid)
+        if not t: return False
         if (t['State'], b.get('waits_on')) == ('needs_him', on): return False
         store.cx.execute("UPDATE chatlog SET State='needs_him', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps({**b, 'waits_on': on}, default=str), t['Id'])); store.cx.commit()
         _moved_(store, tid, t['Key'], t['State'], 'needs_him')
@@ -304,6 +340,11 @@ def release(store, tid: int) -> bool:
         store.cx.execute("UPDATE chatlog SET State='working', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), t['Id'])); store.cx.commit()
     chatlog._poke(store, tid)
     return True
+def began(store, tid: int):
+    """WHEN THE TURN OPEN ON TASK `tid` BEGAN - his press that wrote its row (start), else its own start - through every row it went on in
+    (go_on_ `began`): the turn's one clock, kept on its row, never a mark of the process that a restart loses or a later turn reads. None with none open."""
+    with store.lock: b = _open_(store, tid)[1]
+    return b.get('began') or b.get('started')
 def held(store, tid: int):
     "What the turn at work on task `tid` is held at (hold's `on`), None where it is not held - read from its row."
     with store.lock: t, b = _open_(store, tid, "State='needs_him'")

@@ -635,7 +635,7 @@ def run_python_script(cfg):
 
 
 def run_mcp(cfg):
-    """{"cmd", "args", "tool", "tool_args"} - call any MCP server's tool. See mcp.py."""
+    """{"tool": "<name>", "tool_args": {...}} - call a tool of the card's MCP server; with no "tool", its tools are listed."""
     from .mcp import run_report
     return run_report(cfg)
 
@@ -2572,13 +2572,12 @@ class Said(ValueError):
     it again"; the agent made its query right and it ran). Whose fault a system's no is, no door can know: it is told what the system said,
     with the way on."""
     def __init__(self, t: str, e: Exception):
-        import json
-        from .agenttools import refusal
+        from .agenttools import call_of, refusal
         from .docsync import system_call
         # ...with the call its manual shows (the replay, 2026-12-09: refused three times in one turn on the words "call it again made right" alone)
         super().__init__(refusal(f"{t} did not run it. It said: {' '.join(str(e).split()) or type(e).__name__}",
-                                 "where its words name what is wrong with the call, call it again made right - its manual's call is run_system "
-                                 f'{json.dumps(system_call(t), ensure_ascii=False)} - else go on without it and tell the owner what it said'))
+                                 "where its words name what is wrong with the call, call it again made right - its manual's "
+                                 f"{call_of('run_system', system_call(t))} - else go on without it and tell the owner what it said"))
 def ran(t: str, cfg: dict):
     "Executor `t` run on `cfg`: what it gave - and what it raised that is no refusal of Taskuary's own, as what the system said (Said)."
     try: return REGISTRY[t](cfg)

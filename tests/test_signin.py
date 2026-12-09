@@ -387,7 +387,8 @@ class Asking(unittest.TestCase):
         def working():     # ...read as the chat reads it, the turn at work its last
             with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
                 c = conversation.items(self.s, self.tid); turn = next(x for x in reversed(c['items']) if x['kind'] == 'turn')
-                return c['working'] and turn['state'] == 'working'
+                return c['working'] and turn['state'] in ('starting', 'working')
+        conversation.hear(self.s, self.tid, turn=True)          # ...the turn that asks for it
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
@@ -395,7 +396,7 @@ class Asking(unittest.TestCase):
             self.assertTrue(working(), 'at work while the saved sign-in is typed, over the answer that handed it over')
             # ...and the chat's session says so of itself, where the header and the rail read it: not parked waiting on him
             parked = general.GeneralSession.__new__(general.GeneralSession)
-            parked.alive, parked.busy, parked.spoke, parked.task_id = True, False, True, self.tid
+            parked.alive, parked.busy, parked.spoke, parked.task_id, parked.store = True, False, True, self.tid, self.s
             self.assertFalse(parked.waiting(), 'the session is not waiting on him while the saved sign-in is typed')
             go.set(); self.wait_for(lambda: sess.said)
             self.wait_for(lambda: not general.starting(self.s, self.tid), secs=15)
@@ -415,9 +416,9 @@ class Asking(unittest.TestCase):
             def send_prompt(self, text, as_owner=True): self.said.append(text)
         sess, typing, go = Chat(), threading.Event(), threading.Event()
         def fill(*a, **k): typing.set(); go.wait(10)
-        def last():        # ...read as the chat reads it; the stand-in session is no session to read steps from
+        def last():        # ...read as the chat reads it (the turn that handed it over; the one it wakes starts under it); the stand-in session is no session to read steps from
             with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn'), None)
+                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn' and x.get('steps')), None)
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
             # ...the answer is filed a moment after the ask (general._file), while the saved one is going in
@@ -1503,14 +1504,15 @@ def test_every_open_ask_carries_its_kind_and_site_so_the_page_never_reads_the_id
     assert ws._public_request(e)['ask'] == 'signin' and ws._public_request(e)['site'] == 'toll.example'
 
 
-# WHETHER HE HAS A PART ON THE PAGE is the server's one answer (taskstate.needs_owner) - the page rebuilt it from the ask's id
+# THE ONE FACT OF A TASK'S BROWSER is the server's (browserview.pane): whether he has a part on its page, and whether it is on his screen
 def test_the_server_says_whether_he_is_needed_on_the_page():
-    from taskuary import taskstate
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the toll statement', 'Kind': 'general', 'Status': 'open'}, 'owner')
     act = lambda sid: {'DraftText': json.dumps({'action': 'browser_act', 'sid': sid})}
-    assert not taskstate.needs_owner(None) and not taskstate.needs_owner({'ask': 'question'})
-    assert taskstate.needs_owner({'ask': 'signin', 'site': 'bank.example'}) and taskstate.needs_owner({'ask': 'turn'})
-    assert taskstate.needs_owner(None, [act('s1')], 's1') and not taskstate.needs_owner(None, [act('s2')], 's1')
-    assert not taskstate.needs_owner(None, [{'DraftText': json.dumps({'action': 'shell_act', 'sid': 's1'})}], 's1')
+    waits = lambda ask, acts=(), sid='': browserview.pane(s, tid, sid, ask, list(acts))['waits']
+    assert not waits(None) and not waits({'ask': 'question'})
+    assert waits({'ask': 'signin', 'site': 'bank.example'}) and waits({'ask': 'turn'})
+    assert waits(None, [act('s1')], 's1') and not waits(None, [act('s2')], 's1')
+    assert not waits(None, [{'DraftText': json.dumps({'action': 'shell_act', 'sid': 's1'})}], 's1')
 
 
 # ...AND IT RIDES THE PAYLOAD THAT CARRIES THE ASK (chatlog.beside), every kind's: a coding task read its chat's own state once at opening, so
@@ -1527,12 +1529,19 @@ def test_the_chat_payload_says_whether_he_is_needed_on_the_page():
 
 def test_the_payload_that_says_he_is_needed_on_a_page_carries_that_page():
     """Walk 6: after a reload the chat drew at its whole width, and narrowed to its half a beat later, once the page's session list and the
-    view's own read of the browser answered. The payload that says he has a part on a page carries that page and its live session, so the
-    first paint already stands beside it; none where he has no part, or no live session."""
-    from taskuary import browserview, taskstate
+    view's own read of the browser answered. The payload carries the browser's one fact and its live session, so the first paint already
+    stands beside it - a page the agent works in too, no step of his on it (the owner, 2026-12-09); none with no live session."""
+    from taskuary import general, taskstate
+    s = MemoryStore(); tid = s.create_task({'Title': 'Comment the ledger totals', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
+    live = mock.Mock(sid='gal1', hears_mid_turn=lambda: True)
     with mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': 'https://portal.vendor.example/login', 'port': 9}):
-        assert taskstate.owner_page(True, 'gal1') == {'open': True, 'url': 'https://portal.vendor.example/login', 'sid': 'gal1'}
-        assert taskstate.owner_page(False, 'gal1') is None and taskstate.owner_page(True, '') is None
+        with mock.patch.object(taskstate, 'asking', return_value={'ask': 'turn', 'request_id': 'yourturn:1', 'text': 'sign in'}):
+            with mock.patch.object(general, '_live_of', return_value=live): got = chatlog.beside(s, tid, [], False, None)['page']
+            assert (got['open'], got['url'], got['sid'], got['shown']) == (True, 'https://portal.vendor.example/login', 'gal1', True), got
+            assert chatlog.beside(s, tid, [], False, None)['page'] is None, 'no live session'
+        with mock.patch.object(taskstate, 'asking', return_value=None), mock.patch.object(general, '_live_of', return_value=live):
+            got = chatlog.beside(s, tid, [], False, None)
+            assert got['needsOwner'] is False and (got['page']['shown'], got['page']['waits']) == (True, False), got
 
 
 def test_a_press_of_done_is_told_as_a_press_never_as_a_sign_in():

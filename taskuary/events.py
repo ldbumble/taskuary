@@ -290,10 +290,10 @@ def _state(store, r: dict) -> dict | None:
     passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
                                                          "ORDER BY Id DESC LIMIT 1", (tid,))
     by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
-    # ...and the ending Taskuary put under a post's words (signatures.post_said), as the card holds them - his edit that took it off says nothing
+    # ...and his post signature as the card holds it (signatures.post_said) - as his press left it, else as raised: one he emptied says nothing
     from . import signatures
-    from .cardqueue import _p
-    signed = signatures.post_said(store, went(r) or went(r, _p(r))) if proposals.is_post(_p(r)) else ''
+    from .cardqueue import _p, _pressed
+    signed = signatures.post_said(_pressed(r) or _p(r)) if proposals.is_post(_p(r)) else ''
     return dict(**({'signed': signed} if signed else {}),rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v))

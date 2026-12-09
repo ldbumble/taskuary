@@ -141,7 +141,11 @@ def list_tools(cfg) -> list:
 
 
 def run_report(cfg):
-    """Report executor: call cfg['tool'] and return (headline, text content)."""
+    """Report executor: call cfg['tool'] and return (headline, text content) - with no tool named, the server's tools: each by name, whether
+    its server marks it read-only, and what it does (a read: nothing is called)."""
+    if not str(cfg.get('tool') or '').strip():
+        ts = list_tools(cfg)
+        return f"{len(ts)} tool{'' if len(ts) == 1 else 's'}", '\n'.join(f"{t['name']} ({'reads' if t['read_only'] else 'not marked read-only'}): {t['description']}" for t in ts)
     c = _session(cfg)
     try:
         args = cfg.get('tool_args') or {}

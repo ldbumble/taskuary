@@ -969,8 +969,11 @@ def send_smtp(store, c, to: list, subject: str, body: str, in_reply_to: str = No
             except smtplib.SMTPAuthenticationError as e:
                 raise RuntimeError(f'{GOOGLE_REFUSED} for {user} - press Sign in with Google on the Gmail card again.') from e
         else: S.login(user, c['Secret'])
-        S.sendmail(user, list(to) + cc + bcc, m.as_string())
-    # ...and the Message-ID it went with: the app's own record of the send (channels.record_sent), so an answer to it finds its task
-    return {'channel': 'email', 'to': to, 'cc': cc, 'bcc': bcc, 'mailbox': user, 'threaded': bool(in_reply_to),
+        off = S.sendmail(user, list(to) + cc + bcc, m.as_string()) or {}
+    # ...and the Message-ID it went with: the app's own record of the send (channels.record_sent), so an answer to it finds its task - and whom
+    # it went to AS THE SERVER TOOK THEM: one it refused never got it, and is never said to have (outbound.review_envelope, not_reached)
+    took = lambda xs: [a for a in xs if a not in off]
+    return {'channel': 'email', 'to': took(to), 'cc': took(cc), 'bcc': took(bcc), 'mailbox': user, 'threaded': bool(in_reply_to),
             'attached': [f['name'] for f in (attachments or [])], 'message_id': m['Message-ID'],
-            'refs': list(references or ([in_reply_to] if in_reply_to else []))}
+            'refs': list(references or ([in_reply_to] if in_reply_to else [])),
+            **({'refused': {a: ' '.join(str(c) if not isinstance(c, bytes) else c.decode(errors='replace') for c in w).strip() for a, w in off.items()}} if off else {})}

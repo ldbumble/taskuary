@@ -6,8 +6,7 @@ import { shared } from "./singleFlight.js";
 
 export const DEFAULT_RATIO = 0.58;          // the browser's share of the width
 export const MIN_RATIO = 0.3, MAX_RATIO = 0.8;
-const KEY_RATIO = "tq-browser-ratio", KEY_FOLD = "tq-browser-folded";
-const foldKey = (sid) => sid ? `${KEY_FOLD}.${sid}` : KEY_FOLD;
+const KEY_RATIO = "tq-browser-ratio";
 
 export const clampRatio = (r) => (Number.isFinite(r) ? Math.min(MAX_RATIO, Math.max(MIN_RATIO, r)) : DEFAULT_RATIO);
 // the pointer's position across the whole split, as the browser's share (it sits on the right)
@@ -17,10 +16,7 @@ export const savedRatio = () => {
   try { return clampRatio(parseFloat(localStorage.getItem(KEY_RATIO))); } catch { return DEFAULT_RATIO; }
 };
 export const rememberRatio = (r) => { try { localStorage.setItem(KEY_RATIO, String(clampRatio(r))); } catch { /* private mode */ } };
-// Folding is a choice about THIS browser, not every browser opened in the future. The old global
-// key made one Fold click hide every later session, which looked exactly like navigation failed.
-export const savedFold = (sid) => { try { return localStorage.getItem(foldKey(sid)) === "1"; } catch { return false; } };
-export const rememberFold = (f, sid) => { try { localStorage.setItem(foldKey(sid), f ? "1" : "0"); } catch { /* private mode */ } };
+
 
 // Letterbox a frame into a box: the page is drawn whole and centred, never cropped or stretched.
 // Returns the drawn rectangle and the scale from page pixels to canvas pixels.
@@ -187,16 +183,15 @@ export const shortUrl = (u, max = 64) => {
 // an empty tab took it: a black about:blank beside an agent that only searched and asked where and when. Nothing shows - no view, no
 // chip - until the agent opens a page; a sign-in, a hand-over and a held act all wait on one (isBlankPage below).
 export const showsBrowser = (open, url) => !!open && !isBlankPage(url);
-// ...A CHAT'S PAGE (`quiet`) only while he has a part on it (`need`), once read for the step handed (`fresh`) - or one he opened himself (`mine`).
-// A page ALREADY ON HIS SCREEN (`was`) stays through a step handed again and read afresh (round-3 walk 2: after a reload the chat went 811 -> 361
-// -> 811 -> 361 px as the same step was handed again under a page already shown); a coding canvas keeps the view once seen (`kept`)
-export const pageShown = ({ quiet, need, fresh, was, mine, kept, open, url }) =>
-  showsBrowser(open, url) ? (quiet ? (need && (fresh || was)) || mine : true) : !quiet && kept;
+// ...AND WHETHER IT IS ON HIS SCREEN IS THE SERVER'S ONE FACT (browserview.pane `shown`: open on a page, until he hides it - the owner, 2026-12-09:
+// "leave open if doing something (with hide button of course)"), the same fact its agent's answers say. The view only lays it out: a browser
+// open on a page has its pane - folded to its chip where that fact says it is not shown - and a coding canvas keeps the view once seen (`kept`)
+export const pageShown = ({ quiet, kept, open, url }) => showsBrowser(open, url) || (!quiet && !!kept);
 // ...WHAT THE VIEW READS OF ITS BROWSER: its own read once one of this session's answered (`read`, its `sid`; `fresh` once it answered the step
-// handed last) - until then the page the payload that says `need` carries (taskstate.owner_page), read for that step. Walk 6: after a reload
-// the chat drew whole, and narrowed to its half 0.5-5 s on, when the view's first read answered - the first paint is final. -> {browser, fresh}
-export const paneRead = ({ sid, read, need, page, readFor, handed }) => {
-  const own = !!sid && read?.sid === sid, seeded = !own && !!need && !!page;
+// handed last) - until then the fact the chat's payload carries (`page`). Walk 6: after a reload the chat drew whole, and narrowed to its half
+// 0.5-5 s on, when the view's first read answered - the first paint is final. -> {browser, fresh}
+export const paneRead = ({ sid, read, page, readFor, handed }) => {
+  const own = !!sid && read?.sid === sid, seeded = !own && !!page;
   return { browser: seeded ? page : read || { open: false, url: "" }, fresh: own ? readFor === handed : seeded };
 };
 
@@ -206,10 +201,6 @@ export const paneRead = ({ sid, read, need, page, readFor, handed }) => {
 // (`claim`: a click in the pane, Take over, the window coming back) - never a background tab's resize.
 export const mayShape = (hidden, focused, claim = false) => !hidden && (!!claim || !!focused);
 
-// ONLY BROWSING TAKES ROOM (the owner, 2026-10-09: "only browser use should take up space in the chat box"). An agent
-// that opens a file of its own in its browser - rendering a mock receipt to test against - is not out on the web: the
-// pane stays folded to its chip, one click from showing, and unfolds by itself once the agent goes to a real address.
-export const isLocalPage = (url) => /^file:/i.test(String(url || "").trim());
 // AN EMPTY TAB IS NOT A PAGE (the owner, 2026-11-03): a Chrome launched for a task marked "needs a browser" sat on about:blank as half the
 // canvas - "an empty tab, live" - on a task the agent answered without one. It takes no room at all (showsBrowser)
 export const isBlankPage = (url) => { const u = String(url || "").trim(); return !u || /^about:/i.test(u); };
@@ -220,7 +211,7 @@ export const waitsOnPage = (asking) => isTurn(asking) || isSignin(asking);
 // THE ONE LAYOUT OF THE BROWSER PANE, for every slot it is drawn in - a chat task, a coding task, a Wall tile, a setup's terminal (the design
 // loop, 2026-11-20: three rules - layoutFor's chip under 700/560 with a view stacked over the chat, quietLayout's chip under 420 - drew the same
 // hand-over as a chip on a coding task and a split on a chat task). The view sits BESIDE the chat, never above it and never over the task list;
-// only a phone's width gets the chip, the view as a link. `folded`: the owner's own Fold (or an agent's own file it opened, isLocalPage)
+// only a phone's width gets the chip, the view as a link. `folded`: the server's fact says it is not on his screen - his Hide, or an agent's own file (browserview.pane)
 export const CHIP_BELOW = 420;
 export const paneLayout = (width, open, folded = false) => (!open ? "none" : width > 0 && width < CHIP_BELOW ? "chip" : folded ? "folded" : "split");
 // the layouts where the view itself is on screen, so what waits on it (a held act, the owner's turn) is drawn on it
@@ -266,22 +257,13 @@ export const pageOpen = (page) => !page || (!page.gone && page.on !== false);
 export const pageWhy = (fill, open) => (open ? { head: "The page is open beside this card - ", tail: fill ? "sign in there" : "do the step there, then press I'm done." }
   : { head: "The page is not open on your screen - ", tail: fill ? " and sign in there" : ", then do the step there and press I'm done." });
 export const PAGE_SHOW = "tq-page-show";          // the card's Open the page: the view of the step unfolds and is read afresh (SessionPane)
-// ...AND A PAGE HE OPENED HIMSELF - a web link pressed in the chat (md.jsx TaskLinks) - is shown beside it as a step of his is, until he folds it:
-// a chat's view is otherwise drawn only while he is needed on it. By session, so a run the press itself started shows it once it is up
-const LINKED = new Set();
-export const linkOpened = (sid) => { LINKED.add(String(sid)); window.dispatchEvent(new Event(PAGE_SHOW)); };
-export const isLinked = (sid) => !!sid && LINKED.has(String(sid));
+// ...AND A PAGE HE OPENED HIMSELF - a web link pressed in the chat (md.jsx TaskLinks) - is shown by the server's fact (browserview.open_link):
+// the view is only told to read it now
+export const linkOpened = () => window.dispatchEvent(new Event(PAGE_SHOW));
 // ...ONE OPENING OF A LINK AT A TIME (his live app, 2026-12-02: one link pressed again while its page loaded - four opens of it, each a new tab
 // loading the same page, one after another on the one browser, the last answered 6.7 s after the press): a press while the same link of the
 // same task is still opening joins that opening; the next press after it is an opening of its own. `post(tid, url)` opens it.
 export const linkOpener = (post) => { const going = new Map(); return (tid, url) => shared(going, `${tid}|${url}`, () => post(tid, url)); };
-export const unlink = (sid) => LINKED.delete(String(sid));
 
 // ONE THING IN FRONT OF HIM AT A TIME (the owner's rule): his turn on the page, else the held step that waits for his Approve - never both
 export const pageBars = (turn, held = []) => (turn ? { turn, held: [] } : { turn: null, held });
-
-// A CHAT TASK SHOWS THE BROWSER ONLY WHEN THE OWNER IS NEEDED ON IT (the owner, 2026-11-05: "for browser we don't really want to show it
-// unless they need login ... Browser should open side by side not top/bottom"). The agent browsing is a "Working on this…" line in the
-// chat and nothing more; the page is drawn for a sign-in or a code the vault does not keep (a `signin:` ask), a hand-over - a captcha,
-// a step only a person may do (isTurn) - or a step it held for Approve (heldOn). A saved sign-in raises no ask (signin.needs), so it
-// is never drawn. Then it is laid out as every pane is (paneLayout).

@@ -6,7 +6,6 @@ import { Badge, Box, Button, CircularProgress, IconButton, ListItemIcon, ListIte
   useMediaQuery } from "@mui/material";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
-import { pollWhileVisible } from "./visible.js";
 import { holdLive, onLive } from "./live.js";
 import { ThemeToggle } from "./AppThemeProvider.jsx";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -95,10 +94,12 @@ function Bell({ onGo, onAsk }) {
   const load = useCallback(async () => {
     try { const { data } = await api.get("/api/problems"); setItems(data.data || []); setNews(data.news || []); } catch { /* the bell is optional */ }
   }, []);
-  useEffect(() => pollWhileVisible(load, 30000), [load]);
   // a connection that failed on a sync is said HERE, not on the rail's clock line (the owner, 2026-10-23), so the bell reads
-  // again when a sync's status lands rather than up to 30 s later - and drops the entry as soon as the connection works
-  useEffect(() => onLive("ingest-status", load, { wait: 1000, max: 5000 }), [load]);
+  // again when a sync's status lands - and drops the entry as soon as the connection works
+  // ...AND WHEN ANYTHING ELSE IS WRITTEN, never by the clock (the owner, 2026-12-09: /api/problems 2539 times in his log, every 30 s on
+  // every page): what fails is a sync, a report's run or a send, and each is a write that is pushed - read once a burst has passed,
+  // at most as often as the clock read it
+  useEffect(() => { load(); return onLive(["ingest-status", "feed-changed", "task-changed"], load, { wait: 2000, max: 30000 }); }, [load]);
   const n = items.length;
   const put = async (p) => {
     setBusy(p.key);
@@ -222,8 +223,7 @@ function StaleBuild() {
     if (import.meta.env.VITE_DEMO === "1") return undefined;
     // the dev server's page names no hashed bundle: the first build the server reports stands in for its own
     let mine = loadedAsset();
-    // `act`: only on load, focus and a socket (re)connect - the cheap moments a restart shows up at. The minute poll
-    // keeps only the line, so the page never reloads under someone reading it.
+    // `act`: on load, focus and a socket (re)connect - the moments a restart shows up at.
     // ...one read for the load and the socket's first hello, which land together: two GETs of the same build at every start (the
     // overnight setup walk, 2026-10-26). A hello seconds later - a restart's - is read as before.
     let last = 0;
@@ -237,12 +237,12 @@ function StaleBuild() {
         if (act && buildMove(mine, data, { busy: isBusy(), reloaded: reloadedFor() }) === "reload" && markReloaded(data.asset)) window.location.reload();
       }).catch(() => {});
     };
+    // ...and never by the clock: a server on a new build is a server that restarted, and its coming back is said on the socket (hello)
     check(true);
-    const t = setInterval(() => check(false), 60000);
     const onFocus = () => check(true);
     window.addEventListener("focus", onFocus);
     const off = onLive("hello", () => check(true, true));
-    return () => { clearInterval(t); window.removeEventListener("focus", onFocus); off(); };
+    return () => { window.removeEventListener("focus", onFocus); off(); };
   }, []);
   if (!stale) return null;
   const restart = /restart/.test(stale);
@@ -440,7 +440,7 @@ export default function TaskHubPage() {
     })();
   }, []);
   const liveRows = useCallback((rows) => setRaisedQueue((q) => pruneHandRaises(q, rows)), []);
-  useHandRaise(onRaise, 8000, liveRows);
+  useHandRaise(onRaise, liveRows);
   // A MEETING FIFTEEN MINUTES OUT (meetingAlert.js, the owner 2026-11-09): the hand raise's sound and desktop popup, and a notice with
   // Prepare that stands until it is pressed, closed or the meeting begins
   const [meeting, setMeeting] = useState(null), [prepping, setPrepping] = useState(false);

@@ -316,8 +316,14 @@ KINDS = {'reply': lambda s, t: reply(s, t), 'act': lambda s, t: act(s, t, {'acti
          'bulk': lambda s, t: s.add_review({'TaskId': t, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Ray', 'Batch': 'b1',
                                             'Deliver': json.dumps({'to': ['ray@northwind.example']})}),
          'tabs': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'x_post', 'text': 'A good quarter.'}, Batch='t1'),
-         'questions': lambda s, t: act(s, t, {'action': 'questions', 'questions': [{'question': 'Which ledger?', 'choices': ['Northwind', 'Payworth']}]},
-                                       'the agent proposes to answer its questions')}
+         'questions': lambda s, t: act(s, t, {'action': 'questions', 'questions': [{'question': 'Which ledger?', 'choices': ['Northwind', 'Payworth']}]}, 'Which ledger?'),
+         'email': lambda s, t: s.add_review({'TaskId': t, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Gail - the plan is attached.',
+                                             'Deliver': json.dumps({'to': ['gail@northwind.example'], 'subject': 'Plan'})}),
+         # ...a write on a connected system; and a connector's own act whose connection was never set up
+         'tool': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'intacct_bill', 'vendor': 'Payworth', 'vendor_id': 58, 'lines': [{'account': 7, 'amount': 120.5}]},
+                                  'the agent proposes to create a bill in Sage Intacct'),
+         'comment': lambda s, t: act(s, t, {'action': 'run_tool', 'type': 'jira_comment', 'item': 'LED-7', 'text': 'Done.'}, 'the agent proposes to comment on LED-7'),
+         'signature': lambda s, t: act(s, t, {'action': 'add_signature', 'form': 'The W-9'}, 'the form needs your signature')}
 AT = '2026-11-23 10:00:00'
 STATES = {'pending': ({}, ''), 'pressed': ({'DeliveryState': 'sending'}, ''),
           'done': ({'Status': 'approved', 'DecidedBy': 'owner', 'DecidedAt': AT}, 'approved'),
@@ -336,7 +342,7 @@ def matrix():
     "A world of one card per state × kind - (kind, state, mark, review row), each on its own task so no card queues behind another."
     from taskuary import cardqueue
     s, out = MemoryStore(), []
-    cells = [(k, st, kw, m) for k in KINDS for st, (kw, m) in STATES.items() if not (st == 'pressed' and k in ('act', 'held', 'closeout', 'tabs'))]
+    cells = [(k, st, kw, m) for k in KINDS for st, (kw, m) in STATES.items() if not (st == 'pressed' and k in ('act', 'held', 'closeout', 'tabs', 'tool', 'comment', 'signature'))]
     cells += [(k, st, kw, m) for st, (k, kw, m) in ONLY.items()]
     for k, st, kw, m in cells:
         tid = task(s, f'{k} {st}'); rid = KINDS[k](s, tid)
@@ -388,19 +394,26 @@ def test_the_rows_the_components_draw_are_the_servers_views():
     assert json.loads(FIXTURE.read_text(encoding='utf-8')) == now, 'the server views changed: run with UPDATE_CARD_VIEWS=1 and look at what the components draw'
 
 
-def test_a_cards_record_lists_only_the_presses_its_card_draws_for_every_kind():
-    """The agent's questions card was recorded with an Approve its card never drew (his picks and Dismiss are all it has), so the phone offered
-    "Approve" on it. Every waiting card records one press (an act's: proposals.press_of) - which website/test/cardViews.test.mjs
-    then finds drawn, and nothing else, on each of these rows."""
-    from taskuary import remote_assistant as ra
+def test_every_surface_reads_a_cards_presses_and_state_off_its_one_record_for_every_kind_and_state():
+    """The record (card.view) against every reader of it, cell by cell. The agent's questions card was recorded with an Approve its card never
+    drew, so the phone offered one; a tracker comment whose tracker was never connected recorded an Approve over a card that draws Connect and
+    Copy, and the phone's Approve went nowhere; a Send under way was told to its agent as "Waiting for his press now", and to the Assistant as
+    a draft Send would send. The phone's picks, the Assistant's lines, the rail and the agent's screen fact each say what the record says -
+    and website/test/cardViews.test.mjs finds exactly its presses drawn on each of these rows."""
+    from taskuary import cardqueue, remote_assistant as ra, taskstate
     s, cells = matrix()
     for k, st, _m, r in cells:
-        ps = card.view(s, r)['presses']
-        if st != 'pending': assert ps == [], (k, st, ps); continue
-        assert len([p for p in ps if p != 'copy']) == 1, (k, ps)
-        said = [w for w, _ in ra.card_picks(s, {'tid': r['TaskId'], 'rid': None})]
-        assert ('Approve' in said or 'Send' in said) == ('approve' in ps), (k, ps, said)
-    assert card.view(s, next(r for k, st, _m, r in cells if (k, st) == ('questions', 'pending')))['presses'] == ['answer']
+        v, tid = card.view(s, r), r['TaskId']
+        ps, said, lines, fact = v['presses'], [w for w, _ in ra.card_picks(s, {'tid': tid, 'rid': None})], card.lines(s, tid), cardqueue.screen(s, tid)
+        assert (ps != []) == (v['state'] == 'pending'), (k, st, ps)
+        assert ('Approve' in said or 'Send' in said) == ('approve' in ps), (k, st, ps, said)
+        assert [x['verb'] for x in lines if x['verb'] == 'approve'] == ['approve'] * ('approve' in ps), (k, st, lines)
+        assert (taskstate.standing(s, tid)['waits_on'] == 'you') == v['waits'] == ('Waiting for his press now' in fact), (k, st, fact)
+        if v['state'] == 'pressed': assert [x['line'] for x in lines] == [v['words']] and v['words'] in fact, (k, st, lines, fact)
+        if v['state'] in card.SETTLED: assert not lines and not said, (k, st, lines, said)
+    at = lambda k: card.view(s, next(r for kk, st, _m, r in cells if (kk, st) == (k, 'pending')))['presses']
+    assert at('questions') == ['answer'] and at('comment') == ['connect:Connect Jira', 'copy'] and at('signature') == ['connect:Add your signature']
+    assert at('post') == ['browser', 'connect:Connect LinkedIn', 'copy'] and at('tool') == at('act') == ['approve']
 
 
 # ── EVERY CARD QUEUES (the owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards
@@ -498,12 +511,3 @@ def test_a_codex_turn_that_ends_under_a_card_that_waits_keeps_its_facts_draws_no
     assert w.press(a)['ok'] and len(w.woken) == woken, ('job met: nobody woken' if met else 'job unmet: woken once', w.woken)
 
 
-def test_the_browser_a_turn_left_under_a_card_closes_once_his_last_press_ends_the_row(w):
-    """Walk 5: the page a post went up on stood open after his last press - the turn had ended under the card, and no turn came after it."""
-    import threading
-    from taskuary import browserview
-    a = w.post(text='The ledger portal is live.'); shut = []
-    with mock.patch.dict(browserview.LEFT, {w.tid: 'run1'}), mock.patch.object(browserview, 'done_with', lambda st, t, sid: shut.append((t, sid))):
-        assert w.press(a, 'reject')['ok']
-        for t in [t for t in threading.enumerate() if t.name == f'tidy-row-{w.tid}']: t.join(5)
-    assert shut == [(w.tid, 'run1')] and w.woken == [], (shut, w.woken)

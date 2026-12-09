@@ -5,7 +5,6 @@ import {
   clampRatio,
   fitFrame,
   keyMessage, isPaste, pasteMessages,
-  isLocalPage,
   paneLayout,
   mayShape,
   mouseMessage,
@@ -182,7 +181,7 @@ test("dragging the splitter does not re-lay-out Chrome for six pixels", () => {
 
 test("only a browser open on a page is shown: not one still starting, nor an empty tab (2026-11-04)", () => {
   assert.equal(showsBrowser(true, "https://fares.example/results"), true);
-  assert.equal(showsBrowser(true, "file:///receipt.html"), true);         // a local file: shown folded to its chip (isLocalPage)
+  assert.equal(showsBrowser(true, "file:///receipt.html"), true);         // a local file: its pane, folded to its chip by the server's fact (browserview.pane)
   assert.equal(showsBrowser(true, "about:blank"), false);                 // "no browser should open if we don't have a URL"
   assert.equal(showsBrowser(true, ""), false);
   assert.equal(showsBrowser(false, "https://fares.example/results"), false);   // closed, or still coming up
@@ -193,14 +192,6 @@ test("only the tab the owner is at shapes the page, so a phone tab cannot reshap
   assert.equal(mayShape(false, false), false);             // a background window's resize
   assert.equal(mayShape(false, false, true), true);        // a press in the pane, Take over, the window coming back
   assert.equal(mayShape(true, true, true), false);         // a hidden tab never does
-});
-
-test("a file the agent opened in its browser is not browsing, so it takes no room until asked", () => {
-  assert.equal(isLocalPage("file:///C:/Users/a/AppData/Local/Temp/receipt-15-handwritten.html"), true);
-  assert.equal(isLocalPage(" FILE:///tmp/x.html"), true);
-  assert.equal(isLocalPage("https://example.com/login"), false);
-  assert.equal(isLocalPage("about:blank"), false);
-  assert.equal(isLocalPage(""), false);
 });
 
 test("an empty tab is not a page: the view folds to its chip until the agent opens one, or something waits on it", async () => {
@@ -281,27 +272,26 @@ test("an untitled page's address-as-title from before a move never names the tab
   assert.equal(moved([t], "http://localhost:18742/code")[0].name, "localhost:18742", "and back on /code, never the stale title kept for it");
 });
 
-// Round-3 walk 2: after a reload the chat's width went 811 -> 361 -> 811 -> 361 px - the step handed again under a page already on his screen hid
-// it until the fresh read answered. A page on his screen stays; one never shown still waits for its read (the browser audit, 2026-11-15)
-test("a chat's page on his screen stays while its step is read afresh; one never shown waits for that read", () => {
-  const at = { quiet: true, need: true, mine: false, kept: false, open: true, url: "https://pay.example/device" };
-  assert.equal(pageShown({ ...at, fresh: false, was: true }), true, "shown, and the same step handed again: it stays");
-  assert.equal(pageShown({ ...at, fresh: false, was: false }), false, "never shown: it waits for the read made for its step");
-  assert.equal(pageShown({ ...at, fresh: true, was: false }), true);
-  assert.equal(pageShown({ ...at, need: false, fresh: true, was: true }), false, "his part over: it goes");
-  assert.equal(pageShown({ ...at, quiet: false, need: false, fresh: false, was: false, open: false, kept: true }), true, "the canvas keeps its last view");
+// The owner, 2026-12-09 ("leave open if doing something (with hide button of course)"): whether a page is on his screen is the server's one fact
+// (browserview.pane), the same one its agent is answered - the view lays out any browser open on a page, a chat's too, with no step of his on it
+test("a browser open on a page has its pane, in a chat as on a canvas; a canvas keeps its last view", () => {
+  const at = { quiet: true, kept: false, open: true, url: "https://pay.example/device" };
+  assert.equal(pageShown(at), true, "the agent browses: the page has its pane, no step of his needed");
+  assert.equal(pageShown({ ...at, url: "about:blank" }), false, "an empty tab is no page");
+  assert.equal(pageShown({ ...at, open: false, kept: true }), false, "a chat keeps no last view");
+  assert.equal(pageShown({ ...at, quiet: false, open: false, kept: true }), true, "the canvas keeps its last view");
 });
 
 // Walk 6 (the third round of it): after a reload the chat drew at 811 px and narrowed to 361 a beat later, when the view's own read of the
-// browser answered. Until a read of its session answers, the page the payload carries is its read, for the step handed - the first paint is final
-test("a page he has a part on stands from the first paint, read from the payload until the view's own read answers", () => {
-  const page = { open: true, url: "https://portal.vendor.example/login", sid: "s1" }, closed = { open: false, url: "" };
-  const first = paneRead({ sid: "s1", read: closed, need: true, page, readFor: -1, handed: 1 });
+// browser answered. Until a read of its session answers, the fact the payload carries is its read - the first paint is final
+test("the browser's fact stands from the first paint, read from the payload until the view's own read answers", () => {
+  const page = { open: true, url: "https://portal.vendor.example/login", sid: "s1", shown: true }, closed = { open: false, url: "" };
+  const first = paneRead({ sid: "s1", read: closed, page, readFor: -1, handed: 1 });
   assert.deepEqual(first, { browser: page, fresh: true });
-  assert.equal(pageShown({ quiet: true, need: true, was: false, mine: false, kept: false, ...first, open: first.browser.open, url: first.browser.url }), true, "shown at once");
-  const own = { open: true, url: "https://portal.vendor.example/code", sid: "s1" };
-  assert.deepEqual(paneRead({ sid: "s1", read: own, need: true, page, readFor: 1, handed: 1 }), { browser: own, fresh: true }, "its own read, once it answered, is the read");
-  assert.equal(paneRead({ sid: "s1", read: own, need: true, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");
-  assert.deepEqual(paneRead({ sid: "s1", read: closed, need: false, page: null, readFor: -1, handed: 0 }), { browser: closed, fresh: false }, "no part of his: as before");
-  assert.equal(paneRead({ sid: "s2", read: own, need: true, page: { ...page, sid: "s2" }, readFor: 1, handed: 1 }).browser.sid, "s2", "another session's read is not this one's");
+  assert.equal(pageShown({ quiet: true, kept: false, open: first.browser.open, url: first.browser.url }), true, "shown at once");
+  const own = { open: true, url: "https://portal.vendor.example/code", sid: "s1", shown: true };
+  assert.deepEqual(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 1 }), { browser: own, fresh: true }, "its own read, once it answered, is the read");
+  assert.equal(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");
+  assert.deepEqual(paneRead({ sid: "s1", read: closed, page: null, readFor: -1, handed: 0 }), { browser: closed, fresh: false }, "no browser of the task: as before");
+  assert.equal(paneRead({ sid: "s2", read: own, page: { ...page, sid: "s2" }, readFor: 1, handed: 1 }).browser.sid, "s2", "another session's read is not this one's");
 });

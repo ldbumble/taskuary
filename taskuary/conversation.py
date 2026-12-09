@@ -597,7 +597,7 @@ def acp_of_trace(e: dict, n: int = 0) -> list:
             return [{'sessionUpdate': 'plan', 'entries': [{'content': _cut(t.get('content') or t.get('step') or t.get('text') or '', 300),
                                                            'status': str(t.get('status') or 'pending')} for t in todos]}]
         f = next((a[x] for x in _PATHS if isinstance(a.get(x), str) and a[x]), '')
-        # ...and the API agent's own file tools (apiagent.WRITE) by their own arguments: it is Taskuary's tool, its input is ours to read
+        # ...and an agent's own file tools by their own arguments: it is Taskuary's tool, its input is ours to read
         o, w = _OWN_EDIT.get(name, ('', ''))
         ed = _edit(a) if name in _FILE_TOOLS else {'parts': [{'old': str(a.get(o) or '')[:EDIT_N], 'new': a[w][:EDIT_N]}]} if w and isinstance(a.get(w), str) else None
         patch = a.get('patch') if isinstance(a.get('patch'), str) else a.get('input') if isinstance(a.get('input'), str) and re.search(r'\*\*\* (Update|Add) File|^@@', a['input'], re.M) else None

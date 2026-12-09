@@ -37,8 +37,9 @@ def test_each_thing_a_task_holds_is_one_line_with_its_button():
     finally: term.SESSIONS.pop('q1', None)
     lines = [x['line'] for x in got]
     assert lines[:2] == ['an email to paula@northwind.example is drafted - Send sends it', 'an email to gail@northwind.example is drafted - Send sends it']
-    assert lines[2] == 'a LinkedIn post waits for your Approve' and lines[3] == 'the agent asks: Should the comparison include Ramp?'
-    assert [x['verb'] for x in got] == ['approve', 'approve', 'approve', 'answer_agent']
+    # ...the post by the presses its card draws (card.presses): LinkedIn is not connected here, so its card has no Approve to name
+    assert lines[2] == 'a LinkedIn post waits - Post via the browser, Connect LinkedIn, Copy' and lines[3] == 'the agent asks: Should the comparison include Ramp?'
+    assert [x['verb'] for x in got] == ['approve', 'approve', None, 'answer_agent']
     # ...and what keeps a Send-and-close open is said as before, the question aside
     assert [x['says'] for x in card.lines(s, tid, asks=False)][:2] == ['an email this task owes still waits for your Send'] * 2
 
@@ -49,7 +50,7 @@ def test_the_assistant_the_dock_and_their_reads_all_carry_it():
                                              'lane': 'approve'}]}, store=s)
     assert '· an email to gail@northwind.example is drafted - Send sends it [rv' in rail and 'WHAT WAITS ON THE OWNER' in rail
     assert 'an email to paula@northwind.example' in general.dock_snapshot(s)
-    assert 'a LinkedIn post waits for your Approve' in lookups.approvals_list(s, {})
+    assert 'a LinkedIn post waits - Post via the browser, Connect LinkedIn, Copy' in lookups.approvals_list(s, {})
     with mock.patch('taskuary.funnel.pile', return_value={'items': [{'tid': tid, 'who': 'Alex Doyle', 'title': 'Compare expense tools', 'lane': 'approve'}]}):
         assert 'an email to gail@northwind.example' in lookups.pipe_list(s, {})
 

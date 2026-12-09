@@ -83,8 +83,19 @@ test("a workflow's write waiting for the yes reads as what it writes and where, 
   assert.equal(p.readOnly, true);
   assert.equal(reviewText(review), "Start-day checklist\nJordan Pike - Finance");
   const other = { Kind: "action", DraftText: JSON.stringify({ action: "run_tool", type: "treg_call", endpoint: "e1", args: { q: "x" } }) };
-  assert.equal(reviewText(other), 'endpoint: e1\nargs: {"q":"x"}');
-  assert.doesNotMatch(reviewText(other), /"action"/);
+  // ...A FIELD THAT HOLDS FIELDS IS A LINE FOR EACH, NEVER ITS JSON (design flaw #4: an MCP tool's arguments, a record, an API write's body
+  // object stood as one line of JSON, or as "[object Object]" where the field was `body`) - and the request itself is a click away
+  assert.equal(reviewText(other), "endpoint: e1\nq: x");
+  assert.doesNotMatch(reviewText(other), /"action"|[{}]/);
+  assert.equal(proposalPresentation(other).request, '{"type":"treg_call","endpoint":"e1","args":{"q":"x"}}');
+  assert.equal(proposalPresentation(review).request, "", "a call of plain fields has nothing folded: its card is as it was");
+  const shapes = [{ type: "github_write", method: "POST", path: "/repos/org/app/issues", body: { title: "Fix login", labels: ["bug", "p1"] } },
+    { type: "mcp", tool: "create_issue", tool_args: { title: "Fix login", team: { name: "Core" } } },
+    { type: "intacct_create", object: "APBILL", record: { VENDORID: "V1", APBILLITEMS: [{ ACCOUNTNO: "6000", AMOUNT: 200 }] }, params: { dry: true } }];
+  const said = shapes.map((p) => reviewText({ Kind: "action", DraftText: JSON.stringify({ action: "run_tool", ...p }) }));
+  assert.deepEqual(said, ["method: POST\ntitle: Fix login\nlabels: bug, p1", "tool: create_issue\ntitle: Fix login\nteam · name: Core",
+    "object: APBILL\nrecord · vendorid: V1\nrecord · apbillitems · 1 · accountno: 6000\nrecord · apbillitems · 1 · amount: 200\nparams · dry: true"]);
+  for (const t of said) assert.doesNotMatch(t, /[{}\[\]]|object Object/);
 });
 
 test("a step's card shows every field its press runs - a script beside harmless words is drawn, never hidden behind them", () => {

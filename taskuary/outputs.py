@@ -158,51 +158,20 @@ def rel(tid: int, p: Path) -> str:
 # WHAT IT MADE IS READ WHERE IT IS (the owner, 2026-11-15: he asked for a query to review, the agent saved it as a file, and the chat held only
 # "it is ready for you to review"): a file of a kind with no viewer of its own - a query, a script, a config - that is plain text reads as text.
 # By its bytes, never its name: no list of extensions decides what can be read
-# A SMALL TEXT FILE GOES INTO THE MESSAGE OF AN AI THAT CANNOT OPEN IT (design round 3, 2026-11-18): a two-line .py on his line reached an AI
-# card as its path alone, and its agent said "I could not open the attached totals.py from here". Whole, up to TEXT_EACH, all of them up to
-# TEXT_ALL; a file that is no text (reads_as_text) or too long is left to its path, as before
-TEXT_EACH, TEXT_ALL = 20_000, 60_000
-def texts(paths) -> str:
-    "The block of the small text files among `paths`, each whole under its name - '' where none is."
-    out, room = [], TEXT_ALL
-    for raw in dict.fromkeys(map(str, paths or [])):
-        p = Path(raw)
-        try:
-            if not p.is_file() or p.stat().st_size > min(TEXT_EACH, room) or not reads_as_text(p): continue
-            body = p.read_text(encoding='utf-8', errors='replace')
-        except OSError: continue
-        out.append(f'--- {_STAMPED.sub("", p.name) or p.name} ({p}) ---\n{body.rstrip()}'); room -= len(body)
-    return ('THE TEXT OF THE FILES ABOVE, whole:\n' + '\n'.join(out)) if out else ''
+def as_it_stands(read):
+    """WHAT A FILE'S BYTES SAY IS READ ONCE PER FILE AS IT STANDS (its size and stamp in the key): a list a page polls, and a task opened again,
+    never reads the same file twice (the real-data replay, 2026-12-09: every reopen of a task waited on a read of each picture and page shown in
+    it) - its row is drawn from a stat alone; one written since is read again."""
+    kept = lru_cache(maxsize=2048)(lambda p, size, mtime: read(p))
+    @functools.wraps(read)
+    def once(p):
+        try: st = os.stat(p)
+        except OSError: return read(p)
+        return kept(str(p), st.st_size, st.st_mtime_ns)
+    return once
 
-
-# ...AND WHAT AN AI WITH NO HANDS WRITES OUT AS A FILE IS ONE (capabilities.HANDS 'none'): asked for a spreadsheet, a card that takes no tools
-# answered with a CSV in its words and "no spreadsheet file anywhere". A fenced block whose first line names its file - ```csv file=quotes.csv -
-# is saved to the task's folder as the file a CLI would have written there (a .xlsx, .docx, .pdf or .pptx made real, officefiles), and named in its place
-_WRITTEN = re.compile(r'```[\w+.-]*[ \t]+file=([^\s`]+)[^\n]*\n(.*?)\n?```', re.S)
-def keep_written(tid: int, text: str) -> tuple:
-    "(`text` with each named fenced block saved to task `tid`'s folder and said as its name, the paths saved)."
-    from . import officefiles
-    saved = []
-    def save(m):
-        name = re.sub(r'[^\w .()-]', '_', Path(m.group(1)).name).strip(' .') or 'file.txt'
-        d = folder(tid); d.mkdir(parents=True, exist_ok=True)
-        p = d / name
-        try:
-            if officefiles.is_made(p): officefiles.write(p, m.group(2))
-            else: p.write_text(m.group(2) + '\n', encoding='utf-8')
-        except (OSError, ValueError): return m.group(0)
-        saved.append(str(p)); return f'**{name}** (in this task\'s files)'
-    return _WRITTEN.sub(save, str(text or '')), saved
-
-
-def reads_as_text(p: Path) -> bool:
-    try: st = p.stat()
-    except OSError: return False
-    return _reads_as_text(str(p), st.st_size, st.st_mtime_ns)
-
-@lru_cache(maxsize=2048)
-def _reads_as_text(p: str, size: int, mtime: int) -> bool:
-    "...once per file as it stands (its size and stamp in the key): a list a page polls never reads the same head twice."
+@as_it_stands
+def reads_as_text(p) -> bool:
     try:
         with open(p, 'rb') as f: head = f.read(4096)
     except OSError: return False
@@ -222,6 +191,7 @@ def preview_of(p: Path, name: str = ''):
 
 # A PICTURE DRAWS AT ITS OWN SHAPE (the owner, 2026-11-18: "images should be able to render however the agent wants it or make sense to
 # show"): the page reserves its real width and height before it loads, so nothing jumps - read here off the file's header, no imaging library
+@as_it_stands
 def pixels(p) -> list | None:
     """[width, height] of a PNG, GIF, JPEG, WebP or BMP picture, or of an MP4, MOV or WebM video, read off its header - None for anything else
     or a header it cannot read. A VIDEO TOO (the owner, 2026-11-23: an upright clip stood in a 16:9 frame the chat's whole width): its shape
@@ -284,16 +254,10 @@ def _track(f) -> list | None:
 # reserves its lines' room before it loads (taskOutputs.linesFit). Counted off the file's first 64 KB - its box is capped far below that
 # ...A WORKBOOK TOO (a recorded walk, 2026-12-07: a 4-row sheet stood in that fixed body, the rest of it blank): the rows its preview draws
 LINES_READ = 64 * 1024
+@as_it_stands
 def lines(p) -> int | None:
     """How many lines the preview of `p` draws, counted in its first 64 KB: a CSV's or a markdown file's lines, a workbook's first sheet's rows
     (and its row of tabs, where it has several sheets) - None for any other kind, or one that cannot be read."""
-    try: st = os.stat(p)
-    except OSError: return None
-    return _lines(str(p), st.st_size, st.st_mtime_ns)
-
-@lru_cache(maxsize=2048)
-def _lines(p: str, size: int, mtime: int) -> int | None:
-    "...once per file as it stands, as _reads_as_text: a list a page polls never opens the same book twice."
     name = Path(p).name
     if PREVIEW.get(Path(name).suffix.lower()) == 'sheet': return _sheet_lines(p)
     if not re.search(r'csv|markdown', content_type(name)): return None
@@ -322,7 +286,10 @@ def _sheet_lines(p) -> int | None:
 TEXT_INLINE = 8 * 1024
 def words(p, kind: str, size: int) -> str | None:
     "The words of plain-text file `p` where it is short (TEXT_INLINE) and reads as UTF-8 - None for any other."
-    if not kind.startswith('text/plain') or size > TEXT_INLINE: return None
+    return _words(p) if kind.startswith('text/plain') and size <= TEXT_INLINE else None
+
+@as_it_stands
+def _words(p) -> str | None:
     try: return Path(p).read_bytes().decode('utf-8')
     except (OSError, ValueError): return None
 

@@ -231,14 +231,27 @@ def places(policy: dict) -> list:
     return [(str(Path.home()), GRANT, MODIFY), *((d, DENY, ALL & ~LIST if holds(d, policy) else ALL) for d in policy['deny']),
             *((b, GRANT, MODIFY if w else READ) for b, w in policy['back']), (policy['home'], GRANT, ALL)]
 
-def mend(policy: dict, s=None) -> list:
-    "Put on each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since. Returns what went on."
-    s, done = s or sid(), []
-    for p, mode, mask in places(policy):
-        if os.path.lexists(p) and not has(p, s, aces(p, mode, mask)): set_ace(p, s, mode, mask); done.append(p)
-    return done
+# NO PLACE MENDED TWICE (a real-data replay, 2026-12-09: two agents started together on a fresh home each read every place as unwalled and
+# each walked it - 35 s, "9 place(s) mended" on both): a place is mended under its own lock, looked at again inside it, so a start that came
+# while another mended it finds it done and writes nothing - and never waits on a walk of another place. What a start pays when nothing
+# changed is the look alone - one small security descriptor per place, no walk; a mend happens only where a place lacks its wall (made
+# since, or replaced by a rewrite: his CLI writes ~/.claude.json anew)
+_MENDING: dict = {}
 
-_BUILD = threading.Lock()
+def mend_one(p, s, mode: int, mask: int) -> bool:
+    "The wall put on place `p` where it is missing, looked at again under that place's lock -> did anything go on."
+    with _LOCK: lk = _MENDING.setdefault(os.path.normcase(str(p)), threading.Lock())
+    with lk:
+        if not os.path.lexists(p) or has(p, s, aces(p, mode, mask)): return False
+        set_ace(p, s, mode, mask); return True
+
+def mend(policy: dict, s=None) -> list:
+    """Put on each ACE the wall is missing on a place that exists now - at Set up, and at every start for what was made since (never one build()
+    is still mending in an older shape that already serves: it is on it). Returns what went on."""
+    s, skip = s or sid(), set(GOING)
+    return [p for p, mode, mask in places(policy) if p not in skip and os.path.lexists(p) and not has(p, s, aces(p, mode, mask)) and mend_one(p, s, mode, mask)]
+
+_BUILD, GOING = threading.Lock(), set()       # GOING: the places build() is still mending in an older shape that already serves - a start leaves them to it
 
 def build(policy: dict = None, then=None) -> bool:
     """Every ACE the wall is missing put on, in a thread of its own, as HIM - he may change the ACL of his own files, no admin - at background
@@ -255,14 +268,15 @@ def build(policy: dict = None, then=None) -> bool:
             # ...starts wait only for a place the wall does not yet do its work on, and those go first; a place already walled in an older
             # shape is mended behind them while agents run
             wait = [x for x in todo if not serves(x[0], s, aces(*x))]
-            BUILD.update(of=len(wait), left=len(wait))
+            BUILD.update(of=len(wait), left=len(wait)); GOING.update(x[0] for x in todo if x not in wait)
             for x in wait + [x for x in todo if x not in wait]:
-                try: set_ace(x[0], s, *x[1:])
+                try: mend_one(x[0], s, *x[1:])
                 except OSError as e: _log(f'the wall could not go on {x[0]} - {e}; the next start tries it again')
                 if x in wait: BUILD['left'] -= 1
+                GOING.discard(x[0])
             if then: then()
         except Exception as e: _log(f'the wall was not put on: {e}')
-        finally: BUILD['left'] = 0; k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END
+        finally: BUILD['left'] = 0; GOING.clear(); k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END
     threading.Thread(target=go, daemon=True, name='wall-build').start()
     return True
 
@@ -435,16 +449,21 @@ def _prune():
     for pid, j in list(spawn._OWN.items()):
         if not spawn.job_pids(j): spawn._OWN.pop(pid, None); _dll('kernel32').CloseHandle(W.HANDLE(j))
 
+def stands(policy: dict, s=None) -> None:
+    """The wall on every place it is made of now, one made since mended - asked before each start (popen), and before a process started ahead
+    is handed its task (sandbox.stands). WallError while it is still going on his folders, or where it could not be checked."""
+    from . import sandbox
+    t = time.monotonic()
+    if (b := sandbox.building()): raise sandbox.WallError(b)
+    try: LAST['mended'] = mend(policy, s or sid())
+    except OSError as e: raise sandbox.WallError(f'the wall could not be checked: {e}')
+    LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
+
 def popen(argv, policy: dict, task=None, **kw):
     "Start `argv` as the agents' user, behind the wall (sandbox.popen calls this once why_not() said ''). kw as subprocess.Popen takes."
     from . import spawn
-    from . import sandbox
     from .sandbox import WallError
-    s, t = sid(), time.monotonic()
-    if (b := sandbox.building()): raise WallError(b)
-    try: LAST['mended'] = mend(policy, s)
-    except OSError as e: raise WallError(f'the wall could not be checked: {e}')
-    LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
+    s = sid(); stands(policy, s)
     kw.pop('outlive', None); _prune()
     # ...the environment as sandbox.walled_env made it
     kw.update(env=spawn.env_for(dict(os.environ if kw.get('env') is None else kw['env'])), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']),

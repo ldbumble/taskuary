@@ -44,7 +44,7 @@ try {
       `widths ${[...new Set(look.map((x) => x[5]))].join("/")}; pane drawn ${[...new Set(look.map((x) => x[6]))].join("/")}`);
     await writeFile(path.join(OUT, `${what.replace(/\W+/g, "-")}.json`), JSON.stringify(look));
   };
-  const fold = () => page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^fold the browser away/.test(x.title || "")); b?.click(); return !!b; });
+  const fold = () => page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^hide the browser/.test(x.title || "")); b?.click(); return !!b; });
 
   // ── A. he folds the pane mid-step ──
   const a = await api("/api/fixture/page-step", { start: "Download the vendor invoice", line: "Get the November invoice from the vendor portal.", what: "sign in to the vendor portal" });
@@ -53,7 +53,10 @@ try {
   const rec = await record(page, path.join(OUT, "video-a"), { secs: 40, mb: 60 });
   await watch(); await sleep(800);
   said.push(`A fold the pane: ${await fold()}`); await sleep(3000); await shot("a1-pane-folded");
-  await sum("A fold mid-step"); await rec.stop({ sheet: 12 });
+  await sum("A fold mid-step");
+  // ...and the edge the side bar folded to brings it back (the owner, 2026-12-09: the pane has a Hide, kept for the task)
+  await watch(); said.push(`A show it again: ${await page.evaluate(() => { const b = document.querySelector("[data-tq-browser-edge]"); b?.click(); return !!b; })}`);
+  await sleep(3000); await shot("a2-pane-shown-again"); await sum("A shown again from its edge"); await rec.stop({ sheet: 12 });
 
   // ── B. the step again; his line sets it aside - the pane leaves ──
   const b = await api("/api/fixture/page-step", { start: "Download the vendor statement", line: "Get the November statement from the vendor portal.", what: "sign in to the vendor portal" });

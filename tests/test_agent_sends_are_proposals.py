@@ -7,7 +7,7 @@ import pytest
 from taskuary import card
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import config, guard, proposals, scopes, server
+from taskuary import browserview, config, guard, proposals, scopes, server, verdicts
 from taskuary.reports import REGISTRY
 
 c = TestClient(server.app)
@@ -128,6 +128,17 @@ class ARedditPostFromItsInboxCard(unittest.TestCase):
         with mock.patch.object(inboxes.requests, 'request', rd.request): out = proposals.execute(server.store, rv, 'owner')
         self.assertEqual(rd.submitted()[0]['data']['sr'], 'smallbusiness')
         self.assertEqual(out['url'], RedditNet.OK['json']['data']['url'])
+
+    def test_a_post_its_service_named_no_id_or_link_for_is_said_unconfirmed(self):
+        "Reddit answered 200 with nothing of the post in it: what came of the press says it is not confirmed, never posted with a link."
+        from tests.test_social import RedditNet
+        from taskuary import inboxes
+        r = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'reddit_post', 'task_id': self.tid, 'subreddit': 'smallbusiness',
+                   'title': 'How we moved payroll', 'text': 'Three things we learned.', 'why': 'Alex asked to share it'})
+        with mock.patch.object(inboxes.requests, 'request', RedditNet({'json': {'errors': [], 'data': {}}}).request):
+            out = proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
+        self.assertNotIn('url', out)
+        self.assertIn('that it went is not confirmed', verdicts.in_words(out))
 
     def test_a_refused_press_raises_and_posts_nothing(self):
         from tests.test_social import RedditNet
@@ -317,18 +328,6 @@ class WhatReaches(unittest.TestCase):
                   'intacct_create', 'intacct_update', 'zoho_invoice_draft', 'winrm'): self.assertTrue(scopes.reaches(t), t)
         for t in ('quickbooks_vendors', 'intacct', 'sftp_get', 'smb_read', 'sharepoint_file', 'calendar', 'google_sheets', 'hub_write'):
             self.assertEqual(scopes.reaches(t), '', t)
-
-    def test_an_mcp_tool_is_classified_the_same_on_every_road(self):
-        """One answer (gate.kind_of_tool): a connector card's MCP tool (scopes), a CLI's own server (gate/sendfilter) and the API agent's
-        loop read a tool the same - read only where its server marks it read-only, else it waits for his press."""
-        from taskuary import apiagent, gate, presspolicy as pp, sendfilter
-        for ann, read in (({'readOnlyHint': True, 'openWorldHint': False}, True), ({}, False), ({'readOnlyHint': 'yes'}, False)):
-            t = {'name': 'list_rows', 'annotations': ann}
-            card = pp.outcome(scopes.kind_of('mcp', {}, t)) == pp.RUN
-            cli = pp.outcome(gate.kind_of_tool({}, sendfilter.judge(None, 'rows', t, {})['sends'])) == pp.RUN
-            with mock.patch.object(apiagent, '_mcp', return_value={'tools': [t]}): apiagent.taskuary_tools(7, 's7')
-            loop = 'list_rows' in apiagent.READS.pop((7, 's7'), set())
-            self.assertEqual((card, cli, loop), (read, read, read), ann)
 
     def test_a_postgres_write_and_an_mssql_write_take_the_same_road(self):
         """Every SQL card is one road (scopes.kind_of): an agent's write on either is his card, and his own call commits on either - the
@@ -698,7 +697,7 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
     s.decide_review(rd, 'rejected', None, 'owner')
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
-    assert taskstate.needs_owner(None, taskstate.browser_acts(s, tid), 's1'), 'the browser shows the press that waits on him'
+    assert browserview.pane(s, tid, 's1', None)['waits'], 'the browser shows the press that waits on him'
     # ...his press on Publish ran on the site: the X card is done
     s.decide_review(held, 'approved', None, 'owner')
     assert cardqueue.done(s, tid, 'Posted on x.example') == [x]

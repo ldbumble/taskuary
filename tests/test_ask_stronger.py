@@ -39,8 +39,8 @@ def test_ask_stronger_with_nothing_stronger_says_so_and_the_tool_is_listed():
     tid = s.create_task({'Title': 'Hard call', 'Status': 'open', 'Kind': 'general'}, 'owner')
     out = askstronger.ask(s, tid, 'Which one?')
     assert not out['ok'] and 'no brain here has a stronger model' in out['says']
-    # ...reachable: the core is listed, every other tool is found by its name through the one door (find_tools, docs/AGENT-DESIGN.md pillar 3)
-    assert 'ask_stronger' in agenttools.TOOLS and 'find_tools' in {t['name'] for t in agenttools.listing()}
+    # ...reachable: every tool is listed up front, typed (docs/AGENT-DESIGN.md pillar 3)
+    assert 'ask_stronger' in {t['name'] for t in agenttools.listing()}
     assert agenttools.call(s, tid, 'ask_stronger', {'question': 'q'}, {'ask_stronger': lambda t, q, c: {'ok': True, 'answer': 'A'}}) == agenttools.DONE + 'A'
     # ...and no answer is the tool's failure, with the way on - never handed back as if it were the stronger model's word
     import pytest
@@ -54,10 +54,10 @@ def test_several_searches_in_one_call_run_together():
     queries in one call run at once, each answer under its own query."""
     import time as _t
     from unittest import mock
-    from taskuary import agenttools, apiagent
+    from taskuary import agenttools, webtools
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Chair prices', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     def slow(store, t, q, *a, **k): _t.sleep(0.5); return f'price for {q}'      # the sleep is the point: three slow searches must take one's time, not three
-    with mock.patch.object(apiagent, 'search', side_effect=slow), mock.patch('taskuary.harness.searcher', return_value=None):
+    with mock.patch.object(webtools, 'search', side_effect=slow), mock.patch('taskuary.harness.searcher', return_value=None):
         t0 = _t.time(); out = agenttools.call(s, tid, 'web_search', {'queries': ['Aeron new price', 'Aeron used price', 'Leap price']}, {})
     assert _t.time() - t0 < 1.2 and all(f'SEARCH: {q}' in out and f'price for {q}' in out for q in ('Aeron new price', 'Aeron used price', 'Leap price'))

@@ -64,7 +64,8 @@ WORDS = {'not_ours': "Not ours - the owner said it is other people's work: no ta
          'priority': 'The owner changed how urgent it is', 'watch': "Watch it - someone else's to handle; the owner keeps it in sight",
          'idea_task': 'Took up an Advisor idea - made it a task', 'idea_agent': 'Took up an Advisor idea - sent it to an agent',
          'idea_done': 'Handled an Advisor idea some other way', 'idea_dismiss': 'Turned down an Advisor idea',
-         'idea_dismiss_kind': 'Turned down an Advisor idea - and no more ideas like it'}
+         'idea_dismiss_kind': 'Turned down an Advisor idea - and no more ideas like it',
+         'card_edited': 'Changed the words of a card written in his voice before it went', 'card_rejected': 'Turned down a card written in his voice'}
 FOR_GOOD = memory.FOR_GOOD
 TEACH_SYSTEM = shipped.prompt('learning-teach')
 # A SORTING VERDICT PRESSED FOR THE LIKE OF IT IS NEVER TAUGHT AS NOTHING, AND NEVER WIDER THAN WHAT WAS PRESSED (the owner, 2026-11-14)
@@ -135,6 +136,21 @@ def teach_soon(store, *a, background=None, **kw):
     """`teach` off the press: a button never waits on the model (ingest: A BUTTON NEVER WAITS ON THE AI)."""
     if background is not None: return background.add_task(teach, store, *a, **kw)
     threading.Thread(target=teach, args=(store, *a), kwargs=kw, daemon=True).start()
+
+
+def from_card(store, rid: int, background=None):
+    """HIS EDIT OR HIS NO ON A CARD WITH WORDS TEACHES WHAT IT SAYS ABOUT HIM (teach - the one learn road): the words drafted, and what went in
+    their place or the why he typed. The replays, 2026-12-09: an opening he had turned down came back on the next post - the press was kept,
+    what it was a press on was not."""
+    from .cardqueue import _p, went
+    r = store.get_review(int(rid)) or {}
+    if r.get('Status') not in ('edited', 'rejected'): return
+    one = lambda w: ' '.join(str(w or '').split())[:1200]
+    drafted, sent = one(went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')), one(went(r))
+    if not drafted or (r['Status'] == 'edited' and sent in ('', drafted)): return
+    facts = f'DRAFTED IN HIS VOICE:\n{drafted}\n\n' + (f'WHAT HE SENT INSTEAD:\n{sent}' if r['Status'] == 'edited'
+                                                       else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))}' if note(r) else ''))
+    teach_soon(store, f"card_{r['Status']}", f'rv{rid}', facts, background=background)
 
 
 def untaught(store, src: str, kind: str = '') -> int:

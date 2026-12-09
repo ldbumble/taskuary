@@ -20,7 +20,8 @@ What success looks like:
 - **The agent tells the truth.** It never says something was done that was not. What he is shown as done is what happened.
 - **The agent always tries to help.** It goes as far as it can. It bothers him only for a yes or a fact only he has.
 - **It works on any AI.** His own Claude or Codex CLI, an API key, a local model, or an organisation's gateway (HIPAA AI).
-  The same task gives the same experience on every road.
+  The same task gives the same experience on every road: every AI card's agent runs through Codex or OpenCode over ACP, chosen on
+  its card ("Runs through"; the owner, 2026-12-09: "all api cards should choose opencode (it uses acp) or codex").
 - **It feels fast.** A press answers at once. Nothing he does waits on a model where stored facts already answer.
 - **It is safe by construction.** What an agent may touch, and what waits for his press, is code, not a prompt.
 
@@ -94,20 +95,20 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 Tools come in three layers, **the same on every road**: his own CLIs over MCP and an AI card's harness alike.
 
 1. **Feeding.**
-   - One catalogue, progressive disclosure (the owner, 2026-11-29). Every road gets the same up front: in full only
-     show, the action cards (propose, ask_owner), find_tools and his mail's search (search_messages) - and, on a task that has the browser, the browser and
-     hand_over (agenttools.BROWSING: a road that could not list what find_tools found never reached its page) - and, on a
-     task that names a connected system or came from a report of one, run_system with that system's manual
-     (agenttools.own_systems); every other tool one line each in find_tools' roster; and which services are connected
-     now, as a fact from live state.
-   - A tool's whole manual (what it does, its fields, an example, from the schema the door checks against) is handed
-     once: by find_tools, by a wrong call, or with its first answer; from then on it is listed whole. A connector's
-     operations and fields come the same way, never up front.
+   - One catalogue, every tool up front (the owner, 2026-12-09: "why is it searching tools?"). Every road lists, typed and
+     whole, every tool it may call on the task: Taskuary's own (the browser and hand_over where the task has the browser), every
+     operation of every connection - the task's own connections first (agenttools.systems) - and which services are connected now, as
+     a fact from live state. What does not fit one list is found: a vendor model's thousands of operations (AWS), and connections' operations
+     past SYSTEMS_MAX (OpenAI takes 128 functions in all).
+   - Every operation of every connection is a tool of its own, generated (systemtools.py, 2026-12-09): its name the
+     operation's, its schema from the connector's own definition - an executor's fields, AWS's own service model. A read
+     answers its data as JSON; a write is his card. No catch-all, no prose manual between an agent and a system.
    - Each description says what the tool does, in a few lines, never how to behave. A long description means the shape
      is wrong.
    - The core's size has a test cap.
 2. **Discovery.**
-   - `find_tools` is the one door: tools, connected systems, skills, routines.
+   - `find_tools` is for what the list lacks: a service not connected (and its way in), an operation past the list, his skills,
+     routines and how-tos. It reads only what is kept - no fetch, no model load - so it answers at once.
    - What it finds is callable at once on every road. There is no two-hop wrapper, and no re-reading instructions turn
      after turn.
 3. **Results.** Every tool answers in one shape:
@@ -122,6 +123,10 @@ Further rules for tools:
   agents' own logs for wrong calls, retries and refusals: they point at design flaws.
 - **The browser is a real tool**: open, read, fill, click, upload. Each act answers with what the page actually holds
   afterwards, so a field that did not take is in its answer. No driving a browser program through a shell.
+- **Where the browser stands is one fact** (`browserview.pane`, 2026-12-09): open or not, and on his screen or not. His view
+  draws by it and every browser, hand_over and end_turn answer says it; no tool claims he sees a page. The pane shows
+  while the browser is open on a page, until his Hide (kept for the task; a step handed to him is shown all the same).
+  A browser lives as long as its task's work - closed with its session, never at a turn's end.
 - **What the owner is shown as done is built from records.** The agent's own words stay its own and are never
   rewritten. But no ✓, "sent" or "posted" appears unless the act's outcome confirmed it.
 - **Failures are said truly.** The real cause comes from Taskuary's own record (for an AI card, the relay's record of
@@ -160,8 +165,8 @@ recommendations, build it":
 
 A held call **waits at the call** like Claude CLI's own permission prompt (`presswait.py`): the card is drawn at once, his Approve
 runs that very call and the turn goes on with its result, his Dismiss is that call's answer, as his. On every road - the Claude pane and
-headless run (PreToolUse and PermissionRequest hooks), ACP (Claude, Codex, HIPAA AI: the permission answered off the reader thread), the
-API loop. A wait lost to a restart leaves the card deferred: his press then runs the exact act and the agent is told (locked rule 7).
+headless run (PreToolUse and PermissionRequest hooks), ACP (Claude, Codex, and every AI card, whose agent is Codex or OpenCode: the
+permission answered off the reader thread). A wait lost to a restart leaves the card deferred: his press then runs the exact act and the agent is told (locked rule 7).
 Standing answers can move a press to run (a repo he trusts, the same exact step he approved, a routine's "Always approve") or to his no;
 never a wall, never the CLI's own ask.
 
@@ -190,6 +195,9 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
 - **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
+- **What the agent found rides on its card** (the owner, 2026-12-09: "yes do both"). A card holds its agent with nothing written under
+  it, so every card and question call takes `found`: kept on the card's record (card.raising), drawn as the agent's words above the
+  card on every surface and after a restart.
 
 ### Pillar 6: Visual cards
 

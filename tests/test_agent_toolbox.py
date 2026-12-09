@@ -117,66 +117,34 @@ class TheServer(unittest.TestCase):
                             'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms', 'BodyText': 'Ready for the call?',
                             'SentAt': '2026-10-21 08:00:00', 'Status': 'routed'})
         tools = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertIn('- read_message: ', tools['find_tools']['inputSchema']['properties']['query']['description']); self.assertIn('propose', tools)
+        self.assertIn('Connected now: ', tools['find_tools']['inputSchema']['properties']['query']['description']); self.assertIn('propose', tools)
         self.assertTrue(tools['find_tools']['annotations']['readOnlyHint'])
         self.assertFalse(tools['propose']['annotations']['readOnlyHint'])
-        # ...the core, each whole - its description, its fields' own words - loading with the session (2026-11-13: no view in 8 sessions)
-        self.assertEqual(set(tools), set(agenttools.CORE))
+        # ...every tool, each whole - its description, its fields' own words - loading with the session (2026-11-13: no view in 8 sessions)
+        self.assertTrue(set(agenttools.CORE) | {'person', 'my_task', 'calendar', 'read_message'} <= set(tools), sorted(tools))
         self.assertTrue(all(t['_meta']['anthropic/alwaysLoad'] for t in tools.values()))
         self.assertIn('description', json.dumps(tools['propose']['inputSchema']))
-        # ...and what find_tools names is listed from then on, the list said changed ahead of its answer on the stream the client takes
-        sse = {**hdr(self.tid), 'accept': 'application/json, text/event-stream'}
-        r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers=sse)
-        self.assertTrue(r.headers['content-type'].startswith('text/event-stream'), r.text)
-        said = [json.loads(x[len('data: '):]) for x in r.text.split('\n') if x.startswith('data: ')]
-        self.assertEqual(said[0], {'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}); self.assertIn('person:', said[1]['result']['content'][0]['text'])
-        self.assertIn('person', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
-        # ...once: named again it is listed already, and the answer is plain JSON
-        r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers=sse)
-        self.assertTrue(r.headers['content-type'].startswith('application/json'))
+        # ...and a find of a tool listed already changes no list: its answer is its manual, plain JSON
+        r = rpc(self.tid, 'tools/call', {'name': 'find_tools', 'arguments': {'query': 'person'}}, headers={**hdr(self.tid), 'accept': 'application/json, text/event-stream'})
+        self.assertTrue(r.headers['content-type'].startswith('application/json'), r.text); self.assertIn('person:', r.json()['result']['content'][0]['text'])
 
     def test_a_found_tool_runs_through_find_tools_where_its_session_never_listed_it(self):
         """Flaw 14 (Codex over ACP, 2026-12-06): a session that never lists its tools again cannot call what find_tools named - one agent went
         to its shell, another read Taskuary's source and posted here by hand. find_tools is always listed; with `run` it is the named tool's
         own call - its answer, its record, its hold, the step drawn - and without one, or naming no tool, it only finds."""
         fields = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}['find_tools']['inputSchema']['properties']
-        self.assertEqual(fields['run']['type'], 'object'); self.assertIn('- read_message: ', fields['query']['description'])
+        self.assertEqual(fields['run']['type'], 'object'); self.assertIn('Connected now: ', fields['query']['description'])
         with mock.patch.object(agenttools, '_call', side_effect=lambda st, tid, n, a, doors, skip=(): json.dumps({'ran': n, 'with': a})) as made:
             text, err = tool(self.tid, 'find_tools', query='person', run={'name': 'Gail Moreno'})
             self.assertFalse(err, text); self.assertEqual(made.call_args[0][2:4], ('person', {'name': 'Gail Moreno'}))
             text, err = tool(self.tid, 'mcp__taskuary__find_tools', query='my_task', run='{}')      # ...however spelt, and a tool that takes nothing
             self.assertEqual(made.call_args[0][2:4], ('my_task', {}))
-        self.assertIn('person', agenttools.found_on(self.tid))                       # ...and listed from then on, as any first call's tool is
         self.assertEqual(agenttools.as_called('taskuary', 'find_tools', {'query': 'person', 'run': {'name': 'Gail Moreno'}}), ('person', {'name': 'Gail Moreno'}))
         self.assertEqual(agenttools.runs('find_tools', {'query': 'propose', 'run': {'kind': 'email'}}), 'propose')      # ...so a card it raises holds its call
         for a in ({'query': 'person'}, {'query': 'who is this person', 'run': {}}, {'query': 'find_tools', 'run': {}}):
             self.assertEqual(agenttools.aliased('find_tools', a), ('find_tools', a)); self.assertEqual(agenttools.as_called('taskuary', 'find_tools', a), ('find_tools', a))
         text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
-
-    def test_the_invoice_an_agent_made_rides_on_its_email_card(self):
-        "Fill an invoice and mail it (2026-11-15): the .docx file_write made in the task folder is the email card's attachment, as made."
-        from taskuary import apiagent, outputs
-        self.addCleanup((outputs.folder(self.tid) / 'Invoice INV-2026-10.docx').unlink, missing_ok=True)     # the folder is the home's, shared
-        apiagent.run_tool(self.s, self.tid, 'sid-inv', 'file_write', {'path': str(outputs.folder(self.tid) / 'Invoice INV-2026-10.docx'),
-                                                                     'text': '# Invoice INV-2026-10\n| Date | Amount |\n| 2026-10-01 | 60.00 |'})
-        text, err = tool(self.tid, 'propose_email', to='billing@northwind.example', subject='Invoice INV-2026-10', text='Attached.',
-                         attach=['Invoice INV-2026-10.docx'])
-        self.assertFalse(err, text)
-        [f] = json.loads(self.s.get_review(json.loads(text)['review_id'])['Deliver'])['attachments']
-        self.assertEqual(f['name'], 'Invoice INV-2026-10.docx')
-        from taskuary import knowledge
-        self.assertIn('2026-10-01 | 60.00', knowledge.extract(f['name'], open(f['path'], 'rb').read()))     # a Word file, its table whole
-        # ...and the agent is handed what the file it put on the card says (the HIPAA walk, 2026-11-21: a board pack whose every $ a script ate
-        # went on a Send card unread)
-        said = json.loads(text)['files_say']
-        self.assertIn('2026-10-01', said); self.assertIn('60.00', said)
-        # ...and SEVERAL MAILS AT ONCE are read back too, the file once (walk 10, 2026-11-23: three board mails with one deck read back nothing)
-        text, err = tool(self.tid, 'propose_email', subject='Invoice INV-2026-10', text='Attached.', attach=['Invoice INV-2026-10.docx'],
-                         items=[{'to': 'erin@northwind.example'}, {'to': 'paula@northwind.example'}])
-        self.assertFalse(err, text)
-        said = json.loads(text)['files_say']
-        self.assertIn('60.00', said); self.assertEqual(said.count('Invoice INV-2026-10.docx'), 1)
 
     def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
         """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
@@ -1174,7 +1142,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def setUp(self):
         import shutil
         from taskuary import outputs
-        self.s, self.tid, _ = world()
+        self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
         self.d = outputs.folder(self.tid); shutil.rmtree(self.d, True); self.d.mkdir(parents=True, exist_ok=True)
         (self.d / 'tools-compared.png').write_bytes(self.PNG); (self.d / 'notes.txt').write_text('sources')
@@ -1202,6 +1170,15 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertIn('networks', p); self.assertNotIn('network', p)
         self.assertEqual(p['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
 
+    def test_one_draft_whose_words_come_as_paragraphs_is_one_card_with_those_words(self):
+        # a real-data replay, 2026-12-09: a LinkedIn post's text came as its five paragraphs and the card stood as the list printed
+        paras = [f'Northwind ships its ledger export, part {i}.' for i in range(1, 6)]
+        for a in ({'kind': 'post', 'network': 'linkedin', 'text': paras}, {'kind': 'post', 'networks': [{'network': 'linkedin', 'text': paras}]}):
+            said, err = tool(self.tid, 'propose', **a); self.assertFalse(err, said)
+            got = self.cards(); self.assertEqual(len(got), 1, got)
+            self.assertEqual(json.loads(got[0]['DraftText'])['text'], '\n\n'.join(paras))
+            self.s._exec("UPDATE review SET Status='superseded' WHERE TaskId=?", (self.tid,))
+
     def test_every_kind_is_one_card_waiting_for_his_press_and_nothing_goes_before_it(self):
         ran = []
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ran.append(cfg) or ('Posted', '')}), \
@@ -1214,24 +1191,6 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual(len(got), 3); self.assertTrue(all(r['Status'] == 'pending' for r in got), got); self.assertEqual(ran, [])
         said, err = tool(self.tid, 'propose', text='Hi')
         self.assertTrue(err); self.assertIn('`kind` was not given', said)
-
-    def test_the_picture_on_a_post_card_comes_back_to_its_agent_as_an_image_on_every_tool_road(self):
-        # walk 28, B3: the post went up with a typo note on its picture - the agent had made it and never looked at it
-        import base64
-        from taskuary import apiagent
-        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['linkedin'], 'text': 'Three tools, compared.',
-                                                                          'media': 'tools-compared.png'}}).json()['result']
-        self.assertFalse(r['isError'], r)
-        self.assertEqual([x for x in r['content'] if x['type'] == 'image'], [{'type': 'image', 'data': base64.b64encode(self.PNG).decode(), 'mimeType': 'image/png'}])
-        self.assertIn('tools-compared.png', r['content'][0]['text'])
-        # ...the API loop's door takes it as the picture it is, never its bytes in the text
-        post = lambda u, json, headers, timeout: c.post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json=json)
-        said = apiagent.call_taskuary(self.tid, 's', 'propose', {'kind': 'post', 'networks': ['x'], 'text': 'Compared.', 'media': 'tools-compared.png'}, post=post)
-        self.assertEqual(said.pictures, (('image/png', base64.b64encode(self.PNG).decode()),)); self.assertNotIn(base64.b64encode(self.PNG).decode(), said)
-        # ...and a card with no picture carries none
-        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['reddit'], 'text': 'No picture.', 'subreddit': 'smallbusiness',
-                                                                          'title': 'Tools'}}).json()['result']
-        self.assertEqual([x['type'] for x in r['content']], ['text'])
 
     def test_a_posts_picture_or_video_is_given_as_media_and_the_names_it_had_are_still_taken(self):
         """Walk 25, 2026-11-26: LinkedIn's card carries a picture or a video, and its agent was told the field for it is `image` (propose's
@@ -1265,8 +1224,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
 
     def test_a_mail_bringing_a_pdf_lists_sign_form_and_a_letter_hears_which_files_its_card_carries(self):
         """Walk 30, C: a school's permission slip came as a PDF; sign_form was never found, and the reply said "the signed slip attached" with
-        no file on it - while propose answered "the card shows ... the file it carries". The PDF on the task's mail lists sign_form on the
-        task, and a letter's answer says the files its card carries, from the card - none is "It carries no file"."""
+        no file on it - while propose answered "the card shows ... the file it carries". sign_form is listed on every task, and a letter's answer says the files its card carries, from the card - none is "It carries no file"."""
         from taskuary import general
         mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'slip1', 'ConversationId': 'conv-slip', 'Channel': 'email', 'FromName': 'Gail Moreno',
                                   'FromEmail': 'gail@northwind.example', 'Subject': 'Field trip permission slip', 'BodyText': 'Please sign and return.',
@@ -1274,9 +1232,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.s.add_attachment({'MessageId': mid, 'ExternalId': 'a1', 'Name': 'field-trip-slip.pdf', 'ContentType': 'application/pdf'})
         from taskuary import origin, outputs
         origin.raise_to(self.s, self.tid, 'trusted', 'owner')
-        self.assertNotIn('sign_form', [t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']])
         general.prompt_parts(self.s, self.tid)
-        self.assertIn('sign_form', [t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']], 'the task material lists it')
+        self.assertIn('sign_form', [t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']], 'listed, as every tool is')
         said, err = tool(self.tid, 'propose', kind='email', to='gail@northwind.example', subject='Re: Field trip permission slip',
                          text='Hi Gail, the signed slip is attached. Alex')
         self.assertFalse(err, said); shown = json.loads(said)['shown']
@@ -1504,8 +1461,38 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         with self.assertRaises(RuntimeError) as e: inboxes.run_x_post({'text': 'z' * 281, '_card': {}})
         self.assertIn('this one is 281', str(e.exception))
 
+    def test_what_a_posts_words_say_about_him_rests_on_his_memory_a_message_or_a_file_it_opened(self):
+        """The replays, 2026-12-09: drafting posts in his voice the agent wrote "I run IT" from nothing it was given, and wrote about a video it
+        never opened. Which words are a claim about him is the agent's to say (`sources`); what each rests on is read off records: a line of his
+        memory or a message of this task backs it, one resting on nothing is kept and drawn unbacked on the card, and a file no tool call of its
+        own opened on this task is refused with the fix - opened, the same call raises the card."""
+        from taskuary import card, memory
+        memory.remember(self.s, 'I lead operations at Northwind', 'my role')
+        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='I lead operations at Northwind, and I run IT. Our launch video is out.',
+                         sources=[{'claim': 'I lead operations at Northwind', 'on': 'I lead operations at Northwind'}, {'claim': 'I run IT', 'on': ''},
+                                  {'claim': 'the renewal uplift', 'on': f'[m{self.mid}]'}])
+        self.assertFalse(err, said)
+        rv, = self.cards()
+        self.assertEqual(card.view(self.s, rv)['unbacked'], ['I run IT', 'the renewal uplift'])     # ...that mail is on no task of his here
+        self.assertNotIn('sources', json.loads(rv['DraftText']), 'what the claims rest on is no part of what his press runs')
+        from taskuary import chatlog
+        cards = lambda x: [x] if isinstance(x, dict) and x.get('kind') == 'card' else [c for v in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()) for c in cards(v)]
+        self.assertEqual([c.get('unbacked') for c in cards(chatlog.read(self.s, self.tid))], [['I run IT', 'the renewal uplift']], 'his chat draws it on the card')
+        self.s._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (self.tid, self.mid))
+        self.assertEqual([x['backed'] for x in card.sources_of(self.s, self.tid, [{'claim': 'the uplift', 'on': f'm{self.mid}'}])], [True])
+        video = {'claim': 'the launch video shows the new ledger', 'on': 'launch/launch-video.mp4'}
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])
+        self.assertTrue(err); self.assertIn('launch/launch-video.mp4', said); self.assertIn('open it', said); self.assertEqual(len(self.cards()), 1)
+        self.s._exec("INSERT INTO chatlog (TaskId, Key, Kind, At, Body) VALUES (?,?,?,?,?)", (self.tid, 's:t:r1', 'step', 1.0, json.dumps(
+            {'k': 'tool', 'name': 'Read', 'file': '/work/tq/launch/launch-video.mp4', 'status': 'completed'})))
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])
+        self.assertFalse(err, said); self.assertNotIn('unbacked', card.view(self.s, self.cards()[-1]))
+
     SIG = "----\nI'm building northwind.example to help people with their ledgers"
-    def words(self, rv): return json.loads(rv['DraftText'])['text']
+    def words(self, rv):
+        "A post card's words as its press sends them unchanged: its words, and his signature as its own part of the card holds it."
+        from taskuary import signatures
+        return signatures.post_words(json.loads(rv['DraftText']))
 
     def test_a_post_card_carries_his_saved_post_signature_once_on_every_network(self):
         """The owner, 2026-11-26: his post went up ending with a lone word its agent wrote where his footer belongs ("It should be static").
@@ -1520,6 +1507,27 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text=f'Books are shut.\n\n{self.SIG}\n')
         self.assertFalse(err, said); self.assertEqual(self.words(self.cards()[-1]).count(self.SIG), 1)
         self.assertTrue(self.words(self.cards()[-1]).startswith('Books are shut.'))
+
+    def test_his_post_signature_is_a_part_of_the_card_he_can_leave_off_this_one_post(self):
+        """A replay, 2026-12-09: his saved footer was folded into a post's words for a forum that takes no promotion, with no way to leave it off
+        that one post. It is a part of the card of its own: what he leaves there - changed, emptied - goes under his words at the press, on the
+        connection's road and the browser's alike, and the agent hears of a signature only where the card held one."""
+        from taskuary import events, proposals
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        said, err = tool(self.tid, 'propose', kind='post', network='reddit', subreddit='ledgers', title='Closing the books', text='How we close a month.')
+        self.assertFalse(err, said)
+        rv = self.cards()[-1]; p = json.loads(rv['DraftText'])
+        self.assertEqual((p['text'], p['signature']), ('How we close a month.', self.SIG), 'the signature is its own part, never folded into the words')
+        went = lambda f=None, t='How we close a month.': proposals.as_left(p, t, f)['text']
+        self.assertEqual(went(), f'How we close a month.\n\n{self.SIG}', 'left as it stood, it goes under his words')
+        self.assertEqual(went({'signature': ''}), 'How we close a month.', 'emptied, the post goes without it')
+        self.assertEqual(went({'signature': '-- Alex'}, 'How we close.'), 'How we close.\n\n-- Alex', 'changed, his change goes')
+        self.assertTrue(proposals.validate(self.s, proposals.as_left(p, None, {'signature': ''}))[0], 'the press runs it as he left it')
+        self.assertEqual(json.loads(proposals.left(rv, 'How we close a month.', {'signature': ''}))['text'], 'How we close a month.')
+        self.s.decide_review(rv['ReviewId'], 'approved', json.dumps({**proposals.as_left(p, None, {'signature': ''}), 'result': {}}), 'owner')
+        self.assertNotIn('signature', events.stands(self.s, [rv['ReviewId']]), 'the card he sent without it says nothing of one')
+        said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
+        self.assertFalse(err, said); self.assertIn('his saved post signature', ' '.join(json.loads(said)['cards_stand_as']))
 
     def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
         "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."
@@ -1810,6 +1818,18 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first - spread wages by working days']}),
                          ['Change something first - spread wages by working days'])
 
+    def test_a_question_answered_with_a_file_keeps_it_on_its_card(self):
+        """A real-data replay, 2026-12-09: the agent asked for a file with no choices, and nothing on the card took one. A question marked `file`
+        keeps it on its card, whose page offers his attach (website/test/questionsCard.test.mjs); one not marked holds none."""
+        from taskuary import proposals
+        self.assertEqual(self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['file']['type'], 'boolean')
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which export should I read?', 'choices': [], 'file': True},
+                                                           {'question': 'For which week?', 'choices': []}])
+        self.assertFalse(err, said)
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'Which export should I read?', 'choices': [], 'file': True},
+                                                                         {'question': 'For which week?', 'choices': []}])
+
     def test_a_choice_is_said_to_be_the_whole_answer_his_click_sends(self):
         """The replay, 2026-12-09: one question asked for two things (which account, and which regions), its choices named regions only, and
         the account was left to its own-words choice. His click on a choice is the press (questionsCard.pickSends): it closed the question
@@ -1848,38 +1868,30 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
 # THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";
 # Pillar 3): his own CLIs over MCP and an AI card's harness share one listing, the card's own loop adds its hands beside it. A long
-# description means the shape is wrong - its detail belongs in the fields' own words or in what find_tools answers. ...AND ONLY THE VIEW AND
-# THE CARDS WHOLE, THE REST ONE LINE EACH (the owner, 2026-11-29: "Why can't it say what it can do with progressive disclosure?"): 9,499
-# characters of nine whole tools became the view, the two cards, find_tools and a roster line for each other tool and what is connected now
+# description means the shape is wrong - its detail belongs in the fields' own words. ...AND EVERY OTHER TOOL BESIDE IT, TYPED (the owner,
+# 2026-12-09: "why is it searching tools?"): the core keeps its cap, the rest are listed whole too
 CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
 # ...and the view's two general types, a plot (a Vega-Lite spec) and a flow (the owner, 2026-12-04: "all sorts of JSON visuals"): +120
 # ...and his mail's search, the read most turns start with (the walks, 2026-12-07: three find_tools before the first search): +400
 CORE_CHARS = 9_550
+# ...and what a card's claims about him rest on (`sources`; the replays, 2026-12-09: a role and a video nothing backed): +200
+CORE_CHARS = 9_750
 WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 
 def _roads(store=None, tid=91):
-    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, an AI card's harness, and an AI card's own loop."
-    from taskuary import apiagent
+    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, and an AI card's harness."
     mcp = lambda skip: {t['name']: t for t in agenttools.listing(skip, tid, store)}
-    gen = agenttools.listing(agenttools.CODING_TOOLS + ('web_search',), tid, store)
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in gen]):
-        api = {t['function']['name']: {'name': t['function']['name'], 'description': t['function']['description'], 'inputSchema': t['function']['parameters']}
-               for t in apiagent.tools_for(tid, 'core', True)}
-    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS),
-            'card loop': {n: t for n, t in api.items() if n in agenttools.TOOLS and (n == 'show' or n not in apiagent.LOCAL)}}   # ...not its own hands
+    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS)}
 
 
 def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
-    assert set(agenttools.CORE) == WHOLE and set(agenttools.ROSTER) == set(agenttools.TOOLS) - WHOLE, 'every other tool is one line of the roster'
+    assert set(agenttools.CORE) == WHOLE
     for road, ts in _roads(MemoryStore()).items():
-        assert set(ts) == WHOLE, road
-        assert _size(list(ts.values())) <= CORE_CHARS, (road, _size(list(ts.values())))
+        assert WHOLE <= set(ts), road
+        assert _size([ts[n] for n in WHOLE]) <= CORE_CHARS, (road, _size([ts[n] for n in WHOLE]))
     for n in agenttools.CORE: assert len(agenttools.TOOLS[n][1]) <= DESC_CHARS, (n, len(agenttools.TOOLS[n][1]))
-    from taskuary import apiagent
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: []):
-        assert not {t['function']['name'] for t in apiagent.tools_for(91, 'core', True)} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
 
 
 def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every_road():
@@ -1899,9 +1911,10 @@ def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every
 
 def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_road():
     """The replay (2026-12-09): asked what one connection shows this week, an agent on each of three roads spent its first calls on find_tools
-    before its first read, and one asked him a question before it had read anything. A task whose own words name a connected system, or that
-    came from a report reading one, lists run_system from the start with that card's manual as find_tools hands it - on every road, kept when
-    its agent renames it; a task about nothing connected starts as before."""
+    before its first read, and one asked him a question before it had read anything. Every connection's tools are listed from the start, each
+    with its schema and its connection, on every road - a task whose own words name one, or that came from a report reading one, leads with
+    that card's, kept when its agent renames it."""
+    from taskuary import systemtools
     from taskuary.testing import Factory
     s = MemoryStore(); f = Factory(s)
     cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
@@ -1910,37 +1923,40 @@ def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_r
     plain = f.task('Write the agenda for the offsite', source='manual')
     came = f.task('Nightly headcount - 4 rows', source='report')
     f.message(came, channel='report', conversation_id='report:1', MailMetaJson=json.dumps({'built_from': [{'type': 'mssql', 'label': 'source 1', 'own': True}]}))
-    fact = lambda ts: ts['find_tools']['inputSchema']['properties']['query']['description']
+    first = lambda ts: [n for n in ts if systemtools.known(n)][0]
     for road, ts in _roads(s, named).items():
-        assert 'run_system' in ts and 'list_systems' not in ts, road
-        assert f'Northwind books (connector_id {cid}, ' in fact(ts) and 'Example: run_system {"type": "quickbooks_vendors", "connector_id": %d' % cid in fact(ts), (road, fact(ts))
-        assert 'Ledger database (connector_id' not in fact(ts), 'only its own'
+        assert {'quickbooks_vendors', 'quickbooks_bill', 'mssql'} <= set(ts) and 'run_system' not in ts, (road, sorted(ts))
+        assert first(ts).startswith('quickbooks'), (road, list(ts))
+        assert f'Northwind books (connector_id {cid}, ' in ts['quickbooks_vendors']['description'], (road, ts['quickbooks_vendors'])
+        assert 'vendor' in ts['quickbooks_bill']['inputSchema']['properties'], road
     for road, ts in _roads(s, came).items():
-        assert 'run_system' in ts and f'Ledger database (connector_id {sql}, ' in fact(ts) and '- mssql: ' in fact(ts), (road, fact(ts))
+        assert first(ts) == 'mssql' and f'Ledger database (connector_id {sql}, ' in ts['mssql']['description'] and 'query' in ts['mssql']['inputSchema']['properties'], road
     for road, ts in _roads(s, plain).items():
-        assert set(ts) == WHOLE and 'quickbooks_vendors' not in json.dumps(ts), road
+        assert {'quickbooks_vendors', 'mssql'} <= set(ts), road
     s.update_task(named, {'Title': 'This week on the books'}, 'assistant')                       # ...named by its agent since: nothing is taken back
-    for road, ts in _roads(s, named).items(): assert 'run_system' in ts and 'quickbooks_vendors' in fact(ts), road
+    for road, ts in _roads(s, named).items(): assert first(ts).startswith('quickbooks'), road
 
 
-def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
-    # the owner, 2026-11-29: "only thing that they should see all is the show json and action cards and connection cards vs browsers ... Even
-    # connectors should be progressive disclosure no?" - whole: show, propose, ask_owner (the question card); the rest a line of find_tools'
-    from taskuary import apiagent
+def test_every_road_lists_every_tool_it_may_call_typed_and_what_is_connected_now():
+    """The owner, 2026-12-09: "why is it searching tools? i thought you fixed that" - a replay's agents still called find_tools, 5.7 s each, for
+    tools a roster line in its `query` named. Every Taskuary tool the road may call and every operation of every connection is listed whole up
+    front, typed; find_tools says what is connected now, for a service that is not."""
+    from taskuary import systemtools, webtools
     s = MemoryStore()
     cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
     s.save_connector({'Type': 'linkedin', 'Name': 'LinkedIn', 'Active': 1}, 't')                  # ...switched on, never signed in: not connected
+    every = set(agenttools.TOOLS) - set(agenttools.BROWSING) - set(agenttools.CODING_TOOLS) - {'run_system', 'web_search'}
     for road, ts in _roads(s).items():
-        for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == apiagent.portable(agenttools.TOOLS[n][2]), (road, n)
+        for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == webtools.portable(agenttools.TOOLS[n][2]), (road, n)
+        assert every <= set(ts), (road, sorted(every - set(ts)))
+        assert ('web_search' in ts) is (road == 'card harness'), road               # ...the web through the card, for its harness CLI alone
+        assert ('use_repo' in ts) is (road == 'cli coding'), road
+        assert {'handbook_search', 'quickbooks_vendors', 'quickbooks_bill'} <= set(ts), (road, sorted(ts))
+        assert ts['quickbooks_bill']['inputSchema'] == systemtools.entry('quickbooks_bill')['inputSchema'], road
         lines = ts['find_tools']['inputSchema']['properties']['query']['description'].split('\n')
-        offered = {n for n in agenttools.ROSTER if f'- {n}: {agenttools.ROSTER[n]}' in lines}
-        assert 'browser' in offered and 'end_turn' not in offered and not offered & WHOLE, road
-        assert ('web_search' in offered) is (road == 'card harness'), road           # ...the web through the card, for its harness CLI alone
-        assert ('use_repo' in offered) is (road == 'cli coding'), road
         fact = next(x for x in lines if x.startswith('Connected now: '))
         assert 'Company Hub (' in fact and 'Any other service is not connected: the browser reaches its site, or its Connect card' in fact, road
         assert f'Northwind books (corporate systems, connector_id {cid})' in fact and 'LinkedIn' not in fact, (road, fact)
-        assert 'handbook_search' not in json.dumps(ts), 'a connector\'s operations are never up front'
 
 
 def test_every_road_sees_both_ways_to_offer_versions_said_by_what_each_does():
@@ -1955,24 +1971,43 @@ def test_every_road_sees_both_ways_to_offer_versions_said_by_what_each_does():
 
 
 class FindToolsIsTheOneDoor(unittest.TestCase):
-    """The owner, 2026-11-29 (Pillar 3, discovery): find_tools finds tools, connected systems, skills and routines by need, and what it names
-    is called at once by its own name - no wrapper, nothing read again."""
+    """The owner, 2026-11-29 (Pillar 3, discovery): find_tools finds what the list lacks - a service not connected, an operation past the list,
+    his skills and routines - and what it names is called at once by its own name - no wrapper, nothing read again."""
     def setUp(self):
         self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
 
     def tearDown(self): self.p.stop()
 
-    def test_a_tool_it_names_is_listed_from_then_on_and_a_core_one_changes_nothing(self):
+    def test_no_find_is_needed_for_any_tool_or_connected_operation_and_a_find_changes_no_list(self):
+        """The owner, 2026-12-09: "why is it searching tools? i thought you fixed that" - a judged replay's agents called find_tools, 5.7 s each,
+        for tools only a roster line named. On a task that names no connection, tools/list already carries every Taskuary tool and every
+        operation of every connected service, typed - so no call of them needs a find first - and a find of one changes no list."""
+        from taskuary import docsync, systemtools
+        sql = self.s.get_connector_by_type('mssql')['ConnectorId']
+        self.s.save_connector({'ConnectorId': sql, 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
         told = []
         rpc_ = lambda m, p=None: agenttools.rpc({'jsonrpc': '2.0', 'id': 1, 'method': m, 'params': p or {}},
-                                                 lambda n, a: agenttools.find(self.s, self.tid, a.get('query')), (), self.tid, told)
-        rpc_('tools/call', {'name': 'find_tools', 'arguments': {'query': 'propose'}})
-        self.assertEqual(told, [], 'the core is listed already')
-        said = rpc_('tools/call', {'name': 'find_tools', 'arguments': {'query': 'calendar'}})['result']['content'][0]['text']
-        self.assertIn('calendar:', said); self.assertEqual(told, [{'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}])
-        self.assertIn('calendar', {t['name'] for t in rpc_('tools/list')['result']['tools']})
-        self.assertNotIn('calendar', {t['name'] for t in agenttools.listing(tid=self.tid + 1)}, 'only on its own task')
+                                                 lambda n, a: agenttools.find(self.s, self.tid, a.get('query')), agenttools.CODING_TOOLS, self.tid, told, self.s)
+        listed = {t['name']: t for t in rpc_('tools/list')['result']['tools']}
+        ops = systemtools.names(docsync.tool_cards(self.s, self.tid))
+        self.assertTrue({'mssql', 'handbook_search'} <= set(ops), ops)
+        self.assertEqual([n for n in ops if n not in listed], [], 'every connected operation is listed, typed')
+        self.assertEqual(listed['mssql']['inputSchema'], systemtools.entry('mssql')['inputSchema'])
+        every = set(agenttools.TOOLS) - set(agenttools.CODING_TOOLS) - set(agenttools.BROWSING) - {'run_system', 'web_search'}
+        self.assertEqual(every - set(listed), set(), 'and every Taskuary tool')
+        for q in ('calendar', 'mssql', 'propose'): rpc_('tools/call', {'name': 'find_tools', 'arguments': {'query': q}})
+        self.assertEqual(told, [], 'a find of what is listed changes no list')
+
+    def test_a_find_is_an_instant_read(self):
+        "The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on - well under 50 ms."
+        for t in ('mssql', 'quickbooks', 'github', 'linkedin', 'aws'):
+            c = self.s.get_connector_by_type(t)
+            self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+        for q in ('quickbooks', 'invoices for a vendor', 'salesforce', 'cost and usage', 'renewal-uplift'): agenttools.find(self.s, self.tid, q)   # ...warm
+        for q in ('quickbooks', 'invoices for a vendor', 'salesforce', 'cost and usage', 'renewal-uplift', 'calendar'):
+            t0 = time.perf_counter(); agenttools.find(self.s, self.tid, q)
+            self.assertLess(time.perf_counter() - t0, 0.05, q)
 
     def test_a_tool_found_comes_with_its_whole_manual_and_a_connector_with_its_operations(self):
         # the owner, 2026-11-29: "make sure it knows to search tools roster to do its job" - what it finds is its manual: what it does, its
@@ -1983,62 +2018,36 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         said, _ = tool(self.tid, 'find_tools', query='company hub')
         self.assertIn('Company Hub (connector_id', said); self.assertIn('handbook_search', said)
 
-    def test_a_first_call_runs_and_carries_its_manual_once_then_it_is_listed_whole(self):
-        listed = lambda: {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
-        self.assertNotIn('my_task', listed())
-        call = lambda n, **a: rpc(self.tid, 'tools/call', {'name': n, 'arguments': a}).json()['result']
-        first = call('my_task')
-        self.assertFalse(first['isError']); self.assertIn('Brief Alex before the renewal call', first['content'][0]['text'])
-        self.assertTrue(first['content'][1]['text'].startswith(f"{agenttools.MANUAL}my_task - {agenttools.TOOLS['my_task'][1]}"), first)
-        self.assertNotIn(agenttools.MANUAL, first['content'][0]['text'], 'the answer itself is untouched')
-        self.assertEqual([c['type'] for c in call('my_task')['content']], ['text'], 'handed once')
-        self.assertIn('my_task', listed(), 'listed whole from then on')
-        # ...a wrong call already handed it (the door), so the first call that runs carries it no more
-        no = call('calendar', since={'day': 'lots'}); self.assertTrue(no['isError']); self.assertIn('Its fields: since: text', no['content'][0]['text'])
-        self.assertEqual([c['type'] for c in call('calendar')['content']], ['text'])
-        # ...and a road that hands its model one text gets it after the answer (the API loop's browser: apiagent.run_tool)
-        out, gave = agenttools.handed(agenttools.Pictured('Done: read'), 'tick')
-        self.assertTrue(gave); self.assertEqual(str(out), 'Done: read')
-        self.assertTrue(agenttools.with_manual(out).endswith(f"{agenttools.MANUAL}tick - {agenttools.usage('tick')}"))
-
     def test_a_connector_asked_by_its_name_hands_its_own_tools_fields_and_a_call_that_runs(self):
         """His live log, 2026-11-30: "mssql", "SQL Server" and "Microsoft SQL Server mssql tool description fields" each answered run_system's
         generic manual - `type` and `connector_id` - so the agent never learnt the SQL Server tool takes `query`, and went to its shell."""
         card = self.s.get_connector_by_type('mssql')
         self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in',
                                'ConfigJson': json.dumps({'server': 'sql.northwind.example', 'database': 'ledger'})}, 'test')
-        ex = {'type': 'mssql', 'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
+        ex = {'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
         for q in ('mssql', 'SQL Server', 'Microsoft SQL Server', 'Microsoft SQL Server mssql tool description fields', 'PCC database'):
             agenttools.FOUND.clear()
             said, err = tool(self.tid, 'find_tools', query=q)
             self.assertFalse(err, said)
             self.assertIn(f"Microsoft SQL Server (connector_id {card['ConnectorId']}", said, q)
-            self.assertIn('- mssql: one T-SQL batch', said, q); self.assertIn('Its fields: query: text; max_rows: number', said, q)
-            self.assertIn(f'Example: run_system {json.dumps(ex)}', said, q)
-            self.assertIn('run_system', agenttools.found_on(self.tid), 'the door it is called through is listed with it')
+            self.assertIn('mssql: Microsoft SQL Server: one T-SQL batch', said, q); self.assertNotIn('run_system', said, q)
+            self.assertIn('"query": {"type": "string", "description": "e.g. \\"SELECT TOP 5 name FROM sys.tables\\""}, "max_rows": {"type": "integer"', said, q)
+            self.assertIn('mssql', {t['name'] for t in agenttools.listing((), self.tid, self.s)}, 'its tool is listed')
         # ...and the call it hands runs through the tool door as written, on the card's own server
         ran = []
         with mock.patch.dict(REGISTRY, {'mssql': lambda cfg: ran.append(cfg) or ('5 rows', 'name\nledger')}):
-            text, err = tool(self.tid, 'run_system', **ex)
+            text, err = tool(self.tid, 'mssql', **ex)
         self.assertFalse(err, text); self.assertEqual(ran[0]['query'], ex['query']); self.assertEqual(ran[0].get('server'), 'sql.northwind.example')
         # ...never for a word that only one of Taskuary's own tools is
         agenttools.FOUND.clear(); said, _ = tool(self.tid, 'find_tools', query='read_attachment')
         self.assertNotIn('Microsoft SQL Server (connector_id', said)
 
-    def test_a_tool_a_found_manual_sends_him_to_is_listed_with_it(self):
-        """Walk 37: find_tools "browser" handed the browser's how-to - "a payment is his ... Call hand_over with that page" - and listed the
-        browser alone; hand_over was no function of the session, and the agent told him it "couldn't hand the payment page over"."""
-        agenttools.FOUND.clear(); agenttools.find(self.s, self.tid, 'browser')
-        self.assertIn('hand_over', agenttools.found_on(self.tid))
-        agenttools.FOUND.clear(); agenttools.find(self.s, self.tid, 'browser', skip=('hand_over',))
-        self.assertNotIn('hand_over', agenttools.found_on(self.tid), 'a tool this road does not offer is never listed')
-
     def test_what_a_task_found_is_listed_again_after_a_restart(self):
         """His live log, 2026-11-30: the app restarted between two turns of a kept Codex conversation, which reopened listing only the core -
         my_task and run_system, found on that task before, answered "is not a function" for the rest of the day."""
-        tool(self.tid, 'find_tools', query='my_task')
+        agenttools.note_found(self.tid, ['quickbooks_bill'])               # ...an operation past the list, found
         agenttools.FOUND.clear(); agenttools._LOADED.clear()              # ...a new process
-        self.assertIn('my_task', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
+        self.assertIn('quickbooks_bill', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
 
     def test_its_name_reads_a_skill_whole_and_a_tool_with_its_how_to(self):
         from taskuary import skills
@@ -2125,19 +2134,21 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
     card: found by its name (a card by its type and by its catalogue title too), its whole manual - each tool type, its fields with their
     kinds, an example call - and that call taken by the tool door's own check; and the list of his systems is never cut short."""
     import re as re_
-    from taskuary import connectorcatalog, docsync
+    from taskuary import connectorcatalog, docsync, systemtools
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     for c in s.list_connectors():
         if docsync._kinds(c): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
     stuck = {}
     for n in agenttools.TOOLS:
+        if n == 'run_system': continue          # ...the old catch-all: kept for a saved session's call, found by no search
         said = agenttools.find(s, tid, n)
         if f'{n}: ' not in said or 'Example:' not in said: stuck.setdefault(n, []).append('no manual by its name')
         try: agenttools.fit(n, agenttools.example(n))
         except ValueError as e: stuck.setdefault(n, []).append(f'its example is refused: {e}')
     cards = docsync.tool_cards(s, tid)
     assert len(cards) > 100, 'every catalogue card with a tool type is connected here'
+    up = {t['name'] for t in agenttools.listing((), tid, s)}
     listed = docsync.agent_systems(s, tid=tid)
     for c, ks in cards:
         line = f"- {c['Name'] or c['Type']} (connector_id {c['ConnectorId']}, authority "
@@ -2147,13 +2158,15 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
             said = agenttools.find(s, tid, q)
             if f"(connector_id {c['ConnectorId']}, " not in said: stuck.setdefault(c['Type'], []).append(f'{q!r}: not found'); continue
             for k in ks:
-                m = re_.search(r'\n- %s: [^\n]*Its fields: [^\n]*\. Example: run_system (\{[^\n]*\})' % re_.escape(k), said)
-                if not m: stuck.setdefault(c['Type'], []).append(f'{q!r}: no manual for {k}'); continue
-                ex = json.loads(m[1])
-                if ex.get('type') != k or ex.get('connector_id') != c['ConnectorId']: stuck.setdefault(c['Type'], []).append(f'{k}: its call names another')
-                try: agenttools.fit('run_system', ex)
+                if k in agenttools.TOOLS: continue              # ...a tool of Taskuary's own already (calendar)
+                m = re_.search(r'(?:^|\n)%s: [^\n]*\(connector_id %d, [^\n]*\nIts input: (\{[^\n]*\})' % (re_.escape(k), c['ConnectorId']), said)
+                if not m: stuck.setdefault(c['Type'], []).append(f'{q!r}: no tool {k} with its schema'); continue
+                if json.loads(m[1]) != systemtools.entry(k)['inputSchema']: stuck.setdefault(c['Type'], []).append(f'{k}: its schema is another')
+                name, ex = agenttools.aliased(k, {'connector_id': c['ConnectorId']})
+                if (name, ex.get('type')) != ('run_system', k): stuck.setdefault(c['Type'], []).append(f'{k}: its call runs another')
+                try: agenttools.fit(name, ex)
                 except ValueError as e: stuck.setdefault(c['Type'], []).append(f'{k}: its call is refused: {e}')
-            if 'run_system' not in agenttools.found_on(tid): stuck.setdefault(c['Type'], []).append('run_system not listed with it')
+            if not {k for k in ks if k not in agenttools.TOOLS} <= up | agenttools.found_on(tid): stuck.setdefault(c['Type'], []).append('its tools are not listed with it')
     assert not stuck, '\n'.join(f'{k}: {"; ".join(dict.fromkeys(v))}' for k, v in stuck.items())
 
 
@@ -2171,7 +2184,7 @@ def test_a_listed_card_says_where_it_points_and_never_a_secret():
     where = 'its connection: server sql.northwind.example, database portal, username reader'
     line = next(x for x in docsync.agent_systems(s, tid=tid).splitlines() if f'(connector_id {cid}, ' in x)
     assert where in line and line.endswith(' - tools: mssql'), line
-    for said in (agenttools.find(s, tid, 'mssql'), agenttools.find(s, tid, 'run_system')):
+    for said in (agenttools.find(s, tid, 'mssql'), agenttools.find(s, tid, 'list_systems')):
         assert where in said, said
         assert 'hunter2' not in said and 'stand-in' not in said and 'last read' not in said, said
     bare = next(c for c in s.list_connectors() if c['Type'] == 'mssql') | {'ConfigJson': '{}'}
@@ -2220,10 +2233,14 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
                 reached = ran == [k] and not err or (err and said.startswith(agenttools.NOT_DONE) and 'queued' not in said and 'agent tool' not in said)
                 if not reached: missing[cat['type']] = f'its read {k} did not run: {said[:200]}'
             for k in writes[:1]:
-                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
+                # ...an MCP call is a write by the tool it names (one its server cannot be asked about waits); naming none, it lists them: a read
+                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body, **({'tool': 'create_issue'} if k == 'mcp' else {}))
                 if ran: missing[cat['type']] = f'its write {k} ran with no press'
             # ...his no settles its card: while one waits for his press its agent waits, and nothing runs (locked rule 3)
             for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+            if kinds == ['mcp']:
+                ran.clear(); said, err = tool(tid, 'run_system', type='mcp', connector_id=c['ConnectorId'])
+                if ran != ['mcp'] or err: missing[cat['type']] = f'its tools were not listed at the call: {said[:200]}'
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
 
 
@@ -2382,19 +2399,6 @@ class EveryToolAnswersInOneShape(TheServer):
         self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)
 
 
-def test_every_hand_of_an_ai_card_answers_in_the_one_shape_through_the_one_wrapper():
-    "An AI card's own tools (files, the web, a command) - every one apiagent registers - called empty and failing, through agenttools.reply."
-    from taskuary import apiagent
-    assert set(agenttools.HANDS) | set(agenttools.TOOLS) >= apiagent.LOCAL
-    faults, s = [], MemoryStore()
-    for name in sorted(agenttools.HANDS):
-        faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, {}), {}))
-        ex = agenttools.example(name)
-        with mock.patch.object(apiagent, '_hands', side_effect=RuntimeError('the disk was full')):
-            faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, ex), ex))
-    assert faults == []
-
-
 def test_every_system_tool_refused_is_answered_with_a_run_system_call_of_its_own_fields():
     "A connected system's tool type refused at its executor (server._tool_ran): the step is run_system with that type, its connection and its fields."
     from taskuary.reports import REGISTRY
@@ -2495,6 +2499,62 @@ def test_list_systems_says_every_other_connection_as_it_stands_now():
     picked = __import__('taskuary.dependents', fromlist=['x']).picked_for(s, cid)
     assert line and 'key refused (401)' in line and picked and f"picked for {', '.join(picked)}" in line, said
     assert said.rstrip().endswith(agenttools.NOT_LISTED), said
+
+
+# DESIGN FLAW #4, OVER EVERY CATALOGUE ENTRY (2026-12-09): a connection reached by hand-written pieces had, card by card, no read an agent could
+# call, no word of how it stands, or no way named at all - 71 vendor MCP servers and every tracker and chat were "no run_system tools", found by
+# no name. For each of the catalogue's cards, connected: (a) its read is a tool that exists - a run_system type, or the tool its way in names;
+# (c) list_systems says it as it stands - its state, its last error, what is set on it and what is not, by name, never a value - and find_tools
+# finds it by its title with that same state. (b), a write raised as the one card, is the test above's, for every card that has one.
+@pytest.mark.timeout(300)
+def test_every_catalogue_entry_has_a_read_an_agent_can_call_and_says_how_it_stands():
+    import re as re_
+    from taskuary import connectorcatalog, docsync, scopes
+    s = MemoryStore(); tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    secret = 'sk-stand-in-9f3'
+    for c in s.list_connectors():
+        s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': secret, 'ConfigJson': json.dumps({'client_secret': secret, 'region': 'eu'})}, 'test')
+        s.touch_connector(c['ConnectorId'], error='the key was refused (401)')
+    listed, bad = agenttools.call(s, tid, 'list_systems', {}, {}), {}
+    assert secret not in listed
+    for cat in connectorcatalog.cards():
+        t = cat['type']
+        kinds, way = docsync._kinds({'Type': t}), docsync.way_in(t)
+        # (a) a read that is a tool: one of its own types the rulebook reads as a read, else a tool its way in names
+        reads = [k for k in kinds if k in REGISTRY and scopes.kind_of(k, {'query': 'SELECT 1', 'connector_id': 1}) == 'read']
+        # ...or it holds nothing to read (an AI), or all it does is an act, each raised as his card (a command on a remote machine)
+        acts = bool(kinds) and all(scopes.reaches(k, {'script': 'hostname', 'connector_id': 1}) for k in kinds)
+        if not reads and not acts and not [n for n in re_.findall(r'[a-z_]+', way) if n in agenttools.TOOLS] and 'nothing of its own to read' not in way:
+            bad[t] = f'no read an agent can call: its tools {kinds}, its way in {way!r}'; continue
+        if cat.get('preset') or not (rows := s.connectors_by_type(t)): continue                    # ...a preset is the card it fills in
+        # (c) as it stands, on its own line of list_systems and in find_tools' answer by its title
+        line = next((l for l in listed.splitlines() if re_.search(rf"connector_id {rows[0]['ConnectorId']}\b", l)), '')
+        want = ('the key was refused (401)', 'set: its key', 'region')
+        if not all(w in line for w in want): bad[t] = f'list_systems does not say how it stands: {line[:300]!r}'; continue
+        if not (kinds or way) or ('tools: ' in line) != bool(kinds): bad[t] = f'listed without its way in: {line[:300]!r}'; continue
+        found = agenttools.find(s, tid, cat['title'])
+        if secret in found or not re_.search(rf"connector_id {rows[0]['ConnectorId']}\b[^\n]*the key was refused", found): bad[t] = f'find_tools {cat["title"]!r} does not find it as it stands'
+    assert not bad, '\n'.join(f'{k}: {v}' for k, v in sorted(bad.items()))
+
+
+def test_a_connection_he_never_set_up_is_no_line_and_one_missing_a_setting_says_which():
+    """His list_systems answered a line for each of the catalogue's 330 cards he never switched on, his own five among them; and a card
+    connected but lacking a field its reads need (a keyed API's `fields`) read only "Connected"."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the registry', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    hub, asana = (s.get_connector_by_type(t)['ConnectorId'] for t in ('docker_hub', 'asana'))
+    for cid in (hub, asana): s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k'}, 'test')
+    said = agenttools.call(s, tid, 'list_systems', {}, {})
+    assert 'Not set up' not in said and len(said.splitlines()) < 12, said
+    assert 'tools: docker_hub_read' in said and 'set: its key; not set: user' in said, said
+    assert f'connector_id {asana}: Connected' in said and 'search_messages' in said, said
+    assert f'connector_id {asana}: Connected' in agenttools.find(s, tid, 'asana')
+    # ...and a task that names a vendor's MCP server starts with its tool listed, on that card, as any connection's task does (own_systems)
+    from taskuary import connectorcatalog
+    mcp = next(c for c in connectorcatalog.cards() if c.get('mcp') and len(c['title']) > 4 and not c.get('system'))
+    s.save_connector({'ConnectorId': s.get_connector_by_type(mcp['type'])['ConnectorId'], 'Active': 1, 'Secret': 'k'}, 'test')
+    t2 = s.create_task({'Title': f"What is open in {mcp['title']}", 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    up = {t['name']: t for t in agenttools.listing(tid=t2, store=s)}
+    assert 'run_system' not in up and mcp['title'] in up['mcp']['description'] and 'tool' in up['mcp']['inputSchema']['properties'], list(up)
 
 
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():

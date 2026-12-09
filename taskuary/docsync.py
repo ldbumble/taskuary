@@ -81,7 +81,28 @@ def sync_connections(store, actor='system'):
 def _kinds(c):
     "The TOOL types a card runs, by name - never the card's own type when its tools are named apart from it (agent_systems)."
     from .reports import REGISTRY, card_of
-    return sorted(t for t in REGISTRY if card_of(t) == c['Type'] and not t.startswith('_'))
+    from .remotemcp import MCPS
+    # ...AND A VENDOR'S MCP SERVER IS REACHED BY THE ONE MCP TOOL (reports.runs_on): Taskuary holds its sign-in and tool_run judges each call,
+    # yet 71 such cards were listed "no run_system tools" and found by no name - a catalogue row is a tool, with no code of its own
+    return sorted(t for t in REGISTRY if card_of(t) == c['Type'] and not t.startswith('_')) or (['mcp'] if c['Type'] in MCPS else [])
+
+# THE WAY IN TO A CARD THAT RUNS NO TOOL, SAID ONCE, FROM WHAT THE CATALOGUE SAYS IT IS (design flaw #4: a connected tracker or chat was
+# found by no name and listed with nothing of how its work is reached, so its agent asked him or read the source) - for list_systems,
+# find_tools and a wrong call alike
+def way_in(t: str) -> str:
+    "How an agent reaches a card of type `t` that runs no run_system tool - '' where the catalogue says nothing of it."
+    from .connectorcatalog import by_type, source_types
+    from .mailboxread import KINDS, TOOL
+    from .outbound import MAILBOXES
+    from .store import DEFAULT_ROLES
+    cat = by_type(t) or {}
+    if cat.get('preset'): return way_in(cat['preset']['type'])           # ...a mailbox preset is the card it fills in
+    if t in MAILBOXES:
+        return f"a mailbox: {f'its mail is read with {TOOL}; ' if t in KINDS else ''}an email from it is propose (kind email) with `from` set to its address"
+    if t in source_types() or 'trigger' in DEFAULT_ROLES.get(t, '') or cat.get('replies'):
+        return 'it brings work in, kept on its tasks (search_messages); an answer on it is propose (kind reply)'
+    if str(cat.get('group') or '').startswith(('AI', 'Agent tools')): return 'it runs for the agents, with nothing of its own to read'
+    return ''
 
 def tool_cards(store, tid=None) -> list:
     """[(card, its tool types)] for every card that is on, an agent tool, and runs at least one tool. `tid`: only those the agent on that
@@ -140,7 +161,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     reads = {c['ConnectorId'] for _, c in readable(store, tid)} if tooled else set()
     said = lambda m: f"{m['address']} ({m['kind']}{', read with ' + TOOL if m['connector_id'] in reads else ''})"
     mail = ('MAILBOXES you can send FROM (an email waits for the owner\'s Send): ' + ', '.join(map(said, boxes))
-            + f' - {how}; they are not run_system tools.') if boxes else ''
+            + f' - {how}; they are no system\'s tools.') if boxes else ''
     # ...AND THE ACCOUNTS ITS BROWSER CAN SIGN IN TO (ledger.accounts): one task's sign-up is the next task's inbox
     from . import ledger
     try: kept = ledger.accounts(store)
@@ -148,11 +169,15 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     from .workstreams import elsewhere
     mail = '\n'.join(x for x in (mail, kept, act_cards(store, tid), elsewhere(store, tid)) if x)
     if not tools: return mail
-    lines = [f"- {card_head(c)} - tools: {', '.join(k)}"
+    # ...each as it stands now (agenttools.stands: its state, last error and read, what is set on it) - one answer for whether it works
+    from .agenttools import stands
+    from .dependents import picks
+    srcs, got = store.list_sources() if hasattr(store, 'list_sources') else (), picks(store)
+    lines = [f"- {card_head(c)} - now: {stands(c, srcs, got)} - tools: {', '.join(k)}"
              + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
-    call = ('Call one with run_system {"type": "<one of its tools>", "connector_id": <id>, ...its fields}' if tooled else
+    call = ('Each is a tool by that name, with its fields' if tooled else
             'Call one: curl -s -X POST "$TASKUARY_URL/api/tools/run" -H "X-Taskuary-Token: $TASKUARY_TOKEN" '
             '-H "X-Taskuary-Task-Token: $TASKUARY_TASK_TOKEN" -H "Content-Type: application/json" '
             '-d \'{"type": "<one of its tools>", "connector_id": <id>, "task_id": \'"$TASKUARY_TASK"\', ...}\'')
@@ -222,24 +247,12 @@ def system_call(k: str, cid=None, also=()) -> dict:
     smp = lambda f, kind, s: num(s) if kind == 'number' or f in _COUNTS else s if s is not None else f'<{f}>'
     shown = [(f, smp(f, kind, s)) for f, kind, s in fields if s is not None or f in also] or [(f, smp(f, kind, s)) for f, kind, s in fields[:1]]
     return {'type': k, **({'connector_id': cid} if cid else {}), **dict(shown)}
-def system_manual(c: dict, kinds) -> str:
-    "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."
-    from .connectorcatalog import by_type
-    cat = by_type(c['Type']) or {}
-    lines = [card_head(c) + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
-    for k in kinds:
-        (does, fields), ex = tool_fields(k), system_call(k, c['ConnectorId'])
-        took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'
-        lines.append(f"- {k}: {does + ' ' if does else ''}Its fields: {took}. Example: run_system {json.dumps(ex, ensure_ascii=False)}")
-    from .mailboxread import KINDS, TOOL
-    if c['Type'] in KINDS: lines.append(f'- its mail itself, any folder and dates: {TOOL}, a tool of its own (not run_system)')
-    return '\n'.join(lines)
 def _words(c: dict, kinds) -> set:
     from .connectorcatalog import by_type
     cat = by_type(c['Type']) or {}
     said = ' '.join(str(x) for x in (c['Type'], c.get('Name'), cat.get('title'), cat.get('group'), *(cat.get('match') or ()), *kinds) if x)
     return set(re.findall(r'\w+', said.lower()))
-def systems_named(store, q: str, tid=None) -> list:
+def systems_named(store, q: str, tid=None, cards=None) -> list:
     """[(card, its tool types)] of his connected systems that `q` names: by its type, its name, its catalog title or words, or one of its tool
     types - the best match, when it carries at least half the words (a word may begin a longer one: "database" is the Databases group's).
     [] for none, and for a name of Taskuary's own tools (`calendar` is its tool, beside the Outlook card's type)."""
@@ -247,7 +260,7 @@ def systems_named(store, q: str, tid=None) -> list:
     from .connectorcatalog import by_type
     q = str(q or '').strip().lower()
     if not q or q in TOOLS: return []
-    tools = tool_cards(store, tid)
+    tools = tool_cards(store, tid) if cards is None else cards         # ...`cards`: the same match over any cards (agenttools.find)
     named = lambda c, k: {str(x).lower() for x in (c['Type'], c.get('Name'), (by_type(c['Type']) or {}).get('title'), *k) if x}
     if (whole := [(c, k) for c, k in tools if q in named(c, k)]): return whole
     ws = [w for w in re.findall(r'\w+', q) if len(w) > 2]
@@ -305,24 +318,20 @@ def not_a_tool(store, t, tid=None) -> str:
     import difflib
     from .agenttools import echo
     from .reports import REGISTRY, card_of
-    from .outbound import MAILBOXES, mailboxes
+    from .outbound import mailboxes
     from . import connectorcatalog
     t = str(t or '').strip()
     real = sorted(k for k in REGISTRY if not k.startswith('_'))
-    own = [k for k in real if card_of(k) == t]
-    cat = next((c for c in connectorcatalog.cards() if c['type'] == t), None)
+    cat = connectorcatalog.by_type(t)
+    own = _kinds({'Type': t}) if cat else [k for k in real if card_of(k) == t]
     # ...what the name is, then the way in on the agent's own next-step line (agenttools.refusal): the tool names are the agent's to read
     from .agenttools import TOOLS
     if t in TOOLS and t not in REGISTRY: what, step = f'"{t}" is a tool of its own, not one of a system', f'call {t} itself.'
-    elif own: what, step = f'"{t}" is a connection, not a tool', f'call one of its tools: {", ".join(own)}.'
-    elif t in MAILBOXES:
+    elif own: what, step = (f'"{t}" is {cat["title"]}\'s MCP server, a connection' if own == ['mcp'] and t != 'mcp' else f'"{t}" is a connection, not a tool',
+                            f'call one of its tools: {", ".join(own)}.')
+    elif cat:
         boxes = ', '.join(m['address'] for m in mailboxes(store) if m['kind'] == t)
-        what, step = (f'"{t}" is a mailbox, not a tool', f'an email from it is propose (kind email) with `from` set to its address'
-                      f'{" (" + boxes + ")" if boxes else ""}; it waits for the owner\'s Send.')
-    elif cat and cat.get('mcp'): what, step = f'"{t}" is {cat["title"]}\'s own MCP server in your CLI', 'call its MCP tools directly.'
-    elif cat and cat.get('planned'): what, step = f'"{t}" ({cat["title"]}) is not built yet', 'say so to the owner instead of working round it.'
-    elif cat: what, step = (f'"{t}" ({cat["title"]}) brings work in or sends replies, it is no tool',
-                            'an answer on it is a draft the owner sends (propose, kind reply or email).')
+        what, step = f'"{t}" ({cat["title"]}) is a connection with no tool of its own', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
     elif not t: what, step = 'no `type` was given', 'call run_system again with the name of one tool on one of the systems.'
     else:
         near = difflib.get_close_matches(t, real, 3, 0.6)

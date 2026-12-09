@@ -3,7 +3,7 @@ access key); leave everything blank and boto3's default chain takes over (env va
 ~/.aws/credentials, an instance role). Three report/tool types: 'aws' calls ANY service
 operation, 's3_object' reads or lists a bucket, 'cloudwatch_logs' greps a log group.
 """
-import json
+import json, re
 from datetime import datetime, timedelta
 from loguru import logger
 
@@ -252,6 +252,49 @@ def dot_path(data, path, shape=None):
 READS = ('list_', 'describe_', 'get_', 'head_', 'batch_get_', 'filter_', 'search_', 'lookup_', 'query', 'scan', 'select_', 'start_query')
 PRESIGN = 'generate_presigned_url'
 SQL_OPS = {'start_query_execution': 'QueryString', 'execute_statement': ('Sql', 'sql', 'Statement')}
+
+
+# EVERY OPERATION OF AWS'S OWN MODEL IS A TOOL (systemtools.MODELLED; the owner, 2026-12-09): botocore ships each service's operations and
+# their input shapes on disk, so what a call takes is read from AWS's own definition - never guessed from a shell, never written here
+from functools import lru_cache
+# ...read from its index, kept on disk for the botocore it was built from: built from every model, ~2 s that a find_tools waited on in each process
+@lru_cache(maxsize=1)
+def operations() -> dict:
+    "{'<service>_<operation>': (service, operation)} for every operation botocore's models hold - local metadata, no credentials, no request."
+    import botocore, botocore.session
+    from botocore import xform_name
+    from . import config
+    f = config.home() / 'agent-tools' / f'aws-operations-{botocore.__version__}.json'
+    try: return {k: tuple(v) for k, v in json.loads(f.read_text(encoding='utf-8')).items()}
+    except (OSError, ValueError, AttributeError): pass
+    load = botocore.session.get_session().get_component('data_loader').load_service_model
+    got = {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in botocore.session.get_session().get_available_services() for o in load(s, 'service-2')['operations']}
+    try: f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(got), encoding='utf-8')
+    except OSError as e: logger.debug(f'aws: the index of its operations was not kept - {e}')
+    return got
+_SCALAR = {'integer': 'integer', 'long': 'integer', 'float': 'number', 'double': 'number', 'boolean': 'boolean'}
+def _schema(shape, deep: int = 3) -> dict:
+    "botocore `shape` as a JSON schema, `deep` levels of its structures - below that an object is an object."
+    kind = shape.type_name
+    if kind == 'structure':
+        if not deep: return {'type': 'object'}
+        return {'type': 'object', 'properties': {k: _schema(m, deep - 1) for k, m in shape.members.items()}, 'required': list(shape.required_members)}
+    if kind == 'list': return {'type': 'array', 'items': _schema(shape.member, deep - 1) if deep else {}}
+    if kind == 'map': return {'type': 'object'}
+    return {'type': _SCALAR.get(kind, 'string'), **({'enum': list(shape.enum)} if getattr(shape, 'enum', None) else {})}
+def operation(key: str) -> tuple:
+    "(what operation `key` of `operations` does - its model's first sentence - and its input as a JSON schema)."
+    import botocore.session
+    from botocore import xform_name
+    s, op = operations()[key]
+    model = botocore.session.get_session().get_service_model(s)
+    m = model.operation_model(next(o for o in model.operation_names if xform_name(o) == op))
+    doc = ' '.join(re.sub(r'<[^>]+>', ' ', m.documentation or '').split())
+    return doc.split('. ')[0].rstrip('.') + '.', _schema(m.input_shape) if m.input_shape else {'type': 'object', 'properties': {}, 'required': []}
+def call(key: str, params: dict) -> dict:
+    "Operation `key` with `params` as run_aws takes it."
+    s, op = operations()[key]
+    return {'service': s, 'operation': op, 'params': params}
 
 
 def is_read(cfg: dict) -> bool:

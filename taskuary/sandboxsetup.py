@@ -41,6 +41,9 @@ def _put(dst: Path, text: str):
     if (bad := sorted(n for n, s in _servers(dst, text).items() if carries_secret(s))):
         _gone(dst)                                      # ...and no copy made an older way is left holding it
         raise PermissionError(f"{dst.name} would hold the key of {', '.join(bad)} - a walled agent reads its home, so no key is written there")
+    try:
+        if dst.read_text(encoding='utf-8') == text: return False         # ...the copy already says it: nothing written, nothing copied
+    except (OSError, UnicodeDecodeError): pass
     dst.parent.mkdir(parents=True, exist_ok=True); dst.write_text(text, encoding='utf-8')
 
 # NO KEY IN THE AGENT HOME (the owner, 2026-12-08: "close the key-file hole"): whatever a walled agent's CLI reads, any script it runs reads
@@ -74,7 +77,7 @@ def _gone(dst: Path):
     elif dst.exists(): dst.unlink()
 
 def _file(src: Path, dst: Path):
-    if src.is_file(): _put(dst, src.read_text(encoding='utf-8', errors='replace'))
+    if src.is_file(): return _put(dst, src.read_text(encoding='utf-8', errors='replace'))
     else: _gone(dst)
 
 def _tree(src: Path, dst: Path):
@@ -120,15 +123,15 @@ def _settings(src: Path, dst: Path):
         except ValueError: d = None
         if isinstance(d, dict) and isinstance(d.get('sandbox'), dict) and d['sandbox'].get('enabled'):
             d['sandbox']['enabled'] = False; text = json.dumps(d, indent=2)
-    _put(dst, text)
+    return _put(dst, text)
 
 def _mcp(src: Path, dst: Path):
     "His user-scope mcpServers into the agents' .claude.json, beside what their own Claude keeps there (its sign-in's account, onboarding)."
     try: d = json.loads(dst.read_text(encoding='utf-8')) if dst.is_file() else {}
     except ValueError: d = {}
     try: his = json.loads(src.read_text(encoding='utf-8')).get('mcpServers') or {} if src.is_file() else {}
-    except ValueError: return                                       # ...a file of his caught half-written: the next start copies it
-    _put(dst, json.dumps({**(d if isinstance(d, dict) else {}), 'mcpServers': {n: s for n, s in his.items() if _kept(n, s)}}, indent=2))
+    except ValueError: raise OSError(f'{src.name} was caught half-written')     # ...the next start copies it
+    return _put(dst, json.dumps({**(d if isinstance(d, dict) else {}), 'mcpServers': {n: s for n, s in his.items() if _kept(n, s)}}, indent=2))
 
 _TABLE = re.compile(r'^\s*\[\s*([^\]]+?)\s*\]\s*(#.*)?$')
 _SANDBOX = re.compile(r'^\s*sandbox\s*=')
@@ -179,7 +182,7 @@ def _closes(text: str) -> bool:
         return o
     return all(at(k) is v for k, v in OWNER_KEYS.items())
 
-def _codex_config(src: Path, dst: Path): _put(dst, codex_config(src.read_text(encoding='utf-8', errors='replace') if src.is_file() else ''))
+def _codex_config(src: Path, dst: Path): return _put(dst, codex_config(src.read_text(encoding='utf-8', errors='replace') if src.is_file() else ''))
 
 def _parts() -> list:
     "(his source, its copy, how) - each copied alone, when it changed."
@@ -191,13 +194,21 @@ def _parts() -> list:
             (x / 'skills', h / 'codex' / 'skills', _tree)]
 
 def _stamp(p: Path) -> str:
-    "What changes when the source does: its sizes and times (a folder's every file) - stat only, no reads."
+    """What changes when the source does: its sizes and times (a folder's every file) - no reads. A folder's are read off its listing (his live
+    log, 2026-12-09: "his settings copied 2-7 s (nothing had changed)" - a stat of each of a thousand skill files opened every one, at every
+    start; Windows hands size and time with the listing itself)."""
     def one(f):
         try: s = f.stat(); return f'{s.st_mtime_ns}:{s.st_size}'
         except OSError: return '-'
     if not p.is_dir(): return one(p)
-    rows = sorted(f'{os.path.relpath(os.path.join(r, n), p)}={one(Path(r) / n)}' for r, _, fs in os.walk(p) for n in fs)
-    return hashlib.sha1('\n'.join(rows).encode()).hexdigest()
+    rows, todo, n = [], [str(p)], len(str(p)) + 1
+    while todo:
+        try: es = list(os.scandir(todo.pop()))
+        except OSError: continue
+        for e in es:
+            if e.is_dir(): todo.append(e.path)
+            else: rows.append(f'{e.path[n:]}={one(e)}')
+    return hashlib.sha1('\n'.join(sorted(rows)).encode()).hexdigest()
 
 COPY = 3                # ...how a copy is made: a copy made an older way is made again once (2: no key copied, a vendor's server through Taskuary;
                         # 3: ChatGPT's apps and plugins closed in Codex's config.toml)
@@ -209,13 +220,14 @@ def sync() -> list:
         h = sandbox.agent_home(); seen_f = h / '.synced.json'
         try: seen = json.loads(seen_f.read_text(encoding='utf-8'))
         except (OSError, ValueError): seen = {}
-        done = []
+        old, done = dict(seen), []
         for src, dst, how in _parts():
             k, st = str(dst), f'{sys.platform}|{COPY}|{_stamp(src)}'
             if seen.get(k) == st and (dst.exists() or not src.exists()): continue
-            try: how(src, dst); seen[k] = st; done.append(dst.name)
-            except OSError as e: logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
-        if done: _put(seen_f, json.dumps(seen))
+            # ...HIS CLI WRITES ~/.claude.json ANEW ALL DAY: a copy that came out as it was is no copy made
+            try: seen[k] = st; done += [dst.name] if how(src, dst) is not False else []
+            except OSError as e: seen.pop(k, None); logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
+        if done or seen != old: _put(seen_f, json.dumps(seen))
         return done
 
 # THE COPY IS MADE BEFORE AN AGENT NEEDS IT (the real loop, 2026-12-09: "Waiting for the agent to start" for 20 s to two minutes on every AI's

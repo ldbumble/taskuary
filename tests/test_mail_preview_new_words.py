@@ -30,7 +30,7 @@ def room():
 
 
 class MailPreviewTests(unittest.TestCase):
-    def setUp(self): general._LEADS.clear()
+    def setUp(self): general._LEADS.clear(); general._HEADS.update(store=None, top=None, rows=[])
 
     def row(self, s, tid): return [general.mail_row(s, x) for x in s._rows(general.JOINED, (tid,))][-1]
 
@@ -66,6 +66,21 @@ class MailPreviewTests(unittest.TestCase):
                        'Subject': 'WhatsApp', 'SentAt': '2026-11-09 12:30:00', 'BodyText': 'is the van booked?', 'Status': 'routed'})
         r = self.row(s, tid)
         self.assertEqual((r['subject'], r['words']), ('', 'is the van booked?'))
+
+
+    def test_the_bodies_are_read_once_an_arrival_whatever_the_number_of_lead_lines(self):
+        # the replay on his data, 2026-12-09: a task's open counted each long lead line in the newest 3000 bodies with a scan of its own,
+        # again after every arrival - 40% of a 3 s open
+        s, tid = room()
+        reads, one, rows = [], s._one, s._rows
+        s._one = lambda q, *a, **k: (reads.append(q) if 'BodyText' in q else None) or one(q, *a, **k)
+        s._rows = lambda q, *a, **k: (reads.append(q) if 'BodyText' in q and 'substr' in q else None) or rows(q, *a, **k)
+        leads = [f'Lead line number {n} of a long opening paragraph that a sender wrote above the words that matter.' for n in range(4)]
+        for n, l in enumerate(leads): mail(s, tid, 'Gail Moreno', f'gail{n}@vendor.example', f'{l}\n\nThe words of mail {n}.')
+        arrived = len(reads)
+        self.assertLessEqual(arrived, len(leads))
+        for _ in range(2): [general.lead_wrapper(s, f'{l}\n\nThe words.') for l in leads]
+        self.assertEqual(len(reads), max(arrived, 1), reads)
 
 
 if __name__ == '__main__': unittest.main()

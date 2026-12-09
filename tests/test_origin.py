@@ -7,7 +7,8 @@ from taskuary.store import MemoryStore, TRUST_INPUTS
 # missed served a stale hold (red team round 7: an unbound teammate chat kept `quiet: []`). So every judgement in this suite - and in the
 # senders' suites that import this - is watched, and each table it reads must be on the list. What judging itself keeps and stamps is not
 # an input: the stored hold, the generation, the comment it says a lift with.
-NOT_INPUTS = {'origin_hold', 'change_gen', 'comment', 'chatlog', 'audit', 'sqlite_master', 'json_each'}
+# ...nor whom his mail went to (sent_to): kept from the message rows by their own triggers (store.SENT_TO), so it moves only with a message write
+NOT_INPUTS = {'origin_hold', 'change_gen', 'comment', 'chatlog', 'audit', 'sqlite_master', 'json_each', 'sent_to'}
 @pytest.fixture(autouse=True)
 def trust_reads_are_trust_inputs(monkeypatch):
     seen, inside, real, lock = set(), {}, origin._judged, threading.Lock()

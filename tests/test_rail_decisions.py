@@ -324,6 +324,34 @@ class AdvisorTaskWearsTheAdvisorMarkTests(unittest.TestCase):
         self.assertEqual([i.get('channel') for i in rail(s) if i.get('tid') == tid], ['teams'])
 
 
+def test_a_row_opened_says_what_its_move_wrote_and_one_rail_read_after_that_write_holds_it():
+    """The frozen-copy walk, 2026-12-08: every row opened read the rail twice - once for its write's wake-up, and once more for the answer,
+    which brought no rail. The answer says the stamp of its own writes (live.wrote), and the page reads for it as for a wake-up (reloadFor): a
+    read begun after that write holds it, and nothing is read again."""
+    from fastapi.testclient import TestClient
+    from taskuary import live, server
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    with mock.patch.object(server, 'store', s):
+        c = TestClient(server.app)
+        tids = [s.create_task({'Title': f'Vendor review {n}', 'Kind': 'general', 'Status': 'open'}, 'owner') for n in range(2)]
+        for n, t in enumerate(tids):
+            s.add_message({'TaskId': t, 'ExternalId': f'wr{n}', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                           'Subject': f'Vendor review {n}', 'BodyText': 'x', 'Status': 'routed'})
+        c.get('/api/funnel/pile')
+        was = live.seq()
+        got = c.post('/api/walk/open', json={'key': f'task:{tids[1]}', 'light': True}).json()
+        assert got['pile'] is None and isinstance(got['wrote'], int), {k: got.get(k) for k in ('pile', 'wrote')}
+        assert was < got['wrote'] <= live.seq(), 'the stamp of the move\'s own write'
+        assert c.get('/api/funnel/pile').json()['live_seq'] >= got['wrote'], 'a read begun after the write holds it'
+        s.cx.execute('BEGIN')
+        try:
+            token = live.WROTE.set([]); s._poke('feed-changed', message_id=1)
+            assert live.wrote() is None, 'a write that could not be stamped is never said covered'
+        finally: live.WROTE.reset(token); s.cx.rollback()
+        assert live.wrote() is None, 'outside a request nothing is said'
+
+
 def test_a_task_opened_from_search_and_typed_into_stays_and_next_never_takes_a_working_task_off():
     """The owner, live 2026-11-20: Next on a task took the task before it - its agent at work - off the rail. A closed task opened from
     search is opened as any task is; typed into, it is open and on the rail, and Next past it while its agent works leaves it there."""

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onLive, __testFanout, __testReset } from "../src/live.js";
-import { TAB, covers, mine, seqOf, stampOf } from "../src/liveSeq.js";
+import { TAB, covers, mine, seqOf, stampOf, wroteBy } from "../src/liveSeq.js";
 
 /* THE LOAD-ONCE PASS (2026-10-27; the owner: "yes of course but careful nothing else changes"). A write's wake-up carries its stamp and
    the tab whose press made it; a read says the stamp it began at. The page reads again only for writes it does not hold yet - and waits
@@ -23,6 +23,16 @@ test("a read covers a burst only when it began after every write of it, and neve
   assert.equal(mine({ by: TAB }), true);
   assert.equal(mine({ by: "another-tab" }), false);
   assert.equal(mine({}), false, "a poll's write is nobody's press");
+});
+
+// A ROW OPENED IS READ FOR ONCE (the frozen-copy walk, 2026-12-08): the answer that brought no rail says what its own writes were stamped
+// (server live.wrote), and the page reads for it as for their wake-up - the read that wake-up began already holds them
+test("an answer's own writes are covered by a read begun after them, and an answer that does not say is never covered", () => {
+  assert.equal(covers(12, wroteBy({ wrote: 12 })), true, "the wake-up's read holds the move's write");
+  assert.equal(covers(11, wroteBy({ wrote: 12 })), false, "a read begun before it does not");
+  assert.equal(covers(11, wroteBy({ wrote: 0 })), true, "a move that wrote nothing needs no read");
+  assert.equal(covers(12, wroteBy({ wrote: null })), false, "one of its writes could not be stamped");
+  assert.equal(covers(12, wroteBy({})), false, "an older server, the demo");
 });
 
 test("a burst is told its newest stamp, null when any of it was unstamped, and whether it was all this page's own", async () => {

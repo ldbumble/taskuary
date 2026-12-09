@@ -533,10 +533,10 @@ async def live_stamp(request: Request, call_next):
     # its tab on every request, so the wake-ups its own presses cause say so, and every answer carries the newest write stamp there was
     # as it began - a read begun then has seen every write stamped up to it, and the page skips a re-read of what it already holds
     tab = request.headers.get('x-taskuary-tab') or ''
-    token = live_bus.TAB.set(tab if _TAB_ID.fullmatch(tab) else None)
+    token, wrote = live_bus.TAB.set(tab if _TAB_ID.fullmatch(tab) else None), live_bus.WROTE.set([])
     seen = live_bus.seq()
     try: resp = await call_next(request)
-    finally: live_bus.TAB.reset(token)
+    finally: live_bus.TAB.reset(token); live_bus.WROTE.reset(wrote)
     if request.url.path.startswith('/api'): resp.headers['X-Taskuary-Seq'] = str(seen)
     return resp
 
@@ -7613,7 +7613,8 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     if (body.light or not pile) and isinstance(out.get('walk'), dict):
         try: out = {**out, 'walk': {**out['walk'], **railwalk.peek(store, ACTOR)}}
         except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
-    out = {**out, 'pile': pile}
+    # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
+    out = {**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})}
     _refresh_after(out)
     return _encoded(out)
 

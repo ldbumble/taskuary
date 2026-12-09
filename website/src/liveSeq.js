@@ -12,3 +12,5 @@ export const stampOf = (ev) => (Number.isFinite(ev?.seq) ? ev.seq : null);
 export const seqOf = (res) => { const v = res?.headers?.["x-taskuary-seq"]; return v != null && v !== "" && Number.isFinite(+v) ? +v : null; };
 // `seen`: the newest stamp a read the page holds was taken at; `meta.seq`: the newest write of the burst (null: one was unstamped)
 export const covers = (seen, meta) => meta?.seq != null && seen != null && seen >= meta.seq;
+// what an answer's own writes were stamped (server live.wrote), as a wake-up's meta: null where it does not say, which is never covered
+export const wroteBy = (answer) => ({ seq: Number.isFinite(answer?.wrote) ? answer.wrote : null });

@@ -454,3 +454,20 @@ def test_a_comment_on_one_task_re_cards_one_row_and_counts_no_census(db, monkeyp
     assert len(made) == 1, f'a comment on one task made {len(made)} cards again'
     assert not census, 'a comment counted the census again'
     assert got == _cold_cards(db)
+
+
+# A SYNC'S WRITES ARE READ IN A FEW STATEMENTS, BY INDEX (the frozen-copy walk, 2026-12-08): the roots a write touched were two reads per written
+# row, each member read a scan of the table (its index is only the live rows), three times a rebuild - a sync of a few dozen mails made every
+# rail read after it seconds. Counted in statements and in SQLite's own steps, never timed.
+def test_the_roots_a_sync_touched_are_read_in_a_few_indexed_statements(db):
+    mids = [mail(db, n) for n in range(80)]
+    db.reconcile_processing_membership()
+    rows = [('message', str(m)) for m in mids]
+    want = {r[0] for m in mids for r in db.cx.execute("SELECT ItemId FROM processing_member WHERE EntityKind='message' AND LocalId=?", (str(m),))}
+    said, steps = [], []
+    db.cx.set_trace_callback(said.append); db.cx.set_progress_handler(lambda: steps.append(1), 100)
+    try: roots, structural = processing_rail.touched(db.cx.cursor(), rows, lambda i: i)
+    finally: db.cx.set_trace_callback(None); db.cx.set_progress_handler(None, 0)
+    assert roots == want and len(want) == 80 and not structural
+    assert len(said) <= 2, f'80 written rows read in {len(said)} statements - a read per row'
+    assert len(steps) < 120, f'80 written rows read in ~{len(steps) * 100} SQLite steps - a scan per row'

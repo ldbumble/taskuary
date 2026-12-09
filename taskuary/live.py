@@ -27,6 +27,16 @@ KINDS = (FEED, INGEST, TASK, RUN, CHAT, ARRIVE)
 _last = int(time.time() * 1000)
 _seq = itertools.count(_last + 1)
 TAB = contextvars.ContextVar('taskuary_tab', default=None)
+# ...AND WHAT A REQUEST ITSELF WROTE (the frozen-copy walk, 2026-12-08: a row opened was read twice - once for its write's wake-up, once
+# more for the answer that brought no rail): the stamps of its wake-ups, None for one unstamped. Its answer says `wrote()`, and the page
+# reads the rail for that as it reads for a wake-up (AssistantView.reloadFor) - never again when a read it holds began after both
+WROTE = contextvars.ContextVar('taskuary_wrote', default=None)
+
+
+def wrote():
+    """The newest stamp of this request's own wake-ups, 0 where it woke none - or None where one was unstamped, which is never covered."""
+    got = WROTE.get()
+    return None if got is None or None in got else max(got, default=0)
 
 
 def seq() -> int:

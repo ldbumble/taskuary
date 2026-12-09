@@ -40,6 +40,19 @@ def test_his_own_email_waits_behind_the_card_on_his_screen_and_comes_at_the_foot
     assert drawn() == [act, mine], 'his email at the foot once the first is settled'
 
 
+def test_the_note_of_a_run_that_left_is_put_once_splits_no_turn_and_wakes_nobody_when_put_again():
+    """The frozen-copy walk (2026-12-08): a turn a gone process left 'starting', and the chat at rest (chatlog.rest) put the run's note on every
+    read of the task. The note split that turn - it went on under the note - and that new turn was the next read's newest, so each read put a
+    note and a turn more, and woke the page, which read the task and the rail again: eight rail reads in six seconds, for good."""
+    s, tid = world('coding')
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='starting')
+    rows = lambda: [(r['Key'], r['Kind'], r['State']) for r in s._rows('SELECT Key, Kind, State FROM chatlog WHERE TaskId=? ORDER BY Id', (tid,))]
+    with mock.patch.object(s, '_poke') as woke:
+        for _ in range(3): chatlog.put(s, tid, 'note', 'n:left:t:1', {'text': 'It stopped before it finished.'}, src='idle')
+    assert rows() == [('t:1', 'turn', 'starting'), ('n:left:t:1', 'note', None)], rows()
+    assert woke.call_count == 1, f'put again as it stands, the note woke the page {woke.call_count - 1} more times'
+
+
 def test_an_item_is_appended_once_and_keeps_its_place_through_every_update():
     s, tid = world()
     a = chatlog.put(s, tid, 'line', 'l-1', {'text': 'Send Erin the review', 'at': 100.0})

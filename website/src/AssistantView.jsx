@@ -42,7 +42,7 @@ import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./bu
 import { readTurn, toolTarget } from "./assistantStream.js";
 import { pollWhileActive } from "./visible.js";
 import { liveUp, onLive, taskIdsOf } from "./live.js";
-import { TAB, covers, mine } from "./liveSeq.js";
+import { TAB, covers, mine, wroteBy } from "./liveSeq.js";
 import { fyiHeaders } from "./fyiBatch.js";
 import { adviceShown, stripWord } from "./advice.js";
 import { Md, looksMd } from "./md.jsx";
@@ -2114,7 +2114,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (off) {
       if (below) setMsgs((m) => (same ? m.map((x) => (x.id === below.id ? { ...x, text: data.say, options: data.options || [], chips: data.chips || [], card, ahead: false } : x))
         : m.filter((x) => x.id !== below.id)));
-      if (data.pile) holdPile(data.pile); else loadPile(true);
+      if (data.pile) holdPile(data.pile); else reloadFor(wroteBy(data));
       return;
     }
     // ...a link to a REMOVED task (`gone`) puts down the card that was on the table (trust audit S4, 2026-10-28): it stood under "That task
@@ -2144,9 +2144,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...no rail rides along (a light answer, 2026-11-06): the rail on screen takes the walk's word from it - the same object in the ref and
     // the state, so a read the press took off stays off (the hold in `leaving`) - and the rail is read behind it, never waited on
     // ...once the row it opened has had its own read (taskDetail.afterRead): built beside it, that rail held the task's own read up
+    // ...and read ONCE FOR WHAT THE MOVE WROTE (server live.wrote): its write's wake-up had the rail read already, and this read it a second
+    // time a row opened (the frozen-copy walk, 2026-12-08) - the one check every wake-up takes (reloadFor) says whether a read holds it
     else { const p = withWalk(pileRef.current, data.walk); if (p !== pileRef.current) { pileRef.current = p; setPile(p); }
-      if (card?.tid) afterRead(card.tid).then(() => loadPileRef.current?.(true)); else loadPile(true); }
-  }, [holdPile, loadPile, putOnTable, say]);
+      if (card?.tid) afterRead(card.tid).then(() => reloadFor(wroteBy(data))); else reloadFor(wroteBy(data)); }
+  }, [holdPile, loadPile, reloadFor, putOnTable, say]);
 
   // a line of the assistant's own that needs no turn
   const noteLine = useCallback((text) => setMsgs((m) => [...m, { id: `s${Date.now()}`, role: "assistant", text }]), []);

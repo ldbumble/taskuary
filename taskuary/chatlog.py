@@ -73,10 +73,11 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
     if kind not in KINDS: raise ValueError(f'no chat item of kind {kind!r}')
     with store.lock:
         if (old := _row(store, tid, key)):
-            _update(store, tid, old, state, body)
+            moved = _update(store, tid, old, state, body)
             store.cx.commit()
             n = old['Id']
         else:
+            moved = True
             body = dict(body or {})
             if kind == 'turn': _ends(body)
             # ...A CARD'S PLACE IS WRITTEN ONCE, AS ITS ROW IS PUT (one transcript, pass 3): the step of its turn it came after (`after`, None
@@ -90,12 +91,16 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 # both found the card's row missing; the second insert failed, the rest of its advance was dropped and the card stood nowhere): the
                 # key names it for good - it is updated in place, as an existing key is
                 if not (old := _row(store, tid, key)): raise
-                _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
+                moved = _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
             else:
                 n = cur.lastrowid
-                if kind != 'turn' and parent is None and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
+                # ...nor does the note of a run that LEFT (left_note, written only with nothing at work): it went on a turn a gone process left
+                # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
+                if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
-    _poke(store, tid)
+    # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
+    # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good
+    if moved: _poke(store, tid)
     return n
 
 

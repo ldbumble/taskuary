@@ -913,6 +913,8 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_message_sent ON message(SentAt, MessageId)',
     'CREATE INDEX IF NOT EXISTS idx_message_created ON message(CreatedAt)',
     'CREATE INDEX IF NOT EXISTS idx_message_from ON message(FromEmail)',
+    # ...and by the address as the trust rules spell it (wrote_to_locally, known_sender: LOWER(FromEmail)) - a scan of every message per person
+    'CREATE INDEX IF NOT EXISTS idx_message_from_lower ON message(LOWER(FromEmail))',
     f"CREATE INDEX IF NOT EXISTS idx_message_mail_id ON message({meta_expr('mid')})",
     f"CREATE INDEX IF NOT EXISTS idx_message_gm_thread ON message({meta_expr('gm_thread')})",
     'CREATE INDEX IF NOT EXISTS idx_project_link_identity ON project_link(Kind, Value, Confidence)',
@@ -943,6 +945,10 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_processing_member_item ON processing_member(ItemId, RetiredAt)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_processing_alias_active ON processing_alias(Namespace, Scope, Value) WHERE RetiredAt IS NULL',
     'CREATE INDEX IF NOT EXISTS idx_processing_alias_entity ON processing_alias(EntityKind, LocalId, RetiredAt)',
+    # ...and the roots a write touched (processing_rail.touched), retired members too and an alias by its value alone: each was a scan of the
+    # table per written row, three times a rebuild - a mail sync's writes made the rail seconds (the frozen-copy walk, 2026-12-08)
+    'CREATE INDEX IF NOT EXISTS idx_processing_member_entity ON processing_member(EntityKind, LocalId)',
+    'CREATE INDEX IF NOT EXISTS idx_processing_alias_value ON processing_alias(Value) WHERE RetiredAt IS NULL',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_processing_relation_active ON processing_relation(FromEntityKind, FromLocalId, ToEntityKind, ToLocalId, Kind) WHERE RetiredAt IS NULL',
     'CREATE INDEX IF NOT EXISTS idx_processing_redirect ON processing_item(RedirectItemId)',
     'CREATE INDEX IF NOT EXISTS idx_processing_relation_to ON processing_relation(ToEntityKind, ToLocalId) WHERE RetiredAt IS NULL',
@@ -953,6 +959,26 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_invoice_batch_source ON invoice_batch(SourceId, Period)',
     'CREATE INDEX IF NOT EXISTS idx_invoice_item_batch ON invoice_item(BatchId, Status)',
     'CREATE INDEX IF NOT EXISTS idx_invoice_item_review ON invoice_item(ReviewId)',
+)
+
+# WHOM EACH MAILBOX HAS WRITTEN TO (wrote_to_locally), kept by the database as its mail is written, from any process: every address on the To or
+# Cc of the mailbox's own mail (a 'context' row or an outbound one), by the row that says so. Asked per sender, it was a scan of every message
+# with each one's recipients parsed - ~90 ms a person on a real home, asked again after every write, and a task's open judged each of its
+# people (the frozen-copy walk, 2026-12-08: task opens of 1-9 s). Now one indexed read a person.
+def _ours(r): return f"{r}.Channel='email' AND ({r}.Status='context' OR {r}.Direction='out') AND {r}.SourceName IS NOT NULL"
+def _sent_rows(r, src=''):
+    rj = f"CASE WHEN json_valid({r}.RecipientsJson) THEN {r}.RecipientsJson ELSE '{{}}' END"
+    return ' UNION '.join(f"SELECT LOWER({r}.SourceName), lower(trim(j.value)), {r}.MessageId FROM {src}json_each({rj}, '$.{f}') j "
+                          f"WHERE j.value IS NOT NULL AND {_ours(r)}" for f in ('to', 'cc'))
+SENT_TO = (
+    'CREATE TABLE IF NOT EXISTS sent_to (Mailbox TEXT NOT NULL, Address TEXT NOT NULL, MessageId INTEGER NOT NULL, '
+    'PRIMARY KEY (Mailbox, Address, MessageId)) WITHOUT ROWID',
+    'CREATE INDEX IF NOT EXISTS idx_sent_to_message ON sent_to(MessageId)',
+    f'CREATE TRIGGER IF NOT EXISTS sent_to_ins AFTER INSERT ON message WHEN {_ours("NEW")} BEGIN INSERT OR IGNORE INTO sent_to {_sent_rows("NEW")}; END',
+    f'CREATE TRIGGER IF NOT EXISTS sent_to_upd AFTER UPDATE OF Channel, SourceName, Status, Direction, RecipientsJson ON message '
+    f'WHEN ({_ours("OLD")}) OR ({_ours("NEW")}) BEGIN DELETE FROM sent_to WHERE MessageId=OLD.MessageId; '
+    f'INSERT OR IGNORE INTO sent_to {_sent_rows("NEW")}; END',
+    f'CREATE TRIGGER IF NOT EXISTS sent_to_del AFTER DELETE ON message WHEN {_ours("OLD")} BEGIN DELETE FROM sent_to WHERE MessageId=OLD.MessageId; END',
 )
 
 # These are the persisted inputs to canonical identity or its complete presentation
@@ -1699,6 +1725,9 @@ class SQLiteStore:
                 self.cx.execute('ALTER TABLE connector ADD COLUMN LastErrorAt TEXT')
             for ix in INDEXES:
                 self.cx.execute(ix)
+            kept = self.cx.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_to'").fetchone()
+            for sql in SENT_TO: self.cx.execute(sql)
+            if not kept: self.cx.execute(f"INSERT OR IGNORE INTO sent_to {_sent_rows('o', 'message o, ')}")     # ...the mail written before it was kept
             for table in PROCESSING_DIRTY_TABLES:
                 for action in ('INSERT', 'UPDATE', 'DELETE'):
                     self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_{table}_{action.lower()}
@@ -2502,6 +2531,7 @@ class SQLiteStore:
         if 'seq' not in payload and any(k in ('feed-changed', 'task-changed') for k in kinds):
             from . import live
             payload['seq'] = None if self.cx.in_transaction else live.stamp()
+            if (mine := live.WROTE.get()) is not None: mine.append(payload['seq'])      # ...the request's own (live.wrote)
             tab = live.TAB.get()
             if tab: payload['by'] = tab
         if held is not None:
@@ -6946,11 +6976,8 @@ class SQLiteStore:
         he wrote on put them "on a thread with him" and their next mail started a full agent (the red team, 2026-11-24, T1a).
         `memo`: see _witnessed."""
         if not (email and mailbox): return False
-        rj = "CASE WHEN json_valid(o.RecipientsJson) THEN o.RecipientsJson ELSE '{}' END"
-        to = lambda ex, n: [r['x'] for r in self._rows(f"""SELECT o.MessageId x FROM message o WHERE o.Channel='email' AND LOWER(o.SourceName)=LOWER(?)
-                             AND (o.Status='context' OR o.Direction='out') AND o.MessageId<>? AND EXISTS (SELECT 1 FROM json_each({rj}, '$.to') j
-                             WHERE lower(trim(j.value))=LOWER(?) UNION SELECT 1 FROM json_each({rj}, '$.cc') j WHERE lower(trim(j.value))=LOWER(?)) LIMIT ?""",
-                                                       (mailbox, ex, email, email, n))]
+        to = lambda ex, n: [r['x'] for r in self._rows('SELECT MessageId x FROM sent_to WHERE Mailbox=LOWER(?) AND Address=LOWER(?) AND MessageId<>? LIMIT ?',
+                                                       (mailbox, email, ex, n))]       # ...kept as the mail is written (SENT_TO)
         return self._witnessed(memo, ('wrote', mailbox.lower(), email.lower()), exclude_mid, lambda ex, n: to(ex, n) or [r['x'] for r in self._rows("""SELECT m.MessageId x FROM message m
                              WHERE m.Channel='email' AND LOWER(m.SourceName)=LOWER(?)
                                AND LOWER(m.FromEmail)=LOWER(?) AND m.MessageId<>?

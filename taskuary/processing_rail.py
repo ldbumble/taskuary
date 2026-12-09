@@ -167,16 +167,24 @@ def touched(cur, rows, follow):
             entities.add((kind, local))
     # an entity's root, and the roots of whatever is related to it: a related idea is read into the
     # projection of the item it points at, member or not
-    for kind, local in list(entities):
-        for r in cur.execute('''SELECT FromEntityKind, FromLocalId, ToEntityKind, ToLocalId FROM processing_relation
-            WHERE RetiredAt IS NULL AND ((FromEntityKind=? AND FromLocalId=?) OR (ToEntityKind=? AND ToLocalId=?))''',
-                             (kind, local, kind, local)):
+    # ...ONE READ A FEW HUNDRED ROWS, by index (store.INDEXES): a read per written row, each a scan of the members, was most of a rebuild after a sync
+    for part in _parts(entities):
+        rel = lambda end: (f'SELECT r.FromEntityKind, r.FromLocalId, r.ToEntityKind, r.ToLocalId FROM ({_pairs(part)}) v CROSS JOIN processing_relation r '
+                           f'WHERE r.RetiredAt IS NULL AND r.{end}EntityKind=v.column1 AND r.{end}LocalId=v.column2')
+        for r in cur.execute(f"{rel('From')} UNION {rel('To')}", [*_flat(part), *_flat(part)]):
             entities.add((r[0], r[1])); entities.add((r[2], r[3]))
-    for kind, local in entities:
-        for r in cur.execute('SELECT ItemId FROM processing_member WHERE EntityKind=? AND LocalId=?', (kind, local)):
+    for part in _parts(entities):
+        for r in cur.execute(f'SELECT pm.ItemId FROM ({_pairs(part)}) v CROSS JOIN processing_member pm '
+                             'WHERE pm.EntityKind=v.column1 AND pm.LocalId=v.column2', _flat(part)):
             root = follow(r[0])
             if root: roots.add(root)
     return roots, structural
+
+
+# ...the pairs first (CROSS JOIN keeps that order): each is then one index search, where `(a, b) IN (VALUES ...)` scanned the table
+def _parts(pairs, n=200): ps = list(pairs); return [ps[o:o + n] for o in range(0, len(ps), n)]
+def _pairs(part): return 'VALUES ' + ','.join(['(?,?)'] * len(part))
+def _flat(part): return [x for p in part for x in p]
 
 
 def revision(snapshot, hashes):

@@ -141,3 +141,33 @@ def test_a_quoted_local_part_stays_one_value_in_the_sent_items_search():
     assert shlex.split(said[0]) == ['TO', evil]
     assert senders.wrote_to(MemoryStore(), MAILBOX, evil) is False                 # ...and wrote_to asks neither server about it                  # IMAP quoting reads as POSIX double quotes: one key, one value
     assert imapmail._quoted('Sent Items') == '"Sent Items"' and imapmail._quoted('INBOX') == 'INBOX'
+
+
+# WHOM HE WROTE TO IS ONE INDEXED READ (the frozen-copy walk, 2026-12-08): asked per sender, the evidence was a scan of every message with each
+# one's recipients parsed - ~90 ms a person on a real home, asked again after every write, and a task's open judged each of its people. Counted in
+# SQLite's own steps, never timed: a scan per sender is thousands of steps here and grows with the mail; the kept table (store.SENT_TO) is a few.
+def test_whom_he_wrote_to_is_one_indexed_read_however_much_mail_there_is():
+    store = MemoryStore()
+    for n in range(300):
+        owner_message(store, conversation=f'out-{n}', to=f'person{n}@partner.example')
+        incoming(store, sender=f'person{n}@partner.example', conversation=f'in-{n}')
+    steps = []
+    store.cx.set_progress_handler(lambda: steps.append(1), 100)
+    try: known, stranger = store.wrote_to_locally(MAILBOX, 'PERSON7@partner.example'), store.wrote_to_locally(MAILBOX, 'someone@vendor.example')
+    finally: store.cx.set_progress_handler(None, 0)
+    assert known is True and stranger is False
+    assert len(steps) < 10, f'two people judged in ~{len(steps) * 100} SQLite steps over 600 mails - a scan per person'
+
+
+def test_the_kept_evidence_follows_every_write_to_the_mail_it_was_read_from():
+    store = MemoryStore()
+    out = owner_message(store, to='erin@northwind.example')
+    assert store.wrote_to_locally(MAILBOX, 'erin@northwind.example') is True
+    store._exec('UPDATE message SET RecipientsJson=? WHERE MessageId=?', (json.dumps({'to': [], 'cc': ['Gail@Northwind.example ']}), out))
+    assert store.wrote_to_locally(MAILBOX, 'erin@northwind.example') is False and store.wrote_to_locally(MAILBOX, 'gail@northwind.example') is True
+    store._exec("UPDATE message SET Status='routed', Direction='in' WHERE MessageId=?", (out,))
+    assert store.wrote_to_locally(MAILBOX, 'gail@northwind.example') is False, 'a row that is no longer his own mail is no evidence'
+    store._exec("UPDATE message SET Status='context' WHERE MessageId=?", (out,))
+    assert store.wrote_to_locally(MAILBOX, 'gail@northwind.example') is True
+    store._exec('DELETE FROM message WHERE MessageId=?', (out,))
+    assert store.wrote_to_locally(MAILBOX, 'gail@northwind.example') is False

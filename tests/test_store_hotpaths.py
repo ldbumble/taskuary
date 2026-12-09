@@ -610,3 +610,25 @@ class ArrivalSearchTests(unittest.TestCase):
         self.assertEqual(alone[:6] + alone[7:], [{self.ids[0]}, {self.ids[0]}, {self.ids[1]}, set(self.ids), set(), set(), set(), set()])
         self.assertIn(self.ids[1], alone[6])
 
+
+
+class ChatWitnessTests(unittest.TestCase):
+    """talked_with is asked for every chat sender of a task each time the rail is polled. It found a person by an expression over every line
+    of the channel - most of a 5-27 s poll on a full store (the real-data replay, 2026-12-09) - so it goes through that person's key alone."""
+    def _setup(self, s):
+        line = lambda who, **kw: s.add_message({'Channel': 'whatsapp', 'ConversationId': 'grp', 'SourceName': 'team', 'FromName': who,
+                                                'FromEmail': '', 'BodyText': 'y', 'Status': 'routed', **kw})
+        for i in range(30): line(f'Person {i}')
+        line('Ray Colton', MailMetaJson='{"alias": "+15550100"}'); line('Alex Doyle', Status='context', Direction='out')
+
+    def test_a_person_is_found_by_their_key_not_a_walk_of_the_channel(self):
+        got = []
+        s, seen = _traced(self._setup, lambda s: got.extend([s.talked_with('whatsapp', 'ray colton'), s.talked_with('whatsapp', '+15550100'),
+                                                             s.talked_with('whatsapp', 'person 3'), s.talked_with('whatsapp', 'nobody')]))
+        self.assertEqual(got, ['answered', 'answered', None, None])
+        reads = [q for q in dict.fromkeys(seen) if 'FROM message m' in q]
+        self.assertTrue(reads)
+        for q in reads:
+            outer = [d for d in (r['detail'] for r in s._rows('EXPLAIN QUERY PLAN ' + q)) if d.split()[:2] in (['SCAN', 'm'], ['SEARCH', 'm'])]
+            self.assertTrue(outer and all('<expr>' in d or 'rowid' in d.lower() for d in outer), outer)
+        s.close()

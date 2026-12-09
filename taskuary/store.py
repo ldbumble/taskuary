@@ -888,6 +888,10 @@ MSG_FTS_TRIGGERS = (
 # its Message-ID (`mid`) and Gmail's thread id (`gm_thread`). One spelling for the index and the query, or SQLite never
 # pairs the two; json_valid first, since one malformed row would otherwise stop the index being built at all.
 def meta_expr(key: str) -> str: return f"(CASE WHEN json_valid(MailMetaJson) THEN json_extract(MailMetaJson, '$.{key}') END)"
+# Who wrote a chat line, as talked_with matches it: their address or platform id, else their name - and the other id they go by (WhatsApp's
+# phone and LID forms). One spelling for the indexes below and the query, or SQLite would not see they are the same expression.
+CHAT_WHO = "LOWER(TRIM(COALESCE(NULLIF(TRIM(FromEmail),''), NULLIF(TRIM(FromName),''), '')))"
+CHAT_ALIAS = f"LOWER(COALESCE({meta_expr('alias')}, ''))"
 
 # CREATE TABLE IF NOT EXISTS is a no-op on an existing db; these are not. IF NOT EXISTS
 # so a second open (desktop + web, or a restart) does not raise. Named so EXPLAIN QUERY
@@ -924,6 +928,10 @@ INDEXES = (
     "CREATE INDEX IF NOT EXISTS idx_message_people ON message(LOWER(FromEmail), FromEmail, FromName, SentAt, Status) WHERE FromEmail LIKE '%@%' AND Status<>'context'",
     f"CREATE INDEX IF NOT EXISTS idx_message_mail_id ON message({meta_expr('mid')})",
     f"CREATE INDEX IF NOT EXISTS idx_message_gm_thread ON message({meta_expr('gm_thread')})",
+    # ...and a chat's sender by who they are (talked_with, for every chat sender of a task at each rail poll): an expression over every line
+    # of the channel was most of a 5-27 s poll on a full store (the real-data replay, 2026-12-09)
+    f'CREATE INDEX IF NOT EXISTS idx_message_chat_who ON message(Channel, {CHAT_WHO})',
+    f'CREATE INDEX IF NOT EXISTS idx_message_chat_alias ON message(Channel, {CHAT_ALIAS})',
     'CREATE INDEX IF NOT EXISTS idx_project_link_identity ON project_link(Kind, Value, Confidence)',
     'CREATE INDEX IF NOT EXISTS idx_project_link_project ON project_link(ProjectId, Kind)',
     'CREATE INDEX IF NOT EXISTS idx_project_evidence_task ON project_evidence(TaskId, LinkId)',
@@ -7075,15 +7083,16 @@ class SQLiteStore:
         name-keyed Teams history). `memo`: see _witnessed."""
         keys = sorted({str(x).strip().lower() for x in (who, *aliases) if str(x or '').strip()})
         if not (channel and keys): return None
-        k = "LOWER(TRIM(COALESCE(NULLIF(TRIM({0}.FromEmail),''), NULLIF(TRIM({0}.FromName),''), '')))"
         qs = ','.join('?' * len(keys))
-        them = (f"({k} IN ({qs}) OR LOWER(COALESCE(CASE WHEN json_valid({{0}}.MailMetaJson) "
-                f"THEN json_extract({{0}}.MailMetaJson, '$.alias') END, '')) IN ({qs}))")
+        on = lambda t: re.sub(r'(FromEmail|FromName|MailMetaJson)', t + r'.', f'({CHAT_WHO} IN ({qs}) OR {CHAT_ALIAS} IN ({qs}))')
+        them = on('{0}')
         # code sets these; a sender who calls themselves 'You' is not the owner (ingest.is_ours reads names, this must not)
         mine = "(COALESCE({0}.Status,'')='context' OR COALESCE({0}.Direction,'')='out')"
-        head = f"""SELECT m.MessageId x FROM message m WHERE m.Channel=? AND m.ConversationId IS NOT NULL AND m.MessageId<>?
-                   AND NOT {mine.format('m')} AND {them.format('m')}""" + (' AND m.ConversationId=?' if conversation else '')
-        args = lambda ex, n: (channel, ex, *keys, *keys, *((conversation,) if conversation else ()), *keys, *keys, n)
+        # ...their lines found through the two indexes, one leg each: an OR over both, or the expression on m, walks the channel
+        head = f"""SELECT m.MessageId x FROM message m WHERE m.MessageId IN (SELECT MessageId FROM message WHERE Channel=? AND {CHAT_WHO} IN ({qs})
+                   UNION ALL SELECT MessageId FROM message WHERE Channel=? AND {CHAT_ALIAS} IN ({qs})) AND m.ConversationId IS NOT NULL
+                   AND m.MessageId<>? AND NOT {mine.format('m')}""" + (' AND m.ConversationId=?' if conversation else '')
+        args = lambda ex, n: (channel, *keys, channel, *keys, ex, *((conversation,) if conversation else ()), *keys, *keys, n)
         ask = lambda sql: lambda ex, n: [r['x'] for r in self._rows(sql, args(ex, n))]
         key = (channel, tuple(keys), conversation)
         if self._witnessed(memo, ('dm', *key), exclude_mid, ask(f"""{head} AND (CASE WHEN json_valid(m.MailMetaJson) THEN json_extract(m.MailMetaJson, '$.dm') END)=1

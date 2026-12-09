@@ -55,12 +55,22 @@ def _borrowers(store, c: dict) -> list:
     return out
 
 
+def picks(store, settings: dict = None) -> dict:
+    """{'connector:<id>': what his settings picked that card for, in their own pages' words} - every card at once, the settings read in
+    one pass: Connections asked it of all ~1,500 settings once per card (the replay on his data, 2026-12-09: a third of every read)."""
+    from .brainroute import _levels
+    knobs, out = settings_schema.knobs(), {}
+    for k, v in (settings if settings is not None else store.get_settings()).items():
+        for p in dict.fromkeys(x.strip() for x in str(v or '').split(',')):
+            if p.startswith('connector:'): out.setdefault(p, []).append(BRAIN_WORDS.get(k) or (knobs.get(k) or {}).get('label') or k)
+    for l, v in _levels(store).items():
+        for p in dict.fromkeys(v['backups']): out.setdefault(p, []).append(f'backup AI for {l} work')
+    return out
+
+
 def picked_for(store, cid: int, settings: dict = None) -> list:
     "What his settings picked card `cid` for, in their own pages' words - [] where nothing: a card switched on does nothing by itself."
-    pick, knobs = f'connector:{cid}', settings_schema.knobs()
-    from .brainroute import _levels
-    return [BRAIN_WORDS.get(k) or (knobs.get(k) or {}).get('label') or k for k, v in (settings if settings is not None else store.get_settings()).items()
-            if pick in {x.strip() for x in str(v or '').split(',')}] + [f'backup AI for {l} work' for l, v in _levels(store).items() if pick in v['backups']]
+    return picks(store, settings).get(f'connector:{cid}', [])
 
 
 def of(store, cid: int) -> list:

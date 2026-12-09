@@ -96,3 +96,18 @@ class DecisionCardJobs(unittest.TestCase):
         with mock.patch.object(server, 'store', s):
             card = next(c for c in TestClient(server.app).get('/api/connectors').json()['data'] if c['ConnectorId'] == cid)
         self.assertEqual(card['PickedFor'], ['AI for prompt completion'])
+
+    def test_connections_reads_the_settings_once_whatever_the_number_of_cards(self):
+        """The replay on his data, 2026-12-09: each of ~340 cards walked all ~1,500 settings for what it was picked for - a third of
+        every Connections read. The settings are read in one pass and every card looks itself up."""
+        s = MemoryStore()
+        cids = [s.save_connector({'Type': 'subq', 'Name': f'SubQ {n}', 'Active': 1, 'Secret': 'sq'}, 't') for n in range(6)]
+        s.set_setting('suggest_by', f'connector:{cids[2]}', 'owner')
+        passes, real = [], s.get_settings
+        class Counted(dict):
+            def items(self): passes.append(1); return super().items()
+        with mock.patch.object(server, 'store', s), mock.patch.object(s, 'get_settings', lambda: Counted(real())):
+            cards = {c['ConnectorId']: c for c in TestClient(server.app).get('/api/connectors').json()['data']}
+        self.assertEqual(cards[cids[2]]['PickedFor'], ['AI for prompt completion'])
+        self.assertEqual([cards[c]['PickedFor'] for c in cids if c != cids[2]], [[]] * 5)
+        self.assertLessEqual(len(passes), 2)

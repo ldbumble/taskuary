@@ -8522,9 +8522,9 @@ def connectors(request: Request):
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
     # PickedFor: what his settings chose this AI card for (dependents.picked_for) - its switch says that, never a job it was not given
     from . import decide
-    from .dependents import picked_for
-    sets = store.get_settings()
-    rows = [c | {'PickedFor': picked_for(store, c['ConnectorId'], sets)} if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
+    from .dependents import picks
+    got = picks(store)
+    rows = [c | {'PickedFor': got.get(f"connector:{c['ConnectorId']}", [])} if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
     # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
     from .connectorcatalog import needs_model
     rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]

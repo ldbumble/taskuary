@@ -2425,8 +2425,24 @@ def test_a_setting_or_connection_found_is_found_as_it_stands_now():
     s.set_setting('suggest_by', f'connector:{cid}', 'owner')
     hits = {h['id']: h for h in json.loads(agenttools.call(s, tid, 'search_tasks', {'query': 'TypeSafe'}, {}).removeprefix(agenttools.DONE).strip('⟦⟧'))}
     con, knob = hits['con:typesafe']['now'], hits['set:suggest_by']['now']
-    assert f'connector_id {cid}' in con and 'key refused (401)' in con and 'Suggestions by' in con, con
+    picked = __import__('taskuary.dependents', fromlist=['x']).picked_for(s, cid)     # ...in the words his Connections page says it by (PickedFor)
+    assert f'connector_id {cid}' in con and 'key refused (401)' in con and picked and f"picked for {', '.join(picked)}" in con, con
     assert knob == f"set to 'connector:{cid}'", knob
+
+
+def test_list_systems_says_every_other_connection_as_it_stands_now():
+    """The replay, 2026-12-09: asked what a decision-model connection shows right now, an agent called list_systems and read only the
+    cards that are agent tools - the decision model was none - then searched the source and read /api/connectors from its shell with its
+    tokens. Every other card the task may use is listed too, as Connections shows it: its state, its last error, what it was picked for."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the routing model', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    cid = s.get_connector_by_type('typesafe')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k'}, 'test'); s.touch_connector(cid, error='key refused (401)')
+    s.set_setting('judge_ai', f'connector:{cid}', 'owner')
+    said = agenttools.call(s, tid, 'list_systems', {}, {})
+    line = next((l for l in said.splitlines() if f'connector_id {cid}:' in l), '')
+    picked = __import__('taskuary.dependents', fromlist=['x']).picked_for(s, cid)
+    assert line and 'key refused (401)' in line and picked and f"picked for {', '.join(picked)}" in line, said
+    assert said.rstrip().endswith(agenttools.NOT_LISTED), said
 
 
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():

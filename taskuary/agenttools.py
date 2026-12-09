@@ -110,7 +110,7 @@ TOOLS = {
                          "today through two weeks on by default - from every connected calendar, with who and where. Read-only.",
                  _S({'since': _STR, 'until': _STR}), ('GET', '/api/calendar/upcoming')),
     'list_systems': ('read', "The owner's other systems you may use (databases, ERPs, file shares, SharePoint...), each with its "
-                             "connector id, Authority and tool types. Read-only.", _S({}), ('GET', '/api/connectors')),
+                             "connector id, Authority and tool types, and every other connection as it stands now. Read-only.", _S({}), ('GET', '/api/connectors')),
     # ...and a how-to read when the work comes to one, instead of riding in every prompt (guides.py, 2026-11-09)
     'guide': ('read', "Read one of Taskuary's how-tos - " + __import__('taskuary.guides', fromlist=['index']).index()
               + ". Read-only.", _S({'topic': _STR}, ('topic',)), ('GET', '/api/tasks/1')),
@@ -496,16 +496,22 @@ def now_of(store, tid, h: dict) -> str:
     if (h.get('type'), kind) == ('setting', 'set'):
         return f'set to {echo(v, 80)!r}' if (v := store.get_setting(key)) not in (None, '') else 'not set'
     if (h.get('type'), kind) != ('connector', 'con'): return ''
-    from .connectorcatalog import state
-    from .settings_schema import knobs
+    from .dependents import picks
     from .workstreams import may_use
-    srcs, ks, vals = store.list_sources(), knobs(), {r['Name']: str(r.get('Value') or '') for r in store.list_settings()}
-    def one(c):
-        uses = [ks[k]['label'] for k in ks if (v := vals.get(k)) and (v in (c['Type'], str(c['ConnectorId'])) or v.endswith(f":{c['ConnectorId']}"))]
-        return '; '.join(x for x in (f"connector_id {c['ConnectorId']}: {state(c, srcs)['line']}",
-                                     c.get('LastError') and f"its last error {echo(c['LastError'], 160)!r} at {_at(c.get('LastErrorAt'))}",
-                                     c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", uses and f"set for {', '.join(uses)}") if x)
-    return ' | '.join(one(c) for c in store.list_connectors() if c['Type'] == key and may_use(store, tid, c['ConnectorId']))
+    srcs, got = store.list_sources(), picks(store)
+    return ' | '.join(card_now(c, srcs, got) for c in store.list_connectors() if c['Type'] == key and may_use(store, tid, c['ConnectorId']))
+# ...ONE LINE SAYS A CARD AS IT STANDS, WHEREVER AN AGENT FINDS IT (the replay, 2026-12-09: a decision-model card was in no list_systems, its
+# search hit named the settings set to it by a scan of its own, and the agent read the app's API from its shell for what Connections shows):
+# the page's own answers - its state, its red line in words (channels.card_error), its last read, and what his settings picked it for
+# (dependents.picks, the page's PickedFor) - for a search hit and for every card list_systems names that is no tool
+def card_now(c: dict, srcs, got: dict) -> str:
+    "Card `c` as Connections shows it now - 'connector_id 4: Connected; its last error ...; last read ...; picked for ...'. `got`: dependents.picks."
+    from .channels import card_error
+    from .connectorcatalog import state
+    uses = got.get(f"connector:{c['ConnectorId']}")
+    return '; '.join(x for x in (f"connector_id {c['ConnectorId']}: {state(c, srcs)['line']}",
+                                 c.get('LastError') and f"its last error {echo(card_error(c) or c['LastError'], 160)!r} at {_at(c.get('LastErrorAt'))}",
+                                 c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", uses and f"picked for {', '.join(uses)}") if x)
 def roster(skip=(), store=None, tid=None) -> str:
     "find_tools' `query` as listed: one line for each tool it hands the manual of, and which services are connected now (connected_now)."
     lines = [f'- {n}: {ROSTER[n]}' for n in TOOLS if n in ROSTER and n not in skip]
@@ -1629,7 +1635,16 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from .docsync import agent_systems
         # ...AND WHAT TO DO FOR ONE THAT IS NOT THERE (the recorded walk, 2026-11-11): an agent asked to sign in to a site read this list, found
         # no connection, fetched the sign-in form from its shell and asked the owner for the password - the browser's offer, far up its prompt, unread
-        return (agent_systems(store, tid=tid) or 'no connection is marked as an agent tool - the owner turns that on per card') + '\n' + NOT_LISTED
+        from .docsync import tool_cards
+        from .dependents import picks
+        from .workstreams import may_use
+        # ...AND EVERY OTHER CARD HE HAS, AS IT STANDS (card_now): an AI, a decision model or a card that is off is no tool, yet what it shows is his
+        tooled, srcs, got = {c['ConnectorId'] for c, _ in tool_cards(store, tid)}, store.list_sources(), picks(store)
+        rest = [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" for c in store.list_connectors()
+                if c['ConnectorId'] not in tooled and may_use(store, tid, c['ConnectorId'])]
+        return '\n'.join(x for x in (agent_systems(store, tid=tid) or 'no connection is marked as an agent tool - the owner turns that on per card',
+                                     rest and 'HIS OTHER CONNECTIONS - no run_system tools, as his Connections page shows them now:\n' + '\n'.join(rest),
+                                     NOT_LISTED) if x)
     if name == 'guide':
         from . import guides
         # ...a how-to it does not have is a lookup that found nothing, never a refusal (the Codex walk, 2026-12-06: end_turn listed `guide

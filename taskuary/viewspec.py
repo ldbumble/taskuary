@@ -32,10 +32,10 @@ def _list(v, at, n=None):
     return v
 
 
-def _cell(v, at, names=None):
+def _cell(v, at, names=None, n=None):
     if v is None or isinstance(v, (bool, int, float)): return v
     if isinstance(v, dict): return _expr(v, at, names)
-    return _text(v, CAPS['short'], at)
+    return _text(v, n or CAPS['short'], at)
 
 
 # ── A VALUE WORKED OUT ON THE PAGE (the owner, 2026-11-24: a "seats" slider recomputes a cost tile live, after json-render's data binding):
@@ -151,7 +151,8 @@ def _rows(v, at, cols, names=()):
             if (bad := set(r) - set(cols)): raise ValueError(f'{at}[{i}] has {", ".join(sorted(bad))}, which are not among the columns')
             r = [r.get(c) for c in cols]
         if not isinstance(r, list) or len(r) > len(cols): raise ValueError(f'{at}[{i}] must be a list of at most {len(cols)} cells (one per column)')
-        out.append([_cell(c, f'{at}[{i}][{j}]', row) for j, c in enumerate(r)] + [None] * (len(cols) - len(r)))
+        # ...a cell's words wrap in their column (viewSpec.css), so a sentence in one is drawn whole, as a paragraph's is: the view's size is the limit
+        out.append([_cell(c, f'{at}[{i}][{j}]', row, CAPS['long']) for j, c in enumerate(r)] + [None] * (len(cols) - len(r)))
     return out
 
 

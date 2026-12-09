@@ -74,6 +74,16 @@ class TheCheck(unittest.TestCase):
         rows = [[f'Vendor {i}', 'a long enough cell to fill the view ' * 3] for i in range(c['items'])]
         self.assertRaisesRegex(ValueError, 'characters - keep it to 5,000', viewspec.check, one('table', {'columns': ['v', 'note'], 'rows': rows}))
 
+    def test_a_table_takes_a_sentence_in_a_cell(self):
+        "The real loop, 2026-12-09: a seven-row view was refused whole at the end of a long turn over one cell 47 characters past 200. A cell wraps."
+        note = 'Renewal is due in March; Payworth quoted the same seats at a lower price, and Erin Blake asked for the contract first. ' * 2
+        rows = [['Payworth', 1200, note]] + [[f'Vendor {i}', i, 'ok'] for i in range(6)]
+        v = viewspec.check(one('table', {'columns': ['Vendor', 'Price', 'Note'], 'rows': rows}))
+        self.assertGreater(len(note), viewspec.CAPS['short'])
+        self.assertEqual(v['elements']['a']['props']['rows'][0][2], note.strip())
+        # ...and past a paragraph's own length it is refused with the place and the limit, as a paragraph is
+        self.assertRaisesRegex(ValueError, r'rows\[0\]\[0\] is 2001 characters - keep it to 2000', viewspec.check, one('table', {'columns': ['v'], 'rows': [['x' * (viewspec.CAPS['long'] + 1)]]}))
+
     def test_the_answer_carries_the_checked_spec_after_its_mark_on_one_line(self):
         out = viewspec.shown(SPEC)
         head, spec = out.split(viewspec.MARK)

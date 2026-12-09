@@ -436,11 +436,13 @@ def change_of(store, tid: int, p: dict) -> tuple:
     if patch:
         from .reports import schedule_error
         if (why := schedule_error({**{k: None for k in CLOCK}, **patch} if set(patch) & set(CLOCK) else {**cfg, **patch})): return {}, f'that schedule does not hold: {why}'
+    # ...a lone agent step changed from the routine's own words and skill, as a run reads them (definition) - never a stale copy on its step
+    base = was if flow.is_flow(cfg) else [{**was[0], 'prompt': cfg.get('prompt') or was[0].get('prompt') or '', 'skill': cfg.get('skill') or was[0].get('skill') or ''}]
     if new is None and str(p.get('prompt') or '').strip():
-        agent = [i for i, x in enumerate(was) if x.get('kind') == 'agent']
+        agent = [i for i, x in enumerate(base) if x.get('kind') == 'agent']
         if len(agent) != 1: return {}, "this routine has no one agent step to give new instructions to - send `flow`, its steps whole"
-        new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(was)]
-    if new is None and (patch or uses): new = was                           # ...its clock, its name or its skill alone
+        new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(base)]
+    if new is None and (patch or uses): new = base                          # ...its clock, its name or its skill alone
     if uses and uses != had and isinstance(new, list):
         agent = [i for i, x in enumerate(new) if isinstance(x, dict) and x.get('kind') == 'agent']
         if len(agent) != 1: return {}, 'this routine has no one agent step to use a skill - send `flow`, its steps whole, the skill on the step that uses it'
@@ -458,10 +460,14 @@ def change_of(store, tid: int, p: dict) -> tuple:
         [{'label': 'Browser', 'was': ON[not patch['browser']], 'now': ON[patch['browser']]}] if 'browser' in patch else [])
     words = {k: patch[k] for k in ('goal', 'done_when') if patch.get(k) and patch[k] != cfg.get(k)}
     carried = {'adds_skill': p['adds_skill']} if uses and p.get('adds_skill') and skills.key(uses) == p['adds_skill'].get('slug') else {}
-    if not flow.diff(was, new) and not rows and not words and not carried: return {}, 'that is the routine as it already is'
+    saves = {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}} if rows or words else {}
+    # ...ONE OBJECT: what the card shows after the press is read (facts) off the very config its press saves (flow.change) - a replay's card
+    # named a skill the press never stored
+    now = facts(store, src, {**cfg, **flow.change(new), **saves})
+    if not flow.diff(was, new) and not rows and not words and now == facts(store, src) and not carried: return {}, 'that is the routine as it already is'
     return change_card({'action': 'repair_workflow', 'source_id': src['SourceId'], 'title': cfg.get('title') or src.get('Address') or '', 'flow': new, **carried,
-            'was': was, 'rows': rows, 'why': ' '.join(str(p.get('why') or '').split())[:300], 'facts': facts(store, src),
-            **({'patch': {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}}, 'before': {k: cfg.get(k) or '' for k in words}} if rows or words else {})}), ''
+            'was': was, 'rows': rows, 'why': ' '.join(str(p.get('why') or '').split())[:300], 'facts': facts(store, src), 'now': now,
+            **({'patch': saves, 'before': {k: cfg.get(k) or '' for k in words}} if saves else {})}), ''
 
 
 # THE ROUTINE AS IT STANDS, IN ITS KEY FIELDS (the owner, 2026-11-26: he approved new instructions over a goal that still said "for manual
@@ -479,12 +485,8 @@ def facts(store, src, cfg: dict = None) -> dict:
 def after(p: dict) -> list:
     """[{label, now, was?}] - a routine's key fields as its change card's press leaves them, `was` on each one the press changes. Its goal
     and its done-when are here while they stay as they are: changed, each is a box of its own on the card (texts)."""
-    from . import flow
     had, patch = p.get('facts') or {}, p.get('patch') or {}
-    now = {**{k: v for k, v in had.items() if not patch.get({v: k for k, v in WORDS.items()}.get(k))},
-           **({'Browser': ON[bool(patch['browser'])]} if 'browser' in patch else {}), **{r['label']: r['now'] for r in p.get('rows') or [] if r.get('label') == 'Runs'}}
-    lone = [x for x in flow.steps_of({'flow': p.get('flow')}) if isinstance(x, dict) and x.get('kind') == 'agent']
-    if len(lone) == 1 and lone[0].get('skill'): now['Skill'] = str(lone[0]['skill']).strip().lstrip('/')
+    now = {k: v for k, v in (p.get('now') or had).items() if not patch.get({v: k for k, v in WORDS.items()}.get(k))}
     return [{'label': k, 'now': v or 'none', **({'was': had.get(k) or 'none'} if v != had.get(k) else {})} for k, v in now.items() if v or k != 'Done when']
 
 

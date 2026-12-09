@@ -354,3 +354,17 @@ test("a card's sticky head stands at the chat's very top: its top takes back the
   for (const rule of css("generalWorkspace.css").match(/[^}\n]*\.tq-aui-viewport \{[^}]*padding:[^}]*\}/g))
     assert.match(rule, /padding:\s*var\(--tq-vp-top\)/, `a chat whose top padding is not the variable the head takes back: ${rule}`);
 });
+
+// THE REPLAY, 2026-12-09: an answered question card scrolled so its head stuck, and the line under its title ("1 question · ...") drew half cut
+// straight under the title's letters, unreadable - the head's gap to its body was a margin, which is not the head's: see-through, so what
+// scrolled under the head showed in it. The gap is the head's own padding, painted in its ground: what scrolls under it is covered whole
+test("a card's sticky head owns the gap under its title: what scrolls under it never shows against the title", async () => {
+  const { review } = await P, html = review({ id: 9, kind: "questions", label: "The agent has a question", before: "1 question" });
+  const cls = (html.match(/<div[^>]*data-tq-card-head=""[^>]*class="([^"]+)"/)?.[1] || html.match(/<div class="([^"]+)"[^>]*data-tq-card-head/)?.[1] || "").split(" ").filter(Boolean);
+  const rule = [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").find((r) => cls.some((c) => r.includes(`.${c}{`))) || "";
+  assert.ok(cls.length && rule, html.slice(0, 400));
+  assert.doesNotMatch(rule, /margin-bottom/, rule);
+  assert.match(rule, /padding-bottom:\s*[1-9]/, rule);
+  const { readFileSync } = await import("node:fs"), css = readFileSync(new URL("../src/appTheme.css", import.meta.url), "utf8");
+  assert.match(css.match(/\[data-tq-card-head\], \[data-tq-line-head\] \{([^}]*)\}/)[1], /background:\s*var\(--tq-frame-bg\)/);
+});

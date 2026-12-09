@@ -139,7 +139,7 @@ def finished(store, tid) -> bool:
     Not started yet is not finished - the agent's first prompt is built from the items, whatever joined before it."""
     from . import terminal as term
     if live(tid): return False
-    return bool(term.session_for(tid) or store.last_transcript(tid) or store.worker_events(tid))
+    return bool(term.session_for(tid, store) or store.last_transcript(tid) or store.worker_events(tid))
 
 
 def join(store, tid, rows, source, actor='router'):
@@ -432,7 +432,7 @@ def mid_turn(store, tid) -> bool:
     is read off its pane - busy while it prints or its prompt is not back (terminal.stable_phase_of's latch, the dwell
     included), idle only once it has sat quiet at its prompt."""
     from . import terminal as term, workerstate as ws
-    t = term.session_for(tid)
+    t = term.session_for(tid, store)
     if not getattr(t, 'alive', False): return False
     # ...the screen records questions as events too (workerstate.screen_request): those are not a hook transport, and an
     # 'answered' the pane wrote would read `working` for good
@@ -469,7 +469,7 @@ def _close(store, tid, actor, waited=False):
     says when the turn was cut off. One wrap per session holds there (wrapup._wrapped_before) if someone wrapped it already."""
     from . import wrapup, terminal as term
     wrapped = False
-    if waited or getattr(term.session_for(tid), 'alive', False):
+    if waited or getattr(term.session_for(tid, store), 'alive', False):
         try: wrapup.wrap(store, tid, close=True, actor=actor, no_reply=True); wrapped = True
         except Exception as e: logger.warning(f'{task_ref(tid)}: the batch ending failed ({e}) - closing it plainly')
     if not wrapped:

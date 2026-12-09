@@ -4244,7 +4244,7 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     # "close it" from the chat left the agent running in the checkout (2026-09-03)
     try:
         from . import terminal
-        s = terminal.session_for(tid)
+        s = terminal.session_for(tid, store)
         if s and getattr(s, 'alive', False):
             terminal.close(s.sid)
             store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
@@ -4286,7 +4286,7 @@ def close_behind(store, tid: int, actor: str = 'owner') -> bool:
     its head still drawn (the real-CLI walk, 2026-11-11). True: closed, or closing behind the press."""
     from . import terminal, writeup
     if writeup.closing(tid): return True               # ...the page's second ask, a beat later: the same close, on its way
-    try: s = terminal.session_for(tid)
+    try: s = terminal.session_for(tid, store)
     except Exception: s = None
     if writeup.in_job() or not (s and getattr(s, 'alive', False)): return close_task(store, tid, actor)
     writeup.start(store, tid, close=True, actor=actor, no_reply=True, sid=getattr(s, 'sid', None))

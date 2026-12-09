@@ -1977,7 +1977,7 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
     # the unsent draft (the owner, 2026-09-28: "if they were merged in, they should just close")
     # A SESSION ALREADY SAVED IS NOT WRAPPED AGAIN: its write-up is on the task, and a second one read the same transcript
     # with no agent left to speak, so its last message could only be ours. The draft it left is decided, kept to read.
-    live = getattr(term.session_for(tid), 'alive', False)
+    live = getattr(term.session_for(tid, store), 'alive', False)
     if term.SAVED in str((store.get_task(tid) or {}).get('Tags') or '') and not live:
         for r in store.list_reviews('pending'):
             if r.get('TaskId') == tid and r.get('Kind') not in ('action', 'slot'):

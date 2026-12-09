@@ -1857,3 +1857,15 @@ def test_the_real_codex_reopened_on_a_long_conversation_answers_his_line(tmp_pat
         assert terminal.paragraphs(line) in said(asked) and len(line) > 1024, 'the model was handed his line whole, paragraphs and all'
         assert any('Count to 600.' in x for x in said(asked)), 'in the conversation it reopened'
     finally: terminal.close(t.sid); srv.shutdown(); server.store.delete_agent('codex-continuation')
+
+
+def test_a_session_of_another_stores_task_never_answers_for_this_stores_task_of_the_same_id():
+    """CI, 2026-12-09: task ids are a store's own, and one process held a session of another store's task 1 - its scrollback was read as
+    this store's task 1's work, so "wrap it up" offered to write up a session the task never had. A task's session is its own store's."""
+    from types import SimpleNamespace
+    from taskuary.store import MemoryStore
+    mine, theirs = MemoryStore(), MemoryStore()
+    other = SimpleNamespace(sid='other-store-1', task_id=1, alive=True, started='2026-12-09 09:00:00', store=theirs, agent='coding')
+    with mock.patch.dict(terminal.SESSIONS, {other.sid: other}, clear=True), mock.patch.object(terminal, 'harvest', return_value='their work'):
+        assert terminal.session_for(1, mine) is None and terminal.session_for(1, theirs) is other
+        assert terminal.transcript_for(mine, 1)[0] == '' and terminal.transcript_for(theirs, 1)[0] == 'their work'

@@ -18,7 +18,7 @@ One item: {id, kind, at, ...}
   turn     t:<the input before it>:<n>   state starting|working|done|stopped|failed, steps, text, cards (last), started, ended, fail
   card     r:<ReviewId>             an action outside any turn
 Ids never change once given, so the page keys by them and a turn that ends, or a line that is heard, redraws in place."""
-import contextlib, functools, json, re, threading, time
+import collections, contextlib, functools, json, re, threading, time
 from datetime import datetime
 from pathlib import Path
 from loguru import logger
@@ -553,8 +553,6 @@ def acp_steps(updates: list) -> list:
             if u.get('status'): s['status'] = u['status']
             if (d := _meta(u, 'terminal_output_delta', 'data')): s['out'] = s.get('out', '') + d
             elif not s.get('out') and u.get('status') in ('completed', 'failed') and (o := _out(u)): s['output'] = o
-            from .sessionrecord import did
-            did(s, s.get('output') or s.get('out'))
             # ...a step that failed says why in his words (say.step_why) - its output stays for the agent and the open row
             if s.get('status') == 'failed':
                 from . import say
@@ -571,8 +569,12 @@ def acp_steps(updates: list) -> list:
     # end_turn tool still writes Taskuary's [[TASKUARY-...]] marks into its message): the app's own marks are cut, a mark still arriving
     # is cut from its opening brackets, and a row left empty goes
     from .selfclose import for_screen
+    from .sessionrecord import did
     for s in out:
         s.pop('open', None); s.pop('mid', None)
+        # ...what a call's output says it did, read off it ONCE, whole: read at every update, a command streaming its output was searched
+        # from its start again for each piece of it (a replayed task, 2026-12-09: up to 56% of a 10 s read of the task)
+        if s['k'] == 'tool': did(s, s.get('output') or s.get('out'))
         if s['k'] == 'said' and '[[' in str(s.get('text') or ''):
             t = for_screen(s['text']); s['text'] = re.sub(r'\[\[[^\]]*$', '', t).rstrip()
     return [s for s in out if not (s['k'] == 'said' and not str(s.get('text') or '').strip())]
@@ -620,12 +622,24 @@ def acp_of_trace(e: dict, n: int = 0) -> list:
 
 
 # ── the list ─────────────────────────────────────────────────────────────────────────────────────
+# ...A SESSION'S STEPS ARE MADE ONCE PER REVISION OF ITS RECORD (codingchat.acp_worded) - and of whose each user-role line is (owned), the one
+# thing of them read outside the record. Every read of a task made them again from its first update. A copy handed out: a reader stamps its own
+_STEPS, _STEPS_KEEP, _STEPS_LOCK = collections.OrderedDict(), 64, threading.Lock()
+def _acp_kept(tid: int, s: dict) -> list:
+    ups = s.get('updates') or []
+    if s.get('rev') is None: return acp_steps(ups)
+    k, rev = (int(tid), s['sid']), (s['rev'], tuple(_meta(u, 'taskuary') for u in ups if u.get('sessionUpdate') == 'user_message_chunk'))
+    with _STEPS_LOCK:
+        if (got := _STEPS.get(k)) is None or got[0] != rev: _STEPS[k] = got = (rev, acp_steps(ups))
+        _STEPS.move_to_end(k)
+        while len(_STEPS) > _STEPS_KEEP: _STEPS.popitem(last=False)
+    return [dict(x) for x in got[1]]
 def _session_steps(store, tid: int) -> list:
     "Every coding session of the task, oldest first: (sid, live, its steps in the one shape, each with `T`)."
     from . import codingchat
     out = []
     for s in codingchat.owned(store, tid, codingchat.sessions(store, tid, local=False)):
-        steps, t = acp_steps(s['updates']) if s.get('source') == 'acp' else [dict(x) for x in s.get('steps') or []], ep(s.get('at'))
+        steps, t = _acp_kept(tid, s) if s.get('source') == 'acp' else [dict(x) for x in s.get('steps') or []], ep(s.get('at'))
         # ...A SESSION'S `at` IS ITS START WHILE IT LIVES AND ITS END ONCE IT CLOSED (the filing of its transcript): read from there, every
         # step of a closed session stood at its close - his lines first, then all its turns (recorded 2026-11-12, a coding task opened
         # again after Send and close). Never later than its own first dated step

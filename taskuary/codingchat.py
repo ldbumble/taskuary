@@ -8,7 +8,7 @@ them. What is kept here is only what a coding session has and a chat agent has n
 THE ACP SEAM. A coding session run over ACP (acp.py) has no CLI log to read - its session/update notifications ARE the record.
 `record_update` keeps each one beside the task as it arrives (acpcoding.ACPCoding calls it for every update it gets, and for every prompt it
 sends); the landing card and the agent's own history read it back (acp_updates)."""
-import collections, json, os, re, threading, time
+import collections, itertools, json, os, re, threading, time
 from datetime import datetime
 from pathlib import Path
 
@@ -135,13 +135,27 @@ def slim_kept(root: Path = None, live=None) -> list:
     return done
 
 
-def _keep(q, u): q.append(u)
-def _kept(): return collections.deque(maxlen=ACP_KEEP)
+_BORN = itertools.count(1)
+def _keep(st, u): st['ups'].append(u); st['n'] += 1
+def _kept(): return {'ups': collections.deque(maxlen=ACP_KEEP), 'n': 0, 'born': next(_BORN)}
 
 
 def acp_updates(tid: int, sid: str) -> list:
     p = _acp_path(tid, sid)
-    return follow(p, _keep, _kept, list) if p.is_file() else []
+    return follow(p, _keep, _kept, lambda st: list(st['ups'])) if p.is_file() else []
+
+
+# ...WORDED ONCE PER REVISION OF ITS RECORD, never once per read (a replayed task, 2026-12-09: one open of a long session's task ran every
+# update it ever kept through _worded and acp_steps again, three requests at a time, 10-15 s each). A record's revision is which reading of
+# it this is (`born`: made again, it is another) and how many updates that reading has taken - it only grows (follow)
+def _reworded(st):
+    rev = (st['born'], st['n'])
+    if (st.get('worded') or (None,))[0] != rev: st['worded'] = (rev, _worded(list(st['ups'])))
+    return st['worded']
+def acp_worded(tid: int, sid: str) -> tuple:
+    "(the revision of an ACP session's record, its updates as they read - _worded): the same list for the same revision, never written to."
+    p = _acp_path(tid, sid)
+    return follow(p, _keep, _kept, _reworded) if p.is_file() else (None, [])
 
 
 def _live(tid: int):
@@ -197,7 +211,8 @@ def _worded(ups: list) -> list:
 def _session(tid: int, sid: str, cli: str, ext: str, at: str, live: bool = False, local: bool = True, acp: bool = False) -> dict:
     _local = globals()['_local'] if local else (lambda steps: steps)         # `local=False`: each step's own stamp, to the millisecond (conversation.items)
     s = {'sid': sid, 'cli': cli or '', 'at': str(at or '').replace('T', ' ')[:19], 'live': live}
-    if (ups := acp_updates(tid, sid)) or acp: return {**s, 'source': 'acp', 'updates': _worded(ups)}
+    rev, ups = acp_worded(tid, sid)
+    if ups or acp: return {**s, 'source': 'acp', 'rev': rev, 'updates': ups}
     saved = sessionrecord._saved_path(tid, sid)
     # a live session's log is read fresh - its saved copy, if any, is from an earlier save of the same pane
     if not live and saved.is_file():

@@ -95,6 +95,30 @@ def test_an_acp_session_is_read_as_its_updates(home, server):
     assert s['source'] == 'acp' and [u['sessionUpdate'] for u in s['updates']] == ['tool_call', 'agent_message_chunk']
 
 
+def test_a_long_sessions_steps_are_made_once_per_revision_of_its_record(home, server):
+    """A replayed task, 2026-12-09: every read of a task with a long ACP session made its steps again from its first update - three requests
+    at a time, 10-15 s each - and a command streaming its output had the whole of it searched again at each piece. Its steps are made once
+    for what its record holds, again when it grows, and what a call did is read off its output once."""
+    from taskuary import browsergate, conversation
+    srv, c = server
+    tid = Factory(srv.store).task(title='Budget total misses tax', kind='coding')
+    srv.store.add_transcript(tid, 'acp-9', 'screen', 'coding', 'C:/work/ledger', '', brain='codex')
+    piece = lambda t: {'sessionUpdate': 'tool_call_update', 'toolCallId': 't1', '_meta': {'terminal_output_delta': {'data': t}}}
+    for u in ({'sessionUpdate': 'tool_call', 'toolCallId': 't1', 'kind': 'execute', 'rawInput': {'command': 'agent-browser click @e4'}},
+              *(piece(f'line {i}\n') for i in range(40)), piece(f'{browsergate.DID}Clicked "Save"\n'),
+              {'sessionUpdate': 'tool_call_update', 'toolCallId': 't1', 'status': 'completed'}):
+        codingchat.record_update(tid, 'acp-9', u)
+    read = lambda: conversation._session_steps(srv.store, tid)[0][2]
+    with mock.patch.object(conversation, 'acp_steps', wraps=conversation.acp_steps) as made, \
+         mock.patch.object(browsergate, 'did_of', wraps=browsergate.did_of) as did:
+        first = read()
+        assert [(x['k'], x.get('did')) for x in first] == [('tool', 'Clicked "Save"')] and did.call_count == 1, did.call_count
+        first[0]['T'] = 0                                             # ...a reader's own stamp is its own: never the next read's
+        assert read() == read() != first and made.call_count == 1, made.call_count
+        codingchat.record_update(tid, 'acp-9', {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'Saved.'}})
+        assert [x['k'] for x in read()] == ['tool', 'said'] and made.call_count == 2
+
+
 def test_a_resumed_conversation_is_read_once(home, server):
     srv, c = server
     claude_log(home, 'cc3')

@@ -343,3 +343,21 @@ def test_a_full_session_on_a_teammate_bound_task_gets_nothing_until_it_restarts_
     w.bind(); term.SESSIONS[f's{w.tid}'].mode = 'full'
     line(w, 'U0GAIL', 'please fix the rounding')
     assert not w.typed and 'Nothing was sent' in w.said()
+
+
+def test_a_read_of_the_bindings_never_holds_its_lock_while_it_waits_on_the_stores():
+    """A press holding the store's lock judges a sender, which reads the bindings, while a chat's read holds the bindings' lock waiting on the
+    store's (a replay, 2026-12-09: the server stopped for good right after a Dismiss while the next card was raised). Neither may wait on the
+    other: the bindings are read from the store with no lock of their own held."""
+    s, reading, done = MemoryStore(), threading.Event(), threading.Event()
+    real = s.agent_channels
+    def agent_channels(*a, **k):                       # ...the chat's read has the bindings' lock, and now asks the store
+        reading.set(); return real(*a, **k)
+    s.agent_channels = agent_channels
+    def press():
+        with s.lock:
+            threading.Thread(target=ac.rows, args=(s,), daemon=True).start()
+            assert reading.wait(5)
+            ac.rows(s); done.set()
+    threading.Thread(target=press, daemon=True).start()
+    assert done.wait(10), 'the press and the chat read waited on each other'

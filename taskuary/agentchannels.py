@@ -58,11 +58,14 @@ def rows(store) -> list:
     with _LOCK:
         hit = getattr(store, '_agent_channels', None)
         if hit and time.monotonic() - hit[0] < TTL: return hit[1]
-        try: got = [_row(r) for r in store.agent_channels()]
-        except Exception: got = []
+    # ...READ WITH NO LOCK OF ITS OWN HELD (a replay, 2026-12-09: the server stopped for good after a Dismiss): a press holding the store's lock
+    # judged a sender here while a chat read held this lock waiting on the store's - neither moved again. Two reads at once read the same rows
+    try: got = [_row(r) for r in store.agent_channels()]
+    except Exception: got = []
+    with _LOCK:
         try: store._agent_channels = (time.monotonic(), got)
         except AttributeError: pass
-        return got
+    return got
 
 
 def _changed(store):

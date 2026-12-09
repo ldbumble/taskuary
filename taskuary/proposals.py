@@ -1461,8 +1461,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             url = github.comment_issue(c['Secret'], repo, num, p['body'])
             out = {'commented': f'{repo}#{num}', 'url': url}
         else:
-            github.close_issue(c['Secret'], repo, num, p.get('body') or p.get('text'))
-            out = {'closed': f'{repo}#{num}'}
+            out = {'closed': f'{repo}#{num}', 'url': github.close_issue(c['Secret'], repo, num, p.get('body') or p.get('text'))}
     elif a == 'merge_pr':
         from . import ci, github, ghcloseout
         repo, num = p['repo'], int(p['number'])

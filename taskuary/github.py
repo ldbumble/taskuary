@@ -224,13 +224,21 @@ def comment_issue(tok, repo, number, body):
     """One comment on an issue or PR - how a Taskuary reply reaches a GitHub author."""
     r = _ok(requests.post(f'{GH}/repos/{repo}/issues/{number}/comments', headers=_h(tok), json={'body': body}, timeout=20),
             f'comment on #{number}')
-    return r.json().get('html_url')
+    return said(r.json(), 'html_url', f'the comment on #{number}')
+
+
+def said(j: dict, key: str, what: str):
+    "`key` of GitHub's own answer to an act - what it now holds, read back - or a RuntimeError where it did not confirm `what`."
+    if not (v := (j or {}).get(key)): raise RuntimeError(f'GitHub did not confirm {what}: {(j or {}).get("message") or "its answer named nothing"} - look on GitHub before trying again')
+    return v
 
 
 def close_issue(tok, repo, number, comment=None):
     # the close first: a comment that landed before a refused close was posted AGAIN by the retry
-    _ok(requests.patch(f'{GH}/repos/{repo}/issues/{number}', headers=_h(tok), json={'state': 'closed'}, timeout=20), f'close #{number}')
+    j = _ok(requests.patch(f'{GH}/repos/{repo}/issues/{number}', headers=_h(tok), json={'state': 'closed'}, timeout=20), f'close #{number}').json()
+    said({**j, 'closed': j.get('state') == 'closed'}, 'closed', f'#{number} closed')
     if comment: comment_issue(tok, repo, number, comment)
+    return j.get('html_url') or ''
 
 def open_pr(tok, repo, head, base, title, body, draft=True):
     """A DRAFT pull request by default: a branch pushed for review is not a merge request
@@ -243,7 +251,7 @@ def open_pr(tok, repo, head, base, title, body, draft=True):
         if ex: return ex[0]
     _ok(r, 'open a pull request')
     j = r.json()
-    return {'number': j['number'], 'url': j['html_url'], 'head': head, 'base': base, 'state': j['state']}
+    return {'number': j['number'], 'url': j['html_url'], 'head': head, 'base': base, 'state': j['state'], 'sha': (j.get('head') or {}).get('sha')}
 
 
 def list_prs(tok, repo, head=None, state='open'):
@@ -324,12 +332,14 @@ def merge_pr(tok, repo, number, sha, title=None, message=None, method='squash', 
         try: why = r.json().get('message')
         except ValueError: why = ''
         raise Refused(f"GitHub refused to merge #{number}: {why or r.text[:200]}", r.status_code)
-    return _ok(r, f'merge #{number}').json().get('sha') or ''
+    j = _ok(r, f'merge #{number}').json()
+    return said({**j, 'sha': j.get('merged') and j.get('sha')}, 'sha', f'#{number} merged')
 
 
 def close_pr(tok, repo, number):
     """Close a pull request WITHOUT merging it - the close-out's other answer (proposals.close_pr)."""
-    _ok(requests.patch(f'{GH}/repos/{repo}/pulls/{number}', headers=_h(tok), json={'state': 'closed'}, timeout=20), f'close #{number}')
+    j = _ok(requests.patch(f'{GH}/repos/{repo}/pulls/{number}', headers=_h(tok), json={'state': 'closed'}, timeout=20), f'close #{number}').json()
+    said({**j, 'closed': j.get('state') == 'closed'}, 'closed', f'#{number} closed')
 
 
 def closed_by(tok, repo, number) -> str:

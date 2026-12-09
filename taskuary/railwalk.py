@@ -112,6 +112,16 @@ def _mark(store):
     return None if top is None or workers is None else (top, workers)
 
 
+def _moved(store, row: dict) -> bool:
+    """Was this row's own task written since the rail this process knows was read, by more than what moves only a card (processing_rail
+    .CARD_ONLY: what an agent at work writes every few seconds) - a press that changes what the row is, as his Trust does? It is then read
+    on the rail as it stands (the phone, 2026-12-09: Trust answered "no longer held" over the same card, still held, Trust them its first
+    choice). A write to any other task leaves the known row as good as it was."""
+    marks = [m for m in ((_HAND.get('mark') or (None,))[0] if _HAND.get('store') is store else None,
+                         funnel._CACHE.get('mark') if funnel._CACHE.get('store') is store else None) if m is not None]
+    return bool(marks) and str(row.get('tid') or '').isdigit() and store.rail_task_moved(int(row['tid']), max(marks))
+
+
 def _hold(store, rows):
     """The rows a move computed with its own effect applied, held as the rail until anything else writes - taken after the move's last
     write, so its own writes do not count against it."""
@@ -483,7 +493,8 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         # 2026-12-09). Only a row that rail does not have (a name, a link, a search hit) is looked for on the rail as it stands
         st, rows = state(store), _known(store)
         row = find(rows, key)
-        if row is None: rows = _rows(store); row = find(rows, key)
+        # ...nor one a press has changed since (_moved) - asked only where the row is drawn from this answer (`record`)
+        if row is None or record and _moved(store, row): rows = _rows(store); row = find(rows, key)
         brought = row is None and back and funnel.bring_back(store, key)
         if brought: rows = _rows(store); row = find(rows, key)
         item = as_item(store, [row]) if row is not None else _lookup(store, key)

@@ -4527,6 +4527,15 @@ class SQLiteStore:
             with lock: return processing_rail.cards_only(cx, low, high)
         except sqlite3.OperationalError: return False
 
+    def rail_task_moved(self, tid: int, low) -> bool:
+        "Was task `tid`'s own row written after dirty row `low` by more than what moves only its card (processing_rail.CARD_ONLY)? True when that cannot be told."
+        from . import processing_rail as pr
+        sql = f"SELECT 1 FROM processing_dirty_row WHERE Id>? AND Kind='task' AND LocalId=? AND (Tbl IS NULL OR Tbl NOT IN ({','.join('?' * len(pr.CARD_ONLY))})) LIMIT 1"
+        try:
+            cx, lock = (self._rail_cx, self._rail_lock) if self._rail_cx is not None else (self.cx, self.lock)
+            with lock: return cx.execute(sql, (low, str(tid), *pr.CARD_ONLY)).fetchone() is not None
+        except sqlite3.OperationalError: return True
+
     def rail_touched_tasks(self, low, high):
         """The tasks a write in (low, high] can have moved, by the rail's own reading of its dirty rows (processing_rail.touched): its own
         rows and every item it sits in - None when that cannot be told (rows trimmed, a setting or a connector every card reads)."""

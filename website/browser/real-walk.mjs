@@ -5,7 +5,7 @@
    pass. Everything the page draws is sampled while it happens (words drawn under a waiting card, a card's size and fit), recorded on video
    (recorder.mjs), and written for tools/real_walk.py to judge. Started by tools/real_walk.py, which makes the copies and deletes them after.
      node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json ([{id, say}]) --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
-import { mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,8 +43,10 @@ for (const [what, hash] of [["settings", "#settings"], ["connections", "#connect
   t_ = Date.now(); await page.evaluate((x) => { location.hash = x; }, hash); await sleep(30);
   speed.push({ what, at: now(), ...await drawnBy(t_, () => document.body.innerText.length > 200) });
 }
+// ...every read of the server is cut at 60 s: a server that stopped answering (2026-12-09: silent from 14:37:50 to the ceiling) is the finding,
+// never a replay that waits on it for twenty minutes
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
-  body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
+  body: body && JSON.stringify(body), signal: AbortSignal.timeout(60000) }).then((r) => r.json()).catch((e) => ({ error: String(e), timeout: /abort|timeout/i.test(String(e)) }));
 const console_ = []; page.on("pageerror", (e) => console_.push({ at: now(), said: `threw: ${String(e.message || e).slice(0, 300)}` }));
 
 // ── what the page shows of a task, read in the page ─────────────────────────────────────────────────────────────────────────────────────
@@ -162,7 +164,17 @@ async function agentLogs() {
 
 // ...THE SERVER'S WORD ON IT (/conversation `working`): a page that looks calm between two calls of a turn is not its end (r006: a walk
 // ended at 18 s while its agent was still on its first calls); a read that fails is not a "no"
-const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => !c || c.error ? true : !!c.working).catch(() => true);
+const silent = { since: 0 };
+// ...and where it stopped, its threads are dumped beside the run (py-spy), so the hang names its own lock
+async function hung() {
+  const pid = h.backend?.pid ?? h.backend?.child?.pid, { execFile } = await import("node:child_process");
+  const dump = pid ? await new Promise((r) => execFile("py-spy", ["dump", "--pid", String(pid)], { timeout: 60000, windowsHide: true }, (e, o, er) => r(String(o || er || e || "")))) : "no server pid";
+  await writeFile(path.join(out, "server-hang.txt"), dump).catch(() => {});
+  throw new Error(`the app's server stopped answering at ${new Date(silent.since * 1000).toISOString()} - its threads: server-hang.txt`);
+}
+const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => {
+  if (c?.timeout) { silent.since ||= now(); if (now() - silent.since > 120) return hung(); return true; }
+  silent.since = 0; return !c || c.error ? true : !!c.working; });
 // ── settle: the turn ends, sampled every 700 ms for words under a waiting card and cards that change size ────────────────────────────────
 // ...A CARD THAT WAITS ENDS THE TURN (the server calls a turn held on its card working: 45 minutes waited on one, 2026-12-09), and a turn with
 // nothing new on the page for STALL_MS is said stalled and left - never waited on

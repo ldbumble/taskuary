@@ -1,0 +1,47 @@
+{
+ "_": "THE ONE REGISTRY OF propose's KINDS (a replay, 2026-12-09: the guide's `propose` topic, written apart, still described a `skill` kind the tool refused; the owner, 2026-12-09: a reply card's step read 'Asked for your yes'): kind -> `said` (what his press does, in the tool's description), `guide` (the fields the guide tells of it), `step` (the chat's step line for the call - only a card that asks his yes to an act says 'yes'). agenttools.KINDS and the page's step line (website/src/agentSteps.js) are both read off it.",
+ "kinds": {
+  "reply": {
+   "said": "a reply",
+   "step": "Drafted a reply"
+  },
+  "email": {
+   "said": "an email",
+   "step": "Drafted an email",
+   "guide": "`from`: one of his other profile's mailboxes moves this task there at his press, then sends."
+  },
+  "post": {
+   "said": "a post",
+   "step": "Drafted a post"
+  },
+  "routine": {
+   "said": "a routine",
+   "step": "Asked for your yes to a routine change",
+   "guide": "`routine` its title (none: the one this task is a run of; a new title makes one), and what changes: `text` its instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or `flow` its steps; `skill` it uses, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`."
+  },
+  "git": {
+   "said": "a git push, PR or merge",
+   "step": "Asked for your yes to a git step",
+   "guide": "`how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task opened or came from (`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the branch it deploys."
+  },
+  "system": {
+   "said": "a write on his systems",
+   "step": "Asked for your yes to a write in your systems",
+   "guide": "`type`, `connector_id`, its fields (list_systems)."
+  },
+  "setting": {
+   "said": "a setting",
+   "step": "Asked for your yes to a setting",
+   "guide": "`changes` [{name, value}]."
+  },
+  "command": {
+   "said": "a command run as him",
+   "step": "Asked for your yes to run a command"
+  },
+  "break_out": {
+   "said": "a part of this task broken out",
+   "step": "Asked for your yes to break out part of this task",
+   "guide": "`title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task that is another job."
+  }
+ }
+}

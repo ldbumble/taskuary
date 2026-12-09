@@ -376,15 +376,18 @@ def test_a_closed_task_s_hold_is_judged_once(restarted, monkeypatch):
     _two_profiles(s)
     _settled(s)
     t = next(t for t in tids if s.get_task(t)['Status'] == 'done' and origin.withheld(s, t))
-    s._exec('DELETE FROM origin_hold WHERE TaskId=?', (t,))
+    # ...nothing kept of it, in the store or in this process (origin._READ: a read that finds the stored one stale keeps its judgment here)
+    s._exec('DELETE FROM origin_hold WHERE TaskId=?', (t,)); origin._READ.clear()
     reads = _traced(s, monkeypatch)
     first = origin.withheld(s, t); judged = len(reads); reads.clear()
     assert origin.withheld(s, t) == first and len(reads) <= 5, f'a closed task read its hold again in {len(reads)} statements'
     assert judged > 20 * len(reads), 'the first read judged nothing'
     s.add_message({'TaskId': t, 'Status': 'routed', 'Channel': 'email', 'ExternalId': 'closed-again', 'FromName': 'Erin Blake',
                    'FromEmail': 'erin@vendor.example', 'BodyText': 'one more', 'ConversationId': 'closed-again', 'Direction': 'in'})
-    reads.clear(); again = origin.withheld(s, t)
-    assert len(reads) > 20 and len(again) == len(first) + 1, 'a new mail on the closed task was not judged'
+    # ...judged by the write that moved it (chatlog._job's origin.judge) or, where that has not run yet, by this read - never left as it was
+    from taskuary import chatlog
+    assert chatlog.settled(30)
+    assert len(origin.withheld(s, t)) == len(first) + 1, 'a new mail on the closed task was not judged'
 
 
 # ...a full rail build (a connection's card written) after writes no rule reads: judged on 0.4.6.13 every open task's hold again

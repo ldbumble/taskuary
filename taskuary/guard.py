@@ -176,6 +176,7 @@ OWNER_ONLY = (
     (r'POST', r'^/api/tasks/\d+/page/open$', "Open the page on a page step's card - his press brings back the step's run and browser, never an agent's"),
     # the browser view's own bar and a chat link (2026-12-01): his Back/Forward/Reload/tabs, and a link he pressed - the agent drives its tab itself
     (r'POST', r'^/api/terminals/[^/]+/browser/nav$', "Back, Forward, Reload and the tabs on the browser view's bar - his press, never an agent's"),
+    (r'POST', r'^/api/terminals/[^/]+/browser/hide$', "Hide on the browser beside the chat, or his chip that shows it again - his press, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/runs/[^/]+/stop$', "Stop on a long-running command the task holds - his press, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/browser/open$', "A web link he pressed in the chat, opened in the task's browser - his press, never an agent's"),
     (r'POST', r'^/api/reviews/\d+/via-browser$', "Post via the browser on a post card - his press, never an agent's"),

@@ -714,6 +714,43 @@ def test_each_installed_adapter_is_primed_once_and_let_go():
         assert agents._prime_adapters(0) == ['codex'] and len(made) == 1
 
 
+
+def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_it_is_on_its_way(tmp_path, monkeypatch):
+    """The real loop, 2026-12-09: a first Claude start waited 30-70 s on its connector beside two more downloads of the same package - the
+    copy being kept, and a connector started ahead through npx that no task ever took (once the copy lands the next start is another launch).
+    While the copy is fetched a launch says so, and nothing is started ahead of it; with the copy there, or no fetch going, one is."""
+    import time
+    ad = agents.clis_mod.ADAPTERS['claude']
+    monkeypatch.setattr(agents, '_resolve_cmd', lambda n: [f'/opt/bin/{n}']); monkeypatch.setattr(agents.pathcache, 'which', lambda n: None)
+    monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: ''); monkeypatch.setattr(agents.acpadapter, 'keep_soon', lambda a: True)
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']})
+    assert agents.acp_launch({'cmd': 'claude'})['ahead'] is False           # ...through npx, its copy on the way
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', set())
+    assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...no fetch going (it failed, no npm): the next start is this launch too
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']}); monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: '/opt/kept/claude-agent-acp')
+    assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...its own launcher
+    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': 'claude-agent-acp@0', 'ahead': False}
+    base = {**os.environ}
+    a = agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': '1'}, None, 60, lambda *a: None, base=base)
+    try:
+        time.sleep(0.5); assert not agents._ACP_SPARE and not [t for t in threading.enumerate() if t.name == 'acp-spare']
+    finally: a.close(); agents._close_spares()
+
+
+def test_a_slow_start_says_its_phases_on_a_slow_line_of_the_log(tmp_path, monkeypatch):
+    "The real loop, 2026-12-09: a start's phases were in the log, and never among its slow lines, where a wait's cause is looked for."
+    from loguru import logger
+    said, launch = [], {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': ''}
+    sink = logger.add(said.append, format='{message}', level='INFO')
+    try:
+        for slow in (0, 600):
+            monkeypatch.setattr(agents, 'SLOW_START', slow)
+            agents._acp_open('codex', launch, str(tmp_path), {**os.environ}, None, 60, lambda *a: None).close()
+    finally: logger.remove(sink)
+    a, b = [l for l in said if l.startswith('acp: codex opened in')]
+    assert ' - slow: spawn ' in a and 'connect' in a and 'session' in a and 'slow' not in b
+
+
 # ── a line let out of Codex's sandbox is judged as any other (the owner, 2026-12-01: "only real dangerous things need approval") ────────
 def _walled(cmd: str, s=None, cli='codex', cwd=HERE, **raw):
     "A Codex ask to run `cmd` outside its sandbox (PowerShell, as Codex runs every call on Windows), answered by the gate."

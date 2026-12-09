@@ -10,7 +10,8 @@ The agents' Claude and Codex sign in once on their own (a copy of his would log 
 servers that need his own keys may break inside the wall - the card lists them; no key is ever copied, and a vendor's server is reached through
 Taskuary, which holds its sign-in (remotemcp). His originals are never written: every write here lands under sandbox.agent_home().
 """
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from loguru import logger
 from . import sandbox
@@ -85,21 +86,24 @@ def _tree(src: Path, dst: Path):
     if not src.is_dir() or not dst.is_dir(): _gone(dst)
     if not src.is_dir(): return
     if not dst.resolve().is_relative_to(sandbox.agent_home().resolve()): raise PermissionError(f'{dst} is not in the agent home')
-    held = 0
+    jobs = []
     for r, _, fs in os.walk(src, followlinks=True):
         o = dst / os.path.relpath(r, src); o.mkdir(parents=True, exist_ok=True)
-        for n in fs:
-            s, d, t = Path(r) / n, o / n, o / f'{n}.taskuary-new'
-            try: a = s.stat()
-            except OSError: continue                                   # ...a link to nothing
-            try: b = d.stat()
-            except OSError: b = None
-            if b and (b.st_size, b.st_mtime_ns) == (a.st_size, a.st_mtime_ns): continue
-            try: shutil.copy2(s, t); os.replace(t, d)
-            except OSError:
-                held += 1
-                try: t.unlink(missing_ok=True)
-                except OSError: pass
+        jobs += [(Path(r) / n, o / n, o / f'{n}.taskuary-new') for n in fs]
+    def one(s, d, t) -> int:
+        try: a = s.stat()
+        except OSError: return 0                                       # ...a link to nothing
+        try: b = d.stat()
+        except OSError: b = None
+        if b and (b.st_size, b.st_mtime_ns) == (a.st_size, a.st_mtime_ns): return 0
+        try: shutil.copy2(s, t); os.replace(t, d); return 0
+        except OSError:
+            try: t.unlink(missing_ok=True)
+            except OSError: pass
+            return 1
+    # ...SEVERAL FILES AT A TIME (the real loop, 2026-12-09: a first copy of a thousand skill files, one after another, was 15 s of an
+    # agent's start with the disk idle - each file's wait is the system's, not ours)
+    with ThreadPoolExecutor(COPIERS, thread_name_prefix='wall-copy') as ex: held = sum(ex.map(lambda j: one(*j), jobs))
     for r, ds, fs in os.walk(dst, topdown=False):
         for n in (*fs, *ds):
             if not (src / os.path.relpath(os.path.join(r, n), dst)).exists():
@@ -167,19 +171,34 @@ def _stamp(p: Path) -> str:
     return hashlib.sha1('\n'.join(rows).encode()).hexdigest()
 
 COPY = 2                # ...how a copy is made: a copy made an older way is made again once (2: no key copied, a vendor's server through Taskuary)
+COPIERS = 8             # ...and how many of a folder's files are copied at a time (_tree)
+_SYNC = threading.Lock()         # one copy at a time: a start that comes while the launch's is being made waits for that one, never makes a second
 def sync() -> list:
-    "His settings copied into the agent home where they changed since the last copy (called at each walled start) -> the copies made."
-    h = sandbox.agent_home(); seen_f = h / '.synced.json'
-    try: seen = json.loads(seen_f.read_text(encoding='utf-8'))
-    except (OSError, ValueError): seen = {}
-    done = []
-    for src, dst, how in _parts():
-        k, st = str(dst), f'{sys.platform}|{COPY}|{_stamp(src)}'
-        if seen.get(k) == st and (dst.exists() or not src.exists()): continue
-        try: how(src, dst); seen[k] = st; done.append(dst.name)
-        except OSError as e: logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
-    if done: _put(seen_f, json.dumps(seen))
-    return done
+    "His settings copied into the agent home where they changed since the last copy (at launch - ahead - and at each walled start) -> the copies made."
+    with _SYNC:
+        h = sandbox.agent_home(); seen_f = h / '.synced.json'
+        try: seen = json.loads(seen_f.read_text(encoding='utf-8'))
+        except (OSError, ValueError): seen = {}
+        done = []
+        for src, dst, how in _parts():
+            k, st = str(dst), f'{sys.platform}|{COPY}|{_stamp(src)}'
+            if seen.get(k) == st and (dst.exists() or not src.exists()): continue
+            try: how(src, dst); seen[k] = st; done.append(dst.name)
+            except OSError as e: logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
+        if done: _put(seen_f, json.dumps(seen))
+        return done
+
+# THE COPY IS MADE BEFORE AN AGENT NEEDS IT (the real loop, 2026-12-09: "Waiting for the agent to start" for 20 s to two minutes on every AI's
+# road - the first start after launch made the whole copy of his skills itself, before its process existed, and nothing in the log said so).
+# Where the wall is up, the launch makes it in the background; a start then finds nothing changed, or waits out what is left of this one
+def ahead():
+    "At launch: the agent home and his settings in it (sandbox.home_ready), made in the background where agents can start walled now."
+    if not sandbox.on(): return
+    def go():
+        try:
+            if sandbox.why_not(fresh=True) == '': sandbox.home_ready()
+        except Exception as e: logger.warning(f"the agents' settings were not copied ahead - {str(e)[:200]}; the first start copies them")
+    threading.Thread(target=go, daemon=True, name='wall-settings').start()
 
 # --- his MCP servers that need what the wall keeps from them
 

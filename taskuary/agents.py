@@ -1552,8 +1552,12 @@ def acp_launch(profile: dict) -> dict:
     from . import sandbox
     mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
     if theirs: mode = ad['reviewer']
+    # ...NO CONNECTOR IS STARTED AHEAD THROUGH NPX WHILE TASKUARY'S OWN COPY IS ON ITS WAY (`ahead`; the real loop, 2026-12-09: a first Claude
+    # start waited 30-70 s on its connector beside two more downloads of the same package - the copy being kept, and a connector started ahead
+    # that no task ever took: once the copy lands the next start runs IT, a different launch, and the npx one was left running for good)
     return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
-            'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp')}
+            'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp'),
+            'ahead': bool(own) or not acpadapter.fetching(ad)}
 
 
 def _ours_off(args: list) -> list:
@@ -1673,6 +1677,7 @@ def _acp_spare(cmd, env: dict, timeout):
 # to start"; timed: the first start's connect took 9.4 s, every later one under 4 s - the adapter and its CLI loading cold from disk). Each
 # adapter a road here uses is started once, a while after launch, and let go once it answers: nothing is asked of it, nothing is kept
 PRIME_AFTER = 20
+SLOW_START = 5      # a start's open past this many seconds is a slow line of the log, its phases on it (_acp_open)
 def prime_adapters(wait: float = PRIME_AFTER) -> list:
     "Start and close each installed ACP adapter once (clis.ADAPTERS), so his first real start finds them warm. -> the ones primed."
     time.sleep(wait)
@@ -1692,7 +1697,8 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
             # environment a task's start asks for (spawn_env, the adapter's own) - timed 2026-11-22: the first Claude task's connect took 7.6 s
             # beside a prime that had just warmed a different process
             if name == 'claude':
-                _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120); done.append(name); continue     # ...its line said once it is up
+                if l['ahead']: _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120)     # ...its line said once it is up
+                done.append(name); continue
             t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env={**os.environ, **l['env']}, timeout=120)
             try: c.connect(); done.append(name); logger.info(f'acp: {name} adapter primed in {time.time() - t0:.1f}s - the first task start finds it warm')
             finally: c.close()
@@ -1736,7 +1742,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     at['spawn'] = time.time()
     if undo: client.after.append(undo)
     client.unnamed_own = bool(launch.get('unnamed_own'))           # ...its adapter's own lines, told from the model's (acp.prompt)
-    if spare: _acp_ready(launch['cmd'], base, timeout)              # ...the next task's, started now
+    if spare and launch.get('ahead', True): _acp_ready(launch['cmd'], base, timeout)              # ...the next task's, started now
     try:
         caps = client._caps if client._caps else client.connect()
         at['connect'] = time.time()
@@ -1762,8 +1768,9 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         in_mode(client, launch, name)
         if launch.get('rename'): client.rename(launch['rename'], f"Taskuary task {(env or {}).get('TASKUARY_TASK') or ''}".strip())
         done = time.time()
-        logger.info(f"acp: {name} opened in {done - t0:.1f}s - spawn {at.get('spawn', t0) - t0:.1f}s, connect {at.get('connect', t0) - at.get('spawn', t0):.1f}s, "
-                    f"session {done - at.get('connect', t0):.1f}s{' (resumed)' if resume else ''}")
+        # ...and a slow one reads as every slow line of the log does (server.request_log), so whoever reads the slow lines reads this start
+        logger.info(f"acp: {name} opened in {done - t0:.1f}s{' - slow' if done - t0 >= SLOW_START else ''}: spawn {at.get('spawn', t0) - t0:.1f}s, "
+                    f"connect {at.get('connect', t0) - at.get('spawn', t0):.1f}s, session {done - at.get('connect', t0):.1f}s{' (resumed)' if resume else ''}")
         return client
     except BaseException:
         client.close(); raise

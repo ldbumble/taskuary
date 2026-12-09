@@ -162,7 +162,10 @@ def kept(ad: dict) -> str:
     return str(exe) if ok else ''
 
 
-_TRIED = set()
+_TRIED, _FETCHING = set(), set()
+
+
+def fetching(ad: dict) -> bool: return ad.get('pkg') in _FETCHING         # ...Taskuary's own copy of this adapter is on its way now
 
 
 def keep_soon(ad: dict, runner=None) -> bool:
@@ -171,7 +174,7 @@ def keep_soon(ad: dict, runner=None) -> bool:
     from .cliinstall import npm
     pkg = ad['pkg']
     if pkg in _TRIED or kept(ad) or not (exe := npm()): return False
-    _TRIED.add(pkg)
+    _TRIED.add(pkg); _FETCHING.add(pkg)
     d = _kept_dir(ad)
     def work():
         try:
@@ -180,6 +183,7 @@ def keep_soon(ad: dict, runner=None) -> bool:
             if kept(ad): logger.info(f'agent connector {pkg} kept at {d} - agents start without npx from now on')
             else: logger.warning(f'agent connector {pkg} was not fetched (npm exited {rc}): {str(said)[-300:]} - agents start through npx')
         except Exception as e: logger.warning(f'agent connector {pkg} was not fetched - {e}; agents start through npx')
+        finally: _FETCHING.discard(pkg)
     threading.Thread(target=work, daemon=True, name=f'connector-keep-{split(pkg)[0]}').start()
     return True
 

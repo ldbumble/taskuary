@@ -311,7 +311,7 @@ async def _lifespan(_app):
     # window's path, each close can take seconds
     if not cap: threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
     from . import sandboxsetup
-    try: cap or sandboxsetup.build(store)           # ...the wall's missing ACEs on his folders, in the background at low priority
+    try: cap or (sandboxsetup.build(store), sandboxsetup.ahead())   # ...the wall's missing ACEs on his folders, and his settings in the agents' home: in the background
     except Exception as e: logger.warning(f'the wall was not checked at launch: {e}')
     # ...and a batch whose close waited on a turn the restart ended (batch.TAG) closes now, its report from the saved transcript
     from . import batch as _batch

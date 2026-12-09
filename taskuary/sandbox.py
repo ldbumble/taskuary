@@ -12,7 +12,7 @@ One list, one policy, two walls:
   - the agent home (~/.taskuary-agent): its own CLI config, sign-ins, temp - read+write, outside the home so the deny stays one rule.
 macOS builds it as a Seatbelt profile (sandbox_mac), Windows as a low-privilege user with ACLs (sandbox_win).
 """
-import os, sys
+import os, sys, time
 from pathlib import Path
 
 class WallError(OSError):
@@ -119,16 +119,28 @@ def walled_env(env=None) -> dict:
     git = {'GIT_CONFIG_COUNT': str(n + 1), f'GIT_CONFIG_KEY_{n}': 'safe.directory', f'GIT_CONFIG_VALUE_{n}': '*'}
     return {**out, **git, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), str(h / 'tmp')), WALLED_ENV: '1'}
 
+def home_ready() -> list:
+    "The agent home as a walled start needs it: its folders there, his settings, skills and MCP servers in it where they changed -> the copies made."
+    for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
+    from . import sandboxsetup
+    return sandboxsetup.sync()
+
+SLOW = 1.0      # a walled start that took this long before its process ran says where the time went (the log's slow lines)
+
 def popen(argv, task=None, **kw):
     "Start `argv` inside the wall (kw as spawn.popen takes). WallError where it cannot be built now, NoWall where none exists."
     if not platform(): raise NoWall(NO_WALL)
+    t0 = time.monotonic()
     if (why := why_not(fresh=True)): raise WallError(why)
     kw['env'] = walled_env(kw.get('env'))
-    for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
-    from . import sandboxsetup
-    sandboxsetup.sync()                  # ...his settings, skills and MCP servers there, where they changed since the last start
-    if platform() == 'mac':
-        from . import sandbox_mac
-        return sandbox_mac.popen(argv, policy(), task=task, **kw)
-    from . import sandbox_win
-    return sandbox_win.popen(argv, policy(), task=task, **kw)
+    t1 = time.monotonic(); copied = home_ready(); t2 = time.monotonic()
+    if platform() == 'mac': from . import sandbox_mac as m
+    else: from . import sandbox_win as m
+    p = m.popen(argv, policy(), task=task, **kw)
+    # ...WHERE A SLOW START'S TIME WENT, SAID (the real loop, 2026-12-09: a first start sat 20 s to two minutes here on every AI's road, and
+    # the log's slow lines named no cause): the wall looked at, his settings copied, the wall mended and the process started as the agents' user
+    if (took := time.monotonic() - t0) >= SLOW:
+        from loguru import logger
+        logger.info(f"wall: an agent's process took {took:.1f}s to start - slow: the wall looked at {t1 - t0:.1f}s, his settings copied {t2 - t1:.1f}s "
+                    f"({', '.join(copied) or 'nothing had changed'}), the wall mended and the process started {time.monotonic() - t2:.1f}s")
+    return p

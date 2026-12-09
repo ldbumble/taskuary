@@ -405,3 +405,57 @@ def test_a_skill_file_a_running_agent_holds_is_left_unless_it_changed_and_copied
     assert (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill' and not list((h / 'claude' / 'skills').rglob('*.taskuary-new'))
     monkeypatch.setattr(shutil, 'copy2', real)                                     # ...the agent let go: the next start copies it
     assert 'skills' in sandboxsetup.sync() and (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, newer'
+
+
+def test_the_copy_is_made_at_launch_ahead_of_the_first_start_and_never_twice_at_a_time(his, monkeypatch):
+    """The real loop, 2026-12-09: "Waiting for the agent to start" for 20 s to two minutes on every AI's road - the first start after launch
+    made the whole copy of his skills itself, before its process existed. The launch makes it, in the background, where the wall is up; a
+    start that comes meanwhile waits for that one copy, and finds nothing left to make."""
+    import threading
+    c, _, h = his
+    for i in range(40): (c / 'skills' / f's{i}').mkdir(); (c / 'skills' / f's{i}' / 'SKILL.md').write_text(f'skill {i}')
+    monkeypatch.setattr(sandbox, 'on', lambda: True); monkeypatch.setattr(sandbox, 'why_not', lambda fresh=False: '')
+    real, going, go_on, made = sandboxsetup._tree, threading.Event(), threading.Event(), []
+    def slow(src, dst):
+        made.append(dst); going.set(); go_on.wait(5); return real(src, dst)
+    monkeypatch.setattr(sandboxsetup, '_tree', slow)
+    sandboxsetup.ahead()
+    assert going.wait(5)                                                   # ...the launch's copy is being made, off the launch's own path
+    got = []
+    start = threading.Thread(target=lambda: got.append(sandbox.home_ready())); start.start()     # ...and an agent's start comes meanwhile
+    start.join(0.3); assert start.is_alive() and not got                   # ...it waits for that copy
+    go_on.set(); start.join(5)
+    assert got == [[]] and len(made) == len(set(made))                     # ...and makes none of its own: each part was copied once
+    assert all((h / 'claude' / 'skills' / f's{i}' / 'SKILL.md').read_text() == f'skill {i}' for i in range(40))
+    assert all((h / d).is_dir() for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'))
+
+
+def test_before_the_wall_is_set_up_the_launch_copies_nothing(his, monkeypatch):
+    "His settings go into the agents' home at Set up (set_up), never at a launch before it."
+    import threading
+    _, _, h = his
+    monkeypatch.setattr(sandbox, 'on', lambda: True); monkeypatch.setattr(sandbox, 'why_not', lambda fresh=False: 'the wall is not set up')
+    sandboxsetup.ahead()
+    for t in threading.enumerate():
+        if t.name == 'wall-settings': t.join(5)
+    assert not h.exists()
+
+
+def test_a_slow_walled_start_says_where_its_time_went_on_a_slow_line_of_the_log(his, monkeypatch):
+    """The real loop, 2026-12-09: a first start sat under "Waiting for the agent to start" and the log's slow lines named no cause. A start
+    that took long before its process ran says so as the log's slow lines do: the wall looked at, his settings copied, the process started."""
+    import sys, types, taskuary
+    said, fake = [], types.SimpleNamespace(why_not=lambda: '', popen=lambda argv, pol, task=None, **kw: 'the process')
+    monkeypatch.setattr(sandbox, 'platform', lambda: 'mac'); monkeypatch.setitem(sys.modules, 'taskuary.sandbox_mac', fake)
+    monkeypatch.setattr(taskuary, 'sandbox_mac', fake, raising=False)
+    from loguru import logger
+    sink = logger.add(said.append, format='{message}', level='INFO')
+    try:
+        monkeypatch.setattr(sandbox, 'SLOW', 0.0)
+        assert sandbox.popen(['cli'], task=7) == 'the process'             # ...the first start: the copy is its own
+        monkeypatch.setattr(sandbox, 'SLOW', 60.0)
+        assert sandbox.popen(['cli'], task=7) == 'the process'             # ...a quick one says nothing
+    finally: logger.remove(sink)
+    lines = [l for l in said if l.startswith('wall:')]
+    assert len(lines) == 1 and ' - slow: ' in lines[0] and 'his settings copied' in lines[0] and 'skills' in lines[0], lines
+

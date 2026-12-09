@@ -1490,14 +1490,14 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             if c.get('connector'):
                 conn = store.get_connector_by_type(c['connector'])
                 if not conn: raise RuntimeError(f"no {c['connector']} connector to change")
-                store.merge_connector_config(conn['ConnectorId'], {c['name']: c['value']})
+                if not store.merge_connector_config(conn['ConnectorId'], {c['name']: c['value']}): raise RuntimeError(f"the {c['connector']} connector is gone - nothing was changed")
                 done.append(f"{c['connector']}.{c['name']} = {c['value']}")
             elif c['name'] == 'email_signature':                    # ...its one home, which re-signs the letters waiting for his Send
                 from .signatures import keep
                 done.append(f"email signature = {keep(store, c['value'], actor)!r}")
             else:
                 store.set_setting(c['name'], str(c['value']), actor)
-                done.append(f"{c['name']} = {c['value']}")
+                done.append(f"{c['name']} = {store.get_setting(c['name'])}")          # ...as it now reads back, never what was meant
         out = {'changed': done}
     elif a == 'repair_workflow':
         from . import flow, workflows

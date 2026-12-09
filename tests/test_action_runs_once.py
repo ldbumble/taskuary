@@ -19,3 +19,14 @@ def test_two_presses_of_one_approve_run_the_action_once():
     assert len(ran) == 1
     assert sorted(o['ok'] for o in outs) == [False, True]
     assert s.get_review(rid)['Status'] == 'approved'
+
+
+def test_a_settings_press_answers_with_the_setting_as_it_reads_back_never_what_was_meant():
+    """One act, read back: the settings press said "poll_minutes = 5" whatever the store kept. Its answer is the setting read after the write."""
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Run the monthly export', 'Kind': 'general', 'Status': 'waiting'}, 'router')
+    rv = proposals.queue(s, tid, {'action': 'settings', 'changes': [{'name': 'poll_minutes', 'value': '5'}], 'why': 'the export comes in fast'}, 'agent')
+    kept = s.set_setting
+    with mock.patch.object(s, 'set_setting', lambda name, value, actor=None: kept(name, '15', actor)):     # ...a store that kept something else
+        out = proposals.execute(s, s.get_review(rv['reviewId']), 'owner')
+    assert out['changed'] == ['poll_minutes = 15'], out

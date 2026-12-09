@@ -1115,6 +1115,24 @@ def ran_out(store, m: dict, st: dict) -> None:
     cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}; its whole output is in {log} in this task's files. "
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended
+    nxt = m.get('next') or {}
+    if nxt.get('rids') and rc == 0 and not st.get('stopped') and not _FAILED_LINE.search(said):
+        from .verdicts import decide
+        pre = list(nxt.get('told') or []); tok = _batch.set(pre)
+        try: _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), log=log)
+        finally: _batch.reset(tok)
+        approve_steps(store, nxt['rids'], decide, nxt.get('actor') or 'owner', before=pre); return
+    if nxt.get('rids'):
+        # ...and one that failed or was stopped stops them: the card says which failed and what never ran, the agent is told once
+        for r in nxt['rids']: store.decide_review(r, 'superseded', None, 'taskuary', NOT_RUN)
+        why = 'he pressed Stop on it' if st.get('stopped') else failed(said, rc if rc is not None else -1, p.get('what'))
+        if str(p.get('review') or '').isdigit(): store.review_unhanded(int(p['review']), 'superseded', f'{why} - its output is in {log}'[:300], proposals.FAILED_NOTE)
+        store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid})
+        not_run = '; '.join(f'`{c[:300]}`' for c in nxt.get('steps') or [])
+        _tell(store, tid, f"The owner approved held steps together. Taskuary ran {'; '.join(nxt.get('told') or []) + ', then ' if nxt.get('told') else ''}`{cmd[:300]}`, "
+                          f"which did not finish ({why}). Its whole output is in {log} in this task's files. NOT run after it: {not_run}. Nothing on that card waits on "
+                          "the owner now; a step run again is held as a new card for their press.", wake=True)
+        return
     if st.get('stopped'):
         store.audit('task', tid, 'shell_act_stopped', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': rid})
         said_ = f"The owner pressed Stop on `{cmd[:300]}` before it ended. What it printed last: {' '.join(said.split())[-300:] or 'nothing'}"
@@ -1214,16 +1232,17 @@ FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not 
 # ONE APPROVE FOR A TURN'S HELD STEPS (approve_steps): each step is approved through the one decide door, in order; the agent hears once, at the end
 _batch = contextvars.ContextVar('shellgate_batch', default=None)
 
-def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve') -> dict:
+def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = 'approve', before: list = None) -> dict:
     """The owner's one Approve on a held-steps card: each review, in the order given, through `decide` (verdicts.decide - the same checks a
     single Approve gets: pending, re-validated, run by perform). Stops at the first that does not go and says which; the rest stay waiting.
-    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once."""
+    `verb` 'reject': the card's one Dismiss - every step dismissed, the agent told once. A step that runs on (serve.watch) hands the steps
+    after it to its own end (ran_out), which runs them on - his one press approved them all. `before`: what the steps before it said."""
     from .timewords import plural
     rvs = [store.get_review(int(r)) for r in rids]
     if not rvs or any(not r or r.get('Kind') != 'action' or json.loads(r.get('DraftText') or '{}').get('action') != 'shell_act' for r in rvs):
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
-    tid, told, done, failed, refused, busy = rvs[0]['TaskId'], [], [], None, '', ''
+    tid, told, done, failed, refused, busy, on = rvs[0]['TaskId'], list(before or []), [], None, '', '', ''
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):
@@ -1235,10 +1254,13 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
             if not out.get('ok') and not out.get('act_failed'): refused, busy = out.get('send_error') or 'it was answered already', out.get('busy') or ''; break
             if not out.get('ok'): failed = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
             done.append({'review': rv['ReviewId'], 'result': out.get('result')})
-            # ...a step that runs on (serve.watch) is told by its own end; what came after it waits for that, and for his press
-            if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url') and serve.state(k)['running']: break
+            # ...A STEP THAT RUNS ON CARRIES THE REST (the owner's one press approved them all): its end runs them, in order, or stops them
+            if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url') and serve.state(k)['running']: on = k; break
     finally: _batch.reset(tok)
     left = [r['ReviewId'] for r in rvs[len(done) + (1 if failed else 0):]]
+    if on and serve.then(on, {'rids': left, 'actor': actor, 'told': told, 'steps': [json.loads(r.get('DraftText') or '{}').get('command') or '' for r in rvs[len(done):]]}):
+        return {'ok': True, 'done': done, 'failed': None, 'left': left, 'running': on}
+    if on and left: return approve_steps(store, left, decide, actor, before=told)          # ...it ended in between: the rest go now
     if refused and not done: return {'ok': False, **({'busy': busy} if busy else {'already': True}), 'send_error': refused, 'done': [], 'failed': None, 'left': left}
     ran = '; '.join(told) or 'nothing ran'
     if verb != 'approve':

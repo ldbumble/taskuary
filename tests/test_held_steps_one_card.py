@@ -378,3 +378,34 @@ def test_no_clock_ends_it_and_stop_on_its_card_is_the_only_early_end(tmp_path):
         [(t, wake)] = told; assert 'Stop' in t and not wake, 'his Stop is told, and wakes nobody'
         st = serve.state(res['run']); assert st['stopped'] and not st['running']
     finally: flag.exists() or flag.write_text('0'); serve.stop_task(tid)
+
+
+@pytest.mark.timeout(90)
+def test_steps_approved_together_go_on_after_a_long_one_with_no_second_press(tmp_path):
+    # his one press approved every step: a long one that ends well runs the rest in order; one that fails stops them, and says what never ran
+    for code in (0, 3):
+        s, tid, rv, flag = _long_card(tmp_path / f'c{code}')
+        mark = tmp_path / f'c{code}' / 'two.txt'
+        two = tmp_path / f'c{code}' / 'two.py'; two.write_text(f'import pathlib; pathlib.Path({str(mark)!r}).write_text("ran"); print("step two ran")\n')
+        argv = [sys.executable, '-I', str(two)]
+        sg.check(s, tid, 'run1', ' '.join(argv), 'Bash', str(two.parent), hold=True)       # ...its second step, held in the same turn
+        r2 = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (tid,))[-1]
+        s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', (json.dumps({**json.loads(r2['DraftText']), 'argv': argv}), r2['ReviewId']))
+        rids = [r['ReviewId'] for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (tid,))]
+        assert len(rids) == 2 and rids[0] == rv['ReviewId'], [(r, s.get_review(r)['Status']) for r in rids]
+        told = []
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))), \
+             mock.patch.object(general, 'failed', lambda *a, **k: told.append(('general.failed', True))):
+            out = sg.approve_steps(s, rids, verdicts.decide, 'owner')
+            assert out['ok'] and s.get_review(rids[1])['Status'] == 'pending' and not told, (out, told)
+            flag.write_text(str(code))
+            _until(lambda: told)
+            _until(lambda: s.get_review(rids[1])['Status'] != 'pending')
+            time.sleep(1.5)
+        [(t, wake)] = told; assert wake, told
+        if code == 0:
+            assert s.get_review(rids[1])['Status'] == 'approved' and mark.read_text() == 'ran', 'the next step ran on, with no second press'
+            assert 'upload: done' in t and 'step two ran' in t, t
+        else:
+            assert not mark.exists() and s.get_review(rids[1])['DecideNote'] == sg.NOT_RUN, 'a failed step stops the rest'
+            assert card.failed(s.get_review(rids[0])) and 'NOT run after it' in t and 'two.py' in t, t

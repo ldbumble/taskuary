@@ -189,6 +189,13 @@ def watch(store, rid: str, job: dict = None):
     threading.Thread(target=_follow, args=(store, rid), daemon=True, name=f'run-{rid}').start()
 
 
+def then(rid: str, nxt: dict) -> bool:
+    "What runs after kept run `rid` once it ends (shellgate.approve_steps), kept on its record - False where its end was already handed on."
+    with _LOCK:
+        if not (m := _meta(rid)) or m.get('done'): return False
+        _save({**m, 'next': nxt}); return True
+
+
 def _follow(store, rid: str):
     try:
         while (st := state(rid))['running']:

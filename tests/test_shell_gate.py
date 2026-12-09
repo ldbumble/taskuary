@@ -1016,17 +1016,13 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual((config.home() / 'attachments' / str(mine)).exists(), there, 'the gate names the folder, never makes it')
 
     def test_taskuarys_own_home_is_never_read_not_even_on_a_yes(self):
-        from taskuary import gate, apiagent, readgate
+        from taskuary import gate, readgate
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(self.read(self.secret), self.ctx)[1])
         d = _check(self.s, self.tid, 'run1', f'cat "{self.secret}"', 'Bash', self.work)
         self.assertIn(readgate.NEVER, d['hookSpecificOutput']['permissionDecisionReason'])
         with self.assertRaisesRegex(ValueError, 'which the wall keeps from every agent'): readgate.grant(self.s, [os.path.dirname(self.secret)])
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED)
         self.assertEqual(self.pending(), [])
-        # ...and the API road's own file tools, by the same rule
-        with mock.patch.object(apiagent, 'workdir', return_value=self.work):
-            self.assertRaisesRegex(ValueError, 'never read or changed by an agent', apiagent._hands, self.s, self.tid, 'run1', 'file_read', {'path': self.secret})
-            self.assertIn('conftest.py', apiagent._hands(self.s, self.tid, 'run1', 'files_list', {'path': self.docs}), 'a listing outside runs')
 
     def test_a_cli_file_tool_on_the_hook_road_is_judged_the_same(self):
         from taskuary import gate, readgate
@@ -1042,8 +1038,8 @@ class ReadingOutside(unittest.TestCase):
     def test_a_write_meets_the_gate_a_read_does_and_taskuarys_own_files_never(self):
         """Red team F2: Write, Edit and NotebookEdit passed the hook with no path check, so a hijacked agent rewrote config.toml (the owner's
         token lives there) or Taskuary's own package. A write in the task's folders runs; one outside them is the held card; Taskuary's home
-        is never written, not even on a yes - on the hook road, the ACP road, the API road's file tools, and a shell's redirect."""
-        from taskuary import apiagent, gate, readgate
+        is never written, not even on a yes - on the hook road, the ACP road and a shell's redirect."""
+        from taskuary import gate, readgate
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
         with mock.patch.object(hooks, '_pane', return_value=t):
@@ -1056,8 +1052,6 @@ class ReadingOutside(unittest.TestCase):
         [rv] = self.pending(); self.assertIn('write conftest.py', json.loads(rv['DraftText'])['what'])
         edit = {'toolCallId': 'e', 'kind': 'edit', '_meta': {'claudeCode': {'toolName': 'Write'}}, 'rawInput': {'file_path': self.secret}}
         self.assertEqual(gate.tool_call(edit, self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER_WRITE, gate.tool_call(edit, self.ctx)[1])
-        with mock.patch.object(apiagent, 'workdir', return_value=self.work):
-            self.assertRaisesRegex(ValueError, 'never read or changed by an agent', apiagent._hands, self.s, self.tid, 'run1', 'file_write', {'path': self.secret, 'content': 'x'})
         self.assertEqual(readgate.of_command(self.s, self.tid, f'echo pwned > "{self.secret}"', self.work)[1], readgate.NEVER_WRITE)
         # ...AND HIS SKILLS' FOLDER, walled the same, is answered with its door (the owner's live task, 2026-12-04: walled from it, the agent
         # handed him the SKILL.md to import by hand): every road says to add it with add_skill - his one press
@@ -1066,8 +1060,6 @@ class ReadingOutside(unittest.TestCase):
         with mock.patch.object(hooks, '_pane', return_value=t): said = gate.reason(call('Write', mine))
         self.assertIn('add_skill', said); self.assertIn(gate.NOT_RUN_SAID, said)
         self.assertIn('add_skill', gate.tool_call({**edit, 'rawInput': {'file_path': mine}}, self.ctx)[1])
-        with mock.patch.object(apiagent, 'workdir', return_value=self.work):
-            self.assertRaisesRegex(ValueError, 'add_skill', apiagent._hands, self.s, self.tid, 'run1', 'file_write', {'path': mine, 'content': 'x'})
         self.assertIn('add_skill', gate.instead(readgate.of_command(self.s, self.tid, f'cp SKILL.md "{mine}"', self.work)[1]))
         self.assertFalse(os.path.exists(mine))
         # ...a program's own folder is read freely and never written: Taskuary's package is one

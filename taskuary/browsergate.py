@@ -504,7 +504,7 @@ def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
 
 # ── the page it would act on, and the model's verdict ─────────────────────────────────────────────────────────────────────
 LATE = 'the browser did not answer in time'
-# ...AN ACT ANSWERED LATE DOES NO MORE (apiagent.browse): its thread runs on, and each driver call it would still make is refused - never a
+# ...AN ACT ANSWERED LATE DOES NO MORE (webtools.browse): its thread runs on, and each driver call it would still make is refused - never a
 # command of the act before slipped in among the agent's next ones
 import contextvars as _cv
 GONE = _cv.ContextVar('browser_act_gone', default=None)
@@ -1076,7 +1076,7 @@ def _pending(store, tid: int, sid: str, args: list, url: str = ''):
     return None
 
 
-WAITS: set = set()                  # (sid, ref) of the click the agent is setting up for his press, while its call runs (apiagent.browse)
+WAITS: set = set()                  # (sid, ref) of the click the agent is setting up for his press, while its call runs (webtools.browse)
 WAITS_WHY = 'set up for you to look over first'
 
 
@@ -1317,7 +1317,7 @@ def cardqueue_card(r) -> dict: from .cardqueue import _pressed; return _pressed(
 
 def after(store, tid, sid, cmd: str, rc: int = 0) -> str:
     """WHAT THE COMMAND DID AND WHAT THE SITE DID, as its own last lines - one road for a CLI's agent-browser (gate) and an AI card's browser
-    (apiagent): after an act or an open, the site's trouble where its page is no working page (outcome); what a box typed into holds (readback);
+    (every road): after an act or an open, the site's trouble where its page is no working page (outcome); what a box typed into holds (readback);
     after every call, what it did (did)."""
     seen = {}
     # ...what the site did, after an act that can move the page: typing moves none, and its own read-back says what it did (one read, not three)
@@ -1639,7 +1639,7 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     # the middle of the agent's own work on a page is no card's end: the work goes on from it, woken as ever
     own = store.get_review(int(p['card'])) if str(p.get('card') or '').isdigit() else None
     bad = outcome(sid, store) if own and cardqueue.handed(own) and not card.carries_on(own, store) else ''
-    # ...AND WHAT THE PAGE SAYS NOW, AS EVERY ACT OF ITS BROWSER ANSWERS (apiagent._look; both engines' eval round: a held Submit pressed after
+    # ...AND WHAT THE PAGE SAYS NOW, AS EVERY ACT OF ITS BROWSER ANSWERS (webtools._look; both engines' eval round: a held Submit pressed after
     # a restart told the agent the address alone, and the portal's own reference on the page that came back was never in its words): the page a
     # press left can be one no address brings back - the answer to a form sent
     seen = _page_after(sid)
@@ -1664,9 +1664,9 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
 
 def _page_after(sid: str) -> str:
     "The page session `sid`'s browser is on, as the browser tool answers an act with it - '' where it cannot be read."
-    from . import apiagent
+    from . import webtools
     # ...best effort: his press ran whatever a read of its page says, and a read that fails leaves its address said instead
-    try: return apiagent._look(sid, {})
+    try: return webtools._look(sid, {})
     except Exception as e: logger.debug(f'browser {sid}: the page after a held act was not read - {e}'); return ''
 
 

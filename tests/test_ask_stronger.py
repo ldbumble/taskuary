@@ -54,10 +54,10 @@ def test_several_searches_in_one_call_run_together():
     queries in one call run at once, each answer under its own query."""
     import time as _t
     from unittest import mock
-    from taskuary import agenttools, apiagent
+    from taskuary import agenttools, webtools
     from taskuary.store import MemoryStore
     s = MemoryStore(); tid = s.create_task({'Title': 'Chair prices', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     def slow(store, t, q, *a, **k): _t.sleep(0.5); return f'price for {q}'      # the sleep is the point: three slow searches must take one's time, not three
-    with mock.patch.object(apiagent, 'search', side_effect=slow), mock.patch('taskuary.harness.searcher', return_value=None):
+    with mock.patch.object(webtools, 'search', side_effect=slow), mock.patch('taskuary.harness.searcher', return_value=None):
         t0 = _t.time(); out = agenttools.call(s, tid, 'web_search', {'queries': ['Aeron new price', 'Aeron used price', 'Leap price']}, {})
     assert _t.time() - t0 < 1.2 and all(f'SEARCH: {q}' in out and f'price for {q}' in out for q in ('Aeron new price', 'Aeron used price', 'Leap price'))

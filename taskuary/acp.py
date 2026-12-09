@@ -111,7 +111,6 @@ class ACPClient:
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
         self.after = []                  # what its session put in place that its end takes away (agenttools.own_file)
-        if cmd is None: self.p = None; return        # ...an agent in this process (apiagent.Agent): no process, no pipe - it answers `request` itself
         try:
             # ...always inside the wall (spawn.agent); `task` the one it works, None for a connector started ahead of any
             self.p = spawn.agent([cmd] + list(args or []), task=task, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

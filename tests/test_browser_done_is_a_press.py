@@ -45,11 +45,11 @@ class DoneIsAPress(unittest.TestCase):
         page off it with its agent never told. ONE fact (browserview.pane) is what his view draws by and what every answer says: on his
         screen while the browser is open on a page, until his Hide - kept for the task - and shown again for a step handed to him."""
         from fastapi.testclient import TestClient
-        from taskuary import agenttools, apiagent, pagestep, proposals, server
+        from taskuary import agenttools, webtools, pagestep, proposals, server
         self.addCleanup(browserview._folds().clear)
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'pay the course fee on the portal')
         def browse():
-            with mock.patch.object(apiagent, 'browse', return_value='DONE: Opened it.'): return agenttools.call(self.s, self.tid, 'browser', {'act': 'open', 'url': PAY}, {})
+            with mock.patch.object(webtools, 'browse', return_value='DONE: Opened it.'): return agenttools.call(self.s, self.tid, 'browser', {'act': 'open', 'url': PAY}, {})
         self.assertIn('is on his screen', browse(), 'it browses: the page is beside his chat, and the answer says so')
         self.assertNotIn('on his screen', agenttools.TOOLS['browser'][1], 'the tool says what it does, never where his eyes are')
         c = TestClient(server.app, base_url='http://127.0.0.1', headers={'X-Taskuary-Token': server.cfg['server'].get('token') or ''})

@@ -318,18 +318,6 @@ class WhatReaches(unittest.TestCase):
         for t in ('quickbooks_vendors', 'intacct', 'sftp_get', 'smb_read', 'sharepoint_file', 'calendar', 'google_sheets', 'hub_write'):
             self.assertEqual(scopes.reaches(t), '', t)
 
-    def test_an_mcp_tool_is_classified_the_same_on_every_road(self):
-        """One answer (gate.kind_of_tool): a connector card's MCP tool (scopes), a CLI's own server (gate/sendfilter) and the API agent's
-        loop read a tool the same - read only where its server marks it read-only, else it waits for his press."""
-        from taskuary import apiagent, gate, presspolicy as pp, sendfilter
-        for ann, read in (({'readOnlyHint': True, 'openWorldHint': False}, True), ({}, False), ({'readOnlyHint': 'yes'}, False)):
-            t = {'name': 'list_rows', 'annotations': ann}
-            card = pp.outcome(scopes.kind_of('mcp', {}, t)) == pp.RUN
-            cli = pp.outcome(gate.kind_of_tool({}, sendfilter.judge(None, 'rows', t, {})['sends'])) == pp.RUN
-            with mock.patch.object(apiagent, '_mcp', return_value={'tools': [t]}): apiagent.taskuary_tools(7, 's7')
-            loop = 'list_rows' in apiagent.READS.pop((7, 's7'), set())
-            self.assertEqual((card, cli, loop), (read, read, read), ann)
-
     def test_a_postgres_write_and_an_mssql_write_take_the_same_road(self):
         """Every SQL card is one road (scopes.kind_of): an agent's write on either is his card, and his own call commits on either - the
         commit flag was set for mssql/database/aws by name, so his own Postgres UPDATE was rolled back as a read."""

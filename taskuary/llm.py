@@ -789,9 +789,9 @@ class _Scrubbed:
     """
     def __init__(self, brain): object.__setattr__(self, '_brain', brain)
     def __call__(self, system, user, *a, **kw): return self._brain(_scrubbed(system), redact.scrub(user), *a, **kw)
-    # ...AND ITS OTHER WAYS OUT, the same: an API agent's every step (apiagent.turn's `chat` - its tool answers, a page it read, his mail),
+    # ...AND ITS OTHER WAYS OUT, the same: an API agent's every step (a brain's `chat` - its tool answers, a page it read, his mail),
     # its own web search, and a CLI's instructions warmed before the first call - each went past __call__ through __getattr__ as it was.
-    # Only where the brain has one: what it can do is read off it by name (apiagent.can, concierge's warm)
+    # Only where the brain has one: what it can do is read off it by name (concierge's warm)
     def __getattr__(self, k):
         f = getattr(object.__getattribute__(self, '_brain'), k)
         if k not in _OUT or not callable(f): return f
@@ -841,7 +841,7 @@ class _Cooling:
     def __bool__(self): return bool(object.__getattribute__(self, '_brain'))
     def __getattr__(self, k):
         v = getattr(object.__getattribute__(self, '_brain'), k)
-        # ...and EVERY STEP OF AN AGENT'S LOOP the same (apiagent.turn's brain.chat): a spent card, a quota, a fallback are each step's too
+        # ...and EVERY STEP OF AN AGENT'S LOOP the same (a brain's `chat`): a spent card, a quota, a fallback are each step's too
         if k != 'chat' or not callable(v): return v
         def chat(*a, **kw): return self._asked(v, a, kw)
         return chat

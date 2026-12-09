@@ -175,7 +175,7 @@ _LOCK = threading.Lock()
 # closed the oldest conversation with no turn LOCKED on it - and the only unlocked ones were those just opened, whose turns had not yet
 # taken their lock. An agent at work is never killed (the owner: only finish or Stop): dead ones go first, then one at rest (no turn on it,
 # untouched for REST), and with none a new start waits here - _LOCK held on the way in and out, let go while it waits
-def _proc(v) -> bool: return getattr(getattr(v, 'client', None), 'p', v) is not None       # ...an agent in this process (apiagent.Agent) holds none, and takes no room
+def _proc(v) -> bool: return getattr(getattr(v, 'client', None), 'p', v) is not None
 def _room(key: str):
     said = False
     while sum(map(_proc, _POOL.values())) >= MAX_LIVE:
@@ -206,7 +206,7 @@ def _reap():
 
 # HIS LINE REACHES THE AGENT AT ITS NEXT STEP ON EVERY ROAD THAT CAN TAKE IT (design round 3, 2026-11-18: "sign up yourself" sat unheard 13
 # minutes behind a 15-minute turn on Codex): claude's stream-json input (Live.steer), and an ACP agent that steers (`_session/steering`: claude-agent-
-# acp and codex-acp both say so at initialize, and Taskuary's own loop, which reads what was steered in between its tool calls - apiagent.Agent)
+# acp and codex-acp both say so at initialize)
 def _acp_turn(lv) -> bool:
     "A kept ACP conversation (acp.Conversation) with a turn on it, whose agent takes words mid-turn."
     c = getattr(lv, 'client', None)

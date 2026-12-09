@@ -109,7 +109,7 @@ def on(name: str, cards) -> str:
 def entry(name: str, cards=()) -> dict:
     "Tool `name` as tools/list carries it: what it does, on which of his connections, its schema, and whether it only reads."
     from .agenttools import ANNOTATIONS
-    from .apiagent import portable
+    from .webtools import portable
     d, s = spec(name)
     return {'name': name, 'description': d + (f' On {w}.' if (w := on(name, cards)) else ''), 'inputSchema': portable(s),
             'annotations': ANNOTATIONS['propose' if writes(name) else 'reach'], '_meta': {'anthropic/alwaysLoad': True}}

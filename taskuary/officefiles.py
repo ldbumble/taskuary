@@ -1,4 +1,4 @@
-"""WORD AND EXCEL FILES BY AN AGENT'S OWN FILE TOOLS (apiagent's file_write / file_edit), the way a Claude Code session makes them with python.
+"""WORD AND EXCEL FILES BY AN AGENT'S OWN FILE TOOLS (file_write / file_edit), the way a Claude Code session makes them with python.
 
 An agent on an AI card (a HIPAA AI install: no CLI, no python - the exe has its own) could read a .docx or .xlsx but write only text: asked
 to fill an invoice template and mail it (an outside user, 2026-11-15: "it says it took 25 min"), it said it had no way to, or wrote a

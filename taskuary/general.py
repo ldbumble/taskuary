@@ -518,7 +518,7 @@ def handles(task: dict | None) -> bool:
 
 # A CODING TASK ON AN AI CARD (the owner, 2026-11-09: "coding tasks should run on hipaa, why not"): where the owner chose an API card for
 # coding - the coding brain setting, or this task's own pick - or it is the only AI here (a HIPAA-only install), the task runs as this
-# module's session through apiagent's loop: in its checkout (apiagent.workdir), its commands under gate.check as a CLI's are,
+# module's session through ACP: in its checkout (workdir), its commands under gate.check as a CLI's are,
 # git by run_command, the push as propose_land's card, and CODING.md for its rules. A CLI chosen for coding still runs it in a terminal.
 ON_CARD = set()                # task ids of coding tasks running on an AI card - handles() is a pure read of the task, so it is told here
 # ...and TOLD AGAIN AT A RESTART (the spine audit, 2026-11-09): the set was empty until a page looked at each task, so new mail on a coding
@@ -555,7 +555,7 @@ def picked_cli(store, tid, tr=None) -> str:
 def place_coding(store, tid: int) -> str:
     """THE CHECKOUT a coding task on an AI card works in - the one its CLI would open in (terminal.guess_repo, the coding profile's map, else
     a search of the code folders), else the task's own folder. Marked as where its work starts (landing.mark_start), which is what
-    apiagent.workdir and the LAND card read. Refuses a named repo with no checkout, as the CLI's start does."""
+    workdir and the LAND card read. Refuses a named repo with no checkout, as the CLI's start does."""
     from . import agents, landing, repochoice, terminal
     if (landing.record(store, tid) or {}).get('cwd'): return landing.record(store, tid)['cwd']
     role = agents.coding_role(store)
@@ -568,12 +568,24 @@ def place_coding(store, tid: int) -> str:
     return cwd
 
 
+def workdir(store, tid: int) -> str:
+    "The folder a task's agent works in: its checkout where it is coding, else its own folder - made if it is not there yet."
+    if (store.get_task(tid) or {}).get('Kind') not in GENERAL_KINDS:
+        from . import agentchannels, repochoice
+        d = agentchannels.cwd_of(store, tid) or str(repochoice.scratch(tid))
+    else:
+        from . import outputs
+        d = str(outputs.work_folder(int(tid)))
+    Path(d).mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def coding_brief(store, tid: int, stranger: bool = False, opening: bool = True) -> str:
     """WHAT A CODING AGENT ON AN AI CARD IS TOLD ABOUT WHERE IT WORKS - the lines a CLI's seed carries (terminal.seed_text): the checkout it
     is in or the repositories to pick from, who else is working there right now, and what they left on the wall. It had the folder's path
     and nothing else. The overlap read is a model call: made as the work opens (`opening`), never on every turn."""
-    from . import apiagent, blackboard as bb, terminal
-    cwd = apiagent.workdir(store, tid)
+    from . import blackboard as bb, terminal
+    cwd = workdir(store, tid)
     said = [terminal.repo_line(store, tid, store.get_task(tid) or {}, cwd=cwd),
             bb.briefing(store, cwd, exclude_tid=tid, assess_for=tid if opening and not stranger else None), bb.wall_text(store, cwd, for_tid=tid)]
     return '\n\n'.join(o for o in said if o)
@@ -655,7 +667,7 @@ def _cli_of_pick(store, pick: str) -> str:
 
 
 def _browser_task(task: dict) -> bool:
-    """Does this task drive a browser? A CLI drives it from its shell, an AI card by its browser tools (apiagent)."""
+    """Does this task drive a browser? A CLI drives it from its shell, an AI card by its browser tools."""
     from . import browserview
     return browserview.wanted(task)
 

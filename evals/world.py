@@ -194,9 +194,9 @@ def build(store, w: dict) -> dict:
         browserview.CHROME_ARGS += [m] + ([] if '--ignore-certificate-errors' in browserview.CHROME_ARGS else ['--ignore-certificate-errors'])
         # ...AND A SEARCH OF THE WEB IS A SEARCH OF THAT SAME WEB (the design loop, 2026-12-06: web_search read the real internet, where the walk's
         # video does not exist - "I couldn't find a single YouTube video" - while the browser would have found it on the stand-in): the one
-        # search road every agent's web_search takes (apiagent.search) reads the stand-in's results page
-        from taskuary import apiagent
-        apiagent.search = lambda store_, tid, q, brain, system, fetch: apiagent._cut(sites_search(int(port), q))
+        # search road every agent's web_search takes (webtools.search) reads the stand-in's results page
+        from taskuary import webtools
+        webtools.search = lambda store_, tid, q, brain, system, fetch: webtools._cut(sites_search(int(port), q))
 
     # ── mail: `task` puts it on a task of that name (made here, no agent started - his line starts it); `fyi` files it; `arrive` takes it
     #    in on the real arrival road with triage's verdict scripted (a stranger's mail held, a thread watched) - no model reads it

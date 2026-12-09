@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 
 import taskuary
-from taskuary import acp, agents, apiagent, clipool, config, guard, sandbox, spawn
+from taskuary import acp, agents, clipool, config, guard, sandbox, spawn
 from taskuary.store import MemoryStore
 if os.name == 'nt': from taskuary import sandbox_win      # ...at collection: its Walled subclasses the Popen the suite's guard replaces
 
@@ -43,16 +43,6 @@ class EveryStartIsWalled(unittest.TestCase):
         (argv,), kw = wall.call_args
         self.assertEqual(argv[0], 'opencode')
         self.assertEqual(kw, {'task': '7', **PIPES, 'cwd': '/work', 'shell': False, 'env': agents.spawn_env(agents.with_cmd(prof, None), extra)})
-
-    def test_an_api_agents_command(self):
-        from taskuary import shellgate
-        s = MemoryStore(); tid = s.create_task({'Title': 'Count the files', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        w, p, b = walled()
-        with w as wall, p, b, mock.patch('taskuary.gate.check', return_value={}), self.assertRaises(Stop):
-            apiagent.run_tool(s, tid, 'sid-w', 'run_command', {'command': 'git status', 'why': 'see'})
-        shell = 'PowerShell' if os.name == 'nt' else 'Bash'
-        wall.assert_called_once_with(shellgate._argv(shell, 'git status'), task=tid, cwd=apiagent.workdir(s, tid), env=apiagent.env_of(s, tid, 'sid-w'),
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True)
 
     @unittest.skipIf(os.name == 'nt', 'the POSIX pane')
     def test_a_posix_pane(self):

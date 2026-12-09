@@ -1400,24 +1400,11 @@ def test_a_call_that_ends_after_his_line_ends_in_its_own_row_above_it():
     assert [x['k'] for x in items[2]['steps']] == ['said']
 
 
-def test_an_api_agent_turn_and_an_acp_turn_write_the_same_rows():
-    """ONE RECORD SHAPE FOR EVERY AI (the owner, 2026-11-23: "Does this work for both ACP and HIPAA AI or any AI we use?"): the API agent's own
-    tool loop (apiagent.turn, the HIPAA AI card's road) and an ACP agent doing the same work write one row per call keyed by its call id, each
-    with its input, its output and - for a file it wrote - its diff, and its words as their own row; nothing on either road is a second shape."""
-    from unittest import mock
-    from taskuary import apiagent, conversation, general
+def test_an_acp_turn_writes_one_row_per_call_keyed_by_its_call_id():
+    """ONE RECORD SHAPE FOR EVERY AI (the owner, 2026-11-23): an ACP agent's work writes one row per call keyed by its call id, each with its
+    input, its output and - for a file it wrote - its diff, and its words as their own row."""
+    from taskuary import conversation, general
     said = 'Two vendor files; the totals are in totals.csv.'
-    def api(s, tid):
-        steps = iter([{'role': 'assistant', 'content': None, 'tool_calls': [
-                           {'id': 'call_1', 'type': 'function', 'function': {'name': 'run_command', 'arguments': '{"command": "ls vendors"}'}},
-                           {'id': 'call_2', 'type': 'function', 'function': {'name': 'file_write', 'arguments': '{"path": "totals.csv", "text": "vendor,total"}'}}]},
-                      {'role': 'assistant', 'content': said}])
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): return next(steps)
-        feed = lambda kind, name, detail=None: chatlog.feed(s, tid, 'sid1', 'trace', {'type': kind, 'name': name, 'detail': detail})
-        with mock.patch.object(apiagent, 'run_tool', side_effect=lambda st, t, sid, name, a: 'payworth.csv trainly.csv' if name == 'run_command' else 'ok'):
-            assert apiagent.turn(Brain(), s, tid, 'sid1', 'sys', 'go', 500, trace=feed) == said
-        feed('progress', 'text', said)
     def acp(s, tid):
         for u in [{'sessionUpdate': 'tool_call', 'toolCallId': 'call_1', 'kind': 'execute', 'title': 'ls vendors', 'rawInput': {'command': 'ls vendors'}},
                   {'sessionUpdate': 'tool_call_update', 'toolCallId': 'call_1', 'status': 'completed',
@@ -1428,14 +1415,13 @@ def test_an_api_agent_turn_and_an_acp_turn_write_the_same_rows():
                   {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}}]:
             chatlog.feed(s, tid, 'sid1', 'acp', u)
     seen = {}
-    for road, run in (('api', api), ('acp', acp)):
+    for road, run in (('acp', acp),):
         s, tid = world(); conversation.hear(s, tid, turn=True)
         run(s, tid)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, said)
         t = chatlog.read(s, tid, 'everything')['items'][-1]
         seen[road] = ([(x['k'], x.get('status'), x.get('output'), x.get('file'), [p['new'] for p in (x.get('edit') or {}).get('parts') or []]) for x in t['steps']],
                       [k.rsplit('.', 1)[-1].rsplit(':', 1)[-1] for k in _rows(s, tid) if ':m:' not in k])
-    assert seen['api'] == seen['acp'], seen
     assert seen['acp'][1] == ['call_1', 'call_2'], 'each row keyed by its own call id'
 
 

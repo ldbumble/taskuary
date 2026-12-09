@@ -467,7 +467,7 @@ def _kind(k):
     if '|' in k: ws = k.split('|'); return {'type': 'integer', 'enum': [int(w) for w in ws]} if all(w.isdigit() for w in ws) else {'type': 'string', 'enum': ws}
     return _KIND.get(k, {'type': 'array', 'items': {}})          # ...every other kind is a list, its items' shape said in words (_SAID)
 # ...AND EVERY CONTENT IS DECLARED WHERE A MODEL FILLS IT (walk 29, C: Gemini sent a table's props as null, DeepSeek `elements: {}` fifteen
-# times): a map of id -> element is `additionalProperties`, which the schema every provider takes leaves out (apiagent.portable) - so no model
+# times): a map of id -> element is `additionalProperties`, which the schema every provider takes leaves out (webtools.portable) - so no model
 # was ever shown an element. The elements are a LIST, each its own id, type and contents side by side; `props` and the id map still read
 # ...AND EVERY LIST'S ENTRIES ARE DECLARED (the owner's live app, 2026-11-29: a list's entries were `{}`, and Gemini's brief came apart at
 # its first call): one entry shape where one serves - a list's, a checklist's and a tile row's are one {text, label, value, done}, a

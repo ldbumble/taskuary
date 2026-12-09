@@ -359,23 +359,6 @@ def test_a_refusal_inside_what_the_wall_keeps_from_every_agent_is_the_fact_never
     assert 'which the wall keeps from every agent' in said and not _pending(s, tid)
 
 
-def test_an_api_agents_command_the_wall_refused_waits_on_the_folders_card_and_hears_his_yes(his):
-    "The same refusal on the API road (apiagent run_command): its call holds on the one card, and what his press did is its answer."
-    from taskuary import apiagent, gate, presswait, readgate, verdicts
-    s = MemoryStore(); tid = Factory(s).task(title='Read the plans', kind='general', status='in_progress')
-    proc = mock.Mock(returncode=1); proc.communicate.return_value = (b'', f"Access to the path '{SHARED}{os.sep}plans.xlsx' is denied.".encode())
-    fake, m1, m2 = _acls(); w1, w2 = _walled()
-    real = presswait.wait
-    def press(token, **k):              # ...his press comes while the call waits on the card
-        [rv] = _pending(s, tid); assert json.loads(rv['DraftText'])['reads'] == [os.path.realpath(SHARED)]
-        assert verdicts.decide(s, rv, 'approve')['ok']
-        return real(token, timeout=5)
-    with w1, w2, m1, m2, mock.patch.object(gate, 'check', return_value={}), mock.patch.object(spawn, 'agent', return_value=proc),          mock.patch.object(apiagent, 'workdir', return_value=str(his[2])), mock.patch.object(apiagent, 'env_of', return_value={}),          mock.patch.object(presswait, 'wait', side_effect=press):
-        said = apiagent.run_tool(s, tid, 'sid-api', 'run_command', {'command': f'Get-Content {SHARED}/plans.xlsx', 'why': 'read the plans'})
-    fake.grant.assert_called_once_with(os.path.realpath(SHARED), False)
-    assert 'exit 1' in said and 'is denied' in said and said.rstrip().endswith(readgate.ALLOWED)
-
-
 def test_a_hooked_clis_command_the_wall_refused_raises_the_folders_card(his):
     "The same refusal on the hook road (a CLI's PostToolUseFailure): the one card, nothing else."
     import types

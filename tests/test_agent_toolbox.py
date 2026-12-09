@@ -154,30 +154,6 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
 
-    def test_the_invoice_an_agent_made_rides_on_its_email_card(self):
-        "Fill an invoice and mail it (2026-11-15): the .docx file_write made in the task folder is the email card's attachment, as made."
-        from taskuary import apiagent, outputs
-        self.addCleanup((outputs.folder(self.tid) / 'Invoice INV-2026-10.docx').unlink, missing_ok=True)     # the folder is the home's, shared
-        apiagent.run_tool(self.s, self.tid, 'sid-inv', 'file_write', {'path': str(outputs.folder(self.tid) / 'Invoice INV-2026-10.docx'),
-                                                                     'text': '# Invoice INV-2026-10\n| Date | Amount |\n| 2026-10-01 | 60.00 |'})
-        text, err = tool(self.tid, 'propose_email', to='billing@northwind.example', subject='Invoice INV-2026-10', text='Attached.',
-                         attach=['Invoice INV-2026-10.docx'])
-        self.assertFalse(err, text)
-        [f] = json.loads(self.s.get_review(json.loads(text)['review_id'])['Deliver'])['attachments']
-        self.assertEqual(f['name'], 'Invoice INV-2026-10.docx')
-        from taskuary import knowledge
-        self.assertIn('2026-10-01 | 60.00', knowledge.extract(f['name'], open(f['path'], 'rb').read()))     # a Word file, its table whole
-        # ...and the agent is handed what the file it put on the card says (the HIPAA walk, 2026-11-21: a board pack whose every $ a script ate
-        # went on a Send card unread)
-        said = json.loads(text)['files_say']
-        self.assertIn('2026-10-01', said); self.assertIn('60.00', said)
-        # ...and SEVERAL MAILS AT ONCE are read back too, the file once (walk 10, 2026-11-23: three board mails with one deck read back nothing)
-        text, err = tool(self.tid, 'propose_email', subject='Invoice INV-2026-10', text='Attached.', attach=['Invoice INV-2026-10.docx'],
-                         items=[{'to': 'erin@northwind.example'}, {'to': 'paula@northwind.example'}])
-        self.assertFalse(err, text)
-        said = json.loads(text)['files_say']
-        self.assertIn('60.00', said); self.assertEqual(said.count('Invoice INV-2026-10.docx'), 1)
-
     def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
         """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
         several outside parties is raised as their letters, one each with the same words, on one list card - his own people kept on each;
@@ -1224,24 +1200,6 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', text='Hi')
         self.assertTrue(err); self.assertIn('`kind` was not given', said)
 
-    def test_the_picture_on_a_post_card_comes_back_to_its_agent_as_an_image_on_every_tool_road(self):
-        # walk 28, B3: the post went up with a typo note on its picture - the agent had made it and never looked at it
-        import base64
-        from taskuary import apiagent
-        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['linkedin'], 'text': 'Three tools, compared.',
-                                                                          'media': 'tools-compared.png'}}).json()['result']
-        self.assertFalse(r['isError'], r)
-        self.assertEqual([x for x in r['content'] if x['type'] == 'image'], [{'type': 'image', 'data': base64.b64encode(self.PNG).decode(), 'mimeType': 'image/png'}])
-        self.assertIn('tools-compared.png', r['content'][0]['text'])
-        # ...the API loop's door takes it as the picture it is, never its bytes in the text
-        post = lambda u, json, headers, timeout: c.post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json=json)
-        said = apiagent.call_taskuary(self.tid, 's', 'propose', {'kind': 'post', 'networks': ['x'], 'text': 'Compared.', 'media': 'tools-compared.png'}, post=post)
-        self.assertEqual(said.pictures, (('image/png', base64.b64encode(self.PNG).decode()),)); self.assertNotIn(base64.b64encode(self.PNG).decode(), said)
-        # ...and a card with no picture carries none
-        r = rpc(self.tid, 'tools/call', {'name': 'propose', 'arguments': {'kind': 'post', 'networks': ['reddit'], 'text': 'No picture.', 'subreddit': 'smallbusiness',
-                                                                          'title': 'Tools'}}).json()['result']
-        self.assertEqual([x['type'] for x in r['content']], ['text'])
-
     def test_a_posts_picture_or_video_is_given_as_media_and_the_names_it_had_are_still_taken(self):
         """Walk 25, 2026-11-26: LinkedIn's card carries a picture or a video, and its agent was told the field for it is `image` (propose's
         own was `picture`) - one went to the site with its video. The field is told and given as `media` on both doors; the card keeps it
@@ -1869,15 +1827,9 @@ _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False)
 
 
 def _roads(store=None, tid=91):
-    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, an AI card's harness, and an AI card's own loop."
-    from taskuary import apiagent, systemtools
+    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, and an AI card's harness."
     mcp = lambda skip: {t['name']: t for t in agenttools.listing(skip, tid, store)}
-    gen = agenttools.listing(agenttools.CODING_TOOLS + ('web_search',), tid, store)
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in gen]):
-        api = {t['function']['name']: {'name': t['function']['name'], 'description': t['function']['description'], 'inputSchema': t['function']['parameters']}
-               for t in apiagent.tools_for(tid, 'core', True)}
-    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS),
-            'card loop': {n: t for n, t in api.items() if (n in agenttools.TOOLS or systemtools.known(n)) and (n == 'show' or n not in apiagent.LOCAL)}}   # ...not its own hands
+    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS)}
 
 
 def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
@@ -1887,9 +1839,6 @@ def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
         assert set(ts) == WHOLE, road
         assert _size(list(ts.values())) <= CORE_CHARS, (road, _size(list(ts.values())))
     for n in agenttools.CORE: assert len(agenttools.TOOLS[n][1]) <= DESC_CHARS, (n, len(agenttools.TOOLS[n][1]))
-    from taskuary import apiagent
-    with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: []):
-        assert not {t['function']['name'] for t in apiagent.tools_for(91, 'core', True)} & {'use_tool', 'browser_open', 'browser_look'}, 'one browser, no wrapper'
 
 
 def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every_road():
@@ -1935,12 +1884,12 @@ def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_r
 def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
     # the owner, 2026-11-29: "only thing that they should see all is the show json and action cards and connection cards vs browsers ... Even
     # connectors should be progressive disclosure no?" - whole: show, propose, ask_owner (the question card); the rest a line of find_tools'
-    from taskuary import apiagent
+    from taskuary import webtools
     s = MemoryStore()
     cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
     s.save_connector({'Type': 'linkedin', 'Name': 'LinkedIn', 'Active': 1}, 't')                  # ...switched on, never signed in: not connected
     for road, ts in _roads(s).items():
-        for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == apiagent.portable(agenttools.TOOLS[n][2]), (road, n)
+        for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == webtools.portable(agenttools.TOOLS[n][2]), (road, n)
         lines = ts['find_tools']['inputSchema']['properties']['query']['description'].split('\n')
         offered = {n for n in agenttools.ROSTER if f'- {n}: {agenttools.ROSTER[n]}' in lines}
         assert 'browser' in offered and 'end_turn' not in offered and not offered & WHOLE, road
@@ -2005,7 +1954,7 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         # ...a wrong call already handed it (the door), so the first call that runs carries it no more
         no = call('calendar', since={'day': 'lots'}); self.assertTrue(no['isError']); self.assertIn('Its fields: since: text', no['content'][0]['text'])
         self.assertEqual([c['type'] for c in call('calendar')['content']], ['text'])
-        # ...and a road that hands its model one text gets it after the answer (the API loop's browser: apiagent.run_tool)
+        # ...and a road that hands its model one text gets it after the answer
         out, gave = agenttools.handed(agenttools.Pictured('Done: read'), 'tick')
         self.assertTrue(gave); self.assertEqual(str(out), 'Done: read')
         self.assertTrue(agenttools.with_manual(out).endswith(f"{agenttools.MANUAL}tick - {agenttools.usage('tick')}"))
@@ -2396,19 +2345,6 @@ class EveryToolAnswersInOneShape(TheServer):
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same
         self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)
-
-
-def test_every_hand_of_an_ai_card_answers_in_the_one_shape_through_the_one_wrapper():
-    "An AI card's own tools (files, the web, a command) - every one apiagent registers - called empty and failing, through agenttools.reply."
-    from taskuary import apiagent
-    assert set(agenttools.HANDS) | set(agenttools.TOOLS) >= apiagent.LOCAL
-    faults, s = [], MemoryStore()
-    for name in sorted(agenttools.HANDS):
-        faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, {}), {}))
-        ex = agenttools.example(name)
-        with mock.patch.object(apiagent, '_hands', side_effect=RuntimeError('the disk was full')):
-            faults += _checked(name, *agenttools.reply(name, lambda: apiagent.run_tool(s, 1, 'g', name, ex), ex))
-    assert faults == []
 
 
 def test_every_system_tool_refused_is_answered_with_a_run_system_call_of_its_own_fields():

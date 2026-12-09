@@ -116,16 +116,3 @@ class AgentFinishedTests(unittest.TestCase):
         s = MemoryStore(); t = self._done(s, 'Marked done.', 'owner')
         self.assertIsNone(finish_evidence(s, t))
 
-
-def test_every_worker_is_told_effort_in_proportion_and_a_missing_tool_is_no_stop():
-    """The walks, 2026-11-18: 12 minutes and 42 steps on a one-line chat question (the agent read the folder C:\), and a browser that could not
-    be set up ended each turn on the same either/or the owner had answered. One rule, where every worker on every road is told its job."""
-    from unittest import mock
-    from taskuary import apiagent, browserview
-    with mock.patch.object(browserview, 'installed', return_value=False), mock.patch.object(browserview, 'can_set_up', return_value=True), \
-         mock.patch.object(browserview, 'set_up', return_value='the download was refused'), \
-         mock.patch.dict(apiagent.OFFERED, {}, clear=True), mock.patch.dict(apiagent.TOOLBOX, {}, clear=True):
-        # ...answered in the one shape every tool answers in (done / not done / next), or refused - either way it says nothing was done
-        try: said = str(apiagent.run_tool(None, 7, 's1', 'browser_open', {'url': 'https://trainly.example/signup'}))
-        except ValueError as e: said = str(e)
-    assert 'nothing was done in it' in said and 'asking again' not in said, said

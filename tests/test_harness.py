@@ -388,7 +388,7 @@ def test_an_anthropic_key_and_the_chatgpt_sign_in_leave_through_the_relay_in_the
 def test_a_cards_turn_runs_over_acp_on_its_harness_and_never_on_a_loop_of_taskuarys_own(kind, card_agent, tmp_path, monkeypatch):
     """The owner, 2026-12-09: every AI card's agent is OpenCode or Codex over ACP - "no exceptions". The task's own turn (GeneralSession),
     the real road down to the ACP session, against the stand-in agent: its answer is the turn's, and Taskuary's old tool loop is never asked."""
-    from taskuary import apiagent, clipool, general
+    from taskuary import clipool, general
     rules = tmp_path / 'r.json'; rules.write_text(json.dumps([{'when': 'rye loaf', 'anywhere': True, 'first': 'The rye loaf is priced.'}]))
     monkeypatch.setenv('FAKE_ACP_SCRIPT', str(rules))
     s = MemoryStore()
@@ -401,7 +401,6 @@ def test_a_cards_turn_runs_over_acp_on_its_harness_and_never_on_a_loop_of_taskua
         ses = general.GeneralSession(s, tid)
     try:
         with mock.patch.object(agents, 'run_cli', run_cli), mock.patch.object(ses, '_end_soon'), \
-             mock.patch.object(apiagent, 'turn', side_effect=AssertionError("Taskuary's own loop ran a card's turn")), \
              mock.patch.object(llm, 'make_llm', side_effect=AssertionError("the card's endpoint was asked directly")):
             assert ses.road() == f'cli:card-{cid}'
             said = ses.send_prompt('Price the rye loaf.', brief=True)
@@ -433,11 +432,11 @@ def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(he
 
 def test_a_card_session_is_served_tool_schemas_its_model_takes():
     "Gemini behind the gateway refused the whole turn: propose's parameters were a top-level anyOf, not an OBJECT (the gateway walk, 2026-11-20)."
-    from taskuary import agenttools, apiagent, systemtools
+    from taskuary import agenttools, systemtools, webtools
     agenttools.FOUND['1'] = {*agenttools.TOOLS, *systemtools.types()}      # ...every tool, his systems' generated ones too, as find_tools would list it
     fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
     # ...but the old catch-all, which no session is listed
-    assert set(fit) == {*agenttools.TOOLS, *systemtools.types()} - {'run_system'} and apiagent.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
+    assert set(fit) == {*agenttools.TOOLS, *systemtools.types()} - {'run_system'} and webtools.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
     assert all(s['type'] == 'object' and 'anyOf' not in s for s in fit.values())
 
 
@@ -525,13 +524,10 @@ def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
     2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
-    from taskuary import agenttools, apiagent
+    from taskuary import agenttools
     acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
-    assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER) and not (acts | lines) & apiagent.LATER
-    listed = [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in agenttools.listing()]
-    monkeypatch.setattr(apiagent, 'taskuary_tools', lambda *a, **k: listed)
-    for road in ({t['name']: t['inputSchema'] for t in agenttools.listing()},
-                 {t['function']['name']: t['function']['parameters'] for t in apiagent.tools_for(1, 'acts', browser=True, hands=False)}):
+    assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER)
+    for road in ({t['name']: t['inputSchema'] for t in agenttools.listing()},):
         assert acts <= set(road) and all(f'- {n}: ' in road['find_tools']['properties']['query']['description'] for n in lines)
 
 

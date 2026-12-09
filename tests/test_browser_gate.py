@@ -1404,7 +1404,7 @@ def test_a_post_card_carries_a_video_on_any_network_and_only_that_file_rides_its
 def test_an_upload_by_the_button_that_opens_the_file_picker_sets_the_file(tmp_path):
     """The live failure: the composer's file box is hidden behind its Video button, and the browser's upload answered "Node is not a file
     input element". The button is pressed with the file picker intercepted, and the files go to the box it was opened for - any site."""
-    from taskuary import apiagent
+    from taskuary import webtools
     s = MemoryStore(); tid = Factory(s).task('Post the demo clip')
     f = tmp_path / 'demo.mp4'; f.write_bytes(b'clip')
     calls = []
@@ -1419,7 +1419,7 @@ def test_an_upload_by_the_button_that_opens_the_file_picker_sets_the_file(tmp_pa
         return 0, ''
     with mock.patch('taskuary.signin.connect', lambda sid: Cdp()), mock.patch.object(bg, '_run', run), mock.patch.object(gate, 'judge', lambda *a, **k: ''), \
          mock.patch.object(bg, 'after', lambda *a, **k: ''):
-        out = apiagent._act(s, tid, 'run1', ['upload', '@e10', str(f)])
+        out = webtools._act(s, tid, 'run1', ['upload', '@e10', str(f)])
     assert ('Page.setInterceptFileChooserDialog', {'enabled': True}) in calls, calls
     assert ('DOM.setFileInputFiles', {'files': [str(f.resolve())], 'backendNodeId': 41}) in calls and 'demo.mp4' in out, out
     assert calls[-1] == ('Page.setInterceptFileChooserDialog', {'enabled': False}), 'the picker is the browser\'s own again after'
@@ -1637,7 +1637,7 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     """Both engines' eval round (a supplier registration, reviewed, a restart, then his Submit): the agent was told the address the press left -
     the same as before it - and never the portal's own reference on the page that came back, which no address brings back. It hears the page
     after his press as every act of its browser answers it."""
-    from taskuary import apiagent, events, general, signin
+    from taskuary import webtools, events, general, signin
     s = MemoryStore(); tid = Factory(s).task('Register Northwind Catering as a supplier')
     p = {'action': 'browser_act', 'sid': 'run1', 'args': ['click', '@e8'], 'command': 'agent-browser click @e8', 'what': 'click the "Submit registration" button',
          'site': 'portal.vendor.example', 'url': 'https://portal.vendor.example/register'}
@@ -1645,7 +1645,7 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     told = []
     with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': p['url']}), mock.patch.object(bg, 'held_tab', return_value=''), \
          mock.patch.object(signin, 'form_state', return_value={}), mock.patch.object(signin, 'acting'), \
-         mock.patch.object(bg, 'page', return_value={'url': p['url'], 'elements': ''}), mock.patch.object(apiagent, '_look', lambda sid, a: came), \
+         mock.patch.object(bg, 'page', return_value={'url': p['url'], 'elements': ''}), mock.patch.object(webtools, '_look', lambda sid, a: came), \
          mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: told.append(said) or 'woke'):
         out = bg._perform(s, tid, p, run=lambda sid, a: (0, '✓ Done'))
     heard = '\n'.join([*told, *map(str, events.take(s, tid))])

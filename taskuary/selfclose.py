@@ -490,7 +490,7 @@ def withdraw_markers(text: str) -> tuple:
 # WHAT IT MAKES FOR HIM TO LOOK AT, IT SHOWS (the owner, 2026-11-15, of a query he asked to review that the agent saved as a file and only
 # said was ready: "anything an agent creates should not be hidden" - and the ruling: the agent decides, as it does on Claude.ai and ChatGPT,
 # and code draws what it showed). ONE sentence, in the show tool's own words on every road: the tool a CLI session is handed
-# (agenttools), the one an API brain is handed (apiagent) and the line a chat with no tool reads (SHOW_LINE)
+# (agenttools), and the line a chat with no tool reads (SHOW_LINE)
 SHOW_WHAT = 'A file only saved is not in front of the owner; a shown one is.'
 _SHOW_RE = re.compile(r'^[ \t]*\[\[\s*TASKUARY[-_ ]?SHOW\s*:?\s*(.+?)\s*\]\][ \t]*\n?', re.I | re.M)
 SHOW_LINE = ('SHOWING: a table, a chart, a few numbers or a checklist is drawn in the chat by the `show` tool. A file named on its own '

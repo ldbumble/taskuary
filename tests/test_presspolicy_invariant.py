@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / 'taskuary'
-GATES = ('gate', 'shellgate', 'readgate', 'browsergate', 'agentdesktop', 'scopes', 'reasonnet', 'flow', 'hooks', 'apiagent')
+GATES = ('gate', 'shellgate', 'readgate', 'browsergate', 'agentdesktop', 'scopes', 'reasonnet', 'flow', 'hooks')
 HELD = {'shell_act', 'browser_act', 'desktop_act', 'outside_tool', 'run_tool', 'REASON_MESSAGE'}
 RULEBOOK = {('pp', 'decide'), ('pp', 'held'), ('pp', 'answer'), ('pp', 'wall_of'), ('presspolicy', 'decide'), ('presspolicy', 'held'),
             ('presspolicy', 'answer'), ('scopes', 'reaches')}          # ...scopes.reaches is itself pinned to decide below

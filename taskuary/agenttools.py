@@ -115,7 +115,7 @@ TOOLS = {
     'guide': ('read', "Read one of Taskuary's how-tos - " + __import__('taskuary.guides', fromlist=['index']).index()
               + ". Read-only.", _S({'topic': _STR}, ('topic',)), ('GET', '/api/tasks/1')),
     # ...and THE WEB, for an API card's agent on its harness CLI (harness.py): that CLI's own hosted search goes to its vendor, so it is off,
-    # and the search runs here - the card's model's own search through its endpoint (apiagent.search). Served only to such a session
+    # and the search runs here - the card's model's own search through its endpoint (webtools.search). Served only to such a session
     'web_search': ('reach', "Search the web - through this task's AI card's own search, else a connected search service - and read "
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
@@ -362,7 +362,7 @@ BROWSER_WAS = {f'browser_{k}': v for k, v in (('open', 'open'), ('look', 'read')
                                                ('signup', 'signup'), ('screenshot', 'screenshot'))}
 # ONE TOOL NAME, HOWEVER IT IS SPELT (walk 28, A1: a found tool called as `mcp__taskuary__calendar` was refused, and the agent told the owner
 # his calendar was not connected): a CLI names a server's tools with its prefix (`mcp__taskuary__x`, Codex's code mode `tools.mcp__taskuary__x`,
-# `taskuary.x`), and whatever the spelling, a name whose last part is one of Taskuary's tools is that tool - on every door (call, rpc, apiagent)
+# `taskuary.x`), and whatever the spelling, a name whose last part is one of Taskuary's tools is that tool - on every door (call, rpc)
 _SPELT = re.compile(rf'(?:[\w-]+\.)?(?:mcp__.+?__|{SERVER}[._])(\w+)|[\w-]+\.(\w+)')
 def bare(name) -> str:
     "`name` as Taskuary lists it: a namespaced spelling of one of its tools is that tool, anything else as given."
@@ -539,7 +539,7 @@ def roster(skip=(), store=None, tid=None) -> str:
     head = "a tool's or connector's name, or words for the job. Taskuary's tools:"
     return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else [])])
 def unrostered(schema: dict, names) -> dict:
-    "find_tools' schema without the roster lines of `names` - tools the road it is listed on has not (apiagent: no browser on this computer)."
+    "find_tools' schema without the roster lines of `names` - tools the road it is listed on has not (no browser on this computer)."
     q = (schema.get('properties') or {}).get('query') or {}
     if not q.get('description'): return schema
     d = '\n'.join(x for x in q['description'].split('\n') if not any(x.startswith(f'- {n}: ') for n in names))
@@ -646,11 +646,11 @@ def own_systems(store, tid) -> list:
     return [(c, k) for c, k in cards if c['ConnectorId'] in got]
 def listing(skip=(), tid=None, store=None) -> list:
     """tools/list: the core, what find_tools named on task `tid` and every tool of its own connections (own_systems; systemtools), each whole
-    in a schema every provider takes (apiagent.portable), and whether it only reads - but those in `skip`; find_tools' `query` holds the
+    in a schema every provider takes (webtools.portable), and whether it only reads - but those in `skip`; find_tools' `query` holds the
     roster of the rest and, from `store`, what is connected now.
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from . import systemtools
-    from .apiagent import portable
+    from .webtools import portable
     have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} - {'run_system'} if 'find_tools' not in skip else set(TOOLS)
     def schema(n, s):
         if n != 'find_tools': return portable(s)
@@ -989,10 +989,10 @@ def came(store, rids, said: str = None, base: dict = None) -> str:
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
 # it should say what it's struggling with"). Each tool has a deadline - generous, past what its own work is bounded by (the browser's look:
-# apiagent.PAGE_WAIT) - and past it the call is answered: a read's answer is dropped, it changes nothing; anything else is still running and
+# webtools.PAGE_WAIT) - and past it the call is answered: a read's answer is dropped, it changes nothing; anything else is still running and
 # NOT stopped, since what it does may yet land - so it is said as running, never as not done, and the way to see what came of it
 import contextvars as _cv
-SID = _cv.ContextVar('tool_sid', default='')     # ...the session a call runs for, where its road names it (an AI card's loop: apiagent.run_tool)
+SID = _cv.ContextVar('tool_sid', default='')     # ...the session a call runs for, where its road names it
 DEADLINE_ANY = 120.0
 DEADLINE = {'browser': 150.0, 'ask_stronger': 360.0, 'run_system': 300.0, 'set_up_meeting': 180.0}
 def within(go, secs: float):
@@ -1020,7 +1020,7 @@ def late(name: str, a: dict, secs: float) -> str:
 
 # THE PICTURE ON A CARD IS SEEN BY THE AGENT THAT RAISED IT (walk 28, B3: a post went up carrying a picture with a typo note on it, which the agent
 # had made and never looked at): the card's answer carries each picture the card shows as image content (MCP's `image`; the API loop hands it
-# to its model as a picture - apiagent.call_taskuary), and its text names what came with it and what could not
+# to its model as a picture), and its text names what came with it and what could not
 class Pictured(str):
     "A tool's answer, with the pictures [(mime, base64)] its card carries riding beside the text - and a first call's manual (handed)."
     pictures, manual = (), ''
@@ -1475,7 +1475,7 @@ def needs(name: str, a: dict) -> list:
     "The fields call `a` of tool `name` needs: its schema's required (or an anyOf's first, where it carries no `items`), and its kind's (BY_KIND)."
     return [*((s := spec(name)[1]).get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
             *BY_KIND.get(name, {}).get(str(a.get('kind') or ''), ())]
-HANDS = {}                      # ...a road's own tools beyond these (apiagent's files, web and shell): name -> (description, schema)
+HANDS = {}                      # ...a road's own tools beyond these: name -> (description, schema)
 def spec(name: str) -> tuple:
     "(description, schema) of tool `name`: Taskuary's, a road's own, or a connected system's generated one (systemtools)."
     return TOOLS[name][1:3] if name in TOOLS else HANDS[name] if name in HANDS else __import__('taskuary.systemtools', fromlist=['spec']).spec(name)
@@ -1756,13 +1756,13 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         except ValueError: return answer(not_done=f"there is no how-to {echo(a.get('topic'), 40)!r}", next=f'guide takes one of: {guides.index()}')
     if name == 'find_tools': return find(store, tid, a.get('query'), skip)
     if name == 'web_search':
-        from . import apiagent, harness
+        from . import harness, webtools
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
         # model round, one after another): `queries` are searched at once, each answer under its own query
         qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))[:6]
         if not qs: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
-        one = lambda q: apiagent.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
-                                        lambda u: apiagent._hands(store, tid, '', 'web_fetch', {'url': u}))
+        one = lambda q: webtools.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
+                                        lambda u: webtools.fetch(store, {'url': u}))
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
@@ -1895,8 +1895,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(repochoice.says_found(repochoice.find(store, str(a.get('query') or '')), repochoice.folders(store)))
     if name == 'withdraw_draft': return _j(doors['withdraw'](tid, str(a.get('why') or ''), str(a.get('card') or '')))
     if name == 'browser':
-        from . import apiagent
-        out = apiagent.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
+        from . import webtools
+        out = webtools.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
         # ...and whether its page is on his screen, as his view draws it now (browserview.pane) - a fact of every answer, never a claim of the tool's
         from . import browserview
         out = '\n'.join(x for x in (out, browserview.stands(store, tid, SID.get() or '')) if x)
@@ -2626,7 +2626,7 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
     return '\n'.join([*lines, f'{DONE}{done}'] if any(m in done for m in _MARKED) else [f'{DONE}{done}', *lines])
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
 def reply(name: str, go, args: dict = None) -> tuple:
-    "THE ONE WRAPPER every road's call ends in (rpc, apiagent.turn): (go()'s answer in the one shape - or its failure - and whether it failed)."
+    "THE ONE WRAPPER every road's call ends in (rpc, the card's relay): (go()'s answer in the one shape - or its failure - and whether it failed)."
     from . import capture
     caught = []
     tok = capture.UNDER.set(caught) if capture.enabled() else None
@@ -2736,7 +2736,7 @@ def steps_of(said: str) -> tuple:
 
 
 def no_tool(name) -> str:
-    "A name that is no tool of this task, said by every door (rpc, apiagent, the card's relay): where its tools are."
+    "A name that is no tool of this task, said by every door (rpc, the card's relay): where its tools are."
     return refusal(f"there is no tool named {echo(name)} on this task", see=('find_tools', 'names the ones you have, by what they do'), door='tool')
 
 

@@ -1510,8 +1510,6 @@ def acp_launch(profile: dict) -> dict:
     A native CLI is its own binary with its ACP arguments (`gemini --acp`); claude and codex are their adapter (clis.ADAPTERS)
     driving the binary the owner already has - the one _resolve_cmd finds, so it is the same login, settings and hooks."""
     name, family, known = profile['cmd'], _cli_name(profile['cmd']), clis_mod.row(profile['cmd'])
-    # ...or it is an agent in this process (apiagent.Agent, Taskuary's own loop): the launch is the agent itself
-    if profile.get('agent'): return {'cmd': list(profile['agent']), 'env': {}, 'mode': '', 'meta': None, 'adapter': '', 'mcp': True, 'cli': family}
     ad = {} if profile.get('acp') else clis_mod.acp_adapter(name)
     # ...A STRANGER'S RUN IN ITS CLI'S REVIEWER MODE, AND IN NO OTHER (`must`, in_mode): a launch with no such mode is no launch at all
     if (theirs := bool(profile.get('strict_env'))) and not ad.get('reviewer'):

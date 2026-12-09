@@ -25,13 +25,16 @@ export async function record(page, dir, { fps = LIMIT.fps, secs = LIMIT.secs, mb
     const ms = Math.round((metadata?.timestamp ? metadata.timestamp * 1000 : Date.now()) - t0);
     if (full || (frames.length && ms - frames.at(-1).ms < 1000 / fps)) return;
     if (ms > secs * 1000 || bytes > mb * 1e6) {
-      full = true; console.warn(`recorder: ${dir} stopped keeping frames at ${(ms / 1000).toFixed(0)} s, ${(bytes / 1e6).toFixed(0)} MB`); return;
+      // ...and the browser stops encoding them: a screencast left on encodes a JPEG per paint for the rest of the walk, kept or not
+      full = true; cdp.send("Page.stopScreencast").catch(() => {});
+      console.warn(`recorder: ${dir} stopped keeping frames at ${(ms / 1000).toFixed(0)} s, ${(bytes / 1e6).toFixed(0)} MB`); return;
     }
     const file = `${String(frames.length).padStart(5, "0")}.jpg`, jpg = Buffer.from(data, "base64");
     bytes += jpg.length; frames.push({ file, ms });
     writes.push(writeFile(path.join(dir, file), jpg));
   });
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, everyNthFrame: 1 });
+  // ...a low frame rate asks the browser for fewer frames, not only keeps fewer: each one it sends is a JPEG encoded on its CPU
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, everyNthFrame: Math.max(1, Math.floor(30 / fps)) });
   // ...AND ITS EMPTY SPACE, MEASURED (gaps.mjs): `check(label)` any time a scenario wants the screen as it stands, and once more at stop - every
   // box whose content ends far above its bottom, written to gaps.txt and into README.txt by note()
   const found = [], check = async (label = "") => { const g = await gaps(page); found.push(`${label || `${(Date.now() - t0) / 1000} s`}: ${gapWords(g)}`); return g; };

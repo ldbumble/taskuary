@@ -387,6 +387,7 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
             row['api_usd'] = round(max(0.0, api_usd(rd / 'home' / 'taskuary.db', pick) - api_usd(Path(out, 'base', 'taskuary.db'), pick)), 3)
             API_USD[0] += row['api_usd']; say(f"run {row['run']}: the api road cost ${row['api_usd']:.2f}, ${API_USD[0]:.2f} this round")
             if API_USD[0] >= API_CAP: ROAD_OFF.setdefault('api', f'the api road spent ${API_USD[0]:.2f} this round, its cap')
+        sweep()
         if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
         # ...a walk that left no record never reached the app: its harness failed, which says nothing of the app (r008: Vite refused the page)
         if not (rd / 'walk.json').exists():
@@ -398,6 +399,18 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
     jw(rd / 'result.json', row); say(f'run {row["run"]}: {row.get("overall", row.get("error"))}')
     return row
+
+# AN EDGE NOBODY DRIVES IS SWEPT (one from 01:04 ran into the morning): a walk's headless Edge keeps its profile under
+# %TEMP%/taskuary-phase0-browser-*; its main process whose parent (the walk's node) is gone is ended with its tree, after every run and at
+# every round's start. An Edge whose walk still runs is never touched
+SWEEP = ("$p = @{}; Get-CimInstance Win32_Process | % { $p[$_.ProcessId] = $_ }; "
+         "$p.Values | ? { $_.CommandLine -like '*taskuary-phase0-browser-*' -and -not $p.ContainsKey($_.ParentProcessId) } | % { $_.ProcessId }")
+def sweep():
+    if os.name != 'nt': return
+    r = sp(subprocess.run, ['powershell', '-NoProfile', '-Command', SWEEP], capture_output=True, text=True, timeout=120)
+    pids = [int(x) for x in r.stdout.split() if x.isdigit()]
+    for pid in pids: kill(pid)
+    if pids: say(f'swept {len(pids)} orphan browser(s): {pids}')
 
 def kill(pid):
     if os.name == 'nt': sp(subprocess.run, ['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
@@ -555,7 +568,7 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
     by = {s['id']: s for s in scenarios(out)}
     plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in scs or [] for r in roads]
     if not plan: say(f'{name}: nothing to run'); return rnd
-    code = code_at(out)
+    sweep(); code = code_at(out)
     jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan] + [{'code': code.name}])
     say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on master {code.name}')
     if full: ROAD_OFF.clear(); API_USD[0] = 0.0     # ...a budget raised since the last round: each road is looked at again

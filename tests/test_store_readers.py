@@ -152,7 +152,10 @@ def _story(st, *, chunk=store_mod.CENSUS_CHUNK, tries=store_mod.CENSUS_TRIES):
 
 
 def _told(st, k):
-    rec = lambda: st.reconcile_processing_membership(fixed_now=f'2026-10-28 08:00:{next(k):02d}')
+    # ...each reconcile once the chat log's worker has judged what the writes before it queued (origin.judge writes a task's origin a beat
+    # later): landing mid-story, it moved a generation in one store and not the other
+    from taskuary import chatlog
+    rec = lambda: chatlog.settled(30) and st.reconcile_processing_membership(fixed_now=f'2026-10-28 08:00:{next(k):02d}')
     out = []
     tasks = [st.create_task({'Title': f'Task {i}', 'Kind': 'reply', 'Status': 'open'}, 'fixture') for i in range(5)]
     mids = [mail(st, i, tid=tasks[i % 5] if i % 3 else None) for i in range(30)]

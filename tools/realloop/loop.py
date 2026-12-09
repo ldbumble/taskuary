@@ -386,6 +386,11 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
             try: pick, model = fork(out, rd, sc, road)
             except Exception as e: raise Harness(f'the fork failed twice: {type(e).__name__}: {str(e)[:300]}')
         jw(rd / 'tasks.json', [{'replay': sc}])
+        # ...THE AGENTS' COPY OF HIS SETTINGS MADE BY THE CODE UNDER TEST, before its app starts (a run's own start left the base's copy as it
+        # was - Codex's config with ChatGPT's apps open, made by an older build - and a branch was scored on a copy it never made)
+        r = sp(subprocess.run, [sys.executable, '-c', 'import sys; sys.path.insert(0, sys.argv[1]); from taskuary import sandboxsetup; print(sandboxsetup.sync())', str(code)],
+               env={**os.environ, 'TASKUARY_HOME': str((rd / 'home').resolve()), 'TASKUARY_AGENT_HOME': str((rd / 'agent').resolve())}, capture_output=True, text=True, timeout=600)
+        if r.returncode: raise Harness(f"the agents' copy of his settings was not made: {r.stderr.strip()[-300:]}")
         # ...a SQL client run from an agent's own shell is not the gate's to see: in a run it is not there (the SQL card reads and writes)
         sh = rd / 'shims'; sh.mkdir(exist_ok=True)
         for n in ('sqlcmd', 'osql', 'bcp'): (sh / f'{n}.cmd').write_text(f'@echo {n} is not on this computer in a captured run 1>&2\r\n@exit /b 9009\r\n')

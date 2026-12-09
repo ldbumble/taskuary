@@ -55,30 +55,23 @@ def _show():
             f'AN AVAILABILITY - two have named times, one can make none, one has not replied:\n{AVAILABILITY}')
 
 # ...and the shapes of the rarer proposals, out of every turn's tool list (2026-11-09)
-PROPOSE_KINDS = ("THE REST OF `propose`'S KINDS:\n"
-                 "- email `from`: one of his other profile's mailboxes moves this task there at his press, then sends.\n"
-                 "- skill: `skill` its name, `text` the SKILL.md whole (frontmatter name, description; then how the job is done well). His own is "
-                 "drawn with the changes marked.\n"
-                 "- routine: `routine` its title (none: the one this task is a run of; a new title makes one), and what changes: `text` its "
-                 "instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or `flow` its steps; `skill` it "
-                 "uses, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`.\n"
-                 "- git: `how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task opened or came from "
-                 "(`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the branch it deploys.\n"
-                 "- system: a write on his systems: `type`, `connector_id`, its fields (list_systems).\n"
-                 "- setting: `changes` [{name, value}].\n"
-                 "- break_out: `title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task that is another job.\n")
-PROPOSE = (PROPOSE_KINDS + "THE SHAPES OF A system write: a new GitHub issue - {type: github_issue, repo: owner/name, title, "
+PROPOSE = ("THE SHAPES OF A system write: a new GitHub issue - {type: github_issue, repo: owner/name, title, "
            "body, labels?}, drawn with its Create issue button. On a Jira, Monday or Linear item - type jira_comment {body}, jira_move "
            "{status}, jira_assign {assignee}, jira_close {body?} (monday_ and linear_ the same); `item` is the one this task came from "
            "unless you name another. Every one waits for the owner's press.")
 
+def _kinds(): return __import__('taskuary.agenttools', fromlist=['KINDS']).KINDS
+def _kinds_guide(): return __import__('taskuary.agenttools', fromlist=['kinds_guide']).kinds_guide()
+
 # topic -> (what it is for, in one line; its text)
 GUIDES = {'browser': ("driving Taskuary's browser: looking at a page, signing in, a CAPTCHA, a step only the owner can do", _browser),
           'show': ('the `show` types and their props, with a worked example', _show),
-          'propose': ('the fields of a skill, routine, git, system, setting or break-out card, and the shapes of a GitHub, Jira, Monday or Linear write', lambda: PROPOSE),
+          # ...its kinds, and what it says of them, read off propose's own (agenttools.KINDS) - never a list of its own that drifts
+          'propose': (lambda: f"the fields of {', '.join(k for k, (_, g) in _kinds().items() if g)} cards, and the shapes of a GitHub, Jira, "
+                              "Monday or Linear write", lambda: _kinds_guide() + PROPOSE),
           'number': ('teaching a figure out of a customised system before you state it - schema, definition, known numbers, proof', _number)}
 
-def index() -> str: return '; '.join(f'{k} ({w})' for k, (w, _) in GUIDES.items())
+def index() -> str: return '; '.join(f'{k} ({w() if callable(w) else w})' for k, (w, _) in GUIDES.items())
 
 def read(topic: str) -> str:
     "One guide's text. ValueError names the ones there are, so the next call is the right one."

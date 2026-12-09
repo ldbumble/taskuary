@@ -1255,6 +1255,24 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     SKILL_MD = ('---\nname: renewal-uplift\ndescription: Answer a vendor asking for a renewal uplift. Use when a renewal notice names a price rise.\n---\n'
                 '# Renewal uplift\n\nCompare the uplift with last year, then answer with the number we accept.\n')
 
+    def test_every_kind_told_is_one_the_tool_takes_and_every_kind_it_takes_is_told(self):
+        """A replay, 2026-12-09: the guide's `propose` topic, written apart from the tool, still described a `skill` kind the tool refused. The
+        description, the guide and the schema are all read off agenttools.KINDS: what they name is what a call is accepted with."""
+        import re
+        from taskuary import guides
+        listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
+        desc, enum = listed['propose']['description'], listed['propose']['inputSchema']['properties']['kind']['enum']
+        self.assertEqual(enum, list(agenttools.KINDS))
+        self.assertIn(agenttools.said_kinds(), desc)
+        guided = re.findall(r'^- (\w+):', guides.read('propose'), re.M)
+        self.assertTrue(guided); self.assertLessEqual(set(guided), set(agenttools.KINDS))
+        self.assertLessEqual(set(agenttools.USES) | set(agenttools.BY_KIND['propose']) | set(agenttools.NOT_DRAWN), set(agenttools.KINDS))
+        for k in [*guided, *enum]:                    # ...each one named is a kind the call takes: never "is not one of"
+            said, _ = tool(self.tid, 'propose', kind=k)
+            self.assertNotIn('is not one of', said, k)
+        said, err = tool(self.tid, 'propose', kind='skill', text='x')
+        self.assertTrue(err); self.assertIn('is not one of', said)
+
     def test_a_skill_is_no_card_the_work_keeps_it(self):
         """Skills learn from the work by themselves (skill_learn.py, the owner 2026-12-03): no agent raises one for his press - a call for one is
         answered with the kinds there are, and nothing waits on him."""

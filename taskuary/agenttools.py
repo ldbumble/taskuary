@@ -17,7 +17,25 @@ import contextlib, json, re, time
 from loguru import logger
 
 from .proposals import NETWORKS, PICK_MAX, QUESTION_MAX
-KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out')     # propose's `kind`: what his press does (_review)
+# propose's `kind`: what his press does (_review) - and THE ONE PLACE ITS KINDS ARE SAID (a replay, 2026-12-09: the guide's `propose` topic,
+# written apart, still described a `skill` kind the tool refused): kind -> (what his press does, the fields the guide tells of it). The tool's
+# description and the guide are written from it (said_kinds, kinds_guide)
+KINDS = {'reply': ('a reply', ''),
+         'email': ('an email', "`from`: one of his other profile's mailboxes moves this task there at his press, then sends."),
+         'post': ('a post', ''),
+         'routine': ('a routine', "`routine` its title (none: the one this task is a run of; a new title makes one), and what changes: `text` "
+                                  "its instructions, or `script` (standard-library Python, rows on stdin, JSON rows out) with `reads`, or `flow` "
+                                  "its steps; `skill` it uses, `browser`, `daily_at` | `cron` | `every_minutes`, `goal`, `done_when`, `rename`."),
+         'git': ('a git push, PR or merge', "`how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task "
+                                            "opened or came from (`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the "
+                                            "branch it deploys."),
+         'system': ('a write on his systems', '`type`, `connector_id`, its fields (list_systems).'),
+         'setting': ('a setting', '`changes` [{name, value}].'),
+         'command': ('a command run as him', ''),
+         'break_out': ('a part of this task broken out', '`title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task '
+                                                         'that is another job.')}
+def said_kinds() -> str: return ', '.join(w for w, _ in KINDS.values())
+def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {g}\n' for k, (_, g) in KINDS.items() if g)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
@@ -312,9 +330,7 @@ TOOLS = {
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
     'propose': ('propose', "One card for his press - the draft itself, his to edit; nothing runs before his "
-                           "press. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
-                           "a write on his systems, a setting, a command run as him, a part of this task broken out. Each call is a new card unless it `replaces` an "
-                           "unsent one.",
+                           f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS)},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},

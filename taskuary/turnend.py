@@ -288,6 +288,9 @@ def opened_(store, tid: int):
     last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if last and last['State'] == 'stopped': return None, {}
     n = store.cx.execute("SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)).fetchone()[0]
+    if not last:
+        from . import chatlog
+        chatlog.opener(store, tid)              # ...under what started the task, as its first answer or card opens on it
     go_on_(store, tid, last, f"{last['Key']}+{n}" if last else f't:held:{n}', src='held'); store.cx.commit()
     return _open_(store, tid)
 def raising(store, tid: int) -> None:

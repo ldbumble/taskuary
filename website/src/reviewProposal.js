@@ -595,6 +595,8 @@ export const folderSaid = (p) => {
   const at = into || p?.where || p?.cwd || "", name = lastName(at);
   return !name || /[\\/]scratch([\\/]|$)/i.test(`/${at.replace(/["']/g, "")}`) ? "the agent's own folder" : name;
 };
+const runOn = (steps) => steps.some((s) => s.result?.run && !s.result?.url);
+const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };
 export const heldCard = (reviews) => {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), ps = rs.map((r) => proposalFrom(r) || {});
   const n = rs.length, lead = (p) => heldLead(p).lead;
@@ -616,12 +618,14 @@ export const heldCard = (reviews) => {
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),
     // ...a read outside the task's folders runs nothing: its yes lets the task read there (readgate.ALLOWED, the owner 2026-11-16)
-    said: pressed === "approved" ? (ps.every((p) => !p.command && p.reads?.length) ? READ_ALLOWED : n > 1 ? `${ran.length} of ${n} ran` : "it ran")
+    // ...one his press started that runs on says nothing of its own here: its run below says running, or how it ended (KeptRun)
+    said: pressed === "approved" ? (ps.every((p) => !p.command && p.reads?.length) ? READ_ALLOWED : runOn(steps) ? "" : n > 1 ? `${ran.length} of ${n} ran` : "it ran")
       : pressed === "failed" ? `${n > 1 ? `${ran.length} of ${n} ran, step ${k} failed` : "it failed"} - the agent was told and goes on from there`
       : pressed === "dismissed" ? "nothing was run" : ran.length ? `${ran.length} of ${n} ran` : "",
     url: ran.map((s) => s.result?.url).filter(Boolean).at(-1) || "",
     // ...what his press KEPT RUNNING for the task (serve.py: a server): its card reads it live - running, its link, its output, Stop
-    run: ran.map((s) => s.result?.run).filter(Boolean).at(-1) || "", tid: rs[0]?.TaskId,
+    // ...and one his press started that runs on (serve.watch), however it ended: its output and how it ended stay on the card
+    run: rs.map(runOf).filter(Boolean).at(-1) || "", tid: rs[0]?.TaskId,
     error: !bad ? "" : n > 1 ? `Step ${k} failed: ${why}` : `It failed: ${why}` };
 };
 // ...and once pressed it stays in the turn, pressed, until the owner writes again (general.press_lines draws it as a line from then on)

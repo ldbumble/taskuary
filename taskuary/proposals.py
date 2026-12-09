@@ -1499,7 +1499,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             raise RuntimeError(f"the {p.get('kind') or 'report'} has changed since this was written - nothing was changed; ask the agent again")
         workflows.save(store, {'SourceId': int(p['source_id']), 'ConfigPatch': p['patch']}, actor)      # ...its editor's own save
         out = {'source': int(p['source_id']), 'changed': str(p.get('changes') or '')[:1200]}
-    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, p)
+    elif a in HELD_ACTS: out = _gate(a).perform(store, tid, {**p, 'review': rv.get('ReviewId')} if a == 'shell_act' else p)   # ...its card, for an end that comes later (shellgate.ran_out)
     elif a == 'start_task':
         from .server import new_task_from                  # ...the new_task door's own road, made and started on his press
         out = new_task_from(int(tid), str(p['title']), str(p['ask']), str(p.get('kind') or 'general'), str(p.get('model') or ''),

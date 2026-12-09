@@ -483,8 +483,19 @@ def isolated_runtime_boundaries():
                 or cfg.startswith('model = ') and 'openai_base_url = "http://127.0.0.1:' in cfg and 'forced_login_method = "api"' in cfg
                 and 'model_provider' not in cfg)
 
+    def wrapped(argv, kwargs) -> bool:
+        "The wrapper a pressed command runs under (serve.WRAP): its log and exit file in this run's temp root, the command one allowed here."
+        command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
+        try:
+            if len(command) < 7 or Path(command[0]).resolve() != Path(sys.executable).resolve(): return False
+        except OSError: return False
+        if command[1:4] != ['-I', '-c', __import__('taskuary.serve').serve.WRAP]: return False
+        try: [Path(x).resolve().relative_to(_TEST_ROOT) for x in command[4:6]]
+        except (ValueError, OSError): return False
+        return allowed_process(command[6:], kwargs)
+
     def allowed_process(argv, kwargs) -> bool:
-        return (reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
+        return (wrapped(argv, kwargs) or reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
                 or spawn_own(argv) or ffmpeg_own(argv) or codex_own(argv, kwargs))
 
     def guarded_popen(argv, *args, **kwargs):

@@ -275,6 +275,10 @@ async def _lifespan(_app):
     # No interactive or headless worker survives into this process. Repair any persisted
     # in-progress/running flags before the Board and funnel get their first read.
     hub_term.recover_after_restart(store)
+    # ...and a command his press started that ran on through the restart is followed again to its end - or settled, ended meanwhile (serve.resume)
+    from . import serve as _serve
+    try: _serve.resume(store)
+    except Exception as e: logger.warning(f'commands his press started were not followed again: {e}')
     # ...and a chat turn the restart cut keeps what it said, with a line that it was cut (general.keep_cut_turns)
     from . import general as _general
     try: _general.keep_cut_turns(store)

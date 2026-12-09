@@ -255,3 +255,126 @@ def test_the_same_command_the_sandbox_did_not_refuse_runs_with_no_card(tmp_path)
     tc = {'toolCallId': 'c3', 'kind': 'execute', 'rawInput': {'command': ['node', 'build.js'], 'cwd': str(tmp_path)}}
     with mock.patch.object(sg, 'trusted', return_value=''):
         assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cwd': str(tmp_path), 'sid': 'run1', 'cli': 'codex'}) == (gate.ALLOWED, '')
+
+
+# ── A LONG COMMAND HIS PRESS RUNS AS HIM RUNS TO ITS END (his walled agent's backup-and-upload script, 2026-12-08: run inside the press's own
+# request, killed at a fixed 300 s, its card "It failed: Command [...] timed out" - his job cut off halfway). It starts detached, the press
+# answers at once, nothing times it out, its end settles the card and tells the agent once - after a restart too ───────────────────────────
+import os, time
+from taskuary import outputs
+LONG = '''import pathlib, sys, time
+print("backup: part 1 of 3 written", flush=True)
+flag = pathlib.Path(__file__).with_name("go")
+while not flag.exists(): time.sleep(0.05)
+print("upload: done", flush=True)
+sys.exit(int(flag.read_text() or 0))
+'''
+
+
+def _long_card(tmp_path):
+    "A task whose agent's long job the sandbox refused, asked again outside it: (store, task, card, the file that lets it end)."
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    script, flag = tmp_path / 'full_once.py', tmp_path / 'go'
+    script.write_text(LONG)
+    s = MemoryStore(); tid = Factory(s).task('Run the full backup once')
+    argv = [sys.executable, '-I', str(script)]
+    gate.sandboxed(tid, ' '.join(argv))
+    tc = {'toolCallId': 'c9', 'kind': 'execute', 'rawInput': {'command': argv, 'cwd': str(tmp_path)}}
+    with mock.patch.object(sg, 'trusted', return_value=''):
+        assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cwd': str(tmp_path), 'sid': 'run1', 'cli': 'codex'})[0] == gate.HELD
+    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    return s, tid, rv, flag
+
+
+def _until(f, secs=30):
+    end = time.monotonic() + secs
+    while not f():
+        assert time.monotonic() < end, 'it never came'
+        time.sleep(0.05)
+
+
+def _over(rid, flag):
+    "Let it end and wait until its end was handed on - nothing of one test's run is told inside the next."
+    flag.exists() or flag.write_text('0')
+    _until(lambda: serve._meta(rid).get('done'))
+
+
+def _press(s, rv):
+    t = time.monotonic(); out = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve'); took = time.monotonic() - t
+    r_ = s.get_review(rv['ReviewId'])
+    return out, took, json.loads(r_['FinalText'] or r_['DraftText'])['result']
+
+
+@pytest.mark.timeout(60)
+def test_a_long_command_his_press_runs_answers_at_once_and_its_card_reads_running(tmp_path):
+    s, tid, rv, flag = _long_card(tmp_path)
+    told = []
+    try:
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
+            out, took, res = _press(s, rv)
+            assert out['ok'] and took < serve.GRACE + 5, (out, took)
+            st = serve.state(res['run'])
+            assert st['running'] and st['since'] and 'part 1 of 3' in st['tail'] and 'Started at' in res['said'], (res, st)
+            assert os.path.dirname(st['log']) == str(outputs.folder(tid)), 'its output streams to a log in the task\'s files'
+            assert not told, 'nothing is told while it runs'
+            _over(res['run'], flag)
+    finally: flag.exists() or flag.write_text('0')
+
+
+@pytest.mark.timeout(60)
+def test_its_end_settles_the_card_and_tells_the_agent_once(tmp_path):
+    for code in (0, 3):
+        s, tid, rv, flag = _long_card(tmp_path / str(code))
+        told, woke = [], []
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))), \
+             mock.patch.object(general, 'failed', lambda st, t, r, *a, **k: woke.append(r)):
+            out, _, res = _press(s, rv)
+            flag.write_text(str(code))
+            _until(lambda: told or woke); _over(res['run'], flag)
+            time.sleep(1.5)                     # ...and nothing more comes
+        st = serve.state(res['run'])
+        assert not st['running'] and st['exit'] == code and 'upload: done' in st['tail'], st
+        if code == 0:
+            [(t, wake)] = told; assert wake and 'upload: done' in t and not woke, told
+        else:
+            assert woke == [rv['ReviewId']] and not told, (told, woke)
+            r_ = s.get_review(rv['ReviewId']); assert r_['Status'] == 'superseded' and 'code 3' in r_['ActError'] and card.failed(r_), r_
+        assert not serve.ended(s, res['run']), 'its end is handed on once'
+
+
+@pytest.mark.timeout(60)
+def test_a_restart_mid_run_finds_it_again_and_its_end_is_told_once(tmp_path):
+    s, tid, rv, flag = _long_card(tmp_path)
+    told = []
+    try:
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
+            with mock.patch.object(serve, '_follow', lambda *a: None):          # ...the app goes down before it follows it
+                _, _, res = _press(s, rv)
+            serve.RUNS.clear(); serve._WATCHED.clear()                         # ...and all it held in memory is gone
+            assert serve.state(res['run'])['running'] and serve.of_task(tid), 'found again by its record: running still'
+            assert serve.resume(s) >= 1 and res['run'] in serve._WATCHED
+            flag.write_text('0')
+            _until(lambda: told); _over(res['run'], flag)
+            assert serve.resume(s) == 0, 'an ended run is never followed again'
+            time.sleep(1.2)
+        [t] = told; assert 'upload: done' in t and serve.state(res['run'])['exit'] == 0
+    finally: flag.exists() or flag.write_text('0')
+
+
+@pytest.mark.timeout(60)
+def test_no_clock_ends_it_and_stop_on_its_card_is_the_only_early_end(tmp_path):
+    s, tid, rv, flag = _long_card(tmp_path)
+    real, told = time.monotonic, []
+    try:
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))):
+            n = [0]
+            def leap(): n[0] += 1; return real() + (10 * 3600 if n[0] > 1 else 0)
+            with mock.patch.object(serve, 'time', SimpleNamespace(monotonic=leap, sleep=time.sleep)):
+                out, _, res = _press(s, rv)                                    # ...the press's clock reads hours gone
+            assert out['ok'] and serve.state(res['run'])['running'], 'never ended for running long'
+            assert serve.stop(res['run'])
+            _until(lambda: told); _over(res['run'], flag)
+            time.sleep(1.2)
+        [(t, wake)] = told; assert 'Stop' in t and not wake, 'his Stop is told, and wakes nobody'
+        st = serve.state(res['run']); assert st['stopped'] and not st['running']
+    finally: flag.exists() or flag.write_text('0'); serve.stop_task(tid)

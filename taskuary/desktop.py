@@ -15,8 +15,8 @@ from pathlib import Path
 # one running and asked it to bring its window forward - and never ran the command. It runs the module, as an interpreter would, and
 # nothing else of the app: only the launchers' own modules
 # ...and the wall's install, run elevated at his Set up (sandboxsetup), the installer's own Set up (installer/taskuary.iss), and a walled
-# pane's pty (ptyrelay)
-RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.sandboxsetup', 'taskuary.ptyrelay')
+# pane's pty (ptyrelay), and the wrapper a held command his press started runs under (serve.WRAP)
+RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.sandboxsetup', 'taskuary.ptyrelay', 'taskuary.serve')
 def as_module(argv: list):
     "`-m <module> args...` as the interpreter runs it: its exit code - None for any other start, which is the app's."
     if len(argv) < 2 or argv[0] != '-m': return None

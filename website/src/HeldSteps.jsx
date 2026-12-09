@@ -96,7 +96,7 @@ function KeptRun({ tid, run }) {
   }, [tid, run]);
   if (!st) return null;
   const stop = async () => { setStopping(true); try { setSt((await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`)).data); } finally { setStopping(false); } };
-  const said = st.running ? "running" : st.stopped ? "stopped" : st.gone ? "not running now" : `ended${st.exit != null ? ` (exit ${st.exit})` : ""}`;
+  const said = st.running ? `running${st.since ? ` since ${String(st.since).slice(11, 16)}` : ""}` : st.stopped ? "stopped" : st.gone ? "not running now" : `ended${st.exit != null ? ` (exit ${st.exit})` : ""}`;
   return (<Box data-tq-kept-run={run} data-tq-run-state={st.running ? "running" : "ended"} sx={{ mt: 0.6 }}>
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", fontSize: 12, color: DIM }}>
       <span style={{ color: st.running ? "var(--tq-success, #47654a)" : FAINT, fontWeight: 600 }}>{st.running ? "●" : "○"} {said}</span>

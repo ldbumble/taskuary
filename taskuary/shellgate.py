@@ -1090,6 +1090,53 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     gate.remember(store, tid, p.get('keys'), 'approved')       # his yes to this exact step (a push: to this repo and branch) stands for the task
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
+    # ...AND ONE STILL AT WORK RUNS ON, HIS PRESS ANSWERED AT ONCE (serve.py): no time limit, its card showing it running with Stop; its end
+    # settles the card and is what its agent hears (ran_out) - the call that waits for it, or one wake
+    if kept and kept.get('running'):
+        serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review')}})
+        store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log']})
+        return {'performed': p.get('what') or cmd[:200], 'said': f"Started at {kept['since'][11:16]}, as you - its output goes to {os.path.basename(kept['log'])}",
+                'run': kept['run']}
+    return _ended(store, tid, p, rc, said, kept, walled)
+
+
+def listens(store, m: dict, url: str) -> None:
+    "A command his press started that ran on now listens (serve.watch): what came of it, as for one listening at the press (_ended)."
+    from . import presswait
+    p = (m.get('job') or {}).get('p') or {}
+    _ended(store, m.get('tid'), p, 0, '', {'run': m['run'], 'url': url}, presswait.live(p.get('wait')))
+
+
+def ran_out(store, m: dict, st: dict) -> None:
+    """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it - the call that
+    waits for the card hears it as its answer; else one wake, a failure by the failed-press road (general.failed). His Stop wakes nobody."""
+    from . import general, presswait, proposals
+    p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
+    cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}; its whole output is in {log} in this task's files. "
+    if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended
+    if st.get('stopped'):
+        store.audit('task', tid, 'shell_act_stopped', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': rid})
+        said_ = f"The owner pressed Stop on `{cmd[:300]}` before it ended. What it printed last: {' '.join(said.split())[-300:] or 'nothing'}"
+        if not presswait.release(p.get('wait'), presswait.RAN, ran + said_): _tell(store, tid, said_)
+        return
+    if rc is None: said += f"\n{p.get('what') or 'the step'} ended without an exit code - it was ended outside Taskuary"
+    if rc is not None and rc == 0 and not _FAILED_LINE.search(said):
+        _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), log=log); return
+    store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid})
+    why = failed(said, rc if rc is not None else -1, p.get('what'))
+    if presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {why}"): return
+    if str(p.get('review') or '').isdigit() and store.review_unhanded(int(p['review']), 'superseded', f'{why} - its output is in {log}'[:300], proposals.FAILED_NOTE):
+        general.failed(store, tid, int(p['review']))
+    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`. It failed: {why}. Its whole output is in {log} in this task's files.", wake=True)
+
+
+def _ended(store, tid, p: dict, rc, said, kept, walled: bool, log: str = '') -> dict:
+    "What came of a held command his press ran, as it ended (or as it listens): the card's result, and what its agent hears."
+    from . import presswait
+    cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {cwd or 'its folder'}. "
+    whole = f" Its whole output is in {log} in this task's files." if log else ''
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
@@ -1099,9 +1146,9 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         raise RuntimeError(failed(said, rc, p.get('what')))
     said = ' '.join(str(said or '').split())[-600:]
     up = f" It keeps running for this task, listening at {kept['url']} - its card has the link and Stop." if kept else ''
-    if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It said: {said[-300:] or 'done'}{up}")
+    if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It said: {said[-300:] or 'done'}{up}{whole}")
     elif (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}` said: {said[-200:] or 'done'}{up}")
-    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}` in {cwd or 'its folder'}. It said: {said[-300:] or 'done'}.{up}", wake=True)
+    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}` in {cwd or 'its folder'}. It said: {said[-300:] or 'done'}.{up}{whole}", wake=True)
     store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said[-300:],
                                                                    **(kept or {})})
     return {'performed': p.get('what') or cmd[:200], 'said': said[-300:], **(kept or {})}
@@ -1188,6 +1235,8 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
             if not out.get('ok') and not out.get('act_failed'): refused, busy = out.get('send_error') or 'it was answered already', out.get('busy') or ''; break
             if not out.get('ok'): failed = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
             done.append({'review': rv['ReviewId'], 'result': out.get('result')})
+            # ...a step that runs on (serve.watch) is told by its own end; what came after it waits for that, and for his press
+            if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url') and serve.state(k)['running']: break
     finally: _batch.reset(tok)
     left = [r['ReviewId'] for r in rvs[len(done) + (1 if failed else 0):]]
     if refused and not done: return {'ok': False, **({'busy': busy} if busy else {'already': True}), 'send_error': refused, 'done': [], 'failed': None, 'left': left}

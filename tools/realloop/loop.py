@@ -499,7 +499,13 @@ def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_
     "A round: the chosen scenarios on every road - or exactly `pairs` {(scenario, road)}, the runs a fix's root showed in (a recheck)."
 
     out = Path(out)
-    if (h := rw.signin_left(out / 'base' / 'agent')) < 2.5: raise SystemExit(f"the agents' Claude sign-in has {h} h left - run once it has refreshed in his own app")
+    # ...THE CLAUDE ROAD RUNS ON A COPY OF HIS AGENTS' SIGN-IN, never refreshed in a copy (Claude rotates its refresh token: his own agents would be
+    # signed out). Refreshed in his app since, it is copied in again; with too little left the claude road sits this round out - the others run
+    if (h := rw.signin_left(out / 'base' / 'agent')) < 2.5 and rw.signin_left(rw.AGENT_SRC) > h:
+        shutil.copy2(Path(rw.AGENT_SRC, 'claude', '.credentials.json'), Path(out, 'base', 'agent', 'claude', '.credentials.json')); h = rw.signin_left(out / 'base' / 'agent')
+    if h < 2.5 and 'claude' in roads:
+        roads = [r for r in roads if r != 'claude']; say(f"the agents' Claude sign-in has {h} h left: the claude road sits this round out until his app refreshes it")
+    if not roads: raise SystemExit('no road can run')
     n = n or 1 + max([int(p.name[1:]) for p in out.glob('r[0-9]*')] or [0])
     rnd = out / f'r{n:03d}'; rnd.mkdir(parents=True, exist_ok=True)
     by = {s['id']: s for s in scenarios(out)}

@@ -1960,8 +1960,11 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         # over; what runs next is never the one being stopped
         # ...AND A STOP PRESSED BEFORE ITS PROMPT WAS SENT IS STILL ITS STOP: it looked for this turn's lock, found none taken yet and was lost,
         # and the turn ran on unstopped. It is sent the moment this turn's prompt is on its way (`sent`), and never once the turn is over
+        # ...AND IT ENDS WITH ITS TURN (the conformance round, 2026-12-09): waiting on a Stop that never came, one thread a turn stayed for good
         def _cancel():
-            cancel.wait(); asked.wait()
+            while not cancel.wait(0.2):
+                if over.is_set(): return
+            asked.wait()
             if over.is_set(): return
             client.cancel()
             if not over.wait(STOP_GRACE): clipool.drop(keep, conv) if keep else client.close()

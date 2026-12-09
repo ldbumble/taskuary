@@ -555,3 +555,5 @@ def test_a_cli_s_own_file_carries_no_secret_and_is_left_as_it_was_found(tmp_path
     agenttools.own_file('devin', tmp_path)()
     assert not f.parent.exists()                                     # ...and a folder made for it goes with it
     assert agenttools.own_file('gemini', tmp_path) is None           # ...a CLI that reads no file of its own is handed ours in session/new
+    # ...and nothing of a turn outlives it: the thread that stands by for his Stop ends with its turn (agents.run_acp - one stayed per turn)
+    assert until(lambda: not [t for t in threading.enumerate() if t.name == 'acp-stop-backstop'], 5), f'{w.road}: a turn that ended left its stop standing by'

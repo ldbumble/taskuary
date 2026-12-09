@@ -1513,14 +1513,14 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from . import flow, workflows
         if not isinstance(p.get('flow'), list): raise RuntimeError('the repaired steps are not a list')
         # the fix was written against the steps as they stood then: a change made since would be thrown away by approving it
-        now = flow.steps_of(workflows.cfg_of(store.get_source(int(p['source_id'])) or {}))
+        now = flow.held(workflows.cfg_of(store.get_source(int(p['source_id'])) or {}))
         if p.get('was') != now: raise RuntimeError('the steps have changed since this fix was written - run the workflow again, or Fix with AI on it')
         k = _keep_skill(store, p) if p.get(ADDS) else None          # ...the skill its step now uses, first: the step never names one not there
         # ...its steps, clock and name in the one save the editor uses (workflows.save), re-validated and audited there: one card, one press
         d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '', p.get('patch'))
         # ...and its answer is the routine as the store now holds it, read back - never the card's words echoed
         held = store.get_source(int(p['source_id'])) or {}
-        said = workflows.change_card({**p, 'flow': flow.steps_of(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
+        said = workflows.change_card({**p, 'flow': flow.held(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
         out = {'workflow': int(p['source_id']), 'changed': said[:1200], 'now': workflows.facts(store, held), **({'skill': k['slug']} if k else {})}
     elif a == 'change_setup':
         from . import workflows

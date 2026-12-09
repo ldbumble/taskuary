@@ -349,6 +349,10 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual({a['label']: a['now'] for a in p['after']}, {k: v or 'none' for k, v in workflows.facts(self.s, src).items() if v or k != 'Done when'})
         self.assertIn('SKILL: weekly-digest-short', agenttools.call(self.s, own, 'routines', {'name': 'Digest'}, {}))
         self.assertEqual(out['now']['Skill'], 'weekly-digest-short', "its answer is the routine as Taskuary now holds it")
+        # ...and the record of the change says the skill it had as the store held it at the raise, never the agent step's empty copy
+        self.assertIn('Skill: weekly-digest -> weekly-digest-short', p['changes'])
+        self.assertNotIn('none', p['changes'])
+        self.assertIn('Skill: weekly-digest -> weekly-digest-short', out['changed'])
     def test_a_lone_routines_card_shows_the_skill_its_run_reads_never_a_stale_copy_on_its_step(self):
         """A real-data replay: a lone-step routine kept its skill on the routine, a stale copy on its step. A change of its clock alone drew
         the step's skill on the card, and its press, its steps unchanged, saved nothing of it. The card's after-facts are read off the config

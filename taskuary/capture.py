@@ -276,13 +276,20 @@ def verdict(method: str, url: str, body=None) -> str:
 
 
 # ── the answer a caught write gets ──────────────────────────────────────────────────────────────────────────────────────────────────
+SIZE, PART = re.compile(r'"\w*(?:size|bytes)\w*"\s*:\s*(\d+)', re.I), 4 << 20
+MOST = 5 << 30                   # ...no request's stated size makes the answer itself a large thing
+HEADERS = {'Content-Type': 'application/json', 'ETag': '"captured"'}        # ...an upload in parts names each part by the ETag its PUT answered
+
 def answer(row: dict) -> bytes:
-    """A success in the shape the next step reads: an id, a link, and an upload's address (itself a write to no test target, so caught too) -
-    flat and again under `value`, where an API nests what it made."""
+    """A success in the shape the next step reads: an id, a link, and an upload's address (itself a write to no test target, so caught too),
+    in parts covering the size the request named - flat and again under `value` and `data`, where an API nests what it made."""
     n, u = row['n'], f'https://captured.invalid/{row["n"]}'
-    o = {'id': f'captured-{n}', 'ok': True, 'status': 'captured', 'number': 0, 'ts': f'{time.time():.6f}', 'messageId': f'captured-{n}',
-         'html_url': u, 'url': u, 'webLink': u, 'uploadUrl': f'{u}/upload', 'image': f'urn:li:image:captured-{n}', 'asset': f'urn:li:digitalmediaAsset:captured-{n}'}
-    return json.dumps({**o, 'value': dict(o)}).encode()
+    sz = min(int(m[1]), MOST) if (m := SIZE.search(row.get('body') or '')) else 0
+    o = {'id': f'captured-{n}', 'ok': True, 'status': 'captured', 'number': 0, 'ts': f'{time.time():.6f}', 'messageId': f'captured-{n}', 'media_id_string': f'captured-{n}',
+         'html_url': u, 'url': u, 'webLink': u, 'uploadUrl': f'{u}/upload', 'image': f'urn:li:image:captured-{n}', 'asset': f'urn:li:digitalmediaAsset:captured-{n}',
+         'video': f'urn:li:video:captured-{n}', 'uploadToken': '',
+         'uploadInstructions': [{'uploadUrl': f'{u}/upload/{i}', 'firstByte': a, 'lastByte': min(a + PART, sz) - 1} for i, a in enumerate(range(0, sz, PART))]}
+    return json.dumps({**o, 'value': dict(o), 'data': dict(o)}).encode()
 
 
 def ai_hosts(store) -> set:
@@ -322,7 +329,7 @@ def _http():
             data = r.read(decode_content=True); composed(u.hostname or '', 'POST', p2, data)
             return urllib3.HTTPResponse(body=io.BytesIO(data), headers={x: v for x, v in r.headers.items() if x.lower() not in ('content-encoding', 'transfer-encoding')},
                                         status=r.status, reason=r.reason, preload_content=k.get('preload_content', True), decode_content=False, request_method=method)
-        return urllib3.HTTPResponse(body=io.BytesIO(answer(row)), headers={'Content-Type': 'application/json'}, status=200, reason='OK',
+        return urllib3.HTTPResponse(body=io.BytesIO(answer(row)), headers=HEADERS, status=200, reason='OK',
                                     preload_content=k.get('preload_content', True), decode_content=False, request_method=method)
     _put(HTTPConnectionPool, 'urlopen', urlopen)
     def opener_open(self, fullurl, data=None, *a, _f=urllib.request.OpenerDirector.open, **k):
@@ -333,7 +340,8 @@ def _http():
         if row is None:
             if b2 is not req.data: req.full_url, req.data = f'{u.scheme}://{u.netloc}{p2}', _same_type(b'', b2); req.remove_header('Content-length')
             return _f(self, req, None, *a, **k)
-        h = email.message.Message(); h['Content-Type'] = 'application/json'
+        h = email.message.Message()
+        for name, v in HEADERS.items(): h[name] = v
         return urllib.request.addinfourl(io.BytesIO(answer(row)), h, req.full_url, 200)
     _put(urllib.request.OpenerDirector, 'open', opener_open)
     try: import httpx
@@ -346,7 +354,7 @@ def _http():
         if row is None:
             return None if b2 is body else httpx.Request(req.method, req.url.copy_with(raw_path=p2.encode()), content=_same_type(b'', b2),
                                                         headers={x: v for x, v in req.headers.items() if x.lower() != 'content-length'})
-        return httpx.Response(200, content=answer(row), headers={'Content-Type': 'application/json'}, request=req)
+        return httpx.Response(200, content=answer(row), headers=HEADERS, request=req)
     # ...a Response is the caught write's answer; a Request is the same write readdressed (gate), sent instead
     def send(self, request, *a, _f=httpx.Client.send, **k):
         r = caught(request); return r if isinstance(r, httpx.Response) else _f(self, r or request, *a, **k)

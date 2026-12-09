@@ -170,6 +170,25 @@ def test_a_caught_upload_hands_back_an_address_and_its_put_is_caught_too(capture
     assert json.loads(pm.request('POST', 'https://api.vendor.example/posts', body=json.dumps({'media': v['image']}).encode()).data)['status'] == 'captured'
     assert [x['method'] for x in capture.CAUGHT] == ['POST', 'PUT', 'POST']
 
+
+from requests.sessions import Session
+RealRequest = Session.request                                               # ...as the suite's guard never replaced it: a caught write never reaches the wire
+def test_every_upload_a_press_makes_first_goes_on_to_its_post_when_caught(captured, tmp_path, monkeypatch):
+    "The real upload roads against the stand-in: a picture, a video in its parts, another network's media id - each handed what its next step reads."
+    from taskuary import linkedin, inboxes
+    from tests.test_post_with_picture import mp4
+    monkeypatch.setattr(Session, 'request', RealRequest); monkeypatch.setattr(linkedin, 'VIDEO_READY', 0)                        # ...the wait on LinkedIn reading the video is a read, and goes to the wire
+    png, vid = tmp_path / 'chart.png', tmp_path / 'tour.mp4'
+    png.write_bytes(b'\x89PNG' + b'\0' * 64); vid.write_bytes(mp4())
+    cfg = {'token': 't', 'author': 'urn:li:person:ALEX1'}
+    assert linkedin.upload_image(cfg, cfg['author'], png).startswith('urn:li:image:')
+    assert linkedin.upload_video(cfg, cfg['author'], vid).startswith('urn:li:video:')
+    ups = [x for x in capture.CAUGHT if x['method'] == 'PUT']
+    assert sum(x['size'] for x in ups[1:]) == vid.stat().st_size, 'every byte of the video went to an address the stand-in named'
+    j = inboxes._x_post({'ConfigJson': json.dumps(dict.fromkeys(inboxes.X_KEYS, 'k'))}, '/media/upload', files={'media': ('chart.png', png.read_bytes(), 'image/png')})
+    assert (j.get('data') or {}).get('id') or j.get('media_id_string')
+    assert not [x for x in capture.CAUGHT if x.get('sent')]
+
 def test_a_sign_in_in_a_caught_write_never_reaches_the_log(captured):
     "A token refresh is a write the walk catches: its refresh token, kept in the log, would outlive the copy it was taken from."
     import httpx

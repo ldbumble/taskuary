@@ -143,6 +143,9 @@ def _is(row: dict, key: str) -> bool: return bool(key) and (row.get('key') == ke
 
 def find(rows, key):
     return _first((r for r in rows or () if _is(r, key)), None)
+def _on_it(rows, key) -> bool:
+    "Is the row `key` on `rows` - an FYI batch's every member? A batch is no row of its own, and its rows on the rail are a line to walk on."
+    return all(find(rows, k) is not None for k in members_of(key))
 
 
 def members_of(key: str) -> list:
@@ -524,7 +527,7 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         _put(st, item, rows, place=place)
         if row is None and item.get('tid') and kind_of(item) != 'reads': st['kind'] = 'none'
         _write(store, st)
-        return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, llm=llm, rows=rows, record=record), hold=row is not None))
+        return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, llm=llm, rows=rows, record=record), hold=_on_it(rows, key)))
 
 
 def top(store) -> dict | None:

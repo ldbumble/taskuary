@@ -373,7 +373,9 @@ def _handed(store, r: dict) -> str:
     got = cq._pressed(r).get('result') or {}
     if got.get('acted'): return POSTED_CHECKING
     if not got.get('told'): return f'{HANDING} {NOT_YET}'
-    return f"Handed to the agent - it puts this up on {cq.tab(store, r) or 'the site'} in the browser, with these words. {NOT_YET}"
+    # ...and why Taskuary could not put it up on the card, as its agent was told it (proposals.hand_post's `left`): the card and the agent read one fact
+    left = f"{got['left'].rstrip('. ')}. " if got.get('left') else ''
+    return f"Handed to the agent - {left}{'I' if left else 'i'}t puts this up on {cq.tab(store, r) or 'the site'} in the browser, with these words. {NOT_YET}"
 
 
 # ── THE ONE VIEW OF A CARD (the centralize plan, group A; the owner, 2026-12-02: "We need this design perfect") ─────────────────────────────

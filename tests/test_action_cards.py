@@ -276,7 +276,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
              mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://www.reddit.example/login'}), \
              mock.patch.object(signin, 'connect', return_value=page), \
              mock.patch.object(signin, 'needs', lambda *a, **k: self.asked.append(k.get('what'))), mock.patch.object(pagestep, 'sync', lambda *a: None), \
-             mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, **k: self.woken.append(said) or 'told'):
+             mock.patch.object(general, 'to_agent', lambda st, tid, said, *a, heard=None, **k: self.woken.append(said) or (heard and heard('told')) or 'told'):
             out = proposals.via_browser(self.s, self.rid, 'A short history.\nWith pictures.', 'owner', {'title': 'Strollers, then and now'})
             if self.asked:                                     # ...his I'm done on the sign-in step the post's card carries (pagestep: its `card`)
                 self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'page_step', 'request': 'signin:reddit.example', 'card': self.rid})})
@@ -362,7 +362,9 @@ class HisPressIsTheSitesPost(unittest.TestCase):
             self.press(page)
             self.assertEqual(len(self.woken), 1, 'its agent woken once')
             self.assertIn('A short history.', self.woken[0]); self.assertIn(left, self.woken[0])
-            self.assertEqual(card.view(self.s, self.s.get_review(self.rid))['state'], 'handed')
+            v = card.view(self.s, self.s.get_review(self.rid))
+            self.assertEqual(v['state'], 'handed')
+            self.assertIn(left, v['words'], 'its card says why Taskuary could not put it up, as its agent was told')
             self.assertFalse(cardqueue.posting(self.s.get_review(self.rid)))
 
     def test_a_call_held_at_the_post_is_answered_with_what_taskuary_could_not_do_and_nobody_is_woken(self):
@@ -371,7 +373,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         opened: why came 25 s later as a turn queued behind that card, and the call's answer never said it. The call waits until the agent
         has the post, and what was left is its answer (locked rules 2 and 3) - with a browser that fails, and on a computer with none."""
         import threading, time
-        from taskuary import agenttools, browserview, cardqueue, general, presswait, sitepost
+        from taskuary import agenttools, browserview, card, cardqueue, general, presswait, sitepost
         for can in (True, False):
             self.setUp()
             got, gate, woken = {}, threading.Event(), []
@@ -390,6 +392,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
             self.assertFalse(th.is_alive(), 'let go once the post is with its agent')
             self.assertIn('A short history.', got.get('said') or '', 'his words, as he pressed them')
             if can: self.assertIn('did not open', got['said'], 'and what Taskuary could not do, in the answer of the call that waited')
+            if can: self.assertIn('did not open', card.view(self.s, self.s.get_review(self.rid))['words'], 'and on his card')
             self.assertEqual(woken, [], 'that call is its answer - nobody is woken')
             self.assertEqual(cardqueue.post_state(self.s.get_review(self.rid)), 'handed')
 

@@ -10,6 +10,7 @@ import path from "node:path";
 import { api, connect, info, out, save, shot, sleep } from "./real-lib.mjs";
 import { clean, said, watch } from "./watch.mjs";
 import { record } from "./recorder.mjs";
+import { AT_WORK } from "./walk-record.mjs";
 
 const file = process.argv[2]; if (!file) { console.log("node goal-walk.mjs <shape.json>"); process.exit(2); }
 // ...`{run}` in a shape is this run's own word, so a search finds the task this run made, never an earlier run's
@@ -21,7 +22,7 @@ const VIS = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && 
 const outbox = () => { const f = path.join(info.home, "outbox.jsonl"); return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []; };
 const rail = () => page.evaluate((vs) => { const vis = eval(vs); return [...document.querySelectorAll("[data-tq-rail] .tq-pile-row[data-tq-key]")].filter(vis)
   .map((e) => ({ key: e.getAttribute("data-tq-key"), tid: e.getAttribute("data-tq-tid") || "", text: e.innerText.split("\n").filter(Boolean).join(" | ").slice(0, 160) })); }, `(${VIS})`);
-const busy = () => page.evaluate(() => !!document.querySelector("[data-tq-task-page] [data-tq-stop-run]"));
+const busy = () => page.evaluate((w) => !!document.querySelector("[data-tq-task-page]")?.querySelector(w), AT_WORK);
 // ...only what spins: a progress ring with a value (the header's setup ring) is a gauge, not work still going
 const spinning = () => page.evaluate(() => [...document.querySelectorAll(".MuiCircularProgress-indeterminate, [role=progressbar]:not([aria-valuenow])")].filter((e) => e.getBoundingClientRect().width > 0).length);
 const where = () => page.evaluate(() => location.hash || "#rail");

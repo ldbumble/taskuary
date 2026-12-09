@@ -38,3 +38,22 @@ test("the walk has one reading of a tool's server and saves at each step", () =>
   assert.ok(!walk.includes('startsWith("mcp__taskuary__")'));
   assert.ok(walk.split("await save()").length - 1 >= 6);
 });
+
+// The real loop, round 6: a replay asked the agent to read a connected system and set up what needed doing. Its agent took 9-15 s to open,
+// and a turn at work that has drawn nothing yet is its dots alone - no head, so no Stop on it. The walks read "at work" off that Stop: they
+// saw a calm chat five seconds in, pressed a card that was not there yet, and judged a turn still reading as one that raised nothing.
+// "At work" is the turn's own state, drawn on every turn at work, headed or not.
+import { JSDOM } from "jsdom";
+import { AT_WORK } from "../browser/walk-record.mjs";
+
+test("a turn at work is at work before it draws anything, and a turn that ended is not", () => {
+  const at = (html) => !!new JSDOM(`<div data-tq-task-page="7"><div class="tq-aui-viewport">${html}</div></div>`).window.document.querySelector(`[data-tq-task-page="7"] :is(${AT_WORK})`);
+  const his = `<div class="tq-aui-user" data-tq-item="a:7">Look at what my connection shows and set up anything that needs doing.</div>`;
+  for (const s of ["starting", "working"]) assert.ok(at(`${his}<div data-tq-item="t:1" data-tq-turn="${s}" data-tq-turn-unborn style="display:contents"><div data-tq-working><i></i></div></div>`), s);
+  assert.ok(at(`${his}<div class="tq-aui-agent" data-tq-turn="working"><div class="tq-aui-role">Agent<button data-tq-stop-run></button></div></div>`));
+  assert.ok(!at(`${his}<div class="tq-aui-agent" data-tq-turn="done">Nothing in it needs you this week.</div>`));
+  assert.ok(!at(his));
+  // ...and every turn the chat draws says its state there, the unborn one too
+  const src = readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/data-tq-chat-line=\{key\} data-tq-turn=\{t\.state\}/g)].length, 2);
+});

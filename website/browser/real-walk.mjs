@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "./recorder.mjs";
-import { keeper, mcpTools, outside as outsideOf } from "./walk-record.mjs";
+import { AT_WORK, keeper, mcpTools, outside as outsideOf } from "./walk-record.mjs";
 
 process.env.TASKUARY_SHOW_SCROLLBARS = "1";
 const { startHarness } = await import("./harness.mjs");
@@ -49,7 +49,7 @@ const console_ = []; page.on("pageerror", (e) => console_.push({ at: now(), said
 
 // ── what the page shows of a task, read in the page ─────────────────────────────────────────────────────────────────────────────────────
 const PAGE = (tid) => `[data-tq-task-page="${tid}"]`;
-const look = (tid) => page.evaluate((sel) => {
+const look = (tid) => page.evaluate(([sel, AT_WORK]) => {
   const P = document.querySelector(sel), vp = P?.querySelector(".tq-aui-viewport");
   if (!vp) return { drawn: false };
   const top = (c) => !c.parentElement.closest("[data-tq-act-state]") && !c.closest("[inert]");
@@ -77,9 +77,9 @@ const look = (tid) => page.evaluate((sel) => {
   const items = [...vp.querySelectorAll("[data-tq-item]")].filter((x) => !x.parentElement.closest("[data-tq-item]")).map((x) => ({ id: x.getAttribute("data-tq-item"),
     kind: x.classList.contains("tq-aui-user") ? "his" : x.hasAttribute("data-tq-row-cards") ? "card" : x.classList.contains("tq-aui-agent") ? "agent" : x.classList.contains("tq-aui-press") ? "press" : "other",
     cards: [...x.querySelectorAll("[data-tq-act-state]")].filter(top).map(key), text: x.innerText.replace(/\s+/g, " ").slice(0, 300) }));
-  return { drawn: true, busy: !!P.querySelector("[data-tq-stop-run]"), vw: Math.round(vw), cards, waiting: waiting.map(key), below: below.trim(), items,
+  return { drawn: true, busy: !!P.querySelector(AT_WORK), vw: Math.round(vw), cards, waiting: waiting.map(key), below: below.trim(), items,
            input: !!P.querySelector(".tq-aui-input, textarea.tq-aui-input") };
-}, PAGE(tid));
+}, [PAGE(tid), AT_WORK]);
 
 const open = async (tid, what = "task open") => { const t = Date.now();
   await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid);

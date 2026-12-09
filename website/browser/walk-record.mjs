@@ -7,6 +7,10 @@ const MCP = /\bmcp__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)(?:__|\.)[\w-]+/g;
 export const mcpTools = (text) => [...new Map([...String(text).matchAll(MCP)].map((m) => [m[0], { name: m[0], server: m[1] }])).values()];
 export const outside = (tools) => tools.filter((t) => t.server !== "taskuary").map((t) => t.name);
 
+// ...A TURN AT WORK, by its own state (GeneralWorkspace ConvTurn): one at work that has drawn nothing yet is its dots alone, with no head and so no
+// Stop - read off the Stop, a walk took an agent still opening for a calm chat and judged it before it did anything
+export const AT_WORK = '[data-tq-turn="working"], [data-tq-turn="starting"]';
+
 // ...the record is on disk as it happens: a walk stopped from outside (its ceiling, a crash) is judged as it stood, never as one that did not run.
 // Written whole beside itself, then moved over: a stop in the middle of a write leaves the last whole record
 export function keeper(out, result, log) {

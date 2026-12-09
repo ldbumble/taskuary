@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { AT_WORK } from "./walk-record.mjs";
 export const out = process.env.REAL_OUT || path.join(os.tmpdir(), "claude", "real");
 export const info = JSON.parse(await readFile(path.join(out, "info.json"), "utf8"));
 export const api = (p, body, method) => fetch(`${info.api}${p}`, { method: method || (body ? "POST" : "GET"), headers: { "Content-Type": "application/json", "X-Taskuary-Token": info.token }, body: body && JSON.stringify(body) }).then(async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } });
@@ -28,7 +29,7 @@ export const press = (page, re, scope = "body") => page.evaluate((src, scope) =>
   b.click(); return "pressed " + b.innerText.trim();
 }, re.source, scope);
 export const buttons = (page, scope = "[data-tq-task-page]") => page.evaluate((scope) => [...document.querySelectorAll(`${scope} button`)].filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.innerText.trim() || b.getAttribute("aria-label") || "?") + (b.disabled ? " (off)" : "")).join(" | "), scope);
-export const busy = (page) => page.evaluate(() => !!document.querySelector("[data-tq-task-page] [data-tq-stop-run]"));
+export const busy = (page) => page.evaluate((w) => !!document.querySelector("[data-tq-task-page]")?.querySelector(w), AT_WORK);
 export async function quiet(page, timeout = 300000, settle = 2500) {
   const end = Date.now() + timeout; let calm = 0;
   while (Date.now() < end) { if (await busy(page)) calm = 0; else if ((calm += 500) >= settle) return true; await sleep(500); }
@@ -38,8 +39,8 @@ export async function quiet(page, timeout = 300000, settle = 2500) {
 export async function timeline(page, ms, every = 250, tail = 700) {
   const t0 = Date.now(), seen = []; let last = "";
   while (Date.now() - t0 < ms) {
-    const now = await page.evaluate((tail) => { const vp = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); const cards = [...document.querySelectorAll("[data-tq-task-page] textarea")].length;
-      return (vp?.innerText || "").slice(-tail) + `\n[busy=${!!document.querySelector("[data-tq-task-page] [data-tq-stop-run]")} textareas=${cards} top=${Math.round(vp?.scrollTop || 0)} h=${vp?.scrollHeight || 0}]`; }, tail);
+    const now = await page.evaluate(([tail, w]) => { const vp = document.querySelector("[data-tq-task-page] .tq-aui-viewport"); const cards = [...document.querySelectorAll("[data-tq-task-page] textarea")].length;
+      return (vp?.innerText || "").slice(-tail) + `\n[busy=${!!document.querySelector("[data-tq-task-page]")?.querySelector(w)} textareas=${cards} top=${Math.round(vp?.scrollTop || 0)} h=${vp?.scrollHeight || 0}]`; }, [tail, AT_WORK]);
     if (now !== last) { seen.push([Date.now() - t0, now]); last = now; }
     await sleep(every);
   }

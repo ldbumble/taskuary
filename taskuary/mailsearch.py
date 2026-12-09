@@ -87,8 +87,12 @@ def search(store, sender: str = '', subject: str = '', words: str = '', since: s
 
 
 def _found(store, want, who, subj, lo, hi, limit, ok, part=False) -> list:
-    """Hits with every word of `want` in the index's order - or, `part`, with any of them: most words first, then a word in the sender, then newest."""
-    ids = store.message_search(want, who, 3650, loose=part) if (want or who) else None
+    """Hits with every word of `want` in the index's order - or, `part`, with any of them: most words first, then a word in the sender, then newest.
+    A word a partial hit "has" is the WHOLE word, as the index holds it and the full match reads it - asked of the index word by word: a
+    replay, 2026-12-09, had a three-letter word answered with every mail of a colleague whose first name began with it, pages of it."""
+    idx = {w: store.message_search([w], who, 3650) for w in want} if part else {}
+    if part: ids = None if None in idx.values() else list(dict.fromkeys(i for v in idx.values() for i in v))
+    else: ids = store.message_search(want, who, 3650) if (want or who) else None
     if ids is None:                                  # no index (or nothing to match on): the newest, scanned
         from .concierge import newest_rows
         rows = newest_rows(store, 3650)
@@ -101,7 +105,7 @@ def _found(store, want, who, subj, lo, hi, limit, ok, part=False) -> list:
         if who and who not in f"{r.get('FromName') or ''} {r.get('FromEmail') or ''}".lower(): continue
         if subj and subj not in str(r.get('Subject') or '').lower(): continue
         has = set(tokens(f"{r.get('Subject') or ''} {r.get('Preview') or ''} {r.get('BodyText') or ''} {_who(r)}"))
-        got = [w for w in want if w in has or (part and any(t.startswith(w) for t in has))]
+        got = [w for w in want if (w in has if ids is None else r['MessageId'] in idx[w])] if part else [w for w in want if w in has]
         if part and not got or not part and ids is None and want and len(got) < len(want): continue
         sent = str(r.get('SentAt') or '')[:10]
         if (lo and sent < lo) or (hi and sent > hi): continue

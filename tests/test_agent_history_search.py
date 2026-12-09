@@ -89,6 +89,19 @@ class TheSearchTests(unittest.TestCase):
         self.assertEqual(mailsearch.search(s, words='uplift')[0].get('missing'), None)          # a whole match is not called partial
         self.assertEqual(mailsearch.search(s, words='harbor'), [])                              # one word that misses is a miss
 
+    def test_a_partial_match_is_a_whole_word_never_the_start_of_a_longer_one(self):
+        # a replay, 2026-12-09: a short word of the search began a colleague's first name, and a hex address began with another - "nothing
+        # has every word" was answered with pages of that colleague's unrelated mail, each said to "have" the word
+        s = world()
+        mail(s, who='Paula Vance', email='paula@northwind.example', subject='Process check', conv='conv-check', sent='2026-10-22 08:00:00',
+             body='The nightly check failed at 0x9f3c2a again. The invoice is attached.')
+        for words in ('paul wallet payout', '0x wallet'):
+            self.assertEqual(mailsearch.search(s, words=words), [], words)
+            self.assertIn('No message in Taskuary matches', mailsearch.says(mailsearch.search(s, words=words), s))
+        # ...and the word as the index holds it still counts, as it does for a full match: "invoices" is the mail's "invoice"
+        self.assertEqual([(h['subject'], h['matched']) for h in mailsearch.search(s, words='invoices wallet')], [('Process check', ['invoices'])])
+        self.assertEqual([h['subject'] for h in mailsearch.search(s, words='invoices check')], ['Process check'])
+
     def test_a_name_only_its_own_task_holds_is_said_as_its_own_never_as_no_match(self):
         """The real-AI walk, 2026-12-08: a name searched alone was answered "No message in Taskuary matches that" while the task's own opening
         message held it, and the agent told him nobody had written of her. Its own lines stay out while other mail matches; where none does,

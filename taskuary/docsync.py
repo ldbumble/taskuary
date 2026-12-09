@@ -256,6 +256,25 @@ def systems_named(store, q: str, tid=None) -> list:
     best = max((s for s, _, _ in got), default=0)
     return [(c, k) for s, c, k in got if best and s == best and 2 * best >= len(ws)][:6]
 
+# A TASK'S OWN CONNECTION (the replay, 2026-12-09: asked what one connection shows this week, an agent on each of three roads spent its first
+# calls on find_tools before its first read, and one asked him a question before it had read anything). Which card a task is about is two
+# stored facts, never a reading of its words: a card's own name - as he named it, or its catalogue title - written whole in the task's title
+# or summary, and the card a report it came from read (the run's own record, reports.built_from).
+def systems_of(store, tid, cards=None) -> list:
+    "[(card, its tool types)] of his connected systems (`cards`: tool_cards) task `tid` names or came from a report of - [] for none."
+    from .connectorcatalog import by_type
+    from .reports import card_of
+    if not (t := store.get_task(int(tid)) if str(tid or '').isdigit() else None): return []
+    said, read = ' '.join(str(t.get(k) or '') for k in ('Title', 'Summary')).lower(), set()
+    for m in store.list_messages(int(tid)) if t.get('Source') == 'report' else ():
+        try: bf = (json.loads(m.get('MailMetaJson') or 'null') or {}).get('built_from') or []
+        except (ValueError, TypeError, AttributeError): bf = []
+        read |= {card_of(x.get('type')) for x in bf if isinstance(x, dict)}
+    # ...a name of three letters or more, whole: a one- or two-letter one is in any sentence
+    names = lambda c: {n for x in (c.get('Name'), (by_type(c['Type']) or {}).get('title')) if len(n := str(x or '').split(' (')[0].strip().lower()) > 2}
+    return [(c, k) for c, k in (tool_cards(store, tid) if cards is None else cards)
+            if c['Type'] in read or any(re.search(rf'(?<!\w){re.escape(n)}(?!\w)', said) for n in names(c))]
+
 
 # WHAT GOES OUT ON HIS CONNECTED CARDS, AS FACTS (the prompt rebuild, 2026-11-23, took the list of them out with the rules round it, and an
 # agent asked for a post had no card's type or connector_id to set it up with). Each signed-in card (connectorcatalog.connected - the page's own

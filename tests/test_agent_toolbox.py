@@ -1897,6 +1897,32 @@ def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every
     with mock.patch('taskuary.general.browser_offered', return_value=False): assert set(agenttools.BROWSING) <= names(())
 
 
+def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_road():
+    """The replay (2026-12-09): asked what one connection shows this week, an agent on each of three roads spent its first calls on find_tools
+    before its first read, and one asked him a question before it had read anything. A task whose own words name a connected system, or that
+    came from a report reading one, lists run_system from the start with that card's manual as find_tools hands it - on every road, kept when
+    its agent renames it; a task about nothing connected starts as before."""
+    from taskuary.testing import Factory
+    s = MemoryStore(); f = Factory(s)
+    cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
+    sql = s.save_connector({'Type': 'mssql', 'Name': 'Ledger database', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-2'}, 't')
+    named = f.task('Look at what my Northwind books connection shows right now and tell me what needs my attention this week', source='manual')
+    plain = f.task('Write the agenda for the offsite', source='manual')
+    came = f.task('Nightly headcount - 4 rows', source='report')
+    f.message(came, channel='report', conversation_id='report:1', MailMetaJson=json.dumps({'built_from': [{'type': 'mssql', 'label': 'source 1', 'own': True}]}))
+    fact = lambda ts: ts['find_tools']['inputSchema']['properties']['query']['description']
+    for road, ts in _roads(s, named).items():
+        assert 'run_system' in ts and 'list_systems' not in ts, road
+        assert f'Northwind books (connector_id {cid}, ' in fact(ts) and 'Example: run_system {"type": "quickbooks_vendors", "connector_id": %d' % cid in fact(ts), (road, fact(ts))
+        assert 'Ledger database (connector_id' not in fact(ts), 'only its own'
+    for road, ts in _roads(s, came).items():
+        assert 'run_system' in ts and f'Ledger database (connector_id {sql}, ' in fact(ts) and '- mssql: ' in fact(ts), (road, fact(ts))
+    for road, ts in _roads(s, plain).items():
+        assert set(ts) == WHOLE and 'quickbooks_vendors' not in json.dumps(ts), road
+    s.update_task(named, {'Title': 'This week on the books'}, 'assistant')                       # ...named by its agent since: nothing is taken back
+    for road, ts in _roads(s, named).items(): assert 'run_system' in ts and 'quickbooks_vendors' in fact(ts), road
+
+
 def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
     # the owner, 2026-11-29: "only thing that they should see all is the show json and action cards and connection cards vs browsers ... Even
     # connectors should be progressive disclosure no?" - whole: show, propose, ask_owner (the question card); the rest a line of find_tools'

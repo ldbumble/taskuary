@@ -512,11 +512,13 @@ def card_now(c: dict, srcs, got: dict) -> str:
     return '; '.join(x for x in (f"connector_id {c['ConnectorId']}: {state(c, srcs)['line']}",
                                  c.get('LastError') and f"its last error {echo(card_error(c) or c['LastError'], 160)!r} at {_at(c.get('LastErrorAt'))}",
                                  c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", uses and f"picked for {', '.join(uses)}") if x)
-def roster(skip=(), store=None, tid=None) -> str:
-    "find_tools' `query` as listed: one line for each tool it hands the manual of, and which services are connected now (connected_now)."
+def roster(skip=(), store=None, tid=None, own=()) -> str:
+    """find_tools' `query` as listed: one line for each tool it hands the manual of, which services are connected now (connected_now), and
+    the task's own connections (`own`: own_systems), each whole as find_tools hands it (docsync.system_manual)."""
+    from .docsync import system_manual
     lines = [f'- {n}: {ROSTER[n]}' for n in TOOLS if n in ROSTER and n not in skip]
     head = "a tool's or connector's name, or words for the job. Taskuary's tools:"
-    return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else [])])
+    return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else []), *(system_manual(c, k) for c, k in own)])
 def unrostered(schema: dict, names) -> dict:
     "find_tools' schema without the roster lines of `names` - tools the road it is listed on has not (apiagent: no browser on this computer)."
     q = (schema.get('properties') or {}).get('query') or {}
@@ -603,17 +605,32 @@ def browsing(store, tid) -> bool:
         return (browserview.wanted(store.get_task(int(tid))) or general.browser_offered(store, int(tid), str(getattr(sess, 'pick', '') or ''))
                 or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
     except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
+# ...AND THE TASK'S OWN CONNECTION COMES WITH IT, UP FRONT (the replay, 2026-12-09: asked what one connection shows this week, each road's first
+# calls were find_tools for that connection, and one asked him a question before its first read): run_system is listed from the start and
+# that card's manual rides with what is connected now - for the session: a task its agent names anew (general.take_name) loses neither
+OWN = __import__('weakref').WeakKeyDictionary()  # store -> {task: the connector ids it named or came from}, while this process lives
+def own_systems(store, tid) -> list:
+    "[(card, its tool types)] of the connected systems task `tid` is about (docsync.systems_of), each kept once it was (OWN) - [] for none."
+    if store is None or not str(tid or '').isdigit(): return []
+    from .docsync import systems_of, tool_cards
+    try:
+        cards = tool_cards(store, tid)
+        got = OWN.setdefault(store, {}).setdefault(str(tid), set()); got.update(c['ConnectorId'] for c, _ in systems_of(store, tid, cards))
+    except Exception as e: logger.debug(f"tools: task {tid}'s own connections were not read - {e}"); return []
+    return [(c, k) for c, k in cards if c['ConnectorId'] in got]
 def listing(skip=(), tid=None, store=None) -> list:
-    """tools/list: the core and what find_tools named on task `tid`, each whole in a schema every provider takes (apiagent.portable), and
-    whether it only reads - but those in `skip`; find_tools' `query` holds the roster of the rest and, from `store`, what is connected now.
+    """tools/list: the core, what find_tools named on task `tid` and the door to its own connections (own_systems), each whole in a schema
+    every provider takes (apiagent.portable), and whether it only reads - but those in `skip`; find_tools' `query` holds the roster of the
+    rest and, from `store`, what is connected now.
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from .apiagent import portable
-    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} if 'find_tools' not in skip else set(TOOLS)
+    own = own_systems(store, tid) if not {'find_tools', 'run_system'} & set(skip) else []
+    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('run_system',) if own else ())} if 'find_tools' not in skip else set(TOOLS)
     def schema(n, s):
         if n != 'find_tools': return portable(s)
         # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a roster that dropped what was found changed find_tools itself, and on a
         # tools/list_changed Codex sent the new one beside the old - Gemini refused every first turn, "Duplicate function declaration"
-        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(skip, store, tid)}}}
+        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(skip, store, tid, own)}}}
     return [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
             for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them

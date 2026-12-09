@@ -518,11 +518,11 @@ def code_done(d: Path):
 CODE_LOCK, CODE_USE = threading.Lock(), collections.Counter()
 
 # RUNS GO IN PARALLEL: `jobs` slots shared by every round and recheck. A run takes a free slot when the laptop is under RUN_CPU - or at once
-# when no run is going, so a busy laptop slows the loop, never stops it (r006: three samples in a row under 85% never came - its runs went one by one)
-RUN_CPU, SLOTS, LIVE = 90.0, [None], [0]
+# while fewer than RUN_MIN are going, so a busy laptop slows the loop, never stops it (r006: three samples in a row under 85% never came - its runs went one by one)
+RUN_CPU, RUN_MIN, SLOTS, LIVE = 90.0, 2, [None], [0]       # ...under RUN_MIN runs going, one starts whatever the CPU
 def take_slot(log=None):
     SLOTS[0].acquire()
-    while LIVE[0] and not stopped(OUT_[0]):
+    while LIVE[0] >= RUN_MIN and not stopped(OUT_[0]):
         s_ = monitor.sample(2.0)
         if log:
             with open(log, 'a', encoding='utf-8') as f: f.write(json.dumps(s_) + '\n')

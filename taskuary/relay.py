@@ -104,12 +104,12 @@ def _refusals(o, hits: list):
     "Request `o` with each harness refusal of a tool name in its input answered as Taskuary answers one - `hits` told of each."
     items = o.get('input') if isinstance(o, dict) else None
     if not isinstance(items, list): return o
-    from .agenttools import TOOLS, bare, no_tool, unlisted
+    from .agenttools import no_tool
     def one(x):
         if not (isinstance(x, dict) and x.get('type') == 'function_call_output' and str(x.get('output') or '').startswith(UNSUPPORTED)): return x
         hits.append('output')
         n = str(x['output'])[len(UNSUPPORTED):].strip()
-        return {**x, 'output': unlisted(bare(n)) if bare(n) in TOOLS else no_tool(n)}       # ...one of Taskuary's is there, never "no such tool"
+        return {**x, 'output': no_tool(n)}       # ...one of Taskuary's is there, never "no such tool"
     return {**o, 'input': [one(x) for x in items]}
 
 

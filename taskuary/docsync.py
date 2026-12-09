@@ -315,8 +315,7 @@ def not_a_tool(store, t, tid=None) -> str:
     """WHAT A CALL TO A NAME THAT IS NO TOOL IS TOLD (TQ-1354, 2026-11-08: an agent sending from a Gmail mailbox called run_system with
     "gmail" and read only "unknown tool type: gmail", a dead end it could not reason past). Every connection the agent can see is one of a
     few kinds, and each has its own way in - the answer names that way, so the next call is the right one, whatever the card."""
-    import difflib
-    from .agenttools import echo
+    from .agenttools import echo, nearest
     from .reports import REGISTRY, card_of
     from .outbound import mailboxes
     from . import connectorcatalog
@@ -334,8 +333,7 @@ def not_a_tool(store, t, tid=None) -> str:
         what, step = f'"{t}" ({cat["title"]}) is a connection with no tool of its own', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
     elif not t: what, step = 'no `type` was given', 'call run_system again with the name of one tool on one of the systems.'
     else:
-        near = difflib.get_close_matches(t, real, 3, 0.6)
-        what, step = f'unknown tool type: {echo(t)}', (f'did you mean {", ".join(near)}?' if near else '')
+        what, step = f'unknown tool type: {echo(t)}{nearest(t, real)}', ''
     # ...AND THE SYSTEMS THEMSELVES, disclosed by the wrong call (the owner, 2026-11-29: "Even connectors should be progressive disclosure"):
     # no brief lists them up front any more - what list_systems answers rides on the refusal, in the road the call came by
     from .agenttools import DOOR, _said, connected_now

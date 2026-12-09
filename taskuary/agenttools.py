@@ -330,9 +330,9 @@ TOOLS = {
                     'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
-    # ...and THE DOOR TO WHAT THE LIST LACKS (listing): a service not connected, an operation past the list, his skills and routines
-    'find_tools': ('read', "Find what your list lacks: a service that is not connected and its way in, a system's operation not listed, his "
-                           "skills, routines and how-tos.",
+    # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
+    'find_tools': ('read', "Hands the tools you name (a name, or select:a,b) whole and lists them for you; words find tools, a service not "
+                           "connected and its way in, his skills, routines and how-tos.",
                    _S({'query': {**_STR, 'description': "a tool's or connector's name, or words for the job"},
                        'run': {'type': 'object', 'description': "its arguments: runs the tool `query` names now, where your list lacks it"}}, ('query',)), ('GET', '/api/tasks/1')),
 }
@@ -418,13 +418,12 @@ CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 # ...each LOADS WITH THE FIRST TURN (Claude Code's per-tool `anthropic/alwaysLoad`; the owner, 2026-11-13: deferred, `show` was never once
 # searched for in 8 sessions, and no view was drawn)
 # ...AND HIS MAIL, WHOLE (the walks, 2026-12-07: Codex made 14 calls before its first card, three of them find_tools for the searches)
-# ...AND EVERY OTHER TOOL HE HAS, TYPED, UP FRONT TOO (the owner, 2026-12-09: "why is it searching tools? i thought you fixed that" - a replay's
-# agents still spent 5.7 s a find_tools on tools a roster line named): every Taskuary tool this task may call and every operation of each of
-# its connections are in tools/list from the first turn (listing). The core is the part whose size has a test cap
+# ...AND EVERYTHING ELSE BY NAME, FOUND AT ONCE (the owner, 2026-12-09: "anything already connected the agent should know in really short list.
+# it can look into it more what tools are available if it needs it"): every connected service one line of find_tools' `query`, with the names
+# of its tools, and Taskuary's other tools by name (roster); find_tools with a name or `select:a,b` hands their schemas and lists them (find)
 CORE = ('show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages')      # ...end_turn whole too: the locked agents.md ends every turn with it
-# ...WHAT find_tools FINDS BEYOND THE LIST IS LISTED FROM THEN ON, ON ITS TASK: an operation of a vendor's own model (systemtools.MODELLED,
-# thousands) or of a connection past what one list takes (SYSTEMS_MAX). Codex 0.170 and Claude Code 2.1 list a server's tools again on its
-# notifications/tools/list_changed (server.mcp_rpc sends it with find_tools' answer)
+# ...WHAT find_tools NAMES, OR A CALL BY ITS NAME RAN, IS LISTED FROM THEN ON, ON ITS TASK: Codex 0.170 and Claude Code 2.1 list a server's
+# tools again on its notifications/tools/list_changed (rpc sends it with that answer); a road that does not runs it by find_tools' `run`
 FOUND = {}                                      # task -> the tools find_tools named on it
 # ...AND KEPT ACROSS A RESTART (his live log, 2026-11-30: a kept Codex conversation reopened without what it had found, "is not a function")
 _LOADED = []
@@ -436,7 +435,7 @@ def _load_found() -> None:
     _LOADED.append(True)
     try: kept = json.loads(_found_file().read_text(encoding='utf-8'))
     except (OSError, ValueError): return
-    for k, v in (kept if isinstance(kept, dict) else {}).items(): FOUND.setdefault(str(k), set()).update(x for x in v if _typed(x))
+    for k, v in (kept if isinstance(kept, dict) else {}).items(): FOUND.setdefault(str(k), set()).update(x for x in v if x in TOOLS or _typed(x))
 def found_on(tid) -> set: _load_found(); return FOUND.get(str(tid), set())
 def note_found(tid, names) -> None:
     "Lists `names` on task `tid` from now on (FOUND), kept for the next process - the newest 500 tasks."
@@ -449,20 +448,27 @@ def note_found(tid, names) -> None:
         f = _found_file(); f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps({k: sorted(FOUND[k]) for k in keep}), encoding='utf-8')
     except OSError as e: logger.debug(f'find_tools: what was found on task {tid} was not kept - {e}')
-def instructions(name: str, how: bool = False) -> str:
-    "One tool as find_tools answers it: its manual (usage) - with `how`, its how-to too, where one is kept under its name (guides)."
-    from . import guides
-    return '\n'.join(x for x in (f'{name}: {usage(name)}', how and name in guides.GUIDES and guides.read(name)) if x)
+def entry(name: str, cards=()) -> dict:
+    "Tool `name` as tools/list carries it, whole: Taskuary's own, or a connection's on `cards` (systemtools.entry)."
+    if name not in TOOLS: return __import__('taskuary.systemtools', fromlist=['entry']).entry(name, cards)
+    c, d, s, _ = TOOLS[name]
+    return {'name': name, 'description': d, 'inputSchema': __import__('taskuary.webtools', fromlist=['portable']).portable(s),
+            'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
 def connected_now(store, tid=None) -> str:
     """WHICH SERVICES ARE CONNECTED NOW, AS A FACT FROM LIVE STATE (connectorcatalog.connected - the page's own answer, one failing now said
-    so): each the agent on task `tid` may use (workstreams.may_use), by its name and kind - not the AIs, which are no service it works with."""
+    so): each the agent on task `tid` may use (workstreams.may_use), by its name, kind and the names of its tools (systemtools) - not the AIs,
+    which are no service it works with."""
     from .connectorcatalog import as_now, by_type, connected
+    from .docsync import tool_cards
+    from .systemtools import names
     from .workstreams import may_use
-    try: cards = [(c, by_type(c['Type']) or {}) for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
+    try:
+        cards = [(c, by_type(c['Type']) or {}) for c in connected(store, failing=True) if may_use(store, tid, c['ConnectorId'])]
+        ops = {c['ConnectorId']: names([(c, k)]) for c, k in tool_cards(store, tid)}
     except Exception as e: logger.debug(f'tools: the connected services were not read - {e}'); return ''
     got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}){as_now(c)}"
-           for c, k in cards if not str(k.get('group') or '').startswith('AI')]
-    return (f"Connected now: {', '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
+           + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '') for c, k in cards if not str(k.get('group') or '').startswith('AI')]
+    return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it.")
 # A SETTING OR A CONNECTION FOUND IS FOUND AS IT STANDS (the replay, 2026-12-09: asked what a connection shows right now, an agent found the
 # card and the setting that uses it by their words alone - no value, no state - and read the app's own API from its shell to learn them):
@@ -505,9 +511,12 @@ def other_cards(store, tid, named=None) -> list:
     his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
     return [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" + (f' - {w}' if (w := way_in(c['Type'])) else '') for c in store.list_connectors()
             if c['ConnectorId'] not in tooled and his(c) and (named is None or c['ConnectorId'] in named) and may_use(store, tid, c['ConnectorId'])]
-def roster(store=None, tid=None) -> str:
-    "find_tools' `query` as listed: what it takes, and which services are connected now (connected_now)."
-    return '\n'.join(["a service's, skill's or routine's name, or words for the job", *([connected_now(store, tid)] if store is not None else [])])
+def roster(store=None, tid=None, skip=()) -> str:
+    """find_tools' `query` as listed: what it takes, which services are connected now with the names of their tools (connected_now), and
+    Taskuary's tools not listed whole, by name - the same for the whole session (listing)."""
+    rest = ', '.join(n for n in TOOLS if n not in CORE and n not in skip and n != 'run_system')
+    return '\n'.join(["a tool's or service's name, `select:a,b` for several, or words for the job",
+                      *([connected_now(store, tid)] if store is not None and 'run_system' not in skip else []), f"Taskuary's other tools: {rest}"])
 def shape(a, deep: int = 3):
     """A CALL'S ARGUMENTS BY THEIR SHAPE, for the server's log (walk 23, 2026-11-25: "two versions" became one card and what the agent had
     passed was in no log - the re-walk found that road's calls come in at this door, as every road's do): every key it gave, a number or a
@@ -522,19 +531,25 @@ def found(query, names: dict) -> list:
     ws = [w for w in re.findall(r'[a-z0-9_]+', q) if len(w) > 2]
     score = lambda n: sum((w in n) * 3 + (w in str(names[n]).lower()) for w in ws)
     return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)][:4]
+def nearest(name, names) -> str:
+    "' (the closest: a, b)' - the names of `names` nearest `name`, '' for none."
+    import difflib
+    near = difflib.get_close_matches(str(name or '').lower(), list(names), 3, 0.6)
+    return f" (the closest: {', '.join(near)})" if near else ''
 def find(store, tid, query, skip=()) -> str:
-    """find_tools' answer, for what tools/list lacks (listing) - read off what is kept, nothing fetched: a service named that is not connected,
-    with its way in; an operation of a vendor's model or of a connection past the list, whole and listed on task `tid` from then on (FOUND);
-    a connection named, as it stands, with its tools; a tool by its name or words, its manual (its how-to too where `query` is its name); and
-    his skills and routines that fit: one whole by its name, else their lines."""
+    """find_tools' answer - read off what is kept, nothing fetched: a tool by its name or words, whole (its how-to too where `query` is its
+    name) and listed on task `tid` from then on (FOUND); a service named that is not connected, with its way in; a connection named, as it
+    stands, with its tools; his skills and routines that fit: one whole by its name, else their lines. `select:a,b`: each name, at once."""
     q = str(query or '').strip()
+    if q.lower().startswith('select:') and (ns := list(dict.fromkeys(bare(x.strip()) for x in q[7:].split(',') if x.strip()))):
+        return '\n\n'.join(find(store, tid, n, skip) for n in ns)
     own = {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip and n != 'run_system'}
     from . import systemtools
     cards, named, heads, listed = [], [], [], set()
     if store is not None and 'run_system' not in skip:
         from .docsync import card_head, systems_named, tool_cards, way_in
         try:
-            cards = tool_cards(store, tid); tooled, listed = {c['ConnectorId'] for c, _ in cards}, set(systems(store, tid, cards))
+            cards = tool_cards(store, tid); tooled, listed = {c['ConnectorId'] for c, _ in cards}, set(systemtools.names(own_systems(store, tid, cards)))
             from .workstreams import may_use
             hit = systems_named(store, q, tid, [*cards, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
             if (hit := [(c, k) for c, k in hit if k or may_use(store, tid, c['ConnectorId'])]):
@@ -554,16 +569,19 @@ def find(store, tid, query, skip=()) -> str:
     hits = found(q, own)
     typed = list(dict.fromkeys([*named, *(n for n in hits if n not in TOOLS), *(systemtools.search(q, cards) if cards else ())]))
     hits = [n for n in hits if n in TOOLS]
-    schema = lambda n: f"{n}: {(e := systemtools.entry(n, cards))['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}"
-    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + ['\n'.join(heads)] + [schema(n) for n in typed] + _kept(store, tid, q, skip)
-    note_found(tid, [n for n in typed if n not in listed])
+    from .guides import GUIDES, read
+    schema = lambda n: (f"{n}: {(e := entry(n, cards))['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}\n"
+                        f"Example: {n} {json.dumps(example(n), ensure_ascii=False)}")
+    parts = ([schema(n) for n in hits] + ([read(q.lower())] if hits == [q.lower()] and q.lower() in GUIDES else []) + ['\n'.join(heads)]
+             + [schema(n) for n in typed] + _kept(store, tid, q, skip))
+    note_found(tid, [n for n in [*hits, *typed] if n not in listed and n not in CORE])
     if store is not None and 'list_systems' in hits:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
     if (parts := [x for x in parts if x]): return '\n\n'.join(parts)
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
-    return (f"Nothing fits {q!r} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
+    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
             "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder."
             + (f' {connected_now(store, tid)}' if store is not None else ''))
 def _kept(store, tid, q: str, skip=()) -> list:
@@ -594,11 +612,9 @@ def browsing(store, tid) -> bool:
         return (browserview.wanted(store.get_task(int(tid))) or general.browser_offered(store, int(tid), str(getattr(sess, 'pick', '') or ''))
                 or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
     except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
-# ...AND EVERY CONNECTION'S OPERATIONS COME WITH IT, UP FRONT, THE TASK'S OWN FIRST (the replay, 2026-12-09: asked what one connection shows
-# this week, each road's first calls were find_tools for that connection): a connection the task names or a report of it came from leads
-# (docsync.systems_of), kept for the session - a task its agent names anew (general.take_name) loses none - then every other one's, as many as
-# one list takes beside Taskuary's own and a road's own hands under the 128 functions a provider takes (OpenAI's); the rest find_tools finds
-SYSTEMS_MAX = 64
+# ...AND THE TASK'S OWN CONNECTION COMES WITH IT, UP FRONT (the replay, 2026-12-09: asked what one connection shows this week, each road's first
+# calls were find_tools for that connection): its tools are listed from the start - for the session: a task its agent names anew
+# (general.take_name) loses neither
 OWN = __import__('weakref').WeakKeyDictionary()  # store -> {task: the connector ids it named or came from}, while this process lives
 def own_systems(store, tid, cards) -> list:
     "[(card, its tool types)] of `cards` (docsync.tool_cards) task `tid` is about (docsync.systems_of), each kept once it was (OWN)."
@@ -607,31 +623,23 @@ def own_systems(store, tid, cards) -> list:
     try: got = OWN.setdefault(store, {}).setdefault(str(tid), set()); got.update(c['ConnectorId'] for c, _ in systems_of(store, tid, cards))
     except Exception as e: logger.debug(f"tools: task {tid}'s own connections were not read - {e}"); return []
     return [(c, k) for c, k in cards if c['ConnectorId'] in got]
-def systems(store, tid, cards) -> list:
-    "The operations of `cards` (docsync.tool_cards) tools/list carries on task `tid`: its own connections' first, then the others', SYSTEMS_MAX at most."
-    from .systemtools import names
-    return list(dict.fromkeys([*names(own_systems(store, tid, cards)), *names(cards)]))[:SYSTEMS_MAX]
 def listing(skip=(), tid=None, store=None) -> list:
-    """tools/list: every tool task `tid` may call, each whole in a schema every provider takes (webtools.portable), and whether it only reads -
-    Taskuary's own but those in `skip` (the browser's where the task has one), the operations of its connections (systems) and what find_tools
-    found beyond them; find_tools' `query` says, from `store`, what is connected now.
+    """tools/list: the core, the browser's where task `tid` has one, its own connections' tools (own_systems) and what was found on it (FOUND),
+    each whole in a schema every provider takes (webtools.portable), and whether it only reads - but those in `skip`; find_tools' `query`
+    names the rest and, from `store`, what is connected now (roster).
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
     from . import systemtools
-    from .webtools import portable
-    have = set(TOOLS) - {'run_system'} - (set() if browsing(store, tid) else set(BROWSING)) if 'find_tools' not in skip else set(TOOLS)
-    def schema(n, s):
-        if n != 'find_tools': return portable(s)
-        # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a find_tools that changed mid-session was sent beside the old one on a
-        # tools/list_changed, and Gemini refused every first turn, "Duplicate function declaration"
-        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(store, tid)}}}
-    out = [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
-           for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
+    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} - {'run_system'} if 'find_tools' not in skip else set(TOOLS)
+    # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a find_tools that changed mid-session was sent beside the old one on a
+    # tools/list_changed, and Gemini refused every first turn, "Duplicate function declaration"
+    q = lambda e: {**e['inputSchema'], 'properties': {**e['inputSchema']['properties'], 'query': {**e['inputSchema']['properties']['query'], 'description': roster(store, tid, skip)}}}
+    out = [{**e, 'inputSchema': q(e)} if n == 'find_tools' else e for n in TOOLS if n in have and n not in skip and (e := entry(n))]
     if {'find_tools', 'run_system'} & set(skip): return out
     from .docsync import tool_cards
     try: cards = tool_cards(store, tid) if store is not None else []
     except Exception as e: logger.debug(f"tools: task {tid}'s connections were not read - {e}"); cards = []
-    typed = list(dict.fromkeys([*systems(store, tid, cards), *sorted(n for n in found_on(tid) if n not in TOOLS)]))
-    return out + [systemtools.entry(n, cards) for n in typed]
+    typed = list(dict.fromkeys([*systemtools.names(own_systems(store, tid, cards)), *sorted(n for n in found_on(tid) if n not in TOOLS)]))
+    return out + [entry(n, cards) for n in typed]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
 def as_called(server, tool, args) -> tuple:
@@ -2537,7 +2545,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
-            with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name)}], 'isError': True})
+            with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name, store, tid, skip)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
         logger.info(f"tools: {name} called{' through ' + VIA.get() if VIA.get() else ''} with {json.dumps(shape(args), ensure_ascii=False)[:1200]}")
         # ...EVERY ANSWER SCRUBBED, whatever tool made it (redact.scrub): what comes back here goes on to the agent's provider
@@ -2547,6 +2555,8 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         said, bad = reply(name, lambda: run(name, args), args)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
+        # ...AND A TOOL CALLED BY ITS NAME, UNFOUND, RAN AND IS LISTED FROM THEN ON (the owner, 2026-12-09): no find first, no round trip
+        if not bad and (me := args.get(TYPED) if name == 'run_system' and isinstance(args, dict) and args.get(TYPED) else name) not in CORE: note_found(tid, [me])
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         return out
     return err(-32601, f'method {m!r} is not served here')
@@ -2686,15 +2696,16 @@ def steps_of(said: str) -> tuple:
     return (head, step) if sep and step in _STEPS else (str(said), '')
 
 
-def no_tool(name) -> str:
-    "A name that is no tool of this task, said by every door (rpc, the card's relay): where its tools are."
-    return refusal(f"there is no tool named {echo(name)} on this task", see=('find_tools', 'names the ones you have, by what they do'), door='tool')
-
-
-def unlisted(name) -> str:
-    """A tool of Taskuary's its harness refused because it had not listed it yet (relay: walk 29, C - "unsupported call: calendar" read as no
-    tool, and the agent said his calendar was not connected): it did not run, and it is there."""
-    return refusal(f"{echo(name)} did not run - it is Taskuary's, but the session had not listed it yet", f'call {echo(name)} again')
+def no_tool(name, store=None, tid=None, skip=()) -> str:
+    """A name that is no tool of this task, said by every door (rpc, the card's relay): the closest names it has (nearest), and where its tools
+    are. One of Taskuary's its harness refused as not listed yet (relay: walk 29, C - "unsupported call: calendar" read as no tool, and the
+    agent said his calendar was not connected) did not run, and is there."""
+    from .docsync import tool_cards
+    from .systemtools import names
+    if (b := bare(name)) not in skip and (b in TOOLS or _typed(b)):
+        return refusal(f"{echo(b)} did not run - it is Taskuary's, but the session had not listed it yet", f'find_tools {{"query": "{b}", "run": {{its arguments}}}} runs it now')
+    return refusal(f"there is no tool named {echo(name)} on this task{nearest(b, [*(n for n in TOOLS if n not in skip), *names(tool_cards(store, tid) if store else ())])}",
+                   see=('find_tools', 'names the ones you have, by what they do'), door='tool')
 
 
 def no_message(mid) -> str:

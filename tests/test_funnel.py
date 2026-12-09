@@ -583,6 +583,22 @@ class LanesTests(unittest.TestCase):
         self.assertEqual(it['kind'], 'review'); self.assertIn('fixed the escaping', it['summary'])
         self.assertEqual(railwalk.top(s)['key'], it['key'])
 
+    def test_what_the_agent_found_is_read_off_its_report_alone_never_the_whole_conversation(self):
+        """His profile, 2026-12-09: the rail asked every agent row for its report and read the task's whole conversation each time. Only the
+        report's rows are read; the newest he can see stands, a later one of Taskuary's own machinery never."""
+        from unittest import mock
+        s = store()
+        t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'waiting'}, 'o')
+        s.add_comment(t, 'claude', 'agent', 'AGENT REPORT\nSummary: the first pass.')
+        s.add_comment(t, 'claude', 'agent', 'AGENT REPORT\nSummary: the export dropped rows with commas; fixed the escaping.')
+        for j in range(300): s.add_comment(t, 'claude', 'agent', f'step {j}: read the export')
+        s.add_comment(t, 'taskuary', 'assistant_user', 'AGENT REPORT\nSummary: a brief, never his to read.')
+        read, real = [], s._rows
+        with mock.patch.object(s, '_rows', lambda q, p=(): (lambda rs: read.extend(rs) or rs)(real(q, p))):
+            said = funnel.agent_found(s, t)
+        self.assertEqual(said, 'the export dropped rows with commas; fixed the escaping.')
+        self.assertLessEqual(len(read), 3, f'{len(read)} rows read for one report')
+
     def test_a_closed_agent_job_never_reenters_the_funnel(self):
         s = store()
         t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'done'}, 'o')

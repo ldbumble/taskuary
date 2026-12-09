@@ -32,6 +32,7 @@ AGENT_NAME = 'Taskuary'
 _CACHE, _LOCK = {}, threading.Lock()       # refresh token -> (access, expires_at, current refresh token)
 _FLOWS = {}                                # flow id -> one sign-in in progress
 on_rotate = None                           # set by the server: (connector id, new refresh token) -> None
+on_mint = None                             # set by the server: () -> None, a call renewed the sign-in - what reads on its token may read now
 
 
 def host_id(cfg: dict) -> str:
@@ -180,11 +181,22 @@ def access_token(cfg: dict, refresh_token: str) -> str:
         rt_now = hit[2] if hit else refresh_token
         t = refresh(cfg, rt_now)
         new_rt = t.get('refresh_token') or rt_now
-        _CACHE[refresh_token] = (t['access_token'], time.time() + int(t.get('expires_in') or 3600), new_rt)
+        # ...kept under the rotated token too: the card holds that one from here on, and whoever reads it next must find this mint
+        _CACHE[refresh_token] = _CACHE[new_rt] = (t['access_token'], time.time() + int(t.get('expires_in') or 3600), new_rt)
     if new_rt != refresh_token and on_rotate and cfg.get('_cid'):
         try: on_rotate(cfg['_cid'], new_rt)
         except Exception as e: logger.warning(f'could not persist the rotated ChatGPT refresh token: {e}')
+    if on_mint:
+        try: on_mint()
+        except Exception as e: logger.info(f'nothing read behind the renewed ChatGPT sign-in: {e}')
     return t['access_token']
+
+
+def live_token(refresh_token: str) -> str:
+    """The access token a model call already minted, while it lasts - '' where there is none. A READ NEVER RENEWS THE SIGN-IN: renewing posts
+    to OpenAI and rotates his refresh token, which only work he asked for may do (the kept lists' clock did it to list the plan's models)."""
+    with _LOCK: hit = _CACHE.get(refresh_token)
+    return hit[0] if hit and hit[1] > time.time() + 60 else ''
 
 
 def revoke(cfg: dict, refresh_token: str) -> None:

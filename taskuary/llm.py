@@ -1292,6 +1292,8 @@ def audio_models(t, cfg: dict, key: str) -> list: return info_models(t, cfg, key
 
 
 MODELS_TTL, _models_cache = 600, {}      # a provider's list, per connector, for ten minutes - a cache, not a setting
+NOT_READ = 'its list has not been read yet'
+class NotAsked(RuntimeError): "The provider could not be asked without an act of its own (a sign-in renewed): what is kept stays as last read."
 
 
 # WHAT THE CARD'S OWN ACCESS CODE HAS SPENT, ON ITS CARD (the owner, 2026-11-29: "yes show spend on the card" - a walk's code ran into its cap
@@ -1357,7 +1359,8 @@ def refresh_spend(store, cid: int) -> None:
 def refresh_models(store, cid: int) -> dict | None:
     """Ask card `cid`'s provider what its key can call (and draw with), and keep it for connector_models - THE ONLY ROAD TO THE NETWORK for a
     model list: the kept lists' clock (keptlists), and Connect and Test, which talk to the provider anyway. A failed ask is kept too, as
-    {'models': [], 'error': ...}, so every picker falls back to its typed box. None for no such AI connector."""
+    {'models': [], 'error': ...}, so every picker falls back to its typed box. A provider that could not be asked (NotAsked: a ChatGPT
+    sign-in no call has renewed) leaves what is kept as it was. None for no such AI connector."""
     c = store.get_connector(int(cid), with_secret=True)
     if not c or c['Type'] not in AI_TYPES: return None
     try: conf = json.loads(c.get('ConfigJson') or '{}')
@@ -1366,6 +1369,7 @@ def refresh_models(store, cid: int) -> dict | None:
         out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
         # ...and what it can DRAW with, beside what it can chat with: images.pick draws through an AI card whose list has an image model
         if ims := image_models(c['Type'], conf, c.get('Secret') or ''): out['images'] = ims
+    except NotAsked: return connector_models(store, cid)
     except Exception as e: out = {'models': [], 'error': str(e)[:200]}
     _models_cache[int(cid)] = (time.time(), out)
     return out
@@ -1379,7 +1383,7 @@ def connector_models(store, cid: int) -> dict | None:
     from .readonce import connector
     c = connector(store, int(cid))
     if not c or c['Type'] not in AI_TYPES: return None
-    if not (hit := _models_cache.get(int(cid))): return {'models': [], 'error': 'its list has not been read yet'}
+    if not (hit := _models_cache.get(int(cid))): return {'models': [], 'error': NOT_READ}
     try: conf = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: conf = {}
     # ...THE CARD'S OWN MODELS LEAD (walk 32: the chooser showed the gateway's claude and deepseek first, and the card's own strong model under
@@ -1401,7 +1405,9 @@ def _list_models(t, cfg: dict, key: str) -> list:
     deployments list is closed to this key. RAISES on a provider that answers with an error: an empty list would read as "none exist"."""
     if t == 'chatgpt':
         from . import chatgptauth as ca
-        return [s for s, _ in ca.models(ca.access_token(cfg, key))] if key else []
+        if not key: return []
+        if not (tok := ca.live_token(key)): raise NotAsked(NOT_READ)      # a list is a read: it never renews his sign-in to be told
+        return [s for s, _ in ca.models(tok)]
     if t == 'anthropic': url, h, k = 'https://api.anthropic.com/v1/models?limit=100', {'x-api-key': key, 'anthropic-version': '2023-06-01'}, 'data'
     elif t == 'azure_openai':
         ep, ids = (cfg.get('endpoint') or '').rstrip('/'), []

@@ -143,6 +143,28 @@ class BrainTests(unittest.TestCase):
             self.assertEqual(rotated, [(7, 'rt2')])                      # the rotated token is saved back to its card
         finally: ca.on_rotate = None
 
+    def test_the_model_list_never_renews_the_sign_in_and_is_read_behind_the_call_that_did(self):
+        """The kept lists' clock listed the plan's models by renewing his sign-in - a POST to OpenAI that rotates his refresh token, from a
+        background job nobody pressed. A list is a read: it rides the token a model call minted, and the mint asks for the list again."""
+        s = MemoryStore(); cid = s.get_connector_by_type('chatgpt')['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Secret': 'rt1', 'Active': 1, 'ConfigJson': json.dumps({'client_id': 'issued-1'})}, 'owner')
+        llm._models_cache.pop(cid, None); minted = []
+        ca.on_rotate, ca.on_mint = (lambda c, rt: s.save_connector({'ConnectorId': c, 'Secret': rt}, 'chatgptauth')), (lambda: minted.append(1))
+        try:
+            with mock.patch.object(ca.requests, 'post', return_value=_Resp(200, {'access_token': 'at', 'refresh_token': 'rt2', 'expires_in': 3600})) as post, \
+                 mock.patch.object(ca, 'models', return_value=[('gpt-plan', 'GPT Plan')]) as models, mock.patch.object(ca, 'complete', return_value='ok'):
+                llm.refresh_models(s, cid)                               # the clock, before any call: nothing renewed, nothing asked
+                self.assertEqual((post.call_count, models.call_count, minted), (0, 0, []))
+                self.assertEqual(llm.connector_models(s, cid)['models'], [])
+                self.assertEqual(llm.make_llm('chatgpt', {'client_id': 'issued-1', '_cid': cid}, 'rt1')('sys', 'hello'), 'ok')
+                self.assertEqual((post.call_count, minted), (1, [1]))     # the call renewed it, once, and said so
+                llm.refresh_models(s, cid)                               # ...the clock again, on the card's rotated secret: the call's token
+                self.assertEqual(post.call_count, 1)
+                self.assertEqual(llm.connector_models(s, cid), {'models': ['gpt-plan']})
+                ca._CACHE.clear(); llm.refresh_models(s, cid)            # the token gone: the list stays as last read
+                self.assertEqual((post.call_count, llm.connector_models(s, cid)), (1, {'models': ['gpt-plan']}))
+        finally: ca.on_rotate = ca.on_mint = None; llm._models_cache.pop(cid, None)
+
     def test_a_dead_refresh_token_asks_for_a_new_sign_in(self):
         with mock.patch.object(ca.requests, 'post', return_value=_Resp(400, {'error': 'refresh_token_reused'})):
             with self.assertRaisesRegex(RuntimeError, 'sign in again'): ca.refresh({'client_id': 'c'}, 'rt')

@@ -4412,36 +4412,14 @@ class SQLiteStore:
                 include_history=include_history, display_only=display_only)
                 for item_id in sorted(selected_roots)]
 
-            member_count = cur.execute('''SELECT COUNT(*) FROM processing_member pm
-                JOIN processing_item pi ON pi.ItemId=pm.ItemId
-                WHERE pm.RetiredAt IS NULL AND pi.RedirectItemId IS NULL''').fetchone()[0]
-            # Mail the census deliberately never groups is not mail MISSING from it. Counting it
-            # here would stop the Timeline dead: compact_inventory refuses while any of these is
-            # non-zero, so a flood sender would degrade every read forever. This exclusion and
-            # processing_membership.UNGROUPED_MESSAGE_STATUS are one decision - move them together.
-            from .processing_membership import ungrouped_message_sql
-            ungrouped, ungrouped_params = ungrouped_message_sql('source')
-            uncatalogued = {}
-            for entity_kind, table, column, extra, extra_params in (
-                    ('message', 'message', 'MessageId', f' AND NOT {ungrouped}', ungrouped_params),
-                    ('task', 'task', 'TaskId', '', ()),
-                    ('review', 'review', 'ReviewId', '', ()),
-                    ('idea', 'idea', 'IdeaId', '', ())):
-                uncatalogued[entity_kind] = cur.execute(f'''SELECT COUNT(*) FROM {table} source
-                    WHERE NOT EXISTS (SELECT 1 FROM processing_member pm
-                        JOIN processing_item pi ON pi.ItemId=pm.ItemId
-                        WHERE pm.EntityKind=? AND pm.LocalId=CAST(source.{column} AS TEXT)
-                          AND pm.RetiredAt IS NULL AND pi.RedirectItemId IS NULL){extra}''',
-                    (entity_kind, *extra_params)).fetchone()[0]
-            completed = [r[0] for r in cur.execute('''SELECT Version FROM processing_migration
-                WHERE Completion='complete' ORDER BY Version''').fetchall()]
+            members, uncatalogued = self._processing_census(cur)
             coverage = {
                 'canonical_item_count': len(roots),
                 'visible_item_count': sum(bool(item['member_ids']) for item in items),
                 'tombstone_item_count': sum(not item['member_ids'] for item in items),
-                'member_count': member_count,
-                'uncatalogued': uncatalogued,
-                'completed_baselines': completed,
+                'member_count': sum(n for i, n in members.items() if i in roots),
+                'uncatalogued': {k: len(v) for k, v in uncatalogued.items()},
+                'completed_baselines': self._rail_baselines(cur, {})['completed_baselines'],
                 # Comments/artifacts are included as task-associated detail, not roots.
                 'unsupported': ['attachment_only_items', 'calendar', 'comment_only_items', 'task_artifact_only_items',
                                 'waitroom', 'worker_questions'],
@@ -4604,7 +4582,7 @@ class SQLiteStore:
             elif rows:
                 roots, structural = processing_rail.touched(cur, rows, lambda i: processing_rail.follow(rail['redirect'], i))
                 if roots is None: rail = self._rail_build(cur, as_of, history_days, projection_live)
-                else: self._rail_update(cur, rail, roots, structural, processing_rail.census_moved(cur, rail['mark']),
+                else: self._rail_update(cur, rail, rows, roots, structural, processing_rail.census_moved(cur, rail['mark']),
                                         as_of, history_days, projection_live)
             rail['mark'] = top
             self._processing_display_cache[key] = rail
@@ -4650,11 +4628,17 @@ class SQLiteStore:
         if history_days is not None: snapshot['history_days'] = history_days
         return snapshot, hashes
 
-    def _rail_roots(self, cur, rail):
+    def _rail_roots(self, cur, rail, rows=None):
         """Every item, its redirect, the roots and each root's lineage - one query, followed in Python
-        (this used to be one SELECT per item, ~8,000 on the owner's store, on every build)."""
+        (this used to be one SELECT per item, ~8,000 on the owner's store, on every build). `rows`: the dirty (kind, id) pairs
+        written since the items were read - only the items they name are read again."""
         from . import processing_rail
-        item_rows = [dict(r) for r in cur.execute('SELECT * FROM processing_item ORDER BY ItemId')]
+        if rows is None: rail['items'] = {r['ItemId']: dict(r) for r in cur.execute('SELECT * FROM processing_item')}
+        else:
+            ids = {i for k, i in rows if k == 'item'}
+            rail['items'] = {**{i: r for i, r in rail['items'].items() if i not in ids}, **{r['ItemId']: dict(r) for r in cur.execute(
+                'SELECT * FROM processing_item WHERE ItemId IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids)),))}}
+        item_rows = [rail['items'][i] for i in sorted(rail['items'])]
         rail['redirect'] = {r['ItemId']: r['RedirectItemId'] for r in item_rows}
         rail['roots'] = {r['ItemId']: r for r in item_rows if r['RedirectItemId'] is None}
         lineage = {i: [] for i in rail['roots']}
@@ -4679,11 +4663,13 @@ class SQLiteStore:
         from .processing_projection import Prefetch
         return Prefetch(cur, {r: rail['lineage'][r] for r in roots})
 
-    def _rail_publish(self, cur, rail, census=True):
+    def _rail_publish(self, cur, rail, census=True, rows=None):
         """The view readers take, swapped in whole: order, projections, hashes, coverage. `census`: whether a write since can have moved
-        what the census counts - a comment's, a transcript's or a run's cannot (processing_rail.census_moved), and is counted from the last."""
+        what the census counts - a comment's, a transcript's or a run's cannot (processing_rail.census_moved), and is counted from the last.
+        `rows`: the rows written since, the only ones counted again (_processing_census)."""
         rail['order'] = sorted(rail['selected'])
-        rail['coverage'] = self._rail_coverage(cur, rail) if census or not rail.get('coverage') else self._rail_baselines(cur, rail['coverage'])
+        if not rail.get('coverage'): rows = None
+        rail['coverage'] = self._rail_coverage(cur, rail, rows) if census or rows is None else self._rail_baselines(cur, rail['coverage'])
         rail['view'] = (rail['order'], rail['proj'], rail['hash'], rail['coverage'])
 
     def _rail_project(self, cur, rail, root, projection_live, pre=None):
@@ -4693,23 +4679,27 @@ class SQLiteStore:
         rail['proj'][root] = proj
         rail['hash'][root] = processing_rail.root_hash(proj)
 
-    def _rail_update(self, cur, rail, roots, structural, reselect, as_of, history_days, projection_live):
+    def _rail_update(self, cur, rail, rows, roots, structural, reselect, as_of, history_days, projection_live):
         """Re-project the touched roots; on a structural change (an item or member moved) re-derive roots and
         lineage and re-project whatever lineage changed; on a write to what the census reads (`reselect`, processing_rail.census_moved)
-        re-derive the window and count the census again."""
+        ask again whether the touched roots are in the window, and count again the rows written (`rows`) - never the whole window or the
+        whole census: a root's place in the window is read off its own members' rows alone, and every write to one names it."""
+        from . import processing_rail
         rail['proj'], rail['hash'] = dict(rail['proj']), dict(rail['hash'])     # copy-on-write: readers hold the old view
         if structural:
             old = rail['lineage']
-            self._rail_roots(cur, rail)
-            roots = set(roots) | {r for r in rail['proj'] if rail['lineage'].get(r) != old.get(r)}
+            self._rail_roots(cur, rail, rows)
+            # ...a touched root where it stands now, and every root whose lineage moved - on the rail or not: one merged into brings its mail
+            roots = ({processing_rail.follow(rail['redirect'], r) for r in roots} | set(roots)
+                     | {r for r, l in rail['lineage'].items() if l != old.get(r)} | {r for r in old if r not in rail['lineage']})
         if structural or reselect:
-            rail['selected'] = self._rail_selected(cur, rail, as_of, history_days)
+            rail['selected'] = (rail['selected'] - set(roots)) | self._rail_selected(cur, rail, as_of, history_days, among=set(roots))
         todo = {r for r in roots if r in rail['selected']} | {r for r in rail['selected'] if r not in rail['proj']}
         pre = self._rail_prefetch(cur, rail, todo, least=64)
         for root in todo: self._rail_project(cur, rail, root, projection_live, pre)
         for root in list(rail['proj']):
             if root not in rail['selected']: rail['proj'].pop(root); rail['hash'].pop(root)
-        self._rail_publish(cur, rail, census=structural or reselect)
+        self._rail_publish(cur, rail, census=structural or reselect, rows=rows)
 
     def _rail_selected(self, cur, rail, as_of, history_days, among=None):
         """The roots in the history window. The HTTP history window must constrain the expensive projection,
@@ -4771,38 +4761,52 @@ class SQLiteStore:
         return {**coverage, 'completed_baselines': [r[0] for r in cur.execute(
             "SELECT Version FROM processing_migration WHERE Completion='complete' ORDER BY Version").fetchall()]}
 
-    def _rail_coverage(self, cur, rail):
-        member_count = cur.execute('''SELECT COUNT(*) FROM processing_member pm
-            JOIN processing_item pi ON pi.ItemId=pm.ItemId
-            WHERE pm.RetiredAt IS NULL AND pi.RedirectItemId IS NULL''').fetchone()[0]
-        # Mail the census deliberately never groups is not mail MISSING from it. Counting it here would stop
-        # the Timeline dead: compact_inventory refuses while any of these is non-zero, so a flood sender would
-        # degrade every read forever. This exclusion and processing_membership.UNGROUPED_MESSAGE_STATUS are one
-        # decision - move them together.
+    # The census, kept by item and by row so that a write counts again only what it names (_rail_update). Mail the census deliberately never
+    # groups is not mail MISSING from it. Counting it here would stop the Timeline dead: compact_inventory refuses while any of these is
+    # non-zero, so a flood sender would degrade every read forever. This exclusion and processing_membership.UNGROUPED_MESSAGE_STATUS are
+    # one decision - move them together.
+    @staticmethod
+    def _processing_census(cur, last=None, rows=None):
+        """(each item's live members, each kind's source rows no live member on a root holds). `rows`: the dirty (kind, id) pairs written
+        since `last` was counted - only the items and rows they name, and the rows those items hold, are counted again; None counts all."""
         from .processing_membership import ungrouped_message_sql
         ungrouped, ungrouped_params = ungrouped_message_sql('source')
+        whole = last is None or rows is None
+        items = None if whole else json.dumps(sorted({i for k, i in rows if k == 'item' and i}))
+        among, args = ('', ()) if whole else ('AND ItemId IN (SELECT value FROM json_each(?))', (items,))
+        counted = dict(cur.execute(f'SELECT ItemId, COUNT(*) FROM processing_member WHERE RetiredAt IS NULL {among} GROUP BY ItemId', args).fetchall())
+        members = counted if whole else {**{i: n for i, n in last[0].items() if i not in set(json.loads(items))}, **counted}
+        # ...an item written is every row it holds asked again: its redirect is what says whether they are held on a root
+        asked = None if whole else {*rows, *(tuple(r) for r in cur.execute(
+            'SELECT EntityKind, LocalId FROM processing_member WHERE ItemId IN (SELECT value FROM json_each(?))', (items,)).fetchall())}
         uncatalogued = {}
-        for entity_kind, table, column, extra, extra_params in (
+        for kind, table, column, extra, extra_params in (
                 ('message', 'message', 'MessageId', f' AND NOT {ungrouped}', ungrouped_params),
                 ('task', 'task', 'TaskId', '', ()),
                 ('review', 'review', 'ReviewId', '', ()),
                 ('idea', 'idea', 'IdeaId', '', ())):
-            uncatalogued[entity_kind] = cur.execute(f'''SELECT COUNT(*) FROM {table} source
+            ids = None if whole else {i for k, i in asked if k == kind}
+            source, args = (f'{table} source', ()) if whole else (
+                f'json_each(?) j CROSS JOIN {table} source ON source.{column}=CAST(j.value AS INTEGER)', (json.dumps(sorted(ids)),))
+            found = {str(r[0]) for r in cur.execute(f'''SELECT source.{column} FROM {source}
                 WHERE NOT EXISTS (SELECT 1 FROM processing_member pm
                     JOIN processing_item pi ON pi.ItemId=pm.ItemId
                     WHERE pm.EntityKind=? AND pm.LocalId=CAST(source.{column} AS TEXT)
                       AND pm.RetiredAt IS NULL AND pi.RedirectItemId IS NULL){extra}''',
-                (entity_kind, *extra_params)).fetchone()[0]
-        completed = [r[0] for r in cur.execute('''SELECT Version FROM processing_migration
-            WHERE Completion='complete' ORDER BY Version''').fetchall()]
+                (*args, kind, *extra_params)).fetchall()}
+            uncatalogued[kind] = found if whole else (last[1][kind] - ids) | found
+        return members, uncatalogued
+
+    def _rail_coverage(self, cur, rail, rows=None):
+        members, uncatalogued = rail['census'] = self._processing_census(cur, rail.get('census'), rows)
         items = [rail['proj'][r] for r in rail['selected']]
         return {
             'canonical_item_count': len(rail['roots']),
             'visible_item_count': sum(bool(item['member_ids']) for item in items),
             'tombstone_item_count': sum(not item['member_ids'] for item in items),
-            'member_count': member_count,
-            'uncatalogued': uncatalogued,
-            'completed_baselines': completed,
+            'member_count': sum(n for i, n in members.items() if i in rail['roots']),
+            'uncatalogued': {k: len(v) for k, v in uncatalogued.items()},
+            'completed_baselines': self._rail_baselines(cur, {})['completed_baselines'],
             # Comments/artifacts are included as task-associated detail, not roots.
             'unsupported': ['attachment_only_items', 'calendar', 'comment_only_items', 'task_artifact_only_items',
                             'waitroom', 'worker_questions'],

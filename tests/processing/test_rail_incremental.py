@@ -496,3 +496,50 @@ def test_the_roots_a_sync_touched_are_read_in_a_few_indexed_statements(db):
     assert roots == want and len(want) == 80 and not structural
     assert len(said) <= 2, f'80 written rows read in {len(said)} statements - a read per row'
     assert len(steps) < 120, f'80 written rows read in ~{len(steps) * 100} SQLite steps - a scan per row'
+
+
+# A READ AFTER ONE WRITE ASKS ABOUT WHAT THAT WRITE NAMED (a replay of real tasks, 2026-12-09): an agent at work moves its task's status and a
+# sync files a mail every few seconds, and each such write made the next read of the rail walk every message for the window and count every
+# source row for the census - the pile 5-17 s, eight times in one run. The window and the census are kept by root and by row, and a write
+# re-asks only its own. Counted in SQLite's own steps, never timed: the same write on a home ten times the size costs the same read.
+def _steps_of_a_read_after(db, write):
+    read(db)
+    write()
+    db.reconcile_processing_membership()
+    steps = []
+    for cx in db._readers: cx.set_progress_handler(lambda: steps.append(1), 100)
+    try: got = db.processing_inventory_snapshot(fixed_now=NOW.isoformat(), live_state=[], display_only=True, history_days=14)
+    finally:
+        for cx in db._readers: cx.set_progress_handler(None, 0)
+    equal_to_cold(db, got)
+    return len(steps)
+
+
+@pytest.mark.parametrize('write', [
+    pytest.param(lambda s, tid: s.update_task(tid, {'Status': 'in_progress'}, 'fixture'), id='a task moves on'),
+    pytest.param(lambda s, tid: mail(s, 9001, tid=tid), id='a mail arrives'),
+    pytest.param(lambda s, tid: s.update_task(tid, {'Status': 'done'}, 'fixture'), id='a task is done'),
+])
+def test_a_read_after_one_write_costs_the_same_on_a_home_ten_times_the_size(db, write):
+    def home(first, n):
+        for i in range(first, first + n): mail(db, i)
+        tid = db.create_task({'Title': f'Rail task {first}', 'Assignee': 'agent:coding', 'Kind': 'coding'}, 'fixture')
+        mail(db, first + n, tid=tid)
+        return tid
+    small = _steps_of_a_read_after(db, lambda tid=home(0, 30): write(db, tid))
+    big = _steps_of_a_read_after(db, lambda tid=home(1000, 300): write(db, tid))
+    assert big <= small * 2 + 20, f'one write was read in ~{small * 100} SQLite steps on a small home and ~{big * 100} on one ten times its size'
+
+
+def test_an_item_folded_into_one_outside_the_window_is_the_rail_built_whole(db):
+    old, new = mail(db, 1, sent='2020-01-01 09:00:00'), mail(db, 2)
+    db._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', ('2020-01-01 09:00:00', old))
+    first = read(db)
+    item = lambda m: db._one("SELECT ItemId FROM processing_member WHERE EntityKind='message' AND LocalId=? AND RetiredAt IS NULL", (str(m),))['ItemId']
+    was, into = item(new), item(old)
+    assert into not in projections(first) and was in projections(first)
+    cx = other(db)                                     # ...the membership worker's own connection
+    cx.execute('UPDATE processing_item SET RedirectItemId=? WHERE ItemId=?', (into, was)); cx.commit(); cx.close()
+    got = db.processing_inventory_snapshot(fixed_now=NOW.isoformat(), live_state=[], display_only=True, history_days=14)
+    assert was not in projections(got)
+    equal_to_cold(db, got)

@@ -316,7 +316,7 @@ def stamp_message(store, mid: int, slug: str = None) -> str:
 
 
 def of_task(store, tid: int) -> str:
-    """The task's workstream: its own once set (the owner's pick always), else what its messages say - written on the task then."""
+    """The task's workstream: its own once set (the owner's pick always), else what its messages say - read, never written: settle writes it."""
     return kept(('of_task', id(store), tid), lambda: _of_task(store, tid))
 
 
@@ -324,12 +324,11 @@ def _of_task(store, tid: int) -> str:
     t = store.get_task(tid)
     if not t: return ''
     if t.get('Workstream'): return t['Workstream']
+    return of_rows(store, store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,)))
+def of_rows(store, msgs) -> str:
+    "The workstream a task's messages say, its first that says one deciding - written with its origin by the write that brought them (origin.judge)."
     if not streams(store): return ''
-    for m in store._rows('SELECT * FROM message WHERE TaskId=? ORDER BY MessageId', (tid,)):
-        if (s := of_message(store, m)):
-            store._exec("UPDATE task SET Workstream=? WHERE TaskId=? AND IFNULL(Workstream,'')=''", (s, tid))
-            return s
-    return ''
+    return next((s for m in sorted(msgs, key=lambda m: m['MessageId']) if (s := of_message(store, m))), '')
 
 
 def set_task(store, tid: int, slug: str, actor: str = 'owner') -> dict:

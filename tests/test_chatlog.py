@@ -708,7 +708,7 @@ def test_a_card_raised_after_its_turn_ended_is_in_the_very_poll_that_says_it_wai
     with mock.patch.object(chatlog, '_job', slow):
         rid = proposals.queue(s, tid, {'action': 'shell_act', 'sid': 'run1', 'command': 'rm -rf /srv/northwind/export-old', 'cwd': '/w',
                                        'what': 'delete export-old', 'why': 'outside the task'}, 'agent')['reviewId']
-        got = chatlog.serve(s, tid, known=known, catch=False)            # ...the poll the card's write woke
+        got = chatlog.serve(s, tid, known=known)            # ...the poll the card's write woke
     cards = [c for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert got['State']['on_you'] and [c.get('review') for c in cards if (c.get('status') or c.get('state')) == 'pending'] == [rid], (got['State'], cards)
 

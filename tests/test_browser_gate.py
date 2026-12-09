@@ -465,7 +465,7 @@ class Holding(unittest.TestCase):
         def click(sid, args, wait, tag):
             if args[0] == 'snapshot': return 0, SNAP
             with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]):
-                bg.left_page(self.s, self.tid, 'run1'); bg.left_now(self.s, self.tid)
+                bg.left_page(self.s, self.tid, 'run1')
             return 0, '✓ Done'
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': CHECKOUT}), \
                 mock.patch('taskuary.workerstate._live', return_value=self.sess), mock.patch.object(bg, '_run', click):
@@ -500,9 +500,9 @@ class Holding(unittest.TestCase):
         with mock.patch.object(browserview, 'active_tab', return_value='T1'),                 mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT, 'type': 'page'}]):
             self.held()
         with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}, {'id': 'T2', 'url': 'http://127.0.0.12/q'}]),                 mock.patch.object(bg, '_tell'):
-            self.assertEqual(bg.left_now(self.s, self.tid), [])                    # another tab shown: its own is on its page, lit
+            self.assertEqual(bg.left_page(self.s, self.tid, 'run1'), [])                    # another tab shown: its own is on its page, lit
         with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': 'https://pay.toll.example/receipt'}]), mock.patch.object(bg, '_tell'):
-            [rid] = bg.left_now(self.s, self.tid)
+            [rid] = bg.left_page(self.s, self.tid, 'run1')
         self.assertTrue(proposals.passed(self.s.get_review(rid)))
 
     def test_a_held_upload_runs_in_the_agents_folder_on_approve(self):
@@ -992,14 +992,15 @@ def test_a_held_step_its_tab_left_greys_where_it_stood_and_the_agent_is_told():
     assert len(told) == 1 and 'left that page' in told[0]
 
 
-def test_a_held_step_greys_when_the_task_is_read_after_its_tab_left_the_page():
-    # the merge blocker (2026-11-19): greyed when it is served, not at the agent's next command
+def test_a_held_step_greys_when_its_own_tab_is_gone():
+    # the merge blocker (2026-11-19): greyed as the browser's watcher sees its tab leave (browserview._follow), not at the agent's next command -
+    # and never by a read of the task (the owner, 2026-12-09: "no need to reload or check the task")
     s = MemoryStore(); tid = Factory(s).task('Sign up on the vendor portal')
     proposals.queue(s, tid, {'action': 'browser_act', 'sid': 'run1', 'args': ['find', 'role', 'button', 'click', '--name', 'Next'], 'url': CHECKOUT,
                              'tab': 'T1', 'site': 'toll.example', 'what': 'click the "Next" button on toll.example', 'why': 'x'}, 'agent')
-    with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}]), mock.patch.object(bg, '_tell'): assert bg.left_now(s, tid) == []
+    with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': CHECKOUT}]), mock.patch.object(bg, '_tell'): assert bg.left_page(s, tid, 'run1') == []
     with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T2', 'url': CHECKOUT}]), mock.patch.object(bg, '_tell') as told:
-        [rid] = bg.left_now(s, tid)                                         # its own tab gone - another tab on the same address is not it
+        [rid] = bg.left_page(s, tid, 'run1')                                         # its own tab gone - another tab on the same address is not it
     assert proposals.passed(s.get_review(rid)) and told.call_count == 1
 
 

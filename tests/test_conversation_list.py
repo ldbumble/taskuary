@@ -1418,14 +1418,17 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
-    def test_a_start_nothing_took_is_over_at_the_next_read_of_its_chat(self):
-        """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. Every surface read the
-        task at work off that row, so the read of its chat queued no pass at rest - the one pass that ends such a row - and it stood."""
+    def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):
+        """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. The pass at rest a write
+        queues ends it (rest asks the session's own word) - a read of the chat writes and queues nothing (the owner, 2026-12-09: "no need to
+        reload or check the task")."""
         from taskuary import chatlog, turnend
         self.say('What do you suggest?'); self.rest()
         turnend.begin(self.s, self.tid, 't:untaken', {'started': 1.0, 'text': ''})
         self.assertTrue(general.working(self.s, self.tid), 'read off its row, as every surface reads it')
-        chatlog.serve(self.s, self.tid)
+        chatlog.serve(self.s, self.tid); chatlog.settled(5)
+        self.assertTrue(general.working(self.s, self.tid), 'a read ended nothing')
+        chatlog.advance_soon(self.s, self.tid, whole=chatlog.REST)
         self.assertTrue(until(lambda: not general.working(self.s, self.tid)), self.kinds())
 
     def test_a_read_in_flight_across_his_trust_never_carries_the_hold_under_the_turn_it_started(self):
@@ -1579,7 +1582,7 @@ def test_an_email_he_said_dont_send_to_stays_in_the_list_where_it_stood():
     s = MemoryStore(); tid = Factory(s).task('Tell Erin the open house moved')
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin, the open house moved to Thursday.',
                         'Deliver': '{"channel": "email", "to": ["erin@northwind.example"], "slot": "s1"}'})
-    s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (rid,))
+    s.decide_review(rid, 'rejected', None, 'owner')                     # ...his Don't send, by its own write
     from taskuary import chatlog; chatlog.settled()                     # ...the log's writer has put the card it was told of (macOS read it mid-write)
     cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert [(c['review'], c['status'], c['was']['text']) for c in cards] == [(rid, 'rejected', 'Hi Erin, the open house moved to Thursday.')], cards
@@ -1664,7 +1667,7 @@ def test_an_act_he_dismissed_stays_its_own_card_with_its_words():
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the comment Erin asked for',
                         'DraftText': json.dumps({'action': 'run_tool', 'type': 'jira_comment', 'item': 'NW-12', 'body': 'Fixed in the ledger totals.'})})
     from taskuary import chatlog; chatlog.settled(); conversation.items(s, tid); chatlog.settled()   # ...drawn while it waited first (macOS CI)
-    s._exec("UPDATE review SET Status='rejected', DecidedBy='owner' WHERE ReviewId=?", (rid,))
+    s.decide_review(rid, 'rejected', None, 'owner')                     # ...his Dismiss, by its own write
     chatlog.settled()
     from taskuary import chatlog; chatlog.settled()                     # ...the log's writer has put the card it was told of (macOS read it mid-write)
     cards = [c for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]

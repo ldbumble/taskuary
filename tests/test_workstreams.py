@@ -65,7 +65,10 @@ def test_a_message_follows_its_thread_and_a_task_its_messages(s):
     W.stamp_message(s, first)
     later = f.message(task_id=t, channel='email', from_email='newtester@elsewhere.example', conversation_id='email:export')
     assert W.of_message(s, s.get_message(later)) == 'ledger-app'
-    assert W.of_task(s, t) == 'ledger-app' and s.get_task(t)['Workstream'] == 'ledger-app'
+    assert W.of_task(s, t) == 'ledger-app'
+    from taskuary import chatlog
+    chatlog.settled(5)                                        # ...the write that brought its mail writes it (chatlog._job: settle)
+    assert s.get_task(t)['Workstream'] == 'ledger-app'
 
 
 def test_the_owner_moving_a_task_moves_its_messages_and_ideas_and_teaches_who_is_where(s):

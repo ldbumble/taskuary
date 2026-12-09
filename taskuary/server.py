@@ -2947,13 +2947,12 @@ def _workerstate():
 
 
 
-def _assistant_payload(task_id: int, session=None, left: bool = True):
+def _assistant_payload(task_id: int, session=None):
     from . import browserview, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
-    # its chat as a chat task's do. `left`: not where the same read checked it already (task_open)
-    if left: _left_now(task_id)
+    # its chat as a chat task's do
     session = session or general.session_for(task_id)
     kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other
     messages = general.with_failure(store, task_id, general.shown_history(store, task_id))
@@ -3046,14 +3045,6 @@ def assistant_state(task_id: int, rev: str = ''):
     if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene, where it was asked for: it starts once its chat is open
     return _revisioned(out, rev)
 
-def _left_now(task_id: int) -> None:
-    """A HELD STEP WHOSE BROWSER HAS LEFT ITS PAGE IS GREYED BEFORE IT IS SERVED (browsergate.left_now; the walk, 2026-11-19: an Approve looked
-    live after the browser moved on, and his press failed) - the page's every read of the task asks, so it is never drawn as a live Approve."""
-    from . import browsergate
-    try: browsergate.left_now(store, task_id)
-    except Exception as e: logger.debug(f'TQ-{task_id}: held browser steps were not checked against their page - {e}')
-
-
 @app.get('/api/tasks/{task_id}/conversation')
 def conversation_list(task_id: int, rev: str = '', level: str = ''):
     """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT (chatlog.serve): what the page draws, in order, and what waits by the box.
@@ -3063,10 +3054,9 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     (funnel_presentation.since - the page applies it, chatStream.applySince); a first open reads it whole."""
     from . import chatlog, funnel_presentation
     from .readonce import once
-    _left_now(task_id)
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
     if rev and rev == name: return {'rev': name, 'same': True}
-    with once(): got = chatlog.serve(store, task_id, level or None, rev, catch=not rev)
+    with once(): got = chatlog.serve(store, task_id, level or None, rev)
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
@@ -3075,9 +3065,10 @@ def task_open(task_id: int, ahead: bool = False):
     header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
     answer on one pass of the store - three reads asked side by side queued on its lock, 110-180 ms each on a 300-row task. It is also the
     touch that keeps the agent's CLI open while the task is on screen (assistant_seen): the page posts that only once a minute after.
-    It READS what was written and writes nothing of the chat: the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at
-    rest, the cards) is the pass every write queues (advance_soon), never run inside it; what it writes reaches the page as every write does
-    (task-changed)."""
+    It READS what was written, writes nothing and queues nothing (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas.
+    no need to reload or check the task"): the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at rest, the cards) and
+    what a task's words make it (origin.judge) are the pass every write queues (advance_soon); what it writes reaches the page as every write
+    does (task-changed)."""
     out = _open_read(task_id)
     if ahead: return out        # ...the rail's read of a row nobody has opened (taskDetail.warmTasks): the same answer, and no touch
     if demo.enabled(): demo.scene_opened(store, task_id)
@@ -3090,9 +3081,8 @@ def _open_read(task_id: int) -> dict:
     from .readonce import once
     with store.held_settings(), once():
         task = _task_detail(task_id)
-        _left_now(task_id)
-        conv = funnel_presentation.since(store, chatlog.serve(store, task_id, catch=False), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
-        chat = _assistant_payload(task_id, left=False)
+        conv = funnel_presentation.since(store, chatlog.serve(store, task_id), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
+        chat = _assistant_payload(task_id)
     return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
@@ -7431,7 +7421,7 @@ class RailWalkBody(BaseModel):
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
     back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
 class ConciergeSayBody(BaseModel):
-    text: str; key: str | None = None; context_mid: int | None = None; open_card: str | None = None; images: list[str] = []
+    text: str; key: str | None = None; open_card: str | None = None; images: list[str] = []
     view: dict | None = None
 class ConciergeActBody(BaseModel): key: str; verb: str; hours: float | None = None
 
@@ -7676,10 +7666,8 @@ def concierge_next(body: SurfaceBody = None):
     """The walk's wrapper during the migration (railwalk): with a key, that row opened; without one, the row below `from_key`."""
     from . import concierge
     body = body or SurfaceBody()
-    if body.key: _refresh_chat_key(body.key)     # a named pull refreshes ITS item first: the item is the subject (PW-050)
-    out = _with_pile(concierge.surface(store, body.key, actor=ACTOR, from_key=body.from_key, press=body.press, read=body.read), body)
-    if not body.key: _refresh_after(out)         # ...and the walk's Next answers first, then asks the provider (design C)
-    return _encoded(out)
+    # ...and asks no provider, before it or after it: what arrives comes through its own write and is pushed (the owner, 2026-12-09)
+    return _encoded(_with_pile(concierge.surface(store, body.key, actor=ACTOR, from_key=body.from_key, press=body.press, read=body.read), body))
 
 
 def _pile_rides(out: dict, body) -> bool: return bool((out.get('item') or {}).get('key')) or bool(out.get('over'))
@@ -7708,9 +7696,7 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         try: out = {**out, 'walk': {**out['walk'], **railwalk.peek(store, ACTOR)}}
         except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
     # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
-    out = {**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})}
-    _refresh_after(out)
-    return _encoded(out)
+    return _encoded({**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})})
 
 def _refused(e: ValueError) -> str:
     """A settle the store turned down, in words: the owner's chat showed "processing membership must be reconciled before
@@ -7794,7 +7780,7 @@ def concierge_arrive(body: ArriveBody = ArriveBody()):
     return welcome.arrive(store, actor=ACTOR, leaving=body.leaving, keep=body.keep)
 
 class ConciergeStreamBody(BaseModel):
-    mode: str = 'say'; text: str | None = None; key: str | None = None; only: str | None = None; context_mid: int | None = None
+    mode: str = 'say'; text: str | None = None; key: str | None = None; only: str | None = None
     open_card: str | None = None                  # the card browsed open in the canvas, said in words
     images: list[str] = []                        # pictures sent with the line (/api/prompt-image)
     view: dict | None = None                      # the page on screen, read when the owner asked (pageview.py) - secrets as their state only
@@ -7825,38 +7811,16 @@ async def concierge_stream(body: ConciergeStreamBody):
     def work():
         _ANSWERING.add(cancel)
         try:
-            # the item first, then its source (PW-050): a named item refreshes itself; Next without a key refreshes
-            # what it is about to surface, every channel of an FYI batch once, and re-picks if the pile moved
-            started = []
-            def fetched(n):                      # once per turn, as the new lines land - the result line follows
-                if not started: started.append(n); put({'type': 'context_update', 'say': RETRIAGE_STARTED, 'stage': 'started', 'new': n})
-            # A typed question polls NOTHING up front: the words are read first, and the item is
-            # brought in below only if the answer turns out to be about it. The walk's Next does not either:
-            # it answers from the rail and the change-check follows the four (_refresh_after, design C,
-            # 2026-09-17) - and neither does a row you click (mode 'next' with its key). That one used to wait
-            # on its mailbox first, 9 of the 12 seconds a click took (the owner, 2026-10-01: "open now, check
-            # after"); what lands after it reaches the page the way it does for Next. An ACTION - a reply, an
-            # approval, an agent - still reads the provider before it acts (_refresh_chat_context's gate).
-            if body.key and body.mode not in ('say', 'next'): freshness = _refresh_chat_key(body.key, body.context_mid, on_fetched=fetched)
-            else: freshness = {}
-            if freshness.get('polled'):
-                put({'type': 'tool_call', 'name': 'sync_messages',
-                     'detail': {'new': freshness.get('added', 0)}})
-            # said BEFORE the answer, once per new revision (PW-052/057): the owner reads that the thread moved
-            # and went through triage, then the assistant's read of it
-            # Surfacing an item IS about that item, so the owner reads that it moved before its
-            # introduction. A typed question is not: it is triaged first, and the item is brought in
-            # only when the answer turns out to be about it (see concierge_say).
-            notice = _notice_once(freshness) if body.mode != 'say' else ''
-            if notice: put({'type': 'context_update', 'say': notice})
+            # A MOVE OR A LINE ASKS NO PROVIDER FIRST (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas. no need to
+            # reload or check the task"): what arrives comes through its own write and is pushed; an ACTION - a reply, an approval, an agent -
+            # still reads the provider before it acts (_refresh_chat_context's gate)
             if body.mode == 'open': out = concierge.open_day(store, actor=ACTOR)
             elif body.mode == 'next':
                 out = concierge.surface(store, body.key, actor=ACTOR, from_key=body.from_key, press=body.press, read=body.read)
             elif body.mode == 'back': out = railwalk.back(store, body.from_key, ACTOR, press=body.press)
             elif body.mode == 'start': out = railwalk.start(store, ACTOR, press=body.press)
-            else: out = concierge.say(store, body.text or '', body.key, actor=ACTOR, trace=trace, cancel=cancel, item=freshness.get('item'),
+            else: out = concierge.say(store, body.text or '', body.key, actor=ACTOR, trace=trace, cancel=cancel, 
                                       open_card=body.open_card, images=prompt_images(body.images), view=body.view)
-            if notice: out['context_update'] = notice
             # THE CARD FIRST, THE RAIL AFTER IT (the owner, 2026-10-20): the rail that rides along (design B) is read after the
             # turn's writes, and that read was most of a press - the card waited on it. `done` goes now and says the rail
             # follows; the rail comes as its own `pile` event, and the page keeps the rail it has until that one lands.
@@ -7866,7 +7830,6 @@ async def concierge_stream(body: ConciergeStreamBody):
                 put({'type': 'done', **out, 'pile_follows': True})
                 put({'type': 'pile', 'pile': _with_pile(out, body).get('pile')})
             else: put({'type': 'done', **out})
-            if walking: _refresh_after(out)     # after the answer, never before it (design C) - a clicked row too
         except processing_all.AllError as error:      # the page retries on this code once membership settles
             put({'type': 'error', 'code': error.detail['code'], 'detail': error.detail, 'error': str(error)})
         except concierge.Stopped:                     # the page stopped waiting already; nothing of the turn was kept
@@ -11338,7 +11301,6 @@ def chat_read_line(types, added, took: float) -> str:
 DRAIN_WAIT = 45                 # the context gate's patience for its lines to be judged (the old lock wait)
 CHAT_CONNECTORS = {'teams', 'slack', 'telegram', 'whatsapp', 'imessage', 'discord'}
 CHAT_POLL_SECONDS = 30
-CONTEXT_FRESH_SECONDS = 60
 _FETCHING = {}                  # connector type -> lane reading it right now
 _FETCH_CV = threading.Condition()
 _STATUS_LOCK = threading.Lock()
@@ -11507,7 +11469,7 @@ def _refresh_for_finish(_store, task_id: int, message_id: int) -> dict:
     return _refresh_chat_context(task_id=task_id, message_id=message_id)
 
 
-def _refresh_chat_context(task_id: int = None, message_id: int = None, grace: bool = False, on_fetched=None) -> dict:
+def _refresh_chat_context(task_id: int = None, message_id: int = None) -> dict:
     """Synchronize a live chat before its stored text is used to answer or act.
 
     The background clock keeps the screen lively; this is the correctness gate.  If an Assistant
@@ -11529,13 +11491,7 @@ def _refresh_chat_context(task_id: int = None, message_id: int = None, grace: bo
                   if c.get('Active') and str(c.get('Type') or '').lower() in types]
     if not types or not connectors:
         return {'polled': False, 'newer': False, 'before': before, 'after': before, 'added': 0, 'channel': channel}
-    # `grace`: the chat INTRODUCING an item may lean on a fetch from the last minute - a walk through ten
-    # items was ten provider round trips (2026-09-06). An action on it (a reply, an approval, an agent
-    # launch) always reads the provider first: that is the correctness gate this function exists for.
-    if grace and _recently_fetched(types, store):
-        return {'polled': False, 'newer': False, 'before': before, 'after': before,
-                'added': 0, 'channel': channel, 'fresh': True}
-    added = _poll_reports(0, what=f'refreshing {channel} context', only=types, wait=True, on_fetched=on_fetched)
+    added = _poll_reports(0, what=f'refreshing {channel} context', only=types, wait=True)
     if added is False:
         raise RuntimeError('messages are still syncing; I did not use stale chat context - try again in a moment')
     failed = [store.get_connector(c['ConnectorId']) for c in connectors]
@@ -11556,102 +11512,6 @@ _wrapup.REFRESH = _refresh_for_finish
 # ...and the chat's own repair of a connection that stopped (troubleshoot.repair): one type through the chat lane, waited on
 from . import troubleshoot as _troubleshoot
 _troubleshoot.SYNC = lambda typ: _poll_reports(0, what=f'syncing {typ}', only=[typ], wait=True)
-
-
-_NOTICED = {}      # funnel key -> the message-set revision the owner was last told about (PW-052: once per revision)
-# said the moment new lines land on the item under discussion, before their triage result (PW-052/057)
-RETRIAGE_STARTED = "New messages came in on this conversation. I'm sending it through triage again before we continue."
-
-
-def _refresh_items(items: list, on_fetched=None) -> dict:
-    """Refresh the sources behind these items - once per channel, not once per item (an FYI batch of
-    four Teams lines is one Teams read). Returns the merged freshness."""
-    out, done = {'polled': False, 'newer': False, 'added': 0}, set()
-    for it in items:
-        m = store.get_message(it.get('mid')) if it.get('mid') else None
-        ch = str((m or {}).get('Channel') or it.get('channel') or '').lower()
-        if not ch or ch in done: continue
-        done.add(ch)
-        f = _refresh_chat_context(it.get('tid'), it.get('mid'), grace=True, on_fetched=on_fetched)
-        out['polled'] = out['polled'] or bool(f.get('polled')); out['newer'] = out['newer'] or bool(f.get('newer'))
-        out['added'] += int(f.get('added') or 0)
-    return out
-
-
-_AFTER = collections.deque(maxlen=8)      # the change-checks in flight, so a test (or a shutdown) can wait for them
-
-
-def _refresh_after(out: dict):
-    """The change-check FOLLOWS the four (design C, 2026-09-17). Next used to ask the provider about the
-    item it was about to show BEFORE answering - a network wait of 100-1,000 ms inside every press, and a
-    re-pick when the thread had moved. Now the answer goes out from the rail, and the provider is asked
-    afterwards, here, on a thread: every channel of an FYI batch once (_refresh_items). Mail that arrives
-    writes through ingest, the rail's dirty rows and the live event carry it to the page, whose reload
-    refreshes the card in place and says so on the strip (funnelPile.currentItemFromPile). The item on
-    the table is NOT re-picked. A clicked row is checked here too, since 2026-10-01: it opens at once."""
-    item = (out or {}).get('item') or {}
-    members = item.get('items') if item.get('kind') == 'fyis' else [item]
-    members = [m for m in (members or []) if isinstance(m, dict) and (m.get('mid') or m.get('tid'))]
-    if not members: return None
-    def work():
-        try: _refresh_items(members)
-        except Exception as e: logger.debug(f'the change-check after the four could not ask the provider: {e}')
-    # started BEFORE it is recorded: a waiter that found it in _AFTER first joined a thread not yet started, which raises
-    t = threading.Thread(target=work, daemon=True, name='refresh-after'); t.start(); _AFTER.append(t)
-    return t
-
-
-def wait_refresh_after(timeout: float = 5.0):
-    """Wait for the change-checks in flight (tests; nothing in the request path waits on them)."""
-    for t in list(_AFTER): t.join(timeout)
-
-
-def _notice_once(freshness: dict) -> str | None:
-    """The context-update line, once per new revision of the item (PW-052/057): a poll or a re-render
-    that finds nothing new says nothing; the same new line is never announced twice."""
-    item = (freshness or {}).get('item') or {}
-    if not freshness or not freshness.get('newer') or not item.get('key'): return None
-    after = freshness.get('after') or {}
-    rev = f"{after.get('MessageId')}:{(store.get_review(item['rid']) or {}).get('Status') if item.get('rid') else ''}"
-    if _NOTICED.get(item['key']) == rev: return None
-    _NOTICED[item['key']] = rev
-    while len(_NOTICED) > 500: _NOTICED.pop(next(iter(_NOTICED)))
-    return _context_update_line(freshness)
-
-
-def _refresh_chat_key(key: str = None, seen_mid: int = None, on_fetched=None) -> dict:
-    """Refresh the item held by the Assistant and compare it with what the browser saw."""
-    if not key: return {}
-    from . import funnel
-    item = funnel.next_item(store, key) or funnel.item_for_key(store, key)
-    if not item: return {}
-    out = _refresh_chat_context(item.get('tid'), item.get('mid'), grace=True, on_fetched=on_fetched)
-    # the poll may have landed lines; only then is a second build worth its cost
-    fresh = (funnel.next_item(store, key) or funnel.item_for_key(store, key) or item) if out.get('newer') or out.get('added') else item
-    after = _latest_context_message(fresh.get('tid'), fresh.get('mid'))
-    # seen_mid catches a line that landed after the browser's last five-second pile refresh (a draft an unheard line came after
-    # is off the pile already: store.off_table)
-    out['newer'] = bool(out.get('newer') or (seen_mid and after and after.get('MessageId') != seen_mid))
-    out['item'] = fresh
-    out['after'] = after or out.get('after')
-    return out
-
-
-def _context_update_line(freshness: dict) -> str:
-    m, item = freshness.get('after') or {}, freshness.get('item') or {}
-    who = m.get('FromName') or m.get('FromEmail') or 'Someone'
-    ref = item.get('ref') or item.get('title') or 'this thread'
-    body = ' '.join(str(m.get('BodyText') or '').split())[:180]
-    tail = f': “{body}”' if body else ''
-    rv = store.get_review(item['rid']) if item.get('rid') else None
-    # the owner answered outside Taskuary (PW-053): the draft was retired by the sync, so say that - not
-    # 'redraft it' - and leave any newer ask to triage, which already read it
-    from .card import retired
-    if retired(rv):
-        return (f'You already answered {ref} outside Taskuary, so the pending draft was retired - nothing to send. '
-                'Anything asked since went through triage.')
-    draft = ' The earlier draft is now out of date; redraft it before sending.' if rv and rv.get('Status') == 'pending' else ''
-    return f'New message from {who} arrived on {ref}{tail}. I sent it through triage before continuing.{draft}'
 
 
 def poll_forever():
@@ -11747,18 +11607,7 @@ def quick_forever():
 # to the 30-second clock; poll_seconds can make one slower (or explicitly zero to leave it only on
 # the global clock). The quick pass polls ONLY those connectors and runs no reports or CI.
 _QUICK_LAST = {}
-_QUICK_LAST_STORE = {}
 _QUICK_TIMER = threading.local()
-
-
-def _recently_fetched(types, target_store=None) -> bool:
-    """Whether every requested provider completed a fetch within the context grace period."""
-    now = time.time()
-    providers = [str(provider).lower() for provider in types]
-    return bool(providers) and all(
-        now - _QUICK_LAST.get(provider, 0) <= CONTEXT_FRESH_SECONDS
-        and (target_store is None or _QUICK_LAST_STORE.get(provider) == id(target_store))
-        for provider in providers)
 
 
 def _poll_on_quick_clock(types, timer: bool = True, quiet: bool = False):
@@ -11816,10 +11665,10 @@ def _reading(target_store, status, what, types, backfill_hours: float = 0):
 
 
 def _poll_reports(backfill_hours: float = 0, what: str = 'syncing',
-                  only=None, wait: bool = False, on_fetched=None):
+                  only=None, wait: bool = False):
     """The full lane; `only` hands the call to the chat lane (_poll_quick) instead."""
     if only is not None:
-        return _poll_quick(only, what, wait, timer=bool(getattr(_QUICK_TIMER, 'active', False)), on_fetched=on_fetched,
+        return _poll_quick(only, what, wait, timer=bool(getattr(_QUICK_TIMER, 'active', False)),
                            quiet=bool(getattr(_QUICK_TIMER, 'quiet', False)))
     target_store = store                 # a test or shutdown cannot retarget work already started
     # one full poll at a time, enforced by a lock instead of the old 10-minute timestamp guard: a
@@ -11875,7 +11724,6 @@ def _poll_reports(backfill_hours: float = 0, what: str = 'syncing',
                 for t in types:
                     if t in CHAT_CONNECTORS:
                         _QUICK_LAST[t] = now
-                        _QUICK_LAST_STORE[t] = id(target_store)
         _lap('reading')
         def _left(n): _status_progress(target_store, status, f'{what} · processing messages' + (f' · {n} left' if n else ''), phase='triaging')
         # Drain progress runs after a judgement finishes. Publish the phase before
@@ -11957,7 +11805,7 @@ def _poll_reports(backfill_hours: float = 0, what: str = 'syncing',
             finally: _POLL_BUSY.release()
 
 
-def _poll_quick(only, what: str = 'syncing', wait: bool = False, timer: bool = False, on_fetched=None, quiet: bool = False):
+def _poll_quick(only, what: str = 'syncing', wait: bool = False, timer: bool = False, quiet: bool = False):
     """The chat lane: read ONLY these connector types, put their lines first on the one ordered
     drain worker, and release the fetch clock - no CI, no reports.
 
@@ -12006,11 +11854,6 @@ def _poll_quick(only, what: str = 'syncing', wait: bool = False, timer: bool = F
                     # owner's line to the assistant until this returns (the owner, 2026-09-20:
                     # "hitting next or 3 in whatsapp takes a while")
                     if said := chat_read_line(types, added, time.monotonic() - t_read): logger.info(said)
-                    # new lines are announced the moment they LAND (PW-052): the caller says retriage started,
-                    # then waits below for the result - the owner is never shown the result as the first word
-                    if on_fetched and added:
-                        try: on_fetched(int(added))
-                        except Exception as e: logger.warning(f'retriage notice failed: {e}')
                     ticket = _drain_worker(target_store).submit(fresh=fresh_channels, only_fresh=True)
                 except Exception as e:
                     logger.exception(f"chat poll failed ({', '.join(types)}): {e}")
@@ -12018,7 +11861,6 @@ def _poll_quick(only, what: str = 'syncing', wait: bool = False, timer: bool = F
                     now = time.time()
                     for t in types:
                         _QUICK_LAST[t] = now
-                        _QUICK_LAST_STORE[t] = id(target_store)
                     if status is not None: _status_end(target_store, status)
     finally:
         for t in held: _quick_lock(t).release()

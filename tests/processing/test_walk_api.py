@@ -30,7 +30,6 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(funnel, 'announce', lambda store: [])
     monkeypatch.setattr(funnel, 'alerts', lambda *args: [])
     monkeypatch.setattr(concierge, 'INTRO_AI', False)
-    monkeypatch.setattr(server, '_refresh_after', lambda out: None)       # no provider is asked after an answer here
     funnel.invalidate()
     for n in (1, 2, 3): task(db, n)
     client = TestClient(server.app)

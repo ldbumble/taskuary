@@ -209,17 +209,12 @@ def no_background_lifespan_overlap():
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item):
-    """A Next answer asks the provider on a thread AFTER it is out (server._refresh_after, design C). A
-    test that closes its store while that thread is still reading it crashes the interpreter - SQLite
-    under a closing connection segfaulted the Ubuntu jobs on 2026-09-17 - and a thread that outlives
-    its test reads the NEXT test's store. So the threads are waited for here, before any fixture of the
-    test tears down: a hookwrapper runs ahead of the finalizers, which an autouse fixture cannot (it is
-    set up first, so it is torn down last)."""
-    srv = sys.modules.get('taskuary.server')
-    if srv is not None and hasattr(srv, 'wait_refresh_after'): srv.wait_refresh_after(10)
-    # ...and every other short-lived thread that reads the store behind a request: the assistant's
-    # calendar prefetch (assistant._refresh_agenda) outlived its test the same way and took the Windows
-    # 3.12 job down with an access violation in the test after it (the run for d37aaa37).
+    """Every short-lived thread that reads the store behind a request is waited for here, before any fixture of the test tears down: a
+    test that closes its store while such a thread still reads it crashes the interpreter (SQLite under a closing connection segfaulted the
+    Ubuntu jobs on 2026-09-17), and one that outlives its test reads the NEXT test's store. A hookwrapper runs ahead of the finalizers, which
+    an autouse fixture cannot (it is set up first, so it is torn down last).
+    The assistant's calendar prefetch (assistant._refresh_agenda) outlived its test the same way and took the Windows 3.12 job down with an
+    access violation in the test after it (the run for d37aaa37)."""
     _join_store_readers()
     # ...and the chat's writer (chatlog's worker files a card's or a turn's row a beat after it is told): a row of this test still landing
     # moved the next test's feed tag or showed in its chat (test_api's 304, test_answered_yourself, CI 2026-12-03). Waited for, not dropped

@@ -659,6 +659,10 @@ def _heard(store, tid: int, new: list, at: float) -> None:
             with store.lock:
                 gone = (h := _halted(store, tid)) == 'stopped_turn' and not _owed(store, tid, h)
                 turnend.begin(store, tid, f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', at=at)
+            # ...a turn heard after its session let go (this worker a beat behind it) has no flip of that session left to bring the pass at
+            # rest (GeneralSession._moved), and no read of the chat ends it any more (the owner, 2026-12-09): this write queues that pass
+            if not gone and (ses := general._live_of(int(tid))) is not None and not getattr(ses, 'busy', False):
+                advance_soon(store, tid, whole=REST)
     # ...HIS LINES HEARD AT A PRESS, THEIR TURN ON ITS WAY (general.stop_turn - the recorded stop, 2026-11-12: what waited is heard under the
     # stop, the turn that answers it at work from that moment): that turn stands under them from this read, never a beat of nothing under his line
     # ...AND EVERY LINE OF HIS HEARD HAS ITS TURN UNDER IT AT ONCE (the owner's rule: after his line, the turn at work is under it; audit parity b:
@@ -1863,10 +1867,10 @@ def _newest_turn(store, tid: int):
 
 
 # ── THE READER (stage 8): the page's chat is the log's - and what stands beside it, read here ──────────────────────────────────────────────
-def serve(store, tid: int, level: str = None, known: str = '', catch: bool = True) -> dict:
+def serve(store, tid: int, level: str = None, known: str = '') -> dict:
     "The chat of task `tid` (_serve), its mail read once (conversation.mail_once)."
     from .conversation import mail_once
-    with mail_once(): return _serve(store, tid, level, known, catch)
+    with mail_once(): return _serve(store, tid, level, known)
 
 
 def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
@@ -1908,13 +1912,18 @@ class ending:
 
 
 def _job(store, tid: int, whole: int) -> None:
-    """One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after.
-    A pass over its cards is one transaction (store.one_write): a card pressed or moved past is written as it now stands, and settled, at once."""
+    """One pass of the worker on task `tid` (advance_soon): what its words make it (origin.judge), its cards; with `whole` the log caught up;
+    with REST the chat at rest written after. A pass over its cards is one transaction (store.one_write): a card pressed or moved past is
+    written as it now stands, and settled, at once."""
+    from . import origin
+    # ...its thread moved - judged once a write's burst is through: a pass with another queued behind it (a press writes its card twice) leaves
+    # the judging to that one
+    with _SOON_LOCK: later = (id(store), int(tid)) in _SOON
+    if not later: origin.judge(store, tid)
     if whole:
         catch_up(store, tid)
     else:
         with store.one_write(): advance(store, tid)
-    if whole == REST: rest(store, tid)
     if whole == REST: rest(store, tid)
 
 
@@ -1945,25 +1954,22 @@ def _unput(store, tid: int) -> bool:
     return any(f'r:{r}' not in keys for r in rids)
 
 
-def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = True) -> dict:
+def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
     drawn (an input is in one place)."""
     from . import general, origin, taskstate, workflows
     tid = int(tid)
-    # ...A READ WRITES NOTHING (one transcript, pass 2): what is owed to the log - the cards, what came in at rest, the turn's CLI log, the chat at
-    # rest - is the one worker's whole pass (advance_soon), queued here; a first read (`catch`) is served once it has written, a poll is not held
-    # (what is at work read first, as the read finds it: what that pass writes is its own news)
+    # ...A READ WRITES NOTHING AND QUEUES NOTHING (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas. no need to reload or
+    # check the task"): what is owed to the log is queued by the write that owed it (advance_soon) and pushed when written. What is at work is
+    # read first, as the read finds it
     hold_ = origin.hold(store, tid)
     at_work, ending, w = _at_work(store, tid, hold_)
-    # ...and a row that reads open over a session of Taskuary's own roads that is in no turn is the worker's to write at rest (rest asks the
-    # session's own word): read at work off that row, nothing queued the pass that ends it (a start nothing took stood `starting`, 2026-12-09)
-    s = general._live_of(tid)
-    advance_soon(store, tid, whole=True if at_work and not (s is not None and general._ours(s) and not s.busy) else REST)
-    # ...AND A POLL THAT FINDS A CARD ON HIS SCREEN WITH NO ROW YET WAITS FOR IT (the real-data walk, 2026-12-08: a held step's card raised after
-    # its turn ended - the poll its write woke read "waiting for your input" from the review and no card from the log, and the worker's own
-    # write after it was the page's news it never read): the read that says it waits on him draws what he waits on
-    if catch or _unput(store, tid): written(store, tid)
+    # ...SERVED AS WRITTEN: a first read waits for the pass the writes before it queued (written - it waits, it writes nothing), and A POLL THAT
+    # FINDS A CARD ON HIS SCREEN WITH NO ROW YET WAITS FOR IT (the real-data walk, 2026-12-08: a held step's card raised after its turn ended -
+    # the poll its write woke read "waiting for your input" from the review and no card from the log): the read that says it waits on him draws
+    # what he waits on, once the pass its write queued has put it
+    if not known or _unput(store, tid): written(store, tid)
     # ...and what the log holds is drawn as it is: a turn it holds at work while nothing works has either not begun yet (nothing of it drawn until
     # it has) or was left by a process that is gone - over (rest writes it so)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again

@@ -3318,6 +3318,8 @@ class SQLiteStore:
             self._bump_snapshots()
             from . import events                 # ...filed on a task as it is stored: one event there (events.arrived)
             events.arrived(self, mid, fields['TaskId'])
+            from . import chatlog                # ...and in its task's chat, and what it makes the task judged, as it lands (chatlog._job)
+            chatlog.advance_soon(self, fields['TaskId'], whole=True)
             self._poke('feed-changed', 'task-changed', message_id=mid, task_id=fields['TaskId'])
         else:
             if (fields.get('Direction') == 'out' or fields.get('Status') == 'context') and fields.get('ConversationId'):
@@ -5789,8 +5791,12 @@ class SQLiteStore:
         if not (text or '').strip(): return None
         prev = self._one('SELECT ExtId FROM transcript WHERE Sid=?', (sid,)) or {}
         self._exec('DELETE FROM transcript WHERE Sid=?', (sid,))      # one row per session, always the latest
-        return self._exec('INSERT INTO transcript (TaskId,Sid,Agent,Cwd,Text,ExtId,Brain,CreatedAt) VALUES (?,?,?,?,?,?,?,?)',
-                          (task_id, sid, agent, cwd, text, ext_id or prev.get('ExtId') or '', brain, _now()))
+        out = self._exec('INSERT INTO transcript (TaskId,Sid,Agent,Cwd,Text,ExtId,Brain,CreatedAt) VALUES (?,?,?,?,?,?,?,?)',
+                         (task_id, sid, agent, cwd, text, ext_id or prev.get('ExtId') or '', brain, _now()))
+        if task_id:                     # ...a session kept is its run over: its chat at rest written by the log's worker (chatlog.rest), never a read
+            from . import chatlog
+            chatlog.advance_soon(self, task_id, whole=chatlog.REST)
+        return out
     def note_session_id(self, task_id, sid, ext_id, agent=None, cwd=None, brain=None):
         """The CLI's OWN conversation id, filed the moment a hook or a rollout names it - NOT when
         the pane closes. keep() runs only on a clean exit, so a killed Taskuary (or a rebooted box)
@@ -6198,7 +6204,8 @@ class SQLiteStore:
         if not review: return
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
-            chatlog.advance_soon(self, review['TaskId'])
+            # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
+            chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))
             from . import events                 # ...and its state, once, for the agent (events.card)
             events.card(self, review)
         kinds = []

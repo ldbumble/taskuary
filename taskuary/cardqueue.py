@@ -33,6 +33,12 @@ def fresh(store, key, fn):
     v = fn(); _SEEN[k] = (w, time.monotonic(), v, weakref.ref(store)); return v
 
 
+def moved(store) -> None:
+    """What a task's reads stand on moved outside the store's tables (a start in flight: turnend._BEHIND): what fresh kept for this store goes. A
+    read once wrote (origin's hold, a task's workstream) and so let it go; no read writes now (the owner, 2026-12-09), so the move says so itself."""
+    for k in [k for k in _SEEN if k[0] == id(store)]: _SEEN.pop(k, None)
+
+
 def _p(r) -> dict:
     try: d = json.loads(r.get('DraftText') or '{}') or {}
     except (TypeError, ValueError): d = {}

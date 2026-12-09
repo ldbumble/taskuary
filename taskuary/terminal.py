@@ -16,6 +16,9 @@ from . import redact     # imports nothing of ours: safe at module level
 from .road import SCROLLBACK, Session
 
 
+LOG_EVERY = 1.0                   # seconds between two reads of a terminal CLI's own log into its chat, while it paints
+
+
 class NeedsRepo(ValueError): "The checkout guard's refusal: a repository named with no checkout found, or a working folder gone - the owner picks where (funnel.needs_repo)."
 
 # Put in every socket's queue, in order with the bytes, when the pty changes size. A pane kept alive out of sight goes
@@ -339,6 +342,7 @@ class Term(Session):
         self.failover = None                              # availability-only replacement installed by start_on_task
         self.signed_out = self.relogin = False            # its CLI's SessionEnd said "logout"; this pane is a sign-in reopened (signed_out)
         self._live_at = 0                                 # last run-tail emit; pty bursts fold into one
+        self._log_at = 0                                  # last time its CLI's log was queued into the chat (LOG_EVERY)
         # One published lifecycle state for every consumer (Timeline, Board, Studio, hand raise,
         # waiting room). A full-screen TUI redraws in pieces; sampling one piece used to publish
         # parked for a frame, then working again on the next. The raw observation may move that
@@ -408,6 +412,12 @@ class Term(Session):
                         live_bus.emit('run-tail', task_id=self.task_id)
                     except Exception:
                         pass
+                # ...WHAT THE CLI WRITES IS ITS CHAT'S WRITE (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas"): its
+                # own log, grown as it paints, is read into the chat by the log's worker (chatlog.catch_up) - never by a read of the task
+                if self.store and now - self._log_at >= LOG_EVERY:
+                    self._log_at = now
+                    from . import chatlog
+                    chatlog.advance_soon(self.store, self.task_id, whole=True)
             for f in list(self.taps):
                 try: f(data)
                 except Exception as e: logger.debug(f'terminal tap failed: {e}')

@@ -213,6 +213,8 @@ def start(store, tid: int, at: float = None, behind: bool = False, handed: bool 
             # ...a start already waiting behind this turn still waits behind it, however far the turn has got
             d[tid] = (t['Key'], behind or bool(was and was[0] == t['Key'] and was[1]), (was[2] if was else 0) + handed, not handed or bool(was and was[3]))
     except Exception as e: logger.warning(f'task {tid}: the start was not written to its chat - {e}')
+    from . import cardqueue
+    cardqueue.moved(store)
     if not was: _moved(tid)
 def ahead(store, tid: int, at: float = None) -> None:
     """The turn on its way stands `starting` under his press, where none is open - with no start of its own behind it: a hand-over already on
@@ -231,11 +233,17 @@ def unstart(store, tid: int, handed: bool = False) -> None:
         e = (d := _BEHIND.get(store) or {}).get(tid)
         if not e or handed > e[2]: return
         # ...an input still on its way to the agent holds it (start `handed`), and so does the conversation coming up it was handed to
-        if (n := e[2] - handed) or handed and e[3]: d[tid] = (*e[:2], n, handed and e[3]); return
-        d.pop(tid)
+        if not ((n := e[2] - handed) or handed and e[3]): d.pop(tid)
+        else: d[tid] = (*e[:2], n, handed and e[3])
+    from . import cardqueue
+    cardqueue.moved(store)
+    if tid in d: return
     _moved(tid)
     try:
-        if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid, True): return
+        # ...one its turn may still take, or whose row is not written yet, stays: the pass at rest asks its session's own word once more
+        # (chatlog.rest) and ends a start nothing took - queued by this start being through, never by a read of the chat (the owner, 2026-12-09)
+        if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid, True):
+            return chatlog.advance_soon(store, tid, whole=chatlog.REST)
         close_row(store, tid, e[0], 'done', was='starting')
     except Exception as x: logger.warning(f"task {tid}: the start that did not happen was not ended in its chat - {x}")
 def unstart_any(tid: int) -> None:

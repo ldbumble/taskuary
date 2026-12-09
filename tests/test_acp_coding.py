@@ -136,11 +136,10 @@ def test_the_box_while_it_works_waits_and_goes_in_as_one_prompt_and_stop_cancels
     assert 'heard: also the tax line and keep it short' in ' '.join(said.split()) and 'turn=2' in said
 
 
-def test_a_line_typed_while_it_works_reaches_the_agent_at_once_where_its_adapter_cannot_steer(world, monkeypatch):
-    """The owner's live task, 2026-12-09 (shape only): he typed a line while a coding agent on an adapter that takes no words mid-turn worked,
-    and it went in only once the turn ended - the turn raised a second card he had not asked for meanwhile. His line beats the turn: the turn
-    at work gives way (cancelled - no stop of his) and the next turn begins from his words, drawn as his and kept as his. And the chat's
-    clock counts from this turn's start, never the session's or the owner's line days back (codingchat.live_of `turnStarted`)."""
+def test_a_line_typed_while_it_works_is_kept_shown_and_taken_by_the_next_turn(world, monkeypatch):
+    """The owner, 2026-11-08: "i asked another question and the text was never sent into the prompt". A line typed mid-turn - in the chat's box
+    or the session's Terminal - is the waiting room's: on the task, drawn as theirs on every screen (the chat's `pending`), and the next turn's.
+    And the chat's clock counts from this turn's start, never the session's or the owner's line days back (codingchat.live_of `turnStarted`)."""
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_HANG', '1')
     t = open_(s, tid, repo, seed='look at the totals')
@@ -148,26 +147,27 @@ def test_a_line_typed_while_it_works_reaches_the_agent_at_once_where_its_adapter
     t.started, t.turn_at = '2026-11-06 14:43:44', time.time() - 5                           # a session opened two days ago, its turn 5 s old
     live = codingchat.live_of(t)
     assert live['working'] and abs(live['turnStarted'] - (time.time() - 5)) < 2
-    t.write('was this code completed?\r')                                                   # ...typed in its Terminal, nobody presses Stop
-    assert idle(t, 2)
-    said = [x for k, x in t.history if k == 'said'][-1]
-    assert 'was this code completed?' in ' '.join(said.split()) and 'turn=2' in said
-    assert general.waiting_lines(s, tid) == [] and not t.his_stop
-    assert not [r for r in s.audit_rows() if r.get('Action') == 'stopped_turn'] if hasattr(s, 'audit_rows') else True
+    t.write('was this code completed?\r')                                                   # ...typed in its Terminal
+    waiting = lambda: [p['text'] for p in chatlog.serve(s, tid)['pending'] if p['kind'] == 'line']
+    assert until(lambda: waiting() == ['was this code completed?'])
+    assert [w['text'] for w in general.waiting_lines(s, tid)] == ['was this code completed?']        # kept as the owner's (general.take_line)
+    assert t.cancel() and idle(t, 2)
+    assert until(lambda: 'was this code completed?' in ' '.join([x for k, x in t.history if k == 'said'][-1].split()))
+    assert waiting() == []
     ups = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk']
-    assert [u['_meta']['taskuary'] for u in ups if u['content']['text'] == 'was this code completed?'] == ['owner']      # drawn as his, once
+    assert any(u['content']['text'] == 'was this code completed?' and u['_meta']['taskuary'] == 'owner' for u in ups)      # drawn as theirs
+
 
 
 def test_taskuarys_note_waits_for_the_turn_s_end_where_the_adapter_cannot_steer(world, monkeypatch):
-    "Only his words make a turn give way: Taskuary's own note (a press told back) waits for the turn's end, as before."
+    "Taskuary's own note (a press told back) waits for the turn's end where the adapter takes no words mid-turn - and cancels nothing."
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_HANG', '1')
     t = open_(s, tid, repo, seed='look at the totals')
     assert until(lambda: t.in_turn) and not t.steerable()
     assert waitroom.add(s, tid, 'The owner approved the merge.', 'router')['state'] == 'working'
-    time.sleep(0.5)
+    time.sleep(0.5)       # the sleep is the point: a beat in which a cancel would have ended the turn
     assert t.in_turn and t.turns == 0
-
 
 def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monkeypatch):
     """A FAILURE IS KEPT WHERE IT HAPPENED (rules part 4): a turn the adapter ended with an error - an overloaded model - was said only on the

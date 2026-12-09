@@ -260,6 +260,27 @@ class TriageRoutesOnlyTests(unittest.TestCase):
         self.assertEqual(out['task_id'], tid); self.assertEqual(len(s.list_messages(tid)), 2)
         self.assertEqual(s.task_checklist(tid), [])
 
+    def test_his_newest_line_is_the_turns_ask_over_the_colleagues_request_and_taskuarys_words_after_it(self):
+        """The owner's live task, 2026-12-09 (invented people): a colleague asked him for credentials, he told the agent to find them, then
+        typed something else; Taskuary's word of a set-aside card came after his line - and stood as the turn's words, his line one line of
+        the conversation. His newest line no answer followed is the ask; the request stays as material, Taskuary's words as conversation."""
+        from unittest import mock
+        from taskuary import general
+        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+        s.remember_trust('', 'dana@vendor.example', 'in your Sent Items')
+        with mock.patch.object(ingest, 'judge', return_value=(dict(self.OLD), {})), mock.patch.object(ingest, '_spawn'):
+            tid = ingest.ingest_message(s, self.mail(s), llm=lambda *a, **k: '')['task_id']
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'find the ledger in northwind/ledger please')
+        s.add_comment(tid, 'agent', general.ASSISTANT_TYPE, 'Found it. I drafted a reply to Dana.')
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'put the totals in the chat')
+        s.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, 'The reply card to Dana was set aside.')
+        user = general.prompt_parts(s, tid, turn=True)[2]
+        material, _, ask = user.partition("THE OWNER'S ASK")
+        self.assertEqual(ask.split(':', 1)[1].strip(), 'put the totals in the chat')
+        self.assertIn('can you reconcile it by Friday?', material)
+        self.assertIn('The reply card to Dana was set aside.', material)
+        self.assertEqual(user.count('put the totals in the chat'), 1)
+
     def test_the_agents_first_turn_carries_the_message_and_no_triage_reading(self):
         from unittest import mock
         from taskuary import general

@@ -636,6 +636,16 @@ class TheList(unittest.TestCase):
         from taskuary import chatlog
         self.assertEqual(chatlog.one_step({'k': 'said', 'text': 'Posted citeturn1view0.'})['text'], 'Posted.')
 
+    def test_a_kept_card_call_keeps_what_it_raised_for_its_row(self):
+        # the owner, 2026-12-09: a reply card's kept step read "Asked for your yes" - the step kept no `kind`, and the page read every kindless card as
+        # an approval; what a card call raised is kept with it, its draft's words never
+        from taskuary import chatlog
+        reply = chatlog.one_step({'k': 'tool', 'id': 'c1', 'name': 'mcp__taskuary__propose', 'status': 'completed',
+                                  'args': {'kind': 'reply', 'text': 'Thanks Erin, the plans are attached.', 'to': ['erin@northwind.example']}})
+        self.assertEqual(reply['args'], {'kind': 'reply'})
+        post = chatlog.one_step({'k': 'tool', 'id': 'c2', 'name': 'mcp__taskuary__propose', 'args': {'kind': 'post', 'network': 'linkedin', 'text': 'We shipped.'}})
+        self.assertEqual(post['args'], {'kind': 'post', 'network': 'linkedin'})
+
     def test_a_command_sent_as_its_words_over_acp_is_kept_for_its_row(self):
         # codex-acp sends an exec's command as the words it runs ["powershell.exe", "-Command", "..."]: kept as a string only, the row read "Ran a command"
         call = lambda i, cmd: {'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'execute', 'title': 'x', 'rawInput': {'command': cmd}}

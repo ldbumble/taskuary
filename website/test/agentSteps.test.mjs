@@ -149,8 +149,7 @@ test("a call of Taskuary's own it refused keeps its row as not run, never as don
     { type: "tool_result", name: "d", detail: { result: "elements.t.props.rows must be a list", is_error: true } },
     call("e", "mcp__taskuary__keep_card", { review: 7 }), { type: "tool_result", name: "e", detail: { result: JSON.stringify({ ok: false, why: "no such card" }) } },
   ]);
-  assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Asking for your yes to a write in your systems", "refused"], ["Asking you a question", "refused"],
-    ["Asked for your yes to a write in your systems", "done"],
+  assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Asking for your yes", "refused"], ["Asking you a question", "refused"], ["Asked for your yes", "done"],
     ["Showing you 'Payworth payroll schedule'", "refused"], ["Bringing back a card as it was", "refused"]]);
 });
 
@@ -296,7 +295,7 @@ test("a step says what it did: a seeded file by what is in it, a view by its tit
   assert.equal(said("mcp__taskuary__propose", { kind: "post", network: "reddit", text: "We shipped." }), "Drafted a post for Reddit");
   assert.equal(said("propose", JSON.stringify({ kind: "email", to: "erin@northwind.example" })), "Drafted an email");
   assert.equal(said("mcp__taskuary__propose", { kind: "reply", text: "Hi" }), "Drafted a reply");
-  assert.equal(said("mcp__taskuary__propose", { kind: "command", text: "make deploy" }), "Asked for your yes to run a command");
+  assert.equal(said("mcp__taskuary__propose", { kind: "command", text: "make deploy" }), "Asked for your yes");
 });
 
 // A REPLY IS NO YES (the owner, 2026-12-09: a reply card's step read "Asked for your yes"): every kind of propose's one registry is said as
@@ -307,10 +306,9 @@ test("every kind propose takes reads as its own step line; only an act asking hi
   for (const [k, v] of Object.entries(reg)) {
     const s = describeCall("mcp__taskuary__propose", { kind: k, text: "Hi" }).summary;
     assert.equal(s, v.step, `${k} reads its own line`);
-    if (drafts.includes(k)) assert.doesNotMatch(s, /yes/i, `${k} is no approval: ${s}`);
-    else assert.match(s, /^Asked for your yes to \S/, `${k} names what it asks: ${s}`);
+    if (drafts.includes(k)) { assert.doesNotMatch(s, /yes/i, `${k} is no approval: ${s}`); assert.match(s, new RegExp(`^Drafted an? ${k}$`), `${k} says what it drafted`); }
+    else assert.equal(s, "Asked for your yes", `${k} asks his yes to an act`);
   }
-  assert.equal(new Set(Object.values(reg).map((v) => v.step)).size, Object.keys(reg).length, "no two kinds read alike");
   assert.equal(describeCall("mcp__taskuary__propose", { kind: "reply", text: "Thanks, Erin" }).summary, "Drafted a reply");
   assert.equal(describeCall("mcp__taskuary__ask_owner", { question: "Which day?" }).summary, "Asked you a question");
 });

@@ -19,8 +19,8 @@ export const when = (at) => {
 export const StopCtx = React.createContext(null);
 // ...`start` null (a turn the list gave no start - the server always sends one; this is the defensive road): no time is claimed. The moment it
 // was drawn read as the turn's start, and the count began again at 0s on every render, and again on every return to the task
-// ...the start a turn of the list gives its clock (ms), or null
-export const turnStart = (t) => (t?.started ? t.started * 1000 : null);
+// ...the start a turn of the list gives its clock (ms), or null - a row it went on in counts from the turn's own start (`began`: turnend.go_on_)
+export const turnStart = (t) => ((t?.began || t?.started) ? (t.began || t.started) * 1000 : null);
 // `at`: the time its head says, set once (GeneralWorkspace turnAt) - the count is from `start`, its clock
 export const RunClock = ({ start, at = null }) => {
   const [now, setNow] = useState(() => Date.now()), stop = React.useContext(StopCtx);

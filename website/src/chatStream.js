@@ -272,8 +272,6 @@ export const patchSteps = (list, pushed, tid) => {
   });
   return hit ? { ...list, items } : list;
 };
-// A FINISHED TURN RIGHT AFTER A TURN IS DRAWN UNDER ITS HEAD - the work going on (a second turn of its session, a wake, its answer filed after) - never
-// one after a failure (Try again's turn stands under the failure it is past), never one at work (its own head, its clock and Stop)
 // A ROUTINE'S CHAT STARTS OVER EACH RUN (the owner, 2026-11-30: "it should clear the chat and start over every day no?"): every run after its
 // first begins at the arrival its run wrote (workflows._run, key `s:<task>:<when>`), and what came before the newest one - the earlier runs,
 // their greyed cards and questions - is one fold over it, kept and opened by his press (locked rule 10: folded, nothing gone).
@@ -283,13 +281,15 @@ export const runFold = (items) => {
   const at = starts[starts.length - 1];
   return at > 0 ? { at, n: starts.length } : null;
 };
-export const folds = (prev, x) => prev?.kind === "turn" && prev.state !== "failed" && x?.kind === "turn" && x.state !== "working" && x.state !== "starting";
-// ...AND A TURN HAS ONE HEAD (the owner, 2026-12-09: "Agent · <time> · ran Ns" drawn twice over one answer): what is appended while a turn works
+// A TURN HAS ONE HEAD (the owner, 2026-12-09: "Agent · <time> · ran Ns" drawn twice over one answer): what is appended while a turn works
 // stands above the rest of it, and the turn goes on in a row under it (chatlog._goes_on: `cont`, the row it continues) - that row is the same
 // turn, under the head its first drawn row carries, at work while any of its rows is. And that head's clock is all of it (the owner, 2026-11-23:
 // "ran 1m 15s" over steps that went on for five minutes): every row drawn under it, run for run - each to its last step (chatlog.run_of) - so a
 // wake hours later adds its own minutes, never the hours between. -> per turn row: {head: the index of the row that draws its head, ran: seconds
-// (on a head), live: a row under it at work (on a head)}. `at`: the index a run's own chat starts at (runFold) - nothing above it is its head
+// (on a head), live: the row under it at work, whose start its clock counts from (on a head)}. `at`: the index a run's own chat starts at
+// (runFold) - nothing above it is its head. A ROW RIGHT AFTER A TURN THAT DID NOT FAIL IS UNDER ITS HEAD TOO - the work going on (a second turn
+// of its session, its answer filed after) - and BY ITS PLACE ALONE, NEVER BY WHETHER IT IS AT WORK (the owner, 2026-12-09: "Make up your
+// mind... you can't have both" - a turn drew its own head while it worked, and lost it to the head above the moment his line closed its row)
 const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
 const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
 export const turnHeads = (items, at = null) => {
@@ -297,13 +297,14 @@ export const turnHeads = (items, at = null) => {
   (items || []).forEach((x, i) => {
     if (i === at) of.clear();
     if (x?.kind !== "turn") return;
-    const up = x.cont != null && of.has(x.cont) ? of.get(x.cont) : i !== at && folds(items[i - 1], x) ? out[i - 1].head : i;
+    const prev = i !== at && items[i - 1];
+    const up = x.cont != null && of.has(x.cont) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" ? out[i - 1].head : i;
     // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
-    const head = up !== i && blank(items[up]) && x.cont != null ? i : up;
+    const head = up !== i && blank(items[up]) ? i : up;
     if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);
     of.set(x.id, head);
     out[i] = { head, ran: 0, live: false };
-    out[head].ran += Number(x.ran) || 0; out[head].live ||= LIVE_ROW(x);
+    out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
   });
   return out;
 };

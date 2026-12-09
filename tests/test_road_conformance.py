@@ -21,7 +21,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import agents, agenttools, clis, config, general, sendfilter, server
+from taskuary import agents, agenttools, clis, config, general, sendfilter, server, turnend
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -150,7 +150,7 @@ def _left_by_a_gone_process(s, tid, general, conversation, chatlog):
 def _wrote_with_no_start(s, tid, general, conversation, chatlog):
     chatlog.step(s, tid, 'sid1', 'a', {'k': 'said', 'text': 'Looking.'}); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Done.')
 def _queued_at_his_press(s, tid, general, conversation, chatlog):
-    chatlog.starting(s, tid); conversation.hear(s, tid, turn=True); chatlog.at_work(s, tid, 'sid1')
+    turnend.start(s, tid); conversation.hear(s, tid, turn=True); chatlog.at_work(s, tid, 'sid1')
 def _cut_by_its_road(s, tid, general, conversation, chatlog):
     from taskuary import turnend
     _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1'); turnend.cut(s, tid, 'sid1', 'acp', 'stopped')
@@ -170,6 +170,121 @@ def test_every_way_a_turns_state_moves_is_turnends_write(way):
     assert turns and turns[-1]['State'] == last, [(t['Key'], t['State']) for t in turns]
     assert not rogue, f"a turn's State written outside turnend: {rogue}"
     assert sum(t['State'] in ('starting', 'working') for t in turns) <= 1, f'two turns at work: {[(t["Key"], t["State"]) for t in turns]}'
+
+
+# ── A START IN FLIGHT IS ITS TURN'S ROW (consolidation step 4) ──────────────────────────────────────────────────────────────────
+# However a start goes, what says "starting" is the row: every reader (the rail's status, the chat, the mutex a second start asks) agrees with
+# it, a start that did not happen ends its row, and a restart - the process's memory gone - leaves a row that reads over, nothing started.
+def _rows(s, tid) -> list: return [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id", (tid,))]
+def _in_flight(s, tid) -> bool:
+    "Is a start in flight, as every reader says it - each checked against the row."
+    from taskuary import taskstate, turnend
+    row, said = 'starting' in _rows(s, tid), turnend.starting(s, tid)
+    assert said == row, f'the readers say {"a" if said else "no"} start is in flight; the rows read {_rows(s, tid)}'
+    assert general.starting(s, tid) == general.at_work(s, tid) == taskstate.at_work(s, tid) == row, 'one fact, one answer'
+    return row
+def _gated(mp, mod, name):
+    "`mod.name` stood in by a call that waits to be let go: the start stays in flight until then. -> (it was reached, let it go)."
+    at, go = threading.Event(), threading.Event()
+    mp.setattr(mod, name, lambda *a, **k: (at.set(), go.wait(20), None)[2])
+    return at, go
+def _his_line_at_rest(s, tid, mp):
+    at, go = _gated(mp, general, '_start_behind')
+    general.take_line(s, tid, 'Ask Erin to move the renewal call', wait=False)
+    assert at.wait(5) and _in_flight(s, tid) and _rows(s, tid) == ['starting'], _rows(s, tid)
+    go.set(); general.answered(tid, every=True, store=s)                 # ...its start, let go with nothing begun: over
+    return 'done'
+def _his_press_queued_it(s, tid, mp):
+    "Trust on a held task, a mail handed over: the start is set going behind the press (ingest._spawn) - in flight before its thread has run."
+    from taskuary import ingest
+    at, go = threading.Event(), threading.Event()
+    mp.setattr(ingest, 'has_room', lambda *a, **k: True); mp.setattr(ingest, 'first_ask', lambda *a, **k: 'Move the renewal call')
+    mp.setattr(general, 'start_session', lambda *a, **k: (at.set(), go.wait(20), mock.Mock())[2])        # ...its CLI coming up, until let go
+    ingest._spawn(ingest._auto_general, s, tid)
+    assert _in_flight(s, tid) and at.wait(5) and _rows(s, tid) == ['starting'], _rows(s, tid)
+    go.set(); assert until(lambda: 'starting' not in _rows(s, tid), 5)
+    return 'done'
+def _a_check_back(s, tid, mp):
+    from taskuary import checkback
+    seen = []
+    mp.setattr(general, 'session_for', lambda t: None)
+    mp.setattr(general, 'start_session', lambda *a, **k: mock.Mock(send_prompt=lambda *a, **k: seen.append((_in_flight(s, tid), _rows(s, tid)))))
+    checkback.fire(s, tid, 'ask Erin again')
+    assert seen == [(True, ['starting'])], seen
+    return 'done'
+def _the_house_is_full(s, tid, mp):
+    from taskuary import ingest, turnend
+    mp.setattr(ingest, 'has_room', lambda *a, **k: False)
+    turnend.start(s, tid); assert _in_flight(s, tid)                    # ...as its spawn marks it (ingest._spawn)
+    ingest._auto_general(s, tid)
+    assert s.get_dispatch(tid), 'queued for room: the drain starts it'
+    return 'done'
+def _refused(s, tid, mp):
+    def no(*a, **k): raise RuntimeError('No AI is connected')
+    mp.setattr(general, 'say_line', no)
+    with pytest.raises(RuntimeError): general.take_line(s, tid, 'Ask Erin to move the renewal call')
+    return 'done'
+def _failed_as_it_started(s, tid, mp):
+    def no(*a, **k): raise RuntimeError('the CLI did not come up')
+    mp.setattr(general, 'provider_options', lambda store: [{'pick': 'connector:1'}]); mp.setattr(general, 'start_session', no)
+    assert general.retry_turn(s, tid) and until(lambda: 'starting' not in _rows(s, tid), 5), _rows(s, tid)
+    return 'done'
+def _stopped_while_starting(s, tid, mp):
+    from taskuary import turnend
+    at, go = _gated(mp, general, '_start_behind')
+    general.take_line(s, tid, 'Ask Erin to move the renewal call', wait=False)
+    assert at.wait(5) and _in_flight(s, tid)
+    assert turnend.stop(s, tid), 'his Stop is heard while it starts'
+    assert turnend.stopped_start(s, tid), 'and the turn that begins reads it off the row'
+    go.set()
+    return 'stopped'
+def _a_restart_as_the_app_comes_up(s, tid, mp):
+    from taskuary import turnend
+    turnend.start(s, tid); assert _in_flight(s, tid)
+    turnend._BEHIND.clear()                                              # ...the process is gone, and all it held in memory with it
+    assert turnend.unowned(s) == 1
+    return 'done'
+def _a_restart_read_at_its_first_open(s, tid, mp):
+    from taskuary import chatlog, turnend
+    general.wait_line(s, tid, 'Ask Erin to move the renewal call', line_id='l-1')
+    turnend.start(s, tid); assert _in_flight(s, tid)
+    turnend._BEHIND.clear()
+    chatlog.rest(s, tid)
+    return 'done'
+STARTS = {f.__name__[1:]: f for f in (_his_line_at_rest, _his_press_queued_it, _a_check_back, _the_house_is_full, _refused, _failed_as_it_started,
+                                      _stopped_while_starting, _a_restart_as_the_app_comes_up, _a_restart_read_at_its_first_open)}
+
+
+@pytest.mark.parametrize('way', STARTS)
+def test_however_a_start_goes_its_row_says_so_and_nothing_else_is_needed(way, monkeypatch):
+    "His line, a press that queues it, a check-back, a full house, a refusal, a failure, his Stop, a restart: the row reads the truth at each step."
+    from taskuary import chatlog, taskstate, terminal, turnend
+    monkeypatch.setattr(terminal, 'SESSIONS', {})
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    rogue = watch_turns(s)
+    assert not _in_flight(s, tid)
+    last = STARTS[way](s, tid, monkeypatch)
+    assert until(lambda: not turnend.starting(s, tid), 5) and not _in_flight(s, tid), f'the start is through, and its row reads {_rows(s, tid)}'
+    assert _rows(s, tid)[-1:] == [last], f'how it went is on its row: {_rows(s, tid)}'
+    assert not taskstate.working(s, tid), 'nothing is at work, and nothing was started by itself'
+    assert [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn' and x.get('state') in chatlog.LIVE] == [], 'no turn is drawn at work'
+    assert not rogue, f"a turn's State written outside turnend: {rogue}"
+
+
+def test_a_line_accepted_behind_a_turn_at_work_is_the_start_under_it_as_that_turn_ends():
+    "His next line while a turn works: at work without a beat between the two turns - the start waits behind that turn, then is the row under it."
+    from taskuary import chatlog, conversation, turnend
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    rogue = watch_turns(s)
+    _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1')
+    turnend.start(s, tid, behind=True)
+    assert _rows(s, tid) == ['working'] and turnend.starting(s, tid), 'nothing begins over a turn at work'
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Erin is asked.')
+    assert _rows(s, tid) == ['done', 'starting'] and turnend.starting(s, tid), _rows(s, tid)
+    conversation.hear(s, tid, turn=True)
+    assert _rows(s, tid) == ['done', 'starting'], f'the turn that begins takes that row over: {_rows(s, tid)}'
+    turnend.unstart(s, tid)
+    assert _rows(s, tid) == ['done', 'done'] and not turnend.starting(s, tid) and not rogue, (_rows(s, tid), rogue)
 
 
 def test_a_turns_row_keeps_the_road_it_ran_on():
@@ -282,7 +397,7 @@ class World:
         for t in list(terminal.SESSIONS.values()):
             try: t.close()
             except Exception: pass
-        general.IDLED.pop(self.tid, None); acpcoding.IDLED.pop(self.tid, None); general.answered(self.tid, every=True); general.OPENING.discard(self.tid)
+        general.IDLED.pop(self.tid, None); acpcoding.IDLED.pop(self.tid, None); general.answered(self.tid, every=True, store=self.s)
         clipool.close('')
         shutil.rmtree(outputs.folder(self.tid), ignore_errors=True)       # ...its files: the next world's task is task 1 too
         for m in reversed(self.on): m.stop()

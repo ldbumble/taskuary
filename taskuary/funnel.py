@@ -13,7 +13,7 @@ from .card import view as card_view, waiting_row
 from datetime import datetime, timedelta
 from loguru import logger
 
-from . import kinds as task_kinds
+from . import kinds as task_kinds, turnend
 from .timewords import plural
 from .store import task_ref, auto_code_enabled
 from . import buttons, categories, lanes
@@ -669,7 +669,7 @@ def idle_state(store, tid, st=None) -> dict:
     # read "nothing has started it" - only the Tasks list showed the queue
     q = store.get_dispatch(tid) or {}
     from . import general
-    if q.get('Turn') == general.RETRY_TURN and general.at_work(tid): q = {}        # ...its try is at work now: said as live, below
+    if q.get('Turn') == general.RETRY_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
     if q:
         err = ' '.join(str(q.get('LastError') or '').split()).rstrip('.')[:160]
         short = err.split(': ', 1)[0] if len(err) > 60 else err
@@ -1000,7 +1000,7 @@ def paused_conversation(store, item: dict, st=None) -> dict:
     if task.get('Status') not in ('open', 'waiting', 'in_progress') or not store.saved_session(tid): return item
     try:
         from . import general
-        if not general.handles(task) or tid in general.OPENING or general.session_for(tid): return item
+        if not general.handles(task) or turnend.starting(store, tid) or general.session_for(tid): return item
         # ...nor one that IDLED OUT (general.idle_out): nothing stopped and nothing was saved - its agent is just not running until the next
         # input, and the task reads as the task (a reply ready, on you), never "agent stopped" or "conversation saved" (the owner, 2026-11-05)
         # ...and AS IT READ LIVE (the owner, 2026-11-07): its open question still asks you, and a turn that asked nothing is done for now

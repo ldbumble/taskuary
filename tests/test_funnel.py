@@ -5,7 +5,7 @@ import json, threading, time, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import funnel, lanes, railwalk
+from taskuary import funnel, lanes, railwalk, turnend
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -427,11 +427,11 @@ class LanesTests(unittest.TestCase):
         t = s.create_task({'Title': 'Lease renewal', 'Kind': 'reply', 'Status': 'open'}, 'o')
         m = mail(s, 'Lease renewal', who='Erin Blake', email='erin@northwind.example', tid=t)
         s.add_review({'TaskId': t, 'MessageId': m, 'Kind': 'reply', 'DraftText': '', 'Status': 'pending'})
-        general.OPENING.add(t)
+        turnend.start(s, t)
         try:
             with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
                 it = next(i for i in funnel.build(s)['items'] if i.get('tid') == t)
-        finally: general.OPENING.discard(t)
+        finally: turnend.unstart(s, t)
         self.assertEqual(it['lane'], 'working')
         self.assertNotIn('draft it', it['why'])
         funnel.invalidate()

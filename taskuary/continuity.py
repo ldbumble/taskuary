@@ -4,6 +4,7 @@ import json
 import os
 import re
 from .timewords import plural
+from . import turnend
 
 
 def context_key(store, pick, model):
@@ -39,7 +40,7 @@ def previous_work(store, limit=5):
         tid = row['TaskId']
         if general.is_dock(row): continue
         session = live.get(tid)
-        if tid in general.OPENING or (session and (getattr(session, 'mode', '') != 'assistant' or session.busy)): continue
+        if turnend.starting(store, tid) or (session and (getattr(session, 'mode', '') != 'assistant' or session.busy)): continue
         review = reviews.get(tid)
         if row['Status'] == 'done' and not review: continue
         recap = re.sub(r'^(HANDOVER NOTE|AGENT REPORT)\s*', '', row.get('Recap') or '').strip()

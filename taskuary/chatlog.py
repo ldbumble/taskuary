@@ -138,7 +138,7 @@ def forget(store, tid: int, key: str) -> None:
     "Take row `key` off task `tid`'s log: what it recorded never happened (a press withdrawn as it was made)."
     with store.lock:
         store.cx.execute('DELETE FROM chatlog WHERE TaskId=? AND Key=?', (int(tid), key))
-        store.cx.commit()
+        turnend._moved_(store, tid, key, None, None); store.cx.commit()
     _poke(store, tid)
 
 
@@ -172,6 +172,7 @@ def _update_(store, tid: int, old: dict, state, patch: dict) -> bool:
     if old['Kind'] == 'turn': _ends(new)
     if new == body and st == old['State']: return False
     store.cx.execute('UPDATE chatlog SET Body=?, State=?, Rev=Rev+1 WHERE Id=?', (json.dumps(new, default=str), st, old['Id']))
+    if old['Kind'] == 'turn' and st != old['State']: turnend._moved_(store, tid, old['Key'], old['State'], st)
     return True
 
 
@@ -625,7 +626,10 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     fresh = any(k != 'turn' and not _row(store, tid, {'line': r, 'mail': f'm:{r}', 'press': f'p:{r}'}.get(k, '')) for k, r in new)
     ahead = o and o['State'] in LIVE and not _kids(store, o) and (b.get('ahead') or b.get('cont') and not b.get('text') and not fresh)
     # ...one turn at work, ever: a turn the agent never answered is over when the next begins - before what this hand-over took is appended
-    if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
+    if any(k == 'turn' for k, _ in new) and not ahead and (old := _live(store, tid)):
+        turnend.close_row(store, tid, old['Key'], 'done')
+        # ...and a start that waited behind it is the row under it from that close (turnend._moved_): the turn that begins takes that one over
+        ahead = bool((o := open_turn(store, tid)) and o['State'] == 'starting' and json.loads(o['Body'] or '{}').get('ahead'))
     # ...what made the task stands above the first thing heard on it - a turn's start, or his line a turn is on its way for
     if any(k in ('turn', 'line') for k, _ in new): opener(store, tid, at, his=any(k == 'line' for k, _ in new))
     for k, r in new:
@@ -660,16 +664,9 @@ def _heard(store, tid: int, new: list, at: float) -> None:
 def _ahead(store, tid: int, at: float, why: dict) -> None:
     "The turn on its way under what was just pressed - the turn that begins takes this row over (_heard `ahead`); none where one is open already."
     if (open_turn(store, tid) or {}).get('State') in LIVE: return
-    if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
+    if (old := _live(store, tid)) and turnend.close_row(store, tid, old['Key'], 'done') and _live(store, tid): return     # ...begun as that one ended (turnend._moved_)
     from .events import _ns
     turnend.begin(store, tid, f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, at=at)
-
-
-@_safe
-def starting(store, tid: int) -> None:
-    """A START HIS PRESS QUEUED IS AT WORK UNDER IT FROM THAT PRESS (the owner, 2026-12-03: he pressed Trust and nothing said the agent was starting
-    for about five seconds): its turn stands starting at once, the one the start's hand-over then takes over - never a beat of nothing under it."""
-    with store.lock: _ahead(store, int(tid), time.time(), {})
 
 
 def _live(store, tid: int):
@@ -1904,6 +1901,8 @@ def rest(store, tid: int) -> None:
     if (t := _live(store, tid)):
         with store.lock: n = store.cx.execute('SELECT COUNT(*) FROM chatlog WHERE Parent=?', (t['Id'],)).fetchone()[0]
         if n or json.loads(t['Body'] or '{}').get('text'): turnend.close_row(store, tid, t['Key'], 'done')
+        # ...and one still starting with no start behind it - its turn never came, or its process went - is over too (turnend.unowned)
+        else: turnend.unowned(store, tid)
     left_note(store, tid, False)
 
 

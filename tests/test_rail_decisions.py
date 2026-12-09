@@ -10,7 +10,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import funnel, processing_unread
+from taskuary import funnel, processing_unread, turnend
 from test_funnel import ago, mail, store
 
 
@@ -407,7 +407,7 @@ def test_a_task_opened_from_search_and_typed_into_stays_and_next_never_takes_a_w
                            'Subject': f'Vendor review {n}', 'BodyText': 'x', 'Status': 'routed'})
         concierge.close_task(s, 1, 'owner'); funnel.invalidate()
         c.post('/api/walk/open', json={'key': 'task:1'}); funnel.invalidate()
-        general.reopen(s, 1, 'owner'); general.OPENING.add(1); funnel.invalidate()       # his line reopened it; its agent is at work
+        general.reopen(s, 1, 'owner'); turnend.start(s, 1); funnel.invalidate()       # his line reopened it; its agent is at work
         try:
             rail = lambda: {i.get('tid'): i.get('lane') for i in c.get('/api/funnel/pile').json()['items']}
             assert rail().get(1) == 'working'
@@ -416,4 +416,4 @@ def test_a_task_opened_from_search_and_typed_into_stays_and_next_never_takes_a_w
             # ...Next never READS it (its card came as a closed task's, an FYI): the page takes what a Next reads off the rail at the press
             assert on not in (went.get('read') or []), went.get('read')
             assert rail().get(1) == 'working', rail()                                       # ...moving on never takes live work off
-        finally: general.OPENING.discard(1)
+        finally: turnend.unstart(s, 1)

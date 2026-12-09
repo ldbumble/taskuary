@@ -18,7 +18,7 @@ def _answered(c, tid):
     got = {}
     def answered():
         got.clear(); got.update(c.get(f'/api/tasks/{tid}/assistant').json())
-        return any(m['role'] == 'assistant' for m in got.get('messages') or []) and not general.at_work(tid)
+        return any(m['role'] == 'assistant' for m in got.get('messages') or []) and not general.at_work(server.store, tid)
     until(answered, 15)
     return got
 

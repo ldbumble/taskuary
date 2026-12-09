@@ -495,7 +495,7 @@ def test_the_turn_at_work_says_when_its_agent_is_still_opening_and_what_it_is_wr
     s = MemoryStore(); tid = s.create_task({'Title': 'Plan the offsite', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
     ses = SimpleNamespace(busy=True, trace=[{'type': 'start', 'name': None, 'detail': {}}], sid='s1', last=0, task_id=tid)
     monkeypatch.setattr(general, 'session_for', lambda t: ses if t == tid else None)
-    monkeypatch.setattr(general, 'at_work', lambda t: True); monkeypatch.setattr(general, 'working', lambda st, t: True)      # ...its turn is at work
+    monkeypatch.setattr(general, 'at_work', lambda st, t: True); monkeypatch.setattr(general, 'working', lambda st, t: True)      # ...its turn is at work
     import time
     from taskuary import chatlog
     chatlog.heard(s, tid, [('turn', 'h1')], time.time()); chatlog.at_work(s, tid, 's1')       # ...in the chat's log, as its hand-over writes it

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import kinds as _kinds, llm as llm_mod, words, wrapup
+from . import kinds as _kinds, llm as llm_mod, turnend, words, wrapup
 from .buttons import label as L          # the action card's buttons by their one name (buttons.json)
 from .timewords import plural
 from .readgate import ALLOWED as READ_ALLOWED    # a held read's yes, as its card says it
@@ -271,12 +271,12 @@ def retry_turn(store, tid: int) -> bool:
     "The queued try (queue_retry), run now: Taskuary's word to the agent, never a line in his name. The row goes when a turn answers (_file)."
     t = store.get_task(tid) or {}
     if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
-    if at_work(tid): return False
-    OPENING.add(tid)
+    if at_work(store, tid): return False
+    turnend.start(store, tid)
     def go():
         try: start_session(store, tid, actor='router').send_prompt(retry_ask(tid), as_owner=False)
         except Exception as e: logger.info(f'task {tid}: the try again by itself did not answer - {e}')
-        finally: OPENING.discard(tid)
+        finally: turnend.unstart(store, tid)
     threading.Thread(target=go, daemon=True, name=f'retry-{tid}').start()
     return True
 def made_line(tid: int) -> str:
@@ -327,13 +327,13 @@ def run_kept(store, tid: int) -> bool:
     """A CHAT'S LINES NOBODY IS TAKING GO IN WHEN ITS AGENT IS READY (the owner, 2026-11-11: "yes pending should go in when agent ready"): the turn
     that would have taken them went with the process - a restart - and they wait by the box. One turn takes them all, as a turn at its end
     does: the first begins it (say_line), the rest go with it (send_prompt). Run on the waiting room's clock; True when a turn was begun."""
-    if tid in OPENING or _IN_FLIGHT.get(tid) or _at_work(_live_of(tid)): return False
+    if turnend.starting(store, tid) or _at_work(_live_of(tid)): return False
     t, kept = store.get_task(tid) or {}, waiting_lines(store, tid)
     from . import origin
     if kept and origin.keeps_him(store, tid): return False         # a task a stranger's mail started: his lines wait behind its Trust (origin.his_own)
     if not kept or not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting') or not provider_options(store): return False
     w = kept[0]
-    PRESSED[tid] = time.time(); _IN_FLIGHT[tid] = 1; OPENING.add(tid); STOP_ASKED.pop(tid, None)
+    PRESSED[tid] = time.time(); turnend.start(store, tid)
     def go():
         try: _start_line(store, tid, t, w['text'], w['files'], 'owner', w.get('line'), w['id'], {})
         except Exception as e: logger.warning(f'task {tid}: the lines that waited did not start their turn - {e}')
@@ -1144,7 +1144,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         return 'told'
     if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke'))): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
-    if start and t and not starting(tid):
+    if start and t and not starting(store, tid):
         from . import kinds
         from .server import _start_new_task
         events.commit(store, tid, events.top(store, tid))      # ...its first turn is begun on them: said there, not again in its brief
@@ -2738,11 +2738,11 @@ class GeneralSession:
         Term.look_files(self)
     def phase(self): return 'working' if self.busy else 'parked'
     def turn_mark(self): return self.last if self.alive and self.busy else None      # its turn's start (send_prompt's t0) while one is at work (turn_of)
-    # ...and a session OPENED for a turn that has not taken yet is not waiting either (OPENING): the header read "answered / waiting on
+    # ...and a session OPENED for a turn that has not taken yet is not waiting either (turnend.starting): the header read "answered / waiting on
     # you" eight seconds into a start, while the run was only about to begin (email walk 2026-10-29)
     # ...and never while an input is handed to it (hand: a mail's hand-over, a saved sign-in typed) - the task is at work by general.working,
     # and the page took this word for "agent waiting on you" over a chat that said it was working (real CLI, 2026-11-15)
-    def waiting(self): return self.alive and not self.busy and (self.spoke or self.task_id not in OPENING) and not HANDED.get(self.task_id)
+    def waiting(self): return self.alive and not self.busy and (self.spoke or not turnend.starting(self.store, self.task_id)) and not HANDED.get(self.task_id)
     # ...a turn he STOPPED that has not let go yet (its CLI takes seconds to end): busy, but no longer at work for him (take_line)
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
     def ran(self) -> str:
@@ -3004,7 +3004,7 @@ class GeneralSession:
         t0 = self.last                       # the turn's own time, kept with its record (sessionrecord.record sums them)
         self._cancel = cancel if cancel is not None else threading.Event()
         cancel = self._cancel
-        if stop_asked(self.task_id): cancel.set()      # ...his Stop, pressed while it was starting (stop_turn)
+        if turnend.stopped_start(self.store, self.task_id): cancel.set()      # ...his Stop, pressed while it was starting (turnend.stop)
         try:
             if connector_id is not None or model or pick:
                 self.select_provider(connector_id, model, pick)
@@ -3455,7 +3455,6 @@ class GeneralSession:
             if timed is not None:
                 # ...and one that RAN OUT OF TIME paused: its run ends stopped, in words that say why, on the thread it was on - so Continue
                 # resumes it with what it made, and no start queue runs a long build again from the top
-                from . import turnend
                 turnend.cut(self.store, self.task_id, self.sid, TIMED_OUT, said)
                 logger.warning(f'assistant turn on task {self.task_id} ran out of time: {e}')
                 if not is_dock(self.store.get_task(self.task_id)): self._end_soon(learn=False, report=False)
@@ -3467,7 +3466,6 @@ class GeneralSession:
                     kept, why = [x for x in self.trace if x.get('type') != 'error'], said if down else funnel.failure(said[:4000], self.task_id)['sentence']
                     say_failure(self.store, self.task_id, kept, why, bool(down), drawn=not waits); e.filed = True       # ...said: a door behind it says nothing more
                 except Exception as skipped: logger.warning(f'task {self.task_id}: the failed turn was not filed - {skipped}')
-            from . import turnend
             turnend.cut(self.store, self.task_id, self.sid, 'api', said, failed=not stopped, wire=self.wire())
             logger.warning(f'assistant turn failed on task {self.task_id}: {cause}' + (f' (the harness said: {e})' if cause is not e else ''))
             # ITS CLI DIED PART-WAY THROUGH (clipool.MID_TURN): the turn was not sent again, as it may have done some of the work.
@@ -3514,7 +3512,7 @@ class GeneralSession:
 
     def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
         """File one turn's answer: the markers a chat with no tool writes read and acted on, then its end filed as every road's (turnend.file)."""
-        from . import agenttools, turnend
+        from . import agenttools
         late = agenttools.made_late(self.store, self.task_id, self.trace, agenttools.heard(self.task_id))     # ...a call that never reached us
         let_go_retry(self.store, self.task_id)     # ...the AI answered: no try is owed any more (queue_retry)
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
@@ -3627,7 +3625,7 @@ class GeneralSession:
         if presswait.holds_task(self.store, self.task_id): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest
-        if starting(self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
+        if starting(self.store, self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
         # ...nor while the owner has a part on its page (a sign-in, a step handed over, a held act): the browser stays up until the agent answers
         return page_needs_owner(self.store, self.task_id)
@@ -3784,36 +3782,11 @@ class GeneralSession:
                 'files': [], 'browser': browserview.state(self.sid), 'work': None}
 
 
-# Walks whose opening turn is being started right now (server._walk_opens). The card posts, the
-# task exists at once, and the session follows a second or two later in the background - and the
-# pane loads its snapshot inside that gap. Without this it saw no session, concluded nothing was
-# running, never polled again, and sat on its welcome copy through the whole first answer
-# (the owner, 2026-09-14: "it looked like it did not start").
-# ...and THE MARK ITSELF IS NEWS (the owner, 2026-11-04: "the agent tab did not say 'agent starting' right away. Until 10 seconds later it just
-# opened"): a Continue or a carried-on turn holds a task here for seconds before a session exists, and nothing told the open task
-# page - it learned of the start only when the session wrote something. Marking and clearing wake its views (task-changed), as a write does.
-class _Opening(set):
-    def add(self, tid):
-        if tid not in self: super().add(tid); _opening_moved(tid)
-    def discard(self, tid):
-        if tid in self: super().discard(tid); _opening_moved(tid)
-
-def _opening_moved(tid):
-    from . import handraise
-    handraise.moved(tid)
-
-OPENING = _Opening()
-# ...EVERY KIND'S START IN FLIGHT, one mark (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there
-# should be no difference"): a coding task's reopening held a set of its own (ingest's CODING_OPENING), and the pages read neither the same way
-PRESSED = {}                 # task id -> when the owner pressed the line that started the turn in flight: that turn's clock (turn_started)
-STOP_ASKED = {}              # task id -> when: his Stop on a turn still starting (stop_turn, send_prompt) - a new press of his clears it
-STOP_KEEPS = 120             # ...seconds such a stop is kept for the turn it was pressed on
-def stop_asked(tid: int) -> bool:
-    """Was Stop pressed on the turn now beginning while it was still starting? Used once. ONLY THAT TURN'S (Windows CI, 2026-11-19: a stop
-    left by a start that never reached its prompt cancelled a later turn begun by another line): his next line clears it (take_line), and it
-    is kept only so long."""
-    return time.time() - STOP_ASKED.pop(tid, 0.) < STOP_KEEPS
-_IN_FLIGHT = {}              # task id -> lines accepted (take_line) that no turn has answered yet: OPENING stays until the last is
+# A START IN FLIGHT IS ITS TURN'S ROW (turnend.start, starting): the walk's opening turn, a Continue, a carried-on turn - whichever kind of
+# agent comes up (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there should be no difference").
+# What stays here is what that row cannot carry yet, each read by a file this change does not reach:
+OPENING = turnend._BEHIND    # ...the starts this process stands behind, by the name a locked test's teardown clears (tests/contract)
+PRESSED = {}                 # task id -> when the owner pressed the line that started the turn in flight: that turn's clock (turn_started; acpcoding reads it)
 # ...AND A MAIL HANDED TO IT IS AS A TYPED LINE (the owner, 2026-11-13: "if a new message comes in, it's like typing"): a line that joined the
 # thread was handed to the chat agent at rest (ingest._pass_general) and waited seconds for the rest of a burst before its turn began, and
 # in between the task read "agent done", Mark done lit, over a mail owed an answer. At work from the hand-over until the pass is through
@@ -3823,8 +3796,8 @@ def hand(tid: int, n: int = 1):
     k = HANDED.get(tid, 0) + n
     if k > 0: HANDED[tid] = k
     else: HANDED.pop(tid, None)
-    _opening_moved(tid)
-def starting(tid: int) -> bool: return tid in OPENING or bool(HANDED.get(tid))
+    turnend._moved(tid)
+def starting(store, tid: int) -> bool: return turnend.starting(store, tid) or bool(HANDED.get(tid))
 
 
 def reopen(store, tid: int, actor='owner', why: str = 'reopened_by_typing', detail: dict = None, also: tuple = ()) -> dict:
@@ -3894,12 +3867,12 @@ def _asks(s) -> bool:
         logger.debug(f'task {getattr(s, "task_id", "?")}: its requests were not read - {e}'); return False
 
 
-def at_work(tid: int) -> bool: return starting(tid) or _at_work(_live_of(tid))
+def at_work(store, tid: int) -> bool: return starting(store, tid) or _at_work(_live_of(tid))
 
 
 # "THE AGENT IS AT WORK" IS ONE FACT, ONE FUNCTION (the owner, 2026-11-11: a chat stood finished under a header that read "agent working", and a
 # turn spun under an answer while the header read done): the task's header and row (taskstate.TaskState.key), the chat's list
-# (conversation.items) and the road a typed line takes (take_line) all ask `working`. A start in flight (OPENING); a live session that, by its
+# (conversation.items) and the road a typed line takes (take_line) all ask `working`. A start in flight (turnend.starting); a live session that, by its
 # own word, is not waiting on the owner (what its info says - the run's word before its screen, terminal.worker_fields); or a line a live
 # agent was handed and has not begun on yet (`owed`: a pane takes seconds to say it works)
 OWED = 120                    # seconds a line handed to a live agent reads "at work" before its turn shows
@@ -3936,7 +3909,7 @@ def line_pending(store, tid: int, s=None) -> bool:
     return isinstance(s, GeneralSession) or not any(x['T'] > r['At'] for _sid, _live, steps in conversation._session_steps(store, tid) for x in steps)
 def working(store, tid: int) -> bool:
     s = _live_of(tid)
-    return starting(tid) or (s is not None and not waits(store, s)) or line_pending(store, tid, s)
+    return starting(store, tid) or (s is not None and not waits(store, s)) or line_pending(store, tid, s)
 def turn_started(tid: int):
     "The clock of the turn at work: from the press that began it (PRESSED), else the session's own start of it."
     s = _live_of(tid)
@@ -3954,7 +3927,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
     a closed task opens again (reopen), the line is kept as the owner's (wait_line - a read a millisecond later draws it), the turn is at work
-    (OPENING, from the press - PRESSED), and only then does the kind's own starter take it: a chat's turn (say_line) or a coding session's
+    (turnend.start, from the press - PRESSED), and only then does the kind's own starter take it: a chat's turn (say_line) or a coding session's
     next prompt, the session woken or reopened as needed (waitroom.deliver). How a process starts, its callbacks and its cards are the kind's;
     nothing before them is. NOTHING IS FETCHED FIRST (the owner, 2026-11-16: "tell me what to do and i will do it" drew "The newest mail could not
     be read first" over his own typed line): what he types is his, and mail that comes meanwhile reaches the agent as it arrives (waitroom).
@@ -3994,22 +3967,24 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # line under the stop, kept unheard it went down by the box, and came back up seconds later when the stopped turn ended. It begins the
     # next turn as a line that waited at the stop does (stop_turn) - heard now, taken when the session is free (send_prompt waits its lock)
     rest = not working(store, tid) or getattr(session_for(tid), 'letting_go', lambda: False)()
-    if rest: PRESSED[tid] = time.time(); STOP_ASKED.pop(tid, None)       # the turn's clock: the press - and a stop of an earlier start is over
+    if rest: PRESSED[tid] = time.time()       # the turn's clock: the press
     # ...AND HIS LINE NEVER WAITS ON IT (the owner's live task, 2026-11-12: a chat poll held its lock, the start waited 45 s on it and was
     # refused, and his line came back red with "messages are still syncing ... try again" glued to it): the line is kept and heard first,
     # the sync runs in the start (_start_line), and a sync that cannot be done goes on from what is stored, said in one plain line
     # ...AT WORK BEFORE THE LINE IS KEPT: keeping it tells every screen to read, and a read between the two drew his line with nothing at work
     # under it, so the next line he typed was taken as one sent to an agent at rest (the recorded walk, 2026-11-11)
-    _IN_FLIGHT[tid] = _IN_FLIGHT.get(tid, 0) + 1
-    OPENING.add(tid)
     # ...AN AGENT AT REST HEARS IT NOW (the owner, 2026-11-11: "where the agent listens to it is where it shows"): the line begins its turn, so it
     # stands in the chat from the press with the turn under it; one sent while a turn works waits by the box until a road takes it (take_kept)
     # ...HEARD BEFORE IT IS KEPT (the owner, 2026-11-11: "dots above the prompt starting going"): keeping it tells every screen to read, and a
     # read between the two had his line by the box, unheard, with the answer above it marked at work
+    # ...HIS LINE, AND THE START UNDER IT, IN ONE STEP (the store's lock): no read sees his line with no turn starting under it, nor that turn
+    # with no start behind it (turnend.start)
     from . import conversation
-    if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
+    with store.lock:
+        if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
+        turnend.start(store, tid, behind=not rest)
     try: wid = wait_line(store, tid, text, files, line_id)
-    except Exception: answered(tid, every=True); conversation.unhear(store, tid, [line_id]); raise
+    except Exception: answered(tid, every=True, store=store); conversation.unhear(store, tid, [line_id]); raise
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
     if text and not built:
@@ -4020,7 +3995,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
         # and on Codex a prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
         answers = ws.line_answers(store, tid, text, actor)
         if presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv')):
-            take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True)
+            take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True, store=store)
             return {'kept': wid, 'answered': True}
     if not wait:
         threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start()
@@ -4051,7 +4026,7 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
         # ...and a line kept for a box his own words fill (the owner's live task, 2026-12-08: a turn stood "starting" under his second line with
         # nothing behind it). A line queued behind a turn at work, or a pane coming up, has its worker: its row and clock stay (test_line_road)
         if out.get('state') in waitroom.HELD | {'owner_typing'} and not out.get('delivered'):
-            answered(tid, every=True)
+            answered(tid, every=True, store=store)
             from . import conversation
             conversation.unhear(store, tid, [line_id])        # ...nobody took it: it waits by the box again
         return out
@@ -4059,7 +4034,7 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
         if not handles(t):
             # ...a coding start that could not happen is said where it happened, and the line is his line of the chat, never retried on
             # every tick of the waiting room's clock (a chat's failed turn keeps its line the same way: send_prompt takes it first)
-            answered(tid, every=True)
+            answered(tid, every=True, store=store)
             take_kept(store, tid, {wid})
             from .ingest import held_start
             if not held_start(store, tid, e): store.add_comment(tid, 'router', 'agent', f"The agent did not start: {_said(e)}")
@@ -4067,20 +4042,22 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
         # it, and the header read "agent working" over it (the Neon walk, 2026-11-19) - one state, from the turn as it ended
         # ...BUT A TURN HE STOPPED ENDS ONLY ITSELF (Windows CI, 2026-11-21): the lines his stop handed over (stop_turn) start the next turn, and
         # wiped with the stopped one's, nothing was at work under them until that turn took the session - the `finally` counts what still waits
-        elif not isinstance(e, Stopped): answered(tid, every=True)
+        elif not isinstance(e, Stopped): answered(tid, every=True, store=store)
         raise
     finally:
-        if handles(t): answered(tid)
+        if handles(t): answered(tid, store=store)
 
 
-def answered(tid: int, n: int = 1, every: bool = False):
-    "A turn took (or answered) `n` of the lines accepted for it, or its start failed (`every`): the mark goes with the last of them."
+def answered(tid: int, n: int = 1, every: bool = False, store=None):
+    "A turn took (or answered) the lines accepted for it, or its start failed (`every`): the start is through with the last of them (turnend.unstart)."
     # ...THE KEPT LINES ARE THE COUNT (the recorded walk, 2026-11-11: a coding chat read "working" four minutes after its answer - a line
-    # steered into the turn was taken and never counted off): where the task's session can say what still waits, that is what is left
+    # steered into the turn was taken and never counted off): while the task's session lives and a line still waits, its start is in flight
+    # ...`store`: the caller's; a session that holds none to give (acpcoding) is answered on its own, else wherever the start stands
     st = getattr(_live_of(tid), 'store', None)
-    n = 0 if every else len(waiting_lines(st, tid)) if st is not None else _IN_FLIGHT.get(tid, n) - n
-    if n > 0: _IN_FLIGHT[tid] = n; return
-    _IN_FLIGHT.pop(tid, None); PRESSED.pop(tid, None); OPENING.discard(tid)
+    if not every and st is not None and waiting_lines(st, tid): return
+    PRESSED.pop(tid, None)
+    if (st := store or st) is not None: turnend.unstart(st, tid)
+    else: turnend.unstart_any(tid)
 
 
 # QUIET WHEN IDLE (the owner, 2026-11-05: "Just good hygiene"): a chat agent nobody has spoken to for clipool's idle period closes without a

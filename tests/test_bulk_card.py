@@ -703,7 +703,7 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         assert t.is_alive() and not got and presswait.holding(rv['ReviewId']), 'the call waits at the card'
         assert presswait.task_held(s, tid), 'and the task is his to move while it does (taskstate)'
         # ...ONE READING ON EVERY SURFACE (general.needs_him): the header and the rail read his move, and the chat no agent at work over it
-        assert general.needs_him(s, tid)['review'] == rv['ReviewId'] and not general.at_work(tid), 'the chat reads his move, never "working"'
+        assert general.needs_him(s, tid)['review'] == rv['ReviewId'] and not general.at_work(s, tid), 'the chat reads his move, never "working"'
         d = chatlog.serve(s, tid)
         assert not d['working'] and not d['started'] and not any(x['kind'] == 'turn' and x.get('state') in chatlog.LIVE for x in d['items']), \
             'no "working 3m 58s" counting under a card that waits on him (the hold probe, 2026-12-01)'

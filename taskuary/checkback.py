@@ -10,6 +10,7 @@ Nothing else moves: the task stays where it is in Tasks, nothing is sent, nobody
 from datetime import datetime
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from loguru import logger
+from . import turnend
 
 CLOSED = ('done', 'dropped')
 WHAT_CHARS = 300
@@ -138,9 +139,9 @@ def fire(store, tid: int, what: str):
     try:
         ses = general.session_for(tid)
         if ses: return ses.send_prompt(turn, brief=True)
-        general.OPENING.add(tid)
+        turnend.start(store, tid)
         try: return general.start_session(store, tid, actor='router').send_prompt(turn, brief=True)
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(store, tid)
     except general.Stopped: pass
     except Exception as e:
         logger.warning(f'check-back on task {tid} not handed to its agent: {e}')

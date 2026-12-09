@@ -418,7 +418,7 @@ class SteerGeneralTests(unittest.TestCase):
                              and not general.waiting_lines(s, tid), 20), 'the first turn is at work, its own line taken'
                 for w in ('use the March export', 'and leave Payworth out'):         # ...each gone into the turn before the next is typed: a steer each
                     general.take_line(s, tid, w, wait=False); assert until(lambda: not general.waiting_lines(s, tid), 20)
-                assert until(lambda: not general.at_work(tid) and any(c['ActorType'] == general.ASSISTANT_TYPE for c in s.list_comments(tid, internal=True)), 30)
+                assert until(lambda: not general.at_work(s, tid) and any(c['ActorType'] == general.ASSISTANT_TYPE for c in s.list_comments(tid, internal=True)), 30)
                 said = [(c['ActorType'], c['Body']) for c in s.list_comments(tid, internal=True) if c['ActorType'] in (general.USER_TYPE, general.ASSISTANT_TYPE)]
             finally:
                 for t in list(terminal.SESSIONS.values()):

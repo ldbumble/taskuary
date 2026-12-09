@@ -5,7 +5,7 @@ conversation with the owner's own line and nobody else in it but them), or when 
 Trust this task). Everyone else in a room is a stranger."""
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import messengers, origin, senders, server
+from taskuary import messengers, origin, senders, server, turnend
 from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore
 
@@ -461,7 +461,7 @@ def test_trust_on_a_held_reply_task_starts_the_agent_that_writes_the_reply():
         assert [x[0][0].__name__ for x in spawn.call_args_list] == ['_auto_general'] and spawn.call_args[0][2] == t
         assert s.get_task(t)['Kind'] == 'general' and s.get_review(rid)['Status'] == 'pending'       # the agent's to fill, for his Send
     finally:
-        general.OPENING.discard(t)
+        turnend.unstart(s, t)
         if was is not None: s.set_setting('general_auto_enabled', was, 't')
 
 

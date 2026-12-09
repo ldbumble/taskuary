@@ -492,7 +492,7 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
                         why='An agent is working on this; nothing needs your input yet')
     # ...a headless run too, and a START IN FLIGHT (general.starting - the mark taskstate reads the task at work by, 2026-11-17): a reply owed
     # with its agent coming up read "ready to send" over no draft while the task, the list and the Board said it was at work
-    elif active and (row.get('Working') or persisted_working or (tid and starting(tid))):
+    elif active and (row.get('Working') or persisted_working or (tid and starting(store, tid))):
         who = row.get('Working') or SHOWN
         card.update(kind='agent', lane='working', working=who, agent=who)
     elif active and not review:

@@ -10,7 +10,7 @@ task, a follow-up on the same subject joins - and joining never renames a task u
 import json, unittest
 from unittest import mock
 
-from taskuary import general, ingest, senders, triage
+from taskuary import general, ingest, senders, triage, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -198,7 +198,7 @@ class CarryOnOnlyForTheSameTopic(unittest.TestCase):
         out, spawned = say(self.s, 'w2', 'Also on that - they both need laptops by Monday', '2026-10-28 08:30:00', brain(SCRIPT))
         self.assertEqual(out['task_id'], self.tid)
         self.assertIn('_continue_general', spawned)
-        general.OPENING.discard(self.tid)
+        turnend.unstart(self.s, self.tid)
 
     def test_a_separate_ask_does_not(self):
         out, spawned = say(self.s, 'w2', 'The weekly analytics report is missing last Friday', '2026-10-28 09:00:00', brain(SCRIPT))

@@ -14,7 +14,7 @@ from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import kinds as task_kinds
+from . import kinds as task_kinds, turnend
 from . import buttons, config, failures, keptlists, spawn, words
 from . import mailfiles
 from .mailfiles import att_row as _att_row, att_type as _att_type, attachment_path as _attachment_path, served_type
@@ -292,6 +292,9 @@ async def _lifespan(_app):
     from . import general as _general
     try: _general.keep_cut_turns(store)
     except Exception as e: logger.warning(f'turns cut by the restart not kept: {e}')
+    # ...and a start the restart cut before its turn began reads over on its row (turnend.unowned): nothing is started because of it
+    try: turnend.unowned(store)
+    except Exception as e: logger.warning(f'starts cut by the restart not ended: {e}')
     # ...and a routine's run of steps it cut says so on its task (flow.keep_cut_runs) - never walked again by itself
     from . import flow as _flow
     try: _flow.keep_cut_runs(store)
@@ -2532,16 +2535,19 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
         rv = store.pending_review(task_id)
         return 'started' if lifted and rv and rv.get('Kind') in ('draft', 'draft_reply') and _ing.reply_to_agent(store, task_id, rv['ReviewId']) else ''
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
-    if general.starting(task_id) or _ing._TYPING.get(task_id): return 'already'
+    if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
     # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard)
-    # ...and its turn stands starting in the chat from this press (chatlog.starting): either start runs behind the answer, seconds on a cold CLI -
+    # ...and its turn stands starting in the chat from this press (turnend.start): either start runs behind the answer, seconds on a cold CLI -
     # a hand-over that already began its turn keeps that one
-    if _ing.hand_unheard(store, task_id): chatlog.starting(store, task_id); return 'handed'
+    if _ing.hand_unheard(store, task_id): turnend.ahead(store, task_id); return 'handed'
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
     if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
-    chatlog.starting(store, task_id)
     if general.handles(t): _ing._spawn(_ing._auto_general, store, task_id)
-    else: _ing._spawn(lambda: start_session(store, task_id, None, None))
+    else:
+        def go():
+            try: start_session(store, task_id, None, None)
+            finally: turnend.unstart(store, task_id)
+        turnend.start(store, task_id); _ing._spawn(go)
     return 'started'
 
 def _calendar_of(task_id: int, msgs=None):
@@ -2713,9 +2719,9 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
             # The detail page only needs lifecycle here; its terminal pane loads its own rich data.
             # Do not block selecting a task on git status.
             'session': session,
-            # ...and a start UNDER WAY before it has a session (general.OPENING: a Continue, a carried-on turn), or one waiting
+            # ...and a start UNDER WAY before it has a session (turnend.starting: a Continue, a carried-on turn), or one waiting
             # on a free agent slot: the Agent section says "Starting…" or "Waiting its turn" at once, not when the session first speaks (2026-11-04)
-            'starting': task_id in general.OPENING,
+            'starting': turnend.starting(store, task_id),
             'queued': _queued_info(store.get_dispatch(task_id)),
             # ...and ITS STATUS, said once (taskstate.status_of): the header's pill draws it as the rail, the phone and the bell say it - and
             # whether anything runs for it now (State.working), the one fact the header's "agent working" reads
@@ -2939,7 +2945,7 @@ def _assistant_payload(task_id: int, session=None, left: bool = True):
             # ...read once: the reading judges who the task's people are (brainroute.facts), a few database reads a time
             'defaultPick': pick,
             # a walk whose session is still being opened is WORK IN FLIGHT, not an idle conversation
-            'starting': task_id in general.OPENING,
+            'starting': turnend.starting(store, task_id),
             # THE RAISED HAND, where the owner is standing. The agent's question and the answers it
             # offered have been recorded since PW-225 and nothing ever showed them: the workspace got
             # the prose ("tell me when you're signed in") and the two choices it named were never
@@ -3218,7 +3224,6 @@ def assistant_seen(task_id: int):
 def assistant_cancel(task_id: int):
     """The stop button. The ONLY thing that stops an answer being written - walking away does
     not (see the stream's docstring)."""
-    from . import turnend
     return {'stopped': turnend.stop(store, task_id)}
 
 @app.post('/api/tasks/{task_id}/assistant/stream')
@@ -3598,7 +3603,7 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     if not task: raise HTTPException(404, 'task not found')
     coding = str(task.get('Kind') or '').lower() in hub_agents.CODING_KINDS
     o = _ready_ai(pick, coding)
-    from . import turnend, workerstate as ws
+    from . import workerstate as ws
     asked = [r for r in ws.status(store, task_id)['requests'] if ws.own_question(r)]     # ...its question goes on with the work (ws.carry)
     # ...AND WORK HE STOPPED IS OWED, as work at his press is (rule 13; the live app, 2026-12-08: Stop, then the pick, and his line stood unanswered)
     at_work = task.get('Status') not in ('done', 'dropped') and (store.last_worker_event(task_id, skip=ws.NOTES) or {}).get('Kind') == 'stopped'
@@ -3693,11 +3698,11 @@ def continue_work(task_id: int, body: ContinueBody = None):
                     # twice, "Failed - Claude: API Error ..." over "The session could not continue: ..." (the desktop run, 2026-11-04)
                     if not got: _walk_cannot(task_id, f'The session could not continue: {e}. Your saved conversation is still here.')
                     else: logger.info(f'task {task_id}: the continued turn failed - {e}')
-            finally: general.OPENING.discard(task_id)
+            finally: turnend.unstart(store, task_id)
         # marked HERE, as /resume and the walk are: the page reloads the conversation the moment this answers, before the thread has
         # a session, read "nothing running" and never looked again - Continue and Try again left the new turn unseen (the agents walk,
         # 2026-10-26)
-        general.OPENING.add(task_id)
+        turnend.start(store, task_id)
         threading.Thread(target=go, daemon=True, name=f'continue-{task_id}').start()
         store.audit('task', task_id, 'continue-work', ACTOR, detail={'kind': 'general', 'note': False})
         from . import outcomes
@@ -3757,7 +3762,7 @@ def _resume_assistant(task_id):
     except Exception as e:
         _walk_cannot(task_id, f'The session could not resume: {e}. Your saved conversation is still here.')
     finally:
-        general.OPENING.discard(task_id)
+        turnend.unstart(store, task_id)
 
 
 @app.post('/api/tasks/{task_id}/resume')
@@ -3773,18 +3778,18 @@ def resume_previous_work(task_id: int, background: BackgroundTasks):
         # pick up - and picking it up means there is live work again, so the task comes back to the
         # work tab rather than running invisibly behind a done row (the owner, 2026-09-15).
         reopened = task.get('Status') not in ('open', 'waiting', 'in_progress')
-        if task_id in general.OPENING or any(s.task_id == task_id and s.alive for s in list(hub_term.SESSIONS.values())):
+        if turnend.starting(store, task_id) or any(s.task_id == task_id and s.alive for s in list(hub_term.SESSIONS.values())):
             return {'action': 'open', 'taskId': task_id}
         if general.handles(task) and not general.provider_options(store):
             raise HTTPException(422, f"Connect an AI under {words.name('ai')} to resume this work.")
         if reopened: store.update_task(task_id, {'Status': 'in_progress'}, ACTOR)
-        general.OPENING.add(task_id)
+        turnend.start(store, task_id)
     if general.handles(task):
         background.add_task(_resume_assistant, task_id)
     else:
         sent = continuity.sent_block(store, task_id, quote=0, cmd='`taskuary --follow-up --reply "<text>"`')
         try: continue_task(task_id, CodeBody(instruction=continuity.RESUME_PROMPT + (f'\n\n{sent}' if sent else '')))
-        finally: general.OPENING.discard(task_id)
+        finally: turnend.unstart(store, task_id)
     return {'action': 'open', 'taskId': task_id}
 
 
@@ -5158,12 +5163,11 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
             def turn():
                 brief = not typed or body.app_words
                 try: session.send_prompt(prompt, attachments=files or None, brief=brief)     # ...his files ride as the turn's own (send_prompt's attachments)
-                finally: general.OPENING.discard(tid)
-            general.OPENING.add(tid)
-            # ...and what opens its chat with its turn starting under it are written BEFORE this answers, as Trust's start is (chatlog.starting):
+                finally: turnend.unstart(store, tid)
+            # ...and what opens its chat with its turn starting under it are written BEFORE this answers, as Trust's start is (turnend.start):
             # written by the turn behind the answer, they landed above a turn the page already drew and pushed it down (a walk, 2026-12-05)
             from . import chatlog
-            chatlog.opener(store, tid); chatlog.starting(store, tid)
+            chatlog.opener(store, tid); turnend.start(store, tid)
             background.add_task(turn)
         # the same four words every door speaks (PW-209): a reused conversation is not a new start
         return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session,
@@ -6530,7 +6534,7 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
     # and started only if its first start never went
     with _NEW_TASK_LOCK:
         new = _made_from(from_tid, title)
-        if new and (general.history(store, new) or general.starting(new) or getattr(hub_term.session_for(new), 'alive', False)):
+        if new and (general.history(store, new) or general.starting(store, new) or getattr(hub_term.session_for(new), 'alive', False)):
             return {'ok': True, 'task': task_ref(new), 'title': title, 'already': True, 'started': True,
                     'next': f'{task_ref(new)} was already started from here and is working on it - nothing new was made'}
         # ...AND THE SAME WORK ALREADY OPEN ELSEWHERE IS THAT TASK (the owner's live app 2026-11-18): the ask arrives as a message does - triage
@@ -7946,7 +7950,7 @@ def concierge_setup(body: SetupBody2, background: BackgroundTasks):
     except ValueError as e: raise HTTPException(422, str(e))
     # marked HERE, not in the background task: the pane loads its snapshot within a second of this
     # response and has to be told that a session is coming, or it stops looking for one
-    general.OPENING.add(made['taskId'])
+    turnend.start(store, made['taskId'])
     background.add_task(_walk_opens, made['taskId'], body.text)
     return made
 
@@ -7984,7 +7988,7 @@ def _walk_opens(task_id: int, text: str):
             # breath is indistinguishable from one still thinking: an empty pane either way.
             _walk_cannot(task_id, f'The walk could not start: {str(e)[:200]}')
     finally:
-        general.OPENING.discard(task_id)
+        turnend.unstart(store, task_id)
 
 
 def _walk_cannot(task_id: int, why: str):
@@ -12367,7 +12371,6 @@ def cancel_task_agent(task_id: int):
     """Stop THIS TURN of a coding session over ACP (acpcoding.py): session/cancel - the conversation stays, and what is typed next carries
     on. A pty's turn is stopped by the key its CLI stops on, Esc - the x on the turn was the one stop left there and did nothing (the owner,
     2026-11-10: "we should have x button for agent to stop in middle of the work"); the session itself ends at /agent/stop."""
-    from . import turnend
     return {'stopped': turnend.stop(store, task_id)}
 
 @app.post('/api/tasks/{task_id}/agent/stop')

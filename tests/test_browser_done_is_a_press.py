@@ -102,11 +102,11 @@ class DoneIsAPress(unittest.TestCase):
         def told(text, as_owner=True, **k): begun.set(); go.wait(5); self.told.append((text, as_owner))
         self.sess.send_prompt = told
         rid = self.turn()
-        self.assertFalse(general.starting(self.tid))
+        self.assertFalse(general.starting(self.s, self.tid))
         self.assertTrue(ws.answer(self.s, self.tid, rid, '', press=True)['delivered'])
-        self.assertTrue(general.starting(self.tid), 'at work from the press, before the agent has been told')
+        self.assertTrue(general.starting(self.s, self.tid), 'at work from the press, before the agent has been told')
         self.assertTrue(begun.wait(5)); go.set(); self.heard()
-        self.assertTrue(until(lambda: not general.starting(self.tid), 5), 'and no longer once it has handed on')
+        self.assertTrue(until(lambda: not general.starting(self.s, self.tid), 5), 'and no longer once it has handed on')
 
     def test_a_page_that_moved_on_without_his_press_leaves_his_step_standing_and_his_press_tells_what_it_shows(self):
         # walk 7, 2026-11-23: the page turned into a browser error and the chat read "You did the step on" it - he had pressed nothing. The walk,
@@ -285,7 +285,7 @@ class DoneIsAPress(unittest.TestCase):
             until(lambda: pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid), 5)
             self.assertTrue(th.is_alive(), 'the call waits at his step')
             self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
-            self.assertFalse(general.at_work(self.tid), 'the chat: no turn at work drawn over his step')
+            self.assertFalse(general.at_work(self.s, self.tid), 'the chat: no turn at work drawn over his step')
             ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
             th.join(10)
             self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])

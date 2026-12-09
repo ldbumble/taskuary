@@ -5,6 +5,7 @@ fixture browser connections, but application code cannot open a TCP connection t
 a connector, model provider, owner server, or local bridge.
 """
 from __future__ import annotations
+from taskuary import turnend
 
 import asyncio
 import os
@@ -108,10 +109,10 @@ def _install_fresh_routes(app, store):
             store.enqueue_dispatch(tid, None, "assistant", "2 agents are already running")
             store.add_comment(tid, "router", "agent", "Waiting its turn: 2 agents are already running, and it starts by itself when there is room.")
             return {"queued": True}
-        general.OPENING.add(tid)
+        turnend.start(store, tid)
         def start():
             try: time.sleep(float(body.get("hold") or 0)); ingest._auto_general(store, tid)
-            finally: general.OPENING.discard(tid)
+            finally: turnend.unstart(store, tid)
         threading.Thread(target=start, daemon=True).start()
         return {"opening": True}
 
@@ -675,9 +676,9 @@ def _install_fresh_routes(app, store):
         n = chatlog.step(store, tid, "fx-wait", "c1", {"k": "tool", "name": "mcp__taskuary__browser", "text": "open",
                                                        "args": {"act": "open", "url": "https://www.youtube.example/results?search_query=MSO+explained"}})
         with store.lock: store.cx.execute("UPDATE chatlog SET At=At-? WHERE Id=?", (float(body.get("secs") or 25), n)); store.cx.commit()
-        # ...and the task at work, as it is while its call runs (no session of a real agent: OPENING alone says it)
+        # ...and the task at work, as it is while its call runs (no session of a real agent: its start in flight alone says it)
         from taskuary import general
-        general.OPENING.add(tid)
+        turnend.start(store, tid)
         return {"taskId": tid}
 
     @app.post("/api/fixture/agent-says")

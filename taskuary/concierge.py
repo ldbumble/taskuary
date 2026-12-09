@@ -916,7 +916,7 @@ def cannot(item: dict | None, verb: str, store=None) -> str:
     if verb == 'report_off' and not _report_on(store, item):
         return f"There's no report on {what} running on its clock to switch off."
     # ...an agent still WORKING on it takes the words as its next prompt (agent.tell, the owner 2026-11-02)
-    if verb == 'answer_agent' and item.get('kind') != 'agent' and not (item.get('tid') and _on_task(item['tid'])):
+    if verb == 'answer_agent' and item.get('kind') != 'agent' and not (item.get('tid') and _on_task(item['tid'], store)):
         return f"There's nothing to answer on {what} - nothing on it is waiting for an answer."
     # SEND AND CLOSE is Close out's other send (the owner, 2026-11-03): a reply drafted on a task - never a close-out's merge, one email of
     # several (slots.py) or a question parked for the sender - and wherever Send itself could not go, nor can it
@@ -955,7 +955,7 @@ def cannot(item: dict | None, verb: str, store=None) -> str:
             block = outbound.send_block(store, capabilities.draft_channel(store, item['rid'])) or 'its channel cannot deliver a reply'
             return f"The draft on {what} cannot be sent from here - {block}."
     # an agent already RUNNING on the task is not handed it again (the owner, 2026-10-01) - the dispatch door refuses it too
-    if verb in ('coding_agent', 'regular_agent') and item.get('tid') and _on_task(item['tid']):
+    if verb in ('coding_agent', 'regular_agent') and item.get('tid') and _on_task(item['tid'], store):
         return f"{what} is already being worked on - it is not handed off a second time."
     if verb == 'coding_agent' and store is not None:
         # no coding tool connected: there is no coding agent to offer at all - not even as an alternative (2026-10-16)
@@ -1263,7 +1263,7 @@ def _shows(store, it: dict, b: str, known: dict = None) -> bool:
     task = lambda: once('task', lambda: store.get_task(int(tid)) or {})
     saved = lambda: once('saved', lambda: store.resumable_session(tid))
     if b == 'reopen': return bool(it.get('closed')) or str(task().get('Status') or '') in ('done', 'dropped')
-    if b == 'stop_agent': return _on_task(tid)
+    if b == 'stop_agent': return _on_task(tid, store)
     if b == 'continue': return bool(saved()) and not _general(store, it)
     # ...and Review changes on work left to review after its session is gone (the owner, 2026-11-10: "yes, keep it"): the same fact that lights
     # it (rulebook.changes_waiting), so the lit button always has something to open - the landing card's own diff (TaskPage `diff`)
@@ -1272,7 +1272,7 @@ def _shows(store, it: dict, b: str, known: dict = None) -> bool:
         return _agent_holds(store, it) or bool(saved()) or bool(tid and rulebook.changes_waiting(store, int(tid)))
     if b == 'share': return _agent_holds(store, it) or bool(saved())
     # Share stands on a task's row whenever no agent is at work on it (TaskPage: a Result to share, or a summary to email)
-    if b == 'share_result': return not _on_task(it['tid'])
+    if b == 'share_result': return not _on_task(it['tid'], store)
     if b == 'attach': return bool(it.get('rid'))
     # Copy is a draft's that cannot be sent from here (ReviewDecision, the owner 2026-10-22) - it stood on every task's list of buttons
     if b == 'copy': return bool(it.get('rid')) and cannot(it, 'approve', store)
@@ -1451,7 +1451,7 @@ def continuable(store, tid) -> bool:
     "A stopped agent's work can be picked up: a coding session's own CLI conversation, or a general agent's saved chat with nothing live on it."
     if store.resumable_session(tid): return True
     t = store.get_task(tid) or {}
-    return general.handles(t) and not _on_task(tid) and bool(general.chat_rows(store, tid, run=True))
+    return general.handles(t) and not _on_task(tid, store) and bool(general.chat_rows(store, tid, run=True))
 
 
 def _did(store, tid: int, said: str, kind: str, outcome: dict | None = None) -> dict:
@@ -1539,7 +1539,7 @@ def _stop_now(store, tid: int, item: dict | None, t: int | None, actor: str) -> 
     desk (b757c3e0d), so there was no button to light, and the Assistant answered "Stopping it." over an agent it never touched. A typed
     put-down acts (2026-10-23); this is one. No agent running is said, never pretended."""
     ref = task_ref(t) if t else ''
-    if not t or not _on_task(t): say_ = f"No agent is running{' on ' + ref if ref else ''} - nothing to stop."
+    if not t or not _on_task(t, store): say_ = f"No agent is running{' on ' + ref if ref else ''} - nothing to stop."
     elif turnend.stop(store, int(t)): say_ = f"Stopped the agent on {ref} - type to it to carry on."
     else: say_ = f"The agent on {ref} did not stop - press the x on its turn."
     record_related(store, tid, item, 'assistant', say_)
@@ -1941,7 +1941,7 @@ def _named(files) -> str:
 def _opened(store, tid: int, target: int) -> dict:
     "The task brought up as a press of its rail row does, and where his words go there - nothing written in it."
     t = store.get_task(int(target)) or {}
-    live = _on_task(int(target)) or t.get('RunStatus') == 'running' or _queued(store, int(target))
+    live = _on_task(int(target), store) or t.get('RunStatus') == 'running' or _queued(store, int(target))
     said = f"Opened {task_ref(int(target))} - {'its agent hears what you type in its box' if live else 'type it in its box'}."
     record(store, tid, 'assistant', said)
     return {'say': said, 'options': [], 'chips': [], 'decision': None, 'open': f'#task={int(target)}'}
@@ -1960,7 +1960,7 @@ def _tell_now(store, tid: int, target: int, said: str, actor: str, owner: str = 
     o = r.get('outcome') or {}
     when = ('it has them now' if o.get('delivered') else
             "they wait until you trust its sender" if o.get('state') == 'held_stranger' else
-            'they go in when its agent starts - it waits its turn' if _queued(store, target) and not _on_task(target) else
+            'they go in when its agent starts - it waits its turn' if _queued(store, target) and not _on_task(target, store) else
             'they go in when it stops at its prompt')
     sent = f" with {_named(o.get('files'))}" if o.get('files') else ''
     # ...and on the phone, that its answer comes back there (general.to_agent made the promise; remote_assistant.turn_ended keeps it)
@@ -3741,13 +3741,13 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
             if who and not person(store, who):
                 raise CallMiss(f"Nobody called {who} has written here, so there is no address to hand {named} to - {kind} takes an "
                                "email address as `who`. Nothing was written.")
-        if kind == 'agent.stop' and not _on_task(t) and (store.get_task(t) or {}).get('RunStatus') != 'running':
+        if kind == 'agent.stop' and not _on_task(t, store) and (store.get_task(t) or {}).get('RunStatus') != 'running':
             raise CallMiss(f"No agent is running on {named} - there is nothing to stop. Nothing was changed.")
         # ...and an ANSWER with nobody to hear it (real-AI walk, 2026-10-18): "tell the agent on TQ-n ..." with no session on TQ-n
         # came back as a card, and on the next try as a coding agent nobody asked for. The fact goes back, with the real roads
         # (an agent's own card on the table was built from its live session: it is the run that asked)
         # ...and an agent waiting its turn to start hears them too: they wait in its box until it starts (_queued)
-        live = kind in ('agent.answer', 'agent.tell') and (_on_task(t) or (store.get_task(t) or {}).get('RunStatus') == 'running' or _queued(store, t))
+        live = kind in ('agent.answer', 'agent.tell') and (_on_task(t, store) or (store.get_task(t) or {}).get('RunStatus') == 'running' or _queued(store, t))
         # ...but words for an agent the owner stopped, or a restart cut off, ARE "carry on" (the overnight run, 2026-11-03: "carry on with the
         # vendor notes" was answered "press Try again or Run another agent"): its saved conversation picks up with them as the owner's note
         if kind in ('agent.answer', 'agent.tell') and not live and continuable(store, t):
@@ -4255,7 +4255,7 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     # ...and a start in flight for a line of his is over with it: the turn it was opening was stopped by the close, and the mark it left read
     # the closed task "at work" until that turn's thread let go (a stress round, 2026-11-18)
     from . import general
-    general.answered(tid, every=True)
+    general.answered(tid, every=True, store=store)
     from . import selfclose
     selfclose.unclaim(store, tid, actor)            # a finished task is nobody's to end any more
     # ...his close is HIS press only (`press`, by default when he is the actor): a road's own close - a merged PR, a workflow's end, a fold -
@@ -4718,10 +4718,10 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
-        # every other start is (OPENING), until the first turn ends
-        general.OPENING.add(made['taskId'])
+        # every other start is (turnend.start), until the first turn ends
+        turnend.start(store, made['taskId'])
         try: session = general.start_session(store, made['taskId'], actor=actor, pick=pick, model=model)
-        except Exception: general.OPENING.discard(made['taskId']); raise
+        except Exception: turnend.unstart(store, made['taskId']); raise
         def first_turn():
             try:
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the
@@ -4731,7 +4731,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
                 else: session.send_prompt(brief, brief=True)
             # ...a first turn that failed is filed on its task in plain words (send_prompt: say_failure) - nothing is left to raise into a thread
             except Exception as e: logger.info(f"task {made['taskId']}: its first turn failed - {e}")
-            finally: general.OPENING.discard(made['taskId'])
+            finally: turnend.unstart(store, made['taskId'])
         threading.Thread(target=first_turn, daemon=True).start()
         made['started'] = True
     return made

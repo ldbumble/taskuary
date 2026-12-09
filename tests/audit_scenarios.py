@@ -13,6 +13,7 @@ After every step `snap` reads what the page reads (the chat payload, the task pa
 backend and holds the snapshots to the goal rules (`broken`). The replay sheet for the page is REPLAY in this file.
 Invented people only (CLAUDE.md)."""
 import contextlib, json, os, re, shutil, subprocess, sys, threading, time
+from taskuary import turnend
 from pathlib import Path
 from unittest import mock
 
@@ -421,7 +422,7 @@ def world(backend: str, tmp: Path, monkeypatch):
                 except Exception: pass
             # ...every task it made, by id: the next test's store numbers its tasks from 1 again, and a start mark left here would be theirs
             for t in [x['TaskId'] for x in s._rows('SELECT TaskId FROM task')]:
-                general.IDLED.pop(t, None); acpcoding.IDLED.pop(t, None); general.answered(t, every=True); general.OPENING.discard(t)
+                general.IDLED.pop(t, None); acpcoding.IDLED.pop(t, None); general.answered(t, every=True); turnend.unstart(s, t)
                 from taskuary import outputs
                 shutil.rmtree(outputs.folder(t), ignore_errors=True)     # ...and the files it made: the folder is named by the task's number too
             clipool.close('')

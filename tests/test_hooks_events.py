@@ -12,7 +12,7 @@ import json, os, tempfile, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import cliinstall, hooks, terminal as term, workerstate as ws
+from taskuary import cliinstall, hooks, terminal as term, workerstate as ws, turnend
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -117,11 +117,11 @@ class QuestionAndPermissionTests(Base):
         """The recorded walk, 2026-11-12: a coding task's first turn in its terminal began before its session existed, nothing took the start's
         mark off, and the chat read "working 15m" over his sign-in."""
         from taskuary import general
-        self.session(); general.OPENING.add(self.tid); general._IN_FLIGHT[self.tid] = 1
+        self.session(); turnend.start(self.s, self.tid)
         try:
             self.fire('Stop', last_assistant_message='Payworth is on its sign-in page.')
-            self.assertNotIn(self.tid, general.OPENING)
-        finally: general.OPENING.discard(self.tid); general._IN_FLIGHT.pop(self.tid, None)
+            self.assertFalse(turnend.starting(self.s, self.tid))
+        finally: turnend.unstart(self.s, self.tid)
 
     def test_a_permission_request_names_the_tool_and_its_arguments(self):
         self.session()

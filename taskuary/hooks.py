@@ -517,7 +517,7 @@ def _events(t, p: dict) -> None:
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
             try:
                 from . import general
-                general.answered(tid, 0)
+                general.answered(tid, 0, store=st)
             except Exception as e: logger.debug(f'task {tid}: the start in flight was not let go of - {e}')
             try:                                        # the ledger: what the owner does next after a stop (outcomes.py); never breaks a hook
                 from . import ci, outcomes

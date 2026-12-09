@@ -4,7 +4,7 @@ done here") and handed on to a full agent that restarted half a minute later: tw
 every general task starts its own agent at once, and triage's class picks the gear it runs on (brainroute) - nothing else."""
 import json, threading, time
 from unittest import mock
-from taskuary import brainroute, general, ingest, llm, selfclose, senders, terminal, workerstate as ws
+from taskuary import brainroute, general, ingest, llm, selfclose, senders, terminal, workerstate as ws, turnend
 from taskuary.store import MemoryStore
 from tests.waiting import stays, until
 
@@ -126,7 +126,7 @@ def test_more_mail_after_the_session_ended_carries_the_conversation_on():
             # a waiting card waits by the box, and is heard once the card is settled - tests/test_core_scenarios.py)
             s.decide_review(s.pending_review(tid, 'draft_reply')['ReviewId'], 'rejected', None, 'owner')
             assert ingest._carry_on(s, tid, new, mid, {'intent': 'task', 'kind': 'general'}, 'triage')
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
     assert spawn.call_args[0][0] is ingest._continue_general
 
 def test_a_line_landing_mid_turn_is_passed_in_however_long_the_turn_takes():
@@ -282,9 +282,9 @@ def test_a_turn_writes_its_hand_over_down_so_a_draft_the_owner_answered_past_is_
             "...and says, as its call is made, how the draft's row reads"
             def __call__(self, sy, u, **k): seen.append((s.get_review(rv['ReviewId'])['Status'], general.working(s, tid))); return super().__call__(sy, u, **k)
         build.return_value = Seeing({**ANSWER, 'report': 'I see you answered Erin there - nothing is left.', 'draft': None})
-        general.OPENING.add(tid)
+        turnend.start(s, tid)
         try: general.session_for(tid).send_prompt('THE THREAD CHANGED: you already answered - the words of the owner:\nErin - yes, we will be there.', brief=True)
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(s, tid)
     assert seen == [('superseded', True)], seen
     assert not general.working(s, tid)
     assert proposals.passed(s.get_review(rv['ReviewId'])) and conversation.heard(s, tid, 'mail', [own]) and not s.waiting_on_owner(tid)

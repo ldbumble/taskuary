@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import chatlog
+from taskuary import chatlog, turnend
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from tests.waiting import until
@@ -417,12 +417,12 @@ def test_a_start_his_press_queued_stands_starting_from_the_press_and_is_the_turn
     from taskuary import conversation
     s, tid = world()
     s.audit('task', tid, 'origin_raised', 'owner')
-    chatlog.starting(s, tid)
+    turnend.start(s, tid)
     turns = lambda: s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))
     assert [r['State'] for r in turns()] == ['starting'], 'at work under his press from the press'
     conversation.hear(s, tid, turn=True)
     assert [r['State'] for r in turns()] == ['starting'], 'the turn that began is the one his press put up, never a second'
-    chatlog.starting(s, tid)
+    turnend.start(s, tid)
     assert len(turns()) == 1, 'a second press while it starts puts up nothing more'
 
 
@@ -459,10 +459,10 @@ def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_
     def slow(*a, **k): go.wait(10); done.set()
     with mock.patch.object(general, 'to_agent', side_effect=slow), mock.patch.object(ingest, '_typing_turn'):
         ingest._spawn(ingest._replan_pass, s, tid, {'message_id': 7}, 'Ray Colton wrote again about the ledger')
-        assert general.starting(tid), 'at work from the hand-over'
+        assert general.starting(s, tid), 'at work from the hand-over'
         go.set(); assert done.wait(10)
-        until(lambda: not general.starting(tid), 5)
-    assert not general.starting(tid) and not ingest._TYPING.get(tid), 'and no longer once its pass is through'
+        until(lambda: not general.starting(s, tid), 5)
+    assert not general.starting(s, tid) and not ingest._TYPING.get(tid), 'and no longer once its pass is through'
 
 
 def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box():

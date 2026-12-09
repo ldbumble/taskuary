@@ -3136,7 +3136,7 @@ def unseeded(t, why: str):
         t.close()
         if (n := start_afresh(t, AFRESH_LINE.format(cli=cli))): return n
     from . import general
-    general.answered(tid, every=True)
+    general.answered(tid, every=True, store=store)
     general.say_failure(store, tid, [], UNSEEDED.get(why, UNSEEDED['not_taken']).format(cli=cli))
     return None
 

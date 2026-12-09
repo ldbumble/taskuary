@@ -6,7 +6,7 @@ old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "
 import json, shutil
 from unittest import mock
 
-from taskuary import agenttools, channels, config, general, hooks, ingest, outputs, proposals, server, wrapup
+from taskuary import agenttools, channels, config, general, hooks, ingest, outputs, proposals, server, wrapup, turnend
 from taskuary.store import MemoryStore
 from test_carry_on import ingested, mail, store
 from test_freshness_walk import reads, stamp, teams_task
@@ -103,7 +103,7 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
     with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
         tid = ingest.ingest_message(s, wa('w1', 'Are we still on for Thursday?', stamp(-600)), llm=llm)['task_id']
         ingest.reply_to_agent(s, tid, s.pending_review(tid, kind='draft')['ReviewId'])          # the hand-over, as the spawn runs it
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
         for who, kind, words in ((general.BRIEF_ACTOR, general.USER_TYPE, 'brief'), ('assistant', general.ASSISTANT_TYPE, 'Drafted it.')):
             s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (stamp(-500), s.add_comment(tid, who, kind, words)))
         rid = wrapup.agent_reply(s, tid, 'Hi Erin - yes, Thursday stands.', 'assistant')['review_id']
@@ -112,7 +112,7 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
         s._exec('UPDATE review SET CreatedAt=?, DraftAt=? WHERE ReviewId=?', (stamp(-300), stamp(-300), rid))
         spawn.reset_mock()
         try: ingest.ingest_message(s, wa('w2', 'great - and can you bring the budget sheet?', stamp(-60)), llm=llm)
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(s, tid)
     # ...HER NEWER LINE WAITS BY THE BOX WHILE THE REPLY WAITS FOR HIS PRESS (the owner, 2026-12-06: while a card awaits approval the agent
     # waits and nothing happens; locked rule 3): the reply stays his to press, still the answer to her first line - never re-pinned to the
     # newer one ("written for this message") - and nobody is woken until he settles it
@@ -217,7 +217,7 @@ def chat_task(s, live=False):
         s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (stamp(-500), s.add_comment(tid, who, kind, words)))
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'ConversationId': CONV, 'Kind': 'draft_reply', 'Status': 'pending', 'SentAt': stamp(-600),
                         'DraftText': 'Hi Erin - yes, 3pm stands, and the room is booked till 4.'})
-    if live: general.OPENING.add(tid)
+    if live: turnend.start(s, tid)
     return tid, rid
 
 
@@ -234,7 +234,7 @@ def test_the_owners_line_over_a_waiting_draft_wakes_the_agent_and_nothing_else_t
     # cut the agent's draft in its name, and the agent never heard the line until something else woke it
     s = MemoryStore(); tid, rid = chat_task(s)
     try: went = say_on_chat(s)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert [w for w, _ in went] == ['_replan_general'] and 'yes 3pm, same room' in went[0][1] and 'you already answered on WhatsApp' in went[0][1]
     rv = s.get_review(rid)
     assert rv['Status'] == 'pending' and rv['DraftText'] == 'Hi Erin - yes, 3pm stands, and the room is booked till 4.'     # the agent's to keep or withdraw
@@ -248,7 +248,7 @@ def test_the_owners_line_while_a_turn_works_is_its_next_turn():
     # closing words were re-read by a side model; now the line is the agent's own next turn, queued behind the one at work
     s = MemoryStore(); tid, _ = chat_task(s, live=True)
     try: went = say_on_chat(s)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert [w for w, _ in went] == ['_replan_pass'] and 'yes 3pm, same room' in went[0][1]
 
 

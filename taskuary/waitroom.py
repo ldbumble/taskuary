@@ -219,10 +219,10 @@ def deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
     # 4 s) the turn ended and the clock's deliver read it as still waiting - the chat drew it twice. A task's deliveries take turns.
     with _DLOCK: lk = _DELIVERING.setdefault(tid, threading.RLock())
     with lk: out = _deliver(store, tid, new, pressed)
-    # ...held where nothing will take them now: kept by the box, and never "working" over nothing (general.OPENING)
+    # ...held where nothing will take them now: kept by the box, and never "working" over nothing (turnend.starting)
     if out.get('state') in HELD and not out.get('delivered'):
         from . import general
-        general.answered(tid, every=True)
+        general.answered(tid, every=True, store=store)
     return out
 
 
@@ -253,7 +253,7 @@ def _handed(store, tid: int, notes: list, how: str, takes: bool = False, into: b
     # start in flight for these lines is over - marked before they were taken, it stayed "working" for good (the recorded walk, 2026-11-11)
     from . import terminal as term
     t = next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
-    if t is not None and not term.is_acp(t) and not isinstance(t, general.GeneralSession): general.answered(tid, every=True)
+    if t is not None and not term.is_acp(t) and not isinstance(t, general.GeneralSession): general.answered(tid, every=True, store=store)
 
 
 def _shown(notes: list) -> list:

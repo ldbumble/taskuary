@@ -695,7 +695,7 @@ def done_with(store, tid: int, sid: str) -> bool:
     from . import browsergate, card, general
     try:
         if sid in FILLING or not state(sid, fresh=True).get('open'): return False
-        if general.at_work(tid) or browsergate.owner_tabs(store, tid, sid) or any(c['state'] == 'pending' for c in card.waiting(store, tid)):
+        if general.at_work(store, tid) or browsergate.owner_tabs(store, tid, sid) or any(c['state'] == 'pending' for c in card.waiting(store, tid)):
             put_away(store, tid, sid); return False
         close(sid, tid); logger.info(f'browser {sid}: closed with its tabs - the work on task {tid} is over')
         return True

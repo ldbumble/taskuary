@@ -3,7 +3,7 @@ import json, os, subprocess, tempfile, threading, time, pytest
 from pathlib import Path
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import origin, agents, terminal, hooks, floor, llm, workerstate as ws, server, config, guard
+from taskuary import origin, agents, terminal, hooks, floor, llm, workerstate as ws, server, config, guard, turnend
 from taskuary.config import home
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
@@ -206,7 +206,7 @@ def test_a_line_sent_to_a_held_task_waits_by_the_box_and_starts_nothing(monkeypa
     monkeypatch.setattr(general, 'provider_options', lambda *a, **k: [{'pick': 'cli:claude', 'type': 'cli'}])
     class Ses:
         provider, model, quick = 'Claude Code', '', False
-        def send_prompt(self, text, **kw): opening.append(t in general.OPENING)
+        def send_prompt(self, text, **kw): opening.append(turnend.starting(s, t))
         def info(self, tail=0): return {'sid': 's1'}
     monkeypatch.setattr(general, 'start_session', lambda *a, **k: started.append(a) or Ses())
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
@@ -215,7 +215,7 @@ def test_a_line_sent_to_a_held_task_waits_by_the_box_and_starts_nothing(monkeypa
         out = r.json()
         assert not out['started'] and out['held'] == origin.hold(s, t)['line']
         assert [w['text'] for w in general.waiting_lines(s, t)] == ['Reply and say thanks'], 'his line is kept'
-        assert started == [] and opening == [] and t not in general.OPENING and general.session_for(t) is None
+        assert started == [] and opening == [] and not turnend.starting(s, t) and general.session_for(t) is None
         assert taskstate.state(s, s.get_task(t)) != 'working'
 
 def test_a_chat_session_that_never_ran_a_turn_is_not_done_nor_waiting_on_him(monkeypatch):
@@ -276,7 +276,7 @@ def test_trust_with_no_agent_yet_starts_one_whose_first_turn_takes_his_line(monk
         r = TestClient(server.app).post(f'/api/tasks/{t}/trust')
         assert r.status_code == 200 and r.json()['started'] == 'started', r.text
         assert done.wait(5) and 'Reply and say thanks' in prompts[0]
-    general.OPENING.discard(t)
+    turnend.unstart(s, t)
 
 def test_trust_is_a_press_on_a_person_and_starts_their_other_held_task_too(monkeypatch):
     """The roads audit, 2026-11-19 (#6): Omar Keller wrote twice, two tasks, both held. Trust on the first remembered him (senders.vouch), but
@@ -349,7 +349,7 @@ def test_continue_on_a_held_task_says_the_hold_and_starts_no_session(monkeypatch
         n = c.post(f'/api/tasks/{t}/continue-work', json={'note': 'check the tracking number'})
     assert n.status_code == 200 and n.json()['held'] == origin.hold(s, t)['line'] and not n.json()['continued'], n.text
     assert [w['text'] for w in general.waiting_lines(s, t)] == ['check the tracking number']
-    assert opened == [] and t not in general.OPENING
+    assert opened == [] and not turnend.starting(s, t)
     assert not [x for x in s.list_comments(t, internal=True) if 'chose Resume' in (x['Body'] or '')]
 
 # ── K1 (walk 17): only a person's words sent to the task hold it, and a hold never swallows his press ─────────────────────────────

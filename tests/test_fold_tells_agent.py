@@ -8,7 +8,7 @@ import json, os, tempfile, unittest
 from unittest import mock
 
 os.environ.setdefault('TASKUARY_HOME', tempfile.mkdtemp())
-from taskuary import general, ingest, reshape
+from taskuary import general, ingest, reshape, turnend
 from taskuary.store import MemoryStore, task_ref
 
 
@@ -36,7 +36,7 @@ class FoldTellsAgentTests(unittest.TestCase):
         with mock.patch('taskuary.ingest._spawn') as spawn, \
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
             out = reshape.merge_tasks(self.s, self.a, self.b)
-        general.OPENING.discard(self.b)
+        turnend.unstart(self.s, self.b)
         return out, spawn.call_args_list
 
     def test_a_stopped_agent_gets_one_turn_with_the_fold(self):

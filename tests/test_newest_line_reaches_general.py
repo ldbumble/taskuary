@@ -8,7 +8,7 @@ was the gap: its CLI was handed only "The owner chose Resume", the new ask ridin
 import json, unittest
 from unittest import mock
 
-from taskuary import continuity, general, ingest, llm as llm_mod, senders
+from taskuary import continuity, general, ingest, llm as llm_mod, senders, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -76,7 +76,7 @@ class NextTurn(unittest.TestCase):
                   mock.patch.object(general.GeneralSession, '_file', return_value='filed'),
                   mock.patch.object(general, 'start_session', lambda st, tid, **k: own(st, tid, **{**k, 'actor': 'owner'}))]:
             p.start(); self.addCleanup(p.stop)
-        self.addCleanup(general.OPENING.clear)       # a carry-on marks its task opening until its turn runs; a test that only routes leaves it
+        self.addCleanup(turnend._BEHIND.clear)       # a carry-on marks its task opening until its turn runs; a test that only routes leaves it
 
     def carried_on(self, s, tid):
         _out, spawned = ingested(s, mail(**AGAIN))

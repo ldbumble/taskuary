@@ -59,7 +59,7 @@ def test_a_turn_his_line_began_runs_from_his_press_and_its_clock_never_moves(wor
     seen, done = [], threading.Event()
     def watch():
         while not done.is_set():
-            if general.at_work(tid) and (v := general.turn_started(tid)): seen.append(v)
+            if general.at_work(s, tid) and (v := general.turn_started(tid)): seen.append(v)
             time.sleep(0.005)                # the sleep is the point: the watcher's sampling pace
     w = threading.Thread(target=watch, daemon=True); w.start()
     pressed = time.time(); general.take_line(s, tid, 'Comment the totals function.', line_id='l-one')
@@ -798,7 +798,7 @@ def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_wh
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
     monkeypatch.setattr(clisetup, 'signed_in', lambda name: False)
-    chatlog.starting(s, tid)                                    # ...his line's turn, standing as it did on his screen
+    turnend.start(s, tid)                                    # ...his line's turn, standing as it did on his screen
     open_(s, tid, repo, seed='what is the bug here?')
     def ended():
         rows = list(s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,)))
@@ -815,7 +815,7 @@ def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(worl
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_FAIL', 'new')
     monkeypatch.setattr(clisetup, 'signed_in', lambda name: True)
-    chatlog.starting(s, tid)
+    turnend.start(s, tid)
     open_(s, tid, repo, seed='what is the bug here?')
     def ended():
         rows = list(s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,)))

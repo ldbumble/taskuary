@@ -407,10 +407,10 @@ class TaskState:
                 return (turn_outcome(store, tid) or 'agentdone') if handles(t) else 'agentdone'
         st = t.get('Status')
         if st == 'dropped': return 'dropped'
-        # ...and a start in flight for his line is at work from the press, whichever agent comes up (general.OPENING - one mark for every kind): a
+        # ...and a start in flight for his line is at work from the press, whichever agent comes up (turnend.starting - one mark for every kind): a
         # coding task read "yours" while its adapter came up, a chat "working" (the audit, 2026-11-10)
         from .general import starting
-        if starting(tid) and st in ('open', 'in_progress'): return 'working'
+        if starting(self.store, tid) and st in ('open', 'in_progress'): return 'working'
         # ...and A ROUTINE RUNNING ITS STEPS is at work with no agent at all (workflows.at_work; the walk, 2026-11-17: it read "not started yet")
         from . import workflows
         if workflows.at_work(tid) and st in ('open', 'in_progress'): return 'working'
@@ -519,7 +519,7 @@ def retrying(store, tid) -> bool:
     reads "trying again" - the header did while the rail read "Failed" and "waiting on you" (the walk, 2026-11-22)."""
     from .general import RETRY_TURN, at_work
     q = store.get_dispatch(int(tid)) if tid and hasattr(store, 'get_dispatch') else None
-    return bool(q and q.get('Turn') == RETRY_TURN and q.get('State') == 'retrying' and not at_work(int(tid)))
+    return bool(q and q.get('Turn') == RETRY_TURN and q.get('State') == 'retrying' and not at_work(store, int(tid)))
 
 
 def owes_him(store, tid) -> bool:
@@ -536,13 +536,13 @@ def working(store, tid, session: dict = None) -> bool:
     task 1536, 2026-12-02: "agent working" over a held push, steps running beside it).
     `session`: its live session's info where the caller holds it - its own `waiting` is the session's word, read as general.working reads it."""
     from . import general
-    if general.starting(int(tid)): return True
+    if general.starting(store, int(tid)): return True
     return at_work(store, tid, session) and not owes_him(store, tid)
 def at_work(store, tid, session: dict = None) -> bool:
     """Is a turn of its agent running, a card of his waiting on it or not - the chat's turn at work, held at his card (chatlog._serve); what runs
     for the task is `working`, which no card waiting on him is."""
     from . import general
-    if general.starting(int(tid)): return True
+    if general.starting(store, int(tid)): return True
     if session is None: return general.working(store, int(tid))
     # ...a session row that does not say whether it waits is waiting once quiet long enough (terminal.IDLE_WAITING), as the rail reads it
     from .terminal import IDLE_WAITING
@@ -594,10 +594,10 @@ def _session(tid: int):
     return TaskState(None, tid=tid).live
 
 
-def _moment(tid: int, live) -> str:
+def _moment(store, tid: int, live) -> str:
     "What no table holds and its status reads: its live session as the rail reads it (funnel._attention), a start in flight, a routine at work, a call held at a card."
     from . import general, presswait, workflows
-    return json.dumps([funnel._attention(live) if live else None, general.starting(tid), workflows.at_work(tid), presswait.held_keys()],
+    return json.dumps([funnel._attention(live) if live else None, general.starting(store, tid), workflows.at_work(tid), presswait.held_keys()],
                       sort_keys=True, default=str)
 
 
@@ -610,7 +610,7 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
     with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
         for tid, t in rows.items():
             live = next((o for o in observed if o.get('taskId') == tid), None) if observed is not None else _session(tid)
-            sig = _moment(tid, live)
+            sig = _moment(store, tid, live)
             if (got := kept.get(tid)) and got[0] == sig: out[tid] = got[2] and dict(got[2]); continue
             t = t or store.get_task(tid)
             # ...stamped with the mark AFTER its read: a read that files what it derived (origin._of_task) is a write, and the mark before it is stale

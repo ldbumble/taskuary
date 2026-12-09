@@ -6,7 +6,7 @@ import json, re, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import batch, context, ingest
+from taskuary import batch, context, ingest, turnend
 from taskuary.store import MemoryStore
 from tests import fake_embed
 
@@ -97,9 +97,9 @@ class WhatItWaitsOnTests(unittest.TestCase):
         mine = s.create_task({'Title': 'Harbor Bakery website', 'Summary': 'Build me a simple website for Harbor Bakery', 'Kind': 'general',
                               'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
         quiet = s.create_task({'Title': 'Renew the parking permit', 'Summary': 'Renew it before March'}, 'owner')
-        general.OPENING.add(mine)
+        turnend.start(s, mine)
         try: lines = {int(re.search(r'\(tid (\d+)\)', l)[1]): l for l in context.open_items(s)}
-        finally: general.OPENING.discard(mine)
+        finally: turnend.unstart(s, mine)
         self.assertIn('an agent is on it: working', lines[mine]); self.assertIn('| yours |', lines[mine])
         self.assertNotIn('an agent is on it', lines[quiet])
         self.assertNotIn('an agent is on it', next(l for l in context.open_items(s) if f'(tid {mine})' in l), 'gone with the agent')

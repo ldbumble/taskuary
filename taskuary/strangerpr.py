@@ -10,6 +10,7 @@ Its answer is filed on the task; the hold stands, Trust stays the way on, and hi
 run of its own (general.new_run), so the review is never a conversation the working agent resumes."""
 import json, threading
 from loguru import logger
+from . import turnend
 
 ASK = 'Is there anything risky in this pull request? Tell me what to check before I trust its author.'      # his ask, in his words' shape
 HANDS = 'Words only: this run has no tools - no shell, no files, no network. What you have is below.'
@@ -69,7 +70,7 @@ def review(store, tid) -> bool:
             store.add_comment(tid, 'router', 'agent', NO_REVIEW.format(cli=cli)); store.set_setting(KEY.format(tid), mark, 'router'); return False
         brain = llm.build_llm(store, job='coding', task_id=tid)      # no cwd, no cli_tools: the run with every tool off
         if not brain: return False
-        chatlog.starting(store, tid)
+        turnend.start(store, tid)
         try: said, ok = str(brain(str(store.doc('soul') or ''), material(store, tid, pulls)) or '').strip(), True
         except Exception as e:
             logger.warning(f'task {tid}: the read-only review failed - {e}')
@@ -85,5 +86,6 @@ def review(store, tid) -> bool:
         logger.warning(f'task {tid}: the read-only review was not filed - {e}'); return False
     finally:
         with _LOCK: _BUSY.discard(tid)
+        turnend.unstart(store, tid)
     if again: review(store, tid)
     return True

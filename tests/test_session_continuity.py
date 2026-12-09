@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import agents, continuity, general, guard, llm, server, terminal
+from taskuary import agents, continuity, general, guard, llm, server, terminal, turnend
 from taskuary.store import MemoryStore, SQLiteStore
 from backups_fixture import set_backups
 
@@ -236,7 +236,7 @@ def test_resume_starts_once_after_owner_click_and_reopens_a_finished_task():
     dismissed = task(store, Status='dropped'); seen = []
     session = mock.Mock()
     def start(st, task_id, *a, **kw):
-        assert task_id in general.OPENING; seen.append(task_id); return session
+        assert turnend.starting(store, task_id); seen.append(task_id); return session
     with mock.patch.object(server, 'store', store), mock.patch.object(general, 'provider_options', return_value=[{}]), \
          mock.patch.object(general, 'start_session', side_effect=start), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
         client = TestClient(server.app)
@@ -246,9 +246,9 @@ def test_resume_starts_once_after_owner_click_and_reopens_a_finished_task():
         assert client.post(f'/api/tasks/{finished}/resume').status_code == 200
         assert store.get_task(finished)['Status'] == 'in_progress'
         assert client.post(f'/api/tasks/{tid}/resume').status_code == 200
-        general.OPENING.add(tid)
+        turnend.start(store, tid)
         try: assert client.post(f'/api/tasks/{tid}/resume').json()['action'] == 'open'
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(store, tid)
     assert seen == [finished, tid]
     kw = session.send_prompt.call_args.kwargs
     assert (kw['as_owner'], kw['echo'], kw.get('delivery_instructions')) == (False, False, None)

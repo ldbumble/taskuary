@@ -8,7 +8,7 @@ fresh task would have started its agent by itself, never over a live session, an
 import json, tempfile, unittest
 from unittest import mock
 
-from taskuary import continuity, general, ingest, senders, terminal
+from taskuary import continuity, general, ingest, senders, terminal, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -67,7 +67,7 @@ class CarryOnTests(unittest.TestCase):
         self.assertNotEqual(s.get_task(tid)['Status'], 'done')
         self.assertTrue(any('carries on its conversation here by itself' in c['Body'] for c in s.list_comments(tid)))
         self.assertTrue(any(a['Action'] == 'auto_continue' for a in s._rows('SELECT * FROM audit WHERE EntityId=?', (str(tid),))))
-        self.assertIn(tid, general.OPENING); general.OPENING.discard(tid)
+        self.assertTrue(turnend.starting(s, tid)); turnend.unstart(s, tid)
 
     def test_new_mail_under_the_agents_standing_question_wakes_nobody(self):
         """Walk 28 (J1): the agent asked him where to pull the numbers from, and two mails on the thread each woke it, to write "I am still
@@ -145,7 +145,7 @@ class CarryOnTests(unittest.TestCase):
         from taskuary import taskstate, waiton
         s = store()
         out, _ = ingested(s, mail())
-        tid = out['task_id']; general.OPENING.discard(tid)
+        tid = out['task_id']; turnend.unstart(s, tid)
         s.add_comment(tid, 'owner', general.USER_TYPE, 'Can you draft a pilot plan for the new box?')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Asked Gail for the vendor split; waiting on her.')
         waiton.declare(s, tid, 'gail@northwind.example', 'agent')
@@ -155,7 +155,7 @@ class CarryOnTests(unittest.TestCase):
         out, spawned = ingested(s, mail(**gail), intent='fyi')
         self.assertEqual((out['task_id'], spawned), (tid, ['_continue_general']))
         self.assertTrue(any('answered what it waits on' in c['Body'] for c in s.list_comments(tid)))
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'agent')
         self.assertEqual(taskstate.state(s, s.get_task(tid)), 'queued', 'its agent owes the next move: never "agent done"')
 
@@ -173,7 +173,7 @@ class CarryOnTests(unittest.TestCase):
         erin = dict(external_id='x4', conversation_id='AAQk-spend', subject='RE: Monthly vendor spend', body='Here it is - 212 of 250 seats in use.')
         out, spawned = ingested(s, mail(**erin), intent='fyi')
         self.assertEqual((out['task_id'], spawned), (tid, ['_auto_general']))
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
 
     def test_never_over_a_live_session(self):
         s = store(); tid = finished_task(s)
@@ -199,14 +199,14 @@ class CarryOnTests(unittest.TestCase):
         ses = mock.Mock()
         with mock.patch.object(general, 'start_session', return_value=ses) as start, \
              mock.patch.object(continuity, 'news_block', return_value='NEW SINCE YOUR LAST TURN: one message'):
-            general.OPENING.add(tid)
+            turnend.start(s, tid)
             ingest._continue_general(s, tid)
         self.assertEqual(start.call_args.kwargs.get('actor'), 'router')
         args, kw = ses.send_prompt.call_args
         # the news IS the turn, filed as Taskuary's brief (2026-11-03) - and never Resume's "the owner chose Resume": nobody pressed it (2026-11-09)
         self.assertEqual(args[0], 'NEW SINCE YOUR LAST TURN: one message\n\n' + ingest.CARRY_ON_PROMPT)
         self.assertEqual((kw.get('brief'), 'delivery_instructions' in kw), (True, False))
-        self.assertNotIn(tid, general.OPENING)
+        self.assertFalse(turnend.starting(s, tid))
 
     def test_a_full_house_queues_the_carry_on_and_a_free_slot_runs_it(self):
         # ..."type to carry on" in a full house was a start nobody picked up (the owner, 2026-11-10: "job of agent is to be helpful and do as
@@ -225,7 +225,7 @@ class CarryOnTests(unittest.TestCase):
              mock.patch.object(continuity, 'news_block', return_value='NEW SINCE YOUR LAST TURN: two messages'):
             blackboard.drain(s)
         self.assertEqual(ses.send_prompt.call_args[0][0], 'NEW SINCE YOUR LAST TURN: two messages\n\n' + ingest.CARRY_ON_PROMPT)
-        self.assertIsNone(s.get_dispatch(tid)); self.assertNotIn(tid, general.OPENING)
+        self.assertIsNone(s.get_dispatch(tid)); self.assertFalse(turnend.starting(s, tid))
 
     def test_a_line_on_a_start_still_queued_says_no_agent_did_not_start(self):
         # a full house queued the task's first start, and the sender wrote again before a slot freed: the line read "No agent started: no
@@ -270,7 +270,7 @@ class CodingCarryOnTests(unittest.TestCase):
         out, spawned = ingested(s, mail(**AGAIN))
         self.assertEqual((out['task_id'], spawned), (tid, ['_continue_coding']))
         self.assertTrue(any('coding agent reopens its own session' in c['Body'] for c in s.list_comments(tid)))
-        self.assertIn(tid, general.OPENING)
+        self.assertTrue(turnend.starting(s, tid))
         # ...BY THE ONE ROAD (general.to_agent -> the waiting room -> waitroom.reopen_coding), as a typed line and an approval reach it: it
         # started the CLI itself, so nothing was written down as heard and a start that found no room was never tried again
         with mock.patch.object(terminal, 'start_on_task', return_value={}) as start, mock.patch.object(ingest, 'has_room', return_value=True): ingest._continue_coding(s, tid)
@@ -280,7 +280,7 @@ class CodingCarryOnTests(unittest.TestCase):
         self.assertIn(ingest.CARRY_ON_PROMPT, kw['instruction'])                                    # told what came in, in the carry-on's own words
         self.assertFalse(s.waiting_notes(tid))                                                      # handed over, once
         self.assertTrue(s._rows("SELECT 1 FROM heard WHERE TaskId=? AND Kind='turn'", (tid,)))      # ...and the hand-over is the ledger's
-        self.assertNotIn(tid, general.OPENING)
+        self.assertFalse(turnend.starting(s, tid))
 
     def test_a_reopen_that_finds_no_room_keeps_its_turn_and_takes_it_when_there_is(self):
         from taskuary import waitroom
@@ -299,7 +299,7 @@ class CodingCarryOnTests(unittest.TestCase):
         self.assertEqual((s.get_dispatch(tid)['Turn'], s.get_dispatch(tid)['Agent']), ('carry_on', 'coder'))
         with mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(terminal, 'start_on_task') as start: blackboard.drain(s)
         self.assertEqual(start.call_args.kwargs['resume'], 'cli-conv-1')                                    # its own session, not a fresh one
-        self.assertIsNone(s.get_dispatch(tid)); self.assertNotIn(tid, general.OPENING)
+        self.assertIsNone(s.get_dispatch(tid)); self.assertFalse(turnend.starting(s, tid))
 
     def test_a_line_whose_session_ended_reopens_it_by_itself(self):
         # ..."Continue picks it up" left the line owed with nothing running (the owner, 2026-11-10: "job of agent is to be helpful and do as much as possible")
@@ -310,7 +310,7 @@ class CodingCarryOnTests(unittest.TestCase):
                 ingest._pass_coding(s, tid, {**mail(**AGAIN), 'message_id': None})
             self.assertEqual([c[0][0].__name__ for c in spawn.call_args_list], ['_continue_coding'])
             self.assertFalse([c for c in s.list_comments(tid) if 'Continue picks it up' in c['Body']])
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(s, tid)
 
     def test_not_when_coding_starts_are_switched_off(self):
         s = store(coding_auto_enabled='0'); tid = coding_task(s, self.cwd)
@@ -342,12 +342,12 @@ class PassInTests(unittest.TestCase):
         ses, looks = mock.Mock(busy=False), []
         def session_for(t):                     # the carried-on turn takes the session on the third look, and ends two looks on
             looks.append(1); ses.busy = 3 <= len(looks) < 5; return ses
-        general.OPENING.add(tid)
+        turnend.start(s, tid)
         try:
             with mock.patch.object(general, 'session_for', side_effect=session_for), mock.patch.object(ingest.time, 'sleep'):
                 self.assertEqual(ingested(s, mail(**AGAIN))[1], ['_pass_general'])     # queued, not dropped
                 ingest._pass_general(s, tid, mail(**AGAIN))
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(s, tid)
         self.assertGreaterEqual(len(looks), 3); ses.send_prompt.assert_called_once()
 
     def test_a_line_whose_session_ended_carries_the_conversation_on(self):
@@ -360,7 +360,7 @@ class PassInTests(unittest.TestCase):
                 ingest._pass_general(s, tid, mail(**AGAIN))
             self.assertIn('price the second site', replan.call_args[0][2])
             self.assertFalse([c for c in s.list_comments(tid) if 'type to carry on' in c['Body']])
-        finally: general.OPENING.discard(tid)
+        finally: turnend.unstart(s, tid)
 
     def test_a_running_coding_agent_has_it_typed_into_its_session(self):
         s = store(); tid = finished_task(s); s.update_task(tid, {'Kind': 'coding'}, 't')
@@ -470,14 +470,14 @@ def test_two_mails_of_one_poll_are_typed_into_a_coding_session_in_the_order_they
         typed.append(m['body'])
         if len(typed) == 2: done.set()
         return True
-    general.OPENING.add(tid)
+    turnend.start(s, tid)
     try:
         with mock.patch.dict(terminal.SESSIONS, {'s-live': live}), mock.patch.object(ingest, '_said_coding', said), \
              mock.patch('taskuary.waitroom._screen', return_value=''):
             ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The first mail.', 'message_id': 11}); time.sleep(0.3)      # the sleep is the point: the two passes' beats are staggered
             ingest._spawn(ingest._pass_coding, s, tid, {'body': 'The second mail.', 'message_id': 12}); time.sleep(0.3)     # the sleep is the point: ...so the second's beat comes first
-            general.OPENING.discard(tid)               # the session is up: the second pass's beat comes round first
+            turnend.unstart(s, tid)               # the session is up: the second pass's beat comes round first
             assert done.wait(5)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert typed == ['The first mail.', 'The second mail.']
     assert not ingest._TYPING

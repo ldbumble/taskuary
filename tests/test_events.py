@@ -6,7 +6,7 @@ Invented people only."""
 import json, unittest
 from unittest import mock
 
-from taskuary import card, continuity, events, general, proposals, llm as llm_mod
+from taskuary import card, continuity, events, general, proposals, llm as llm_mod, turnend
 from taskuary.store import MemoryStore
 
 
@@ -232,14 +232,14 @@ def test_a_card_his_line_greyed_is_told_to_the_turn_that_line_begins():
     rid = s.add_review({'TaskId': tid, 'MessageId': 1, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': 'Hi Gail - Thursday works.'})
     s._exec("UPDATE review SET CreatedAt=datetime(CreatedAt, '-5 seconds') WHERE ReviewId=?", (rid,))
     events.commit(s, tid, events.top(s, tid))
-    general.OPENING.add(tid)                                  # ...as take_line does at his press, before the line is heard
+    turnend.start(s, tid)                                  # ...as take_line does at his press, before the line is heard
     try:
         line = general.new_line_id()
         conversation.hear(s, tid, [line], standing=True)
         s.add_comment(tid, 'owner', general.WAITING_TYPE, 'Reply to Gail saying yes, Thursday works')
         assert s.get_review(rid)['Status'] == 'superseded'
         told = events.take(s, tid)[0]
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     # ...said as set aside because the chat moved on - never "greyed by his line ... keep_card": nothing brings it back (the owner, 2026-11-30:
     # "You can never even relight an action card once we are past it by next turn")
     assert f'Card rv{rid} ' in told and card.view(s, s.get_review(rid))['words'] in told and 'keep_card' not in told, told

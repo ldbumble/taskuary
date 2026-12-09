@@ -8,6 +8,7 @@ road for the task page's picker, the Assistant's tool (task.defer) and the typed
 import re, threading
 from datetime import datetime, timedelta
 from loguru import logger
+from . import turnend
 
 MORNING = '07:00:00'
 NONE_WORDS = ('', 'none', 'never', 'clear', 'off', 'no')
@@ -173,9 +174,9 @@ def rest(store, tid: int) -> None:
     from . import general, terminal as term
     def go():
         end, of = time.time() + REST_WAIT, lambda: general.session_for(tid) or term.session_for(tid)
-        # ...a start still on its way (general.OPENING) is put to rest once its turn is up: pressed in the seconds an agent took to come up, the
+        # ...a start still on its way (turnend.starting) is put to rest once its turn is up: pressed in the seconds an agent took to come up, the
         # press found no session and the turn it was started for ran on (the audit, 2026-11-10)
-        while tid in general.OPENING and not getattr(of(), 'busy', False) and time.time() < end: time.sleep(0.1)
+        while turnend.starting(store, tid) and not getattr(of(), 'busy', False) and time.time() < end: time.sleep(0.1)
         live = of()
         if not live or not getattr(live, 'alive', False): return
         chat = live is general.session_for(tid)

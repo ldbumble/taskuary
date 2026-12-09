@@ -51,7 +51,7 @@ class TheList(unittest.TestCase):
         # 60 s, not 10: every test here is task 1, and a turn a loaded runner kept past 10 s ran on as the next test's extra turn (2026-11-20)
         for t in [t for t in threading.enumerate() if t.name in (f'line-{self.tid}', f'retry-{self.tid}') or t.name.startswith('wake-')]: t.join(60)
         if (g := general.session_for(self.tid)): g.close(learn=False, report=False)
-        general.drop_session(self.tid); general.IDLED.pop(self.tid, None); general.answered(self.tid, every=True); general.STOP_ASKED.pop(self.tid, None)
+        general.drop_session(self.tid); general.IDLED.pop(self.tid, None); general.answered(self.tid, every=True, store=self.s)
 
     def mail(self, body, own=False):
         n = len(self.s.list_messages(self.tid))
@@ -68,7 +68,7 @@ class TheList(unittest.TestCase):
     def told(self, n): return self.brain.calls[n].split('SOURCE MATERIAL')[0]     # what turn n says it carries, above the task's own record
     def rest(self):
         """At rest: nothing works, no line of his waits, and the turn has let go - its answer filed is not yet rest (chatlog `ending`). Let go is
-        general.working, not the session's busy (macOS CI, 0.4.2.8): busy drops in send_prompt's finally, and its line's start (OPENING) is let
+        general.working, not the session's busy (macOS CI, 0.4.2.8): busy drops in send_prompt's finally, and its line's start (turnend.start) is let
         go a beat later (answered) - a read in that beat is still `ending`, the mid-turn mail rightly by the box."""
         self.assertTrue(until(lambda: not self.list()['working'] and not general.waiting_lines(self.s, self.tid)
                               and not general.working(self.s, self.tid)), self.kinds())
@@ -396,19 +396,19 @@ class TheList(unittest.TestCase):
         def cold(*a, **k): up.wait(30); return real(*a, **k)            # ...its start held until the stop is in
         with mock.patch.object(general, 'start_session', cold):
             self.say('Set up the Monday routine.', 'l-one', wait=False)
-            self.assertTrue(until(lambda: general.starting(self.tid)))
+            self.assertTrue(until(lambda: general.starting(self.s, self.tid)))
             self.assertIsNone(general.session_for(self.tid))
             self.assertTrue(turnend.stop(self.s, self.tid), 'heard while it starts')
             self.assertIn(('press', None), [(x['kind'], x.get('state')) for x in self.list()['items']])
             up.set()
-            self.assertTrue(until(lambda: self.tid not in general.STOP_ASKED and not general.starting(self.tid)
+            self.assertTrue(until(lambda: not general.starting(self.s, self.tid)
                                   and not getattr(general.session_for(self.tid), 'busy', False)), 'the turn it was pressed on used it')
             self.rest()
         got = self.list()
         self.assertFalse([x for x in got['items'] if x['kind'] == 'turn' and 'Answer' in str(x.get('text'))], self.kinds(got))
         self.assertFalse([x for x in got['items'] if x['kind'] == 'turn' and x.get('state') == 'failed'], 'a stop is no failure')
         self.assertEqual([x['text'] for x in got['items'] if x['kind'] == 'press'], [f"You {general.PRESSES['stopped_turn']({})}."], self.kinds(got))
-        self.assertNotIn(self.tid, general.STOP_ASKED, 'used once, by the turn it was pressed on')
+        self.assertFalse(turnend.stopped_start(self.s, self.tid) and general.working(self.s, self.tid), 'used once, by the turn it was pressed on')
 
     def test_a_stopped_turn_whose_only_step_is_machinery_is_no_item_on_any_read(self):
         """The walks, 2026-11-17: he stopped a turn whose only step was Claude loading a tool (ToolSearch). The server kept it for that step, the
@@ -943,7 +943,7 @@ class TheList(unittest.TestCase):
         with mock.patch.object(general, 'take_kept', take), mock.patch.object(general, 'answered', answered), mock.patch.object(general, 'OWED', 0):
             self.brain.delay = 0
             self.assertTrue(took.wait(10))
-            self.assertTrue(until(lambda: self.tid not in general.OPENING))         # ...the turn before let go of the start
+            self.assertTrue(until(lambda: not turnend.starting(self.s, self.tid)))         # ...the turn before let go of the start
             got = self.list()
             self.assertTrue(general.working(self.s, self.tid) and got['working'], self.kinds(got))
             go.set(); self.rest()

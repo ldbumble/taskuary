@@ -5,7 +5,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import buttons, concierge, continuity, messengers, remote_assistant as ra, server
+from taskuary import buttons, concierge, continuity, messengers, remote_assistant as ra, server, turnend
 from taskuary.store import MemoryStore
 
 JID = '15550001234@s.whatsapp.net'
@@ -64,9 +64,9 @@ class OneRoadTests(unittest.TestCase):
         held = []
         with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=True),              mock.patch('taskuary.general.provider_options', return_value=['x']),              mock.patch('taskuary.general.start_session', return_value=mock.Mock()),              mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=lambda: held.append(target))):
             TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'note': 'one more thing'})
-            self.assertIn(tid, general.OPENING, 'starting from the answer on')
+            self.assertTrue(turnend.starting(s, tid), 'starting from the answer on')
             held[0]()
-        self.assertNotIn(tid, general.OPENING, 'and no longer once the turn has run')
+        self.assertFalse(turnend.starting(s, tid), 'and no longer once the turn has run')
 
     def test_a_general_continue_writes_the_owners_note_before_it_answers(self):
         """The page reads the conversation the moment /continue-work answers: the note written by the turn, once its CLI had started,
@@ -81,10 +81,10 @@ class OneRoadTests(unittest.TestCase):
              mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=lambda: held.append(target))):
             TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'note': 'look at the south office first'})
             self.assertEqual([w['text'] for w in general.waiting_lines(s, tid)], ['look at the south office first'], 'kept before the turn runs')
-            self.assertTrue(general.at_work(tid), 'and at work from the answer on')
+            self.assertTrue(general.at_work(s, tid), 'and at work from the answer on')
             held[0]()
         self.assertIsNotNone(session.send_prompt.call_args.kwargs['waiting'], 'and the turn does not write it a second time')
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
 
     def test_a_picture_with_no_note_is_his_line_too(self):
         """The attach stress round, 2026-11-18: Continue's box lets a picture go with no words ("(images)", the page says), and the server took the
@@ -122,7 +122,7 @@ class OneRoadTests(unittest.TestCase):
         self.assertTrue(out['continued'])
         args, kw = fresh.send_prompt.call_args
         self.assertTrue(args[0].endswith(continuity.RESUME_PROMPT)); self.assertEqual((kw['brief'], kw['kept']), (True, True))
-        self.assertNotIn(tid, general.OPENING)
+        self.assertFalse(turnend.starting(s, tid))
 
     def test_a_coding_agent_reopens_its_own_session_or_a_fresh_one(self):
         from taskuary import general, ingest, terminal
@@ -183,7 +183,7 @@ class OneRoadTests(unittest.TestCase):
         self.assertTrue(out['continued']); self.assertEqual(start.call_args.kwargs['pick'], 'cli:codex')
         self.assertEqual(len(said), 1, 'the work he stopped goes on, on the AI he picked')
         self.assertIn('Make it look real', general.conversation_text(s, tid), 'carrying his line')
-        general.OPENING.discard(tid)
+        turnend.unstart(s, tid)
 
     def test_a_question_standing_when_he_switches_the_model_stands_on_the_new_run(self):
         """His model switch closed the run that asked and started a new one: the question was the old run's, so it fell off his chat and the

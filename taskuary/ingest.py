@@ -15,7 +15,7 @@ from .routing import first_line, draft_task_fields, norm_subject, CHAT_CHANNELS 
 from .policy import evaluate
 from .triage import agent_words, classify_intent, person_name, sender_called, wrapper_of
 from .store import task_ref, auto_code_enabled, _now, INTERNAL_TASK_BASE
-from . import aiusage, brainroute, buttons, remind, senders, textsim, watch, wrapup, words, workstreams
+from . import aiusage, brainroute, buttons, remind, senders, textsim, turnend, watch, wrapup, words, workstreams
 from .categories import agent_word, route_head
 
 # A task the stranger gate held back (senders.known). It is a TAG rather than a column because
@@ -2385,11 +2385,11 @@ def live_agent(store, tid) -> str:
     cannot, '' when nothing is."""
     from . import general, terminal
     # ...and one that IDLED OUT is still the task's agent (general.idle_out): what comes in is its next turn, and starts it again (_pass_general)
-    # ...a start in flight is the task's agent's, whichever kind (general.OPENING - one mark for both, the owner 2026-11-10)
+    # ...a start in flight is the task's agent's, whichever kind (turnend.starting - one mark for both, the owner 2026-11-10)
     chat = general.handles(store.get_task(tid) or {})
-    if (tid in general.OPENING and chat) or general.session_for(tid) or general.idled(tid, store): return 'general'
+    if (turnend.starting(store, tid) and chat) or general.session_for(tid) or general.idled(tid, store): return 'general'
     from . import acpcoding                    # ...and a coding session over ACP that idled out, the same (acpcoding.wake)
-    if (tid in general.OPENING and not chat) or acpcoding.idled(tid, store) or any(getattr(x, 'alive', False) and x.task_id == tid for x in list(terminal.SESSIONS.values())): return 'coding'
+    if (turnend.starting(store, tid) and not chat) or acpcoding.idled(tid, store) or any(getattr(x, 'alive', False) and x.task_id == tid for x in list(terminal.SESSIONS.values())): return 'coding'
     return 'run' if any(x['Status'] == 'running' for x in store.list_runs(tid)) else ''
 
 
@@ -2536,7 +2536,7 @@ def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bo
         queue_turn(store, tid)
         store.audit('task', tid, 'auto_continue', actor, 'agent', {'message_id': mid, 'kind': 'coding' if coding else 'general', 'queued': True})
         return True
-    general.OPENING.add(tid)
+    turnend.start(store, tid)
     store.add_comment(tid, 'router', 'agent', f"{_who_said(msg)} {'answered what it waits on' if (follow or {}).get('awaited') else 'wrote again with new work'} - the "
                       + ('coding agent reopens its own session' if coding else 'assistant carries on its conversation') + ' here by itself.')
     store.audit('task', tid, 'auto_continue', actor, 'agent', {'message_id': mid, 'kind': 'coding' if coding else 'general'})
@@ -2561,8 +2561,8 @@ def queue_turn(store, tid, turn: str = '') -> None:
 def queued_turn(store, tid, turn: str, said: str = '') -> None:
     "Run a turn queue_turn held, now a slot is free: a coding task's own session reopened, else the assistant handed its turn."
     from . import general
-    if not general.handles(store.get_task(tid) or {}): general.OPENING.add(tid); return _continue_coding(store, tid, said)
-    general.OPENING.add(tid)
+    if not general.handles(store.get_task(tid) or {}): turnend.start(store, tid); return _continue_coding(store, tid, said)
+    turnend.start(store, tid)
     news, carried = carry_on_told(store, tid) if turn == 'carry_on' else ('', [])
     _replan_general(store, tid, '\n\n---\n\n'.join(x for x in [news, said] if x), mails=carried)
 
@@ -2680,7 +2680,7 @@ def owed_to(store, tid) -> str:
 def agent_on_reply(store, tid, msg: dict, mid, verdict: dict | None, actor: str, opening: bool = False) -> bool:
     """Start the agent a `task` verdict names (general or coding) on a REPLY task, where it may start by itself (auto_start_ok);
     else say why not on the task. True when one was set going. `opening`: the assistant counts as live from here, not from its
-    thread's start a beat later (general.OPENING, let go by _start_general), so a second hand-over meanwhile starts nothing."""
+    thread's start a beat later (turnend.start, let go by _start_general), so a second hand-over meanwhile starts nothing."""
     v = verdict or {}
     kind = str(v.get('kind') or '').lower()
     if v.get('degraded') or v.get('intent') != 'task' or kind not in task_kinds.AGENT: return False
@@ -2703,7 +2703,7 @@ def agent_on_reply(store, tid, msg: dict, mid, verdict: dict | None, actor: str,
                       f"drafts the reply to {owed_to(store, tid)} for your Send." + (f' Starting by itself: {who}' if who else ''))
     store.audit('task', tid, 'reply_to_agent', actor, 'agent', {'message_id': mid, 'kind': kind})
     msg['_reply_agent'] = True
-    if opening and kind != 'coding': general.OPENING.add(tid)
+    if opening and kind != 'coding': turnend.start(store, tid)
     _spawn(_auto_code if kind == 'coding' else _auto_general, store, tid)
     return True
 
@@ -2847,7 +2847,7 @@ def _pass_general(store, tid, msg: dict, turn: str = None):
     from . import general
     end = time.time() + PASS_WAIT
     # a conversation still opening (carry-on, Continue) takes ITS turn first: this one waits until that turn has the session
-    while time.time() < end and tid in general.OPENING and not getattr(general.session_for(tid), 'busy', False): time.sleep(.25)
+    while time.time() < end and turnend.starting(store, tid) and not getattr(general.session_for(tid), 'busy', False): time.sleep(.25)
     # ...and the turn that opened heard it as it began (general.send_prompt hears all that came in): that turn answers for it - "it is the
     # assistant's next turn" written under its answer was a turn nobody was going to take
     from . import conversation
@@ -2860,7 +2860,7 @@ def _pass_general(store, tid, msg: dict, turn: str = None):
     if not ses:
         # ...a session that ENDED before the line reached it is carried on as one that ends under it is (below): "type to carry on" here
         # was a turn owed with nothing running (the owner, 2026-11-10: "job of agent is to be helpful and do as much as possible")
-        if joinable(store, tid, shut=False): general.OPENING.add(tid); _replan_general(store, tid, turn or _pass_turn(msg), mails=(msg.get('message_id'),)); return
+        if joinable(store, tid, shut=False): turnend.start(store, tid); _replan_general(store, tid, turn or _pass_turn(msg), mails=(msg.get('message_id'),)); return
         store.add_comment(tid, 'router', 'agent', f"{_who_said(msg)}'s new message could not be passed in: the assistant's session ended - {general.CARRY_ON}.")
         return
     # ...AND ONE THAT COMES WHILE A TURN WORKS GOES INTO THAT TURN, as his own line does (steer), as its own event (walk 14: a colleague's new ask
@@ -2901,7 +2901,7 @@ def _pass_general(store, tid, msg: dict, turn: str = None):
         # ...the session ended under it - the agent closed its own at the end of the turn this line waited behind (the stress run,
         # 2026-11-05): the line is not lost to a Continue, it carries the conversation on in a session of its own, as a mail on a quiet task does
         if getattr(ses, "alive", True) is False and joinable(store, tid, shut=False):
-            general.OPENING.add(tid); _replan_general(store, tid, said, mails=kept); return
+            turnend.start(store, tid); _replan_general(store, tid, said, mails=kept); return
         logger.warning(f'passing a line to the assistant failed for task {tid}: {e}')
         store.add_comment(tid, 'router', 'agent', f"The assistant couldn't take {_who_said(msg)}'s new message: {_said(e)} - {general.CARRY_ON}.")
 
@@ -2920,7 +2920,7 @@ def _pass_coding(store, tid, msg: dict):
     from . import general, terminal, waitroom
     live = lambda: next((x for x in list(terminal.SESSIONS.values()) if x.task_id == tid and x.alive), None)
     end = time.time() + PASS_WAIT
-    while time.time() < end and (tid in general.OPENING or getattr(live(), 'accepted', True) is None): time.sleep(.5)
+    while time.time() < end and (turnend.starting(store, tid) or getattr(live(), 'accepted', True) is None): time.sleep(.5)
     if isinstance(mid := msg.get('message_id'), int): _typing_turn(tid, mid, end - time.time())
     t = live()
     try: chooser = bool(t) and terminal.chooser_in(waitroom._screen(t))
@@ -2965,7 +2965,7 @@ def _continue_general(store, tid, msg: dict = None, mid=None):
         # said, not retried: the next start of this agent hands it the mail this turn missed (hand_unheard)
         logger.warning(f'assistant carry-on failed for task {tid}: {e}')
         if not general.provider_down(e): store.add_comment(tid, 'router', 'agent', f"The assistant couldn't carry on by itself: {_said(e)} - {general.CARRY_ON}.")
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(store, tid)
 
 
 # ANY CHANGE ON THE THREAD WAKES ITS AGENT, WHICH RE-PLANS THE WHOLE NEXT STEP (Task 4.5, the owner 2026-11-04: "regardless of what
@@ -3034,7 +3034,7 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
         _spawn(_replan_pass, store, tid, {**msg, 'message_id': mid}, turn)
         return True
     if not has_room(store): queue_turn(store, tid, turn); return True
-    general.OPENING.add(tid)
+    turnend.start(store, tid)
     store.add_comment(tid, 'router', 'agent', ('You answered' if own else f'{_who_said(msg)} wrote') +
                       ' on the thread - the assistant looks again at what is left to do here.')
     _spawn(_replan_general, store, tid, turn, mails=(mid,))
@@ -3057,7 +3057,7 @@ def _replan_general(store, tid, turn: str, mails=()):
     except Exception as e:
         logger.warning(f'assistant re-plan failed for task {tid}: {e}')
         if not general.provider_down(e): store.add_comment(tid, 'router', 'agent', f"The assistant couldn't look again by itself: {_said(e)} - {general.CARRY_ON}.")
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(store, tid)
 
 
 # A FOLD IS NEW INPUT, ONE TURN FOR ALL OF IT (the owner, 2026-11-09): folding TQ-A into TQ-B moved A's mail and appended its ask, and B's
@@ -3094,7 +3094,7 @@ def folded_in(store, tid, src, title: str, msgs: list, result: str = '', drafts:
         _spawn(_replan_pass, store, tid, msg, turn)
         return True
     if not has_room(store): queue_turn(store, tid, turn); return True
-    general.OPENING.add(tid)
+    turnend.start(store, tid)
     store.add_comment(tid, 'router', 'agent', f'{task_ref(src)} was folded in - the assistant takes what it brought into the work here.')
     _spawn(_replan_general, store, tid, turn)
     return True
@@ -3118,7 +3118,7 @@ def _continue_coding(store, tid, said: str = ''):
     except Exception as e:
         logger.warning(f'coding carry-on failed for task {tid}: {e}')
         store.add_comment(tid, 'router', 'agent', f"The coding agent couldn't reopen its session by itself: {_said(e)} - Continue picks it up.")
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(store, tid)
 
 
 def _who(m: dict) -> str:
@@ -3523,7 +3523,7 @@ def _spawn(fn, *args, **kw):
     # ...an agent's start is at work from the moment it is set going, as a hand-over's is (agent_on_reply `opening`): read before its thread
     # had run, a mail's new task said "yours" with nothing at work for the seconds its CLI took to come up (the audit, 2026-11-10)
     from . import general
-    if fn is _auto_general: general.OPENING.add(args[1])
+    if fn is _auto_general: turnend.start(args[0], args[1])
     # ...and so is an input handed to a chat agent (general.HANDED), from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
     # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
@@ -3681,10 +3681,10 @@ def _auto_general(store, tid, brief: str = None):
             # the brief waits with it (an Advisor's idea, a routine's definition): the drain starts the agent on it, not on the bare Summary
             store.enqueue_dispatch(tid, None, 'assistant', busy_words(store), brief=brief)
             store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {busy_words(store)}, and it starts by itself when there is room.')
-            general.OPENING.discard(tid)            # queued is not live: the drain starts it
+            turnend.unstart(store, tid)            # queued is not live: the drain starts it
             return
     except Exception:
-        general.OPENING.discard(tid)                # a hand-over's hold (agent_on_reply `opening`) never outlives a start that broke
+        turnend.unstart(store, tid)                # a hand-over's hold (agent_on_reply `opening`) never outlives a start that broke
         raise
     _start_general(store, tid, brief)
 
@@ -3727,11 +3727,10 @@ def _start_general(store, tid, brief: str = None) -> bool | None:
         if not fresh:
             # ...a worked conversation was opened with no turn and idled out (the queue's retry, a full house, a restart's resume): it hears
             # what came in as an arrival does. Our own hold is let go first: the hand-over reads it as an agent already opening
-            general.OPENING.discard(tid)
+            turnend.unstart(store, tid)
             return True if hand_unheard(store, tid) else None
         if not (ask := first_ask(store, tid, brief)): return None
         session = general.start_session(store, tid, actor='router')
-        general.OPENING.discard(tid)            # a hand-over's hold (agent_on_reply `opening`): the session is live from here
         store.add_comment(tid, 'router', 'agent', 'The assistant started by itself.')
         session.send_prompt(ask, brief=True)
         return True
@@ -3741,7 +3740,7 @@ def _start_general(store, tid, brief: str = None) -> bool | None:
         from . import blackboard as bb
         bb.record_failure(store, tid, e, 'assistant', label='The assistant')
         return False
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(store, tid)
 
 
 

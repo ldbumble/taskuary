@@ -435,7 +435,7 @@ def _agent_row(store, tid) -> bool:
     """Is an agent's own row on the rail the line for this task - a live session (working or waiting on the owner), or a run
     that finished, failed or stopped? Its row already says so: "agent stopped", "finished" (the owner, 2026-10-20)."""
     from . import workerstate
-    if workerstate.on_task(tid): return True          # is an agent on it now: the one answer (workerstate.on_task)
+    if workerstate.on_task(tid, store): return True          # is an agent on it now: the one answer (workerstate.on_task)
     try:
         if workerstate.status(store, int(tid)).get('state') in AGENT_ENDED: return True
     except Exception: pass

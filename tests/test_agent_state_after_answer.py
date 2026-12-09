@@ -10,7 +10,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import general, server, terminal, workerstate as ws
+from taskuary import general, server, terminal, workerstate as ws, turnend
 from taskuary.store import MemoryStore
 from tests.test_general_turn_ends_short import a_claude, researcher, turn
 
@@ -21,7 +21,7 @@ class OpeningIsNotAnsweredTests(unittest.TestCase):
     def test_a_session_opened_for_a_turn_not_yet_taken_is_not_waiting(self):
         s = MemoryStore(); a_claude(self); tid = researcher(s)
         with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-            general.OPENING.add(tid); self.addCleanup(general.OPENING.discard, tid)
+            turnend.start(s, tid); self.addCleanup(turnend.unstart, s, tid)
             sess = general.start_session(s, tid, pick='cli:claude')
             self.assertFalse(sess.waiting())
             self.assertFalse(sess.info()['waiting'])

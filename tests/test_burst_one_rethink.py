@@ -4,7 +4,7 @@ the session is busy wait together and go in as ONE turn once it is free. Paula V
 import threading, time
 from unittest import mock
 
-from taskuary import general, ingest
+from taskuary import general, ingest, turnend
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -65,7 +65,7 @@ def test_two_mails_of_one_poll_go_in_in_the_order_they_came_whichever_thread_wak
     """Two mails of one poll on a task whose turn was still opening: each line's thread polled for the session on its own beat, and the
     one that woke first took the head of the burst - the second mail went in above the first, under "in the order they came"."""
     s = MemoryStore(); tid = s.create_task({'Title': 'Badge list', 'Kind': 'general', 'Status': 'open'}, 'router'); ses = Ses()
-    general.OPENING.add(tid)                               # ...the opening turn has the session (busy)
+    turnend.start(s, tid)                               # ...the opening turn has the session (busy)
     try:
         with mock.patch.object(general, 'session_for', return_value=ses), mock.patch.object(ingest, 'PASS_GATHER', 0.3):
             first = threading.Thread(target=ingest._pass_general, args=(s, tid, {**mail('The first mail.'), 'message_id': 11}))
@@ -74,7 +74,7 @@ def test_two_mails_of_one_poll_go_in_in_the_order_they_came_whichever_thread_wak
             first.start(); assert until(lambda: waiting(tid) == 2)
             ses.busy = False
             first.join(5); second.join(5)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert len(ses.sent) == 1, ses.sent
     assert ses.sent[0].index('The first mail.') < ses.sent[0].index('The second mail.'), ses.sent[0]
 
@@ -102,14 +102,14 @@ def test_a_mail_the_opening_turn_heard_is_not_said_to_be_the_next_turn():
     heard it when it began, and answered it. Its pass then wrote "Passed ... it is the assistant's next turn" under that answer, and no
     turn came: a line saying something was being done when nothing was."""
     s = MemoryStore(); tid = s.create_task({'Title': 'Badge list', 'Kind': 'general', 'Status': 'open'}, 'router'); ses = Ses(); ses.busy = False
-    general.OPENING.add(tid)
+    turnend.start(s, tid)
     try:
         with mock.patch.object(general, 'session_for', return_value=ses) as looked, mock.patch.object(ingest, 'PASS_GATHER', 0.1):
             t = threading.Thread(target=ingest._pass_general, args=(s, tid, {**mail('The second mail.'), 'message_id': 12})); t.start()
             assert until(lambda: looked.called)    # ...it waits for the turn that is opening (its first look for the session)
             s._exec('INSERT INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (tid, 'mail', '12', time.time(), 1, 0, ''))
-            general.OPENING.discard(tid)           # the opening turn heard it, answered, and let go
+            turnend.unstart(s, tid)           # the opening turn heard it, answered, and let go
             t.join(5)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert ses.sent == []
     assert not [c['Body'] for c in s.list_comments(tid) if 'Passed' in c['Body']]

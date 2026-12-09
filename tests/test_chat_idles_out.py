@@ -9,7 +9,7 @@ Then the owner types a correction, or the sender writes again, and the same run 
 import json, unittest
 from unittest import mock
 
-from taskuary import clipool, continuity, general, ingest, llm as llm_mod, senders, terminal, workerstate as ws
+from taskuary import clipool, continuity, general, ingest, llm as llm_mod, senders, terminal, workerstate as ws, turnend
 from taskuary.store import MemoryStore
 
 
@@ -50,7 +50,7 @@ class IdleOut(unittest.TestCase):
 
     def end(self):
         if (g := general.session_for(self.tid)): g.close(learn=False, report=False)
-        general.drop_session(self.tid); general.IDLED.pop(self.tid, None); general.OPENING.discard(self.tid)
+        general.drop_session(self.tid); general.IDLED.pop(self.tid, None); turnend.unstart(self.s, self.tid)
 
     def later(self, secs=61): return self.ses.last + secs
 
@@ -70,11 +70,11 @@ class IdleOut(unittest.TestCase):
         """IS AN AGENT ON THIS TASK NOW is one answer (workerstate.on_task): idled out, the page read idle while the phone, reading the row's
         lane the rail last stood with, said "working" over it."""
         from taskuary import concierge, funnel, remote_assistant as ra
-        self.assertTrue(ws.on_task(self.tid))
+        self.assertTrue(ws.on_task(self.tid, self.s))
         row = next((i for i in funnel.pile(self.s).get('items') or [] if i.get('tid') == self.tid), None) or {'tid': self.tid}
         with mock.patch.object(clipool, 'close'): general.idle_sweep(self.later())
-        said = {'page': general.working(self.s, self.tid), 'rail': concierge._on_task(self.tid),
-                'phone': ra.held({**row, 'lane': 'working'}), 'one': ws.on_task(self.tid)}
+        said = {'page': general.working(self.s, self.tid), 'rail': concierge._on_task(self.tid, self.s),
+                'phone': ra.held({**row, 'lane': 'working'}, self.s), 'one': ws.on_task(self.tid, self.s)}
         self.assertEqual(said, dict.fromkeys(said, False))
 
     def test_an_idle_session_closes_quietly_after_the_period(self):

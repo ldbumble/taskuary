@@ -9,7 +9,7 @@ sent and the task never closed by it.
 import json, unittest
 from unittest import mock
 
-from taskuary import channels, general, ingest, senders, verdicts
+from taskuary import channels, general, ingest, senders, verdicts, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -56,12 +56,12 @@ def drafted_task(s, card=True):
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted a reply: it ships next week.')
     mid = s.list_messages(tid)[0]['MessageId']
     rid = card and s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - it ships next week.'})
-    general.OPENING.discard(tid)
+    turnend.unstart(s, tid)
     return tid, rid
 
 
 class ThreadChangeReplans(unittest.TestCase):
-    def tearDown(self): general.OPENING.clear()
+    def tearDown(self): turnend._BEHIND.clear()
 
     def test_someone_else_answering_wakes_the_agent_once_with_the_change(self):
         s = store(); tid, _ = drafted_task(s, card=False)
@@ -72,7 +72,7 @@ class ThreadChangeReplans(unittest.TestCase):
         self.assertIn('Gail Moreno - answered: it ships Friday', turn)                    # triage's reading rides with it
         self.assertIn("THE THREAD CHANGED: Gail Moreno wrote on this task (by Email) - their words, not the owner's", turn)   # the fact; re-planning is the agent's
         self.assertNotIn('TASKUARY-SUMMARY', turn)                 # ...how a turn ends is said once, in the startup context (selfclose.SUMMARY_LINE)
-        self.assertIn(tid, general.OPENING)
+        self.assertTrue(turnend.starting(s, tid))
 
     def test_under_a_reply_that_waits_for_his_send_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):
         """The owner, 2026-12-03: what comes in while a card waits is a pending input by the box - the card stands as shown, lit - and
@@ -85,7 +85,7 @@ class ThreadChangeReplans(unittest.TestCase):
         _out, more = ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Ray Colton',
                                          'from_email': 'ray@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
         self.assertFalse({'_replan_general', '_replan_pass'} & set(names(calls) + names(more)), 'nothing wakes it while a card waits')
-        self.assertNotIn(tid, general.OPENING)
+        self.assertFalse(turnend.starting(s, tid))
         self.assertTrue(chatlog.card_waits(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')
         with mock.patch.object(senders, 'wrote_to', return_value=True), \
              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):

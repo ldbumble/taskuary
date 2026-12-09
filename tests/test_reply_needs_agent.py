@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import general, ingest, responder, senders
+from taskuary import general, ingest, responder, senders, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -192,7 +192,7 @@ def arrived(s, m, llm, wrote=True):
     with mock.patch('taskuary.ingest._spawn', spawn), mock.patch.object(senders, 'wrote_to', return_value=wrote), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         out = ingest_message(s, m, llm=llm)
-    general.OPENING.discard(out.get('task_id'))               # no thread ran the start that lets it go
+    turnend.unstart(s, out.get('task_id'))               # no thread ran the start that lets it go
     return out, went
 
 
@@ -204,8 +204,8 @@ def test_a_new_tasks_agent_is_at_work_from_the_moment_it_is_set_going():
     with mock.patch.object(ingest, '_auto_general', side_effect=lambda *a: gate.wait(5)), mock.patch.object(senders, 'wrote_to', return_value=True), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         tid = ingest_message(s, mail(body='Can you draft a pilot plan for the new site?'), llm=says(intent='task', kind='general'))['task_id']
-        try: assert general.at_work(tid), 'at work before its thread has run'
-        finally: gate.set(); general.OPENING.discard(tid)
+        try: assert general.at_work(s, tid), 'at work before its thread has run'
+        finally: gate.set(); turnend.unstart(s, tid)
 
 
 def test_a_reply_that_reads_as_steering_an_ai_starts_no_agent_by_itself():
@@ -275,7 +275,7 @@ def test_a_question_on_a_coding_task_whose_agent_stopped_carries_that_agent_on()
     s.set_setting('coding_auto_enabled', '1', 't')
     with mock.patch.object(ingest, '_resumable_coding', return_value=(True, '')), mock.patch.object(ingest, 'has_room', return_value=True):
         try: _rv, went, ok = handed(s, tid)
-        finally: general.OPENING.discard(tid)          # the start is mocked away, so nothing lets go of it
+        finally: turnend.unstart(s, tid)          # the start is mocked away, so nothing lets go of it
     assert ok and went == ['_continue_coding'], (went, lines(s, tid))
     assert any('the coding agent reopens its own session here by itself' in x for x in lines(s, tid))
 
@@ -334,9 +334,9 @@ def test_a_reply_owed_on_a_general_task_starts_the_assistant_once_told_the_reply
 
 def test_a_reply_owed_under_a_live_agent_starts_nothing_new():
     s = store(); tid = general_ask(s, kind='general')
-    general.OPENING.add(tid)
+    turnend.start(s, tid)
     try: _rv, spawned, went = handed(s, tid)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
     assert not went and spawned == [] and not s.task_has_tag(tid, ingest.REPLY_TAG)
 
 
@@ -344,7 +344,7 @@ def test_a_reply_owed_on_a_coding_task_nothing_ran_on_starts_its_coding_agent():
     "A coding task stays coding: the question goes to a coding agent, started as a fresh task's would be - never the general one beside it."
     s = store(); tid = general_ask(s, kind='coding')
     try: _rv, spawned, went = handed(s, tid)
-    finally: general.OPENING.discard(tid); general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid); turnend.unstart(s, tid)
     assert went and spawned == ['_auto_code'] and s.get_task(tid)['Kind'] == 'coding', (spawned, lines(s, tid))
 
 
@@ -353,24 +353,24 @@ def test_the_hand_over_keeps_a_general_kind_and_holds_the_start_against_a_second
     try:
         _rv, spawned, went = handed(s, tid)
         assert went and spawned == ['_auto_general'] and s.get_task(tid)['Kind'] == 'general'
-        assert tid in general.OPENING                     # opening from the hand-over on: a second one meanwhile is an agent live on it
+        assert turnend.starting(s, tid)                     # opening from the hand-over on: a second one meanwhile is an agent live on it
         assert handed(s, tid)[1:] == ([], False)
-    finally: general.OPENING.discard(tid)
+    finally: turnend.unstart(s, tid)
 
 
 def test_a_reply_owed_on_a_general_task_with_a_conversation_already_starts_nothing():
     s = store(); tid = general_ask(s)
     with mock.patch.object(general, 'history', return_value=[{'role': 'user', 'content': 'earlier'}]):
         _rv, spawned, went = handed(s, tid)
-    assert not went and spawned == [] and not s.task_has_tag(tid, ingest.REPLY_TAG) and tid not in general.OPENING
+    assert not went and spawned == [] and not s.task_has_tag(tid, ingest.REPLY_TAG) and not turnend.starting(s, tid)
 
 
 
 def test_a_start_that_fails_before_it_opens_lets_the_hold_go():
-    s = store(); tid = general_ask(s); general.OPENING.add(tid)
+    s = store(); tid = general_ask(s); turnend.start(s, tid)
     with mock.patch.object(ingest, 'has_room', side_effect=RuntimeError('the queue is unreadable')), pytest.raises(RuntimeError):
         ingest._auto_general(s, tid)
-    assert tid not in general.OPENING
+    assert not turnend.starting(s, tid)
 
 
 # ── a machine's line on a person's thread moves the draft's freshness pin, never whom it answers ─────────────────────────────

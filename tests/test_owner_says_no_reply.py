@@ -7,7 +7,7 @@ the owner's question - the full suite was still running in a background shell. I
 import json, unittest
 from unittest import mock
 
-from taskuary import agenttools, general, terminal as term, verdicts, wrapup, workerstate as ws
+from taskuary import agenttools, general, terminal as term, verdicts, wrapup, workerstate as ws, turnend
 import taskuary
 from tests.test_hooks_events import Base
 from tests.test_thread_change_replans import drafted_task, store
@@ -16,7 +16,7 @@ REP = {'determination': 'the link was dropped when the mail was read', 'actions'
 
 
 class OwnerSaysNoReply(unittest.TestCase):
-    def tearDown(self): general.OPENING.clear()
+    def tearDown(self): turnend._BEHIND.clear()
 
 
     def test_through_the_tool_the_waiting_draft_is_retired_and_the_sessions_end_drafts_none(self):

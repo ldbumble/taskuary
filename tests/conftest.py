@@ -28,7 +28,7 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # terminal.pretrust writes ~/.claude.json and provider SDKs use per-user config outside Taskuary.
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
-from taskuary import spawn as _spawn
+from taskuary import spawn as _spawn, turnend
 # ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
 # the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
 # never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start
@@ -864,10 +864,9 @@ def no_turn_end_judge_in_the_background():
 
 @pytest.fixture(autouse=True)
 def no_opening_carryover():
-    """general.OPENING holds a task an agent is opening on: a reply writer's NEEDS hands the task on holding it until the start lets
-    go (ingest.agent_on_reply `opening`) - and with `_spawn` patched the start never runs, so the next test's task 1 read as live."""
-    from taskuary import general
-    general.OPENING.clear(); yield; general.OPENING.clear()      # ...each test starts with no task opening (a stand-in of the test before may still be)
+    """A start in flight is stood behind by its process (turnend.start): a reply writer's NEEDS hands the task on holding it until the start
+    lets go (ingest.agent_on_reply `opening`) - and with `_spawn` patched the start never runs, so a store the next test reads again read as live."""
+    turnend._BEHIND.clear(); yield; turnend._BEHIND.clear()      # ...each test starts with no task opening (a stand-in of the test before may still be)
 
 
 @pytest.fixture(autouse=True)
@@ -876,7 +875,7 @@ def no_handed_carryover():
     stand-in thread that never let go left the next test's task 1 "agent working", and the rail, which reads the one task state
     (funnel.one_state), drew every row of it at work (the release CI, 2026-11-20)."""
     from taskuary import general
-    marks = (general.HANDED, general._IN_FLIGHT, general.PRESSED)
+    marks = (general.HANDED, general.PRESSED)
     for m in marks: m.clear()                 # ...a stand-in's thread of the test before can still be letting go: each test starts with none
     yield
     for m in marks: m.clear()

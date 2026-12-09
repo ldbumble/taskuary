@@ -81,7 +81,7 @@ class OwnerLineIsKept(unittest.TestCase):
         self.assertEqual(self.said()[-3:], [(general.USER_TYPE, 'And copy Erin Blake.'), (general.USER_TYPE, 'Before Friday.'), (general.ASSISTANT_TYPE, 'Answer 1.')])
         self.assertEqual(len(self.brain.calls), 1)                                         # both in one turn, each said once
         self.assertEqual(general.waiting_lines(self.s, self.tid), [])
-        until(lambda: not general.at_work(self.tid)); waitroom.tick(self.s)
+        until(lambda: not general.at_work(self.s, self.tid)); waitroom.tick(self.s)
         self.assertTrue(stays(lambda: len(self.brain.calls) == 1, 0.2), self.brain.calls)                                        # ...and nothing left to start another
 
     def test_a_held_line_behind_a_turn_that_failed_starts_the_agent_again_quietly(self):
@@ -135,7 +135,7 @@ class OwnerLineIsKept(unittest.TestCase):
             self.assertIsNone(general.session_for(self.tid))
             r = TestClient(server.app).post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.', 'line_id': 'l-sync'})
         self.assertEqual(r.status_code, 200, r.text)
-        until(lambda: not general.at_work(self.tid), 15)                              # ...its turn answers in the chat
+        until(lambda: not general.at_work(self.s, self.tid), 15)                              # ...its turn answers in the chat
         got = conversation.items(self.s, self.tid)['items']
         self.assertEqual([x['id'] for x in got if x['kind'] == 'line'], ['l-sync'])
         self.assertFalse(read.called)
@@ -173,7 +173,7 @@ class OwnerLineIsKept(unittest.TestCase):
     def test_the_chats_door_takes_the_name_and_a_long_one_is_cut(self):
         self.brain.delay = 0
         TestClient(server.app).post(f'/api/tasks/{self.tid}/assistant/messages', json={'text': 'Compare three tools.', 'line_id': 'h' * 200})
-        until(lambda: not general.at_work(self.tid), 15)
+        until(lambda: not general.at_work(self.s, self.tid), 15)
         out = server._assistant_payload(self.tid)
         out['messages'] += [{'role': 'user', 'line': w.get('line')} for w in out.get('waiting') or []]
         self.assertEqual([m.get('line') for m in out['messages'] if m['role'] == 'user'], ['h' * 80])

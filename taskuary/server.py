@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import kinds as task_kinds
-from . import buttons, config, failures, spawn, words
+from . import buttons, config, failures, keptlists, spawn, words
 from . import mailfiles
 from .mailfiles import att_row as _att_row, att_type as _att_type, attachment_path as _attachment_path, served_type
 from . import store as store_mod
@@ -219,10 +219,10 @@ async def _lifespan(_app):
     try:
         if not cap and (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
     except Exception as e: logger.warning(f'agent processes the last run left were not ended: {e}')
-    # ...and each AI card's harness looked at behind the start (harness.look_all_soon): a task open reads what the look found, never asks its CLI
-    try:
-        from . import harness as _harness; _harness.look_all_soon(store)
-    except Exception as e: logger.warning(f'AI cards were not looked at on start: {e}')
+    # ...and what a click reads that only a process or the network can tell - each AI card's harness and model list, a CLI's catalogue, the
+    # calendar - kept behind the start and on its own clock (keptlists): a task open or the rail reads what is kept, never asks
+    try: demo.enabled() or keptlists.start(store)
+    except Exception as e: logger.warning(f'the kept lists were not started: {e}')
     is_demo = demo.enabled()
     if not is_demo:
         # Capture historical read results before startup catch-up, worker repair,
@@ -7193,7 +7193,7 @@ def answer_to_agent(tid: int, body: dict):
 def calendar_today():
     """Today's meetings with who is in them and what they are about - the digest panel's strip."""
     from . import calendar as cal
-    try: return cal.today(store)
+    try: return cal.today(store, fetch=False)          # ...what is kept: the kept lists' clock reads the calendars (keptlists)
     except Exception as e: return {'date': None, 'now': None, 'events': [], 'tz': None, 'errors': [str(e)[:200]]}
 
 def prep_key(start, subject) -> str:
@@ -7271,9 +7271,10 @@ def _prep_task(body: MeetingPrepBody, ask: str, reads: str = '') -> int:
 
 @app.get('/api/calendar/upcoming')
 def calendar_upcoming(hours: int = 72, force: bool = False):
-    """The Timeline's 'coming up' band: the owner's next events, cached five minutes."""
+    """The Timeline's 'coming up' band: the owner's next events, as the kept lists' clock last read them - `force` asks it to read now."""
     from . import calendar as cal
-    try: return cal.upcoming(store, max(1, min(hours, 96)), force)
+    if force: keptlists.soon()
+    try: return cal.upcoming(store, max(1, min(hours, cal.AHEAD)), fetch=False)
     except Exception as e: return {'events': [], 'tz': None, 'errors': [str(e)[:200]], 'fetched': None}
 
 # ── the funnel: what is being worked, what waits and in what order (rank.py) ────────────
@@ -8798,6 +8799,7 @@ def connector_test(cid: int, body: ConnectorTestBody | None = None):
     from .channels import test_connector
     c = store.get_connector(cid)
     if not c: raise HTTPException(404, 'connector not found')
+    keptlists.soon()                     # ...and what the card lists - its models, its harness - asked again behind the test
     # TEST WHAT IS ON SCREEN (the owner, 2026-10-30: "a connection's Test can try the values on screen, so the Assistant can test before
     # the owner saves"): the card's unsaved values, over the saved ones, tried through a store that keeps nothing (channels.DraftStore) -
     # the row, its last error and its config stay as they were until Save

@@ -679,11 +679,13 @@ def watch(store) -> threading.Thread:
     test that mocked time.sleep it spun, starving the Windows job into a two-minute timeout (0.3.10.22's first CI)."""
     ev = _STOP[0] = threading.Event()               # each clock its own: a restart's watch() never revives the one stop() ended
     def loop():
+        if exe(): look(store)                    # ...what its card draws, read before it is asked
         while not ev.wait(POLL_EVERY):
             try:
                 if active(store) and exe(): poll(store)
             except (Unsupported, NotInstalled) as e: logger.debug(f'reason network: {e}')
             except Exception as e: logger.warning(f'reason network poll failed: {e}')
+            if exe(): look(store)
     t = threading.Thread(target=loop, daemon=True, name='reason-network'); t.start()
     return t
 
@@ -743,8 +745,19 @@ def status(store) -> dict:
            'assistant_off': det['installed'] and folder_off(assistant_folder())}
     out['folders'] = [{'repo': r, 'path': p, 'off': p in cfg['off'] or (det['installed'] and folder_off(p))} for r, p in sorted(checkouts(store).items())]
     if not det['installed']: return out
+    return {**out, **_SEEN}
+
+
+_SEEN: dict = {}        # the team and what waits, as the clock last read them for the card (look)
+
+
+def look(store) -> dict:
+    """The team and what waits on the owner, read from the CLI for the card - on the clock (watch) and at Test, never on the card's read: its
+    status ran `who` and `held` inside the connections page's request (2026-12-08: a read starts nothing)."""
+    out = {'who': None, 'held': [], 'detail': ''}
     try: out['who'] = who()
     except Exception as e: out['detail'] = str(e)
     try: out['held'] = held_rows(store) if has('held') else []
     except Exception as e: out['detail'] = out['detail'] or str(e)
+    _SEEN.clear(); _SEEN.update(out)
     return out

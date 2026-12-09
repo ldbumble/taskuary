@@ -91,23 +91,23 @@ def parse_devin_models(text: str) -> list:
     return out
 
 
-@lru_cache(maxsize=4)
-def _devin_models(exe: str) -> list:
-    if not exe: return []
+_DEVIN: dict = {}           # the devin binary -> what its `models list` said, as the kept lists' clock last asked it (refresh)
+
+
+def refresh() -> None:
+    """The lists a CLI only gives by being run, asked again - on the kept lists' clock (keptlists), never on a request: Devin's `models list`
+    started inside the rail's and the agents' reads took 11-20 s of a restart's first page (the owner, 2026-12-08)."""
+    if not (exe := pathcache.which('devin') or ''): return
     try:
         from . import spawn
-        p = spawn.run([exe, 'models', 'list'], capture_output=True, text=True,
-                           encoding='utf-8', errors='replace', timeout=20)
-        return parse_devin_models((p.stdout or '') + '\n' + (p.stderr or '')) if p.returncode == 0 else []
-    except Exception:
-        # Test/runtime isolation may deliberately forbid child processes. A model picker is not
-        # allowed to take the whole Connections or Settings API down with it.
-        return []
+        p = spawn.run([exe, 'models', 'list'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
+        if p.returncode == 0 and (got := parse_devin_models((p.stdout or '') + '\n' + (p.stderr or ''))): _DEVIN[exe] = got
+    except Exception: pass         # ...a list it would not give leaves the last one, or the built-in one
 
 
 def devin_models() -> list:
-    """The models this signed-in Devin account says it can use, cached for this server run."""
-    return _devin_models(pathcache.which('devin') or '') or _items(DEVIN_FALLBACK)
+    """The models this signed-in Devin account says it can use, as last asked (refresh) - the built-in list until then."""
+    return copy.deepcopy(_DEVIN.get(pathcache.which('devin') or '') or _items(DEVIN_FALLBACK))
 
 
 def parse_copilot_models(text: str) -> list:
@@ -271,7 +271,7 @@ def catalog(cli: str) -> dict:
                 'choices': [m['id'] for m in models]}
     if cli == 'devin':
         models = devin_models()
-        return {'models': models, 'current': {}, 'source': 'devin models list' if models else 'unavailable',
+        return {'models': models, 'current': {}, 'source': 'devin models list' if _DEVIN.get(pathcache.which('devin') or '') else 'built-in',
                 'choices': [m['id'] for m in models]}
     if cli in ('qwen', 'kimi'):
         models, current, source = _configured_models(cli)

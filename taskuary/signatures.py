@@ -208,39 +208,39 @@ def save_mailbox(store, address: str, sig: str) -> dict:
 # in the gmail (or whatever) account"): with no signature of the owner's own on the card or in Settings, the one the mailbox already
 # signs with - read off its sent mail, used unasked only when plainly a signature (CONFIDENT), else it stays the offer Settings makes.
 # Graph has no signature to give (mailboxSettings carries none), and Gmail's own signature setting is not read yet (the owner,
-# 2026-11-02: the sent-mail part ships first). Held on the card a day (DAY), read again behind the draft, never per draft.
+# 2026-11-02: the sent-mail part ships first). Held on the card a day (DAY), read again on the kept lists' clock (refresh_due), never per
+# draft and never inside a page's read (2026-12-08: Settings' signature read Sent mail from Microsoft inside its request).
 ACCOUNT = 'account_signature'            # card config: {address: {signature, source: sent, at}}
 DAY, RETRY = 86400, 3600                 # read again after a day; a failed read again after an hour, the last good one kept meanwhile
 CONFIDENT = (6, 0.6, 2)                  # mails read at least, share ending with it at least, lines at least
-_BUSY, _LOCK = set(), threading.Lock()
+_LOCK = threading.Lock()
 
 
 def _held(cfg, a): return cfg[ACCOUNT].get(a) if isinstance((cfg or {}).get(ACCOUNT), dict) else None
 
 
 def account(store, mailbox) -> str:
-    """The account's own signature for this mailbox, as held on its card - '' when it has none. Never read, or older than a day:
-    read again in the background (the sent-mail read is slow), the held one used meanwhile."""
+    """The account's own signature for this mailbox, as held on its card - '' when it has none. A read: the held one, never read here
+    (the sent-mail read is slow) - refresh_due reads it again."""
     from . import demo
     from .channels import _cfg
     box = outbound._box(store, mailbox)
     if not box or demo.enabled(): return ''
     held = _held(_cfg(store.get_connector(box['connector_id'])), box['address'].lower())
-    if held is None or time.time() - float(held.get('at') or 0) > DAY: _later(store, box)
     return str((held or {}).get('signature') or '').strip()
 
 
-def _later(store, box):
-    k = (box['connector_id'], box['address'].lower())
-    with _LOCK:
-        if k in _BUSY: return
-        _BUSY.add(k)
-    def run():
-        try: refresh(store, box)
-        except Exception: pass                # asked again next time; a draft never waits on it
-        finally:
-            with _LOCK: _BUSY.discard(k)
-    threading.Thread(target=run, daemon=True, name='account-signature').start()
+def refresh_due(store) -> None:
+    "Each mailbox's signature read again where it was never read or is a day old - on the kept lists' clock (keptlists)."
+    from . import demo
+    from .channels import _cfg
+    if demo.enabled(): return
+    for b in outbound.mailboxes(store):
+        if not (box := outbound._box(store, b['address'])): continue
+        held = _held(_cfg(store.get_connector(box['connector_id'])), box['address'].lower())
+        if held is None or time.time() - float(held.get('at') or 0) > DAY:
+            try: refresh(store, box)
+            except Exception: pass            # asked again on the next pass; a draft never waits on it
 
 
 def refresh(store, box) -> dict:

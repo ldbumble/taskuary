@@ -38,8 +38,8 @@ def test_offline_is_no_answer_and_never_an_error():
 def test_it_checks_at_most_once_a_day_and_never_on_the_request():
     f = clis._versions_file(); f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({'at': time.time(), 'agent-browser': {'have': '0.5.0', 'latest': '0.6.1'}}), encoding='utf-8')
-    with mock.patch('threading.Thread') as th:
-        assert clis.versions()['agent-browser']['latest'] == '0.6.1'; th.assert_not_called()        # fresh: read from the file, nothing run
-        assert clis.versions(now=time.time() + clis.DAY + 1)['agent-browser']['have'] == '0.5.0'    # a day old: the old answer now...
-        th.assert_called_once(); assert th.call_args.kwargs['target'] is clis.check_versions          # ...and the check behind it
+    with mock.patch.object(clis, 'check_versions') as check:
+        assert clis.versions()['agent-browser']['latest'] == '0.6.1'; check.assert_not_called()     # a read: from the file, nothing run
+        clis.refresh_versions(); check.assert_not_called()                                          # the clock, fresh: nothing run
+        clis.refresh_versions(now=time.time() + clis.DAY + 1); check.assert_called_once()           # the clock, a day old: checked
     clis._CHECKING.clear()

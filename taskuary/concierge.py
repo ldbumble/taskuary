@@ -2768,7 +2768,7 @@ def day(store, items: list) -> str:
     # the desk count by kind ("2 questions for you") - one fact, two wordings
     out = ["Let's go through what we have today. " + waiting_line(items)]
     try:
-        ev = [e for e in (cal.today(store).get('events') or []) if not e.get('all_day')]
+        ev = [e for e in (cal.today(store, fetch=False).get('events') or []) if not e.get('all_day')]
         if ev: out.append('On the calendar: ' + '; '.join(f"{cal.span(e['start'], e.get('end') or '')} {e.get('subject')}"
                                                           + (f" with {', '.join((e.get('who') or [])[:3])}" if e.get('who') else '') for e in ev[:6]) + '.')
     except Exception as e: logger.debug(f'concierge: calendar skipped - {e}')

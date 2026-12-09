@@ -257,7 +257,7 @@ def gate_why(store, kind: str, own: bool = False) -> str:
     "Why no `kind` agent may start by itself now, as the sentence the task says - '' when nothing of the home's holds it."
     if not own and (held := brainroute.auto_held(store)): return held[0].upper() + held[1:] + '.'
     if kind == 'coding': return '' if auto_code_enabled(store) else _off_line(kind)
-    if store.get_settings().get('general_auto_enabled', '1') != '1': return _off_line(kind)
+    if store.get_setting('general_auto_enabled', '1') != '1': return _off_line(kind)
     from . import general
     return '' if general.provider_options(store) else _no_ai_line()
 

@@ -181,14 +181,20 @@ def _versions_file():
     return config.home() / 'cache' / 'tool-versions.json'
 
 
-def versions(now: float = None) -> dict:
-    "{tool name: {have, latest}} as the last check found it ({} before the first) - a check started behind it when that is a day old."
-    try: got = json.loads(_versions_file().read_text(encoding='utf-8'))
-    except (OSError, ValueError): got = {}
-    from . import demo                                      # ...the demo reaches nothing real
-    if (now or time.time()) - float(got.get('at') or 0) > DAY and not _CHECKING.is_set() and not demo.enabled():
-        _CHECKING.set(); threading.Thread(target=check_versions, daemon=True, name='tool-versions').start()
-    return {k: v for k, v in got.items() if isinstance(v, dict)}
+def _kept_versions() -> dict:
+    try: return json.loads(_versions_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError): return {}
+
+
+def versions() -> dict:
+    "{tool name: {have, latest}} as the last check found it ({} before the first) - a read: the check is the kept lists' clock's (refresh_versions)."
+    return {k: v for k, v in _kept_versions().items() if isinstance(v, dict)}
+
+
+def refresh_versions(now: float = None) -> None:
+    "Each tool's versions checked again where the last check is a day old - on the kept lists' clock (keptlists), never a page's request."
+    if (now or time.time()) - float(_kept_versions().get('at') or 0) > DAY and not _CHECKING.is_set():
+        _CHECKING.set(); check_versions()
 
 
 def check_versions() -> dict:

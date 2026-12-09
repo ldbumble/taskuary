@@ -36,7 +36,7 @@ def _who(store) -> tuple:
     """(the owner's own and team domains, the owner's own addresses)."""
     from .senders import own_domains, own_addresses
     from .categories import team_domains_of
-    return own_domains(store) | team_domains_of(store.get_settings()), own_addresses(store)
+    return own_domains(store) | team_domains_of(store), own_addresses(store)
 
 
 def written_to(store, em: str) -> bool:

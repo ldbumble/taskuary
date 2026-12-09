@@ -490,15 +490,18 @@ def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
     assert {(e['plus'], e['minus'], e.get('wrote', False)) for e in cut.values()} == {(600, 0, True), (1, 1, False)}
 
 
-def test_a_card_never_looked_at_is_looked_at_behind_the_open_never_in_it(heavy, monkeypatch):
-    """A card this run has not looked at yet (or changed since): the open answers at once from what is on disk, and the look - which asks its
-    CLI - runs on a thread of its own, its answer kept for the next read (harness.known)."""
+def test_a_card_never_looked_at_is_looked_at_on_the_clock_never_by_the_open(heavy, monkeypatch):
+    """A card this run has not looked at yet (or changed since): the open answers at once from what is on disk and starts nothing (the owner,
+    2026-12-08: a read starts nothing); the look - which asks its CLI - is the kept lists' clock's (harness.look_all_soon), on a thread of
+    its own, its answer kept for the next read (harness.known)."""
     from taskuary import harness
     s, tid, started = heavy
     monkeypatch.setattr(harness, '_KNOWN', {})
     looked = []
     monkeypatch.setattr(harness, '_why_not', lambda st, cid: looked.append(threading.current_thread().name) or 'outdated:0.1')
     server.task_open(tid)
+    assert not looked and not harness._LOOKING, 'the open started a look'
+    harness.look_all_soon(s)
     until(lambda: harness._KNOWN)
     assert looked and all(n.startswith('harness-look-') for n in looked) and not started
     card = next(iter(harness._KNOWN))

@@ -372,6 +372,8 @@ class Uploads(unittest.TestCase):
     def test_a_google_sign_in_without_drive_is_greyed(self):
         self.s.save_connector({'Type': 'gmail', 'Name': 'Gmail', 'Active': 1, 'ConfigJson': json.dumps({'google_refresh_token': 'r'})}, 'test')
         with mock.patch('taskuary.googlecal.token', return_value=('tok', 'https://www.googleapis.com/auth/calendar.events')):
+            self.assertEqual(sharing.ways(self.s, LAN)['gdrive']['why'], sharing.CHECKING, 'the menu asks Google nothing: the clock does')
+            sharing.refresh(self.s)
             self.assertIn('drive.file', sharing.ways(self.s, LAN)['gdrive']['why'])
 
 

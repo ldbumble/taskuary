@@ -171,6 +171,7 @@ def request_reads():
     try: yield
     finally: _REQ.reset(tok)
 # ...and A WRITE TO WHAT IS HELD lets go of it, whoever wrote it (_exec): the statement's own target table, read off its grammar
+_KEPT_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(setting|source)\b', re.I)
 _HELD_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:setting|doc)\b', re.I)
 CENSUS_CHUNK = 500     # census writes per turn on the writer: a press waits for one turn, never the whole pass
 CENSUS_TRIES = 3       # census passes raced by a write before one is run under a single lock, so a busy store still settles
@@ -477,8 +478,8 @@ def agent_todos(store, tid, add=(), reword=None, merge=(), actor: str = 'agent')
 def auto_code_enabled(src) -> bool:
     """Does new coding work start its agent by itself? ONE read of `coding_auto_enabled` (a store or its settings
     dict), missing = the seeded default. Four readers used to disagree: three read missing as off, one as on."""
-    cfg = src if isinstance(src, dict) else src.get_settings()
-    return str(cfg.get('coding_auto_enabled', DEFAULT_SETTINGS['coding_auto_enabled'])) == '1'
+    v = (src.get if isinstance(src, dict) else src.get_setting)('coding_auto_enabled', DEFAULT_SETTINGS['coding_auto_enabled'])
+    return str(v) == '1'
 def _now(): return datetime.now().isoformat(sep=' ', timespec='seconds')
 # a review's words written now, when they differ from what it held (SET reads the row as it was): the same text saved again keeps its time
 _DRAFT_AT = ('DraftAt=CASE WHEN DraftText IS ? THEN DraftAt ELSE ? END, '
@@ -1306,7 +1307,8 @@ class SQLiteStore:
         self._processing_display_cache = {}
         self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
-        self._conn_cache = None       # list_connectors(): (the connectors' change_gen, the rows read at it)
+        self._kept = {}               # _kept_rows(): table -> (its count, the rows read at it)
+        self._gen, self._looked = {}, (float('-inf'), None)   # this process's writes per kept table; when another's commits were last looked at
         self._processing_ignored_writes = 0
         self._writes = 0
         with self.lock:
@@ -2384,6 +2386,7 @@ class SQLiteStore:
     def _exec(self, q, p=()):
         with self.lock, self._undone():
             cur = self.cx.execute(q, p); self.cx.commit(); self._writes += 1
+        if m := _KEPT_TABLES.match(q): self._gen[t] = self._gen.get(t := m[1].lower(), 0) + 1
         # EVERY WRITER OF A HELD SETTING OR DOCUMENT, ONE ROAD (robustness review, 2026-11-18): this thread's hold (held_settings) lets go
         # once the write is in - a writer that dropped its own key first and then read the old value back (save_doc's line diff) held it
         # stale, and one that wrote the table directly dropped nothing
@@ -5350,8 +5353,7 @@ class SQLiteStore:
         """An install that had switched the coding agent's auto-start OFF said 'no unattended sessions'
         before the assistant had a switch of its own: the new switch starts off for it too (PW-070).
         Runs once; an owner's explicit choice for the new switch is never overwritten."""
-        cfg = self.get_settings()
-        if cfg.get('auto_start_upgraded') == '1': return False
+        if self.get_setting('auto_start_upgraded') == '1': return False
         row = self._one("SELECT * FROM setting WHERE Name='general_auto_enabled'")
         seeded = row is None or not row.get('UpdatedBy')
         changed = False
@@ -6541,7 +6543,8 @@ class SQLiteStore:
     def perm_rules(self, tid: int) -> list: return self._rows('SELECT * FROM permrule WHERE TaskId=? ORDER BY RuleId', (int(tid),))
 
     def list_sources(self, active_only=True):
-        return self._rows('SELECT * FROM source' + (' WHERE Active=1' if active_only else ''))
+        "The sources, kept until one is written (_kept_rows) - a task open asked them ~10 times. A copy each time."
+        return [dict(r) for r in self._kept_rows('source', 'SELECT * FROM source') if not active_only or r.get('Active') == 1]
     def save_source(self, fields, actor):
         sid = fields.get('SourceId')
         # a report is saved as its route card, whoever writes it (the page, the Assistant, a test) -
@@ -6662,14 +6665,34 @@ class SQLiteStore:
         """Every card, secrets left out. ASKED A DOZEN TIMES A PAGE READ (the owner's restart, 2026-11-16: /api/setup, the first run, the
         agents and the rail each asked it again, ~340 cards each time): kept until a connector is written - change_gen's trigger counts every
         write, from any process - and read with that count in one snapshot. A copy each time: callers edit what they get."""
-        if not self._off_writer(): return [self._shown(r) for r in self._rows(f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId')]   # ...its own writes, unread
+        return [dict(r) for r in self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)]
+    def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs):
+        """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE - the connectors' by their change_gen count (its triggers count every write to
+        them); settings and sources by this process's own count of its writes to them (_exec bumps it, so a write pays nothing for it) and
+        another process's commits by SQLite's count on the writer (data_version moves only with OTHER connections' commits), looked at
+        most once a KEPT_LOOK seconds. The kept value itself: a caller copies what it hands on. The writer's own thread reads afresh."""
+        read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql)])
+        if not self._off_writer():
+            with self.lock: return read(self.cx)
+        if tbl != 'connector':
+            key, got = (self._gen.get(tbl, 0), self._others()), self._kept.get(tbl)
+            if got is None or got[0] != key:
+                with self._snapshot_read() as cur: got = self._kept[tbl] = (key, read(cur))      # ...read after the count: never older than it
+            return got[1]
         with self._snapshot_read() as cur:
             gen = cur.execute("SELECT Gen FROM change_gen WHERE Tbl='connector'").fetchone()
-            got = self._conn_cache
-            if gen is None: return [self._shown(dict(r)) for r in cur.execute(f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId')]
-            if got is None or got[0] != gen[0]:
-                got = self._conn_cache = (gen[0], [self._shown(dict(r)) for r in cur.execute(f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId')])
-        return [dict(r) for r in got[1]]
+            if gen is None: return read(cur)
+            got = self._kept.get(tbl)
+            if got is None or got[0] != gen[0]: got = self._kept[tbl] = (gen[0], read(cur))
+        return got[1]
+    KEPT_LOOK = 1.0
+    def _others(self):
+        "Another connection's commits, by the writer's data_version - looked at once a KEPT_LOOK, never waiting on a write that holds the writer."
+        now = time.monotonic()
+        if now - self._looked[0] >= self.KEPT_LOOK and self.lock.acquire(blocking=False):
+            try: self._looked = (now, self.cx.execute('PRAGMA data_version').fetchone()[0])
+            finally: self.lock.release()
+        return self._looked[1]
     # A SECRET KEPT IN ConfigJson IS SEALED LIKE THE Secret COLUMN: the fields a card declares secret (connectorcatalog.secret_config -
     # an app's client secret, a refresh token, an authenticator key, a sender password) - a copy of taskuary.db must not carry them in the clear
     @staticmethod
@@ -6709,9 +6732,10 @@ class SQLiteStore:
         r = self._one(f"SELECT {'*' if with_secret else self._CONN_SAFE} FROM connector WHERE ConnectorId=?", (cid,))
         return self._opened(r) if with_secret else self._shown(r)
     def connectors_by_type(self, ctype, with_secret=False):
-        rows = self._rows(f"SELECT {'*' if with_secret else self._CONN_SAFE} FROM connector "
-                          'WHERE Type=? ORDER BY Active DESC, ConnectorId', (ctype,))
-        return [self._opened(r) if with_secret else self._shown(r) for r in rows]
+        if not with_secret:             # ...the kept cards (list_connectors), never a read of its own
+            return sorted((dict(r) for r in self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)
+                           if r['Type'] == ctype), key=lambda r: -(r.get('Active') or 0))
+        return [self._opened(r) for r in self._rows('SELECT * FROM connector WHERE Type=? ORDER BY Active DESC, ConnectorId', (ctype,))]
     def get_connector_by_type(self, ctype, with_secret=False):
         """Compatibility/default lookup for code that needs one connection: prefer an active
         instance, then the original catalog row. Instance-aware paths use ConnectorId."""
@@ -6819,20 +6843,29 @@ class SQLiteStore:
         "The trust generation a held build opened on (held_settings) - `now`, the one just read, where nothing is held or it wrote since."
         held = getattr(_HELD, 'settings', None)
         return held[1].get(('gen', 'trust'), now) if held is not None and held[0] is self else now
+    def _settings_kept(self):
+        """{Name: Value} as stored, KEPT UNTIL A WRITE MOVES IT (the owner's restart, 2026-12-08: a task open and the rail read the whole table -
+        1,500 rows, 400 KB - again and again, 45-71% of 6-8 s requests): this process's writes count themselves and another
+        process's commits show in data_version (_kept_rows), so a write pays nothing and a read is a look at those counts. None on the writer's own thread - its open transaction is read there, never kept."""
+        return self._kept_rows('setting', 'SELECT Name, Value FROM setting', whole=lambda rs: {r['Name']: r['Value'] for r in rs}) if self._off_writer() else None
+    def _blank(self, name, v): return BLANK_DEFAULTS[name] if name in BLANK_DEFAULTS and not str(v or '').strip() else v
     def get_settings(self):
-        return {r['Name']: (BLANK_DEFAULTS[r['Name']] if r['Name'] in BLANK_DEFAULTS and not str(r['Value'] or '').strip() else r['Value'])
-                for r in self._rows('SELECT * FROM setting')}
+        kept = self._settings_kept()
+        return {n: self._blank(n, v) for n, v in (kept.items() if kept is not None else ((r['Name'], r['Value']) for r in self._rows('SELECT Name, Value FROM setting')))}
     def get_setting(self, name, default=None):
         """ONE setting, as `get_setting(name, default)` answers it (a stored NULL or '' is returned as stored - except a number
-        knob's, which reads back its shipped default: BLANK_DEFAULTS). Reading the whole table to pick one key was ~35% of the
-        app's busy time (2026-09-25 profile): the table carries 400 rows, one of them a 35k-character run record."""
+        knob's, which reads back its shipped default: BLANK_DEFAULTS) - from the kept settings (_settings_kept), or its own row on the writer."""
         held = getattr(_HELD, 'settings', None)
         if held is not None and held[0] is self:
-            if name not in held[1]: held[1][name] = self._one('SELECT Value FROM setting WHERE Name=?', (name,))
+            if name not in held[1]: held[1][name] = self._setting_row(name)
             r = held[1][name]
-        else: r = self._one('SELECT Value FROM setting WHERE Name=?', (name,))
+        else: r = self._setting_row(name)
         if r is None: return default
-        return BLANK_DEFAULTS[name] if name in BLANK_DEFAULTS and not str(r['Value'] or '').strip() else r['Value']
+        return self._blank(name, r['Value'])
+    def _setting_row(self, name):
+        kept = self._settings_kept()
+        if kept is None: return self._one('SELECT Value FROM setting WHERE Name=?', (name,))
+        return {'Value': kept[name]} if name in kept else None
     def list_settings(self): return self._rows('SELECT * FROM setting ORDER BY Name')
     def setting_writer(self, name):
         """Who last wrote one setting ('owner', 'migration', ...) - the line between a choice and a default."""
@@ -7199,9 +7232,8 @@ class SQLiteStore:
             cfg = json.loads((c or {}).get('ConfigJson') or '{}')
         except Exception:
             pass
-        st = self.get_settings()
-        tracker = cfg['use_as_tracker'] if 'use_as_tracker' in cfg else st.get('agent_issues_enabled') == '1'
-        push = cfg['agents_push'] if 'agents_push' in cfg else st.get('agent_push_enabled') == '1'
+        tracker = cfg['use_as_tracker'] if 'use_as_tracker' in cfg else self.get_setting('agent_issues_enabled') == '1'
+        push = cfg['agents_push'] if 'agents_push' in cfg else self.get_setting('agent_push_enabled') == '1'
         return bool(tracker), bool(push)
 
     def github_for(self, repo=None, with_secret=False):
@@ -7322,7 +7354,7 @@ class SQLiteStore:
         # the one-word tag every row wears (categories.py) - decided here, once, so the feed,
         # the digest and the task page never disagree about what a message is
         from .categories import category_of, team_domains_of
-        team = team_domains_of(self.get_settings())
+        team = team_domains_of(self)
         for r in rows: r['Category'] = category_of(r, team)
         # NEEDS_YOU (SQL) only sees `run` rows; an agent in a LIVE pty session is working the task
         # just as much, and the row said "needs you - no agent is working it" over a running

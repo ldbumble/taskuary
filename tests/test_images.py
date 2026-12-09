@@ -252,6 +252,7 @@ class AnAICardThatCanDrawTests(unittest.TestCase):
             assert headers == {'Authorization': 'Bearer code-1'}, headers
             return r
         p = mock.patch.object(llm.requests, 'get', side_effect=get); p.start(); self.addCleanup(p.stop)
+        llm.refresh_models(s, c['ConnectorId'])            # ...the kept lists' clock read the card's list
         return s, c
 
     def test_a_card_whose_list_has_an_image_model_draws_through_it(self):

@@ -134,7 +134,8 @@ def category_of(r: dict, team_domains=()) -> str:
     return 'filed'
 
 
-def team_domains_of(settings: dict) -> set:
-    """Your organisation: the owner's own domain plus Settings → team_domains (csv)."""
+def team_domains_of(settings) -> set:
+    """Your organisation: the owner's own domain plus Settings → team_domains (csv). `settings`: a store (its two keys read) or a dict of them."""
+    if hasattr(settings, 'get_setting'): settings = {k: settings.get_setting(k) for k in ('owner_email', 'team_domains')}
     out = {_domain(settings.get('owner_email'))} | {d.strip().lower() for d in (settings.get('team_domains') or '').split(',')}
     return {d for d in out if d}

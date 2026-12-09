@@ -300,36 +300,47 @@ def context_for(store) -> str:
 _UPCOMING = {'at': 0.0, 'data': None}
 UPCOMING_TTL = 300          # seconds - the Timeline polls for the countdown far more often than Graph should be asked
 
-def upcoming(store, hours: int = 36, force: bool = False) -> dict:
+AHEAD = 96                  # hours of meetings kept for the 'coming up' band - a read of fewer trims what is kept
+
+
+def upcoming(store, hours: int = 36, force: bool = False, fetch: bool = True) -> dict:
     """The next events for the Timeline's 'coming up' band: {events, tz, errors, fetched}. Events
-    already running (started within the last 15 min) stay so a meeting you are late for still shows."""
+    already running (started within the last 15 min) stay so a meeting you are late for still shows.
+    `fetch`: read the calendars where what is kept is stale (the kept lists' clock); a page's read passes False - what is kept, never a
+    call to Microsoft or Google inside its request (2026-12-08)."""
     if store.get_setting('calendar_enabled', '1') != '1': return {'events': [], 'tz': tz_name(tz_of(store)), 'errors': [], 'fetched': None}
-    if not force and _UPCOMING['data'] and time.time() - _UPCOMING['at'] < UPCOMING_TTL: return _UPCOMING['data']
-    ag = agenda(store, days=max(1, (hours + 23) // 24))
-    tz = tz_of(store); now = datetime.now(tz).replace(tzinfo=None)
-    keep = []
-    for e in ag['events']:
+    if fetch and (force or not _UPCOMING['data'] or time.time() - _UPCOMING['at'] >= UPCOMING_TTL):
+        ag = agenda(store, days=AHEAD // 24)
+        _UPCOMING.update(at=time.time(), data={'events': ag['events'], 'tz': ag['tz'], 'errors': ag['errors'], 'fetched': datetime.now().isoformat(timespec='seconds')})
+    data = _UPCOMING['data'] or {'events': [], 'tz': tz_name(tz_of(store)), 'errors': [], 'fetched': None}
+    now, keep = datetime.now(tz_of(store)).replace(tzinfo=None), []
+    for e in data['events']:
         try: st = datetime.fromisoformat(e['start']); en = datetime.fromisoformat(e['end']) if e.get('end') else st
         except ValueError: continue
         if e['all_day'] and st.date() >= now.date() or (en >= now - timedelta(minutes=15) and st <= now + timedelta(hours=hours)):
             keep.append(e)
-    data = {'events': keep[:10], 'tz': ag['tz'], 'errors': ag['errors'], 'fetched': datetime.now().isoformat(timespec='seconds')}
-    _UPCOMING.update(at=time.time(), data=data)
-    return data
+    return {**data, 'events': keep[:10]}
 
 
 _TODAY = {'at': 0.0, 'day': '', 'data': None}
 
-def today(store) -> dict:
+
+def refresh(store) -> None:
+    "Today's and the coming days' meetings read again where what is kept is stale - on the kept lists' clock (keptlists), never a request."
+    today(store); upcoming(store, AHEAD)
+
+def today(store, fetch: bool = True) -> dict:
     """Today's meetings, ALL of them - the ones already over included - in order, with who is in
     them and what they are about: the digest's calendar section, the Timeline's band, the panel's
     strip. Read from midnight, not from now: a band that emptied as the day went on read as "the
-    calendar broke". Cached five minutes, per day."""
+    calendar broke". Cached five minutes, per day. `fetch` False: what is kept, never a call out - a page's read (the kept lists' clock
+    reads it again: refresh); nothing kept yet is said as `pending`, never as no calendar."""
     tz = tz_of(store); now = datetime.now(tz)
     d = now.strftime('%Y-%m-%d')
-    if _TODAY['data'] and _TODAY['day'] == d and time.time() - _TODAY['at'] < UPCOMING_TTL: return _TODAY['data']
+    if _TODAY['data'] and _TODAY['day'] == d and (not fetch or time.time() - _TODAY['at'] < UPCOMING_TTL): return _TODAY['data']
     if store.get_setting('calendar_enabled', '1') != '1':
         return {'date': d, 'now': now.strftime('%H:%M'), 'events': [], 'tz': tz_name(tz), 'errors': [], 'sources': [], 'off': True}
+    if not fetch: return {'date': d, 'now': now.strftime('%H:%M'), 'events': [], 'tz': tz_name(tz), 'errors': [], 'sources': [], 'pending': True}
     ag = agenda(store, days=1, start=now.replace(hour=0, minute=0, second=0, microsecond=0))
     evs = [e for e in ag['events'] if e['start'][:10] == d]
     # `sources`: the calendars it could reach - none says "not connected" on the opener, where no meetings is a real empty day

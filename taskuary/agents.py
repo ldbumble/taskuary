@@ -1221,8 +1221,7 @@ def brain_command(store, cfg: dict = None, want: str = None) -> dict:
     still be able to start an agent at all."""
     from . import config
     from .cli_connections import COMMAND_FIELDS, with_defaults
-    settings = store.get_settings()
-    key = str(want or '').strip() or str(settings.get('default_brain') or '').strip()
+    key = str(want or '').strip() or str(store.get_setting('default_brain') or '').strip()
     if not key: return {}
     cfg = config.load() if cfg is None else cfg
     conn = (cfg.get('cli_connections') or {}).get(key)

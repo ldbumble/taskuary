@@ -153,16 +153,16 @@ def test_an_ai_card_says_what_its_access_code_has_spent_and_the_list_never_waits
     from taskuary import llm
     assert llm.spend_said({'spend': 62.04, 'max_budget': 80, 'budget_reset_at': '2026-12-29T00:00:00'}) == 'Spent $62.04 of $80.00 - resets 2026-12-29'
     assert llm.spend_said({'spend': 25.9503}) == 'Spent $25.95' and llm.spend_said({}) == ''
-    started = []
-    monkeypatch.setattr(threading, 'Thread', lambda target, args, daemon: type('T', (), {'start': lambda s: started.append(args)})())
+    read = []
+    monkeypatch.setattr(llm, '_read_spend', lambda *a: read.append(a) or llm._spend_cache.__setitem__(a[0], (llm.time.time(), 'Spent $60.00 of $80.00')))
     class S:
-        def get_connector(self, cid, with_secret=False): return {'ConnectorId': cid, 'Type': 'hipaa_ai', 'ConfigJson': '{}', 'Secret': 'k'}
-    llm._spend_cache.pop(901, None)
+        def get_connector(self, cid, with_secret=False): return {'ConnectorId': cid, 'Type': 'hipaa_ai', 'ConfigJson': '{}', 'Secret': 'k', 'Active': 1}
+    llm._spend_cache.pop(901, None); monkeypatch.setattr(threading.Thread, 'start', lambda self: read.append('a thread'))
     card = {'ConnectorId': 901, 'Type': 'hipaa_ai', 'Active': 1}
-    assert llm.spend_line(S(), card) == '' and len(started) == 1, 'first look: nothing kept yet, one read started behind it'
-    assert llm.spend_line(S(), card) == '' and len(started) == 1, 'a read in flight is not started again'
-    llm._spend_cache[901] = (llm.time.time(), 'Spent $60.00 of $80.00')
-    assert llm.spend_line(S(), card) == 'Spent $60.00 of $80.00' and len(started) == 1
+    assert llm.spend_line(S(), card) == '' and read == [], 'a read: nothing kept yet, and nothing asked'
+    llm.refresh_spend(S(), 901)                                     # ...the kept lists' clock asks the gateway
+    assert llm.spend_line(S(), card) == 'Spent $60.00 of $80.00' and len(read) == 1
+    llm._spend_cache.pop(901, None)
 
 
 def test_a_connect_pressed_again_asks_the_model_again_rather_than_handing_back_its_kept_timeout(monkeypatch):

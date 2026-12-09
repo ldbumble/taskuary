@@ -208,6 +208,7 @@ class OneRoadTests(unittest.TestCase):
         for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-core-4'), (['qm-core-4', 'qm-gone-2'], 'qm-gone-2@low'), ([], 'qm-gone-2@low')):
             llm._models_cache.clear(); seen.clear()
             with mock.patch('taskuary.llm.list_models', return_value=listed), mock.patch('taskuary.llm.make_llm', side_effect=make):
+                llm.refresh_models(s, cid)             # ...the kept lists' clock read the gateway's list
                 llm._build_llm(s, f'connector:{cid}', None, None, None, None, False, None, False, None, 'light', None, None, backups=[])
             self.assertEqual(seen, [want], listed)
 
@@ -218,6 +219,7 @@ class OneRoadTests(unittest.TestCase):
         for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-swift-3'), (['qm-core-4'], 'qm-core-4')):
             llm._models_cache.clear()
             with mock.patch('taskuary.llm.list_models', return_value=listed):
+                llm.refresh_models(s, cid)
                 self.assertEqual(brainroute.runs(s, 'triage', {})['model'], want, listed)
 
 

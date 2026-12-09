@@ -79,16 +79,19 @@ def test_the_hard_row_he_set_wins_over_a_saved_strong_model():
     assert not json.loads(s.get_connector(cid)['ConfigJson']).get('strong_model')
 
 
-def test_the_provider_list_is_one_cached_read_that_fails_soft():
+def test_the_provider_list_is_kept_read_on_the_clock_and_fails_soft():
     s = MemoryStore()
     cid = s.get_connector_by_type('openai')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1}, 'owner')
     llm._models_cache.pop(cid, None)
     with mock.patch.object(llm, 'list_models', return_value=['m-small', 'm-large']) as listed:
+        assert llm.connector_models(s, cid)['models'] == [] and listed.call_count == 0, 'a read asks the provider nothing'
+        llm.refresh_models(s, cid)                     # ...the kept lists' clock does
         assert llm.connector_models(s, cid) == {'models': ['m-small', 'm-large']}
         assert llm.connector_models(s, cid) == {'models': ['m-small', 'm-large']} and listed.call_count == 1
     llm._models_cache.pop(cid, None)
     with mock.patch.object(llm, 'list_models', side_effect=RuntimeError('openai answered 401')):
+        llm.refresh_models(s, cid)
         assert llm.connector_models(s, cid)['models'] == [] and '401' in llm.connector_models(s, cid)['error']
     assert llm.connector_models(s, s.get_connector_by_type('github')['ConnectorId'] if s.get_connector_by_type('github') else 99999) is None
 

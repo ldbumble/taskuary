@@ -36,7 +36,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(rn, 'exe', lambda: FAKE)
     monkeypatch.setattr(rn, 'argv', lambda: [sys.executable, FAKE])
     monkeypatch.setattr(rn, '_state_path', lambda: tmp_path / 'taskuary-reason.json')
-    rn._HELP.clear(); rn._ACTIVE[:] = [0.0, None, None]; rn._OFFSETS.clear()
+    rn._HELP.clear(); rn._ACTIVE[:] = [0.0, None, None]; rn._OFFSETS.clear(); rn._SEEN.clear()
     (home / 'fake.json').write_text(json.dumps({'person': 'alex', 'team': 'northwind', 'machine': 'alex-pc', 'machines': MACHINES,
                                                 'sessions': SESS, 'held': [], 'inbox': {}}), encoding='utf-8')
     s = MemoryStore()
@@ -50,7 +50,7 @@ def world(tmp_path, monkeypatch):
     w.put = put
     w.notes = lambda: [c['Body'] for c in s.list_comments(tid)]
     yield w
-    rn._HELP.clear(); rn._ACTIVE[:] = [0.0, None, None]; rn._OFFSETS.clear()
+    rn._HELP.clear(); rn._ACTIVE[:] = [0.0, None, None]; rn._OFFSETS.clear(); rn._SEEN.clear()
 
 
 @pytest.fixture
@@ -93,7 +93,8 @@ def test_present_on_its_installers_folder_or_on_path(tmp_path, monkeypatch):
 
 
 def test_the_card_shows_who_is_on_it_and_what_they_do(world):
-    st = rn.status(world.s)
+    assert rn.status(world.s)['who'] is None, 'its read asks the CLI nothing: the clock does (look)'
+    rn.look(world.s); st = rn.status(world.s)
     assert st['installed'] and st['active'] and st['trusted'] == ['erin', 'ray/web-codex']
     assert [p['person'] for p in st['who']['people']][0] == 'alex' and st['who']['people'][0]['me']
     erin = next(x for x in st['who']['sessions'] if x['person'] == 'erin')
@@ -105,7 +106,7 @@ def test_the_card_shows_who_is_on_it_and_what_they_do(world):
 def test_an_unknown_who_format_degrades_to_a_plain_sentence(world, monkeypatch):
     monkeypatch.setenv('FAKE_RN_WHO', 'Team northwind\n  erin  api-claude  busy')
     with pytest.raises(rn.Unsupported, match="shape Taskuary doesn't read"): rn.who()
-    st = rn.status(world.s)
+    rn.look(world.s); st = rn.status(world.s)
     assert st['who'] is None and "doesn't read" in st['detail']
 
 
@@ -115,7 +116,7 @@ def test_a_version_without_json_or_without_a_command_says_so(world, monkeypatch)
     monkeypatch.setenv('FAKE_RN_DROP', 'held,folder'); rn._HELP.clear()
     with pytest.raises(rn.Unsupported, match="doesn't support keeping a folder off"): rn.folder(CWD, True)
     assert rn.poll(world.s)['tasks'] == 0           # no `held` in this version: the poll goes on without it
-    assert rn.status(world.s)['held'] == []
+    rn.look(world.s); assert rn.status(world.s)['held'] == []
 
 
 def test_the_held_list_and_frames_are_read_from_text_alone():

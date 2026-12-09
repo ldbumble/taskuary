@@ -29,10 +29,10 @@ def hold(s, cid, sig, age=0):
 def tail(lines, n, read): return mock.patch('taskuary.responder.signature_tail', return_value=(lines, n, read))
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def later():
-    """No background read: each test says what the sent mail holds."""
-    with mock.patch.object(signatures, '_later') as later: yield later
+    """The sent mail's read, counted: each test says what the sent mail holds."""
+    with mock.patch.object(signatures, 'refresh') as later: yield later
 
 
 def test_no_gmail_settings_permission_is_asked_for():
@@ -57,21 +57,22 @@ def test_the_owners_own_signatures_come_first():
     assert responder.signature_for(s, ME) == 'Alex\nCard one'
 
 
-def test_none_read_yet_falls_through_to_the_name_and_reads_behind_the_draft(later):
+def test_none_read_yet_falls_through_to_the_name_and_is_read_on_the_clock(later):
     s, _ = store()
     with mock.patch.object(signatures, 'confident') as read:
         assert responder.signature_for(s, ME) == 'Alex Doyle'
-    read.assert_not_called(); later.assert_called_once()        # never in front of the draft
+    read.assert_not_called(); later.assert_not_called()         # never in front of the draft, never behind a read
+    signatures.refresh_due(s); later.assert_called_once()       # ...the kept lists' clock reads it
 
 
 def test_fresh_is_not_read_again_and_a_day_old_one_is_used_while_it_is(later):
     s, cid = store()
     hold(s, cid, SIG)
     assert responder.signature_for(s, ME) == SIG
-    later.assert_not_called()
+    signatures.refresh_due(s); later.assert_not_called()
     hold(s, cid, 'Alex Doyle\nOld one', age=signatures.DAY + 5)
     assert responder.signature_for(s, ME) == 'Alex Doyle\nOld one'
-    later.assert_called_once()
+    later.assert_not_called(); signatures.refresh_due(s); later.assert_called_once()
 
 
 def test_a_failed_read_keeps_the_last_good_one_and_reads_again_within_the_hour():

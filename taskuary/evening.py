@@ -218,7 +218,7 @@ def collect(store, hours: int = HOURS) -> dict:
             LIMIT 500""",
         (*chans, since),
     )
-    team = team_domains_of(store.get_settings())
+    team = team_domains_of(store)
     eligible, sent, archived = [], [], []
     for row in rows:
         meta = _mail_meta(row)

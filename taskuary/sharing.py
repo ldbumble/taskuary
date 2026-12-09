@@ -321,10 +321,20 @@ def link_block(store, server: dict = None) -> str:
 _CACHE: dict = {}
 
 
-def _cached(key, f, ttl=300):
+CHECKING = 'checking the account - a moment'
+
+
+def _cached(key, f, ttl=300, fetch=True):
+    "f()'s answer, kept `ttl` seconds - `fetch` False: what is kept, never f() (a page's read: refresh asks it on the kept lists' clock)."
     hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < ttl: return hit[1]
+    if hit and (not fetch or time.time() - hit[0] < ttl): return hit[1]
+    if not fetch: return CHECKING
     v = f(); _CACHE[key] = (time.time(), v); return v
+
+
+def refresh(store) -> None:
+    "Whether each account may save files, asked again where the last answer is stale - on the kept lists' clock (keptlists), never the menu's read."
+    onedrive_block(store); gdrive_block(store)
 
 
 def _ms_card(store):
@@ -341,7 +351,7 @@ def _ms_token(store, c):
     return cfg, graph_token(cfg, sec)
 
 
-def onedrive_block(store) -> str:
+def onedrive_block(store, fetch: bool = True) -> str:
     """'' when the Outlook card's sign-in can write files. A signed-in card says what Microsoft granted (granted_scope); a tenant
     app's token carries its roles. Neither is ever widened from here."""
     c = _ms_card(store)
@@ -355,7 +365,7 @@ def onedrive_block(store) -> str:
         except Exception as e: return f'the Microsoft account could not be reached ({str(e)[:120]})'
         held = [str(x).lower() for x in (_claims(tok).get('roles') or [])] + str(_claims(tok).get('scp') or '').lower().split()
         return '' if any(h in MS_FILES for h in held) else NEED_MS
-    return _cached(('ms', c['ConnectorId']), check)
+    return _cached(('ms', c['ConnectorId']), check, fetch=fetch)
 
 
 def _g_card(store):
@@ -363,7 +373,7 @@ def _g_card(store):
                  if c.get('Active') and json.loads(c.get('ConfigJson') or '{}').get('google_refresh_token')), None)
 
 
-def gdrive_block(store) -> str:
+def gdrive_block(store, fetch: bool = True) -> str:
     c = _g_card(store)
     if not c: return 'no Google account is signed in - the Gmail card holds the Google sign-in'
     def check():
@@ -371,18 +381,18 @@ def gdrive_block(store) -> str:
         try: _, granted = _google_token(json.loads(c.get('ConfigJson') or '{}'))
         except Exception as e: return f'the Google account could not be reached ({str(e)[:120]})'
         return '' if any(s in granted.split() for s in G_FILES) else NEED_G
-    return _cached(('g', c['ConnectorId']), check)
+    return _cached(('g', c['ConnectorId']), check, fetch=fetch)
 
 
 def ways(store, server: dict) -> dict:
-    """{way: {ok, why}} - what the Share menu offers, greyed with its reason where it cannot work."""
+    """{way: {ok, why}} - what the Share menu offers, greyed with its reason where it cannot work. A read: an account's answer as last asked."""
     from . import capabilities, demo
     def one(f):
         try: why = f()
         except Exception as e: why = f'could not tell ({str(e)[:120]})'
         return {'ok': not why, 'why': why}
     out = {'email': one(lambda: capabilities.send_refusal(store, 'email')), 'link': one(lambda: link_block(store, server)),
-           'onedrive': one(lambda: onedrive_block(store)), 'gdrive': one(lambda: gdrive_block(store))}
+           'onedrive': one(lambda: onedrive_block(store, fetch=False)), 'gdrive': one(lambda: gdrive_block(store, fetch=False))}
     if demo.enabled():          # the demo's doors to the outside are shut - say so here rather than on the press
         out = {k: {'ok': False, 'why': 'the demo shares nothing'} for k in out}
     out['setting'] = store.get_setting(SETTING, '0') == '1'

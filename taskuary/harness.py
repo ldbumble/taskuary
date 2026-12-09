@@ -111,15 +111,15 @@ def _seen_as(store, cid) -> tuple:
 
 
 def known(store, cid) -> str:
-    """why_not's answer for card `cid` as its last look found it - never asking its CLI. Its CLI not here: 'missing' or 'installing' (a look on
-    disk). Not looked at as it is now: the look runs behind this read, and the last answer stands meanwhile - none yet, it runs."""
-    h, key = _seen_as(store, cid)
+    """why_not's answer for card `cid` as its last look found it - never asking its CLI, and never starting a look: a read starts nothing (the
+    owner, 2026-12-08). Its CLI not here: 'missing' or 'installing' (a look on disk). Not looked at as it is now: the last answer stands - none
+    yet, it runs - until the kept lists' clock looks again (look_all_soon, keptlists)."""
+    t, cfg, _ = _cfg(store, cid); h = harness_of(cfg, t)
     if not where(h, install=False):
         from . import cliinstall
         st = cliinstall.state()
         return 'installing' if st.get('phase') == 'installing' and st.get('name') == h else 'missing'
     hit = _KNOWN.get(int(cid))
-    if not hit or hit[0] != key: look_soon(store, cid)
     return hit[1] if hit else ''
 
 
@@ -135,11 +135,13 @@ def look_soon(store, cid) -> None:
 
 
 def look_all_soon(store) -> None:
-    "Every active AI card with a harness looked at behind the start of the app (look_soon): the first task open reads what they found."
+    """Every active AI card with a harness not yet looked at as it is now (never, or its settings or CLI changed since) looked at behind the
+    start of the app and on the kept lists' clock (look_soon, keptlists): a task open reads what they found."""
     if not ON: return
     from .readonce import connectors
     for c in connectors(store):
-        if _card(store, f"connector:{c['ConnectorId']}"): look_soon(store, c['ConnectorId'])
+        if _card(store, f"connector:{c['ConnectorId']}") and (_KNOWN.get(int(c['ConnectorId'])) or (None,))[0] != _seen_as(store, c['ConnectorId'])[1]:
+            look_soon(store, c['ConnectorId'])
 
 
 # WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config
@@ -601,7 +603,8 @@ def _mtimes(files) -> tuple:
 
 def line(store, c: dict) -> dict | None:
     """What an API card says of its agent's harness, for the card: {harness, choices, line, install, installed, installable, updatable}. None
-    for a card no harness runs (Claude, the ChatGPT plan). An active card starts its chosen harness's install here, as its agent will need it.
+    for a card no harness runs (Claude, the ChatGPT plan). A READ: what the card's last look found (known) - the look, and an active card's
+    install of its harness, are the kept lists' clock's (look_all_soon), never the card list's request (2026-12-08).
     THE CARD'S OWN PRESS (the owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall"): Install where its harness is
     not here, Update where it is - the one installer every CLI card presses (cliinstall); its tasks wait for it, never run around it."""
     from . import llm, cliinstall
@@ -610,9 +613,9 @@ def line(store, c: dict) -> dict | None:
     except ValueError: cfg = {}
     h = harness_of(cfg, c.get('Type'))
     on = bool(c.get('Active') and (c.get('HasSecret') or c.get('Type') == 'ollama'))
-    p = where(h, install=on)
+    p = where(h, install=False)
     st = cliinstall.state()
-    bad = why_not(store, c['ConnectorId']) if on and p and ON else ''
+    bad = known(store, c['ConnectorId']) if on and p and ON else ''
     # ...the picker's box already names the harness under its label "Its agent runs on", and the press beside it names it again - the line
     # under it says only what neither does (the design walk, 2026-11-20: "Its agent runs on" said three times)
     if st.get('phase') == 'installing' and st.get('name') == h:

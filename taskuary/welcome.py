@@ -206,7 +206,7 @@ def next_meeting(store, now: datetime, fetch: bool = True) -> str:
     """'Your next meeting is Budget review at 2:00 PM.' - from the calendar's cache unless `fetch` (never on a button)."""
     from . import calendar as cal
     try:
-        t = cal.today(store) if fetch else (cal._TODAY.get('data') if cal._TODAY.get('day') == now.strftime('%Y-%m-%d') else None)
+        t = cal.today(store, fetch=fetch)
     except Exception as e:
         logger.debug(f'welcome: calendar skipped - {e}'); return ''
     hhmm = now.strftime('%H:%M')

@@ -868,8 +868,7 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
     their OWN brain and model per job instead of riding the triage tier. The owner's ordered
     backup-brain setting applies to both cases, but a fallback uses its own model and starts a
     fresh conversation - provider-specific model/session identifiers never cross that line."""
-    settings = store.get_settings()
-    primary = effective_pick(store, pick if pick is not None else settings.get('triage_ai') or '')   # blank = the default brain
+    primary = effective_pick(store, pick if pick is not None else store.get_setting('triage_ai') or '')   # blank = the default brain
     # the route's chain (brainroute.Route.chain) is the one list a failover walks; read here only for a caller that has none
     if backups is None:
         from .brainroute import GEAR_LEVEL, backups as level_backups
@@ -1339,33 +1338,48 @@ def counted(store, cid: int) -> str:
 
 
 def spend_line(store, c: dict) -> str:
-    "The kept line for AI card `c` ('' until read, or where its endpoint keeps no spend); a stale one is read again on its own thread."
-    import threading
-    cid, hit = int(c['ConnectorId']), _spend_cache.get(int(c['ConnectorId']))
-    if c.get('Type') in OPENAI_COMPATIBLE and c.get('Active') and (hit is None or time.time() - hit[0] >= MODELS_TTL):
-        _spend_cache[cid] = (time.time(), hit[1] if hit else '')            # ...one read in flight at a time
-        full = store.get_connector(cid, with_secret=True) or {}
-        try: conf = json.loads(full.get('ConfigJson') or '{}')
-        except ValueError: conf = {}
-        if full.get('Secret'): threading.Thread(target=_read_spend, args=(cid, full['Type'], conf, full['Secret'], store), daemon=True).start()
+    "The kept line for AI card `c` ('' until read, or where its endpoint keeps no spend) - a read: the kept lists' clock reads it (refresh_spend)."
+    hit = _spend_cache.get(int(c['ConnectorId']))
     return hit[1] if hit else ''
 
 
-def connector_models(store, cid: int) -> dict | None:
-    """{'models': [...]} this connector's own key can call, cached; a failed read is {'models': [], 'error': ...} so every picker
-    falls back to its typed box. None for no such AI connector. The one list the AI cards, the workflow editor and the strong
-    box offer - no model id is typed into the app for them (the router, 2026-10-25)."""
-    import time
+def refresh_spend(store, cid: int) -> None:
+    "What card `cid`'s access code has spent, asked of its gateway - on the kept lists' clock (keptlists), never on the card list's read."
+    full = store.get_connector(int(cid), with_secret=True) or {}
+    if full.get('Type') not in OPENAI_COMPATIBLE or not full.get('Active') or not full.get('Secret'): return
+    try: conf = json.loads(full.get('ConfigJson') or '{}')
+    except ValueError: conf = {}
+    _read_spend(int(cid), full['Type'], conf, full['Secret'], store)
+
+
+def refresh_models(store, cid: int) -> dict | None:
+    """Ask card `cid`'s provider what its key can call (and draw with), and keep it for connector_models - THE ONLY ROAD TO THE NETWORK for a
+    model list: the kept lists' clock (keptlists), and Connect and Test, which talk to the provider anyway. A failed ask is kept too, as
+    {'models': [], 'error': ...}, so every picker falls back to its typed box. None for no such AI connector."""
     c = store.get_connector(int(cid), with_secret=True)
     if not c or c['Type'] not in AI_TYPES: return None
     try: conf = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: conf = {}
-    if not ((hit := _models_cache.get(cid)) and time.time() - hit[0] < MODELS_TTL):
-        try: out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
-        except Exception as e: return {'models': [], 'error': str(e)[:200]}
+    try:
+        out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
         # ...and what it can DRAW with, beside what it can chat with: images.pick draws through an AI card whose list has an image model
         if ims := image_models(c['Type'], conf, c.get('Secret') or ''): out['images'] = ims
-        _models_cache[cid] = hit = (time.time(), out)
+    except Exception as e: out = {'models': [], 'error': str(e)[:200]}
+    _models_cache[int(cid)] = (time.time(), out)
+    return out
+
+
+def connector_models(store, cid: int) -> dict | None:
+    """{'models': [...]} this connector's own key can call, AS LAST ASKED (refresh_models) - a read, never a call to the provider: a task open
+    and the Assistant's chat each listed a card's models over the network (and refreshed a ChatGPT sign-in to do it) inside the owner's click
+    (2026-12-08). Not asked yet: {'models': [], 'error': ...}, the typed box. None for no such AI connector. The one list the AI cards, the
+    workflow editor and the strong box offer - no model id is typed into the app for them (the router, 2026-10-25)."""
+    from .readonce import connector
+    c = connector(store, int(cid))
+    if not c or c['Type'] not in AI_TYPES: return None
+    if not (hit := _models_cache.get(int(cid))): return {'models': [], 'error': 'its list has not been read yet'}
+    try: conf = json.loads(c.get('ConfigJson') or '{}')
+    except ValueError: conf = {}
     # ...THE CARD'S OWN MODELS LEAD (walk 32: the chooser showed the gateway's claude and deepseek first, and the card's own strong model under
     # "More (5)"): the ones its boxes name - its model, strong and quick tiers, as setup filled them or he chose - then the rest, as listed
     ms = hit[1]['models']

@@ -364,8 +364,8 @@ def test_a_write_elsewhere_never_reads_the_funnel_states_again_and_one_to_them_r
 def test_the_cards_are_read_again_only_after_a_card_is_written(s, tmp_path):
     """The owner's restart, 2026-11-16: one page read asked list_connectors a dozen times, ~340 cards each time, and every request of the first
     minute queued behind the reads. The cards are kept until one is written - here, through any write road, or by another process."""
-    first = s.list_connectors(); n, kept = len(first), s._conn_cache
-    assert s.list_connectors() == first and s._conn_cache is kept, 'read again with nothing written: the kept rows'
+    first = s.list_connectors(); n, kept = len(first), s._kept['connector']
+    assert s.list_connectors() == first and s._kept['connector'] is kept, 'read again with nothing written: the kept rows'
     first[0]['Name'] = 'a caller edited its copy'
     assert s.list_connectors()[0]['Name'] != 'a caller edited its copy'
     import sqlite3 as sq
@@ -380,20 +380,48 @@ def test_the_cards_are_read_again_only_after_a_card_is_written(s, tmp_path):
 def test_a_build_reads_each_setting_once_and_its_own_write_fresh(s):
     """The owner's restart, 2026-11-16: the rail's ~1,300 cards each read the owner's address again, ~1,000 queries a build, rebuilt after
     every write of the start's sync. While a build holds the settings each name is read once; its own write is read back as written,
-    and outside the hold, or on another thread, every read is the table's."""
+    and another thread reads what is stored."""
     s.set_setting('owner_email', 'alex@northwind.example', 'owner')
-    n, real = [0], s._one
-    s._one = lambda q, p=(): (n.__setitem__(0, n[0] + ('FROM setting' in q)), real(q, p))[1]
     with s.held_settings():
-        assert all(s.get_setting('owner_email') == 'alex@northwind.example' for _ in range(50)) and n[0] == 1
-        with s.held_settings(): assert s.get_setting('owner_email') == 'alex@northwind.example' and n[0] == 1
+        assert all(s.get_setting('owner_email') == 'alex@northwind.example' for _ in range(50))
+        with s.held_settings(): assert s.get_setting('owner_email') == 'alex@northwind.example'
         s.set_setting('owner_email', 'erin@northwind.example', 'owner')
         assert s.get_setting('owner_email') == 'erin@northwind.example'
         seen = []
         t = threading.Thread(target=lambda: seen.append(s.get_setting('missing', 'x'))); t.start(); t.join()
         assert seen == ['x'] and s.get_setting('missing') is None
-    n[0] = 0; s.get_setting('owner_email'); s.get_setting('owner_email')
-    assert n[0] == 2, 'outside the hold every read is the table'
+
+
+def test_the_settings_are_read_again_only_after_a_setting_is_written(s, tmp_path):
+    """The owner's restart, 2026-12-08: a task open and the rail read the whole settings table - 1,500 rows, 400 KB - again and again, 45-71%
+    of 6-8 s requests. The settings are kept until one is written - through set_setting, a write of its own, or another process - and a
+    read in between is a look at their write count; another process's, at most once a KEPT_LOOK (here every read)."""
+    import sqlite3 as sq
+    s.KEPT_LOOK = 0
+    s.set_setting('owner_email', 'alex@northwind.example', 'owner'); s.set_setting('team_domains', 'northwind.example', 'owner')
+    scans, real = [], s._snapshot_read
+    def traced():
+        cm = real()
+        class C:
+            def __enter__(self_):
+                cur = cm.__enter__()
+                class Cur:
+                    def execute(self__, q, p=()): scans.append(q) if 'FROM setting' in q else None; return cur.execute(q, p)
+                return Cur()
+            def __exit__(self_, *a): return cm.__exit__(*a)
+        return C()
+    s._snapshot_read = traced
+    first = s.get_settings()
+    assert [s.get_setting('owner_email') for _ in range(20)] == ['alex@northwind.example'] * 20 and s.get_settings() == first
+    assert len(scans) == 1, f'{len(scans)} reads of the settings table with nothing written'
+    first['owner_email'] = 'a caller edited its copy'
+    assert s.get_setting('owner_email') == 'alex@northwind.example'
+    s.set_setting('owner_email', 'erin@northwind.example', 'owner')
+    assert s.get_setting('owner_email') == 'erin@northwind.example' and len(scans) == 2
+    peer = sq.connect(str(tmp_path / 'readers.db')); peer.execute("UPDATE setting SET Value='gail@northwind.example' WHERE Name='owner_email'"); peer.commit(); peer.close()
+    assert s.get_setting('owner_email') == 'gail@northwind.example', "another process's write moves it too"
+    peer = sq.connect(str(tmp_path / 'readers.db')); peer.execute("DELETE FROM setting WHERE Name='team_domains'"); peer.commit(); peer.close()
+    assert s.get_setting('team_domains', 'none') == 'none' and 'team_domains' not in s.get_settings()
 
 
 # ── a read receipt's picture is read off the writer (the load run, 2026-11-24) ───────────────────────────

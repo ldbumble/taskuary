@@ -241,7 +241,7 @@ _client_defaults()
 def isolated_runtime_boundaries():
     """Deny real integration side effects unless a test supplies a fake or registered port."""
     import httpx, imaplib, requests, smtplib, urllib.request
-    from taskuary import asks, blackboard, browserview, general, hooks, reasonnet, server, spawn, terminal, waitroom, wabridge
+    from taskuary import asks, blackboard, browserview, general, hooks, keptlists, reasonnet, server, spawn, terminal, waitroom, wabridge
 
     # Auto-dispatch ships on.  In a suite, both coding and general execution stop at the process
     # boundaries below; switching this off also prevents routine ingest tests from trying at all.
@@ -538,6 +538,7 @@ def isolated_runtime_boundaries():
                  mock.patch.object(server, 'doorway_forever', stopped('assistant doorway')), \
                  mock.patch.object(server, '_warm_reads', stopped("the page's first reads made ahead")),                  mock.patch.object(server, 'slim_records', stopped('agent records slimmed')),                  mock.patch.object(server, 'prime_adapters', stopped("the agents' adapters primed")), \
                  mock.patch.object(server, 'share_start', stopped('share port')), \
+                 mock.patch.object(keptlists, 'start', stopped('kept lists clock')), \
                  mock.patch.object(server.skills, 'seed', stopped('starter skills filed')), \
                  mock.patch.object(server, 'resume_asking', stopped('asking agents resumed')),                  mock.patch.object(server, 'close_orphan_browsers', stopped('orphan browsers closed')), \
                  mock.patch.object(blackboard, 'schedule_due', stopped('dispatch retry scheduler')), \

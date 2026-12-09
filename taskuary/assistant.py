@@ -476,7 +476,6 @@ def cold(store, days: int) -> list:
 
 _AGENDA = {}               # one calendar read per check: prep's candidates and the CALENDAR block share it
 _AGENDA_FRESH = 60         # seconds a read stays good
-_AGENDA_LOCK = threading.Lock()
 
 def _agenda(store, *, block: bool = True, days: int = 2) -> list:
     """The next `days` of meetings - two, unless the owner widened the CALENDAR block - cached for
@@ -487,7 +486,8 @@ def _agenda(store, *, block: bool = True, days: int = 2) -> list:
     it: most /api/funnel/pile calls were ~5s and the one that refreshed was 45s (2026-09-09).
 
     So a caller the OWNER is waiting on passes block=False and gets what is known right now while
-    the refresh runs on its own thread. A report composing a brief keeps the blocking read - an
+    the kept lists' clock reads it again (refresh_agenda, keptlists) - never a thread a click starts
+    (the owner, 2026-12-08: a read starts nothing). A report composing a brief keeps the blocking read - an
     empty calendar in the morning digest would be a wrong answer, not a slow one.
 
     A cached read WIDER than the caller asked for is trimmed rather than fetched again: the pile's
@@ -498,7 +498,7 @@ def _agenda(store, *, block: bool = True, days: int = 2) -> list:
     wide = _AGENDA.get('days', 0) >= days
     if wide and _AGENDA.get('at', 0) > datetime.now().timestamp() - _AGENDA_FRESH: return _within(_AGENDA['events'], days)
     if block: return _read_agenda(store, days)
-    _refresh_agenda(store, days)
+    _AGENDA['want'] = max(_AGENDA.get('want', 0), days)        # ...the clock's next read is this wide
     return _within(_AGENDA.get('events', []), days) if wide else []
 
 
@@ -516,17 +516,13 @@ def _read_agenda(store, days: int = 2) -> list:
     return ev
 
 
-def _refresh_agenda(store, days: int = 2):
-    """One refresh at a time, whoever asked for it. The stamp is written by _read_agenda even when
-    the read failed, so a calendar nobody can reach is retried on the clock rather than on every
-    read - which is what kept a stalled Graph call in front of the pile."""
-    with _AGENDA_LOCK:
-        if _AGENDA.get('reading'): return
-        _AGENDA['reading'] = True
-    def go():
-        try: _read_agenda(store, days)
-        finally: _AGENDA['reading'] = False
-    threading.Thread(target=go, name='taskuary-agenda', daemon=True).start()
+def refresh_agenda(store):
+    """The calendar read again where what is kept is older than _AGENDA_FRESH, or narrower than a reader asked - on the kept lists' clock
+    (keptlists), never a request's thread. The stamp is written by _read_agenda even when the read failed, so a calendar nobody can reach is
+    retried on the clock, never in front of the pile."""
+    if store.get_setting('calendar_enabled', '1') != '1': return
+    days = max(_AGENDA.get('want', 0), 2)
+    if _AGENDA.get('days', 0) < days or _AGENDA.get('at', 0) <= datetime.now().timestamp() - _AGENDA_FRESH: _read_agenda(store, days)
 
 
 def prep(store) -> list:
@@ -866,7 +862,7 @@ def _people_context(store, days: int = 2) -> tuple[str, list[int]]:
     ask, the pattern and the promise all live here, and a model handed only subjects wrote
     'no content given' in its notes."""
     from .categories import sender_class, team_domains_of
-    team = team_domains_of(store.get_settings())
+    team = team_domains_of(store)
     rows = [r for r in store.recent_messages(_since(days), limit=500)
             if r.get('Channel') not in ('report', CHANNEL) and not _ooo_row(r)]
     # the owner's own lines are 'context' rows - recent_messages leaves them out, so fetch the threads' chains
@@ -1566,7 +1562,7 @@ def in_flight(store) -> list:
 def day_stats(store) -> list:
     """The few numbers that mean something, counted - not asked for. [{n, label}]."""
     from .categories import category_of, team_domains_of
-    team = team_domains_of(store.get_settings())
+    team = team_domains_of(store)
     rows = store.feed(400, 1)
     cats = [category_of(r, team) for r in rows]
     tasks = [t for t in store.list_tasks(active_only=True) if t.get('Status') in ('open', 'in_progress', 'waiting')]

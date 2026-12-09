@@ -121,12 +121,12 @@ class SetupRoad(unittest.TestCase):
 
     def test_the_model_list_offers_the_gateways_models(self):
         s = MemoryStore(); cid = card(s)
-        with Gateway(): self.assertEqual(llm.connector_models(s, cid), {'models': [FLASH, *sorted(set(MODELS) - {FLASH})]}, 'its own model first')
+        with Gateway(): llm.refresh_models(s, cid); self.assertEqual(llm.connector_models(s, cid), {'models': [FLASH, *sorted(set(MODELS) - {FLASH})]}, 'its own model first')
 
     def test_the_chooser_lists_the_cards_own_models_first(self):
         # walk 32: the chooser showed the gateway's other models up front and the card's own strong one under "More (5)"
         s = MemoryStore(); cid = card(s, model=PRO, light_model=FLASH); llm._models_cache.pop(cid, None)
-        with Gateway(): got = llm.connector_models(s, cid)['models']
+        with Gateway(): llm.refresh_models(s, cid); got = llm.connector_models(s, cid)["models"]
         self.assertEqual(got[:2], [PRO, FLASH], 'its model and quick box lead, from its own boxes')
         self.assertEqual(sorted(got), sorted(MODELS), 'and nothing the gateway lists is dropped')
 

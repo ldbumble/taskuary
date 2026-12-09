@@ -225,6 +225,7 @@ def test_a_captured_mail_is_never_sent_and_a_mailbox_is_only_looked_at(captured)
     seen = []                                                               # ...and a mailbox opened to read is opened read-only: a fetch marks nothing read
     m._simple_command = lambda name, *a: (seen.append(name), ('OK', [b'']))[1]
     m.untagged_responses, m.state, m.is_readonly, m._untagged_response = {}, 'AUTH', False, lambda typ, dat, name: (typ, [b'3'])
+    m._encoding = 'ascii'                                                   # ...what IMAP4.__init__ sets, read by a 3.13 select's mailbox name
     m.select('INBOX')
     assert seen == ['EXAMINE']
 

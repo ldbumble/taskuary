@@ -300,7 +300,7 @@ class VotedOn(unittest.TestCase):
         for i in range(6): handbook.post(s, f'Importer fact number {i} that took a week to find', 'b' * 400, 'importers', 'gotcha', 'coding')
         ptr = handbook.pointer(s)
         self.assertNotIn('Importer fact', ptr); self.assertNotIn('#1', ptr)
-        for cmd in ('"type": "hub_search"', 'run_system', 'taskuary --upvote <id>', 'taskuary --downvote <id>', 'taskuary --comment <id>',
+        for cmd in ('the taskuary MCP tool hub_search', '{"query": "<words>"}', 'taskuary --upvote <id>', 'taskuary --downvote <id>', 'taskuary --comment <id>',
                     '6 '): self.assertIn(cmd, ptr)
         self.assertLess(len(ptr), 700)
         from taskuary import terminal

@@ -1861,18 +1861,19 @@ _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False)
 
 def _roads(store=None, tid=91):
     "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, an AI card's harness, and an AI card's own loop."
-    from taskuary import apiagent
+    from taskuary import apiagent, systemtools
     mcp = lambda skip: {t['name']: t for t in agenttools.listing(skip, tid, store)}
     gen = agenttools.listing(agenttools.CODING_TOOLS + ('web_search',), tid, store)
     with mock.patch.object(apiagent, 'taskuary_tools', lambda *a, **k: [apiagent._fn(t['name'], t['description'], t['inputSchema']) for t in gen]):
         api = {t['function']['name']: {'name': t['function']['name'], 'description': t['function']['description'], 'inputSchema': t['function']['parameters']}
                for t in apiagent.tools_for(tid, 'core', True)}
     return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS),
-            'card loop': {n: t for n, t in api.items() if n in agenttools.TOOLS and (n == 'show' or n not in apiagent.LOCAL)}}   # ...not its own hands
+            'card loop': {n: t for n, t in api.items() if (n in agenttools.TOOLS or systemtools.known(n)) and (n == 'show' or n not in apiagent.LOCAL)}}   # ...not its own hands
 
 
 def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
-    assert set(agenttools.CORE) == WHOLE and set(agenttools.ROSTER) == set(agenttools.TOOLS) - WHOLE, 'every other tool is one line of the roster'
+    # ...but the old catch-all: kept for a saved session's call, on no roster - a system's operations are tools of their own (systemtools)
+    assert set(agenttools.CORE) == WHOLE and set(agenttools.ROSTER) == set(agenttools.TOOLS) - WHOLE - {'run_system'}, 'every other tool is one line of the roster'
     for road, ts in _roads(MemoryStore()).items():
         assert set(ts) == WHOLE, road
         assert _size(list(ts.values())) <= CORE_CHARS, (road, _size(list(ts.values())))
@@ -1900,8 +1901,8 @@ def test_a_task_with_a_browser_lists_the_browser_and_hand_over_up_front_on_every
 def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_road():
     """The replay (2026-12-09): asked what one connection shows this week, an agent on each of three roads spent its first calls on find_tools
     before its first read, and one asked him a question before it had read anything. A task whose own words name a connected system, or that
-    came from a report reading one, lists run_system from the start with that card's manual as find_tools hands it - on every road, kept when
-    its agent renames it; a task about nothing connected starts as before."""
+    came from a report reading one, lists that card's own tools from the start, each with its schema and its connection - on every road,
+    kept when its agent renames it; a task about nothing connected starts as before."""
     from taskuary.testing import Factory
     s = MemoryStore(); f = Factory(s)
     cid = s.save_connector({'Type': 'quickbooks', 'Name': 'Northwind books', 'Active': 1, 'Roles': 'tool', 'Secret': 'k-1'}, 't')
@@ -1910,17 +1911,16 @@ def test_a_task_about_a_connection_starts_with_that_connections_tools_on_every_r
     plain = f.task('Write the agenda for the offsite', source='manual')
     came = f.task('Nightly headcount - 4 rows', source='report')
     f.message(came, channel='report', conversation_id='report:1', MailMetaJson=json.dumps({'built_from': [{'type': 'mssql', 'label': 'source 1', 'own': True}]}))
-    fact = lambda ts: ts['find_tools']['inputSchema']['properties']['query']['description']
     for road, ts in _roads(s, named).items():
-        assert 'run_system' in ts and 'list_systems' not in ts, road
-        assert f'Northwind books (connector_id {cid}, ' in fact(ts) and 'Example: run_system {"type": "quickbooks_vendors", "connector_id": %d' % cid in fact(ts), (road, fact(ts))
-        assert 'Ledger database (connector_id' not in fact(ts), 'only its own'
+        assert {'quickbooks_vendors', 'quickbooks_bill'} <= set(ts) and not {'run_system', 'list_systems', 'mssql'} & set(ts), (road, sorted(ts))
+        assert f'Northwind books (connector_id {cid}, ' in ts['quickbooks_vendors']['description'], (road, ts['quickbooks_vendors'])
+        assert 'vendor' in ts['quickbooks_bill']['inputSchema']['properties'], road
     for road, ts in _roads(s, came).items():
-        assert 'run_system' in ts and f'Ledger database (connector_id {sql}, ' in fact(ts) and '- mssql: ' in fact(ts), (road, fact(ts))
+        assert 'mssql' in ts and f'Ledger database (connector_id {sql}, ' in ts['mssql']['description'] and 'query' in ts['mssql']['inputSchema']['properties'], road
     for road, ts in _roads(s, plain).items():
         assert set(ts) == WHOLE and 'quickbooks_vendors' not in json.dumps(ts), road
     s.update_task(named, {'Title': 'This week on the books'}, 'assistant')                       # ...named by its agent since: nothing is taken back
-    for road, ts in _roads(s, named).items(): assert 'run_system' in ts and 'quickbooks_vendors' in fact(ts), road
+    for road, ts in _roads(s, named).items(): assert 'quickbooks_vendors' in ts, road
 
 
 def test_every_road_lists_the_view_and_the_cards_whole_one_line_for_each_other_tool_and_what_is_connected_now():
@@ -2007,19 +2007,19 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         card = self.s.get_connector_by_type('mssql')
         self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in',
                                'ConfigJson': json.dumps({'server': 'sql.northwind.example', 'database': 'ledger'})}, 'test')
-        ex = {'type': 'mssql', 'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
+        ex = {'connector_id': card['ConnectorId'], 'query': 'SELECT TOP 5 name FROM sys.tables', 'max_rows': 200}
         for q in ('mssql', 'SQL Server', 'Microsoft SQL Server', 'Microsoft SQL Server mssql tool description fields', 'PCC database'):
             agenttools.FOUND.clear()
             said, err = tool(self.tid, 'find_tools', query=q)
             self.assertFalse(err, said)
             self.assertIn(f"Microsoft SQL Server (connector_id {card['ConnectorId']}", said, q)
-            self.assertIn('- mssql: one T-SQL batch', said, q); self.assertIn('Its fields: query: text; max_rows: number', said, q)
-            self.assertIn(f'Example: run_system {json.dumps(ex)}', said, q)
-            self.assertIn('run_system', agenttools.found_on(self.tid), 'the door it is called through is listed with it')
+            self.assertIn('mssql: Microsoft SQL Server: one T-SQL batch', said, q); self.assertNotIn('run_system', said, q)
+            self.assertIn('"query": {"type": "string", "description": "e.g. \\"SELECT TOP 5 name FROM sys.tables\\""}, "max_rows": {"type": "integer"', said, q)
+            self.assertIn('mssql', agenttools.found_on(self.tid), 'its tool is listed from then on')
         # ...and the call it hands runs through the tool door as written, on the card's own server
         ran = []
         with mock.patch.dict(REGISTRY, {'mssql': lambda cfg: ran.append(cfg) or ('5 rows', 'name\nledger')}):
-            text, err = tool(self.tid, 'run_system', **ex)
+            text, err = tool(self.tid, 'mssql', **ex)
         self.assertFalse(err, text); self.assertEqual(ran[0]['query'], ex['query']); self.assertEqual(ran[0].get('server'), 'sql.northwind.example')
         # ...never for a word that only one of Taskuary's own tools is
         agenttools.FOUND.clear(); said, _ = tool(self.tid, 'find_tools', query='read_attachment')
@@ -2125,13 +2125,14 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
     card: found by its name (a card by its type and by its catalogue title too), its whole manual - each tool type, its fields with their
     kinds, an example call - and that call taken by the tool door's own check; and the list of his systems is never cut short."""
     import re as re_
-    from taskuary import connectorcatalog, docsync
+    from taskuary import connectorcatalog, docsync, systemtools
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     for c in s.list_connectors():
         if docsync._kinds(c): s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
     stuck = {}
     for n in agenttools.TOOLS:
+        if n == 'run_system': continue          # ...the old catch-all: kept for a saved session's call, found by no search
         said = agenttools.find(s, tid, n)
         if f'{n}: ' not in said or 'Example:' not in said: stuck.setdefault(n, []).append('no manual by its name')
         try: agenttools.fit(n, agenttools.example(n))
@@ -2147,13 +2148,15 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
             said = agenttools.find(s, tid, q)
             if f"(connector_id {c['ConnectorId']}, " not in said: stuck.setdefault(c['Type'], []).append(f'{q!r}: not found'); continue
             for k in ks:
-                m = re_.search(r'\n- %s: [^\n]*Its fields: [^\n]*\. Example: run_system (\{[^\n]*\})' % re_.escape(k), said)
-                if not m: stuck.setdefault(c['Type'], []).append(f'{q!r}: no manual for {k}'); continue
-                ex = json.loads(m[1])
-                if ex.get('type') != k or ex.get('connector_id') != c['ConnectorId']: stuck.setdefault(c['Type'], []).append(f'{k}: its call names another')
-                try: agenttools.fit('run_system', ex)
+                if k in agenttools.TOOLS: continue              # ...a tool of Taskuary's own already (calendar)
+                m = re_.search(r'(?:^|\n)%s: [^\n]*\(connector_id %d, [^\n]*\nIts input: (\{[^\n]*\})' % (re_.escape(k), c['ConnectorId']), said)
+                if not m: stuck.setdefault(c['Type'], []).append(f'{q!r}: no tool {k} with its schema'); continue
+                if json.loads(m[1]) != systemtools.entry(k)['inputSchema']: stuck.setdefault(c['Type'], []).append(f'{k}: its schema is another')
+                name, ex = agenttools.aliased(k, {'connector_id': c['ConnectorId']})
+                if (name, ex.get('type')) != ('run_system', k): stuck.setdefault(c['Type'], []).append(f'{k}: its call runs another')
+                try: agenttools.fit(name, ex)
                 except ValueError as e: stuck.setdefault(c['Type'], []).append(f'{k}: its call is refused: {e}')
-            if 'run_system' not in agenttools.found_on(tid): stuck.setdefault(c['Type'], []).append('run_system not listed with it')
+            if not {k for k in ks if k not in agenttools.TOOLS} <= agenttools.found_on(tid): stuck.setdefault(c['Type'], []).append('its tools are not listed with it')
     assert not stuck, '\n'.join(f'{k}: {"; ".join(dict.fromkeys(v))}' for k, v in stuck.items())
 
 
@@ -2171,7 +2174,7 @@ def test_a_listed_card_says_where_it_points_and_never_a_secret():
     where = 'its connection: server sql.northwind.example, database portal, username reader'
     line = next(x for x in docsync.agent_systems(s, tid=tid).splitlines() if f'(connector_id {cid}, ' in x)
     assert where in line and line.endswith(' - tools: mssql'), line
-    for said in (agenttools.find(s, tid, 'mssql'), agenttools.find(s, tid, 'run_system')):
+    for said in (agenttools.find(s, tid, 'mssql'), agenttools.find(s, tid, 'list_systems')):
         assert where in said, said
         assert 'hunter2' not in said and 'stand-in' not in said and 'last read' not in said, said
     bare = next(c for c in s.list_connectors() if c['Type'] == 'mssql') | {'ConfigJson': '{}'}
@@ -2548,13 +2551,13 @@ def test_a_connection_he_never_set_up_is_no_line_and_one_missing_a_setting_says_
     assert 'tools: docker_hub_read' in said and 'set: its key; not set: user' in said, said
     assert f'connector_id {asana}: Connected' in said and 'search_messages' in said, said
     assert f'connector_id {asana}: Connected' in agenttools.find(s, tid, 'asana')
-    # ...and a task that names a vendor's MCP server starts with the door to it and its manual, as any connection's task does (own_systems)
+    # ...and a task that names a vendor's MCP server starts with its tool listed, on that card, as any connection's task does (own_systems)
     from taskuary import connectorcatalog
     mcp = next(c for c in connectorcatalog.cards() if c.get('mcp') and len(c['title']) > 4 and not c.get('system'))
     s.save_connector({'ConnectorId': s.get_connector_by_type(mcp['type'])['ConnectorId'], 'Active': 1, 'Secret': 'k'}, 'test')
     t2 = s.create_task({'Title': f"What is open in {mcp['title']}", 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     up = {t['name']: t for t in agenttools.listing(tid=t2, store=s)}
-    assert 'run_system' in up and '"type": "mcp"' in up['find_tools']['inputSchema']['properties']['query']['description'], list(up)
+    assert 'run_system' not in up and mcp['title'] in up['mcp']['description'] and 'tool' in up['mcp']['inputSchema']['properties'], list(up)
 
 
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():

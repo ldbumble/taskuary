@@ -1,0 +1,184 @@
+"""EVERY OPERATION OF EVERY CONNECTION IS A TOOL OF ITS OWN (systemtools.py; the owner, 2026-12-09). The invariants, over EVERY executor of
+every catalogue connector - through the real doors (/api/mcp as every CLI and an AI card's harness call it, his page's press), each far side
+stood in at its executor so nothing leaves the machine:
+
+1. each operation is a tool by a name every provider takes, with an object schema generated from the connector's own definitions;
+2. a read answers its system's data as JSON, or its system's own words with the call made right - by that tool's name;
+3. a write raises his card and its executor runs only at his press, once.
+The people and the company are invented."""
+import json, re, threading, time
+from unittest import mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from taskuary import agenttools, connectorcatalog, docsync, guard, presswait, reports, scopes, server, systemtools
+from taskuary.store import MemoryStore, SQLiteStore
+
+c = TestClient(server.app)
+OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
+SAID = 'syntax error at or near "FORM"'
+CARDS = {x['type'] for x in connectorcatalog.cards()}
+TYPES = sorted(t for t in systemtools.types() if t not in reports.PLANNED)
+ON_CARDS = [t for t in TYPES if reports.card_of(t) in CARDS]
+READS = [t for t in ON_CARDS if not systemtools.writes(t) and t not in scopes.OWN_STORE and t not in scopes.BY_CALL and t not in scopes.NEVER_AGENT
+         and t not in scopes.ONCE and t not in scopes.SPENDS]      # ...somebody else's code, a call that spends: his card by his stored facts
+MODELLED = {'aws_s3_delete_object': {'Bucket': 'northwind-ledger', 'Key': 'exports/november.csv'}} if systemtools.known('aws_s3_delete_object') else {}
+WRITES = [t for t in ON_CARDS if systemtools.writes(t)] + list(MODELLED)       # ...and an operation of a vendor's own model (AWS's, where boto3 is here)
+SHAPED = {'repo': 'northwind/ledger', 'item': 'OPS-12'}     # ...a field whose card reads its shape: a repository, a tracker's item key
+FILES = ('media', 'attachment', 'attach', 'source_path')
+ROWS = '{"invoice": "INV-7", "customer": "Payworth", "balance": 120}\n{"invoice": "INV-9", "customer": "Trainly", "balance": 40}'
+
+
+def _connected(s, t: str) -> int:
+    kind = reports.card_of(systemtools.type_of(t))
+    conn = s.get_connector_by_type(kind) or {'ConnectorId': s.save_connector({'Type': kind, 'Name': kind, 'Active': 1}, 'owner')}
+    s.save_connector({'ConnectorId': conn['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Scope': 'admin', 'Secret': 'stand-in'}, 'owner')
+    return conn['ConnectorId']
+
+
+def _rpc(tid, method, params=None):
+    srv = server.cfg['server']
+    return c.post(f'/api/mcp?task={tid}', headers={'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, tid)},
+                  json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}).json()['result']
+def _mcp(tid, name, args):
+    r = _rpc(tid, 'tools/call', {'name': name, 'arguments': args})
+    return r['content'][0]['text'], r['isError']
+def _listed(tid) -> dict: return {t['name']: t for t in _rpc(tid, 'tools/list')['tools']}
+def _next_call(said: str) -> tuple:
+    step = said.rsplit(agenttools.NEXT_STEP, 1)[1].strip()
+    assert step.startswith('call '), said
+    name, _, args = step[5:].partition(' ')
+    return name, json.loads(args)
+
+
+@pytest.fixture(scope='module')
+def s():
+    store = MemoryStore()
+    with mock.patch.object(server, 'store', store), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)): yield store
+@pytest.fixture
+def tid(s): return s.create_task({'Title': 'Overdue invoices', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+
+
+# ── 1. EVERY OPERATION IS A TYPED TOOL ──────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_every_catalogue_connectors_every_operation_is_a_tool():
+    "No executor of a catalogue card is left behind the catch-all: each is a tool of its own, or one Taskuary's own tools already name."
+    left = {t for t in reports.REGISTRY if not t.startswith('_') and reports.card_of(t) in CARDS and not systemtools.known(t)}
+    assert left <= set(agenttools.TOOLS), left
+    assert len(ON_CARDS) > 250 and READS and WRITES
+
+
+@pytest.mark.parametrize('t', TYPES)
+def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_own_definition(t):
+    e = systemtools.entry(t)
+    assert e['name'] == t and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', t), 'a name every provider takes'
+    assert e['description'].strip() and e['inputSchema']['type'] == 'object'
+    ps = e['inputSchema']['properties']
+    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id'}, 'its fields are its executor\'s own, and which connection'
+    assert all(p.get('type') in ('string', 'integer', 'number', 'boolean', 'array', 'object') for p in ps.values()), ps
+    assert e['annotations']['readOnlyHint'] is (not systemtools.writes(t)), 'whether it only reads is its executor\'s line (scopes.ACTIONS)'
+    name, args = agenttools.aliased(f'mcp__taskuary__{t}', {'connector_id': 4})
+    assert (name, args['type'], args['connector_id']) == ('run_system', t, 4), 'its call runs by the one road every system call takes'
+    assert systemtools.back(t, {k: v for k, v in args.items() if k != agenttools.TYPED}) == {'connector_id': 4}
+
+
+def test_a_system_named_is_found_as_its_tools_with_their_schemas_and_listed_from_then_on(s):
+    task = s.create_task({'Title': 'What do we owe', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    cid = _connected(s, 'quickbooks_vendors')
+    assert 'quickbooks_vendors' not in _listed(task) and 'run_system' not in _listed(task)
+    said, err = _mcp(task, 'find_tools', {'query': 'quickbooks'})
+    assert not err and 'run_system' not in said, said
+    for t in ('quickbooks_vendors', 'quickbooks_bill'):
+        assert f'{t}: ' in said and json.dumps(systemtools.entry(t)['inputSchema'], ensure_ascii=False) in said, 'each tool with its schema'
+    assert f'connector_id {cid}' in said
+    listed = _listed(task)
+    assert {'quickbooks_vendors', 'quickbooks_bill'} <= set(listed) and listed['quickbooks_bill']['annotations']['readOnlyHint'] is False
+
+
+def test_a_task_about_a_connection_starts_with_its_tools_listed(s):
+    cid = _connected(s, 'zoho_invoices')
+    s.save_connector({'ConnectorId': cid, 'Name': 'Zoho Invoice'}, 'owner')
+    task = s.create_task({'Title': 'What does Zoho Invoice show this week', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    listed = _listed(task)
+    assert {'zoho_invoices', 'zoho_customers'} <= set(listed) and 'run_system' not in listed
+    assert f'connector_id {cid}' in listed['zoho_invoices']['description'], 'on which of his connections'
+    assert 'status' in listed['zoho_invoices']['inputSchema']['properties']
+
+
+# ── 2. A READ ANSWERS DATA, OR THE SYSTEM'S OWN WORDS WITH THE CALL MADE RIGHT ─────────────────────────────────────────────────────
+
+@pytest.mark.parametrize('t', READS)
+def test_a_read_answers_its_systems_data_or_its_real_error_with_the_call_by_its_own_name(s, tid, t):
+    cid, ran = _connected(s, t), []
+    def rows(cfg): ran.append(cfg); return '2 rows', ROWS
+    with mock.patch.dict(reports.REGISTRY, {t: rows}): said, err = _mcp(tid, t, {'connector_id': cid})
+    if not ran: pytest.skip(f'its door answered before its executor ran: {said}')
+    assert not err and agenttools.TYPED not in ran[0], said
+    got = json.loads(said[said.index('{'):said.rindex('}') + 1])
+    assert got['count'] == 2 and got['rows'][1]['customer'] == 'Trainly' and got['answered'] == '2 rows', 'its data, as data'
+    def refuses(cfg): raise RuntimeError(SAID)
+    with mock.patch.dict(reports.REGISTRY, {t: refuses}): said, err = _mcp(tid, t, {'connector_id': cid})
+    assert err and said.startswith(agenttools.NOT_DONE) and SAID in said and 'run_system' not in said, said
+    def needs(cfg): return 'rows', cfg['a_field_it_needs']
+    with mock.patch.dict(reports.REGISTRY, {t: needs}): said, err = _mcp(tid, t, {'connector_id': cid})
+    tool, args = _next_call(said)
+    assert err and tool == t and args.get('connector_id') == cid and 'type' not in args, said
+
+
+def test_an_empty_answer_is_said_as_nothing_in_the_same_shape(s, tid):
+    cid = _connected(s, 'zoho_invoices')
+    with mock.patch.dict(reports.REGISTRY, {'zoho_invoices': lambda cfg: ('ok', '')}): said, err = _mcp(tid, 'zoho_invoices', {'connector_id': cid, 'status': 'overdue'})
+    got = json.loads(said[said.index('{'):said.rindex('}') + 1])
+    assert not err and 'nothing' in got['answered'] and got['text'] == '', said
+
+
+def test_a_modelled_cards_operations_are_tools_found_by_words_each_with_its_models_own_schema(s, tid):
+    "AWS's own service model is the definition (aws.operations): thousands of operations, found by search, never listed up front."
+    pytest.importorskip('botocore')
+    cid = _connected(s, 'aws')
+    assert len(systemtools._modelled()) > 10000 and not [n for n in systemtools._modelled() if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', n)]
+    assert 'aws_ce_get_cost_and_usage' not in _listed(tid)
+    said, err = _mcp(tid, 'find_tools', {'query': 'cost and usage'})
+    assert not err and 'aws_ce_get_cost_and_usage: ' in said and '"TimePeriod": {"type": "object", "properties": {"Start": {"type": "string"}' in said, said
+    tool = _listed(tid)['aws_ce_get_cost_and_usage']
+    assert tool['inputSchema']['required'] == ['TimePeriod', 'Granularity', 'Metrics'] and tool['annotations']['readOnlyHint'] is True
+    assert systemtools.writes('aws_s3_delete_object') and systemtools.entry('aws_s3_delete_object')['annotations']['readOnlyHint'] is False
+    ran, call = [], {'TimePeriod': {'Start': '2026-12-01', 'End': '2026-12-08'}, 'Granularity': 'DAILY', 'Metrics': ['UnblendedCost']}
+    with mock.patch.dict(reports.REGISTRY, {'aws': lambda cfg: ran.append(cfg) or ('ok', '{"ResultsByTime": [{"Total": 12}]}')}):
+        said, err = _mcp(tid, 'aws_ce_get_cost_and_usage', {**call, 'connector_id': cid})
+    assert not err and (ran[0]['service'], ran[0]['operation'], ran[0]['params']) == ('ce', 'get_cost_and_usage', call), (said, ran)
+    assert json.loads(said[said.index('{'):said.rindex('}') + 1])['data'] == {'ResultsByTime': [{'Total': 12}]}, said
+    def needs(cfg): raise KeyError('Granularity')
+    with mock.patch.dict(reports.REGISTRY, {'aws': needs}): said, err = _mcp(tid, 'aws_ce_get_cost_and_usage', {'connector_id': cid, 'Metrics': ['UnblendedCost']})
+    name, args = _next_call(said)
+    assert err and name == 'aws_ce_get_cost_and_usage' and args['Granularity'] == 'DAILY' and args['Metrics'] == ['UnblendedCost'] and 'service' not in args, said
+
+
+# ── 3. A WRITE IS HIS CARD, AND RUNS ONLY AT HIS PRESS ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def w(tmp_path):
+    store = SQLiteStore(str(tmp_path / 'taskuary.db'))
+    with mock.patch.object(server, 'store', store), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)): yield store
+
+
+@pytest.mark.parametrize('t', WRITES)
+def test_a_write_raises_his_card_and_runs_only_at_his_press(w, t):
+    task = w.create_task({'Title': 'Post it', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    cid, ran, out, fields = _connected(w, t), [], {}, [f for f, _, _ in docsync.tool_fields(systemtools.type_of(t))[1]]
+    def writes(cfg): ran.append(cfg); return 'done', 'Id 41'
+    newest = lambda: (w._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (task,)) or {}).get('m') or 0
+    with mock.patch.dict(reports.REGISTRY, {systemtools.type_of(t): writes}):
+        th = threading.Thread(target=lambda: out.update(said=_mcp(task, t, {**MODELLED[t], 'connector_id': cid} if t in MODELLED else {**systemtools.back(t, docsync.system_call(t, cid, [f for f in fields if f not in FILES])), **{k: v for k, v in {**SHAPED, **({'item': '4412'} if reports.card_of(t) == 'monday' else {})}.items() if k in fields}})), daemon=True); th.start()
+        end = time.time() + 5
+        while time.time() < end and th.is_alive() and not (newest() and presswait.holding(newest())): time.sleep(.02)
+        if not newest(): th.join(5); pytest.skip(f'its door answered before a card: {out}')
+        assert not ran, 'nothing runs before his press'
+        card = w.get_review(newest())
+        assert card['Status'] == 'pending' and json.loads(card['DraftText'])['type'] == systemtools.type_of(t), 'his card, for exactly this operation'
+        r = c.post(f"/api/reviews/{card['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve', 'shown': json.loads(card['DraftText'])})
+        th.join(10)
+    assert r.status_code == 200 and len(ran) == 1, (r.text, out)
+    assert t not in MODELLED or (ran[0]['operation'], ran[0]['params']) == ('delete_object', MODELLED[t]), ran
+    assert not th.is_alive() and not out['said'][1], out

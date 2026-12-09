@@ -366,10 +366,11 @@ def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(he
 
 def test_a_card_session_is_served_tool_schemas_its_model_takes():
     "Gemini behind the gateway refused the whole turn: propose's parameters were a top-level anyOf, not an OBJECT (the gateway walk, 2026-11-20)."
-    from taskuary import agenttools, apiagent
-    agenttools.FOUND['1'] = set(agenttools.TOOLS)                     # ...every tool, as find_tools would list it
+    from taskuary import agenttools, apiagent, systemtools
+    agenttools.FOUND['1'] = {*agenttools.TOOLS, *systemtools.types()}      # ...every tool, his systems' generated ones too, as find_tools would list it
     fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
-    assert set(fit) == set(agenttools.TOOLS) and apiagent.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
+    # ...but the old catch-all, which no session is listed
+    assert set(fit) == {*agenttools.TOOLS, *systemtools.types()} - {'run_system'} and apiagent.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
     assert all(s['type'] == 'object' and 'anyOf' not in s for s in fit.values())
 
 

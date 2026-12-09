@@ -97,9 +97,11 @@ Tools come in three layers, **the same on every road**: his own CLIs over MCP an
    - One catalogue, progressive disclosure (the owner, 2026-11-29). Every road gets the same up front: in full only
      show, the action cards (propose, ask_owner), find_tools and his mail's search (search_messages) - and, on a task that has the browser, the browser and
      hand_over (agenttools.BROWSING: a road that could not list what find_tools found never reached its page) - and, on a
-     task that names a connected system or came from a report of one, run_system with that system's manual
-     (agenttools.own_systems); every other tool one line each in find_tools' roster; and which services are connected
-     now, as a fact from live state.
+     task that names a connected system or came from a report of one, that system's own tools (agenttools.own_systems);
+     every other tool one line each in find_tools' roster; and which services are connected now, as a fact from live state.
+   - Every operation of every connection is a tool of its own, generated (systemtools.py, 2026-12-09): its name the
+     operation's, its schema from the connector's own definition - an executor's fields, AWS's own service model. A read
+     answers its data as JSON; a write is his card. No catch-all, no prose manual between an agent and a system.
    - A tool's whole manual (what it does, its fields, an example, from the schema the door checks against) is handed
      once: by find_tools, by a wrong call, or with its first answer; from then on it is listed whole. A connector's
      operations and fields come the same way, never up front.

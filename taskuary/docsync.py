@@ -161,7 +161,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     reads = {c['ConnectorId'] for _, c in readable(store, tid)} if tooled else set()
     said = lambda m: f"{m['address']} ({m['kind']}{', read with ' + TOOL if m['connector_id'] in reads else ''})"
     mail = ('MAILBOXES you can send FROM (an email waits for the owner\'s Send): ' + ', '.join(map(said, boxes))
-            + f' - {how}; they are not run_system tools.') if boxes else ''
+            + f' - {how}; they are no system\'s tools.') if boxes else ''
     # ...AND THE ACCOUNTS ITS BROWSER CAN SIGN IN TO (ledger.accounts): one task's sign-up is the next task's inbox
     from . import ledger
     try: kept = ledger.accounts(store)
@@ -177,7 +177,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
              + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
-    call = ('Call one with run_system {"type": "<one of its tools>", "connector_id": <id>, ...its fields}' if tooled else
+    call = ('Each is a tool by that name (find_tools with a system\'s name lists them, each with its fields)' if tooled else
             'Call one: curl -s -X POST "$TASKUARY_URL/api/tools/run" -H "X-Taskuary-Token: $TASKUARY_TOKEN" '
             '-H "X-Taskuary-Task-Token: $TASKUARY_TASK_TOKEN" -H "Content-Type: application/json" '
             '-d \'{"type": "<one of its tools>", "connector_id": <id>, "task_id": \'"$TASKUARY_TASK"\', ...}\'')
@@ -247,18 +247,6 @@ def system_call(k: str, cid=None, also=()) -> dict:
     smp = lambda f, kind, s: num(s) if kind == 'number' or f in _COUNTS else s if s is not None else f'<{f}>'
     shown = [(f, smp(f, kind, s)) for f, kind, s in fields if s is not None or f in also] or [(f, smp(f, kind, s)) for f, kind, s in fields[:1]]
     return {'type': k, **({'connector_id': cid} if cid else {}), **dict(shown)}
-def system_manual(c: dict, kinds) -> str:
-    "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."
-    from .connectorcatalog import by_type
-    cat = by_type(c['Type']) or {}
-    lines = [card_head(c) + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
-    for k in kinds:
-        (does, fields), ex = tool_fields(k), system_call(k, c['ConnectorId'])
-        took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'
-        lines.append(f"- {k}: {does + ' ' if does else ''}Its fields: {took}. Example: run_system {json.dumps(ex, ensure_ascii=False)}")
-    from .mailboxread import KINDS, TOOL
-    if c['Type'] in KINDS: lines.append(f'- its mail itself, any folder and dates: {TOOL}, a tool of its own (not run_system)')
-    return '\n'.join(lines)
 def _words(c: dict, kinds) -> set:
     from .connectorcatalog import by_type
     cat = by_type(c['Type']) or {}
@@ -343,7 +331,7 @@ def not_a_tool(store, t, tid=None) -> str:
                             f'call one of its tools: {", ".join(own)}.')
     elif cat:
         boxes = ', '.join(m['address'] for m in mailboxes(store) if m['kind'] == t)
-        what, step = f'"{t}" ({cat["title"]}) is a connection, no run_system tool', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
+        what, step = f'"{t}" ({cat["title"]}) is a connection with no tool of its own', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
     elif not t: what, step = 'no `type` was given', 'call run_system again with the name of one tool on one of the systems.'
     else:
         near = difflib.get_close_matches(t, real, 3, 0.6)

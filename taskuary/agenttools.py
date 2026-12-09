@@ -370,7 +370,12 @@ def bare(name) -> str:
     n = str(name or '')
     if not (m := _SPELT.fullmatch(n)): return n
     b = m[1] or m[2]
-    return b if b in TOOLS or b in ALIAS or b in BROWSER_WAS or b in RENAMED else n
+    return b if b in TOOLS or b in ALIAS or b in BROWSER_WAS or b in RENAMED or _typed(b) else n
+# ...AND A CONNECTED SYSTEM'S OPERATION IS A TOOL BY ITS OWN NAME (systemtools; the owner, 2026-12-09): generated, one each, and run by the one
+# road every system call takes - its type's executor behind server.tool_run, a write the card his press runs
+TYPED = '_typed'                                 # ...the tool a system call came in as, riding in its arguments to the door
+AS_TYPED = __import__('contextvars').ContextVar('taskuary_tool_typed', default='')      # ...and while it runs, for the call its refusal shows
+def _typed(name) -> bool: return __import__('taskuary.systemtools', fromlist=['known']).known(name)
 # ...AND A FOUND TOOL RUNS THROUGH THE DOOR THAT FOUND IT, WHERE ITS SESSION NEVER LISTED IT (flaw 14, measured on Codex 0.170 with codex-acp
 # 2.5.0, 2026-12-06: `codex exec` listed a server's tools again after every list_changed, 12 of 12; over ACP, whose config rides with the
 # session, 8 of 17 sessions never did, whatever the order of notice and answer - the found tool answered "is not a function", and the agent went
@@ -385,12 +390,13 @@ def _run_of(args):
     try: run = _arguments(a['run']) if a.get('run') is not None else None
     except ValueError: return None
     n = bare(str(a.get('query') or a.get('name') or '').strip())
-    return (n, run) if run is not None and n != FIND and (n in TOOLS or n in ALIAS or n in BROWSER_WAS or n in RENAMED) else None
+    return (n, run) if run is not None and n != FIND and (n in TOOLS or n in ALIAS or n in BROWSER_WAS or n in RENAMED or _typed(n)) else None
 def aliased(name, args):
     "(the tool, its arguments) as an old name's call runs now - propose with its kind, the tool it is now, its card as `card` - else as given."
     name = bare(name)
     if name == FIND and (ran := _run_of(args)): return aliased(*ran)
     if name in ALIAS: return 'propose', {**_arguments(args), 'kind': ALIAS[name]}
+    if _typed(name): return 'run_system', {**__import__('taskuary.systemtools', fromlist=['taken']).taken(name, _arguments(args)), TYPED: name}
     if name in BROWSER_WAS:                     # ...and an API card's old browser_* functions, each the one browser's act
         a = _arguments(args)
         return 'browser', {**a, 'act': BROWSER_WAS[name], **({'fields': [{'ref': a.get('ref'), 'text': a.get('text')}]} if name == 'browser_fill' else {})}
@@ -427,7 +433,7 @@ ROSTER = {
     'person': 'who someone is, his history with them', 'past_figures': "a vendor's or person's figures over a year",
     'search_knowledge': 'his knowledge base', 'owner_memory': 'what he said, what was learned',
     'remember': 'keep a fact he tells you', 'calendar': 'his meetings', 'list_systems': 'his connected systems and operations',
-    'guide': "Taskuary's how-tos", 'web_search': 'the web', 'run_system': 'read one of his connected systems', 'draw_image': 'draw a picture',
+    'guide': "Taskuary's how-tos", 'web_search': 'the web', 'draw_image': 'draw a picture',
     'tick': 'tick a to-do', 'todos': 'change the to-do list', 'set_level': 'its level', 'skills': "his company's skills",
     'routines': 'his routines, reports and dashboards', 'check_back': 'be woken on this task later', 'remind': 'set his reminder',
     'new_task': 'a separate job as a task', 'ask_stronger': 'ask a stronger model', 'note_peers': 'a note to another coding agent',
@@ -452,7 +458,7 @@ def _load_found() -> None:
     _LOADED.append(True)
     try: kept = json.loads(_found_file().read_text(encoding='utf-8'))
     except (OSError, ValueError): return
-    for k, v in (kept if isinstance(kept, dict) else {}).items(): FOUND.setdefault(str(k), set()).update(x for x in v if x in TOOLS)
+    for k, v in (kept if isinstance(kept, dict) else {}).items(): FOUND.setdefault(str(k), set()).update(x for x in v if x in TOOLS or _typed(x))
 def found_on(tid) -> set: _load_found(); return FOUND.get(str(tid), set())
 def note_found(tid, names) -> None:
     "Lists `names` on task `tid` from now on (FOUND), kept for the next process - the newest 500 tasks."
@@ -528,13 +534,11 @@ def other_cards(store, tid, named=None) -> list:
     his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
     return [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" + (f' - {w}' if (w := way_in(c['Type'])) else '') for c in store.list_connectors()
             if c['ConnectorId'] not in tooled and his(c) and (named is None or c['ConnectorId'] in named) and may_use(store, tid, c['ConnectorId'])]
-def roster(skip=(), store=None, tid=None, own=()) -> str:
-    """find_tools' `query` as listed: one line for each tool it hands the manual of, which services are connected now (connected_now), and
-    the task's own connections (`own`: own_systems), each whole as find_tools hands it (docsync.system_manual)."""
-    from .docsync import system_manual
+def roster(skip=(), store=None, tid=None) -> str:
+    "find_tools' `query` as listed: one line for each tool it hands the manual of, and which services are connected now (connected_now)."
     lines = [f'- {n}: {ROSTER[n]}' for n in TOOLS if n in ROSTER and n not in skip]
     head = "a tool's or connector's name, or words for the job. Taskuary's tools:"
-    return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else []), *(system_manual(c, k) for c, k in own)])
+    return '\n'.join([head, *lines, *([connected_now(store, tid)] if store is not None else [])])
 def unrostered(schema: dict, names) -> dict:
     "find_tools' schema without the roster lines of `names` - tools the road it is listed on has not (apiagent: no browser on this computer)."
     q = (schema.get('properties') or {}).get('query') or {}
@@ -548,19 +552,11 @@ def shape(a, deep: int = 3):
     if isinstance(a, dict): return {str(k)[:40]: shape(v, deep - 1) for k, v in list(a.items())[:30]} if deep else f'object({len(a)})'
     if isinstance(a, list): return [shape(v, deep - 1) for v in a[:12]] + ([f'+{len(a) - 12} more'] if len(a) > 12 else []) if deep else f'list({len(a)})'
     return a if isinstance(a, (bool, int, float)) or a is None else f'text({len(str(a))})'
-SYSTEM_TOOLS = ('list_systems', 'run_system')
-def found(query, names: dict, store=None, tid=None) -> list:
-    """The tools of `names` ({name: description}) that `query` asks for: by name, else by most of its words in a name and description (at most 4).
-    A CONNECTED SYSTEM IS FOUND BY ITS OWN NAME (walk 23, 2026-11-25: "quickbooks" found nothing - the words searched were the tools', and
-    QuickBooks is reached through run_system - so the agent told him twice "no QuickBooks or accounting tool is connected here"): the two tools
-    that reach his systems are searched by what list_systems answers too - each system's name, its tools and what they do."""
+def found(query, names: dict) -> list:
+    "The tools of `names` ({name: description}) that `query` asks for: by name, else by most of its words in a name and description (at most 4)."
     q = str(query or '').strip().lower()
     if q in names: return [q]
     ws = [w for w in re.findall(r'[a-z0-9_]+', q) if len(w) > 2]
-    if store is not None and any(n in names for n in SYSTEM_TOOLS):
-        from .docsync import agent_systems
-        try: names = {**names, **{n: f'{names[n]} {agent_systems(store, tid=tid)}' for n in SYSTEM_TOOLS if n in names}}
-        except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
     score = lambda n: sum((w in n) * 3 + (w in str(names[n]).lower()) for w in ws)
     return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)][:4]
 def find(store, tid, query, skip=()) -> str:
@@ -568,29 +564,38 @@ def find(store, tid, query, skip=()) -> str:
     (FOUND) - and his skills and routines that fit: one whole by its name, else their lines."""
     q = str(query or '').strip()
     # ...by its roster line too, the words the agent was shown for it (walk 35, D11: "payment" found no hand_over, whose line says it hands him one)
-    hits = found(q, {n: f"{d} {ROSTER.get(n, '')}" for n, (_, d, _s, _) in TOOLS.items() if n not in skip}, store, tid)
-    # ...A CONNECTOR NAMED IS ITS OWN MANUAL (docsync.system_manual): each of its tool types, its fields and a call - and run_system with it,
-    # listed from then on, since that is the door it is called through
-    named = []
+    own = {n: f"{d} {ROSTER.get(n, '')}" for n, (_, d, _s, _) in TOOLS.items() if n not in skip and n != 'run_system'}
+    # ...AND HIS CONNECTED SYSTEMS' OPERATIONS ARE FOUND AS THE TOOLS THEY ARE (systemtools; the owner, 2026-12-09): a system named is every
+    # tool of its card (walk 23: "quickbooks" found nothing), words for a job the operations that do it - each with its schema, on which of
+    # his connections, and listed from then on, ready to call
+    from . import systemtools
+    cards, named, rest, heads = [], [], [], []
     if store is not None and 'run_system' not in skip:
-        from .docsync import system_manual, systems_named, tool_cards
-        rest = []
+        from .docsync import card_head, systems_named, tool_cards
         try:
             # ...and a card of his that runs no tool is found by its name in the same match, as it stands, with its way in (other_cards)
-            tools = tool_cards(store, tid); tooled = {c['ConnectorId'] for c, _ in tools}
-            hit = systems_named(store, q, tid, [*tools, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
-            named, rest = [(c, k) for c, k in hit if k], other_cards(store, tid, {c['ConnectorId'] for c, k in hit if not k})
+            cards = tool_cards(store, tid); tooled = {c['ConnectorId'] for c, _ in cards}
+            hit = systems_named(store, q, tid, [*cards, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
+            named, rest = systemtools.names([(c, k) for c, k in hit if k]), other_cards(store, tid, {c['ConnectorId'] for c, k in hit if not k})
+            # ...each card named as it stands now (stands), once, ahead of its tools
+            srcs, got = store.list_sources(), __import__('taskuary.dependents', fromlist=['picks']).picks(store)
+            heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' for c, k in hit if k]
+            own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})
+            # ...and what is connected under his other profile is found where it is said (workstreams.elsewhere: list_systems names it)
+            if 'list_systems' in own: own['list_systems'] += ' ' + __import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-        if named and 'run_system' not in hits: hits = ['run_system', *hits]
-    parts = ([instructions(n, how=hits == [q.lower()]) for n in hits] + [system_manual(c, k) for c, k in named]
-             + (['\n'.join(rest)] if store is not None and 'run_system' not in skip and rest else []) + _kept(store, tid, q, skip))
+    hits = found(q, own)
+    typed = list(dict.fromkeys([*named, *(n for n in hits if n not in TOOLS), *(systemtools.search(q, cards) if cards else ())]))
+    hits = [n for n in hits if n in TOOLS]
+    schema = lambda n: f"{n}: {(e := systemtools.entry(n, cards))['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}"
+    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + ['\n'.join(x) for x in (heads, rest) if x] + [schema(n) for n in typed] + _kept(store, tid, q, skip)
     # ...AND A TOOL ITS MANUAL SENDS HIM TO IS LISTED WITH IT (walk 37: the browser's how-to said "Call hand_over with that page" for a payment,
     # hand_over was never listed, and the agent told him it "couldn't hand the payment page over") - by its name as written, never a word for it
     said = '\n'.join([x for n, x in zip(hits, parts) if n not in CORE] + parts[len(hits):])     # ...the core's own manuals are listed whole already
-    note_found(tid, [n for n in hits if n not in CORE] + [n for n in TOOLS if '_' in n and n not in CORE and n not in skip and re.search(rf'\b{n}\b', said)])
-    # ...A CONNECTOR'S OPERATIONS AND FIELDS COME WITH THE TOOLS THAT REACH IT, never up front (the owner, 2026-11-29: "Even connectors should be
-    # progressive disclosure no?"): what list_systems answers - each system's operations, what goes out on each card and what it takes
-    if store is not None and set(hits) & set(SYSTEM_TOOLS):
+    note_found(tid, [n for n in hits if n not in CORE] + typed + [n for n in TOOLS if '_' in n and n not in CORE and n not in skip and re.search(rf'\b{n}\b', said)])
+    # ...and every connection as it stands comes with the tool that lists them (the owner, 2026-11-29: "Even connectors should be progressive
+    # disclosure no?")
+    if store is not None and 'list_systems' in hits:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
@@ -628,8 +633,8 @@ def browsing(store, tid) -> bool:
                 or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
     except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
 # ...AND THE TASK'S OWN CONNECTION COMES WITH IT, UP FRONT (the replay, 2026-12-09: asked what one connection shows this week, each road's first
-# calls were find_tools for that connection, and one asked him a question before its first read): run_system is listed from the start and
-# that card's manual rides with what is connected now - for the session: a task its agent names anew (general.take_name) loses neither
+# calls were find_tools for that connection, and one asked him a question before its first read): its tools are listed from the start
+# (systemtools) - for the session: a task its agent names anew (general.take_name) loses neither
 OWN = __import__('weakref').WeakKeyDictionary()  # store -> {task: the connector ids it named or came from}, while this process lives
 def own_systems(store, tid) -> list:
     "[(card, its tool types)] of the connected systems task `tid` is about (docsync.systems_of), each kept once it was (OWN) - [] for none."
@@ -641,26 +646,34 @@ def own_systems(store, tid) -> list:
     except Exception as e: logger.debug(f"tools: task {tid}'s own connections were not read - {e}"); return []
     return [(c, k) for c, k in cards if c['ConnectorId'] in got]
 def listing(skip=(), tid=None, store=None) -> list:
-    """tools/list: the core, what find_tools named on task `tid` and the door to its own connections (own_systems), each whole in a schema
-    every provider takes (apiagent.portable), and whether it only reads - but those in `skip`; find_tools' `query` holds the roster of the
-    rest and, from `store`, what is connected now.
+    """tools/list: the core, what find_tools named on task `tid` and every tool of its own connections (own_systems; systemtools), each whole
+    in a schema every provider takes (apiagent.portable), and whether it only reads - but those in `skip`; find_tools' `query` holds the
+    roster of the rest and, from `store`, what is connected now.
     A session with no find_tools (a stranger's) has nothing to find with: all it has is listed."""
+    from . import systemtools
     from .apiagent import portable
-    own = own_systems(store, tid) if not {'find_tools', 'run_system'} & set(skip) else []
-    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('run_system',) if own else ())} if 'find_tools' not in skip else set(TOOLS)
+    have = {*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ())} - {'run_system'} if 'find_tools' not in skip else set(TOOLS)
     def schema(n, s):
         if n != 'find_tools': return portable(s)
         # ...THE SAME find_tools FOR THE WHOLE SESSION (walk 32): a roster that dropped what was found changed find_tools itself, and on a
         # tools/list_changed Codex sent the new one beside the old - Gemini refused every first turn, "Duplicate function declaration"
-        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(skip, store, tid, own)}}}
-    return [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
-            for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
+        return {**s, 'properties': {**s['properties'], 'query': {**s['properties']['query'], 'description': roster(skip, store, tid)}}}
+    out = [{'name': n, 'description': d, 'inputSchema': schema(n, s), 'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
+           for n, (c, d, s, _) in TOOLS.items() if n in have and n not in skip]
+    if {'find_tools', 'run_system'} & set(skip): return out
+    typed = list(dict.fromkeys([*systemtools.names(own_systems(store, tid)), *sorted(n for n in found_on(tid) if n not in TOOLS)]))
+    if not typed: return out
+    from .docsync import tool_cards
+    try: cards = tool_cards(store, tid) if store is not None else []
+    except Exception as e: logger.debug(f"tools: task {tid}'s connections were not read - {e}"); cards = []
+    return out + [systemtools.entry(n, cards) for n in typed]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
 def as_called(server, tool, args) -> tuple:
     """(the tool, its arguments) a call made: an old use_tool's own, and the tool a find_tools call ran (_run_of), for every reader of a
     session's steps - the name it ran, never the wrapper."""
     if str(server) == SERVER and bare(tool) == FIND and (ran := _run_of(args)): return ran
+    if str(server) == SERVER and _typed(bare(tool)) and isinstance(args, dict): return 'run_system', {k: v for k, v in aliased(tool, args)[1].items() if k != TYPED}
     if str(server) != SERVER or str(tool) != USE or not isinstance(args, dict): return tool, args
     try: inner = _arguments(args.get('arguments'))
     except ValueError: inner = {}
@@ -729,12 +742,15 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         n, a = aliased(name, args)
         # ...and a call that asks how (`help`) is answered with that, doing nothing (usage)
         # ...A TOOL'S MANUAL IS HANDED ONCE A TASK, then it is listed whole (FOUND): by find_tools, `help`, a wrong call or its first answer
-        new = n in TOOLS and n not in CORE and n not in found_on(tid) and 'find_tools' not in skip and str(tid or '').isdigit()
-        give = lambda: note_found(tid, [n]) if new else None
+        # ...by the name it was called by: a system's operation is its own tool (TYPED), listed whole where the task is about its connection
+        me = a[TYPED] if n == 'run_system' and isinstance(a, dict) and a.get(TYPED) else n
+        new = n in TOOLS and me not in CORE and me not in found_on(tid) and 'find_tools' not in skip and str(tid or '').isdigit() \
+            and not (me != n and me in __import__('taskuary.systemtools', fromlist=['names']).names(own_systems(store, tid)))
+        give = lambda: note_found(tid, [me]) if new else None
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
-            give(); return answer(done=f'{n} - {usage(n)}', next=f'call {n} with what you need')
+            give(); return answer(done=f'{me} - {usage(me)}', next=f'call {me} with what you need')
         if n != 'end_turn' and (c := on_him(store, tid, n, a)):
-            return answer(not_done=f"{n} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
+            return answer(not_done=f"{me} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
                           next='what came of it is the answer of the call that raised it, or comes as your next turn')
         was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         from . import presswait
@@ -753,7 +769,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
         except ValueError as e:
             _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
-            if n in TOOLS and usage(n) in str(e): give()
+            if n in TOOLS and usage(me) in str(e): give()
             raise
         finally: presswait.RAISED.reset(tok)
         # ...and an act refused before it is made good by it, as the tick after it reads (makes_good): one rule, said the same at the turn's end
@@ -761,7 +777,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
         out = answered(out) if was is None else pictured(store, tid, out, was)
         if not new: return out
-        out, gave = handed(out, n)
+        out, gave = handed(out, me)
         if gave: give()
         return out
 
@@ -1439,7 +1455,9 @@ def needs(name: str, a: dict) -> list:
     return [*((s := spec(name)[1]).get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
             *BY_KIND.get(name, {}).get(str(a.get('kind') or ''), ())]
 HANDS = {}                      # ...a road's own tools beyond these (apiagent's files, web and shell): name -> (description, schema)
-def spec(name: str) -> tuple: return TOOLS[name][1:3] if name in TOOLS else HANDS[name]       # (description, schema), Taskuary's or a road's own
+def spec(name: str) -> tuple:
+    "(description, schema) of tool `name`: Taskuary's, a road's own, or a connected system's generated one (systemtools)."
+    return TOOLS[name][1:3] if name in TOOLS else HANDS[name] if name in HANDS else __import__('taskuary.systemtools', fromlist=['spec']).spec(name)
 def _sample(k: str, p: dict):
     t = p.get('type'); t = t[0] if isinstance(t, list) and t else t      # ...a field of several kinds takes its first
     if p.get('enum'): return p['enum'][0]
@@ -1464,6 +1482,9 @@ def with_manual(out) -> str:
 def wrong(name: str, what: str, a: dict = None, *bad) -> str:
     "The refusal of call `a` to `name` whose shape is wrong: what is wrong, then all it takes (usage), and the step - that call made right (example)."
     return _said(f'{what}. {name} - {usage(name)}', call_of(name, a, *bad))
+def _came_as(name: str, a) -> str:
+    "The system's own tool a run_system call came in as - riding in its arguments, or the one now running (AS_TYPED) - '' for any other call."
+    return (isinstance(a, dict) and _typed(a.get(TYPED)) and a[TYPED] or AS_TYPED.get()) if name == 'run_system' else ''
 def call_of(name: str, a=None, *bad) -> str:
     "The step that is a call that works: tool `name`'s call `a` made right (example) - a system's tool type's from its own fields (docsync)."
     if name not in TOOLS and name not in HANDS: return f'call {name} again with that changed'
@@ -1472,6 +1493,10 @@ def call_of(name: str, a=None, *bad) -> str:
     # ...its type's own fields, under what the call gave that was right - and each field it lacked (`bad`), so it is never the call refused
     if name == 'run_system' and str(ex.get('type')) in __import__('taskuary.reports', fromlist=['REGISTRY']).REGISTRY:
         ex = {**system_call(ex['type'], ex.get('connector_id'), bad), **{k: v for k, v in ex.items() if k not in bad}}
+    # ...and by the tool it came in as, where that was a system's own (AS_TYPED): its fields, each one it lacked among them
+    if (t := _came_as(name, a)):
+        ps, ex = spec(t)[1]['properties'], {k: v for k, v in ex.items() if k != TYPED}
+        name, ex = t, {**{k: _sample(k, ps[k]) for k in bad if k in ps}, **__import__('taskuary.systemtools', fromlist=['back']).back(t, ex)}
     return f'call {name} {json.dumps(ex, ensure_ascii=False, default=str)}'
 IMPLIED = {'browser': {'act': ('open', 'url')}}
 # ...but a tool that reads its own shapes past its schema - an old kind's call, a view's entry whose kind its fields say - answers them itself,
@@ -1514,6 +1539,29 @@ def _end_check(store, tid: int, cb, doors: dict, skip=()) -> str:
     return f" The check-back is set for {out.get('when') or out.get('at')}: {out.get('what')}."
 
 
+def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
+    "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
+    r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
+    r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
+    # ...A WRITE IS THE CARD propose RAISES, ON ITS ROAD (the design audit, 2026-11-27: run_system filed the same card around propose's rules -
+    # no after_press, items or replaces, and a card raised under a standing question, locked rule 4): handed to it whole
+    if isinstance(r, dict) and isinstance(r.get('write'), dict):
+        card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
+        return _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip)
+    # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
+    if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
+    # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
+    if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
+    # ...and what came back is said first, from the run's own record: an answer of nothing is said as nothing, never "ok" over "{}" (the
+    # replay, 2026-12-09: ten such answers read as done, and the agent told him the services were fine)
+    if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
+    # ...AND A SYSTEM'S OWN TOOL ANSWERS ITS DATA, ONE SHAPE (the owner, 2026-12-09): what came back in a line, then the rows, or what it
+    # holds read as the JSON it is - never prose round it
+    if typed:
+        try: data = {'data': json.loads(r['output'])} if 'rows' not in r and str(r.get('output') or '').strip()[:1] in ('{', '[') else {}
+        except ValueError: data = {}
+        return _out(_j({'answered': came_back(r), **({'count': len(r['rows']), 'rows': r['rows']} if 'rows' in r else data or {'text': r.get('output') or ''})}), fence_it=True)
+    return f"{DONE}{a.get('type')} answered {came_back(r)}\n" + _out(_j(r), fence_it=True)
 def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     """Run one tool for the session on task `tid`. `doors` are the server's own handlers for the acts that have one (tool_run, tick,
     reply, draft, propose), called with the caller's request so their own checks - owns_task, scopes, the send-to-proposal rule -
@@ -1677,7 +1725,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...AND EVERY OTHER CARD HE HAS, AS IT STANDS (other_cards): an AI, a decision model or a card that is off is no tool, yet what it shows is his
         rest = other_cards(store, tid)
         return '\n'.join(x for x in (agent_systems(store, tid=tid) or 'no connection is marked as an agent tool - the owner turns that on per card',
-                                     rest and 'HIS OTHER CONNECTIONS - no run_system tools, as his Connections page shows them now:\n' + '\n'.join(rest),
+                                     rest and 'HIS OTHER CONNECTIONS - no tools of their own, as his Connections page shows them now:\n' + '\n'.join(rest),
                                      NOT_LISTED) if x)
     if name == 'guide':
         from . import guides
@@ -1699,21 +1747,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
         return _out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in zip(qs, got)), fence_it=True)
     if name == 'run_system':
-        r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
-        r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
-        # ...A WRITE IS THE CARD propose RAISES, ON ITS ROAD (the design audit, 2026-11-27: run_system filed the same card around propose's rules -
-        # no after_press, items or replaces, and a card raised under a standing question, locked rule 4): handed to it whole
-        if isinstance(r, dict) and isinstance(r.get('write'), dict):
-            card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
-            return _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip)
-        # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
-        if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
-        # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
-        if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
-        # ...and what came back is said first, from the run's own record: an answer of nothing is said as nothing, never "ok" over "{}" (the
-        # replay, 2026-12-09: ten such answers read as done, and the agent told him the services were fine)
-        if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
-        return f"{DONE}{a.get('type')} answered {came_back(r)}\n" + _out(_j(r), fence_it=True)
+        typed, a = a.get(TYPED) if _typed(a.get(TYPED)) else '', {k: v for k, v in a.items() if k != TYPED}
+        tok = AS_TYPED.set(typed)
+        try: return _system(store, tid, a, doors, skip, typed)
+        finally: AS_TYPED.reset(tok)
     if name == 'show':
         from . import viewspec
         drawn = a.get('elements') is not None or a.get('type') is not None
@@ -2694,7 +2731,7 @@ def fields_of(name: str) -> set:
 def failed(name: str, e: Exception, a: dict = None) -> str:
     "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
-    inside = lambda what: refusal(f'{name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
+    inside = lambda what: refusal(f'{_came_as(name, a) or name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
                                   'not be read' if TOOLS.get(name, ('',))[0] == 'read' else 'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
@@ -2717,7 +2754,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
         step = ('go on without it, and tell the owner what could not be read' if TOOLS.get(name, ('',))[0] == 'read'
                 else 'go on with what does not hang on it - the same call is answered the same')
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
-                 step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id') or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
+                 step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
                                  if known and isinstance(a, dict) else None))
 
 

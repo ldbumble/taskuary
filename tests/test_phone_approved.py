@@ -194,7 +194,9 @@ class HeldStrangerChoicesTests(PhoneCase):
         tid = _held(self.f, self.s); self.ph.ready(); self.ph.walk()
         # ...TRUST STARTS ITS AGENT (the owner, 2026-11-11): the vouch lifts the hold and the task's agent takes it, as on the desk
         from taskuary import server
-        with mock.patch.object(server, '_trusted_starts', return_value='started') as starts:
+        # ...the start stood in for, past its first write: the hold the press lifts (server._trusted_starts; a read no longer drops one)
+        lift = lambda r: lambda t, *a, **k: (self.s.tag_task(t, HOLD_TAG, on=False, actor='owner'), r)[1]
+        with mock.patch.object(server, '_trusted_starts', side_effect=lift('started')) as starts:
             got = self.ph.tap('Trust them')
         starts.assert_called_once()
         self.assertFalse(self.s.task_has_tag(tid, HOLD_TAG))
@@ -207,8 +209,10 @@ class HeldStrangerChoicesTests(PhoneCase):
         """Tell the truth: Trust's start can come back empty - the start broke (kept on the task), or the task closed while it waited.
         The phone said "its agent takes it from here" all the same, with nobody at work."""
         from taskuary import server
+        from taskuary.ingest import HOLD_TAG
         tid = _held(self.f, self.s); self.ph.ready(); self.ph.walk()
-        with mock.patch.object(server, '_trusted_starts', return_value=''):
+        # ...the start stood in for, past its first write: the hold the press lifts (server._trusted_starts), then nothing it could start
+        with mock.patch.object(server, '_trusted_starts', side_effect=lambda t, *a, **k: (self.s.tag_task(t, HOLD_TAG, on=False, actor='owner'), '')[1]):
             got = self.ph.tap('Trust them')
         said = text_of(got)
         self.assertIn(f'TQ-{tid:04d}', said); self.assertNotIn('takes it from here', said); self.assertIn('nothing has started', said)

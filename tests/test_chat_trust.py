@@ -367,6 +367,7 @@ def test_a_held_task_from_a_colleague_resolved_since_is_no_longer_held_but_does_
         s = _store(); channels._ORG.clear(); t = _held_task(s, tag)
         with mock.patch.object(outbound, '_graph_token', return_value='tok'), mock.patch.object(channels.requests, 'get', _Graph({'oid-7': GAIL})):
             st = funnel.idle_state(s, t)
+            origin.judge(s, t)                                    # ...the pass a write to the task runs drops the hold - never a read (origin.judge)
         assert (st['kind'], st['row']) == ('idle', 'not started yet') and 'talked with' not in st['line'], st
         assert not s.task_has_tag(t, HOLD_TAG) and not s.get_dispatch(t) and not s.list_runs(t)
 
@@ -378,12 +379,15 @@ def test_a_held_task_whose_sender_cannot_be_resolved_stays_held():
         st, o = funnel.idle_state(s, t), origin.of_task(s, t)
     assert st['kind'] == 'held' and "haven't talked with them" in st['line'] and s.task_has_tag(t, HOLD_TAG) and o[0] == 'stranger'
 
-def test_the_task_list_read_alone_drops_the_stale_hold():
+def test_a_read_reads_the_stale_hold_as_trusted_and_the_judge_drops_it():
+    """A read never writes (the owner, 2026-12-09: "no need to reload or check the task"): the task reads trusted at once, and the hold no
+    sender keeps any more is dropped by the judge a write to the task runs (origin.judge)."""
     from taskuary import channels, origin, outbound
     from taskuary.ingest import HOLD_TAG
     s = _store(); channels._ORG.clear(); t = _held_task(s)
     with mock.patch.object(outbound, '_graph_token', return_value='tok'), mock.patch.object(channels.requests, 'get', _Graph({'oid-7': GAIL})):
-        assert origin.of_task(s, t)[0] == 'trusted'
+        assert origin.of_task(s, t)[0] == 'trusted' and s.task_has_tag(t, HOLD_TAG)
+        origin.judge(s, t)
     assert not s.task_has_tag(t, HOLD_TAG)
 
 def test_discord_and_chat_servers_key_a_sender_by_the_platform_id():

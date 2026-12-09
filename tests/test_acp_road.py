@@ -723,11 +723,11 @@ def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_
     ad = agents.clis_mod.ADAPTERS['claude']
     monkeypatch.setattr(agents, '_resolve_cmd', lambda n: [f'/opt/bin/{n}']); monkeypatch.setattr(agents.pathcache, 'which', lambda n: None)
     monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: ''); monkeypatch.setattr(agents.acpadapter, 'keep_soon', lambda a: True)
-    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']})
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']: agents.acpadapter.threading.Event()}); monkeypatch.setattr(agents.acpadapter, 'WAIT', 0)
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is False           # ...through npx, its copy on the way
-    monkeypatch.setattr(agents.acpadapter, '_FETCHING', set())
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {})
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...no fetch going (it failed, no npm): the next start is this launch too
-    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']}); monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: '/opt/kept/claude-agent-acp')
+    monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']: agents.acpadapter.threading.Event()}); monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: '/opt/kept/claude-agent-acp')
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...its own launcher
     launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': 'claude-agent-acp@0', 'ahead': False}
     base = {**os.environ}

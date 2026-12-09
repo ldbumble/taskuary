@@ -210,19 +210,33 @@ def kept_layout(home, version):
     return str(exe)
 
 
-def test_with_no_global_adapter_the_first_start_fetches_taskuary_s_own_copy_and_the_next_runs_it(npm, monkeypatch):
-    ad, fetched = clis.ADAPTERS['claude'], []
+def test_with_no_global_adapter_the_first_start_runs_taskuary_s_own_copy_once_fetched_never_npx_beside_it(npm, monkeypatch):
+    """The real loop, 2026-12-09: a first Claude start ran npx beside the fetch of the same package, each slowing the other - its connect
+    50-60 s, the fetch minutes. A start that comes while the copy is on its way waits for that one download and runs it."""
+    import threading
+    ad, fetched, go = clis.ADAPTERS['claude'], [], threading.Event()
     acpadapter._TRIED.clear()
-    monkeypatch.setattr(acpadapter, 'keep_soon', lambda a: _keep_soon(a, runner=lambda cmd: (fetched.append(cmd), kept_layout(None, WANT), (0, 'ok'))[-1]))
+    def slow(cmd): fetched.append(cmd); go.wait(5); kept_layout(None, WANT); return 0, 'ok'
+    monkeypatch.setattr(acpadapter, 'keep_soon', lambda a: _keep_soon(a, runner=slow))
     launch = lambda: agents.acp_launch({'cmd': 'claude', 'args': []})['cmd']
     with mock.patch.object(agents.pathcache, 'which', return_value=None), \
          mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
-        assert launch() == ['npx', '-y', f'{PKG}@{WANT}']                      # ...the first start is not held up: npx, the fetch behind it
-        assert until(lambda: acpadapter.kept(ad))
-        assert launch() == [acpadapter.kept(ad)]                                # ...and the next runs the copy, no npx
+        threading.Timer(0.3, go.set).start()
+        assert launch() == [acpadapter.kept(ad)] != ['']                        # ...the first start waits for the copy on its way: one download, no npx
+        assert launch() == [acpadapter.kept(ad)]                                # ...and the next runs it at once
     assert len(fetched) == 1 and fetched[0][1:4] == ['install', '--prefix', str(acpadapter._kept_dir(ad))] and fetched[0][-1] == f'{PKG}@{WANT}'
+    assert '--prefer-offline' in fetched[0]                                     # ...a pinned version npm already holds comes from its cache
     assert not npm_installs(npm)                                                # ...the owner's global npm untouched
     assert acpadapter.state('claude')['status'] == 'installed'                  # ...and the card says agents start without npx
+
+
+def test_a_start_goes_through_npx_where_the_fetch_failed(npm, monkeypatch):
+    import shutil
+    shutil.rmtree(acpadapter._kept_dir(clis.ADAPTERS['claude']), ignore_errors=True); acpadapter._TRIED.clear()
+    monkeypatch.setattr(acpadapter, 'keep_soon', lambda a: _keep_soon(a, runner=lambda cmd: (1, 'offline')))
+    with mock.patch.object(agents.pathcache, 'which', return_value=None), \
+         mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else ['/opt/bin/claude']):
+        assert agents.acp_launch({'cmd': 'claude', 'args': []})['cmd'] == ['npx', '-y', f'{PKG}@{WANT}']
 
 
 def test_a_kept_copy_at_another_version_is_never_run(npm):

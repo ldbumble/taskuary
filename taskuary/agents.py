@@ -1528,8 +1528,9 @@ def acp_launch(profile: dict) -> dict:
     # ...but only the PINNED one (acpadapter.runs_pinned): a global left by an older release speaks what that release spoke, so npx
     # fetches the pinned version instead and the card's line offers Update
     if own and not acpadapter.runs_pinned(ad, own): own = None
-    # ...else TASKUARY'S OWN PINNED COPY (acpadapter.kept), fetched once behind the first start that had none - npx only until it is there
-    if not own and not profile.get('acp_cmd') and not (own := acpadapter.kept(ad)): acpadapter.keep_soon(ad)
+    # ...else TASKUARY'S OWN PINNED COPY (acpadapter.kept), fetched once - by the launch's prime or the first start that had none - and a start
+    # that comes while it is on its way waits for that one download (acpadapter.kept_soon); npx only where it failed or outran the wait
+    if not own and not profile.get('acp_cmd') and not (own := acpadapter.kept(ad)): acpadapter.keep_soon(ad); own = acpadapter.kept_soon(ad)
     # ...and no npx is a start failure, not a missing CLI: the owner's claude is there, and the argv road runs it (a machine with no
     # Node on PATH answered every general turn "'npx' not found on PATH" and nothing else - 2026-11-06)
     try: cmd = list(profile.get('acp_cmd') or ([own] if own else _resolve_cmd('npx') + ['-y', ad['pkg']]))
@@ -1686,12 +1687,7 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
         try:
             if not _resolve_cmd(name): continue                  # ...a CLI this computer does not have needs no warm adapter
             # ...and one NOT YET KEPT is fetched now, not behind his first ask (timed 2026-11-22: through npx a Claude start's connect took 3-10 s,
-            # from the kept copy 0.6-0.8 s); acp_launch starts that fetch, and the prime waits for it to land before warming the copy itself
-            l = acp_launch({'cmd': name, 'args': clis_mod.preset_args(name) or []})
-            ad = clis_mod.ADAPTERS[name]
-            for _ in range(60):
-                if acpadapter.kept(ad) or (pathcache.which(ad['bin']) and acpadapter.runs_pinned(ad, pathcache.which(ad['bin']))): break
-                time.sleep(5)
+            # from the kept copy 0.6-0.8 s); acp_launch starts that fetch and waits for it to land, so the prime warms the copy itself
             l = acp_launch({'cmd': name, 'args': clis_mod.preset_args(name) or []})
             # ...and where its road keeps a connector started ahead (claude's: _acp_open `spare`), the first one is that spare, with the very
             # environment a task's start asks for (spawn_env, the adapter's own) - timed 2026-11-22: the first Claude task's connect took 7.6 s

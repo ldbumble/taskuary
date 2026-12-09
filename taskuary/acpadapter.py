@@ -171,10 +171,19 @@ def kept(ad: dict) -> str:
     return str(exe) if ok else ''
 
 
-_TRIED, _FETCHING = set(), set()
+_TRIED, _FETCHING = set(), {}            # _FETCHING: package -> the Event set once its fetch is over, landed or not
+WAIT = 120                               # ...how long a start waits on a fetch on its way before it goes through npx after all
 
 
 def fetching(ad: dict) -> bool: return ad.get('pkg') in _FETCHING         # ...Taskuary's own copy of this adapter is on its way now
+
+
+def kept_soon(ad: dict, wait: float = None) -> str:
+    """The kept copy's launcher, waiting on a fetch that is on its way - '' with none going, or one that failed or outran `wait`.
+    ONE DOWNLOAD, NEVER TWO (the real loop, 2026-12-09: a first Claude start ran npx beside the fetch of the same package - each slowed the
+    other, the start's connect 50-60 s and the fetch three to four minutes, where the fetch alone landed in under one)."""
+    if (ev := _FETCHING.get(ad.get('pkg'))) is not None: ev.wait(WAIT if wait is None else wait)
+    return kept(ad)
 
 
 def keep_soon(ad: dict, runner=None) -> bool:
@@ -183,16 +192,16 @@ def keep_soon(ad: dict, runner=None) -> bool:
     from .cliinstall import npm
     pkg = ad['pkg']
     if pkg in _TRIED or kept(ad) or not (exe := npm()): return False
-    _TRIED.add(pkg); _FETCHING.add(pkg)
+    _TRIED.add(pkg); _FETCHING[pkg] = ev = threading.Event()
     d = _kept_dir(ad)
     def work():
         try:
             d.mkdir(parents=True, exist_ok=True)
-            rc, said = (runner or _fetch)([exe, 'install', '--prefix', str(d), '--include=optional', '--no-audit', '--no-fund', pkg])
+            rc, said = (runner or _fetch)([exe, 'install', '--prefix', str(d), '--include=optional', '--prefer-offline', '--no-audit', '--no-fund', pkg])
             if kept(ad): logger.info(f'agent connector {pkg} kept at {d} - agents start without npx from now on')
             else: logger.warning(f'agent connector {pkg} was not fetched (npm exited {rc}): {str(said)[-300:]} - agents start through npx')
         except Exception as e: logger.warning(f'agent connector {pkg} was not fetched - {e}; agents start through npx')
-        finally: _FETCHING.discard(pkg)
+        finally: _FETCHING.pop(pkg, None); ev.set()
     threading.Thread(target=work, daemon=True, name=f'connector-keep-{split(pkg)[0]}').start()
     return True
 

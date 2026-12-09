@@ -276,6 +276,8 @@ class DoneIsAPress(unittest.TestCase):
         from taskuary import agenttools, pagestep, presswait
         chat = general.GeneralSession.__new__(general.GeneralSession)
         chat.store, chat.task_id, chat.sid, chat.alive, chat.busy, chat.spoke = self.s, self.tid, 'run1', True, True, True
+        from taskuary import turnend
+        turnend.begin(self.s, self.tid, 't:1', {'started': 1.0, 'text': ''})          # its turn at work, as every surface reads it: its row
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), mock.patch.object(chat, 'waiting', lambda: False, create=True):
             self.assertTrue(general.working(self.s, self.tid))
             # ...the hand-over's call holds at its card (agenttools.held) until his I'm done - as the agent's own CLI makes it, on a thread

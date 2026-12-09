@@ -255,21 +255,23 @@ def followups(store, hours: int, want=('followup', 'promise')) -> list:
         # when the thread moved - a vendor who never answered was raised on day 2 as the second line of a 6:56 post, and
         # not again for eleven days (2026-10-06). Each step it crosses is new; a dismissed or done one stays down (fresh).
         step = f"|{sum(1 for d in CHASE_STEPS if days >= d)}"
+        # ...WHATEVER THE TASK'S STATUS (the owner, 2026-11-24): the thread is what waits, and a closed task is named as closed, not skipped -
+        # for a promise as for an ask: one kept on a task that then closed read "nothing you have sent since delivers it" alone, and
+        # the work that task had done was raised as still owed
+        tid = r.get('TaskId') or inbound.get('TaskId')
+        on = f" On {task_ref(tid)}, {(store.get_task(tid) or {}).get('Status') or 'gone'}." if tid else ''
         if kind == 'promise':
             what, due = r.get('PromiseWhat') or _short(body, 70), r.get('PromiseDue')
             late = f" - it was due {due}" if due and due < datetime.now().strftime('%Y-%m-%d') else f" - due {due}" if due else ''
             out.append({'key': f"promise:{cid}", 'kind': 'promise', 'sig': _ts(r['SentAt']) + step,
                         'facts': f"You told {who} on {_ts(r['SentAt'])[:10]}" + (f" re \"{_short(r.get('Subject'), 70)}\"" if subj else '') + f": \"{_short(body, 160)}\" - "
-                                 f"the promise: {what}{late}; made {ago_m(days * 1440, long=True)}, and nothing you have sent since delivers it.",
+                                 f"the promise: {what}{late}; made {ago_m(days * 1440, long=True)}, and nothing you have sent since delivers it." + on,
                         'text': f"You told {who} you would {what}{late} - {ago_m(days * 1440, long=True)}" + (f" on \"{subj}\"" if subj else '') + ". Done?",
                         'action': {'type': 'message', 'mid': inbound['MessageId'], 'tid': inbound.get('TaskId')},
                         'who': who, 'what': what, 'due': due})
         else:
             from . import outcomes
             late_day = outcomes.late_after(store, (inbound.get('FromEmail') or '').lower(), int(store.get_setting('slipped_default_days', 5) or 5))
-            # ...WHATEVER THE TASK'S STATUS (the owner, 2026-11-24): the thread is what waits, and a closed task is named as closed, not skipped
-            tid = r.get('TaskId') or inbound.get('TaskId')
-            on = f" On {task_ref(tid)}, {(store.get_task(tid) or {}).get('Status') or 'gone'}." if tid else ''
             out.append({'key': f"followup:{cid}", 'kind': 'followup', 'sig': _ts(r['SentAt']) + (':away' if gone else '') + step,
                         'facts': (f"You wrote {who} on {_ts(r['SentAt'])[:10]} re \"{_short(r.get('Subject'), 70)}\": \"{_short(body, 160)}\" "
                                   f"- nothing has come back in {plural(days, 'day')}; late for them after {late_day} days." + on + (f" BUT {who} is {gone}." if gone else '')),

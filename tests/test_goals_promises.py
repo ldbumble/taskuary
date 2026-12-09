@@ -126,6 +126,17 @@ class PromiseStaysOnItsTaskTests(unittest.TestCase):
         judged(s, {'attached': {'delivers': [f'm{m1}']}})
         self.assertFalse(s.get_task(tid).get('CheckBackAt'))
 
+    def test_a_promise_kept_on_a_task_that_then_closed_is_raised_with_that_task_and_its_status(self):
+        """A promise kept on the open task it was answered from; the task did the work and was closed, and no mail of his said so. The
+        Advisor was told "nothing you have sent since delivers it" and nothing of the task - so it raised finished work as still owed."""
+        from taskuary.store import task_ref
+        s = _store(); tid, m1 = self.on(s, 'c7b'); self.judge(s)
+        self.assertEqual(assistant.followups(s, 24, want=('promise',)), [])
+        s.update_task(tid, {'Status': 'done'}, 't')
+        facts = [c['facts'] for c in assistant.followups(s, 24, want=('promise',))]
+        self.assertEqual(len(facts), 1)
+        self.assertIn('nothing you have sent since delivers it', facts[0]); self.assertIn(f'On {task_ref(tid)}, done.', facts[0])
+
     def test_the_agents_own_check_back_is_left_alone(self):
         from taskuary import checkback
         s = _store(); tid, m1 = self.on(s, 'c8')

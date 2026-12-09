@@ -744,12 +744,15 @@ def break_out_words(p: dict) -> str:
 # AN ACT ON "THE LINKED ISSUE" NEEDS ONE (the stress round, 2026-11-10): a comment or a close proposed on a task that came from mail passed
 # every check, stood as a card, and its Approve could only ever fail - "this task carries no GitHub issue/PR to act on". Asked at the door,
 # so the agent is told while it can still ask another way, and read by the press from the same place
-_LINKED = re.compile(r'github\.com/([^/]+/[^/]+)/(?:issues|pull)/(\d+)')
+_LINKED, _ITEM = re.compile(r'github\.com/([^/]+/[^/]+)/(?:issues|pull)/(\d+)'), re.compile(r'^gh:([^#\s]+)#(\d+)$')
 NO_LINK = 'this task carries no GitHub issue/PR to act on'
 def linked(store, tid) -> tuple | None:
-    "(repo, number) of the GitHub issue or pull request task `tid` came from - None when it came from anywhere else."
-    m = _LINKED.search(str((store.get_task(tid) or {}).get('SourceRef') or '')) if tid else None
-    return (m.group(1), int(m.group(2))) if m else None
+    """(repo, number) of the GitHub issue or pull request task `tid` is about: the one it came from, else the one item its mail names - a repo's
+    batch of one (the conversation every row of an item shares, 'gh:<repo>#<n>') - None when it came from anywhere else, or names several."""
+    if not tid: return None
+    if (m := _LINKED.search(str((store.get_task(tid) or {}).get('SourceRef') or ''))): return m.group(1), int(m.group(2))
+    items = {(g.group(1), int(g.group(2))) for x in store.list_messages(tid) if (g := _ITEM.match(str(x.get('ConversationId') or '')))}
+    return items.pop() if len(items) == 1 else None
 
 
 def refusal_line(why) -> str:

@@ -189,6 +189,19 @@ class AnActOnTheLinkedIssueNeedsOne(Acts):
                 self.assertTrue(q, miss); self.assertEqual(miss, [])
         self.assertEqual(proposals.linked(self.s, tid), ('northwind/ledger', 7))
 
+    def test_a_repos_batch_of_one_takes_the_item_its_mail_names(self):
+        # ...the real-data walk, 2026-12-08: "1 pull request on <repo>" - a repo's batch, its PR on its one item - refused a comment on that PR
+        # ("this task carries no GitHub issue/PR"), and the agent asked for its own shell's gh instead
+        tid = Factory(self.s).task('1 pull request on northwind/ledger', source='github', SourceRef='batch:github:northwind/ledger')
+        def item(n): self.s.add_message({'TaskId': tid, 'ExternalId': f'gh:northwind/ledger#{n}@be0fcf7990e8', 'ConversationId': f'gh:northwind/ledger#{n}',
+                                         'Channel': 'github', 'Subject': f'northwind/ledger#{n} Export drops a row', 'BodyText': '[pull request by erin]', 'Status': 'routed'})
+        item(280)
+        self.assertEqual(proposals.linked(self.s, tid), ('northwind/ledger', 280))
+        q, miss = self.ask(tid, 'comment_issue')
+        self.assertTrue(q, miss)
+        item(281)
+        self.assertIsNone(proposals.linked(self.s, tid), 'two items: which one is not guessed')
+
 
 class APressThatFailed(Acts):
     WHY = 'GitHub refused it: the token may not comment on northwind/ledger'

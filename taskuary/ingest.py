@@ -2211,15 +2211,20 @@ def names_on_thread(store, msg: dict, addrs, memo=None) -> list:
 
 
 def known_names(store) -> dict:
-    """{address: the name their newest mail carries} over everyone who ever wrote in - kept on the store and read again only when
-    a message arrives (people.written_to's way). Most stored addresses are mixed case, so lower() rules out idx_message_from."""
+    """{address: the name their newest mail carries} over everyone who ever wrote in - kept on the store, and on each arrival only the mail
+    past the newest it has read is folded in (people.written_to keeps its own the same way). It re-read the whole mailbox after every arrival,
+    and on a home an agent works mail always has arrived: a task's open sat in that scan. Most stored addresses are mixed case, so lower()
+    rules out idx_message_from."""
     with store.lock: newest = store.cx.execute('SELECT MAX(MessageId) FROM message').fetchone()[0]
     held = getattr(store, '_known_names', None)
     if held and held[0] == newest: return held[1]
-    rows = store._rows("SELECT lower(trim(FromEmail)) a, FromName n, MAX(SentAt) FROM message WHERE IFNULL(Direction,'in')<>'out' "
-                       "AND Status<>'context' AND FromEmail LIKE '%@%' AND trim(IFNULL(FromName,''))<>'' GROUP BY 1")
-    names = {r['a']: ' '.join(str(r['n']).split()) for r in rows if '@' not in str(r['n'])}
-    store._known_names = (newest, names)
+    last, names, sent = held if held and held[0] is not None and newest is not None and held[0] < newest else (None, {}, {})
+    names, sent = dict(names), dict(sent)
+    for r in store._rows("SELECT lower(trim(FromEmail)) a, FromName n, MAX(SentAt) t FROM message WHERE MessageId>? AND IFNULL(Direction,'in')<>'out' "
+                         "AND Status<>'context' AND FromEmail LIKE '%@%' AND trim(IFNULL(FromName,''))<>'' GROUP BY 1", (last or 0,)):
+        if '@' in str(r['n']) or str(r['t'] or '') < sent.get(r['a'], ''): continue
+        names[r['a']], sent[r['a']] = ' '.join(str(r['n']).split()), str(r['t'] or '')
+    store._known_names = (newest, names, sent)
     return names
 
 

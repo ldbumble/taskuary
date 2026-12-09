@@ -104,3 +104,19 @@ def test_the_task_page_carries_each_mails_lines(s, monkeypatch):
                    'Direction': 'in', 'RecipientsJson': json.dumps({'to': [ME, GAIL], 'cc': [RAY]})})
     m, = server.task_detail(tid)['messages']
     assert m['Recipients'] == {'to': ['you', 'Gail Moreno'], 'cc': ['Ray Colton'], 'n': 3}
+
+
+def test_a_new_arrival_folds_in_only_the_mail_since(s, monkeypatch):
+    # an agent at work means mail has always just arrived: every task open re-read the whole mailbox for its names, seconds on a big home
+    history(s)
+    assert ingest.known_names(s)[RAY] == 'Ray Colton'
+    reads = []
+    real = s._rows
+    monkeypatch.setattr(s, '_rows', lambda q, p=(): reads.append(p) or real(q, p))
+    say(s, 'r2', RAY, 'Ray  Colton-Reed', '2026-11-01 09:00:00')                       # newer: his name as his newest mail carries it
+    say(s, 'r0', GAIL, 'G. Moreno', '2026-08-01 09:00:00')                             # older mail read in late: never over the newer name
+    say(s, 'o1', 'omar@vendor.example', 'Omar Keller', '2026-11-02 09:00:00')
+    k = ingest.known_names(s)
+    assert (k[RAY], k[GAIL], k['omar@vendor.example'], k[PAULA]) == ('Ray Colton-Reed', 'Gail Moreno', 'Omar Keller', 'Paula Vance')
+    assert len(reads) == 1 and reads[0][0] > 0                                         # one read, of the rows past the newest it had
+    assert ingest.known_names(s) is k and len(reads) == 1                              # nothing new: no read

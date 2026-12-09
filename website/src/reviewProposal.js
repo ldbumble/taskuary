@@ -550,7 +550,7 @@ export const resultOf = (review) => {
 // ...and one his press HANDED to its agent is not done yet: it says so in the server's words (card.view), never that it ran
 export const outcomeOf = (review) => {
   const v = viewOf(review);
-  if (v.state === "handed") return { mark: "handed", label: "✓ Handed to the agent", line: v.words.replace(/^Handed to the agent - /, ""), url: "" };
+  if (v.state === "handed") return { mark: "handed", label: "Handed to the agent", line: v.words.replace(/^Handed to the agent - /, ""), url: "" };
   // ...an act of the agent's that put a post up reads as the post it was (cardqueue.went_result: walk 5, its own Post click read "Ran on the page")
   if (v.post === "posted" && v.mark === "approved") return { mark: "approved", label: `✓ ${v.words.replace(/ - https?:\/\/\S+?(?=\.?$|\. )/, "").replace(/\.$/, "")}`, url: v.url, line: "" };
   const done = resultOf(review), p = done && proposalPresentation(review), title = p?.lead || p?.title || "";

@@ -27,10 +27,11 @@ const PRESS_LINE = `${12.5 * 1.75}px`;
 // "✓ Sent", a landing's "✓ Pushed"). A MARK, NEVER A BUTTON (the owner, 2026-11-11: "a card that cannot be pressed shows no button" - the card
 // round, 2026-11-12, found a greyed <button> on every settled card: nothing to press, yet a stop for the Tab key and "button, dimmed" to a
 // screen reader): the same look, said as the card's status. ONE mark for every card that was pressed
-export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed); return (
+// ...one HANDED to its agent is not done yet: never green, never ticked, until the post is up (the owner, 2026-12-09)
+export const PressedButton = ({ pressed, label = "" }) => { const no = ["dismissed", "discard", "failed", "aside"].includes(pressed), open = pressed === "handed"; return (
   // ...one line, never past its card: a long result ("Sent - not yet seen on the site; ...") ends in "…", whole in its title
   <Box component="span" role="status" data-tq-pressed={pressed} title={label || undefined} sx={{ display: "inline-block", flexShrink: 0, maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis",
-    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no ? { color: FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
+    px: 1.25, py: 0.5, borderRadius: 1, fontSize: 13, fontWeight: 500, lineHeight: PRESS_LINE, whiteSpace: "nowrap", ...(no || open ? { color: open ? INK : FAINT, boxShadow: `inset 0 0 0 1px ${BORDER}` } : { bgcolor: "var(--tq-tint-sage, #dfe8dd)", color: "var(--tq-success, #47654a)" }) }}>
     {label || (pressed === "failed" ? "✗ Failed" : no ? "✗ Dismissed" : "✓ Approved")}</Box>); };
 
 // A SETTLED CARD KEEPS EVERY BUTTON IT HAD, GREYED (the owner, 2026-12-04: "You should keep the options that were there just gray them out..

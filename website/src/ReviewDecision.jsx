@@ -852,7 +852,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const handed = st.post === "handed";
   const after = stepRow ? null : gone && st.post === "posting" ? { working: true, label: st.said || "Posting in the browser…" }
     : gone && st.post === "handing" ? { working: true, label: HANDING }
-    : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : handed ? "Handed to the agent" : st.said}`,
+    : gone ? { mark: handed ? "handed" : "approved", label: handed ? "Handed to the agent" : `✓ ${done && !done.browser ? w.done : st.said}`,
     line: handed ? st.said.replace(/^Handed to the agent - /, "") : "",
     ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : st.going ? { working: true, label: st.said || w.busy }

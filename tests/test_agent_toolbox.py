@@ -1583,6 +1583,38 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
         self.assertFalse(err, said); self.assertIn('his saved post signature', ' '.join(json.loads(said)['cards_stand_as']))
 
+    def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
+        """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
+        - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
+        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        from taskuary import signatures
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        rebroken = ' '.join(self.SIG.split())
+        for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open'})):
+            for text in (f'Books shut on {n}.\n\n{rebroken}', f'Books shut on {n}.\n{self.SIG}\n\n{self.SIG}', f'{self.SIG}\nBooks shut on {n}.\n\n----'):
+                said, err = tool(self.tid, 'propose', kind='post', network=n, text=text, **extra); self.assertFalse(err, said)
+                p = json.loads(self.cards()[-1]['DraftText'])
+                self.assertEqual((p['text'], p['signature']), (f'Books shut on {n}.', self.SIG), (n, text))
+                self.assertEqual(signatures.post_words(p).count(self.SIG), 1)
+                self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+            # ...a picture its words name is one it carries, or no card stands - and the answer says which field takes it
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', **extra)
+            self.assertTrue(err, said); self.assertIn('tools-compared.png', said); self.assertIn('`media`', said); self.assertFalse(self.cards())
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', media='tools-compared.png', **extra)
+            self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...a link to a picture on the web is the network's to show, never a file the card must carry
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
+        self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...and a letter the same: the picture its words name is one it attaches
+        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
+            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
+            self.assertTrue(err, said); self.assertIn('`attach`', said)
+        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+        said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
+                         attach=['tools-compared.png'])
+        self.assertFalse(err, said)
+
     def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
         "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."
         self.s.set_setting('post_signature', self.SIG, 'owner')

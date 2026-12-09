@@ -2076,7 +2076,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
             first, more = newest_of(store, tid, to)
             if first is None: raise ValueError(refusal(more, 'give `to` as the people on this task, by name or address'))
             to, who['cc'] = [first], [*(who.get('cc') or []), *more]
-        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
+        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was
         # drawn, a new line on it, and the card grew 246 -> 272 px)
         from . import chatlog
@@ -2090,7 +2090,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
                                     'Nothing was replaced: withdraw nothing.'}
         return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"), files), {}))
     if k == 'email':
-        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
+        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
         from . import slots
         old = next((r for r in was if r['kind'] == slots.KIND and _names(a['replaces'], r)), None) if a.get('replaces') else None
@@ -2461,6 +2461,14 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
 _AID = re.compile(r'^\s*(?:attachment\s*)?#?(\d+)\s*$', re.I)
 _DOC = re.compile(r'^\s*(?:m(\d+)/)?(D[0-9a-f]{7})\s*$')      # a linked document: m1073/D1a2b3c4 as read_message lists it, or one on this task
 DOC_ROWS = 100                                  # a linked table's rows a read hands back - CAP holds about that many
+def carried(store, tid: int, a: dict) -> list:
+    "A letter call's files (attached) - a ValueError where its words name a picture or video it does not carry (proposals.media_named)."
+    from .proposals import media_fix, media_named
+    files = attached(store, tid, a.get('attach'))
+    if named := media_named(a.get('text'), [f['name'] for f in files]): raise ValueError(refusal(media_fix(named)))
+    return files
+
+
 def attached(store, tid: int, names) -> list:
     """The files a propose tool names to attach: one in the task's own folder, or anywhere it may read, copied there (outputs.take), its bytes - or one that came on
     this task's own mail by its attachment id (mail_file), by that id. Anything else is a ValueError."""

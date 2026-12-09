@@ -694,9 +694,25 @@ def validate(store, p: dict) -> tuple:
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
         return False, f"the {POSTS[p['type']]} post has no words, and a card with nothing to say cannot be pressed - give the post's words in `text`"
+    # ...NOR ONE WHOSE WORDS NAME A PICTURE IT DOES NOT CARRY (a replay, 2026-12-09: "chart.png" in the words, nothing on the card): the card's
+    # `media` is its one picture, so its agent is told the field to give, or the name to take out
+    if is_post(p) and (named := media_named(p.get('text'), [p.get('image')])): return False, media_fix(named)
     from . import trackers
     if (a == 'close_item' or p.get('type') in trackers.TYPES) and (why := trackers.check(p)): return False, why
     return True, words
+
+
+# A PICTURE OR VIDEO NAMED IN A CARD'S WORDS IS ONE THE CARD CARRIES (a replay, 2026-12-09: posts raised naming the picture he asked for, without
+# it): a file name of a picture or video, or a Markdown picture, read off the words' structure - a web link is the network's to show
+_URL, _MEDIA_NAME = re.compile(r'https?://\S+'), re.compile(r'!\[[^\]]*\]\(([^)\s]+)\)|([\w.-]+\.(?:png|jpe?g|gif|webp|mp4|mov|m4v|webm))\b', re.I)
+def media_named(text, carried) -> list:
+    "The pictures and videos `text` names that `carried` (the card's files, by name or path) is not."
+    have = {str(c).replace('\\', '/').rsplit('/', 1)[-1].lower() for c in carried or () if c}
+    names = [(m[1] or m[2]).replace('\\', '/').rsplit('/', 1)[-1] for m in _MEDIA_NAME.finditer(_URL.sub(' ', str(text or '')))]
+    return list(dict.fromkeys(n for n in names if n.lower() not in have))
+def media_fix(named: list) -> str:
+    return (f"its words name {', '.join(named)}, which the card does not carry - no card was raised. Give the picture as `media` (a post) or "
+            "`attach` (a letter), or take its name out of the words, and call again")
 
 
 def collect(store, task_id: int, transcript: str, actor='agent', refused: list | None = None) -> list:
@@ -863,7 +879,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         from . import workflows
         p, routine = workflows.change_of(store, task_id, p) if actor != 'workflow' else ({}, 'change_routine is an agent\'s ask')
         p = p or {'action': 'change_routine'}
-    # ...AND A POST ENDS WITH HIS SAVED POST SIGNATURE, put on here and never by its agent (signatures.post_signed): before the limit is counted,
+    # ...AND A POST ENDS WITH HIS SAVED POST SIGNATURE, put on here and never by its agent (signatures.post_card): before the limit is counted,
     # so the card that stands is within it. A routine's step is his own saved words, and goes as he saved it
     if is_post(p) and actor != 'workflow':
         from . import signatures

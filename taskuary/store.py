@@ -2642,10 +2642,16 @@ class SQLiteStore:
                 self._clear_stale(); self.cx.__dict__.update(held=True, after=[])
                 try: yield
                 except BaseException:
-                    self.cx.__dict__.update(held=False, sps=[], after=[]); self.cx.rollback(); raise
+                    self.cx.__dict__.update(held=False, sps=[], after=[]); self.cx.rollback(); self._soon(); raise
                 after = self.cx.__dict__['after']; self.cx.__dict__.update(held=False, sps=[], after=[])
                 if self.cx.in_transaction: self.cx.commit(); self._writes += 1
+                self._soon()
             for f in after: f()
+    def _soon(self):
+        "The chat log's passes this transaction's writes asked for (chatlog.advance_soon), queued once it has landed."
+        if (soon := self.cx.__dict__.pop('soon', None)):
+            from . import chatlog
+            for tid, whole in soon.items(): chatlog.advance_soon(self, tid, whole=whole)
     @contextlib.contextmanager
     def outside(self):
         """WHAT LEAVES THE COMPUTER, OR WAITS ON ANOTHER THREAD, RUNS OUTSIDE HIS ONE TRANSACTION: inside one_write what is written so far lands
@@ -2656,6 +2662,7 @@ class SQLiteStore:
         if not (d.get('held') and self.lock._is_owned()) or d.get('sps') or self.lock._depth != 1: yield; return
         after, d['held'] = d.get('after', []), False
         if self.cx.in_transaction: self.cx.commit(); self._writes += 1
+        self._soon()
         if (held := getattr(self, '_poke_held', None)):
             self._poke_held = {}
             for kinds, payload in held.values(): self._poke(*kinds, **{k: v for k, v in payload.items() if k != 'seq' or v is not None})

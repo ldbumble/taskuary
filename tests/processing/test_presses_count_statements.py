@@ -59,6 +59,8 @@ def desk(restarted, monkeypatch):
     for path in (f'/api/tasks/{tid}', f'/api/tasks/{tid}/conversation'): c.get(path)
     server._pile_payload(force=True, fyi=50)
     fyi = s._one("SELECT MessageId FROM message WHERE TaskId IS NULL AND Channel='email' AND Status='filed' ORDER BY MessageId DESC")['MessageId']
+    from taskuary import chatlog
+    assert chatlog.settled(30), "the chat log's worker was still judging the fixture's own writes"
     yield s, tid, rids, fyi, tids
 
 
@@ -122,6 +124,20 @@ def test_a_card_press_reads_no_row_per_line(desk, monkeypatch, verb):
     n = _count(s, monkeypatch, lambda: c.post(f'/api/reviews/{rids[verb]}/decide', headers=OWNER, json=body).raise_for_status())
     assert s.get_review(rids[verb])['Status'] == 'approved', 'the press did what it says'
     assert n < BOUND[verb], f'{verb} ran {n} statements'
+
+
+@pytest.mark.parametrize('verb', ['send', 'approve'])
+def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb):
+    """His press writes its card three times (the claim, the settle, the filing's end): each queued the chat log's worker as it landed, so the
+    worker took the first before the press had committed - judging what was not written yet - and ran again for the rest, reading it all twice."""
+    from taskuary import chatlog
+    s, tid, rids, *_ = desk
+    passes, job = [], chatlog._job
+    monkeypatch.setattr(chatlog, '_job', lambda st, t, whole: (passes.append((t, whole)), job(st, t, whole))[1])
+    body = {'verb': 'approve', **({'final_text': 'Hi Erin - the close is done. Alex'} if verb == 'send' else {})}
+    c.post(f'/api/reviews/{rids[verb]}/decide', headers=OWNER, json=body).raise_for_status()
+    assert chatlog.settled(30)
+    assert [p for p in passes if p[0] == tid] == [(tid, True)], f'one press ran the worker {passes}'
 
 
 def test_loading_the_rail_reads_no_row_per_row(desk, monkeypatch):

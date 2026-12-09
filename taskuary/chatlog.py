@@ -1727,8 +1727,11 @@ class filing:
     def __init__(self, store, tid): self.store, self.k = store, (id(store), int(tid))
     def __enter__(self): _FILING[self.k] = _FILING.get(self.k, 0) + 1
     def __exit__(self, *a):
-        if (n := _FILING.pop(self.k) - 1): _FILING[self.k] = n
-        advance_soon(self.store, self.k[1])
+        with _SOON_LOCK:
+            if (n := _FILING.pop(self.k) - 1): _FILING[self.k] = n
+            whole = 0 if n else _FILED.pop(self.k, 0)
+        if not n: advance_soon(self.store, self.k[1], whole=whole)
+_FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 
 def _turn_of(store, tid: int, rv: dict):
@@ -1808,6 +1811,12 @@ def advance_soon(store, tid: int, whole: int = False) -> None:
     """The cards on task `tid` moved: put into the log by the one worker, never on the thread that wrote it. `whole`: the log caught up too
     (catch_up); REST: and its run is over, the chat at rest written (rest)."""
     if getattr(store, '_closed', False) or getattr(store, '_closing', False): return
+    # ...A PRESS'S WRITES ARE ONE PASS, QUEUED AT ITS COMMIT (store.one_write): queued as each of its writes landed, the worker took the first
+    # before the rest - one pass judging what was not yet committed, and a second reading again what the first had just put
+    if (d := getattr(getattr(store, 'cx', None), '__dict__', {})).get('held') and store.lock._is_owned():
+        d.setdefault('soon', {})[int(tid)] = max(int(whole), d.get('soon', {}).get(int(tid), 0)); return
+    with _SOON_LOCK:          # ...and what one call files is one pass at its end (filing), never one the worker took before the rest landed
+        if (k := (id(store), int(tid))) in _FILING: _FILED[k] = max(int(whole), _FILED.get(k, 0)); return
     try: ref = weakref.ref(store)
     except TypeError: return _job(store, tid, whole)          # ...a store that cannot be held weakly is advanced where it was written
     with _SOON_LOCK:

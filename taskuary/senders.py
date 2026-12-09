@@ -450,19 +450,26 @@ def _chat_known(store, msg: dict, ch: str, exclude_mid, on: bool, memo: dict = N
     return False, _said(f"{name} wrote in {room}, and you haven't talked with them one-to-one or answered them there, {NOBODY}.", True)
 
 
-def vouch(store, rows, past=None) -> None:
-    """The owner's say-so for the person the task's presses name (whom: the outsider a forward quoted, else the OPENER - the first
-    line on it that is not ours, as ingest.from_opener reads it): remembered per channel and person. Everyone else a group put on the task stays a stranger."""
-    from .ingest import CHAT_CHANNELS
-    m = whom(store, rows, past)             # since the last vouch: the person the Trust button named (trust_offer), not an earlier one
-    ch = ((m or {}).get('Channel') or '').lower()
-    if ch in CHAT_CHANNELS and (who := chat_key(m)): store.remember_trust(ch, who, 'you vouched for them')
-    # a tracker's author, else (no author to name) its project; an alert's source - never "everyone who can raise an alert"
-    elif ch in TRACKERS + ALERTS: store.remember_trust(ch, (ch in TRACKERS and _author(m)) or _place(m), 'you vouched for them')
-    # ...and a mail sender too, per mailbox like the Sent Items hit: their next mail is no stranger's either ("then we won't have issue
-    # again", 2026-10-26). A From that failed verification may be forged - the address is remembered for this task alone (known).
-    elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')):
-        store.remember_trust((m.get('SourceName') or '') if auth(m) != 'fail' else f"task:{m.get('TaskId')}", addr, 'you vouched for them')
+def vouch(store, rows) -> None:
+    """The owner's say-so for EVERY person who wrote on the task so far, and every outsider a mail of theirs forwards: remembered per channel
+    and person, so their later lines - here and on their next tasks - are never held again (the owner, 2026-12-09: "i click it and then it
+    comes back again. it's not sticking" - a press remembered one person, and the colleague on CC held the thread on their next reply). Only
+    someone who never wrote on it before his press arrives a stranger."""
+    from .ingest import CHAT_CHANNELS, is_ours
+    for m in rows:
+        if is_ours(m): continue
+        ch, d = (m.get('Channel') or '').lower(), row_msg(m)
+        if ch == 'email' and (o := outsider(store, d, mid=m.get('MessageId'))) and '@' in (o['addr'] or ''): _keep(store, m.get('SourceName') or '', o['addr'])
+        if _known(store, d, m.get('MessageId'))[0]: continue                    # ...a sender known by a stronger proof needs no press kept
+        if ch in CHAT_CHANNELS and (who := chat_key(m)): _keep(store, ch, who)
+        # a tracker's author, else (no author to name) its project; an alert's source - never "everyone who can raise an alert"
+        elif ch in TRACKERS + ALERTS: _keep(store, ch, (ch in TRACKERS and _author(m)) or _place(m))
+        # ...a mail sender per mailbox, like the Sent Items hit. A From that failed verification may be forged: kept for this task alone (known)
+        elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')):
+            _keep(store, (m.get('SourceName') or '') if auth(m) != 'fail' else f"task:{m.get('TaskId')}", addr)
+
+def _keep(store, where: str, who: str):
+    if store.trusted_sender(where, who) not in OWNER_SAID: store.remember_trust(where, who, 'you vouched for them')
 
 
 # ── TRACKERS AND ALERTS: WHO WROTE THE ITEM (H2, the owner 2026-11-08) ─────────────────────────────────────────────────────────

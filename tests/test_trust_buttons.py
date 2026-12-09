@@ -193,3 +193,88 @@ def test_his_trust_on_her_task_covers_her_next_mail_on_that_thread():
         assert not origin.hold(s, t)
         out = ingest.ingest_message(s, m('pv-2', 'Also mention the export fix, please. Paula'), llm=v)
         assert out['task_id'] == t and not origin.hold(s, t), origin.hold(s, t)
+
+
+# ── HIS TRUST STICKS FOR EVERYONE ON THE TASK (the owner, 2026-12-09: "for trust is that i click it and then it comes back again. it's not
+# sticking"): his live audit, one task with ten Trust presses over three weeks, each `through` a later message - every person on the thread
+# but the one the button named stayed a stranger, and their next mail held it again. Invented people throughout.
+def _thread_of_three():
+    from taskuary import ingest
+    s = _store()
+    v = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'The plans are asked for.', 'new_job': None})
+    def m(ext, who, addr, body, auth=None):
+        return {'external_id': ext, 'channel': 'email', 'conversation_id': 'th-plans', 'subject': 'Vendor plans', 'body': body, 'from_name': who,
+                'from_email': addr, 'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example', **({'mail_meta': {'auth': auth}} if auth else {})}
+    return s, v, m, ingest
+
+def _trust(s, t):
+    from fastapi.testclient import TestClient
+    from taskuary import server
+    assert TestClient(server.app).post(f'/api/tasks/{t}/trust').status_code == 200
+
+THREE = [('Paula Vance', 'paula@vendor.example'), ('Omar Keller', 'omar@vendor.example'), ('Ray Colton', 'ray@partner.example')]
+
+def test_his_trust_on_a_thread_of_three_holds_none_of_them_again_on_it_or_on_their_next_task():
+    from taskuary import server
+    s, v, m, ingest = _thread_of_three()
+    with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn') as spawn, mock.patch.object(server, '_trusted_starts', return_value=''):
+        t = ingest.ingest_message(s, m('p-1', *THREE[0], 'Could you send me the plans?'), llm=v)['task_id']
+        for i, (who, addr) in enumerate(THREE[1:]):
+            assert ingest.ingest_message(s, m(f'c-{i}', who, addr, 'Adding my part to this.'), llm=v)['task_id'] == t
+        assert origin.hold(s, t)
+        _trust(s, t)
+        assert not origin.hold(s, t) and origin.of_task(s, t)[0] == 'trusted'
+        for i, (who, addr) in enumerate(THREE):                    # (1) each of the three writes again: no hold, no Trust lit, origin trusted
+            assert ingest.ingest_message(s, m(f'again-{i}', who, addr, f'One more thing from {who}.'), llm=v)['task_id'] == t
+            assert not origin.hold(s, t), (who, origin.hold(s, t))
+            assert origin.of_task(s, t)[0] == 'trusted', (who, origin.of_task(s, t))
+            assert origin.of_message(s, s.list_messages(t)[-1], {}, {})[0] != 'stranger'    # ...and the agent hears it as trusted words
+        # (2) a fourth person, who never wrote on it before his press, is a stranger: held, Trust offered once - for them
+        ingest.ingest_message(s, m('new-1', 'Marcus Reed', 'marcus@elsewhere.example', 'Please also send me the plans.'), llm=v)
+        h = origin.hold(s, t)
+        assert h and 'Marcus' in h['line'] and h['person'] == 'Trust Marcus', h
+        # (3) the same three's next NEW task is trusted from its first line
+        for i, (who, addr) in enumerate(THREE):
+            out = ingest.ingest_message(s, {**m(f'next-{i}', who, addr, 'A new question, on something else.'), 'conversation_id': f'th-new-{i}',
+                                            'subject': f'New question {i}'}, llm=v)
+            assert out['task_id'] != t and not origin.hold(s, out['task_id']), (who, origin.hold(s, out['task_id']))
+
+
+def test_a_forged_from_he_trusted_sticks_on_that_task_and_nowhere_else():
+    """(4) A From that fails verification may be forged: his press counts for it on this task only - its later mail here is trusted, never
+    held again; the same address on a new task is held as a stranger's."""
+    from taskuary import server
+    s, v, m, ingest = _thread_of_three()
+    with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn'), mock.patch.object(server, '_trusted_starts', return_value=''):
+        t = ingest.ingest_message(s, m('p-1', *THREE[0], 'Could you send me the plans?'), llm=v)['task_id']
+        ingest.ingest_message(s, m('o-1', *THREE[1], 'Mine too, please.', auth='fail'), llm=v)
+        _trust(s, t)
+        assert not origin.hold(s, t)
+        ingest.ingest_message(s, m('o-2', *THREE[1], 'And the appendix.', auth='fail'), llm=v)
+        assert not origin.hold(s, t), origin.hold(s, t)
+        out = ingest.ingest_message(s, {**m('o-3', *THREE[1], 'Unrelated ask.', auth='fail'), 'conversation_id': 'th-other', 'subject': 'Other'}, llm=v)
+        assert out['task_id'] != t and origin.hold(s, out['task_id'])
+
+
+@pytest.mark.parametrize('ch', ['email', 'whatsapp', 'jira'])
+def test_trusted_once_is_never_asked_again_for_that_person_on_any_channel(ch):
+    """The invariant, every channel kind (mail, chat, a tracker): everyone who wrote on a task before his Trust press is known after it, on
+    that task's next line and on their next task. Rows as each poller stores them."""
+    s = _store()
+    def row(t, i, name):
+        k = name.split()[0].lower()
+        return {'email': {'Channel': 'email', 'FromEmail': f'{k}@vendor.example', 'SourceName': 'alex@northwind.example'},
+                'whatsapp': {'Channel': 'whatsapp', 'FromEmail': f'whatsapp:1555000{i}', 'ConversationId': 'whatsapp:group-1'},
+                'jira': {'Channel': 'jira', 'SourceName': 'PLANS', 'MailMetaJson': json.dumps({'author': f'jira:{k}'})}}[ch] | \
+               {'TaskId': t, 'Status': 'routed', 'FromName': name, 'BodyText': f'A line from {name}.'}
+    people = [n for n, _ in THREE]
+    t = s.create_task({'Title': 'Plans', 'Kind': 'general', 'Status': 'open', 'Source': ch}, 'triage')
+    for i, n in enumerate(people): s.add_message(row(t, i, n))
+    assert origin.hold(s, t)
+    origin.raise_to(s, t, 'trusted', 'owner')
+    t2 = s.create_task({'Title': 'Next', 'Kind': 'general', 'Status': 'open', 'Source': ch}, 'triage')
+    for i, n in enumerate(people):
+        for task in (t, t2):
+            mid = s.add_message(row(task, i, n))
+            assert origin.of_message(s, s.get_message(mid), {}, {})[0] != 'stranger', (ch, n, task)
+    assert not origin.hold(s, t) and not origin.hold(s, t2)

@@ -778,7 +778,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         # ...a failed card stays where it stood, with the way past it, and nothing wakes its agent while a card of the task waits (locked rule 3):
         # another tab of its set, or the next card in line - the press that settles the last owes the failure its one wake (_row_ended:
         # unheard_failures)
-        if not demo.enabled() and shellgate._batch.get() is None and cardqueue.row_over(store, rv['TaskId']):
+        if not demo.enabled() and shellgate._batch.get() is None and cardqueue.row_over(store, rv['TaskId'], but=rv.get('ReviewId')):
             try:
                 if general.failed(store, rv['TaskId'], rv['ReviewId'], a[2] if len(a) > 2 else kw.get('actor', 'owner'),
                                   also=cardqueue.unheard_failures(store, rv['TaskId'])): out['told'] = True

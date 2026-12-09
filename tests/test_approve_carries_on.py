@@ -685,7 +685,9 @@ class OneCardAtATime(unittest.TestCase):
         cid = self.s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words)
         if when: self.s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (when, cid))
 
-    def test_a_push_that_failed_is_told_with_the_email_announcing_it_and_its_agent_decides(self):
+    def test_a_push_that_failed_is_told_once_the_email_behind_it_is_settled(self):
+        # ...NOTHING WAKES IT WHILE A CARD WAITS (locked rule 3; the real-data walk, 2026-12-08: a failed post woke its agent with two cards
+        # still waiting, and it wrote under them): the failure stands on its card, the email comes next, and his press on that is the one wake
         tid = self.coding_ended(); self.s.set_setting('agent_push_enabled', '1', 'test')
         self.answered(tid, 'The push and the note to Erin are set up.', '2000-01-01 00:00:00')
         push, note = self.card(tid, '', 'open_pr'), self.email(tid, 'erin@northwind.example', 'Erin - the ledger fix is live.')
@@ -695,13 +697,13 @@ class OneCardAtATime(unittest.TestCase):
         self.assertEqual(cardqueue.queued(self.s, tid), {note})
         with mock.patch('taskuary.ci.open_for_task', side_effect=RuntimeError('GitHub refused the push: the branch is protected')):
             out = self.press(push)
-        self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid)
-        self.assertIn('branch is protected', n['Note'])
-        self.assertIn(f'Card rv{note} (the email to erin@northwind.example): {words(self.s, note)}', n['Note'], 'it hears what waits, in the same hand-back')
+        self.assertFalse(out['ok']); self.assertEqual(self.s.waiting_notes(tid), [], 'woken with the email still waiting')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [[note]], 'the email still stands')
-        verdicts.withdraw(self.s, tid, 'the push was refused - nothing is live', 'agent', which=str(note))
-        self.answered(tid, 'GitHub refused the push; I took the note to Erin back.')
-        self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [], 'its agent took it back: nothing waits')
+        with mock.patch('taskuary.waitroom.deliver', return_value={'delivered': 1, 'state': 'restarted'}):
+            verdicts.decide(self.s, self.s.get_review(note), 'reject')
+        [n] = self.s.waiting_notes(tid)
+        self.assertIn('branch is protected', n['Note'])
+        self.assertEqual([u['rids'] for u in cardqueue.state(self.s, tid)['units']], [], 'nothing waits')
 
     def test_a_push_that_went_with_the_email_still_standing_wakes_nobody(self):
         tid = self.coding_ended(); self.s.set_setting('agent_push_enabled', '1', 'test')

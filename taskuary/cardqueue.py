@@ -222,14 +222,14 @@ def _land(store, tid: int) -> dict | None:
 # PRESSES IN A ROW WAKE THE AGENT ONCE (the owner, 2026-11-23; walk 6: told "you hear how they went once the last is pressed", it was woken by
 # every Send and wrote one line each, saying what the card's own Sent already said). Each press is recorded on its card; the agent is woken
 # when nothing waits any more, or at once by a press that fails (general.failed). THE ONE ANSWER to "is the row finished"
-def row_over(store, tid: int) -> bool:
+def row_over(store, tid: int, but: int = None) -> bool:
     """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
-    whose press runs now (verdicts.pressing) is that press's."""
+    whose press runs now (verdicts.pressing) is that press's. `but`: the card just pressed - a send that failed stands on it, still his."""
     from .verdicts import pressing
     # ...no row of it pending and no landing question open: nothing to read the line for (the code judge, 2026-12-03: ~30 reads of every Send)
-    if not store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending'", (int(tid),)) and ((l := _land(store, tid)) is None or l['done'] is not None):
+    if not store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending' AND ReviewId<>?", (int(tid), int(but or 0)))             and ((l := _land(store, tid)) is None or l['done'] is not None):
         return True
-    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) for r in _waits(u)) for u in state(store, tid)['units'])
+    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) and r['ReviewId'] != but for r in _waits(u)) for u in state(store, tid)['units'])
 
 
 def unheard(store, tid: int) -> list:

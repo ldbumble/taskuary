@@ -591,7 +591,7 @@ class BudgetRoad(unittest.TestCase):
         self.backup(s); set_backups(s, '')
         other = f"connector:{s.get_connector_by_type('openai')['ConnectorId']}"
         tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': 'standard'}, 'owner')
-        with mock.patch('taskuary.browserview.installed', return_value=False), mock.patch('taskuary.apiagent.can', return_value=False),                 mock.patch('taskuary.blackboard.drain_later'):
+        with mock.patch('taskuary.browserview.installed', return_value=False), mock.patch('taskuary.blackboard.drain_later'):
             general.GeneralSession(s, tid).close(); general.drop_session(tid)        # ...a conversation on his own AI
             brainroute.spend(s, h, 'budget spent', datetime.now() + timedelta(hours=1))
             stand = general.GeneralSession(s, tid); self.assertEqual((stand.pick, stand.stood_for), (other, h))

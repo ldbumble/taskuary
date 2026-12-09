@@ -322,8 +322,10 @@ def opened_(store, tid: int):
 def raising(store, tid: int) -> None:
     """A CARD THAT HOLDS ITS CALL IS BEING RAISED (store.add_review): its turn is opened first, so the card is logged in it - whichever of the
     chat's worker and the hold comes next (CI, 2026-12-09: the worker logged the card, the hold then opened the turn under it, and a turn
-    under a waiting card is not drawn)."""
+    under a waiting card is not drawn). What came in while nothing worked is written first, above it: once the turn is open it waits for a
+    hand-over this turn never had, and the thread the card was raised on stood nowhere above it (cards-stay A8; the worker a beat late)."""
     from . import chatlog
+    chatlog.came_in(store, tid)
     with store.lock:
         if opened_(store, tid)[0] is None: return
     chatlog._poke(store, tid)

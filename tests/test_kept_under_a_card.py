@@ -53,10 +53,13 @@ def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_o
     woken. His press runs the post; then her mail stands under the card, at the foot, and the agent is woken once and hears it."""
     from taskuary import conversation, ingest, proposals
     w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
-    first = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
-                     'ToEmail': 'alex@northwind.example', 'Subject': 'The ledger portal', 'ConversationId': 'th-portal',
-                     'BodyText': 'Could you announce the ledger portal? Erin', 'Status': 'routed'})
-    a = w.post(); w.says('The post is set up.')          # ...raised before the chat was ever read: its thread is not written yet (A8's order)
+    # ...raised before the log's worker wrote the thread (A8's order; ~1 run in 6 by the clock): the held call's turn opened with her mail unwritten,
+    # and the open turn kept it out of the chat above the card. Pinned here: the worker is a beat late for her mail
+    with mock.patch.object(chatlog, 'advance_soon', lambda *a, **k: None):
+        first = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'The ledger portal', 'ConversationId': 'th-portal',
+                         'BodyText': 'Could you announce the ledger portal? Erin', 'Status': 'routed'})
+    a = w.post(); w.says('The post is set up.')
     before = rows(w.read())
     assert ('arrival', f'm:{first}') in before[:before.index(('card', a, 'pending'))], f'the thread the card was raised on stands above it: {before}'
     verdict = lambda *x, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'Erin follows up on the portal post.', 'new_job': None})

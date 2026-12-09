@@ -78,6 +78,65 @@ def test_a_later_message_that_reopens_it_brings_it_back(world):
     assert on_rail(s, tid), 'reopened by rule: back on the rail, nothing on the server hides it'
 
 
+# ...AND SO DOES A CLICK ON A ROW (a replay of a big home, 2026-12-09: a task open drew in 8-9 s). The walk's open built the rail inside
+# itself whenever anything had written since the last build - and on a home where an agent works, something always has - holding the walk
+# while it did, so the page's own read of the rail waited behind it too. It answers off the rail already known, as the close above does.
+def test_opening_a_row_answers_off_the_known_rail(world):
+    from taskuary import funnel, railwalk
+    s, src = world
+    t1, t2 = walkworld.key_of(s, src, 'T1'), walkworld.key_of(s, src, 'T2')
+    railwalk.open(s, t1)
+    top = s.rail_top()
+    s.update_task(src['T3']['tid'], {'Priority': 'high'}, 'agent')      # an agent at work on another task: written since the rail was built
+    assert s.rail_top() != top and railwalk._in_hand(s) is None and not funnel.warm(s), 'the rail in hand is stale, as on a live home'
+    with mock.patch.object(funnel, 'build', side_effect=AssertionError('the open built the rail')):
+        out = railwalk.open(s, t2)
+        walk = railwalk.peek(s)                               # ...and Back and Next light off the same rows, with no build either
+    assert out['item']['key'] == t2 and out['walk']['on'] == t2
+    assert walk['on'] == t2 and walk['above'] and walk['below']
+
+
+def test_a_row_the_known_rail_does_not_have_is_found_on_the_rail_as_it_stands(world):
+    "What he opens by a name, a link or a search hit may have landed since: only then is the rail read as it stands now."
+    from taskuary import funnel, railwalk
+    s, src = world
+    t1, t2 = walkworld.key_of(s, src, 'T1'), walkworld.key_of(s, src, 'T2')
+    known = {'items': [r for r in funnel.pile(s)['items'] if r['key'] != t2]}
+    railwalk._HAND.clear(); funnel.invalidate()
+    with mock.patch.dict(funnel._KNOWN, store=s, pile=known):
+        out = railwalk.open(s, t2)
+    assert out['item']['key'] == t2 and railwalk.find(railwalk._rows(s), t2)
+
+
+def test_the_rail_built_behind_a_move_is_the_rail_from_then_on(world):
+    """A move answers off the rows it holds; the page reads the rail behind it. Once that read has built one, the walk stands on it - never
+    on the older line the move held, for as long as nothing else was written."""
+    from taskuary import funnel, railwalk
+    s, src = world
+    t1 = walkworld.key_of(s, src, 'T1')
+    railwalk.open(s, t1)
+    held = railwalk._HAND['rows']
+    assert railwalk._in_hand(s) is not None
+    funnel.pile(s, force=True)                                # the page's read behind the answer
+    assert railwalk._in_hand(s) is None and held, 'the built rail is newer than the line in hand'
+    with mock.patch.object(funnel, 'build', side_effect=AssertionError('nothing moved: the build stands')):
+        assert railwalk.peek(s)['on'] == t1
+
+
+def test_the_rail_read_builds_once_while_an_agent_writes(world):
+    """The page's read of the rail carries the walk beside it. Read off the pile a second time, the walk built the whole rail again
+    whenever something was written during the first build - two builds a read, behind one lock."""
+    from taskuary import funnel, railwalk, server
+    s, src = world
+    railwalk._HAND.clear(); funnel.invalidate()
+    real, built = funnel.build, []
+    def build(*a, **k):
+        out = real(*a, **k); built.append(1); s.update_task(src['T3']['tid'], {'Priority': 'high' if len(built) % 2 else 'normal'}, 'agent'); return out
+    with mock.patch.object(funnel, 'build', build):
+        p = server._pile_payload()
+    assert len(built) == 1 and p['walk'] is not None and p['items']
+
+
 def test_a_warm_check_never_waits_behind_a_build():
     """The walk asks "is the rail warm?" on every press: asked while a build held the lock, it waited the whole build out to hear no."""
     import threading, time

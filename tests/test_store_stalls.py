@@ -214,5 +214,23 @@ class TheLoopStaysFree(unittest.TestCase):
         self.assertFalse(slowwhere._RUN, 'a request ended is no longer watched')
         self.assertEqual(mine, [], 'no thread of its own')
 
+    def test_a_slow_request_is_sampled_on_its_own_thread_never_another_requests(self):
+        """Every plain route is run by one wrapper, so its code is on every request's thread: looked for by it, a slow request was sampled
+        on whichever request's thread came first, and its line named work that was never its own (three slow lines, one cause)."""
+        import collections
+        from taskuary import slowwhere
+        routes = {r.path: r.endpoint for r in server.app.routes if getattr(r, 'methods', None) and 'GET' in r.methods}
+        busy, free = threading.Event(), threading.Event()
+        def slow(*a, **k): busy.set(); free.wait(5); return {}
+        look = lambda path: {'scope': {'endpoint': routes[path]}, 'hits': collections.Counter(), 'n': 0}
+        mine, other = look('/api/tasks/{task_id}'), look('/api/problems')
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(server, '_task_detail', slow):
+            th = threading.Thread(target=lambda: routes['/api/tasks/{task_id}'](self.tid)); th.start()
+            try:
+                self.assertTrue(busy.wait(5))
+                slowwhere.sample(mine); slowwhere.sample(other)
+            finally: free.set(); th.join()
+        self.assertEqual((mine['n'], other['n']), (1, 0))
+
 
 if __name__ == '__main__': unittest.main()

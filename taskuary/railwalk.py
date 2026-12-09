@@ -61,7 +61,9 @@ def _rows(store) -> list:
 
 def _in_hand(store) -> list | None:
     "The line a move held, while nothing that moves the rail was written since (_still) - None otherwise."
-    ok = _HAND.get('store') is store and _HAND.get('mark') is not None and time.time() - _HAND['at'] < funnel.PILE_EVERY and _still(store)
+    # ...and a rail whose build began after the line was held has everything the line has: the built one is the rail from then on
+    ok = (_HAND.get('store') is store and _HAND.get('mark') is not None and time.time() - _HAND['at'] < funnel.PILE_EVERY
+          and funnel.began(store) <= _HAND['held'] and _still(store))
     return list(_HAND['rows']) if ok else None
 
 
@@ -113,7 +115,7 @@ def _mark(store):
 def _hold(store, rows):
     """The rows a move computed with its own effect applied, held as the rail until anything else writes - taken after the move's last
     write, so its own writes do not count against it."""
-    _HAND.update(store=store, rows=list(rows), mark=_mark(store), at=time.time())
+    _HAND.update(store=store, rows=list(rows), mark=_mark(store), at=time.time(), held=time.perf_counter())
 
 
 def _is(row: dict, key: str) -> bool: return bool(key) and (row.get('key') == key or key in (row.get('aliases') or ()))
@@ -475,8 +477,13 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
     through other opens and Nexts on other rows until his own read of it (the owner, 2026-12-01)."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        st, rows = state(store), _rows(store)
+        # THE CLICK ANSWERS OFF THE RAIL ALREADY KNOWN, as a close does (leave): the row he clicked is on the rail his page drew, and the
+        # rail is read again behind the answer. Built here whenever anything had written since - a working agent writes every few seconds -
+        # each open waited out a whole build, holding the walk against the page's own read of the rail (7-8 s an open on a big home,
+        # 2026-12-09). Only a row that rail does not have (a name, a link, a search hit) is looked for on the rail as it stands
+        st, rows = state(store), _known(store)
         row = find(rows, key)
+        if row is None: rows = _rows(store); row = find(rows, key)
         brought = row is None and back and funnel.bring_back(store, key)
         if brought: rows = _rows(store); row = find(rows, key)
         item = as_item(store, [row]) if row is not None else _lookup(store, key)

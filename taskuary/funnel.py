@@ -1542,6 +1542,9 @@ def cached_at(store) -> float: return _CACHE.get('at', 0.0) if _CACHE.get('store
 def known(store) -> dict | None:
     """The rail as last built, however much was written since - None only before the first build. Never a build, never a wait."""
     return _KNOWN['pile'] if _KNOWN.get('store') is store else None
+def began(store) -> float:
+    "When the build behind the rail last built began (time.perf_counter) - 0 before the first: what was held before it, it holds too."
+    return _KNOWN.get('began', 0.0) if _KNOWN.get('store') is store else 0.0
 def building() -> bool: return _LOCK.locked()          # a pile build (or its cache check) holds the lock right now
 
 

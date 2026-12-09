@@ -4,7 +4,7 @@ its slow line then names the places in Taskuary's code it sat in, most first. No
 ...ON THE EVENT LOOP, NEVER A THREAD OF ITS OWN (CI, 2026-12-08: a sampler thread of its own, left running by one test, was counted by the
 tests that count threads and spun on the one that stood a list in for time.sleep): each request's look is a timer on the loop its middleware
 runs on, gone when the request ends."""
-import asyncio, collections, os, sys, time
+import asyncio, collections, inspect, os, sys, time
 
 EVERY, AFTER = 0.1, 1.0
 _RUN = {}
@@ -46,7 +46,9 @@ def _runs(frame, code) -> bool:
 
 def sample(r: dict):
     "One look at request `r`: the thread running its endpoint, and where it is."
-    code = getattr(r['scope'].get('endpoint'), '__code__', None)
+    # ...the route's own function, under what wraps it: every plain route is run by one wrapper (server._EncodedRoute), whose code is on
+    # every request's thread - sampled by it, a slow line named whichever request came first, and three took the blame for one (2026-12-09)
+    code = getattr(inspect.unwrap(r['scope'].get('endpoint')), '__code__', None)
     if code is None: return
     frames = sys._current_frames()
     try:

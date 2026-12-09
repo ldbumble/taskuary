@@ -7396,7 +7396,7 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         from . import rulebook
         cur = funnel.next_item(store, current, items=funnel.full_items(store))
         p = {**p, 'current': {**cur, 'recommended': rulebook.recommended(store, cur, unlit=True)} if cur and cur.get('kind') != 'idea' else cur}
-    try: walk = railwalk.peek(store, ACTOR)
+    try: walk = railwalk.peek(store, ACTOR, rows=cached['items'])      # ...on the rows this answer carries: a write since is the next read's, never a second build here
     except Exception as e: logger.debug(f'no walk beside the rail: {e}'); walk = None
     p['walk'] = walk
     # `fyi`: the page's own rail pages its plain FYI tail (funnel.page_fyi). Whatever is on the table or drawn next is sent whole.

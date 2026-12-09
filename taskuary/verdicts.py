@@ -842,6 +842,7 @@ def in_words(got, n: int = 300) -> str:
     name = lambda v: next((P(v).name for P in (PureWindowsPath, PurePosixPath) if isinstance(v, str) and P(v).is_absolute()), v)
     # ...AND A TOOL'S ROWS AS THE LINKS IN THEM, never the rows (the owner's live post, 2026-11-18): a connector's output came as a JSON string,
     # and the agent was handed its ids and account names whole - a note its provider's safety check then refused, and every turn after it
+    # ...AND ROWS WITH NO LINK AS WHAT THE SYSTEM ANSWERED (a run_system write): its first row's own plain fields, never left out for "1 row"
     def rows(v):
         try: j = json.loads(v) if isinstance(v, str) and v.strip()[:1] in '[{' else None
         except ValueError: j = None
@@ -852,7 +853,8 @@ def in_words(got, n: int = 300) -> str:
             elif isinstance(o, list): [walk(x) for x in o]
             elif isinstance(o, str) and o.startswith(('http://', 'https://')) and o not in found: found.append(o)
         walk(j)
-        return ' '.join(found)
+        first = j[0] if isinstance(j, list) and j and isinstance(j[0], dict) else j if isinstance(j, dict) else {}
+        return ' '.join(found) or '; '.join(f'{k} {x}' for k, x in first.items() if isinstance(x, (str, int, float)) and not isinstance(x, bool) and str(x).strip())
     # ...and where the act's link is named (proposals._ran's `link`), that one line stands for its raw address and its rows
     skip = ('url', 'output') if got.get('link') else ()
     return ', '.join(f"{str(k).replace('_', ' ')}: {' '.join(str(name(w)).split())}" for k, v in got.items()

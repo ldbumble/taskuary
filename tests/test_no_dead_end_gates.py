@@ -76,7 +76,7 @@ def test_a_desktop_press_on_a_task_not_yet_his_desktops_is_his_card_and_says_so(
 class _Server:
     "An outside MCP server, stood in: each call kept."
     def __init__(self): self.calls = []
-    def call_tool(self, name, args=None): self.calls.append((name, args)); return {'content': [{'type': 'text', 'text': 'posted'}]}
+    def call_tool(self, name, args=None): self.calls.append((name, args)); return {'content': [{'type': 'text', 'text': 'message 4411 is in #doors'}]}
     def close(self): pass
 
 
@@ -155,6 +155,7 @@ def test_a_claude_sessions_outside_tool_call_waits_at_its_card_and_what_his_pres
         th.join(10)
     said = gate.reason(got['out'])
     assert srv.calls == [('post', {'text': 'Doors open at nine.'})] and 'at his press' in said and woken == [], (said, woken)
+    assert said.count('message 4411 is in #doors') == 1, f'what the system answered is said once, as it answered: {said}'
 
 
 def test_a_claude_tool_that_does_not_send_and_taskuarys_own_run_with_no_card():

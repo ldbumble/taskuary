@@ -1556,8 +1556,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         out = {**r, 'said': f"Sent to {r['to']} over Reason Network."}
     elif a == 'outside_tool':
         from . import sendfilter
-        out = {'answered': sendfilter.call(str(p['cli']), str(p['server']), str(p['tool']), p.get('arguments') or {})}
-        out['said'] = f"{p['server']}/{p['tool']} answered: {out['answered'][:300]}"
+        out = {'answered': sendfilter.call(str(p['cli']), str(p['server']), str(p['tool']), p.get('arguments') or {})}      # ...its own words, said once
     elif a == 'add_signature':
         from . import handsign
         if not handsign.stored(): raise RuntimeError('no signature is saved yet - add one under Settings, Your signature')

@@ -12,15 +12,15 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
-import { liveUp, onLive, onTask, touches } from "./live.js";
+import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
+import { aheadChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -353,27 +353,29 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // ...the list last read of each task: a chat drawn again (the pane remounts when its session starts) draws what it held at once, never a blank beat
 // ...and one never read here draws the list that was asked for ahead with its task (taskDetail.prefetchTask: the row Next brings, a rail row
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
-const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.latest)
+const LISTS = new Map(), READS = new Map(), RAW = new Map();      // READS: the read of each task's list on its way (singleFlight.latest); RAW: the
+// server's list as last read, what its next changed poll is said against (applySince) - LISTS is what is drawn, only ever grown from it (grown)
 // ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
 // ...and the list this view last read is the newest word for as long as the socket has said nothing of its task since (taskDetail.unmoved):
 // back to a task left a minute ago, its chat stands at once and is not asked for behind a spinner
 const listOf = (tid) => { const own = LISTS.get(tid), ahead = heldConversation(tid), l = own && unmoved(tid, own._at) ? newerList(own, ahead) : paintable(own, ahead);
   if (l) LISTS.set(tid, l); return l; };
-// ...and what the chat stands on beside its list - the agent's state, its picks, what it holds (`/assistant`) - by the same rule: as last
-// read here, else as asked ahead with the task; the read on mount follows and is the newest word
-const CHATS = new Map();
-const chatOf = (tid) => { if (!CHATS.has(tid)) { const h = heldChat(tid); if (h) CHATS.set(tid, h); } return CHATS.get(tid) || null; };
-export function useConversation(tid, on) {
+// ONE READER OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not be? Do this and lock this forever please"):
+// the chat's transcript and everything it stands on - the agent's state, its pick, what it holds (`chat`) - are one answer (server _chat_read),
+// read here alone, woken by one listener, named by one `rev`. `busy`: a start the page knows of before the list says it works
+export function useConversation(tid, on, busy = false) {
   const [list, setList] = useState(() => listOf(tid)), rev = useRef(LISTS.get(tid)?.rev || "");
   // ...READS LAND IN THE ORDER THEY WERE ASKED (the recorded walk, 2026-11-11: on a loaded machine an older read came back after a newer one -
   // his line vanished, the chat read "at rest" over a turn at work, and his next line was drawn as heard): one that a later read overtook is dropped
   const asked = useRef(0), shown = useRef(0);
+  // ...a list put on the screen is only ever grown (chatStream.grown): a row drawn is updated where it stands, never taken away or moved
+  const put = useCallback((d) => setList((cur) => { const next = grown(cur || LISTS.get(tid), d); if (next) LISTS.set(tid, next); return next; }), [tid]);
   // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.latest): one asked while a read is on its way is the one read after it, never lost
-  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list held, by row id; one said
+  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list read, by row id; one said
   // against a list no longer held is read again whole
   const load = useCallback(() => { const n = ++asked.current, at = Date.now(), ask = (r) => api.get(`/api/tasks/${tid}/conversation`, { params: { rev: r, level: ownDetail(tid) || "" } });
-    return (on ? latest(READS, tid, () => ask(rev.current).then((res) =>
-    !("since" in (res.data || {})) ? res : (res.data = applySince(LISTS.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
+    return (on ? latest(READS, tid, () => ask(RAW.get(tid)?.rev === rev.current ? rev.current : "").then((res) =>
+    !("since" in (res.data || {})) ? res : (res.data = applySince(RAW.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
     if (n < shown.current) return false;
     shown.current = n;
     if (d?.same && LISTS.get(tid)) LISTS.get(tid)._at = at;
@@ -382,19 +384,19 @@ export function useConversation(tid, on) {
     if (!d || d.same) return false;
     // ...nor a read asked before the one this view holds (one read ahead as he came back, landed first)
     if ((LISTS.get(tid)?._at || 0) > at) return false;
-    d._at = at;
+    d._at = at; RAW.set(tid, d);
     // ...AND A CHAT THAT HAS DRAWN NEVER DRAWS EMPTY (recorded 2026-11-12 on the ACP sign-in walk: two seconds after the hand-back the whole chat
     // stood empty for a second, his ask and his press gone, then came back): a read with nothing in it over a list that has something is no
     // newer word on the conversation - nothing he typed or was told is ever taken back - and is not drawn
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
-    noteRead(d.items, at);              // ...its cards' word, over what a read asked before it said (cardView.noteRead)
-    rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State); setList(d); return true;     // ...the rail and the header read with it
-  }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
+    noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
+    rev.current = d.rev; noteState(tid, d.State); put(d); return true;     // ...the rail and the header read with it
+  }).catch(() => false) : Promise.resolve(false)); }, [tid, on, put]);
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
   // (taskDetail.openRead) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
     let live = true;
-    const take = () => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); return l; };
+    const take = () => { const l = listOf(tid); if (l?.items && !RAW.has(tid)) RAW.set(tid, l); rev.current = l?.rev || ""; setList(l); return l; };
     take();
     if (openRead(tid, "conv")) return undefined;
     const ahead = on && aheadChat(tid);
@@ -402,14 +404,12 @@ export function useConversation(tid, on) {
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const going = !!list?.working;
+  const going = !!list?.working || !!list?.chat?.starting || busy;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
-  // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
-  // tick while the socket is down; under it every 3 s at work. Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a
-  // minute of the list (stress round, 2026-11-18)
-  // ...AND THE ROWS IT PUSHED AS IT WROTE THEM ARE PATCHED IN AT ONCE (the owner, 2026-11-23: words stream into their row, Zed- and Obsidian-
-  // style): each run-tail's rows (chatlog.pushed) go into the list in place, by their own ids, once per animation frame - never a jump each
-  // 600 ms read; the read still follows, and finds the same rows
+  // step), read at most every 600 ms; a write to the task - a press, a card settled or raised, mail - is pushed too (task-changed). ONE
+  // LISTENER hears both and wakes the one read. A slow look backs it up while at work - every tick while the socket is down, under it every 3 s
+  // ...AND THE STEPS IT PUSHED AS IT WROTE THEM GO INTO THE SAME LIST AT ONCE (the owner, 2026-11-23: words stream into their row): each run-tail's
+  // steps (chatlog.pushed) are appended to their turn by id, once per animation frame - the read that follows finds the same rows, and grows the list
   const queued = useRef([]), frame = useRef(0);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   const patch = useCallback((steps) => {
@@ -424,12 +424,11 @@ export function useConversation(tid, on) {
     if (!on) return undefined;
     // ...AND AT REST NOTHING IS READ BY THE CLOCK (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - 1359 reads of
     // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
-    // hello as it comes back (live.js), which the listeners below read
+    // hello as it comes back (live.js), which the listener below reads
     const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
-    const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
+    const off = onTask(tid, ["run-tail", "task-changed"], (ev) => { if (ev?.steps?.length) patch(ev.steps); wake(); });
     return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);
-  useEffect(() => (on ? onTask(tid, "task-changed", load) : undefined), [on, tid, load]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);
     return () => window.removeEventListener("tq-chat-detail", f); }, [tid, load]);
@@ -681,7 +680,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
     className="tq-aui-arrived-more-btn" data-tq-try-again="" onClick={() => onRetry(x)}>{btn("try_again")}</button></>}</div>)}
 </div>; };
 
-function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onSent, onClearAttachments, onAttach, onAttachBack, pics = null,
+function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
@@ -728,10 +727,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
       : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
         ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
-      .then((r) => { if (road) road(); else if (r.data?.messages) onSent?.(r.data); reloadList?.(); })
+      .then(() => (road ? road() : reloadList?.()))
       .catch((x) => { setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l))); if (files.length) onAttachBack(files); reloadList?.(); });
-    setTimeout(() => reloadList?.(), 120);
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onSent, road, reloadList, task.TaskId, start, boxPicks]);
+  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)
   const retry = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); }, [sendLine]);
@@ -930,11 +928,16 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
-  // ...drawn on its first frame from what is held of it (chatOf) - a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
-  const first = () => (made ? { messages: [], made: true } : chatOf(task.TaskId));
-  const [data, setData] = useState(first);
-  const [connectorId, setConnectorId] = useState(() => String(pickFor(first())?.id || ""));
-  const [model, setModel] = useState(() => { const d = first(), p = pickFor(d); return p ? d?.session?.model || p.model || "" : ""; });
+  // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
+  // work it draws (chatDetail.js): this task's own choice, else its kind's default from Settings. Off a task's own chat (the Wall), as ever
+  const source = chatSource(task, term), coding = source === "coding";
+  const served = useConversation(task.TaskId, !made, opening), madeList = made?.list;
+  const conv = useMemo(() => (madeList ? { list: madeList, load: () => Promise.resolve(false) } : served), [madeList, served]);
+  // ...WHAT THE CHAT STANDS ON IS THE ONE LIST'S (`chat`: the agent's state, its picks, what it holds) - never a second read beside it
+  // ...a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
+  const data = useMemo(() => (made ? { messages: [], made: true } : conv.list?.chat || null), [made, conv.list?.chat]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [connectorId, setConnectorId] = useState(() => String(pickFor(data)?.id || ""));
+  const [model, setModel] = useState(() => { const p = pickFor(data); return p ? data?.session?.model || p.model || "" : ""; });
   // ...ITS FILES TAKE THE ONE ATTACH ROAD (promptImages.usePromptImages): paperclip, paste and drop alike, any file, on the box
   const pics = usePromptImages({ files: true });
   const skills = useSkillNames();          // ...his skills by name: the agent's words and rows link them (skillLinks.js)
@@ -948,11 +951,6 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const selectionRef = useRef({ connectorId: "", model: "" });
   const attachmentsRef = useRef([]);
   selectionRef.current = { connectorId, model };
-  // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
-  // work it draws (chatDetail.js): this task's own choice, else its kind's default from Settings. Off a task's own chat (the Wall), as ever
-  const source = chatSource(task, term), coding = source === "coding";
-  const served = useConversation(task.TaskId, !made), madeList = made?.list;
-  const conv = useMemo(() => (madeList ? { list: madeList, load: () => Promise.resolve(false) } : served), [madeList, served]);
   // ..."WORKING" IS ONE FACT ON THE WHOLE PAGE (the recorded walk, 2026-11-11: the chat stood finished under a header that still read "agent
   // working"): the moment the list's own word on it changes, the task's header and its row are read again
   // ...but only when it CHANGES, and only by itself where no push will say it: an opening that holds the list already read its task and its rail,
@@ -972,50 +970,30 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     api.patch(`/api/tasks/${task.TaskId}`, { Tags: withoutAsk(task.Tags) }).catch(() => {});
   }, [task.TaskId, task.Tags]);
 
-  const heldRev = useRef("");        // the name of the chat state this view draws (its `rev`), for the poll to ask "still this?"
-  const accept = useCallback((payload, asked = 0) => {
-    noteRead(payload, asked);
-    setData(payload); heldRev.current = payload?.rev || ""; if (payload) CHATS.set(task.TaskId, payload);
-    const provider = pickFor(payload);
-    // A LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by
-    // the server (general.walk_pick), so a strip frozen on the mount-time default both misnamed the
-    // agent that was working - "Azure OpenAI (API)" over codex driving the browser - and is what the
-    // owner's next message would have been sent to (the owner, 2026-09-14).
-    const live = !!payload?.session?.pick;
+  // ...each read of it: a LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by the server
+  // (general.walk_pick), so a strip frozen on the mount-time default both misnamed the agent that was working - "Azure OpenAI (API)" over codex
+  // driving the browser - and is what the owner's next message would have been sent to (the owner, 2026-09-14)
+  useEffect(() => {
+    if (!data || made) return;
+    const provider = pickFor(data), live = !!data.session?.pick;
     if (provider) {
       setConnectorId((old) => (live || !old ? String(provider.id) : old));
-      setModel((old) => (live || !old ? (payload?.session?.model || provider.model || "") : old));
+      setModel((old) => (live || !old ? (data.session?.model || provider.model || "") : old));
     }
-    onSession?.(payload?.session || null);
-  }, [onSession, task.TaskId]);
-
-  useEffect(() => {
-    let live = true;
-    setData(first()); setError(""); pics.clear();
-    // Looking at a general task is not sending it to an agent. Load saved state only; the first
-    // actual message (or an explicit Send to agent action) starts the regular agent.
-    if (made) return () => { live = false; };
-    // ...OPENING IT IS ONE READ (taskDetail.openRead): the agent's state the open read brought is drawn and not asked again; one still on its
-    // way is waited for, never asked beside - only where neither is, this view reads it
-    const read = (asked = Date.now()) => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data, asked); }).catch((e) => live && setError(errText(e)));
-    const held = openRead(task.TaskId, "chat"), ahead = !held && aheadChat(task.TaskId);
-    if (held) accept(held);
-    else if (ahead) ahead.then((d) => { if (live) { if (d) accept(d); else read(); } });
-    else read();
-    return () => { live = false; };
-  }, [accept, task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    onSession?.(data.session || null);
+  }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setError(""); pics.clear(); }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateProvider = async (nextId, nextModel = model) => {
     setConnectorId(String(nextId)); setModel(nextModel); setError("");
     try {
-      const r = await api.post(`/api/tasks/${task.TaskId}/assistant/session`, { pick: nextId || null, model: nextModel || null });
-      accept(r.data);
+      await api.post(`/api/tasks/${task.TaskId}/assistant/session`, { pick: nextId || null, model: nextModel || null });
+      conv.load();
     } catch (e) { setError(errText(e)); }
   };
   // one path (a chip's x), or the paths a send took - never the whole box, so a file added since stays
   const clearAttachments = useCallback((paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove)), [pics.clear, pics.remove]);   // eslint-disable-line react-hooks/exhaustive-deps
   const attachBack = pics.put;
-  const sent = accept;
   const stopRun = useCallback(() => {
     if (coding) api.post(`/api/tasks/${task.TaskId}/agent/cancel`).then(() => setTimeout(conv.load, 600)).catch((x) => setError(errText(x)));
     else api.post(`/api/tasks/${task.TaskId}/assistant/cancel`).catch(() => {});
@@ -1025,85 +1003,25 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     if (made) return undefined;
     // ...the open read was the first touch (server task_open): asked here only where this view was drawn without one
     const seen =() => { if (!document.hidden) api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); };
-    if (!openRead(task.TaskId, "chat")) seen();
+    if (!openRead(task.TaskId, "conv")) seen();
     const t = setInterval(seen, 60000);
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* An answer written while you were somewhere else. The run no longer dies when this pane
-     goes away, so when it comes back the conversation may be mid-sentence - or already have
-     the reply, filed on the task. Poll while it is busy and show it the moment it lands;
-     a revision bump hands them to the thread that is already standing (never a remount - see AssistantThread). */
-  // Work in flight on this task that this pane is not driving: an answer being written in another
-  // tab - and the one that read as a dead pane, a walk whose session the server is still opening in
-  // the background (server._walk_opens). Mount's snapshot lands inside that gap, so a poll gated on
-  // the session alone never started at all: no question, no band, no browser beside the conversation
-  // for the whole first answer (the owner, 2026-09-14: "it looked like it did not start").
-  // ...and the moment the PAGE learns a start is under way (`opening`, the task's own read of general.OPENING): this pane may have loaded
-  // before it, idle, and polled nothing - "Starting…" waited ~10 s for something else to read it again (the owner, 2026-11-04)
   // ...`working`: the list's one fact (general.working) - a start in flight for a line, or a turn at work
   const busy = !!conv.list?.working || !!data?.starting || opening;
   // ...and whether this turn has drawn anything yet: its trace holds more than what Taskuary itself writes as a turn opens - the `start`,
   // the prompt it sent and the CLI's launch line (server's run-tail reads them the same way: ours, not news)
   const drawn = (data?.session?.trace || []).some((e) => e?.type && !["start", "prompt"].includes(e.type) && !(e.type === "tool" && e.name === "cli"));
-  // ...and NOT while it only waits on the page (2026-11-17): every way the page's ask is answered - the saved sign-in typed, the fill page,
-  // the owner signing in or stepping through on it (signin._continue, browsergate._close) - is a workerstate.record, whose task-changed the
-  // quiet pane below reads once. Read every 2.5 s, it was a read of the whole conversation for as long as the page stood unanswered
-  // ...READ WHEN THE TURN MOVES (stress round, 2026-11-18): each step is pushed (run-tail), read at most once a second; the tick only backs it
-  // up - every tick while the socket is down, else every 5 s (restLook). Every 1-2.5 s for the whole turn was ~25 reads a minute of a turn
-  // that was thinking in silence
-  useEffect(() => {
-    if (!busy) return undefined;
-    let live = true;
-    const read = async () => {
-      try {
-        // ...the name of what this chat holds rides along: unchanged, the answer is that name alone (server._revisioned), and nothing is drawn again
-        const asked = Date.now(), { data: fresh } = await api.get(`/api/tasks/${task.TaskId}/assistant`, { params: heldRev.current ? { rev: heldRev.current } : {} });
-        if (!live || fresh?.same) return;
-        heldRev.current = fresh.rev || ""; noteRead(fresh, asked);
-        setData(fresh);
-        // ...and the page's copy too: it held the session the turn STARTED with, so its heading said "is working" under the
-        // finished answer (2026-10-15)
-        onSession?.(fresh.session || null);
-      } catch { /* it will still be there next tick */ }
-    };
-    // ...a start that has drawn nothing yet is looked at every second with no socket: its first word gives the room at once
-    const [wake, stop] = looking(read, 1000, drawn ? 2500 : 1000, 5000, liveUp);
-    // ...AND WHEN THE TASK MOVES UNDER THE TURN (eval round 3: an X card he pressed from his phone while its agent's turn stood at work read
-    // "waiting" 6 s - its read woke only on the turn's own steps): a press, a card settled or raised is read as it lands, at work or at rest
-    const off = onTask(task.TaskId, ["run-tail", "task-changed"], wake);
-    return () => { live = false; off(); stop(); };
-  }, [busy, drawn, task.TaskId, onSession]);
-  // ...and what a read brings is handed to the standing thread (a revision bump), as the poll does: taken into `data` alone, the owner's
-  // Continue note waited for the next poll to show (the owner, 0.3.9.51: "I did Continue, filled it out and nothing happened")
-  const readState = useCallback(() => { if (made) return; const asked = Date.now();
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data, asked)).catch(() => {}); }, [accept, task.TaskId, made]);
-  const refresh = useCallback(() => { conv.load(); readState(); }, [conv.load, readState]);
-  // A SESSION ANOTHER DOOR STARTED (`liveSid`, the page's live one): the canvas's Continue card, the Assistant, the phone. The page
-  // adopted it, but this conversation had loaded before it existed and polls only while it knows of a turn, so a Continue with a note
-  // showed the old turns under an agent that had already asked its question (the agents walk, 2026-10-26). Read again when they differ.
-  // ...but a turn that FAILED is read without handing the read to the thread: the bump swapped in the server's copy, which has neither
-  // the reason nor - when it failed before the agent took it - the owner's own words, so a refused send left nothing on screen (the owner,
-  // 2026-11-02: "the text goes no where"). The page still learns the session is down (accept -> onSession); the thread keeps both.
-  // ...and the task read again with it: the page's own "starting" stood on the stale task, its running head over a start that was refused and
-  // its hold said under it (the recorded walk, 2026-11-10: "AGENT · ran 50s" over "Waiting for you ... Trust them")
-  // ...unless the server's copy SAYS the failure (general.with_failure: his line, then the reason): then it is handed over. A poll's read taken
-  // while the turn ran is applied as the run ends - its copy from before the failure wiped the turn's own "⚠", and his line stood alone under a
-  // head spinning for a minute over an agent long dead (the overnight walk, 2026-11-11)
+  // ...WHAT CHANGES IT IS READ BY THE ONE READER (useConversation): a press, a send, a session another door started - the canvas's Continue card,
+  // the Assistant, the phone (`liveSid`, `reread`), a start the page learns of (`opening`) - asks that one read again, never a second route
+  const refresh = conv.load;
   const loaded = !!data, knownSid = data?.session?.sid || "";
   useEffect(() => { if (loaded && liveSid && knownSid !== liveSid) refresh(); }, [loaded, liveSid, knownSid, refresh]);
-  // ...and at once when that door says it answered (`reread`, bumped by the page): the note is on the conversation by then, and the
-  // session it starts is seconds away
   useEffect(() => { if (loaded && reread) refresh(); }, [reread]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and when the page learns a start is under way: the session it opens is read now, not a poll later
   useEffect(() => { if (loaded && opening) refresh(); }, [opening]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and when the task itself moves (`task-changed`: a mail joined, a turn began - workerstate.record): a turn the SERVER woke on a live,
-  // idle session - new mail, a check-back - was never read, as nothing polls an idle pane, and the open chat sat on its first answer while
-  // three more turns ran under it (the scenario run, 2026-11-06). Read once then; a turn found at work is the poll's from there. Never over
-  // a turn this pane streams itself, whose own copy is the one on screen. Its list is the chat's own read (useConversation): one read of each
-  const quietRef = useRef(false); quietRef.current = loaded && !busy;
-  useEffect(() => onTask(task.TaskId, "task-changed", () => { if (quietRef.current) readState(); }), [task.TaskId, readState]);
   // ...and when an AI card or setting moves (wrote.movesSetup): "No AI is connected yet" read the AIs once, and stood after the card came back on
+  const quietRef = useRef(false); quietRef.current = loaded && !busy;
   useEffect(() => { const f = () => { if (quietRef.current) refresh(); }; window.addEventListener(SETUP_CHANGED, f); return () => window.removeEventListener(SETUP_CHANGED, f); }, [refresh]);
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;
 
@@ -1184,7 +1102,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // closing side bar"): its card and its ask stand in the chat whether the browser beside it is open or folded - closing only hides the pane
   const actsHere = (data?.browserActs || []).filter((r) => proposalFrom(r)?.action !== "shell_act");
   // Approve runs the act and tells the agent on a thread of its own (browsergate._tell): its next turn starts a moment after the press
-  const decidedOnView = () => { refresh(); setTimeout(refresh, 2000); };
+  const decidedOnView = refresh;
   const promptUsed = (id) => { if (ownPrompt?.id === id) setOwnPrompt(null); else onPromptUsed?.(id); };
   // the task's checklist where the page has not handed it in: the row carries it (store.list_tasks selects t.*)
   const steps = checklist || (() => { try { const a = JSON.parse(task?.Checklist || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
@@ -1197,7 +1115,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     <LocalFiles.Provider value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
-        attachmentsRef={attachmentsRef} onSent={sent} onClearAttachments={clearAttachments} onAttachBack={attachBack}
+        attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments} onAttachBack={attachBack}
         onAttach={pics.add} pics={pics}
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
         asking={asking} onAnswer={answerAsk}

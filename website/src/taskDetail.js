@@ -42,10 +42,10 @@ export const prefetchTask = (api, tid, ahead = false) => {
   }).catch(() => { if (held.get(id) === rec) held.delete(id); return null; });
   // ...stamped with when it was ASKED: the chat draws whichever list was asked last, this or its own (GeneralWorkspace newerList)
   // ...and once it has ANSWERED it is no longer ahead, whatever it said (aheadChat)
-  rec.chatP = all.then(({ conversation: conv, chat }) => {
+  // ...its chat one list: the transcript and what it stands on (server _chat_read)
+  rec.chatP = all.then(({ conversation: conv }) => {
     if (Array.isArray(conv?.items)) rec.conv = Object.assign(conv, { _at: asked });
-    if (chat && typeof chat === "object") rec.chat = chat;
-    return rec.chat || null;
+    return rec.conv || null;
   }).catch(() => null).finally(() => { rec.chatDone = true; });
   held.set(id, rec);
   return rec.p;
@@ -60,11 +60,10 @@ const chatOf = (tid, k) => { const id = Number(tid), e = held.get(id), w = paint
 export const heldConversation = (tid) => chatOf(tid, "conv");
 // ...AND WHILE THAT ONE READ IS THE NEWEST WORD the view asks none of it again on mount: no write has let it go (task-changed, a press here -
 // forgetTasks) and it was asked for this open, within OPEN_FRESH ms. What changes after comes as it always does: the poke, the live run's rows,
-// the slow look. `k`: "conv" or "chat"
+// the slow look. `k`: "conv"
 export const OPEN_FRESH = 4000;
 // ...never one the rail read ahead: opening the task is what keeps its agent's CLI open, and that is the view's own touch on mount
 export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && !e.ahead && now() - e.at < OPEN_FRESH && e[k] ? e[k] : null; };
-export const heldChat = (tid) => chatOf(tid, "chat");
 export const aheadChat = (tid) => { const e = held.get(Number(tid)), w = painted.get(Number(tid));
   const r = fresh(e) && e.chatP ? e : w && now() - w.at < PAINT ? w.rec : null;
   return r && !r.chatDone ? r.chatP || null : null; };
@@ -94,18 +93,18 @@ export const heldSteps = (tid) => { const e = held.get(Number(tid)); return fres
 export const keepTask = (tid, data, _wait = undefined, asked = now()) => { const id = Number(tid), e = held.get(id);
   // ...unless something was written to the task after this read was asked: it is drawn, and never held as the newest word (feedTasks)
   if (id && data?.task?.TaskId === id && !(fed && (asked <= allMoved || asked <= (movedAt.get(id) || 0))))
-    held.set(id, { at: now(), data, p: Promise.resolve(data), steps: e?.steps, conv: e?.conv, chat: e?.chat });
+    held.set(id, { at: now(), data, p: Promise.resolve(data), steps: e?.steps, conv: e?.conv });
   noteRead(id, data, asked); };
 // ...AND A START'S ANSWER IS THAT ONE READ (server execute_operation `open`: task_open's payload, read once the start wrote its lines): held as
 // the open read, so the chat draws every line where it stands, the turn at work under them, and asks none of it again while it is the newest word
 export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = now();
   if (!id) return;
   const conv = Array.isArray(o.conversation?.items) ? Object.assign(o.conversation, { _at: at }) : null, e = held.get(id);
-  held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chat: o.chat && typeof o.chat === "object" ? o.chat : null, chatDone: true });
+  held.set(id, { at, data: o.task, p: Promise.resolve(o.task), steps: e?.steps, conv, chatDone: true });
   noteRead(id, o.task, at); };
 // ...one task's write leaves every other task's session as it was: only that task's is unknown again
 export const forgetTasks = (tid = null) => {
-  const paint = (e, id) => { if (e?.chatP || e?.conv || e?.chat) painted.set(id, { at: now(), rec: e }); };
+  const paint = (e, id) => { if (e?.chatP || e?.conv) painted.set(id, { at: now(), rec: e }); };
   if (tid == null) { terms = null; held.forEach(paint); held.clear(); reads.clear(); pileAt = 0; return; }
   paint(held.get(Number(tid)), Number(tid));
   held.delete(Number(tid));

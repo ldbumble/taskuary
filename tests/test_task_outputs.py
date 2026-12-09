@@ -253,7 +253,7 @@ class TaskOutputsTests(unittest.TestCase):
         with mock.patch('builtins.open', spy), mock.patch.object(Path, 'read_bytes', spy_bytes):
             again = self.client.get(f'/api/tasks/{self.tid}/open').json()
         self.assertEqual(read, [], 'opened again, the task read none of its files')
-        out = {r['name']: r for r in again['chat']['outputs']}
+        out = {r['name']: r for r in again['conversation']['chat']['outputs']}
         self.assertEqual((out['chart.png']['dims'], out['post.txt']['text']), ([640, 480], 'Meet our new rye loaf.'), 'and drew each as it was')
         self.assertEqual(again['task']['artifacts'][0]['dims'], [640, 480])
         (self.dir / 'post.txt').write_text('Two new loaves today.', encoding='utf-8')

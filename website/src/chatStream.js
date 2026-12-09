@@ -273,6 +273,18 @@ export const patchSteps = (list, pushed, tid) => {
   });
   return hit ? { ...list, items } : list;
 };
+// ...AND A READ ONLY EVER GROWS THE LIST DRAWN (the owner, 2026-12-09: "we made this one chat, append only, how can it not be?"): it lands on
+// that list by id - a row it holds is updated where it stands, a row new to it goes at the foot, a row it lacks stays where it was - and a turn's
+// steps the same way (run-tail's, patchSteps; every level keeps every row of a turn, chatlog.detailed). No read - an older one, an empty one,
+// one taken mid-stream - takes a row away or moves one
+const byId = (was, now) => { const of = new Map(now.map((x) => [x.id, x])), had = new Set(was.map((x) => x.id));
+  return [...was.map((x) => (of.has(x.id) ? of.get(x.id) : x)), ...now.filter((x) => !had.has(x.id))]; };
+export const grown = (held, read) => {
+  if (!held?.items?.length || !read?.items) return read || held || null;
+  const was = new Map(held.items.map((x) => [x.id, x]));
+  const kept = (x) => (x.kind === "turn" && was.get(x.id)?.steps?.length ? { ...x, steps: byId(was.get(x.id).steps, x.steps || []) } : x);
+  return { ...read, items: byId(held.items, read.items.map(kept)) };
+};
 // A ROUTINE'S CHAT STARTS OVER EACH RUN (the owner, 2026-11-30: "it should clear the chat and start over every day no?"): every run after its
 // first begins at the arrival its run wrote (workflows._run, key `s:<task>:<when>`), and what came before the newest one - the earlier runs,
 // their greyed cards and questions - is one fold over it, kept and opened by his press (locked rule 10: folded, nothing gone).

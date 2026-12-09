@@ -3047,16 +3047,26 @@ def assistant_state(task_id: int, rev: str = ''):
 
 @app.get('/api/tasks/{task_id}/conversation')
 def conversation_list(task_id: int, rev: str = '', level: str = ''):
-    """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT (chatlog.serve): what the page draws, in order, and what waits by the box.
-    `rev`: the list the page already holds - unchanged, only its name comes back. `level`: how much of the work it shows, the chat's own
-    choice (summary, steps, everything) - else its kind's setting.
-    A POLL READS ONE NAME (chatlog.stamp): unchanged, that is the answer; changed, only what moved from the list the page holds is sent
-    (funnel_presentation.since - the page applies it, chatStream.applySince); a first open reads it whole."""
+    """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT, IN ONE ANSWER (_chat_read). `rev`: what the page already holds - unchanged, only its
+    name comes back. `level`: how much of the work it shows, the chat's own choice (summary, steps, everything) - else its kind's setting."""
+    if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene, where it was asked for: it starts once its chat is open
+    return _chat_read(task_id, level, rev)
+
+def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
+    """WHAT THE TASK'S CHAT IS DRAWN FROM, ONE READ OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not
+    be?"): its transcript as the log keeps it (chatlog.serve) and everything the chat stands on beside it - the agent's state, its pick, the
+    card it holds, its session (`chat`, _assistant_payload) - under one name, `rev`: the log's (chatlog.stamp) and the state's. A poll naming
+    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since)."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
-    if rev and rev == name: return {'rev': name, 'same': True}
-    with once(): got = chatlog.serve(store, task_id, level or None, rev)
+    with once():
+        # ...a poll's name checked first; a first read waits for the pass the writes before it queued (chatlog.serve), then reads the state
+        chat = rev and _revisioned(_assistant_payload(task_id))
+        if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
+        got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
+        chat = chat or _revisioned(_assistant_payload(task_id))
+        got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
@@ -3077,13 +3087,9 @@ def task_open(task_id: int, ahead: bool = False):
 
 def _open_read(task_id: int) -> dict:
     "The open's one read, and nothing it touches: the page's (task_open) and the start's, made before the page asks for it (_warm_reads)."
-    from . import chatlog, funnel_presentation
     from .readonce import once
     with store.held_settings(), once():
-        task = _task_detail(task_id)
-        conv = funnel_presentation.since(store, chatlog.serve(store, task_id), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
-        chat = _assistant_payload(task_id)
-    return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
+        return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id)}
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):

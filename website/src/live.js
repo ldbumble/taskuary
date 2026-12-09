@@ -145,11 +145,11 @@ export function onLive(kinds, fn, opts) {
   };
 }
 
-// A TASK'S OWN READS (its chat's list, its agent's state) hear only the events that touch it, and A BURST OF THIS TAB'S OWN WRITES - its
+// A TASK'S OWN READ (its chat's one list, server _chat_read) hears only the events that touch it, and A BURST OF THIS TAB'S OWN WRITES - its
 // press's, and the turn that press woke - is read ONCE, after it (the owner, 2026-12-09: an invite's Accept read /conversation and /assistant
 // ten times in five seconds, the chat drawn again at each): the press's answer already drew its card. Anything else is read at once
 export const OWN_BURST_MS = 1500;
-export const onTask = (tid, kinds, fn) => onLive(kinds, () => fn(), { only: (ev) => touches(ev, tid), wait: (ev) => (mine(ev) ? OWN_BURST_MS : 0), max: 5000 });
+export const onTask = (tid, kinds, fn) => onLive(kinds, (ev) => fn(ev), { only: (ev) => touches(ev, tid), wait: (ev) => (mine(ev) ? OWN_BURST_MS : 0), max: 5000 });
 
 // Tests poke the dirty/visible gate without standing up a socket.
 export function __testFanout(ev) {

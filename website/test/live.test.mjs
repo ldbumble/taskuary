@@ -285,5 +285,5 @@ test("a burst of this tab's own writes on a task is one read of it, after the bu
 test("the chat reads its task by the one task road, never a listener of its own per poke", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /onLive\(\s*\[?[^)]*"task-changed"/, "every task-changed read of the chat goes through onTask");
-  assert.equal((src.match(/onTask\([^)]*"task-changed"/g) || []).length, 3, "its list, its agent's state at work, and at rest - one each");
+  assert.equal((src.match(/onTask\([^)]*"task-changed"/g) || []).length, 1, "one listener wakes its one list - the agent's state rides in it (server _chat_read)");
 });

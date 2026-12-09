@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { forgetTasks, heldSteps, heldTask, keepTask, openRead, prefetchTask } from "../src/taskDetail.js";
 
 const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
-// the server's one open read (server.task_open): {task: the task's own read, conversation: its chat's list, chat: its agent's state}
-const opened = (id, more = {}) => ({ data: { task: { task: { TaskId: id, DoneWhen: id === 9 ? "booked" : "" } }, conversation: { rev: `r${id}`, items: [], pending: [] },
-  chat: { messages: [], providers: [] }, ...more } });
+// the server's one open read (server.task_open): {task: the task's own read, conversation: its chat's one list - with its agent's state, `chat`}
+const CHAT = { messages: [], providers: [] };
+const opened = (id, more = {}) => ({ data: { task: { task: { TaskId: id, DoneWhen: id === 9 ? "booked" : "" } }, conversation: { rev: `r${id}`, items: [], pending: [], chat: CHAT }, ...more } });
 const fake = (calls) => ({ get: async (url) => { calls.push(url); const id = Number(url.split("/")[3]);
   return url.endsWith("/steps") ? { data: { steps: [{ id: 1, text: "Book the room" }] } } : url.endsWith("/open") ? opened(id) : { data: { data: [] } }; } });
 
@@ -25,7 +25,7 @@ test("opening a task is one read: its task, its chat and its agent's state held 
   assert.ok(!calls.some((u) => u.endsWith("/waitroom")), "no waiting room read for a view that draws none");
   assert.equal(heldTask(4).task.TaskId, 4);
   assert.equal(openRead(4, "conv").rev, "r4", "its chat's list is in hand: the view asks it no second time");
-  assert.deepEqual(openRead(4, "chat").providers, [], "...and its agent's state");
+  assert.deepEqual(openRead(4, "conv").chat.providers, [], "...and its agent's state, in the same list");
   await prefetchTask(api, 9); await new Promise((r) => setTimeout(r, 0));
   assert.equal(heldSteps(9)[0].text, "Book the room");
   keepTask(9, { task: { TaskId: 9, DoneWhen: "booked", Title: "newer" } });
@@ -43,14 +43,14 @@ test("opening a task is one read: its task, its chat and its agent's state held 
 test("a chat read ahead is in hand once the open read has landed, and is waited for till then", async () => {
   forgetTasks();
   const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
-  let land; const got = opened(8, { conversation: { rev: "r2", items: [{ id: "a:8", kind: "line" }], pending: [] } });
+  let land; const got = opened(8, { conversation: { rev: "r2", items: [{ id: "a:8", kind: "line" }], pending: [], chat: CHAT } });
   const api = { get: (url) => (url.endsWith("/open") ? new Promise((r) => { land = () => r(got); }) : Promise.resolve({ data: { data: [] } })) };
   prefetchTask(api, 8); await new Promise((r) => setTimeout(r, 0));
   const p = aheadChat(8); let chat = "out";
   p.then((d) => { chat = d; }); await new Promise((r) => setTimeout(r, 0));
   assert.equal(chat, "out", "on its way: waited for, never asked beside");
   land(); await p;
-  assert.equal(chat, got.data.chat); assert.equal(heldConversation(8).rev, "r2");
+  assert.equal(chat, got.data.conversation); assert.equal(heldConversation(8).rev, "r2");
 });
 
 // ...AND A WRITE TO THE TASK DOES NOT TAKE ITS CHAT'S FIRST PAINT AWAY (the bug hunt, 2026-11-12): a job just made and started writes to its
@@ -58,8 +58,8 @@ test("a chat read ahead is in hand once the open read has landed, and is waited 
 // read it all again. The task's own read is let go (its buttons must never be drawn stale); its chat is drawn from what was read and read again
 test("a write lets the task's read go, but its chat's first paint stays - still awaited, still drawn - for a few seconds", async () => {
   forgetTasks();
-  const { aheadChat, heldChat, heldConversation } = await import("../src/taskDetail.js");
-  let land; const got = (id) => opened(id, { conversation: { rev: "r3", items: [{ id: "a:5", kind: "line" }], pending: [] } });
+  const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
+  let land; const got = (id) => opened(id, { conversation: { rev: "r3", items: [{ id: "a:5", kind: "line" }], pending: [], chat: CHAT } });
   const api = { get: (url) => (url === "/api/tasks/5/open" ? new Promise((r) => { land = () => r(got(5)); })
     : Promise.resolve(url.endsWith("/open") ? got(Number(url.split("/")[3])) : { data: { data: [] } })) };
   prefetchTask(api, 5); await new Promise((r) => setTimeout(r, 0));
@@ -71,7 +71,7 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
   assert.equal(openRead(5, "conv"), null, "...but is no newest word: the view reads it again");
   keepTask(5, { task: { TaskId: 5, Title: "read again" } });                           // the view's own read of the task, kept since
   assert.equal(heldConversation(5)?.rev, "r3", "a task read kept after the write does not hide it");
-  assert.equal(heldChat(5).providers.length, 0);
+  assert.equal(heldConversation(5).chat.providers.length, 0);
   // ...and a write that names no task (an act, a sync) the same: the chat's first paint stays, the task's read goes
   prefetchTask(api, 6); await new Promise((r) => setTimeout(r, 0)); forgetTasks();
   assert.equal(heldTask(6), null); assert.equal(heldConversation(6)?.rev, "r3");
@@ -82,7 +82,7 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
 test("an open read that answered with no chat is no longer ahead: the view draws the task at once", async () => {
   forgetTasks();
   const { aheadChat } = await import("../src/taskDetail.js");
-  const api = { get: (url) => Promise.resolve(url.endsWith("/open") ? { data: { task: { task: { TaskId: 9, Kind: "coding" } }, conversation: null, chat: null } } : { data: { data: [] } }) };
+  const api = { get: (url) => Promise.resolve(url.endsWith("/open") ? { data: { task: { task: { TaskId: 9, Kind: "coding" } }, conversation: null } } : { data: { data: [] } }) };
   await prefetchTask(api, 9); await new Promise((r) => setTimeout(r, 0));
   assert.equal(aheadChat(9), null, "answered, even with no chat: nothing to wait for");
   assert.equal(heldTask(9).task.TaskId, 9, "...and the task's own read is drawn from its first frame");

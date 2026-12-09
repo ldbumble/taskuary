@@ -1416,6 +1416,16 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
+    def test_a_start_nothing_took_is_over_at_the_next_read_of_its_chat(self):
+        """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. Every surface read the
+        task at work off that row, so the read of its chat queued no pass at rest - the one pass that ends such a row - and it stood."""
+        from taskuary import chatlog, turnend
+        self.say('What do you suggest?'); self.rest()
+        turnend.begin(self.s, self.tid, 't:untaken', {'started': 1.0, 'text': ''})
+        self.assertTrue(general.working(self.s, self.tid), 'read off its row, as every surface reads it')
+        chatlog.serve(self.s, self.tid)
+        self.assertTrue(until(lambda: not general.working(self.s, self.tid)), self.kinds())
+
     def test_a_read_in_flight_across_his_trust_never_carries_the_hold_under_the_turn_it_started(self):
         """The owner's live task, 2026-12-08: a person he had not trusted wrote on a thread its agent had worked. He pressed Trust; his screen
         drew "Agent · working" and its dots, and under them still "You have not trusted ... until you do" with its pointer to Trust. A read

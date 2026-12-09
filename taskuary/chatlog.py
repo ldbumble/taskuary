@@ -1927,7 +1927,10 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # (what is at work read first, as the read finds it: what that pass writes is its own news)
     hold_ = origin.hold(store, tid)
     at_work, ending, handed, w = _at_work(store, tid, hold_)
-    advance_soon(store, tid, whole=True if at_work else REST)
+    # ...and a row that reads open over a session of Taskuary's own roads that is in no turn is the worker's to write at rest (rest asks the
+    # session's own word): read at work off that row, nothing queued the pass that ends it (a start nothing took stood `starting`, 2026-12-09)
+    s = general._live_of(tid)
+    advance_soon(store, tid, whole=True if at_work and not (s is not None and general._ours(s) and not s.busy) else REST)
     # ...AND A POLL THAT FINDS A CARD ON HIS SCREEN WITH NO ROW YET WAITS FOR IT (the real-data walk, 2026-12-08: a held step's card raised after
     # its turn ended - the poll its write woke read "waiting for your input" from the review and no card from the log, and the worker's own
     # write after it was the page's news it never read): the read that says it waits on him draws what he waits on

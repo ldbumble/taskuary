@@ -325,17 +325,86 @@ def api_usd(db: Path, pick: str) -> float:
     except (sqlite3.Error, ValueError): return 0.0
     finally: cx.close()
 
-def fork(out, rd: Path, sc, road):
+# THE WALL GOES ON EMPTY FOLDERS (2026-12-09: 25-35 s of every replay was Windows re-permissioning each file a fork had just copied in): the
+# run's own places the wall names - its agent home, its home's parts - are made empty and walled first, by the code under test, so every
+# file copied in after inherits its wall and the app's first start finds nothing to mend. Places outside the run (his profile, his folders)
+# are never touched here
+PREWALL = '''import os, sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path
+from taskuary import sandbox
+from taskuary import sandbox_win as w
+if sandbox.platform() != 'win' or not w.sid(): print('no wall here'); raise SystemExit      # ...the agents' user alone: its key comes with the copy
+import json; run, src, s, done = Path(sys.argv[2]).resolve(), json.loads(sys.argv[3]), w.sid(), []
+def brought(q):
+    r = q.relative_to(run).parts
+    return any(r[:len(k.split('/'))] == tuple(k.split('/')) and Path(v, *r[len(k.split('/')):]).is_dir() for k, v in src.items())
+for p, mode, mask in w.places(sandbox.policy()):
+    q = Path(p).resolve()
+    if not q.is_relative_to(run): continue
+    # ...only a folder the copy will bring (one the base has) is made ahead: an empty `node` or `bin` would read as installed
+    if q not in (run / 'home', run / 'agent') and not brought(q): continue
+    q.mkdir(parents=True, exist_ok=True)
+    if w.mend_one(p, s, mode, mask): done.append(p)
+print(len(done), 'walled before the copy')'''
+def prewall(rd: Path, src: dict, code=REPO) -> str:
+    "-> what the code under test's wall said of the run's empty places (`src`: each part of the run - 'home/scratch' - and where its copy comes from)."
+    r = sp(subprocess.run, [sys.executable, '-c', PREWALL, str(code), str(rd), json.dumps({k: str(Path(v).resolve()) for k, v in src.items()})], capture_output=True, text=True, timeout=300,
+           env={**os.environ, 'TASKUARY_HOME': str((rd / 'home').resolve()), 'TASKUARY_AGENT_HOME': str((rd / 'agent').resolve())})
+    return (r.stdout.strip() or r.stderr.strip()[-300:])
+
+# A RUN'S HOME AND AGENT HOME ARE KEPT, WALLED, BETWEEN RUNS (a slot per road): brought up to date in place - only what changed is copied, so
+# no file is made anew and none waits for its wall - then moved into the run whole (a rename keeps every file's wall) and back after it
+SLOTS_IN, SLOT_LOCK = set(), threading.Lock()
+SKIP_AGENT = ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots', '.tmp')
+def slot_take(out, road) -> Path:
+    with SLOT_LOCK:
+        P = next(p for i in itertools.count() if (p := Path(out, 'slots', f'{road}-{i}').resolve()) not in SLOTS_IN); SLOTS_IN.add(P)
+    for n in ('home', 'agent'):
+        if (P / n).exists() or not (P / 'run.txt').exists(): continue
+        # ...a slot a killed run left in its run folder comes back from there
+        was = Path((P / 'run.txt').read_text(encoding='utf-8').strip()) / n
+        if was.is_dir() and not is_link(was): os.rename(was, P / n)
+    return P
+def slot_give(P: Path, rd: Path):
+    "The slot back from run `rd`, which keeps its database and its agents' logs."
+    try:
+        for n in ('home', 'agent'):
+            if (rd / n).is_dir() and not (P / n).exists(): os.rename(rd / n, P / n)
+        (rd / 'home').mkdir(exist_ok=True)
+        for f in ('taskuary.db', 'taskuary.db-wal'):
+            if (P / 'home' / f).exists(): shutil.copy2(P / 'home' / f, rd / 'home' / f)
+        for a, b in (('codex', 'sessions'), ('claude', 'projects')):
+            if (P / 'agent' / a / b).is_dir(): shutil.copytree(P / 'agent' / a / b, rd / 'agent' / a / b, dirs_exist_ok=True)
+        (P / 'run.txt').unlink(missing_ok=True)
+    finally:
+        with SLOT_LOCK: SLOTS_IN.discard(P)
+def mirror(src: Path, dst: Path, skip=()):
+    "dst made the same as src, copying only what differs (robocopy; elsewhere a copy over it)."
+    if os.name != 'nt': rm(dst); shutil.copytree(src, dst, ignore=lambda d, ns: [n for n in ns if n in skip]); return
+    r = sp(subprocess.run, ['robocopy', str(src), str(dst), '/MIR', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XJ', *(['/XD', *skip] if skip else [])], capture_output=True, text=True)
+    if r.returncode >= 8: raise RuntimeError(f'robocopy {src} -> {dst}: {r.returncode} {r.stdout[-300:]}')
+    for d in [d for d in dst.rglob('*') if d.is_dir() and d.name in skip and not is_link(d)]: rm(d)
+
+def fork(out, rd: Path, sc, road, code=REPO, P: Path = None):
     "A copy of the base for one run, on its own paths: its database, his config and sign-ins, his files (shared, read), its own agents and repo clones."
     out, home = Path(out), rd / 'home'
-    rm(rd); home.mkdir(parents=True)
+    rm(rd); rd.mkdir(parents=True)
+    P = P or slot_take(out, road); (P / 'home').mkdir(parents=True, exist_ok=True); (P / 'agent').mkdir(exist_ok=True)
+    (P / 'run.txt').write_text(str(rd.resolve()), encoding='utf-8')
+    say(f"run {rd.name}: {prewall(P, {'home/scratch': out / 'base' / 'scratch', 'home': out / 'home', 'agent': out / 'base' / 'agent'}, code)}")
+    # ...the slot emptied of what a run before left - every file but the parts a copy brings, which are brought up to date below
+    for q in (P / 'home').iterdir():
+        if q.name not in rw.HOME_PARTS and q.name != 'scratch': rm(q)
+    mirror(out / 'base' / 'agent', P / 'agent', SKIP_AGENT); (P / 'agent' / '.synced.json').unlink(missing_ok=True)
+    for n in rw.HOME_PARTS:
+        if (out / 'home' / n).is_dir(): mirror(out / 'home' / n, P / 'home' / n)
+    os.rename(P / 'home', home); os.rename(P / 'agent', rd / 'agent')
     src = sqlite3.connect(f'file:{(out / "base" / "taskuary.db").as_posix()}?mode=ro', uri=True); dst = sqlite3.connect(home / 'taskuary.db'); src.backup(dst); src.close(); dst.close()
     ohome, oreps = str((out / 'home').resolve()), str((out / 'repos').resolve())
     forms = lambda a, b: [(a, b), (a.replace('\\', '\\\\'), b.replace('\\', '\\\\')), (Path(a).as_posix(), Path(b).as_posix())]
     swaps = forms(ohome, str(home.resolve())) + forms(oreps, str((rd / 'repos').resolve()))
     for n in rw.HOME_PARTS:
         s, d = out / 'home' / n, home / n
-        if s.is_dir(): shutil.copytree(s, d, dirs_exist_ok=True)
+        if s.is_dir(): continue                     # ...brought up to date in the slot
         elif s.is_file() and n.endswith('.toml'):
             txt = s.read_text(encoding='utf-8')
             for a, b in sorted(swaps, key=lambda x: -len(x[0])): txt = txt.replace(a, b)
@@ -343,7 +412,8 @@ def fork(out, rd: Path, sc, road):
         elif s.is_file(): shutil.copy2(s, d)
     for n in ('attachments', 'artifacts'): junction(home / n, out / 'home' / n)
     # ...scratch is gigabytes: what is there is linked, and each run's new task outputs are its own (two forks hand out the same next task id)
-    (home / 'scratch').mkdir()
+    (home / 'scratch').mkdir(exist_ok=True)
+    for q in (home / 'scratch').iterdir(): rm(q)
     for c in (out / 'base' / 'scratch').iterdir() if (out / 'base' / 'scratch').is_dir() else []:
         if not c.is_dir(): shutil.copy2(c, home / 'scratch' / c.name)
         elif c.name != 'outputs': junction(home / 'scratch' / c.name, c)
@@ -352,10 +422,8 @@ def fork(out, rd: Path, sc, road):
             for g in c.iterdir():
                 if g.is_dir(): junction(home / 'scratch' / 'outputs' / g.name, g)
     # ...a replay opens fresh sessions: the agents' past session logs (gigabytes) stay behind, and Codex's scratch clones (11k of 13k files: a fork took 5 min)
-    shutil.copytree(out / 'base' / 'agent', rd / 'agent', ignore=lambda d, ns: [n for n in ns if n in ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots', '.tmp')])
-    # ...and with no record of an earlier copy of his settings (.synced.json, written for his own agent home): the app under test makes the agents'
-    # copy itself, its way - a branch that changes what the copy holds (a197a15b6: ChatGPT's apps closed in Codex's config) is run with it
-    (rd / 'agent' / '.synced.json').unlink(missing_ok=True)
+    # ...the agents' home came with the slot, without past sessions (gigabytes) or Codex's scratch clones (11k files), and with no record of an
+    # earlier copy of his settings (.synced.json): the app under test makes the agents' copy itself, its way (a197a15b6)
     for s_, d_ in (jr(out / 'repos.json', {}) or {}).items():
         dd = rd / 'repos' / Path(d_).name
         sp(subprocess.run, ['git', 'clone', '-q', '--shared', s_, str(dd)], check=True)
@@ -382,14 +450,14 @@ def fork(out, rd: Path, sc, road):
 def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
     "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged. -> its result row."
     rd = rnd / 'runs' / f"{sc['id']}-{road}"
-    row = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}
+    row, P = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}, None
     try:
         if (off := ROAD_OFF.get(road)): raise RoadOff(off)
         say(f'run {row["run"]}: forking')
-        try: pick, model = fork(out, rd, sc, road)
+        try: pick, model = fork(out, rd, sc, road, code, P := slot_take(out, road))
         except Exception as e:
             say(f'run {row["run"]}: fork failed ({type(e).__name__}: {str(e)[:160]}) - once more'); time.sleep(30)
-            try: pick, model = fork(out, rd, sc, road)
+            try: pick, model = fork(out, rd, sc, road, code, P)
             except Exception as e: raise Harness(f'the fork failed twice: {type(e).__name__}: {str(e)[:300]}')
         jw(rd / 'tasks.json', [{'replay': sc}])
         # ...THE AGENTS' COPY OF HIS SETTINGS MADE BY THE CODE UNDER TEST, before its app starts (a run's own start left the base's copy as it
@@ -429,6 +497,7 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
+    if P: slot_give(P, rd)
     jw(rd / 'result.json', row); say(f'run {row["run"]}: {row.get("overall", row.get("error"))}')
     return row
 

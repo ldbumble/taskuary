@@ -366,7 +366,8 @@ def asks_of(p: dict) -> list:
         o, cs = _flat(q.get('other'))[:PICK_MAX], q.get('choices') if isinstance(q.get('choices'), list) else []
         cs = [c for c in dict.fromkeys(_flat(c)[:PICK_MAX] for c in cs) if c and c != o][:6]
         cs = sorted(cs, key=lambda c: c != _flat(q.get('recommend'))[:PICK_MAX])
-        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {})}
+        # ...A QUESTION ANSWERED WITH A FILE (`file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one)
+        return {'question': _flat(q.get('question'))[:QUESTION_MAX], 'choices': cs, **({'other': o} if o and cs else {}), **({'file': True} if q.get('file') is True else {})}
     return [one(q) for q in (qs if isinstance(qs, list) else []) if isinstance(q, dict) and _flat(q.get('question'))]
 def _flat(x) -> str: return ' '.join(str(x or '').split()) if not isinstance(x, (dict, list)) else ''
 OTHER_SEP = ' - '

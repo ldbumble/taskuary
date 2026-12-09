@@ -1777,6 +1777,18 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first - spread wages by working days']}),
                          ['Change something first - spread wages by working days'])
 
+    def test_a_question_answered_with_a_file_keeps_it_on_its_card(self):
+        """A real-data replay, 2026-12-09: the agent asked for a file with no choices, and nothing on the card took one. A question marked `file`
+        keeps it on its card, whose page offers his attach (website/test/questionsCard.test.mjs); one not marked holds none."""
+        from taskuary import proposals
+        self.assertEqual(self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['file']['type'], 'boolean')
+        said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which export should I read?', 'choices': [], 'file': True},
+                                                           {'question': 'For which week?', 'choices': []}])
+        self.assertFalse(err, said)
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual(proposals.asks_of(json.loads(rv['DraftText'])), [{'question': 'Which export should I read?', 'choices': [], 'file': True},
+                                                                         {'question': 'For which week?', 'choices': []}])
+
     def test_a_choice_is_said_to_be_the_whole_answer_his_click_sends(self):
         """The replay, 2026-12-09: one question asked for two things (which account, and which regions), its choices named regions only, and
         the account was left to its own-words choice. His click on a choice is the press (questionsCard.pickSends): it closed the question

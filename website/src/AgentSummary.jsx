@@ -3,12 +3,13 @@
 // drafts are their cards, inside Next steps (`next`, TaskPage's chat cards, so each draft is drawn once); elsewhere a
 // line each. An On you step's mark says whose it is, never a press.
 import { fate } from "./cardView.js";
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { Box, CircularProgress, IconButton, Tooltip, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import SendIcon from "@mui/icons-material/ArrowUpward";
 import { hasReply, nextSteps, oneLine } from "./agentSummary.js";
 import { isCardReview } from "./actionCard.js";
+import { BOX_ATTACH } from "./questionsCard.js";
 import { Md } from "./md.jsx";
 import { MicButton } from "./ui.jsx";
 import { senderName } from "./personName.js";
@@ -99,9 +100,11 @@ export default function AgentSummary({ summary, reviews = [], checklist = [], ac
 // `suggest`: { where, taskId, picks } - a list under his caret of things he can pick (SuggestChips) - Tab or a click puts one in as a token,
 // Esc hides it. Picking only edits his words; Enter sends the box, its tokens in `picks.list` for the door that sends it (usePicks; a door
 // without it is offered words alone)
+// `door`: this is the chat's box - a question answered with a file opens its paperclip from the question's card (questionsCard.BOX_ATTACH)
 export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachBusy = false, attachTitle = "Attach a file - or paste or drop one here",
-  chips = null, input, onMic, extra = null, send, words = null, suggest = null }) {
+  chips = null, input, onMic, extra = null, send, words = null, suggest = null, door = false }) {
   const Root = root, pick = useRef(null), sg = useSuggest(words, { ...suggest, on: !!suggest });
+  useEffect(() => { if (!door) return undefined; const f = () => pick.current?.click(); window.addEventListener(BOX_ATTACH, f); return () => window.removeEventListener(BOX_ATTACH, f); }, [door]);
   return <Root className="tq-aui-composer" data-tq-one-box="" {...rootProps} onKeyDownCapture={(e) => { if (!sg.onKeyDownCapture(e)) rootProps.onKeyDownCapture?.(e); }}
     onKeyUpCapture={sg.onCaret} onClickCapture={sg.onCaret} onSelectCapture={sg.onCaret}
     onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sg.hide(); rootProps.onBlurCapture?.(e); }}>

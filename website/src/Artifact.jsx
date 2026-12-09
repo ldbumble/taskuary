@@ -18,7 +18,7 @@ import { MdLine } from "./md.jsx";
 import { changeMarks, hasChange, keptHead, lengthSaid, wordDiff } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
-import { isOther, otherWords, withWords } from "./questionsCard.js";
+import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
@@ -352,17 +352,24 @@ export const Ask = ({ f }) => {
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
       {!f.said && (own ? otherWords(q, f.value) : !choices.length && f.value) && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {own ? otherWords(q, f.value) : f.value}</Typography>}
-      {!f.said && !f.value && choices.length > 0 && <Typography data-tq-ask-answer="" sx={{ fontSize: 12, lineHeight: 1.5, color: FAINT }}>No answer</Typography>}</>
-      : choices.length > 0 && <>
+      {!f.said && !f.value && choices.length > 0 && <Typography data-tq-ask-answer="" sx={{ fontSize: 12, lineHeight: 1.5, color: FAINT }}>No answer</Typography>}
+      {f.file && <AttachDoor on={false} />}</>
+      : <>{choices.length > 0 && <>
         <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(c === OTHER_PICK ? (own ? "" : q.other) : f.value === c ? "" : c)} />
         {/* ...IN THE ONE BOX (AgentSummary.PromptBox; the owner, 2026-12-01: "This box should match the prompt box with voice note and attachments
             allowed. It should be the same code"): paperclip, pictures and files, words, mic - the card's own press sends it, with his files */}
         {own && f.pics && <Box sx={{ mt: 0.25, mb: 0.5 }}><PromptBox words={mine} pics={f.pics} autoFocus
           placeholder="Write what you mean" label={`${q.other}: what you mean`} boxAttrs={{ "data-tq-ask-own": "" }} /></Box>}</>}
+        {f.file && <AttachDoor on />}</>}
   </Box>;
 };
 const OTHER_PICK = "tq:own-words";
+// ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: asked for a file with no choices, nothing on the card took one):
+// the chat box's own paperclip a press away on the card - his file and his line are the answer - greyed in its place once it is settled
+const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.dispatchEvent(new Event(BOX_ATTACH))) : { "aria-disabled": "true" })} data-tq-ask-attach=""
+  sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5, fontWeight: 600, color: on ? "var(--tq-link, #55697a)" : FAINT, cursor: on ? "pointer" : "default",
+    ...(on ? { "&:hover": { textDecoration: "underline" } } : {}) }}>Attach the file</Typography>;
 
 // ...WHAT IT WILL BE ONCE PRESSED, FIELD BY FIELD (the owner, 2026-11-26: he approved a routine's new instructions over a goal that still said
 // "for manual posting" and a browser still on - the card showed neither): each key field as the press leaves it, one that changes lit with

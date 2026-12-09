@@ -213,3 +213,16 @@ test("its own-words choice picked keeps Send until he writes - the only Send a p
   assert.match(card(["Change something first - the wage spread"], 63), /<button(?![^>]*disabled="")[^>]*data-tq-press="approve"[^>]*>Send answers</, "written: Send, lit");
   assert.doesNotMatch(card(["Yes, build it"], 64), /data-tq-press="approve"/, "a choice picked: no Send");
 });
+
+// ...A QUESTION ANSWERED WITH A FILE (its `file`; a real-data replay, 2026-12-09: the agent asked for a file with no choices, and nothing on the
+// card took one): the card offers the chat box's own paperclip, a press away - greyed in its place once settled; a question in words draws none
+test("a question that needs a file offers the attach door on its card, and only that question", async () => {
+  const { waiting } = await page();
+  const r = (qs, more = {}) => ({ ReviewId: 81, TaskId: 7, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "questions", questions: qs }), ...more });
+  const file = waiting(r([{ question: "Which export should I read?", choices: [], file: true }]));
+  assert.equal((file.match(/data-tq-ask-attach=""/g) || []).length, 1);
+  assert.match(file, /data-tq-ask-attach=""[^>]*role="button"|role="button"[^>]*data-tq-ask-attach=""/, "a press");
+  assert.doesNotMatch(waiting(r([{ question: "Which room should I book?", choices: [] }])), /data-tq-ask-attach/, "a question in words: the question alone");
+  const done = waiting(r([{ question: "Which export should I read?", choices: [], file: true }], { Status: "approved", FinalText: JSON.stringify({ action: "questions", result: { answers: [{ answer: "ledger.csv" }] } }) }));
+  assert.match(done, /data-tq-ask-attach=""[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-tq-ask-attach=""/, "settled: greyed where it stood");
+});

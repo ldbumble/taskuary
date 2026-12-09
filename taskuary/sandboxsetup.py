@@ -133,22 +133,51 @@ def _mcp(src: Path, dst: Path):
 _TABLE = re.compile(r'^\s*\[\s*([^\]]+?)\s*\]\s*(#.*)?$')
 _SANDBOX = re.compile(r'^\s*sandbox\s*=')
 _STORE = re.compile(r'^\s*cli_auth_credentials_store\s*=')
+_KEY = re.compile(r'^\s*((?:[\w-]+|"[^"]*"|\'[^\']*\')(?:\s*\.\s*(?:[\w-]+|"[^"]*"|\'[^\']*\'))*)\s*=')
+def _dotted(s: str) -> str: return '.'.join(p.strip().strip('"\'') for p in s.split('.'))
 def codex_config(text: str) -> str:
     """His config.toml as the agents' Codex reads it: without his `[windows] sandbox` (the wall is the agents' sandbox, and with none of its own
     Codex asks for every command - agenttools.codex_args; his elevated setup is his account's, not the agents', anyway),
-    and its sign-in kept as a file in its own home (cli_auth_credentials_store), which the walled agent can read where a keychain is walled off."""
+    and its sign-in kept as a file in its own home (cli_auth_credentials_store), which the walled agent can read where a keychain is walled off.
+    ...AND CHATGPT'S APPS AND PLUGINS CLOSED HERE, IN THE CONFIG ITS PROCESS STARTS ON (harness.OWNER_KEYS; the real-data replay, 2026-12-09:
+    a walled Codex listed and called mcp__codex_apps__* - plugin search, wallet, hotline - past the gate). Over ACP codex-acp 2.5.0 hands its
+    CODEX_CONFIG to `thread/start` alone: with features.apps=false there the app-server, started on this file, still listed all nine and ran
+    a call of one (Codex 0.170, measured against a stand-in endpoint) - and the argv road said nothing of them at all."""
+    from .harness import OWNER_KEYS, _toml
     try: gone = {n for n, s in (tomllib.loads(text).get('mcp_servers') or {}).items() if not _kept(n, s)}
     except ValueError: gone = set()
-    out, table, skip = [], None, False
+    out, table, skip, heads = [], None, False, {}
     for l in text.splitlines():
         if (m := _TABLE.match(l)):
             parts = [p.strip().strip('"\'') for p in m[1].split('.')]
             table, skip = '.'.join(parts), parts[0] == 'mcp_servers' and len(parts) > 1 and parts[1] in gone      # ...his servers that stay out
+            if not skip: heads.setdefault(table, len(out))
         elif table == 'windows' and _SANDBOX.match(l): continue
         elif table is None and _STORE.match(l): continue
         elif table == 'mcp_servers' and (k := re.match(r'^\s*["\']?([\w-]+)["\']?\s*=', l)) and k[1] in gone: continue
+        elif (k := _KEY.match(l)) and '.'.join(filter(None, (table, _dotted(k[1])))) in OWNER_KEYS: continue     # ...his own say on one: ours stands
         if not skip: out.append(l)
-    return '\n'.join(['cli_auth_credentials_store = "file"', *out]) + '\n'
+    # ...each closed key under its table's own header where he has one (TOML takes a table once), else in a table of its own at the end
+    tabs = {}
+    for k, v in OWNER_KEYS.items(): t, n = k.rsplit('.', 1); tabs.setdefault(t, []).append(f'{n} = {_toml(v)}')
+    for t, ls in sorted(((t, ls) for t, ls in tabs.items() if t in heads), key=lambda x: -heads[x[0]]): out[heads[t] + 1:heads[t] + 1] = ls
+    out += [x for t, ls in tabs.items() if t not in heads for x in ('', f'[{t}]', *ls)]
+    body = '\n'.join(['cli_auth_credentials_store = "file"', *out]) + '\n'
+    # ...and never a copy that leaves one open: a shape of his this cannot close in place (an inline `features = {...}`) gives way to ours alone
+    if not _closes(body):
+        logger.warning("his Codex config.toml could not be copied with ChatGPT's apps closed in it - the agents' Codex runs on Taskuary's keys alone")
+        body = '\n'.join(['cli_auth_credentials_store = "file"', *(x for t, ls in tabs.items() for x in ('', f'[{t}]', *ls))]) + '\n'
+    return body
+def _closes(text: str) -> bool:
+    "Does this config read every one of harness.OWNER_KEYS as Taskuary set it?"
+    from .harness import OWNER_KEYS
+    try: d = tomllib.loads(text)
+    except ValueError: return False
+    def at(k):
+        o = d
+        for p in k.split('.'): o = o.get(p) if isinstance(o, dict) else None
+        return o
+    return all(at(k) is v for k, v in OWNER_KEYS.items())
 
 def _codex_config(src: Path, dst: Path): _put(dst, codex_config(src.read_text(encoding='utf-8', errors='replace') if src.is_file() else ''))
 
@@ -170,7 +199,8 @@ def _stamp(p: Path) -> str:
     rows = sorted(f'{os.path.relpath(os.path.join(r, n), p)}={one(Path(r) / n)}' for r, _, fs in os.walk(p) for n in fs)
     return hashlib.sha1('\n'.join(rows).encode()).hexdigest()
 
-COPY = 2                # ...how a copy is made: a copy made an older way is made again once (2: no key copied, a vendor's server through Taskuary)
+COPY = 3                # ...how a copy is made: a copy made an older way is made again once (2: no key copied, a vendor's server through Taskuary;
+                        # 3: ChatGPT's apps and plugins closed in Codex's config.toml)
 COPIERS = 8             # ...and how many of a folder's files are copied at a time (_tree)
 _SYNC = threading.Lock()         # one copy at a time: a start that comes while the launch's is being made waits for that one, never makes a second
 def sync() -> list:

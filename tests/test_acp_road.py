@@ -650,18 +650,20 @@ def test_claude_s_adapter_runs_on_no_task_s_environment_and_the_next_task_opens_
 
 def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_ai_card_s_does():
     """The owner, 2026-11-22: a Codex CLI agent, run on his own ~/.codex, called ChatGPT's Wallet app - "yes turn off". One table closes them
-    for every Codex Taskuary starts; his own -c keys still ride after it."""
+    for every Codex Taskuary starts - in the config.toml its process starts on (sandboxsetup.codex_config), since a session's own config
+    (CODEX_CONFIG) left them listed and callable, its app-server running on the file (the replay, 2026-12-09); his own -c keys still ride."""
     import json
-    from taskuary import harness
+    from taskuary import harness, sandboxsetup
     with mock.patch.object(agents, '_resolve_cmd', side_effect=lambda c: ['npx'] if c == 'npx' else [f'/opt/bin/{c}']), \
          mock.patch.object(agents.pathcache, 'which', return_value=None):
         l = agents.acp_launch({'cmd': 'codex', 'args': ['exec', '-c', 'model_reasoning_effort="high"']})
-    cfg = json.loads(l['env']['CODEX_CONFIG'])
-    assert cfg['features.apps'] is False and cfg['features.plugins'] is False and cfg['model_reasoning_effort'] == 'high'
+    own = json.loads(l['env']['CODEX_CONFIG'])
+    assert own['model_reasoning_effort'] == 'high' and not [k for k in own if k.startswith(('features.', 'skills.'))]
+    cfg = sandboxsetup.tomllib.loads(sandboxsetup.codex_config('model = "x"\n'))
+    assert cfg['features'] == {k: False for k in harness.OWNER_CLI_OFF}
     # ...only those: his plan's picture tool and fast tier stay his (the owner, 2026-11-22 - an AI card's harness closes them, his CLI does not)
-    assert {k.split('.', 1)[1] for k in cfg if k.startswith('features.')} == set(harness.OWNER_CLI_OFF)
-    assert 'features.image_generation' not in cfg and 'features.fast_mode' not in cfg
-    assert cfg['skills.bundled.enabled'] is False               # ...and Codex's bundled skills index rides no task of his (the review, 2026-11-23)
+    assert 'image_generation' not in cfg['features'] and 'fast_mode' not in cfg['features']
+    assert cfg['skills']['bundled']['enabled'] is False         # ...and Codex's bundled skills index rides no task of his (the review, 2026-11-23)
 
 
 def test_a_codex_session_is_named_by_taskuary_so_the_adapter_asks_no_model_of_its_own_for_a_title():

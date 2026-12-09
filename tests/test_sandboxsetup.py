@@ -63,6 +63,35 @@ def test_his_settings_are_copied_one_way_and_his_originals_are_never_written(his
     with mock.patch.object(sandboxsetup.sys, 'platform', 'win32'): assert sandboxsetup.sync() == ['CLAUDE.md'] and (h / 'claude' / 'CLAUDE.md').read_text() == '# changed\n'
 
 
+@pytest.mark.parametrize('his_cfg', [
+    'model = "gpt-5"\n',                                                                     # ...no say of his
+    'model = "gpt-5"\n\n[features]\napps = true\nmulti_agent = true\n\n[skills.bundled]\nenabled = true\n',     # ...his own tables, opening them
+    'features.apps = true\nfeatures.plugins = true\nmodel = "gpt-5"\n[tui]\nx = 1\n',          # ...dotted at the top
+    'model = "gpt-5"\nfeatures = { apps = true, multi_agent = true }\n',                      # ...inline, which cannot be closed in place
+    'model = "gpt-5\n[features\n',                                                            # ...a file of his that does not parse
+])
+def test_the_agents_codex_starts_on_a_config_with_chatgpts_apps_and_plugins_closed_whatever_his_says(his, his_cfg):
+    """The real-data replay, 2026-12-09: a walled Codex listed ChatGPT's own apps (mcp__codex_apps__*: plugin search, wallet, hotline) and ran
+    one. Over ACP the closing keys rode one session's config (codex-acp's CODEX_CONFIG -> thread/start), and the app-server - started on this
+    config.toml - still listed and ran them (Codex 0.170 against a stand-in endpoint: closed here, none listed and a call "unsupported call").
+    So they are closed in the file every walled Codex process starts on: exec, its terminal, and the ACP app-server alike."""
+    from taskuary import harness
+    c, x, h = his
+    (x / 'config.toml').write_text(his_cfg)
+    with mock.patch.object(sandboxsetup.sys, 'platform', 'win32'): sandboxsetup.sync()
+    cfg = sandboxsetup.tomllib.loads((h / 'codex' / 'config.toml').read_text())
+    assert all(cfg['features'][k] is False for k in ('apps', 'plugins', 'remote_plugin')), cfg
+    assert cfg['skills']['bundled']['enabled'] is False and cfg['cli_auth_credentials_store'] == 'file'
+    assert {f'features.{k}' for k in cfg['features']} - {'features.multi_agent'} == {k for k in harness.OWNER_KEYS if k.startswith('features.')}
+    if 'multi_agent' in his_cfg and '{' not in his_cfg: assert cfg['features']['multi_agent'] is True       # ...the rest of his stands
+    if his_cfg.startswith('model = "gpt-5"\n') and '{' not in his_cfg: assert cfg['model'] == 'gpt-5'
+    # ...and a home copied an older way is made again once, so no agent home keeps a copy that left them open
+    (h / 'codex' / 'config.toml').write_text(his_cfg); seen = json.loads((h / '.synced.json').read_text())
+    (h / '.synced.json').write_text(json.dumps({k: v.replace(f'|{sandboxsetup.COPY}|', '|2|') for k, v in seen.items()}))
+    with mock.patch.object(sandboxsetup.sys, 'platform', 'win32'): assert 'config.toml' in sandboxsetup.sync()
+    assert sandboxsetup._closes((h / 'codex' / 'config.toml').read_text())
+
+
 def test_the_agents_own_sign_in_kept_in_their_claude_json_survives_a_new_copy_of_his_servers(his):
     c, _, h = his
     sandboxsetup.sync()

@@ -1543,9 +1543,9 @@ def acp_launch(profile: dict) -> dict:
         opts = claude_acp_options(_asks_off(_ours_off(args)) if profile.get('strict_env') else _ours_off(args))
         if opts: meta = {'claudeCode': {'options': opts}}
     elif family == 'codex':
-        from .harness import OWNER_CLI_OFF, OFF_KEYS          # ...his own Codex starts with ChatGPT's apps and plugins off and no bundled skills - his -c keys after
+        # ...ChatGPT's apps and plugins are closed in the config.toml its app-server starts on (harness.OWNER_KEYS), not here: this is one session's
         cfg = codex_acp_config(args)
-        env['CODEX_CONFIG'] = json.dumps({**{f'features.{k}': False for k in OWNER_CLI_OFF}, **OFF_KEYS, **cfg})
+        env['CODEX_CONFIG'] = json.dumps(cfg)
         # ...AND ITS WRITABLE ROOTS ARE THE SESSION'S OWN FOLDERS (the egress walk, 2026-11-29): codex-acp sends each turn its mode's sandbox
         # with no writable roots but the session's additionalDirectories, so the -c key above never reached the sandbox - a script writing the
         # task's outputs asked to leave it, and out of the sandbox that is a card. The same roots the argv road writes (codex_roots), handed in

@@ -307,6 +307,10 @@ ARTIFACT_COLS = ('TaskId', 'Name', 'ContentType', 'Size', 'Path', 'Kind', 'Creat
 _REVIEW_FROM = ('FROM review rv LEFT JOIN task t ON t.TaskId=rv.TaskId '
                 'LEFT JOIN message m ON m.MessageId=COALESCE(rv.AnswersMid, rv.MessageId)')     # the message it ANSWERS (C2)
 _NOT_ORPHAN = '(rv.TaskId IS NULL OR t.TaskId IS NOT NULL)'
+# ...A REVIEW AS ITS CARD IS DRAWN: its row and the message it answers - its channel, sender and subject - read the same by the task and its chat,
+# live and as it settles (the real-data walk, 2026-12-08: a reply drawn from its bare row read as no email - To alone, its CC never shown, and
+# his Send went to both)
+_REVIEW_ROW = f'SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject {_REVIEW_FROM}'
 # ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, a line put back in the
 # owner's box, a turn's summary JSON, and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
 INTERNAL_TYPES = ('assistant_waiting', 'assistant_box', 'assistant_summary')
@@ -5998,6 +6002,7 @@ class SQLiteStore:
                 retire_draft_answered_elsewhere(self, fields.get('TaskId'), sent, later=True)   # a model read, never inside this write
         return rid
     def get_review(self, rid): return self._one('SELECT * FROM review WHERE ReviewId=?', (rid,))
+    def card_reviews(self, where: str, args=()) -> list: return self._rows(f'{_REVIEW_ROW} WHERE {where}', args)
     def reviews_for_message(self, mid):
         """Every review on a taskless message as well as reviews attached to a task.
 
@@ -7491,10 +7496,8 @@ class SQLiteStore:
         # ...the files in one read, in the messages' order: a read per message was 1,500 on a long chat (the owner, 2026-11-01)
         for a in self._rows('SELECT a.* FROM attachment a JOIN message m ON m.MessageId=a.MessageId WHERE m.TaskId=? ORDER BY a.AttachmentId',
                             (task_id,)): atts.setdefault(a['MessageId'], []).append(a)
-        reviews = self._rows('SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject FROM review rv '
-                             'LEFT JOIN message m ON m.MessageId=COALESCE(rv.AnswersMid, rv.MessageId) '      # ...the message it ANSWERS, as every reader (_REVIEW_FROM)
-                             'WHERE rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept '
-                             'WHERE TaskId=? AND ?) ORDER BY rv.ReviewId DESC', (task_id, task_id, live))
+        reviews = self.card_reviews('rv.TaskId=? AND rv.ReviewId NOT IN (SELECT ReviewId FROM kept WHERE TaskId=? AND ?) ORDER BY rv.ReviewId DESC',
+                                    (task_id, task_id, live))
         # ...and a reply to a promise's own mail answers whom it was made to, not its author: "sends this to Alex Doyle" was the owner
         if (p := self.promised_in(t)) and any(r.get('MessageId') == p['MessageId'] for r in reviews):
             who = self.promisee(p) or 'them'

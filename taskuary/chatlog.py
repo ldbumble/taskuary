@@ -1572,7 +1572,7 @@ def _advance(store, tid: int) -> None:
     with store.lock:        # ...each card that is not over, its body read once (`b`)
         rows = {r['Key']: {**dict(r), 'b': json.loads(r['Body'] or '{}')} for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NULL", (tid,))}
         keys = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,))}
-    by = {r['ReviewId']: r for r in store._rows(f'SELECT * FROM review WHERE TaskId=? AND ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY ReviewId', (tid, tid))}
+    by = {r['ReviewId']: r for r in store.card_reviews(f'rv.TaskId=? AND rv.ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY rv.ReviewId', (tid, tid))}
     # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
     # (the deleted reader drew it so; the log drew the first row as a card of its own)
     def _card(rv):
@@ -1967,10 +1967,10 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
         # ...A SET OR A LIST (one call's rows, one Batch) is one card of all its rows, each with its tab's name (cardqueue.sets), never a post alone
         own = ks[c['review']].get('row') if c['review'] in ks else store.get_review(c['review'])
         if (batch := c.get('batch') or (own or {}).get('Batch')):
-            every = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (batch,)); rids = [r['ReviewId'] for r in every]
+            every = store.card_reviews('rv.Batch=? ORDER BY rv.ReviewId', (batch,)); rids = [r['ReviewId'] for r in every]
             if tabs is None: tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, tid).values() for t in ts}
             if (rs := [r for r in every if r['ReviewId'] not in ks]): c['views'] = {str(k): v for k, v in view_set(store, rs)['rows'].items()}
-        else: every = [r for r in (store.get_review(i) for i in rids if i not in ks) if r]
+        else: every = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))})", o) if (o := [i for i in rids if i not in ks]) else []
         # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
         tab = lambda i: {'Tab': tabs[i]} if batch and i in tabs else {}
         live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), 'view': view(store, r)} for r in every if r['ReviewId'] not in ks}

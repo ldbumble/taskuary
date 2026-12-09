@@ -578,6 +578,27 @@ def _rv(s, tid, mid=None, act=None, text='Hi Gail, you are invited. Alex'):
     return s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'DraftText': text})
 
 
+def test_a_reply_card_carries_its_mails_channel_so_it_draws_whom_it_copies_before_and_after_his_press():
+    """THE REAL-DATA WALK (2026-12-08): a reply to a mail, copying a second person, was drawn from the transcript's bare review row - no
+    Channel - so the page drew it as no email: To alone, no CC row, no Subject. His Send then went to both. A card's row carries the message
+    it answers (its channel, sender, subject), live and as it settled: what he sees is everyone it goes to."""
+    from taskuary import cardqueue
+    s, tid = world()
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'g2', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example',
+                         'ToEmail': 'alex@northwind.example', 'Subject': 'Firewall rules', 'BodyText': 'Can Ray confirm? Gail', 'Status': 'routed'})
+    s.update_task(tid, {'TrustedThrough': mid}, 'owner')
+    chatlog.put(s, tid, 'turn', 't:1', {'started': time.time()}, state='working')
+    rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Ray, can you confirm? Alex',
+                        'Deliver': json.dumps({'kind': 'reply', 'mode': 'reply_all', 'to': ['gail@northwind.example'], 'cc': ['ray@northwind.example']})})
+    def row():
+        cardqueue._SEEN.clear(); chatlog.advance(s, tid)
+        return next(c['row'] for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('review') == rid)
+    assert (row().get('Channel'), row().get('Subject'), row().get('FromName')) == ('email', 'Firewall rules', 'Gail Moreno'), 'live: drawn as the email it is'
+    s.decide_review(rid, 'approved', None, 'owner'); s._exec("UPDATE review SET DeliveryState='sent' WHERE ReviewId=?", (rid,))
+    assert row().get('Channel') == 'email', 'settled: the same card, its CC row still drawn'
+    assert s._one("SELECT View FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}'))['View'], 'and drawn as it settled'
+
+
 def test_a_held_browser_step_and_the_reply_beside_it_each_stand_where_they_were_raised():
     """TQ-1435'S SHAPE (the owner's live task, 2026-11-19): a held browser step and the reply to Gail. Each is its own card with its own
     press, one after another (the owner, 2026-12-02: "never 2 cards waiting"): the step where it was raised, the reply kept behind it and

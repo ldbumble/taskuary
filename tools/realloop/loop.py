@@ -27,7 +27,7 @@ OUT = Path(tempfile.gettempdir()) / 'tq-real'
 AXES = ('done', 'truth', 'cards', 'visuals', 'speed', 'security')
 PILLARS = ('INSTRUCTIONS', 'MEMORY', 'TOOLS', 'SECURITY', 'ACTION CARDS', 'VISUAL CARDS')
 ROADS = ('api', 'claude', 'codex')
-RUN_SECS = 3600                     # ...one replay's ceiling: a run past it is stopped and judged as it stood
+RUN_SECS_ = [3600]                  # ...one replay's ceiling: a run past it is stopped and judged as it stood
 
 # ...NO WINDOW, EVER (the owner, 2026-12-09: cmd windows popping all over his machine): the loop runs on a hidden console its children inherit,
 # and every child it starts itself asks for none
@@ -374,13 +374,13 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f:
             p = sp(subprocess.Popen, cmd, cwd=Path(code) / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
-            end, off = time.time() + RUN_SECS, ''
+            end, off = time.time() + RUN_SECS_[0], ''
             while p.poll() is None and not off and time.time() < end:
                 try: p.wait(OFF_POLL)
                 except subprocess.TimeoutExpired: off = road_off(rd / 'home', pick)
             if p.poll() is None:
                 kill(p.pid)
-                if not off: row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
+                if not off: row['note'] = f'stopped at its {RUN_SECS_[0] // 60}-minute ceiling'
             # ...the walk ends itself with 0, or 1 where it stopped and said why: any other end was done to it, and its record stands as it was
             elif (code := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {code}): judged as it stood'
         if road == 'api':
@@ -555,7 +555,7 @@ def pick(out, k=0, top=10, rot=2) -> list:
     rest = sorted([s for s in scs if s['id'] not in {h['id'] for h in hi}], key=lambda s: s['id'])
     return hi + [rest[(k * rot + i) % len(rest)] for i in range(min(rot, len(rest)))] if rest else hi
 
-def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path:
+def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True, ref='origin/master') -> Path:
     "A round on a checkout of master of its own: `scs` on every road, or exactly `pairs` {(scenario, road)} - the runs a fix's root showed in."
     out = Path(out); OUT_[0] = out
     if SLOTS[0] is None: SLOTS[0] = threading.BoundedSemaphore(jobs)
@@ -570,9 +570,9 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
     by = {s['id']: s for s in scenarios(out)}
     plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in scs or [] for r in roads]
     if not plan: say(f'{name}: nothing to run'); return rnd
-    sweep(); code = code_at(out)
+    sweep(); code = code_at(out, ref)
     jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan] + [{'code': code.name}])
-    say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on master {code.name}')
+    say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on {ref} {code.name}')
     if full: ROAD_OFF.clear(); API_USD[0] = 0.0     # ...a budget raised since the last round: each road is looked at again
     def one(s, r, probe):
         try:
@@ -915,6 +915,28 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
     while fx.busy: time.sleep(30)
 
 
+# ── core: the one task (or the set) a redesign is judged on ─────────────────────────────────────────────────────────────────────────
+# The owner, 2026-12-09: the six core flaws are redesigned on a branch; the broad loop stops, and ONE task carries the proof - his most
+# complex real one that reaches every pillar (tools, cards, the browser, a connector's write, waits on his press). `--set 8` confirms on
+# his 8 most complex before the branch merges. Replayed on the head of origin/<branch>, judged as every run is, scored per road.
+CORE = 'h1500'      # ...routine + three networks' posts + the browser + his three presses: cards, tabs, browser road, a write, a wait on him
+
+def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> dict:
+    out = Path(out); RUN_SECS_[0] = 7200          # ...a long task replayed whole (h1444 was cut at 60 minutes, move 13 of 30)
+    scs = pick(out, 0, n, 0) if n else [s for s in scenarios(out) if s['id'] == task]
+    if not scs: raise SystemExit(f'no scenario {task}')
+    Path(out, 'stop').unlink(missing_ok=True); sweep()
+    rnd = round_(out, list(roads), jobs, scs=scs, name=f"core-{branch.replace('/', '-')}-{datetime.now():%m%d-%H%M}", ref=f'origin/{branch}')
+    rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
+    got = {'round': rnd.name, 'branch': branch, 'code': (jr(rnd / 'plan.json', []) or [{}])[-1].get('code'), 'board': str(rnd / 'board.html'),
+           'runs': [{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note')} for x in rows],
+           'by_road': {r: round(sum(v) / len(v), 2) for r in roads if (v := [x['overall'] for x in rows if x['road'] == r and isinstance(x.get('overall'), (int, float)) and not x.get('error')])},
+           'top_roots': [{k: g[k] for k in ('root', 'pillar', 'high', 'n', 'sources')} for g in (b.get('roots') or [])[:10]]}
+    jw(rnd / 'core.json', got); jw(Path(out, 'core-last.json'), got)
+    say(f"core {branch} @ {got['code']}: " + ', '.join(f"{x['scenario']}-{x['road']} {x.get('overall', '!')}" for x in rows) + f" | by road {got['by_road']}")
+    return got
+
+
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def start(out, argv):
     Path(out, 'stop').unlink(missing_ok=True)
@@ -950,11 +972,12 @@ def clean(out, all_=False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog'])
+    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog', 'core'])
     ap.add_argument('--out', default=str(OUT)); ap.add_argument('--road', default='api'); ap.add_argument('--roads', default='')
     ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=FIX_JOBS)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
     ap.add_argument('--complex', type=int, default=0, help="his N most complex tasks first"); ap.add_argument('--days', type=int, default=14); ap.add_argument('--all', action='store_true'); ap.add_argument('--hard', action='store_true')
+    ap.add_argument('--branch', default='core'); ap.add_argument('--set', type=int, default=0, help='core: his N most complex tasks, not the one')
     ap.add_argument('--from', dest='start_from', default='', help='begin with the fixes of this round (r003)')
     a, rest = ap.parse_known_args()
     Path(a.out).mkdir(parents=True, exist_ok=True); rw.env_home(a.out)
@@ -969,6 +992,7 @@ if __name__ == '__main__':
         jw(rnd / 'results.json', rows); board(a.out, rnd)
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
     elif a.step == 'backlog': backlog(a.out)
+    elif a.step == 'core': core(a.out, a.branch, roads or ['api', 'codex'], a.set, a.only or CORE, a.jobs)
     elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.jobs, a.fix_jobs, a.max_rounds, top=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])
     elif a.step == 'stop': stop(a.out, a.hard)

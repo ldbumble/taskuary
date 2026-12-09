@@ -8709,6 +8709,7 @@ def save_connector(body: ConnectorBody):
         discovery['said'] = 'connected · ' + (f"its models: {', '.join(dict.fromkeys(ms))}" if ms else "its gateway's own model - pick others under Settings")
     from .docsync import sync_connections
     sync_connections(store, ACTOR)
+    keptlists.soon()                     # ...a card connected: what it needs installed behind it, before its first use (deps.ensure)
     return {'ok': True, 'connectorId': cid, 'discovery': discovery}
 
 @app.get('/api/connectors/{cid}/uses')
@@ -8744,7 +8745,7 @@ def deps_list():
     can, why = deps.can_install()
     return {'can_install': can, 'why': why, 'python': sys.executable, 'frozen': deps.frozen(),
             'where': str(deps.packages_dir()) if deps.frozen() else sys.executable,
-            'packages': {k: {'name': deps.pip_name(k), 'installed': deps.installed(k),
+            'packages': {k: {'name': deps.pip_name(k), 'installed': deps.installed(k), **deps.state(k),
                              'bundled': deps.frozen() and k in deps.BUNDLE} for k in deps.OPTIONAL}}
 
 

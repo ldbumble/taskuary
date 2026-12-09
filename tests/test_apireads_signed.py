@@ -200,12 +200,14 @@ class StillOnlyReads(unittest.TestCase):
         self.assertEqual(guard.WRITE_ONLY_CONFIG['netsuite'], ('consumer_secret',))
         self.assertEqual(guard.masked_config({'Type': 'plaid', 'ConfigJson': json.dumps({'client_id': 'c', 'access_token': 'access-1'})})['ConfigJson'], '{"client_id": "c"}')
 
-    def test_a_missing_library_says_which_extra(self):
+    def test_a_missing_library_says_which_and_the_cards_install(self):
+        from taskuary import deps
         from taskuary.deps import Missing
-        with mock.patch.dict(sys.modules, {'google.oauth2': None}), self.assertRaisesRegex(Missing, r'taskuary\[gcp\]'):
-            apireads._swap('gcp', apireads.table()['gcp'], {}, '{}')
-        with mock.patch.dict(sys.modules, {'jwt': None}), self.assertRaisesRegex(Missing, r'taskuary\[fhir\]'):
-            apireads._swap('cerner', apireads.table()['cerner'], CFG, 'k')
+        with mock.patch.object(deps, 'can_install', lambda: (False, 'no pip')):
+            with mock.patch.dict(sys.modules, {'google.auth': None}), self.assertRaisesRegex(Missing, r'google-auth is not installed.*install it from the Google Cloud card'):
+                apireads._swap('gcp', apireads.table()['gcp'], {}, '{}')
+            with mock.patch.dict(sys.modules, {'jwt': None}), self.assertRaisesRegex(Missing, r'PyJWT is not installed.*install it from the .* card'):
+                apireads._swap('cerner', apireads.table()['cerner'], CFG, 'k')
 
 
 class BingIsRetired(unittest.TestCase):

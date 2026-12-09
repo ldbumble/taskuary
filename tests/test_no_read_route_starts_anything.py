@@ -10,7 +10,7 @@ switched on with keys, their CLIs installed, a mailbox and its calendar. Each re
   - start or warm no agent: no session, no kept CLI, no adapter started ahead, no harness look,
   - read the settings table at most once.
 A route whose whole job is to reach out at his press (a sign-in's callback, a relay, an update) is named in REACHES with why - nothing else is."""
-import json, re, socket, sqlite3, subprocess, threading
+import sys, json, re, socket, sqlite3, subprocess, threading
 
 import pytest
 
@@ -63,6 +63,10 @@ def home(tmp_path, monkeypatch):
     # ...as on his computer: every AI CLI installed, the AI cards' harnesses on
     monkeypatch.setattr(pathcache, 'which', lambda cmd, *a, **k: str(tmp_path / f'{cmd}.exe'))
     monkeypatch.setattr(harness, 'ON', True)
+    # ...and as on CI's Mac, 2026-12-08: no card's package here yet - GET /api/mssql/drivers ran `pip install pyodbc` inside the request
+    from taskuary import deps
+    monkeypatch.setattr(deps, '_FETCHING', {}); monkeypatch.setattr(deps, 'installed', lambda p: False)
+    monkeypatch.setitem(sys.modules, 'pyodbc', None)
     yield s, ids
     s.close()
 

@@ -7,16 +7,18 @@ instances rarely have real certs. A raw "conn_str" overrides everything built.
 """
 
 
-def drivers() -> list:
-    """Installed SQL Server ODBC drivers, best (newest) first."""
+def drivers(use=False) -> list:
+    """Installed SQL Server ODBC drivers, best (newest) first. A read ([] while pyodbc is not here - deps.state says why); `use` waits for it."""
+    from . import deps
     from .db import pyodbc_
+    if not use and not deps.installed('pyodbc'): return []
     ds = [d for d in pyodbc_().drivers() if 'SQL Server' in d]
     return sorted(ds, key=lambda d: ('ODBC Driver' in d, d), reverse=True)
 
 
 def conn_str(cfg: dict) -> str:
     if cfg.get('conn_str'): return cfg['conn_str']
-    drv = cfg.get('driver') or (drivers() or ['ODBC Driver 17 for SQL Server'])[0]
+    drv = cfg.get('driver') or (drivers(use=True) or ['ODBC Driver 17 for SQL Server'])[0]
     parts = [f'DRIVER={{{drv}}}', f"SERVER={cfg.get('server') or 'localhost'}"]
     if cfg.get('database'): parts.append(f"DATABASE={cfg['database']}")
     if (cfg.get('auth') or 'windows') == 'windows': parts.append('Trusted_Connection=yes')

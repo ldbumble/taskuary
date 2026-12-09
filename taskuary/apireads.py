@@ -194,12 +194,10 @@ def _swap(t: str, s: dict, cfg: dict, key: str) -> str:
         j = _post_token(t, url, json={'identifier': cfg['user'], 'secret': key})
         tok, ttl = j.get('access_token') or j.get('token'), 600
     elif mode == 'gcp_sa':
-        try:
-            from google.oauth2 import service_account
-            from google.auth.transport.requests import Request
-        except ImportError:
-            from .deps import Missing
-            raise Missing('google.auth', 'the Google Cloud card needs google-auth - install it from the card, or run: pip install taskuary[gcp]') from None
+        from . import deps
+        deps.need('google.auth', 'Google Cloud')
+        from google.oauth2 import service_account
+        from google.auth.transport.requests import Request
         try: info = json.loads(key)
         except ValueError: raise RuntimeError('paste the whole service-account key file (the JSON) as the key') from None
         c = service_account.Credentials.from_service_account_info(info, scopes=[s['scope']])
@@ -208,10 +206,8 @@ def _swap(t: str, s: dict, cfg: dict, key: str) -> str:
     else:
         if mode == 'smart':
             _need(cfg, 'client_id')
-            try: import jwt
-            except ImportError:
-                from .deps import Missing
-                raise Missing('jwt', f"the {s['title']} card signs with PyJWT - install it from the card, or run: pip install taskuary[fhir]") from None
+            from . import deps
+            jwt = deps.need('jwt', s['title'])
             now = int(time.time())
             a = jwt.encode({'iss': cfg['client_id'], 'sub': cfg['client_id'], 'aud': url, 'jti': secrets.token_hex(16), 'iat': now, 'exp': now + 290},
                            _pem(key), algorithm='RS384', headers={'kid': cfg['kid']} if cfg.get('kid') else None)

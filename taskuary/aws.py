@@ -9,16 +9,8 @@ from loguru import logger
 
 
 def _boto3():
-    try: import boto3
-    except ImportError:
-        # `pip install taskuary[aws]` is a TRAP on an install whose metadata predates the
-        # extra (an editable install pins its dist-info at install time): pip prints
-        # "does not provide the extra 'aws'", says everything is already satisfied, and
-        # installs nothing. Naming the package itself always works.
-        from .deps import Missing
-        raise Missing('boto3', 'boto3 is not installed - the AWS card needs it. Install it from the '
-                               'card, or run: pip install boto3 (or re-run pip install -e .[aws] from the repo)')
-    return boto3
+    from . import deps
+    return deps.need('boto3', 'AWS')
 
 
 # One card, many regions. CloudWatch log groups exist PER REGION - the same account shows a

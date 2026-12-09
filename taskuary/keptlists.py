@@ -21,11 +21,11 @@ _STARTED: list = []
 
 def tick(store, sigs: dict, full: bool) -> None:
     "One pass: `full` asks everything again; else only what changed since `sigs` (card -> what it was asked as), which it keeps."
-    from . import assistant, calendar, clis, climodels, harness, llm, sandbox, sharing, signatures
+    from . import assistant, calendar, clis, climodels, deps, harness, llm, sandbox, sharing, signatures
     from .readonce import connectors
     jobs = [('harness looks', lambda: harness.look_all_soon(store)), ('the calendar', lambda: (assistant.refresh_agenda(store), calendar.refresh(store)))]
     slow = [('the wall', lambda: sandbox.why_not(fresh=True)), ('cli models', climodels.refresh), ('tool versions', clis.refresh_versions), ('signatures', lambda: signatures.refresh_due(store))]
-    jobs += [('share checks', lambda: sharing.refresh(store))]
+    jobs += [('share checks', lambda: sharing.refresh(store)), ('card packages', lambda: deps.ensure(store))]
     for name, f in (slow if full else []) + jobs:
         try: f()
         except Exception as e: logger.info(f'kept lists: {name} not refreshed - {e}')

@@ -327,12 +327,8 @@ def run_smb_move(cfg):
 # ── sftp: the server ─────────────────────────────────────────────────────────────────────────
 
 def _paramiko():
-    try: import paramiko
-    except ImportError:
-        from .deps import Missing
-        raise Missing('paramiko', 'paramiko is not installed - the SFTP card needs it. Install it from the '
-                                  'card, or run: pip install paramiko')
-    return paramiko
+    from . import deps
+    return deps.need('paramiko', 'SFTP')
 
 
 def fingerprint(key) -> str:

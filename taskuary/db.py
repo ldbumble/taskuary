@@ -120,14 +120,10 @@ def odbc_rows(cur, n: int) -> list:
 
 
 def pyodbc_():
-    """pyodbc, the one import every ODBC road makes (SQL Server's card and its reports and checks, an ODBC string on the database card). Missing,
-    it is installed in the background (deps.fetch) and the ImportError says so - still the kind the card's Install button reads (deps.missing)."""
-    try: import pyodbc
-    except ImportError as e:
-        from . import deps
-        if (why := deps.fetch('pyodbc')): raise ModuleNotFoundError(f'{e} - {why}', name='pyodbc') from e
-        raise
-    return pyodbc
+    """pyodbc, the one import every ODBC road makes (SQL Server's card and its reports and checks, an ODBC string on the database card). Its install
+    under way is waited for, a failed one said with the card's Install (deps.need)."""
+    from . import deps
+    return deps.need('pyodbc', 'SQL Server')
 
 
 def odbc(cs: str): return pyodbc_().connect(cs, timeout=10)

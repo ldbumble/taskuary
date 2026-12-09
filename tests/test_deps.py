@@ -5,6 +5,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from taskuary import deps, guard, server
+from taskuary.store import MemoryStore
 
 c = TestClient(server.app)
 
@@ -95,31 +96,41 @@ class DepsTests(unittest.TestCase):
 
     def test_aws_raises_the_kind_the_card_can_act_on(self):
         from taskuary import aws
-        real = __builtins__['__import__'] if isinstance(__builtins__, dict) else __builtins__.__import__
-        def no_boto(name, *a, **k):
-            if name == 'boto3': raise ImportError('no boto3')
-            return real(name, *a, **k)
-        with mock.patch('builtins.__import__', side_effect=no_boto):
+        with mock.patch.dict(sys.modules, {'boto3': None}), mock.patch.object(deps, 'can_install', lambda: (False, 'no pip here')):
             with self.assertRaises(deps.Missing) as cm: aws._boto3()
         self.assertEqual(cm.exception.package, 'boto3')
         self.assertIn('AWS card', str(cm.exception))
 
-    def test_a_sql_check_on_a_python_without_pyodbc_installs_it_in_the_background_once(self):
-        """His live log, 2026-12-08: an Advisor system check ran SQL Server on an app whose venv (made by uv: no pip in it) lacked pyodbc -
-        "No module named 'pyodbc'" every run, and nothing fetched it. Every ODBC road meets one import, which fetches it in the background
-        once a run (uv's pip for a venv with none) and says so; the card's Install reads the same error as before."""
-        from taskuary import reports
-        seen, ok = [], mock.Mock(returncode=0, stdout='Successfully installed pyodbc', stderr='')
-        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), \
-             mock.patch.object(deps, 'installed', lambda p: False), mock.patch('shutil.which', lambda n: 'C:/tools/uv.exe' if n == 'uv' else None), \
-             mock.patch.object(deps.spawn, 'run', side_effect=lambda cmd, **kw: (seen.append(cmd), ok)[1]):
-            for said in ('being installed in the background', 'could not be installed in the background - install it from its card'):
-                with self.assertRaises(ModuleNotFoundError) as cm: reports.run_mssql({'server': 'db.northwind.example', 'query': 'SELECT 1'})
-                self.assertEqual(cm.exception.name, 'pyodbc'); self.assertIn(said, str(cm.exception))      # ...its install over, still missing
-                deps._FETCHING['pyodbc'].join(5)
-        self.assertEqual(seen, [['C:/tools/uv.exe', 'pip', 'install', '--python', sys.executable, 'pyodbc>=4']])         # ...once a run
-        self.assertEqual(deps.missing(cm.exception).package, 'pyodbc')
+    def test_a_card_used_while_its_package_installs_waits_for_it_and_works(self):
+        """His live app, 2026-12-08: pyodbc was missing, the press installed it in the background and said "the next run has it" - and his
+        SQL check failed meanwhile. A use waits for the install under way (one, however many wait) and goes on with the package; a read
+        meanwhile says it is installing, and never installs."""
+        import threading, time, types
+        from taskuary import db, mssql
+        here, fake, gate = [], types.ModuleType('pyodbc'), threading.Event()
+        fake.drivers = lambda: ['ODBC Driver 18 for SQL Server']
+        def pip(cmd, **kw):
+            gate.wait(5); time.sleep(0.2); sys.modules['pyodbc'] = fake; here.append(cmd)
+            return mock.Mock(returncode=0, stdout='Successfully installed pyodbc', stderr='')
+        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), mock.patch.dict(deps.FAILED, clear=True),              mock.patch.object(deps, 'installed', lambda p: sys.modules.get(p) is not None), mock.patch.object(deps.spawn, 'run', side_effect=pip):
+            s = MemoryStore(); s.save_connector({'Type': 'mssql', 'Name': 'Ledger DB', 'Active': 1, 'ConfigJson': '{}'}, 'owner')
+            deps.ensure(s)                                              # ...the clock, at start or his Connect
+            self.assertEqual((mssql.drivers(), deps.state('pyodbc')['state']), ([], 'installing'))      # ...a read: what is so, nothing started
+            got = []
+            uses = [threading.Thread(target=lambda: got.append(db.pyodbc_())) for _ in range(2)]
+            for t in uses: t.start()
+            gate.set()
+            for t in uses: t.join(10)
+            self.assertEqual(got, [fake, fake]); self.assertEqual(len(here), 1)
+            self.assertEqual((mssql.drivers(), deps.state('pyodbc')['state']), (['ODBC Driver 18 for SQL Server'], 'ready'))
 
+    def test_a_package_that_could_not_be_installed_says_why_and_the_way_on(self):
+        from taskuary import db
+        bad = mock.Mock(returncode=1, stdout='', stderr='No matching distribution found for pyodbc>=4')
+        with mock.patch.dict(sys.modules, {'pyodbc': None}), mock.patch.dict(deps._FETCHING, clear=True), mock.patch.dict(deps.FAILED, clear=True),              mock.patch.object(deps, 'installed', lambda p: False), mock.patch.object(deps.spawn, 'run', return_value=bad):
+            with self.assertRaises(deps.Missing) as cm: db.pyodbc_()
+            self.assertIn('No matching distribution', str(cm.exception)); self.assertIn('install it from the SQL Server card', str(cm.exception))
+            self.assertEqual((deps.missing(cm.exception).package, deps.state('pyodbc')['state']), ('pyodbc', 'failed'))
 
 if __name__ == '__main__':
     unittest.main()

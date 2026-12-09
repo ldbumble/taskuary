@@ -9,7 +9,6 @@ The driver is an optional extra (pip install taskuary[mongodb] / [redis] / [neo4
 says which one and offers Install (deps.Missing). Point each card at a read-only user and the ladder holds twice.
 """
 import json
-from .deps import Missing
 
 TYPES = ('mongodb', 'redis', 'neo4j')
 DRIVER = {'mongodb': ('pymongo', 'mongodb'), 'redis': ('redis', 'redis'), 'neo4j': ('neo4j', 'neo4j')}     # import name, pyproject extra
@@ -20,9 +19,8 @@ SCAN DBSIZE INFO PING TIME'''.split())
 
 
 def _driver(t: str):
-    mod, extra = DRIVER[t]
-    try: return __import__(mod)
-    except ImportError: raise Missing(mod, f'the {t} card needs its driver - install it from the card, or run: pip install taskuary[{extra}]') from None
+    from . import deps
+    return deps.need(DRIVER[t][0], TITLES[t])
 
 
 def _writes(o) -> list:

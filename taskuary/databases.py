@@ -158,9 +158,13 @@ def url_for(engine: str, cfg: dict) -> str:
 def runner(engine: str):
     """One executor per card, all the same code with the dialect bound."""
     def run(cfg):
-        from . import db
+        from . import db, deps
         try:
-            return db.run_report({**cfg, 'conn_str': url_for(engine, cfg)})
+            try: return db.run_report({**cfg, 'conn_str': url_for(engine, cfg)})
+            except ImportError as e:
+                if not (m := deps.missing(e, engine)): raise
+                deps.need(m.package, engine)                    # ...its install under way waited for, or one started - then the run again
+                return db.run_report({**cfg, 'conn_str': url_for(engine, cfg)})
         except ImportError as e:
             # ...A MISSING DRIVER IS THE CARD'S INSTALL BUTTON (deps.missing - round 3, 2026-11-22: it said "run: pip install ..." with no button,
             # where every other card offers the install): a driver the button cannot install is said in plain words

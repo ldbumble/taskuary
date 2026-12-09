@@ -79,9 +79,11 @@ class EveryOneIsARead(unittest.TestCase):
         self.assertEqual(tx.run.call_args.args[0], 'RETURN 1 AS ok'); sess.execute_write.assert_not_called()
         self.assertEqual(nj.GraphDatabase.driver.call_args.kwargs['auth'], ('neo4j', 'pw'))
 
-    def test_a_missing_driver_names_its_extra(self):
+    def test_a_missing_driver_names_it_and_its_cards_install(self):
+        "Missing where nothing here can install it (deps.need): the package by name, and the card's Install as the way on."
+        from taskuary import deps
         for t, mod in (('mongodb', 'pymongo'), ('redis', 'redis'), ('neo4j', 'neo4j')):
-            with self.subTest(t=t), mock.patch.dict(sys.modules, {mod: None}), self.assertRaisesRegex(Missing, rf'taskuary\[{t}\]'):
+            with self.subTest(t=t), mock.patch.dict(sys.modules, {mod: None}), mock.patch.object(deps, 'can_install', lambda: (False, 'no pip')),                  self.assertRaisesRegex(Missing, rf'{deps.pip_name(mod)} is not installed - the {nosql.TITLES[t]} card needs it - install it from the {nosql.TITLES[t]} card'):
                 nosql.RUN[t]({'command': 'PING'})
 
 

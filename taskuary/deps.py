@@ -142,20 +142,55 @@ def _pip(req: str) -> list:
     return [sys.executable, '-m', 'pip', 'install', '--no-input', req]
 
 
-_FETCHING = {}          # package -> its background install's thread, at most one each run
-def fetch(pkg: str) -> str:
-    """A package a card of his needs and this Python lacks, installed in the background like a normal app (the owner, 2026-11-09: "just install
-    in background and get it to work"), once a run -> the line that says so, '' where nothing here can install it (the card's Install says why)."""
-    if pkg not in OPTIONAL or not can_install()[0]: return ''
-    if (t := _FETCHING.get(pkg)) and not t.is_alive() and not installed(pkg):
-        return f'{pip_name(pkg)} could not be installed in the background - install it from its card'
-    if not t:
-        import threading
-        def go():
-            try: install(pkg)
-            except Exception as e: logger.warning(f'{pip_name(pkg)} could not be installed in the background - {str(e)[:300]}')
-        _FETCHING[pkg] = threading.Thread(target=go, name=f'install-{pkg}', daemon=True); _FETCHING[pkg].start()
-    return f'{pip_name(pkg)} is being installed in the background - the next run has it'
+# What each card needs to import, by its type - the clock (keptlists) has every connected card's installed, in THIS interpreter, before
+# its first use (the owner's live app, 2026-12-08: a press installed pyodbc into another Python and said "the next run has it")
+CARDS = {'mssql': ('pyodbc',), 'aws': ('boto3',), 'sftp': ('paramiko',), 'postgresql': ('sqlalchemy', 'psycopg2'), 'mysql': ('sqlalchemy', 'pymysql'),
+         'database': ('sqlalchemy',), 'mongodb': ('pymongo',), 'redis': ('redis',), 'neo4j': ('neo4j',), 'gcp': ('google.auth',),
+         'epic': ('jwt',), 'cerner': ('jwt',)}
+WAIT = 300              # seconds a card's use waits for its package's install under way
+_FETCHING, FAILED = {}, {}      # package -> its background install's thread (one a run); package -> why its install failed
+
+
+def fetch(pkg: str):
+    "A package this Python lacks, installed in the background like a normal app, once a run -> its install's thread (None: nothing to do here)."
+    if pkg not in OPTIONAL or installed(pkg) or not can_install()[0]: return None
+    if (t := _FETCHING.get(pkg)): return t
+    import threading
+    def go():
+        try: install(pkg); FAILED.pop(pkg, None)
+        except Exception as e:
+            FAILED[pkg] = str(e)[:300]; logger.warning(f'{pip_name(pkg)} could not be installed in the background - {FAILED[pkg]}')
+    t = _FETCHING[pkg] = threading.Thread(target=go, name=f'install-{pkg}', daemon=True); t.start()
+    return t
+
+
+def ensure(store) -> None:
+    "Every connected card's packages, in the background where this Python lacks them - on the kept lists' clock, at start and on Connect."
+    from .readonce import connectors
+    for c in connectors(store):
+        if c.get('Active'):
+            for pkg in CARDS.get(c.get('Type'), ()): fetch(pkg)
+
+
+def state(pkg: str) -> dict:
+    "A read: {'state': ready | installing | failed | missing, 'why'} - never installs."
+    if installed(pkg): return {'state': 'ready', 'why': ''}
+    if (t := _FETCHING.get(pkg)) and t.is_alive(): return {'state': 'installing', 'why': f'{pip_name(pkg)} is being installed'}
+    if pkg in FAILED: return {'state': 'failed', 'why': f'{pip_name(pkg)} could not be installed: {FAILED[pkg]}'}
+    return {'state': 'missing', 'why': f'{pip_name(pkg)} is not installed'}
+
+
+def need(pkg: str, card: str = ''):
+    """`pkg` imported for a card's USE: an install of it under way is waited for (WAIT s), a missing one installed first; one that could not be
+    installed -> Missing, saying why and the way on (the card's Install). Never on a read: those say state()."""
+    for again in (True, False):
+        try: return importlib.import_module(pkg)
+        except ImportError: pass
+        if not again or not (t := fetch(pkg)): break
+        t.join(WAIT); importlib.invalidate_caches()
+    st, on = state(pkg), f"the {card} card" if card else 'this card'
+    raise Missing(pkg, f"{st['why']} - {on} needs it" + (' - it is still installing, try again in a minute' if st['state'] == 'installing'
+                                                         else f' - install it from {on}'))
 
 
 def install(pkg: str, timeout: int = 900) -> dict:

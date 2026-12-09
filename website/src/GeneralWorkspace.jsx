@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -441,7 +441,7 @@ export function useConversation(tid, on) {
 // showed no time - its `at` was 1795135... and read as no date), else when it began
 const stampOf = (v) => { const d = typeof v === "number" ? new Date(v * 1000) : v ? new Date(String(v).replace(" ", "T")) : null; return d && !Number.isNaN(+d) ? d : null; };
 export const turnAt = (t) => stampOf(t?.at) || stampOf(t?.started);
-// ...and how long it ran: all of it, every turn drawn under this head (chatStream.ranUnder)
+// ...and how long it ran: all of it, every row drawn under this head (chatStream.turnHeads)
 const TurnTime = ({ t, secs }) => {
   const at = turnAt(t);
   if (!at) return null;
@@ -457,7 +457,7 @@ const useWaitClock = (on) => {
 // ...THE WORKING DOTS STAND OVER THE CHAT'S FOOT, never in a turn (Transient.jsx): the newest turn at work draws them there
 export { DotsSlot };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
-export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
+export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
   const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
@@ -496,7 +496,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
   if (dots && unborn({ drawn, said, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
-    {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
+    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
       {!!said && <SaidText text={said} mid={key} />}
@@ -630,14 +630,15 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
       ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
-  const runs = runFold(items);
+  const runs = runFold(items), heads = turnHeads(items, runs?.at);
   const rows = items.map((x, i) => {
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...A TURN AT WORK ALWAYS DRAWS ITS HEAD (2026-11-17: one that carried on after the agent's first message folded into the turn above - no
     // clock, no Stop x, and the head over it read that turn's "ran 27s"): only a finished turn after a turn folds into it
     // ...AND NEVER INTO ONE THAT FAILED (the Continue round, 2026-11-18): Try again's turn stands under the failure it is past, and folded, its head
     // went the moment it answered - its words left under the failure's head, with no time of their own
-    if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={folds(prev, x)} ran={ranUnder(items, i)} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
+    // ...AND ONE HEAD A TURN (turnHeads): a row it went on in under something appended while it worked draws none of its own
+    if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
       cards={cardsOf(x)} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;

@@ -284,12 +284,28 @@ export const runFold = (items) => {
   return at > 0 ? { at, n: starts.length } : null;
 };
 export const folds = (prev, x) => prev?.kind === "turn" && prev.state !== "failed" && x?.kind === "turn" && x.state !== "working" && x.state !== "starting";
-// ...AND THAT HEAD'S CLOCK IS ALL OF IT (the owner, 2026-11-23: "ran 1m 15s" over steps that went on for five minutes): every turn drawn under it,
-// run for run - each to its last step (chatlog.run_of) - so a wake hours later adds its own minutes, never the hours between. Seconds
-export const ranUnder = (items, i) => {
-  let s = 0;
-  for (let j = i; j < (items || []).length && (j === i || folds(items[j - 1], items[j])); j += 1) s += Number(items[j].ran) || 0;
-  return s;
+// ...AND A TURN HAS ONE HEAD (the owner, 2026-12-09: "Agent · <time> · ran Ns" drawn twice over one answer): what is appended while a turn works
+// stands above the rest of it, and the turn goes on in a row under it (chatlog._goes_on: `cont`, the row it continues) - that row is the same
+// turn, under the head its first drawn row carries, at work while any of its rows is. And that head's clock is all of it (the owner, 2026-11-23:
+// "ran 1m 15s" over steps that went on for five minutes): every row drawn under it, run for run - each to its last step (chatlog.run_of) - so a
+// wake hours later adds its own minutes, never the hours between. -> per turn row: {head: the index of the row that draws its head, ran: seconds
+// (on a head), live: a row under it at work (on a head)}. `at`: the index a run's own chat starts at (runFold) - nothing above it is its head
+const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
+const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
+export const turnHeads = (items, at = null) => {
+  const out = [], of = new Map();
+  (items || []).forEach((x, i) => {
+    if (i === at) of.clear();
+    if (x?.kind !== "turn") return;
+    const up = x.cont != null && of.has(x.cont) ? of.get(x.cont) : i !== at && folds(items[i - 1], x) ? out[i - 1].head : i;
+    // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
+    const head = up !== i && blank(items[up]) && x.cont != null ? i : up;
+    if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);
+    of.set(x.id, head);
+    out[i] = { head, ran: 0, live: false };
+    out[head].ran += Number(x.ran) || 0; out[head].live ||= LIVE_ROW(x);
+  });
+  return out;
 };
 // ...a helper's own steps among them (walk 5: "4 steps" stood five minutes while the helper under one of them did all the work)
 const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids || [])]);

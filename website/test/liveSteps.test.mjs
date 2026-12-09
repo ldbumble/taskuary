@@ -55,15 +55,45 @@ test("the turn's stamp: working m:ss while it runs, ran once it answered, nothin
 // THE OWNER, 2026-11-23: a head read "ran 1m 15s" while its steps went on for five minutes - the work went on in turns drawn under that head
 // (a second turn of the session, a wake, its answer filed after), and the head counted its own first part only
 test("a head's clock is every turn drawn under it, each to its last step - never the first part, never the gap before a wake", async () => {
-  const { folds, ranUnder } = await import("../src/chatStream.js");
-  const turn = (id, state, ran) => ({ kind: "turn", id, state, ...(ran != null ? { ran } : {}) });
+  const { folds, turnHeads } = await import("../src/chatStream.js");
+  const turn = (id, state, ran) => ({ kind: "turn", id, state, text: "said", ...(ran != null ? { ran } : {}) });
   const items = [{ kind: "line", id: "l1" }, turn("t1", "done", 75), turn("t2", "done", 180), turn("t3", "done", 45), { kind: "line", id: "l2" },
     turn("t4", "failed", 10), turn("t5", "done", 20), turn("t6", "working")];
   assert.deepEqual(items.map((x, i) => folds(items[i - 1], x)), [false, false, true, true, false, false, false, false]);
-  assert.equal(ranUnder(items, 1), 300, "75 + 180 + 45: all of it under the one head");
-  assert.equal(turnStamp({ start: 1, end: 1 + ranUnder(items, 1) * 1000 }), "ran 5m 0s");
-  assert.equal(ranUnder(items, 5), 10, "a failed turn's head is its own - Try again's turn stands under it with its own");
-  assert.equal(ranUnder(items, 6), 20);
+  const h = turnHeads(items);
+  assert.equal(h[1].ran, 300, "75 + 180 + 45: all of it under the one head");
+  assert.equal(turnStamp({ start: 1, end: 1 + h[1].ran * 1000 }), "ran 5m 0s");
+  assert.equal(h[5].ran, 10, "a failed turn's head is its own - Try again's turn stands under it with its own");
+  assert.equal(h[6].ran, 20);
+});
+
+// THE OWNER, 2026-12-09 (shape only): "Agent · <time> · ran Ns" drawn twice over one answer. Anything appended while a turn works - his line, a
+// note, a press, a card of its own - closes the row above it and the turn goes on in a row under it (chatlog._goes_on: `cont`); that row drew a
+// head of its own. One head a turn, on its first drawn row, counting all of it and at work while any of it is
+test("a turn has one head over every shape it is drawn in", async () => {
+  const { turnHeads } = await import("../src/chatStream.js");
+  const t = (id, o = {}) => ({ kind: "turn", id, state: "done", text: "", steps: [], ran: 5, ...o });
+  const heads = (items) => items.flatMap((x, i) => (x.kind === "turn" && turnHeads(items)[i].head === i ? [x.id] : []));
+  const line = { kind: "line", id: "l1" }, note = { kind: "note", id: "n1" }, card = { kind: "card", id: "c1" };
+  // ...text only, text and a card, text, steps and a card: one row, one head
+  assert.deepEqual(heads([line, t("a", { text: "Found them." })]), ["a"]);
+  assert.deepEqual(heads([line, t("a", { text: "Found them.", cards: [{ id: "c" }] })]), ["a"]);
+  assert.deepEqual(heads([line, t("a", { text: "Found them.", steps: [{ k: "tool" }], cards: [{ id: "c" }] })]), ["a"]);
+  // ...a turn a note split, and one a card of its own split: the row it went on in is the same turn
+  for (const mid of [note, card]) {
+    const items = [line, t("a", { text: "Looking.", steps: [{ k: "tool" }] }), mid, t("a+3", { cont: "a", text: "Found them.", ran: 7 })];
+    assert.deepEqual(heads(items), ["a"], `split by a ${mid.kind}`);
+    assert.equal(turnHeads(items)[1].ran, 12, "the head counts both rows");
+  }
+  // ...at work below: its head above says working
+  const going = [line, t("a", { text: "Looking." }), note, t("a+3", { cont: "a", state: "working" })];
+  assert.equal(turnHeads(going)[1].live, true);
+  // ...a turn his line was taken into (a held call's answer, a steer) goes on under his line: still one head
+  assert.deepEqual(heads([line, t("a", { text: "Looking." }), { kind: "line", id: "l2" }, t("a+3", { cont: "a", text: "Here they are." })]), ["a"]);
+  // ...whose first row had nothing yet: the row with something is the head (a head over nothing is never drawn)
+  assert.equal(turnHeads([line, t("a"), note, t("a+3", { cont: "a", text: "Found them." })])[3].head, 3);
+  // ...and a new turn his line began (the turn before gave way to it) is a turn of its own, with its own head
+  assert.deepEqual(heads([line, t("a", { text: "Looking." }), { kind: "line", id: "l2" }, t("b", { text: "Here they are." })]), ["a", "b"]);
 });
 
 

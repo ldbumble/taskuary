@@ -219,6 +219,20 @@ def test_a_folder_the_wall_keeps_from_every_agent_is_refused_with_the_fact(his):
     fake.grant.assert_not_called(); assert sandboxsetup.folders(s) == {}
 
 
+def test_the_card_reads_the_wall_as_last_looked_at_and_only_a_start_or_press_looks(monkeypatch):
+    """CI on macOS, 2026-12-08: GET /api/cli/wall started `sandbox-exec ... /usr/bin/true` on every read until one went - the wall's look is a
+    process there (a sign-in on Windows). A page reads the last look; a start, his Set up and the kept lists' clock look again."""
+    from taskuary import sandbox_mac
+    monkeypatch.setattr(sandbox, 'SEEN', {}); monkeypatch.setattr(sandbox_mac, '_OK', [])
+    monkeypatch.setattr(sandbox, 'platform', lambda: 'mac'); monkeypatch.setattr(sandbox_mac.os.path, 'exists', lambda p: True)
+    with mock.patch.object(spawn, 'run') as run:
+        run.return_value.returncode = 0
+        assert sandboxsetup.card() == {'walled': False, 'line': 'looking at the wall agents run in', 'press': ''} and not sandboxsetup.waits()
+        run.assert_not_called()
+        assert sandbox.why_not(fresh=True) == '' and run.call_count == 1
+        assert sandboxsetup.card()['walled'] and not sandboxsetup.waits() and run.call_count == 1
+
+
 def test_the_press_is_the_owners_alone():
     assert guard.denied('POST', '/api/cli/setup/wall') and not guard.denied('GET', '/api/cli/wall')
 

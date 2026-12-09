@@ -211,9 +211,10 @@ def broken() -> list:
 # --- the card, and the press
 
 def card() -> dict:
-    "The AI CLI agents card's one line about the wall, and its press ('Set up' or none). Reads only."
+    "The AI CLI agents card's one line about the wall, and its press ('Set up' or none). Reads only: the wall as last looked at."
     if not sandbox.platform(): return {'walled': False, 'line': sandbox.why_not(), 'press': ''}
-    if (why := sandbox.why_not()): return {'walled': False, 'line': why, 'press': 'Set up'}
+    if (why := sandbox.why_not()) is None: return {'walled': False, 'line': 'looking at the wall agents run in', 'press': ''}
+    if why: return {'walled': False, 'line': why, 'press': 'Set up'}
     if (b := sandbox.building()): return {'walled': False, 'line': b, 'press': ''}
     b = broken()
     return {'walled': True, 'press': '', 'broken': b,
@@ -243,7 +244,7 @@ def set_up(store=None) -> dict:
     if not p: return card()
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
-    if (why := sandbox.why_not()): return {**card(), 'error': why}
+    if (why := sandbox.why_not(fresh=True)): return {**card(), 'error': why}
     if store is not None: build(store)
     return card()
 
@@ -262,7 +263,7 @@ def build(store):
 def main() -> int:
     """`Taskuary.exe -m taskuary.sandboxsetup`: the installer's last step (installer/taskuary.iss) - Set up, where the wall is not up yet. Always
     0: a declined admin prompt leaves the install whole, and the app asks again at the first agent start."""
-    if sandbox.platform() == 'win' and sandbox.why_not(): print(set_up().get('error') or 'agents are walled in')
+    if sandbox.platform() == 'win' and sandbox.why_not(fresh=True): print(set_up().get('error') or 'agents are walled in')
     return 0
 
 # --- the folders he let agents into, for good
@@ -283,7 +284,7 @@ def walled_off(folder) -> str:
         return f"{folder} is inside {d}, which the wall keeps from every agent - where sign-ins are kept and Taskuary's own data are never opened, not even on a yes"
     return ''
 
-def _acl() -> bool: return sandbox.on() and sandbox.platform() == 'win' and not sandbox.why_not()
+def _acl() -> bool: return sandbox.on() and sandbox.platform() == 'win' and sandbox.why_not(fresh=True) == ''
 
 def _open(folder: str, write: bool):
     "The wall opened for `folder` where it is a Windows ACL (an ACE for the agents' user, inherited); Seatbelt allows what it does not deny."

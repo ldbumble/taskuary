@@ -1202,6 +1202,15 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertIn('networks', p); self.assertNotIn('network', p)
         self.assertEqual(p['networks']['items']['properties']['network']['enum'], list(agenttools.NETWORKS))
 
+    def test_one_draft_whose_words_come_as_paragraphs_is_one_card_with_those_words(self):
+        # a real-data replay, 2026-12-09: a LinkedIn post's text came as its five paragraphs and the card stood as the list printed
+        paras = [f'Northwind ships its ledger export, part {i}.' for i in range(1, 6)]
+        for a in ({'kind': 'post', 'network': 'linkedin', 'text': paras}, {'kind': 'post', 'networks': [{'network': 'linkedin', 'text': paras}]}):
+            said, err = tool(self.tid, 'propose', **a); self.assertFalse(err, said)
+            got = self.cards(); self.assertEqual(len(got), 1, got)
+            self.assertEqual(json.loads(got[0]['DraftText'])['text'], '\n\n'.join(paras))
+            self.s._exec("UPDATE review SET Status='superseded' WHERE TaskId=?", (self.tid,))
+
     def test_every_kind_is_one_card_waiting_for_his_press_and_nothing_goes_before_it(self):
         ran = []
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ran.append(cfg) or ('Posted', '')}), \

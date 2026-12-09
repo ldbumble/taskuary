@@ -1176,8 +1176,17 @@ def _apart(store, a: dict) -> dict:
     return {**{k: v for k, v in a.items() if k not in ('to', 'cc', 'why')}, 'items': [letter(i) for i in range(len(outs))]}
 
 
+# ONE DRAFT IS ONE DRAFT, HOWEVER ITS WORDS COME (a real-data replay, 2026-12-09: a LinkedIn post's `text` came as its five paragraphs, a list,
+# and the card stood as the list printed - five items for one draft): a card's words given as a list of parts are that one draft's paragraphs,
+# on the card itself, in an item, a network's entry or a version
+def _one_draft(a):
+    if isinstance(a, list): return [_one_draft(x) for x in a]
+    if not isinstance(a, dict): return a
+    return {k: '\n\n'.join(str(x).strip() for x in v if str(x).strip()) if k in ('text', 'body') and isinstance(v, list) and all(isinstance(x, str) for x in v)
+            else _one_draft(v) if k in ('items', 'networks', 'versions') else v for k, v in a.items()}
 def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     args = _arguments(args)
+    if TOOLS.get(name, ('',))[0] == 'propose': args = _one_draft(args)
     if name == 'propose' and args.get('versions') not in (None, '', []) and args.get('items') is not None:
         raise ValueError(refusal("`items` is one act to many people and `versions` one card's words to pick from - nothing was raised",
                                  'give the versions alone, or each person their own item'))

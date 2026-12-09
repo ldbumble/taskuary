@@ -395,6 +395,13 @@ def _handed(store, r: dict) -> str:
 # its own reading of Status, DecideNote, ActError and DeliveryState, and they drifted (a card set aside drawn "Dismissed", a press handed to the
 # agent drawn "ran"). The server says what the card IS, here, once; every surface draws `view`. The raw fields stay for editing only.
 MARKS = {'failed': 'failed', 'handed': 'handed', 'set_aside': 'aside', 'withdrawn': 'withdrawn'}
+def unbacked(r: dict) -> dict:
+    "{'unbacked': [claim, ...]} - the claims about him on card `r` that rest on nothing he can see (sources_of) - {} for none."
+    try: got = [x['claim'] for x in json.loads((r or {}).get('Sources') or '[]') if not x.get('backed')]
+    except (ValueError, TypeError, KeyError): got = []
+    return {'unbacked': got} if got else {}
+
+
 def view(store, r: dict, off=None) -> dict:
     """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post, found} of review row `r`. state: STATES; words: what became of it (did);
     mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
@@ -406,7 +413,7 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'found': f} if (f := r.get('Found')) else {}), **({'run': run} if (run := run_of(r)) else {})}
+            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
 
 # ...A COMMAND HIS PRESS STARTED IS THE CARD'S OWN STATE (his live task, 2026-12-08: pressed at 23:03, the command ran for an hour, and the card
@@ -450,7 +457,7 @@ def drawn(r) -> dict:
     # only "You dropped the email" was left - the basic flow's "no card gone from the canvas")
     st = {'set_aside': 'passed', 'failed': 'failed'}.get(state_of(r)) or ('withdrawn' if gone else 'passed' if r['Status'] == 'superseded'
                                                                           and r.get('DecidedBy') not in OWNER_ACTORS else r['Status'])
-    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **({'found': f} if (f := r.get('Found')) else {}),
+    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r),
             'at': r['CreatedAt'], 'decided': r.get('DecidedAt'), **({'was': {'text': words if r['Kind'] == 'action' else r['DraftText']}} if words and st in ('passed', 'withdrawn', 'pending', 'rejected') else {})}
 
 
@@ -699,6 +706,50 @@ def unmet(store, tid) -> bool:
 
 
 FOUND_MAX = 1200                 # ...what an agent found before a card: a few sentences
+
+
+# WHAT A CARD'S WORDS SAY ABOUT HIM RESTS ON SOMETHING HE CAN SEE (the replays, 2026-12-09: drafting posts in his voice, the agent wrote "I run IT"
+# from nothing it was given, and wrote of a video it never opened). Which words are a claim about him is the agent's to say, in the call's own
+# `sources`; what each rests on is read here off records: a message on this task, a line of what it was handed about him (memory.of_task, SOUL,
+# JOB, About you), or a file its own tool calls on this task opened (the chat's steps). One resting on nothing is kept unbacked, drawn so on
+# the card; a file it never opened is refused, with the fix.
+_MID = re.compile(r'\[?m(\d+)\]?', re.I)
+_PATHY = re.compile(r'[/\\]|\.\w{1,5}$')
+def _flat(x) -> str: return ' '.join(str(x or '').split()).casefold()
+def opened(store, tid) -> list:
+    "Every file a tool call of task `tid`'s agent named and that did not fail - its own record of steps (chatlog) - and each command it ran."
+    out = []
+    for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (int(tid),)):
+        try: b = json.loads(r['Body'] or '{}')
+        except ValueError: continue
+        if b.get('k') != 'tool' or b.get('status') == 'failed': continue
+        a = b.get('args') if isinstance(b.get('args'), dict) else {}
+        out += [str(x) for x in (b.get('file'), *(b.get('paths') or ()), *(a.get(k) for k in ('file_path', 'path', 'filePath', 'absolute_path', 'file', 'url')),
+                                 a.get('command') if isinstance(a.get('command'), str) else ' '.join(a.get('command') or ())) if x]
+    return out
+def sources_of(store, tid, given) -> list:
+    """[{claim, on, backed}] of a card call's `sources`, each checked against the records - ValueError (the fix) for a file not opened here."""
+    from .agenttools import refusal
+    from .brief import background
+    from . import memory
+    items = [x if isinstance(x, dict) else {'claim': x} for x in (given if isinstance(given, list) else [given] if given else [])]
+    known, seen, out = None, None, []
+    for x in items:
+        claim, on = ' '.join(str(x.get('claim') or '').split()), ' '.join(str(x.get('on') or x.get('from') or '').split())
+        if not claim: continue
+        if (m := _MID.fullmatch(on)): backed = (store.get_message(int(m[1])) or {}).get('TaskId') == int(tid)
+        elif on and _PATHY.search(on):
+            seen = opened(store, tid) if seen is None else seen
+            f, ps = on.replace('\\', '/').rstrip('/'), {t.rstrip('/') for p in seen for t in re.split(r'[\s"\'<>|;]+', p.replace('\\', '/')) if t}
+            if not any(t == f or t.endswith('/' + f) or ('/' in t or '.' in t) and f.endswith('/' + t) for t in ps):
+                raise ValueError(refusal(f'`sources` rests "{claim[:80]}" on {on}, which no tool call of yours opened on this task - nothing was raised',
+                                         'open it and read it, then raise the card again - or leave that claim out of the words'))
+            backed = True
+        else:
+            known = _flat(memory.of_task(store, tid) + '\n' + background(store)) if known is None else known
+            backed = bool(on) and _flat(on) in known
+        out.append({'claim': claim[:300], 'on': on[:300], 'backed': backed})
+    return out
 def _standing(store, tid) -> tuple:
     from . import landing
     rows = store._rows("SELECT ReviewId, DraftText, DraftAt FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
@@ -706,11 +757,12 @@ def _standing(store, tid) -> tuple:
 
 
 @contextmanager
-def raising(store, tid, then, todo=None, found: str = ''):
+def raising(store, tid, then, todo=None, found: str = '', sources=None):
     """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
     landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went).
     `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
-    put in his chat only once it carries them (chatlog.filing)."""
+    put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
+    card it raised."""
     from . import chatlog, landing
     was = _standing(store, tid)
     with chatlog.filing(store, tid):
@@ -721,6 +773,7 @@ def raising(store, tid, then, todo=None, found: str = ''):
     then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
+        if sources: store.set_review_found(rid, sources=json.dumps(sources))
         # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way
         # (workstreams.move_card) - and keeps it: cleared here, his Approve moved the task and woke nobody, the email owed (walk 25)
         if rid not in was[0] and then_of(store.get_review(rid)): continue

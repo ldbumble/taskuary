@@ -1216,10 +1216,11 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     then, todo, args = ((args or {}).get('after_press') or (args or {}).get('then'), (args or {}).get('todo'),
                         {k: v for k, v in (args or {}).items() if k not in ('after_press', 'then', 'todo')}) if raises else (None, None, args)
     found, args = (args.get('found'), {k: v for k, v in args.items() if k != 'found'}) if (cards := carded(name, args)) else ('', args)
+    sources, args = (card.sources_of(store, tid, args.get('sources')), {k: v for k, v in args.items() if k != 'sources'}) if raises else (None, args)
     # ...an email's to-do IS the line it fills (`slot` folded into `todo`, the card-tool design 2026-11-27; `slot` still read for a saved session)
     if todo and name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and not args.get('slot'): args = {**args, 'slot': str(todo).strip().strip('[]')}
     try:
-        with (card.raising(store, tid, then, todo, found) if cards else contextlib.nullcontext()):
+        with (card.raising(store, tid, then, todo, found, sources) if cards else contextlib.nullcontext()):
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
                 with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
@@ -1276,7 +1277,11 @@ for _t in TOOLS.values():
 # the prices, the connection's state and that no wallet was set, asked for the address - and, held at that question, he never heard any of it):
 # every call that raises a card or a question takes `found`, kept on the card's record (card.raising) and drawn as the agent's words above it
 SAID = {'type': 'string', 'description': 'what you found, as facts'}
+# ...AND WHAT ITS WORDS SAY ABOUT HIM RESTS ON SOMETHING (card.sources_of; the replays, 2026-12-09): kept on the card, a claim on nothing drawn unbacked
+SOURCES = {'type': 'array', 'items': {'type': 'object'}, 'description': "each claim the words make about him: [{claim, on: his memory's words, [mNN], or a file you opened}]"}
 for _t in (*(t for t in TOOLS.values() if t[0] == 'propose'), TOOLS['ask_owner']): _t[2]['properties']['found'] = SAID
+for _t in TOOLS.values():
+    if _t[0] == 'propose': _t[2]['properties']['sources'] = SOURCES
 def carded(name: str, a=None) -> bool:
     "Is a call of `name` one that puts a card or a question to him (its schema takes `found`)? A question taken back is none."
     return name in TOOLS and 'found' in TOOLS[name][2]['properties'] and not (isinstance(a, dict) and a.get('withdraw') is True)

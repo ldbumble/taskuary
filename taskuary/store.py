@@ -1463,6 +1463,8 @@ class SQLiteStore:
             if 'DraftWhy' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN DraftWhy TEXT')
             # ...and what its agent found before it raised the card that holds it (agenttools `found`): its words above that card, on every surface
             if 'Found' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Found TEXT')
+            # ...and what each thing its words say about him rests on (card.sources_of): a claim resting on nothing is drawn unbacked on it
+            if 'Sources' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Sources TEXT')
             # ...and WHEN ITS WORDS WERE WRITTEN, which is not when the card was raised: a reply owed is raised empty as its mail lands and
             # written later, and a line that came between read as one the draft never saw (proposals.written_past). NULL: written as raised
             if 'DraftAt' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN DraftAt TEXT')
@@ -6507,9 +6509,9 @@ class SQLiteStore:
     def set_review_next_step(self, rid, then):
         "The agent's own step after his press on review `rid` (card.raising), None for none."
         self._exec('UPDATE review SET NextStep=? WHERE ReviewId=?', (then or None, rid))
-    def set_review_found(self, rid, found):
-        "What its agent found before it raised review `rid`'s card (card.raising): the agent's words above it."
-        self._exec('UPDATE review SET Found=? WHERE ReviewId=?', (found, rid))
+    def set_review_found(self, rid, found=None, sources=None):
+        "What its agent found before it raised review `rid`'s card (card.raising): the agent's words above it - and what its claims rest on."
+        self._exec('UPDATE review SET Found=COALESCE(?, Found), Sources=COALESCE(?, Sources) WHERE ReviewId=?', (found, sources, rid))
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""

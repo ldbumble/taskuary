@@ -1150,7 +1150,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def setUp(self):
         import shutil
         from taskuary import outputs
-        self.s, self.tid, _ = world()
+        self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
         self.d = outputs.folder(self.tid); shutil.rmtree(self.d, True); self.d.mkdir(parents=True, exist_ok=True)
         (self.d / 'tools-compared.png').write_bytes(self.PNG); (self.d / 'notes.txt').write_text('sources')
@@ -1470,6 +1470,30 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         from taskuary import inboxes
         with self.assertRaises(RuntimeError) as e: inboxes.run_x_post({'text': 'z' * 281, '_card': {}})
         self.assertIn('this one is 281', str(e.exception))
+
+    def test_what_a_posts_words_say_about_him_rests_on_his_memory_a_message_or_a_file_it_opened(self):
+        """The replays, 2026-12-09: drafting posts in his voice the agent wrote "I run IT" from nothing it was given, and wrote about a video it
+        never opened. Which words are a claim about him is the agent's to say (`sources`); what each rests on is read off records: a line of his
+        memory or a message of this task backs it, one resting on nothing is kept and drawn unbacked on the card, and a file no tool call of its
+        own opened on this task is refused with the fix - opened, the same call raises the card."""
+        from taskuary import card, memory
+        memory.remember(self.s, 'I lead operations at Northwind', 'my role')
+        said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='I lead operations at Northwind, and I run IT. Our launch video is out.',
+                         sources=[{'claim': 'I lead operations at Northwind', 'on': 'I lead operations at Northwind'}, {'claim': 'I run IT', 'on': ''},
+                                  {'claim': 'the renewal uplift', 'on': f'[m{self.mid}]'}])
+        self.assertFalse(err, said)
+        rv, = self.cards()
+        self.assertEqual(card.view(self.s, rv)['unbacked'], ['I run IT', 'the renewal uplift'])     # ...that mail is on no task of his here
+        self.assertNotIn('sources', json.loads(rv['DraftText']), 'what the claims rest on is no part of what his press runs')
+        self.s._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (self.tid, self.mid))
+        self.assertEqual([x['backed'] for x in card.sources_of(self.s, self.tid, [{'claim': 'the uplift', 'on': f'm{self.mid}'}])], [True])
+        video = {'claim': 'the launch video shows the new ledger', 'on': 'launch/launch-video.mp4'}
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])
+        self.assertTrue(err); self.assertIn('launch/launch-video.mp4', said); self.assertIn('open it', said); self.assertEqual(len(self.cards()), 1)
+        self.s._exec("INSERT INTO chatlog (TaskId, Key, Kind, At, Body) VALUES (?,?,?,?,?)", (self.tid, 's:t:r1', 'step', 1.0, json.dumps(
+            {'k': 'tool', 'name': 'Read', 'file': '/work/tq/launch/launch-video.mp4', 'status': 'completed'})))
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='Watch the new ledger in our launch video.', sources=[video])
+        self.assertFalse(err, said); self.assertNotIn('unbacked', card.view(self.s, self.cards()[-1]))
 
     SIG = "----\nI'm building northwind.example to help people with their ledgers"
     def words(self, rv): return json.loads(rv['DraftText'])['text']
@@ -1834,6 +1858,8 @@ CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under
 # ...and the view's two general types, a plot (a Vega-Lite spec) and a flow (the owner, 2026-12-04: "all sorts of JSON visuals"): +120
 # ...and his mail's search, the read most turns start with (the walks, 2026-12-07: three find_tools before the first search): +400
 CORE_CHARS = 9_550
+# ...and what a card's claims about him rest on (`sources`; the replays, 2026-12-09: a role and a video nothing backed): +200
+CORE_CHARS = 9_750
 WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 

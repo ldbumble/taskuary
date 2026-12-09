@@ -54,7 +54,7 @@ import { BORDER, DIM, FAINT, INK, PANEL, PANEL2, mono } from "./theme.jsx";
 import "./generalWorkspace.css";
 import "./agentStepRows.css";
 import { ModelSelect, TaskuaryMark } from "./ui.jsx";
-import { label as btn } from "./buttons.js";
+import { label as btn, hint as btnHint } from "./buttons.js";
 import { placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import ConnectAi from "./ConnectAi.jsx";
@@ -503,8 +503,14 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
         {/* ...and while Taskuary tries it again by itself, its Cancel stands beside it - ONE line and one set of moves for the try, never a second
             "I couldn't start yet" line under it (the judge's look, 2026-11-20) */}
         {/* ...and a try that waits on Setup's Agent sandbox step lights that step, not a Try again that would only wait again (QueuedStart) */}
-        {newest && !!again && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>{onSetup ? <SetupMove /> : <AgainButton again={again} />}
+        {/* ...but where ITS AI CANNOT ANSWER NOW (the server's `off`: its budget spent, out of reach, resting) a Try again could only fail again:
+            the way on is another AI, by the picker at the task's head (`switch`: one is ready), whose pick goes on with the work (the owner, 2026-12-09) */}
+        {newest && !!again && (t.off ? t.switch && !!again.switchAi : true) && <div style={{ marginTop: 8, display: "flex", gap: 8 }}>{onSetup ? <SetupMove />
+          : t.off ? <button type="button" className="tq-chip primary" data-tq-turn-switch-ai="" title={btnHint("switch_ai")} onClick={again.switchAi}>{btn("switch_ai")}</button>
+          : <AgainButton again={again} />}
           {!!stopTries && <button type="button" className="tq-chip" data-tq-turn-stop-tries="" onClick={stopTries}>Cancel</button>}</div>}</div>}
+      {/* ...AND WHAT IT LEFT BEHIND, once, under its line (general.left_behind: files, branch, what is not committed - what its agent is told too) */}
+      {t.state === "failed" && !!t.behind && <div className="tq-aui-note" data-tq-turn-behind="">{t.behind}</div>}
       {/* ...what this turn asked him, where it asked it (the list's `asking.turn`): above its card, never at the chat's foot */}
       {ask}
       {/* ...what it left on him, at its FOOT, under its cards (design round 5, I3): said once they are pressed, it stood up over them - a line
@@ -669,7 +675,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onSent, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", seed = null, list = null, reloadList = null, start = null }) {
+  empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -725,7 +731,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });
     api.post(`/api/tasks/${task.TaskId}/again`).then((r) => setAgainAt(r.data?.ok ? null : { err: r.data?.why || "It could not start again." }))
       .catch((x) => setAgainAt({ err: errText(x) })).finally(() => reloadList?.()); }, [againAt, task.TaskId, reloadList]);
-  const again = useMemo(() => ({ go: againGo, ...againAt }), [againGo, againAt]);
+  const again = useMemo(() => ({ go: againGo, ...againAt, switchAi }), [againGo, againAt, switchAi]);
   // ...and what waits, taken back or sent in now - the server's word, read again at once (the list moves it, never the page)
   const dropLine = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); api.post(`/api/tasks/${task.TaskId}/waiting/${encodeURIComponent(l.id)}/drop`).catch(() => {}).finally(() => reloadList?.()); }, [task.TaskId, reloadList]);
   // ...resolves once the list is read again (the line gone from the strip) - with why, where it did not go now
@@ -913,7 +919,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
   checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, onChanged, seed = null, trustOnRow = false,
-  made = null }) {
+  made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
   // ...drawn on its first frame from what is held of it (chatOf) - a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
@@ -1191,7 +1197,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
         asking={asking} onAnswer={answerAsk}
         name={name}
-        acts={actsHere} onDraftDecided={refresh} seed={seed}
+        acts={actsHere} onDraftDecided={refresh} seed={seed} switchAi={switchAi}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
         came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} stopTries={chat ? stopTries : null} setupWait={chat && setupWait} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}

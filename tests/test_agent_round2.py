@@ -245,6 +245,27 @@ class StoppedTurnTests(unittest.TestCase):
         self.assertIn('agent-browser signup', sessionrecord.account(trace))
 
 
+    def test_a_failed_turn_says_under_its_line_what_it_left_and_its_agent_is_told_the_same(self):
+        """Round r003 (2026-12-09): a turn died after long work - its AI's budget ran out - and the chat held its folded steps and one red line:
+        nothing said what it left on disk. Under the line, Taskuary's own record: the files it wrote, its branch, what is not committed - the
+        same sentence its agent's next turn is told."""
+        import subprocess, tempfile, time
+        from pathlib import Path
+        from taskuary import chatlog, events, landing, outputs
+        s = MemoryStore(); tid = owner_task(s, 'Build the vendor export')
+        repo = Path(tempfile.mkdtemp())
+        git = lambda *a: subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', *a], check=True, capture_output=True)
+        git('init', '-q', '-b', 'main'); (repo / 'a.txt').write_text('a'); git('add', '.'); git('commit', '-qm', 'first')
+        landing.mark_start(s, tid, str(repo))
+        git('checkout', '-qb', 'vendor-export'); (repo / 'b.txt').write_text('b'); git('add', '.'); git('commit', '-qm', 'export'); (repo / 'c.txt').write_text('c')
+        chatlog.put(s, tid, 'turn', 't:1', {'started': time.time() - 60}, state='working')
+        (d := outputs.folder(tid)).mkdir(parents=True, exist_ok=True); (d / 'export.csv').write_text('x'); (d / 'notes.md').write_text('y')
+        general.file_turn(s, tid, [{'type': 'start', 'at': time.time() - 60}], general.FAILED_MARK + "Payworth AI's monthly budget is used up", why='budget')
+        [t] = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn']
+        left = t.get('behind') or ''
+        for want in ('export.csv', 'notes.md', "the task's files", 'vendor-export', '1 commit ahead of main', '1 file not committed'): self.assertIn(want, left)
+        self.assertIn(left, events.take(s, tid)[0], 'its agent is told the same sentence')
+
 # ── 7. search before asking ─────────────────────────────────────────────────────────────────
 def settled_task(s, title, did, status='done'):
     tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')

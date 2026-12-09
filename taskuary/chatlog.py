@@ -916,6 +916,25 @@ def _detail(store, aid: int) -> dict:
     except (TypeError, ValueError): return {}
 
 
+def no_ai(store, task: dict) -> dict:
+    """{off, switch} of a task whose newest turn failed, where the AI that ran it cannot take a call now (brainroute.off: its budget spent, out
+    of reach, resting on its limit): `off` its name and why - a Try again could only fail again - and `switch` where another AI is ready here
+    for this work, its way on (the owner, 2026-12-09: the AI picker at the task's head, whose pick goes on with the work). {} where it can."""
+    from . import agents, brainroute, general
+    pick, _ = brainroute.ran_pick(store, task['TaskId'])
+    if not (why := brainroute.off(store, pick)): return {}
+    ready = agents.coding_options(store) if str(task.get('Kind') or '').lower() in agents.CODING_KINDS else [{**o, 'value': o['pick']} for o in general.brain_options(store)]
+    return {'off': f'{brainroute._said(store, pick)} {why}', 'switch': any(o['value'] != pick and o.get('ready', True) for o in ready)}
+
+
+@_safe
+def left(store, tid: int, cid: int, line: str) -> None:
+    "What turn `cid` (its answer's comment) left behind as it stopped (general.left_behind): kept on its row, drawn once under its failed line."
+    with store.lock:
+        t = store.cx.execute("SELECT Key, Body FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 5", (int(tid),)).fetchall()
+    if (k := next((r['Key'] for r in t if json.loads(r['Body'] or '{}').get('answer') == f'comment-{int(cid)}'), None)): update(store, tid, k, behind=line)
+
+
 @_safe
 def failed(store, tid: int) -> None:
     "A try that failed ends where it failed (conversation.failed_try): the turn at work is over, failed - its line is the answer filed after."
@@ -2168,6 +2187,8 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         if (notice := cli_quota(last.get('fail'))):
             last.update(fail=notice, quota=True)
             if not at_work: ask = None
+        try: last.update({} if at_work else no_ai(store, task))
+        except Exception as e: logger.debug(f'chatlog: whether task {tid} can go on on another AI was not read - {e}')
     if ask and last:
         said = turn_words
         # ...IN THE TURN THAT ASKED IT (the real walk, 2026-11-19: the sender wrote again mid-question, and the new turn at work drew the old

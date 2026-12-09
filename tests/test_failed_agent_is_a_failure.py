@@ -178,6 +178,14 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         s, tid, line = self.turn(422, b'{"error": {"message": "Budget has been exceeded! Current cost: 60.0, Max budget: 60.0", "type": "budget_exceeded"}}')
         self.assertIn("HIPAA AI's monthly budget is used up", line); self.assertNotIn('demand', line)
         self.assertFalse(taskstate.retrying(s, tid))
+        # ...AND ITS FAILED LINE'S WAY ON IS ANOTHER AI, never a Try again that can only fail again (the owner, 2026-12-09): the AI picker at the
+        # task's head, where another is ready - and with none ready, no press that cannot work
+        from taskuary import brainroute, chatlog
+        card = brainroute.ran_pick(s, tid)[0]
+        for others, switch in (([{'pick': 'cli:codex'}], True), ([], False)):
+            with mock.patch.object(general, 'brain_options', side_effect=lambda st: [{'pick': card}, *others]):
+                t = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn'][-1]
+            self.assertEqual((t['state'], t.get('switch')), ('failed', switch)); self.assertIn('HIPAA AI', t.get('off') or '')
 
     def test_a_cards_codex_that_will_not_start_names_the_card_and_its_update_and_the_task_waits_for_it(self):
         """The owner's user, 2026-12-01: after an update every task on HIPAA AI failed in 3 s with "...codex.EXE isn't signed in on this machine

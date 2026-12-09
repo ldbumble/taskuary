@@ -313,16 +313,35 @@ def file_turn(store, tid: int, trace: list, line: str, why: str = '') -> int:
     # was lost - each taken off disk as it was read (the timeline stress round, 2026-11-18)
     try: sessionrecord.keep_turn(tid, rid, trace)
     except Exception as e: logger.warning(f'task {tid}: the steps of the cut turn were not kept with it - {e}')
+    wrote = []
     if (t0 := next((e.get('at') for e in trace[:1] if e.get('type') == 'start'), None)):
         from . import outputs
-        try: outputs.keep_turn(tid, rid, float(t0))
+        try: wrote = [f['path'] for f in outputs.keep_turn(tid, rid, float(t0))]
         except Exception as e: logger.debug(f'task {tid}: the files of the cut turn were not kept with it - {e}')
     # ...AND IT IS AN EVENT ON THE TASK (events.py): the turn after it hears that its ask is still owed, why it stopped, what it did and made
-    from . import events
-    why = why or failed_line(line)[1]
-    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid), made=made_line(tid), cut=not why)
+    from . import chatlog, events
+    why, left = why or failed_line(line)[1], left_behind(store, tid, wrote)
+    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid),
+                    made=' '.join(x for x in (left, made_line(tid)) if x), cut=not why)
     except Exception as e: logger.warning(f'task {tid}: the stopped turn was not written as an event - {e}')
+    # ...and his chat says the same under the turn's line (the owner, 2026-12-09): after a long turn died, what exists was in its folded steps only
+    if left: chatlog.left(store, tid, rid, left)
     return rid
+def left_behind(store, tid: int, wrote=()) -> str:
+    """WHAT A TURN THAT STOPPED LEFT BEHIND, from Taskuary's own records, no model: the files it wrote (outputs.keep_turn) and the checkout it
+    worked in - its branch, its commits, what is not committed. Its agent's next turn is told it (file_turn's event) and his chat draws it under
+    the turn's failed line: one fact, read the same by both. '' for nothing."""
+    from . import landing
+    out = [f"wrote {', '.join(wrote[:5])}{f' and {len(wrote) - 5} more' if len(wrote) > 5 else ''} in the task's files"] if wrote else []
+    try: s = landing.state(store, int(tid)) if landing.record(store, int(tid)).get('cwd') else None
+    except Exception as e: s = logger.debug(f'task {tid}: its checkout was not read - {e}')
+    if s and s['own']:
+        loose = len(landing.dirty(s['cwd']))
+        out.append(f"on branch {s['branch']} in {s['name']}, {plural(s['commits'], 'commit')} ahead of {s['base']}, "
+                   + (f"{plural(loose, 'file')} not committed" if loose else 'nothing uncommitted'))
+    elif s: out.append(f"on {s['base']} in {s['name']}, {plural(s['commits'], 'commit')} of its own")
+    return f"Before it stopped it {'; '.join(out)}." if out else ''
+
 def run_kept(store, tid: int) -> bool:
     """A CHAT'S LINES NOBODY IS TAKING GO IN WHEN ITS AGENT IS READY (the owner, 2026-11-11: "yes pending should go in when agent ready"): the turn
     that would have taken them went with the process - a restart - and they wait by the box. One turn takes them all, as a turn at its end

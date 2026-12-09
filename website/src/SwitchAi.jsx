@@ -2,7 +2,7 @@
 // me.. we need button on top of every task to change the backend of this both model, and provider of whatever is available in app"): one pill
 // naming the AI at work, its menu every AI ready here and each of its models (brainOptions.switchChoices), the current one ticked. A pick is
 // handed to `onPick({pick, model, label})` - Continue's own road on the server (_take_ai): what works it stops, the new AI takes the conversation.
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Box, Button, CircularProgress, Menu, MenuItem, Tooltip } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
@@ -17,14 +17,16 @@ const PILL = { fontSize: 11.5, fontWeight: 600, height: 26, minHeight: 26, py: 0
 // `ask`: what switchChoices reads - the AIs, the one at work - with each AI card's own models read here (ModelPick.useCardModels)
 // `off`: the AI at work stands in for one that is off (brainroute.stands_in) - "Running on Claude Code - HIPAA AI is off", said first
 // `title`: what the pill is for where it is not a task's hand-over (New's box: the AI the job starts on)
-export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, title: what = "" }) {
-  const [at, setAt] = useState(null), [open, setOpen] = useState({});
+// `opener`: a ref given the press that opens this menu - a failed line's "Use another AI" opens this one picker, never one of its own
+export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, title: what = "", opener = null }) {
+  const [at, setAt] = useState(null), [open, setOpen] = useState({}), pill = useRef(null);
+  if (opener) opener.current = () => pill.current && setAt(pill.current);
   const live = useCardModels(cardsOf(ask));
   const { rows, said, why } = switchChoices({ ...ask, live });
   const title = why || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");
   return <>
     <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0 }}>
-      <Button size="small" variant="outlined" sx={PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
+      <Button ref={pill} size="small" variant="outlined" sx={PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
         startIcon={busy ? <CircularProgress size={11} /> : <SwapHorizIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />}
         onClick={(e) => setAt(e.currentTarget)}>
         <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{busy ? "Handing over…" : said || "AI"}</Box>

@@ -639,6 +639,16 @@ def down(store, pick: str, tested: bool = True) -> str:
     return off(store, pick, tested) if mode(store) == 'auto' else ''
 
 
+def ran_pick(store, tid: int, tr=None, saved=None) -> tuple:
+    """(the pick that ran task `tid`'s last session, whether it is its saved session's): a general session saves its pick (store.save_session),
+    a pty session's transcript names its CLI - the newer of the two ran last. ('', False) for none."""
+    saved = store.saved_session(tid) or {} if saved is None else saved
+    tr = store.last_transcript(tid) if tr is None else tr
+    pick, when = str(saved.get('Pick') or ''), str(saved.get('UpdatedAt') or '')
+    if pick and (not tr or when >= str(tr['CreatedAt'] or '')): return pick, True
+    return (f"cli:{tr['Brain']}", False) if tr and tr['Brain'] else ('', False)
+
+
 def stands_in(store, task) -> str:
     """'Running on Claude Code - HIPAA AI is off' while this task's agent works on an AI standing in for one that is off - its live session's, else
     what its next start would open on (choose) - else '': what the AI pill at the task's head says."""

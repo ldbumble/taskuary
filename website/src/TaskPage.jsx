@@ -2098,6 +2098,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const aiNow = ranAi || will?.pick || "";
   const aiAsk = { coding: ["coding", "cli"].includes(String(t?.Kind || "").toLowerCase()), codingOptions, generalBrains, brainModels,
     current: aiNow, model: term?.model || detail?.ranOn?.model || will?.model || "", read: agentsRead, named: will?.brain || detail?.ranOn?.brain || "" }, aiChoices = switchChoices(aiAsk);
+  // ...and THE SAME PICKER IS A FAILED LINE'S WAY ON where its AI cannot answer now (the owner, 2026-12-09): its press opens this menu
+  const aiOpener = useRef(null), openAiMenu = useCallback(() => aiOpener.current?.(), []);
   const switchAi = async (o) => {
     const id = selected;
     if (!beginStart(id, "switch")) return;
@@ -2170,6 +2172,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   saidRef.current = saidDay;
   const remindHere = (at) => { setRemindSaid(saidRef.current); setRemindAt(at); };
   const notDone = !!t && !["done", "dropped"].includes(t.Status);
+  const openAi = notDone && aiChoices.said && !aiChoices.why ? openAiMenu : null;
   // THE TASK'S OWN RECOMMENDED MOVE (the owner, 2026-11-09: "the agents while running should recommend actions, no assistant" - "the agent is
   // the advisor", 2026-11-05): the one button the bar fills is the field this task's own read carries (`recommended`: its agent's turn and
   // its facts - a draft that waits, a run that is over, a failure's way past it), the same field the canvas's row fills from. No Advisor
@@ -2520,7 +2523,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                     logo={<ChannelIcon channel={rail?.channel || t.Source || "email"} sx={{ fontSize: 13 }} />} />
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
-                  {notDone && aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} />}
+                  {notDone && aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
                       buttons, each its popover (the owner, 2026-11-06: never at the bottom of the chat) */}
                   <HeadPop id="ai-used" title="AI used" icon={<TokenOutlinedIcon sx={{ fontSize: 16 }} />}><AiUsed taskId={t.TaskId} pop /></HeadPop>
@@ -2708,7 +2711,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                           card joins it wherever the task works in a checkout */}
                       {/* ...A RUN'S OWN TASK IS ITS RUN (serve.make_task): its page is the run's view, not a chat */}
                       {detail?.run ? <RunView key={`run:${t.TaskId}`} tid={t.TaskId} run={detail.run} /> :
-                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching}
+                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching} switchAi={openAi}
                         queued={!liveSession && queuedRow && !queuedRow.retryTurn ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         setupWait={!!queuedRow?.retryTurn && !!queuedRow.setup}
                         stopTries={queuedRow?.retryTurn ? () => api.delete(`/api/tasks/${t.TaskId}/dispatch`).then(() => { loadTasks(); loadDetail(t.TaskId); }).catch(() => {}) : null}

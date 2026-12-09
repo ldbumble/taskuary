@@ -2862,8 +2862,8 @@ def _ran_on(task_id: int, tr=None):
     'connector:7', 'gpt-5.4'), and a pty session's transcript carries the brain it ran. The newer of
     the two is what ran last, and a connector is named as the owner named it, not by its type."""
     saved = store.saved_session(task_id) or {}
-    pick, when = str(saved.get('Pick') or ''), str(saved.get('UpdatedAt') or '')
-    if pick and (not tr or when >= str(tr['CreatedAt'] or '')):
+    pick, kept = _brainroute().ran_pick(store, task_id, tr or {}, saved)
+    if kept:
         if pick.startswith('connector:'):
             c = store.get_connector(int(pick.split(':', 1)[1])) or {}
             name = c.get('Name') or c.get('Type') or 'AI connector'
@@ -2873,8 +2873,7 @@ def _ran_on(task_id: int, tr=None):
         from .harness import road
         return {'brain': name, 'model': ran_model(store, task_id, (pick, road(store, pick, install=False))) or runs(store, pick, saved.get('Model')), 'pick': pick}
     # ...with the pick it is in the AI pickers (`pick`), so the task's head marks the one at work (TaskPage's SwitchAi)
-    if tr and tr['Brain']: return {'brain': tr['Brain'], 'model': '', 'pick': f"cli:{tr['Brain']}"}
-    return None
+    return {'brain': tr['Brain'], 'model': '', 'pick': pick} if pick else None
 
 
 def _resumable(task_id: int):

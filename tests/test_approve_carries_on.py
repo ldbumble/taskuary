@@ -655,6 +655,22 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         self.assertNotIn('next turn', ans.get('next', ''), 'never told to wait for a press that already came')
         self.assertEqual(self.s.get_review(self.rid)['Status'], 'pending', 'the card stays, with its Send again (the way past it)')
 
+    def test_a_failed_press_is_answered_with_one_way_on_its_cards_own(self):
+        """A replay, 2026-12-09: a post card whose press failed stood with its error, and its held call was answered "It waits for a press
+        again" beside "what still applies is a new card of yours" - so the agent raised the post again over the standing card. The way on is
+        read off the card: one left standing is his to press again; only one its failure settled is answered with a new card."""
+        from taskuary import agenttools
+        act = lambda: self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool'})})
+        stands, over = act(), act()
+        self.s.review_act_failed(stands, 'the site refused the post', 'owner')
+        self.s.decide_review(over, 'approved', None, 'owner'); self.s.review_unhanded(over, 'superseded', 'the site refused the post', None)
+        ans = lambda *rids: json.loads(agenttools.came(self.s, list(rids), events.render(events.pending(self.s, self.tid), fresh=True)))
+        a, b = ans(stands), ans(over)
+        self.assertIn('press again', a['came_of_it']); self.assertFalse(a['ok'])
+        self.assertIn(f'rv{stands} stands', a['next']); self.assertNotIn('new card', a['next'], 'a card that waits for his press again is not also over')
+        self.assertEqual(b['next'], 'what still applies is a new card of yours', b)
+        self.assertEqual(self.s.get_review(stands)['Status'], 'pending')
+
     def test_the_owners_own_words_on_a_send_that_failed_reach_its_agent(self):
         """He rewrote the reply in the box and pressed Send, and the provider refused it: its agent heard "IT DID NOT GO" and nothing of his
         words - so the one it set up again went back to its own (the stress round, 2026-11-18). His words ride with the failure, as with a yes."""

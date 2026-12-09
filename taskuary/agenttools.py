@@ -892,7 +892,15 @@ def came(store, rids, said: str = None, base: dict = None) -> str:
     # ("done": "rv1 failed" under "ok": true read as an act that went)
     if any(x in ('pending', 'pressed') for x in state.values()):
         return _j({**(base or {}), 'not_done': f'{done} - nothing of it went', 'stands': said, 'next': 'what comes of his press reaches you as your next turn'})
-    if 'failed' in state.values(): return _j({**(base or {}), 'ok': False, 'not_done': done, 'came_of_it': said, 'next': 'what still applies is a new card of yours'})
+    # ...AND THE WAY ON AFTER A PRESS THAT FAILED IS ITS CARD'S, AS ITS RECORD STANDS (a replay, 2026-12-09: a post card whose press failed and
+    # stood told its agent "It waits for a press again" and, in the same answer, that what applies is a new card - which it raised, over the
+    # standing one): a card left standing is his to press again (rule 2: it stays on its card); only one settled by its failure is over
+    if 'failed' in state.values():
+        bad = [r for r in rows if state[r['ReviewId']] == 'failed']
+        stand = ', '.join(f"rv{r['ReviewId']}" for r in bad if card.state_of(r) == 'pending')
+        ways = ([f'{stand} stands on his screen with why it did not go, his to press again'] if stand else []) + \
+               (['what still applies is a new card of yours'] if any(card.state_of(r) != 'pending' for r in bad) else [])
+        return _j({**(base or {}), 'ok': False, 'not_done': done, 'came_of_it': said, 'next': '; '.join(ways)})
     return _j({**(base or {}), 'done': done, 'came_of_it': said})
 
 

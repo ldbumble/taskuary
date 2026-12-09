@@ -57,6 +57,21 @@ def test_a_start_while_the_wall_goes_on_waits_and_says_it_starts_by_itself(monke
         line = sandboxsetup.held(e.value)
     assert '1 of 3 done' in line and 'starts by itself' in line and 'Set up' not in line, line
 
+def test_the_wall_is_checked_for_a_process_started_ahead_as_for_a_start_and_nothing_is_started(monkeypatch):
+    "sandbox.stands: a place made since is mended before a kept connector is handed its task, and while the wall goes on his folders it waits as a start does."
+    from unittest import mock
+    from taskuary import sandbox
+    pol = {'home': '.', 'deny': [], 'back': []}
+    with mock.patch.object(sw, 'sid', return_value=b'S-1-5-21'), mock.patch.object(sw, 'mend', return_value=['made-since']) as mend, \
+         mock.patch.object(sw, 'Walled', side_effect=AssertionError('nothing starts')):
+        sw.stands(pol)
+        mend.assert_called_once_with(pol, b'S-1-5-21'); assert sw.LAST['mended'] == ['made-since']
+        monkeypatch.setitem(sandbox.BUILD, 'of', 3); monkeypatch.setitem(sandbox.BUILD, 'left', 2)
+        with pytest.raises(sandbox.WallError): sw.stands(pol)
+        mend.assert_called_once()
+        mend.side_effect = OSError(5, 'Access is denied'); monkeypatch.setitem(sandbox.BUILD, 'left', 0)
+        with pytest.raises(sandbox.WallError, match='could not be checked'): sw.stands(pol)
+
 def test_a_wall_in_an_older_stricter_shape_lets_starts_go_while_it_is_mended(monkeypatch):
     """The owner's live app, 2026-12-08: the deny on Taskuary's home changed shape (it may be listed now), and at his restart every agent was
     held "0 of 3 done" for the minutes the folder took - under a wall that already shut more. Starts wait only for a place not yet walled, and

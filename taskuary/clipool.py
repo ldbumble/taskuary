@@ -194,7 +194,9 @@ def _sweep():
     with _LOCK:
         idle = [k for k, lv in _POOL.items() if not lv.lock.locked() and (now - lv.used > GRACE or not lv.alive())]
         for k in idle: _POOL.pop(k).close()
+        dead = [k for k, lv in _SPARES.items() if k in _STARTS and not lv.alive()]
     for k in idle: logger.debug(f'clipool: closed {k} (idle or gone)')
+    for k in dead: ahead(k, _STARTS[k])              # ...one kept ready that died is started again, never handed out (_spare)
 
 
 def _reap():
@@ -371,21 +373,73 @@ def run(key: str, cmd: list, prompt: str, on_event, *, cwd=None, env=None, resum
                 lv.close(); raise
 
 
-# ── A SPARE FOR A ONE-SHOT ANSWER (the speed round, 2026-11-20): triage started a fresh `claude -p` for every arrival and paid its start-up
-# each time - 3-7 s of a 10-13 s verdict, measured on the real CLI. A one-shot call with no tools (a judgement: nothing it can do, so asking
-# again repeats nothing) now takes a process started ahead for its exact command, waiting for its one message, and starts the next one
-# for the call after. Taken whole, never shared: each answer is a conversation of its own. Kept apart from the pool's conversations, so a
-# spare never pushes an agent's out, and few: the oldest goes when there are more than SPARES.
-_SPARES: dict[str, Live] = {}
-SPARES = 2
+# ── STARTED AHEAD (the speed round, 2026-11-20): triage started a fresh `claude -p` for every arrival and paid its start-up each time - 3-7 s
+# of a 10-13 s verdict, measured on the real CLI; a new task's agent waited on its ACP connector the same way (his log, 2026-12-09: a start's
+# spawn 30-430 s with the computer busy). ONE POOL FOR BOTH: a process that carries nothing of who will use it - a one-shot's CLI waiting for
+# its one message (spare_turn), an ACP connector started and initialised (agents._acp_open) - is started ahead for its key, taken whole by the
+# next call for that key, and the next one started behind it. Never shared, never one that died; kept apart from the pool's conversations, so
+# one never pushes an agent's out, and few: the oldest of a kind (the key's first part) goes when there are more than SPARES.
+_SPARES: dict[str, object] = {}
+_AHEAD: dict[str, threading.Event] = {}      # key -> the start of one under way
+_STARTS: dict[str, object] = {}              # key -> how one kept ready while the app runs is started (ahead): the reaper's, for one that died
+SPARES = 4
+
+
+def _spare(key: str):
+    "The one started ahead for `key`, alive - None where there is none; one that died is closed, never handed out."
+    with _LOCK: lv = _SPARES.pop(key, None)
+    if lv is not None and not lv.alive(): lv.close(); lv = None
+    return lv
+
+
+def _keep(key: str, nxt, done=None) -> bool:
+    "Kept for the next call for `key` - or, where its start (`done`) was let go meanwhile (drop_spares, the app closing), closed."
+    with _LOCK:
+        if (wanted := done is None or _AHEAD.get(key) is done and not spawn.closing()):
+            old = [x for x in [_SPARES.pop(key, None)] if x]
+            _SPARES[key] = nxt
+            kind = [k for k in _SPARES if k.split(':')[0] == key.split(':')[0]]
+            for k in kind[:-SPARES]: old.append(_SPARES.pop(k)); _STARTS.pop(k, None)
+        else: old = [nxt]
+        if done is not None and _AHEAD.get(key) is done: _AHEAD.pop(key)
+    for x in old: x.close()
+    return wanted
+
+
+def ahead(key: str, start) -> bool:
+    """Start the next one for `key` in the background (`start()` -> it, ready) and keep it for whoever takes it (taken) - and from then on
+    while the app runs: one that dies is started again (_sweep). One start at a time for a key; False where one waits or is on its way."""
+    if spawn.closing(): return False
+    with _LOCK:
+        if key in _AHEAD or ((lv := _SPARES.get(key)) is not None and lv.alive()): return False
+        _AHEAD[key] = done = threading.Event(); _STARTS[key] = start
+    def go():
+        t0 = time.time()
+        try:
+            if _keep(key, start(), done): logger.info(f'clipool: {key} started ahead in {time.time() - t0:.1f}s - the next start takes it ready')
+        except Exception as e:
+            logger.info(f'clipool: nothing started ahead for {key} - {e}')
+            with _LOCK:
+                if _AHEAD.get(key) is done: _AHEAD.pop(key)
+        finally: done.set()
+    threading.Thread(target=go, daemon=True, name='clipool-ahead').start()
+    return True
+
+
+def taken(key: str):
+    """The one started ahead for `key`, its caller's now - None where there is none. One on its way is waited for: it is further along than
+    a start begun now (a second task that came while the first one's refill was starting paid a whole start beside it)."""
+    with _LOCK: on_its_way = _AHEAD.get(key) if key not in _SPARES else None
+    if on_its_way: on_its_way.wait()
+    return _spare(key)
 
 
 def spare_turn(key: str, cmd: list, prompt: str, on_event, *, cwd=None, env=None, cancel=None, timeout: float = None) -> tuple:
     """One answer on a fresh process for `cmd` - the spare started ahead when there is one - then the next spare started. (result, raw).
     A process that ended before or during the answer is replaced once and asked again, as nothing it was asked can have run."""
     cmd = list(cmd) + INPUT
-    with _LOCK: lv = _SPARES.pop(key, None)
-    if lv is not None and (not lv.alive() or time.time() - lv.used > GRACE): lv.close(); lv = None
+    lv = _spare(key)
+    if lv is not None and time.time() - lv.used > GRACE: lv.close(); lv = None
     try:
         for attempt in (1, 2):
             if lv is None: lv = Live(key, cmd, cwd, env, ())
@@ -395,18 +449,10 @@ def spare_turn(key: str, cmd: list, prompt: str, on_event, *, cwd=None, env=None
                 if attempt == 2: raise Ended(f'{RESTART_FAILED} ({e})') from e
     finally:
         if lv is not None: lv.close()
-        if cancel is None or not cancel.is_set(): _ready(key, cmd, cwd, env)
-
-
-def _ready(key: str, cmd: list, cwd, env):
-    "The next spare for this command, started now so its CLI is up by the next call."
-    try: nxt = Live(key, cmd, cwd, env, ())
-    except Exception as e: logger.debug(f'clipool: no spare started for {key} - {e}'); return
-    with _LOCK:
-        old = [x for x in [_SPARES.pop(key, None)] if x]
-        _SPARES[key] = nxt
-        while len(_SPARES) > SPARES: old.append(_SPARES.pop(next(iter(_SPARES))))
-    for x in old: x.close()
+        if cancel is None or not cancel.is_set():
+            # ...its CLI up by the next call: started here, in line - a Popen returns at once, and the call after may come before a thread would
+            try: _keep(key, Live(key, cmd, cwd, env, ()))
+            except Exception as e: logger.debug(f'clipool: no spare started for {key} - {e}')
 
 
 def spares() -> int:
@@ -506,5 +552,10 @@ def live() -> list:
 @atexit.register
 def shutdown():
     close('')
-    with _LOCK: gone = list(_SPARES.values()); _SPARES.clear()
+    drop_spares()
+
+
+def drop_spares() -> None:
+    "Close everything started ahead, and keep none of it ready from here on."
+    with _LOCK: gone = list(_SPARES.values()); _SPARES.clear(); _STARTS.clear(); _AHEAD.clear()
     for lv in gone: lv.close()

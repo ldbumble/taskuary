@@ -624,28 +624,132 @@ def test_every_road_reads_a_failure_by_one_function(said):
     with pytest.raises(type(f)): agents.raise_failure('codex', said, 'codex')
 
 
-# ── A CONNECTOR STARTED AHEAD (the speed round, 2026-11-20: every new task's agent waited ~1 s for claude's adapter to start) ──────────────
-def test_claude_s_adapter_runs_on_no_task_s_environment_and_the_next_task_opens_on_one_started_ahead(tmp_path, monkeypatch):
-    import time
-    log = tmp_path / 'acp.jsonl'
+# ── A CONNECTOR KEPT READY (the speed round, 2026-11-20; his log, 2026-12-09: a start's spawn 30-430 s inside the wall, the computer busy) ──
+SESSION_ENV = ('claudeCode', 'options', 'env')
+def _pooled(tmp_path, monkeypatch, **launch):
+    "A launch whose adapter takes a session's environment with the session, its starts counted by the thread that made them -> (launch, base, log, starts, open)."
+    from taskuary import sandbox, spawn
+    log, starts, real = tmp_path / 'acp.jsonl', [], spawn.agent
     monkeypatch.setenv('FAKE_ACP_LOG', str(log))
-    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': {'claudeCode': {'options': {'promptSuggestions': False}}}, 'adapter': 'claude-agent-acp@0'}
+    monkeypatch.setattr(spawn, 'agent', lambda *a, **k: starts.append(threading.current_thread().name) or real(*a, **k))
+    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': {'claudeCode': {'options': {'promptSuggestions': False}}}, 'adapter': 'claude-agent-acp@0',
+              'session_env': SESSION_ENV, **launch}
     base = {**os.environ}
-    open_for = lambda tid: agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': str(tid)}, None, 60, lambda *a: None, base=base)
-    try:
-        t = time.time(); a = open_for(1)
-        until(lambda: agents._ACP_SPARE, 5)                                    # ...the next one starting behind it
-        ahead = next(iter(agents._ACP_SPARE.values())).p.pid
-        b = open_for(2)
-        rows = [json.loads(l) for l in log.read_text().splitlines()]
-        assert [r['env'] for r in rows] == [{'TQ_TASK': '1'}, {'TQ_TASK': '2'}]      # ...each task's own part rides with its session
-        assert all(r['proc'] == {} for r in rows)                                       # ...never in the adapter's own process
-        assert b.p.pid == ahead != a.p.pid and rows[1]['pid'] == ahead                   # ...task 2 on the one started ahead
-        assert until(lambda: agents._ACP_SPARE, 5)                                                        # ...and a third already up for the next
-    finally:
-        for c in (locals().get('a'), locals().get('b')):
-            if c: c.close()
-        agents._close_spares()
+    open_for = lambda tid, base=base: agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': str(tid)}, None, 60, lambda *a: None, base=base)
+    return launch, base, log, starts, open_for
+def _kept() -> list: return [c.p.pid for c in clipool._SPARES.values() if c.alive()]
+MINE = threading.current_thread().name
+
+
+def test_a_task_s_start_takes_the_connector_kept_ready_and_starts_none_of_its_own_and_the_next_is_started_behind_it(tmp_path, monkeypatch):
+    """Every start paid its adapter's whole start - a process as the agents' user, the wall looked at, the adapter's initialize - before its
+    session began. One is kept started and initialised: a start takes it and only opens its session, and each task's own part rides with it."""
+    from taskuary import sandbox
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch)
+    asked = []
+    monkeypatch.setattr(sandbox, 'on', lambda: True); monkeypatch.setattr(sandbox, 'stands', lambda: asked.append(1))
+    sandbox.agent_home().mkdir(parents=True, exist_ok=True)
+    agents._acp_ready(launch['cmd'], base, 60)                         # ...as the launch does (prime_adapters)
+    first, = until(_kept, 10)
+    real, inits = acp.ACPClient.connect, []
+    with mock.patch.object(acp.ACPClient, 'connect', lambda c: inits.append(threading.current_thread().name) or real(c)):
+        a = open_for(1)
+        try:
+            assert a.p.pid == first and MINE not in starts                    # ...task 1 on the one kept ready: no process of its own
+            second, = until(_kept, 10)                                     # ...the pool refilled behind it, by itself
+            b = open_for(2)
+            try:
+                assert b.p.pid == second != first and MINE not in starts and len(starts) >= 2
+                assert until(_kept, 10) and not {first, second} & set(_kept())      # ...and a third up for the next
+            finally: b.close()
+        finally: a.close()
+    rows = [json.loads(l) for l in log.read_text().splitlines()]
+    assert [r['env'] for r in rows] == [{'TQ_TASK': '1'}, {'TQ_TASK': '2'}]      # ...each task's own part rides with its session
+    assert all(r['proc'] == {} for r in rows)                                       # ...never in the adapter's own process
+    assert MINE not in inits          # ...initialised once, as it was started
+    assert len(asked) == 2            # ...and each was asked of the wall what a start is, as it was handed its task (sandbox.stands)
+
+
+def test_a_connector_kept_ready_for_another_launch_or_behind_another_wall_is_not_this_start_s(tmp_path, monkeypatch):
+    "What a kept connector was started with is its key: a changed environment (a card's key, his PATH) or command starts its own; one walled by an agents' user since made again is closed, never handed out."
+    from taskuary import sandbox
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch, ahead=False)
+    agents._acp_ready(launch['cmd'], base, 60)
+    kept, = until(_kept, 10)
+    a = open_for(1, {**base, 'TQ_CARD': 'another'})
+    try: assert a.p.pid != kept and starts.count(MINE) == 1 and _kept() == [kept]       # ...its own start; the kept one still the first launch's
+    finally: a.close()
+    monkeypatch.setattr(sandbox, 'stamp', lambda: 'S-1-5-21-another')
+    b = open_for(2)
+    try: assert b.p.pid != kept and starts.count(MINE) == 2 and until(lambda: not ran_alive(kept), 10)
+    finally: b.close()
+
+
+def ran_alive(pid: int) -> bool:
+    try: os.kill(pid, 0); return os.waitpid(pid, os.WNOHANG)[0] == 0 if os.name == 'posix' else True
+    except (OSError, ChildProcessError): return False
+
+
+def test_a_connector_kept_ready_that_died_is_replaced_and_never_handed_out(tmp_path, monkeypatch):
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch, ahead=False)
+    agents._acp_ready(launch['cmd'], base, 60)
+    dead, = until(_kept, 10)
+    spare = next(iter(clipool._SPARES.values())); spare.p.kill(); spare.p.wait(10); until(lambda: not spare.alive(), 10)
+    a = open_for(1)
+    try: assert a.p.pid != dead and a.alive() and starts.count(MINE) == 1       # ...a start of its own, never the dead one
+    finally: a.close()
+    agents._acp_ready(launch['cmd'], base, 60)
+    dead, = until(_kept, 10)
+    spare = next(iter(clipool._SPARES.values())); spare.p.kill(); spare.p.wait(10); until(lambda: not spare.alive(), 10)
+    clipool._sweep()                                                            # ...and the pool's own clock starts the next in its place
+    assert until(_kept, 10) and dead not in _kept()
+
+
+def test_a_start_that_comes_while_the_next_connector_is_on_its_way_waits_for_that_one(tmp_path, monkeypatch):
+    "Two tasks a moment apart: the second came while the refill was starting and paid a whole start beside it. It takes the one on its way."
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch, ahead=False)
+    slow = {**base, 'FAKE_ACP_SPAWN': '1'}
+    agents._acp_ready(launch['cmd'], slow, 60)
+    a = open_for(1, slow)
+    try: assert MINE not in starts and len(starts) == 1
+    finally: a.close()
+
+
+def test_a_kept_connector_stays_kept_while_the_wall_cannot_be_built_and_the_start_waits_as_any_does(tmp_path, monkeypatch):
+    "A connector started before the wall went on his folders again is handed no task while it does: the start is held as a cold one is (WallError)."
+    from taskuary import sandbox
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch)
+    agents._acp_ready(launch['cmd'], base, 60)
+    kept, = until(_kept, 10)
+    monkeypatch.setattr(sandbox, 'on', lambda: True)
+    monkeypatch.setattr(sandbox, 'stands', mock.Mock(side_effect=sandbox.WallError('the wall is still going on your folders (1 of 3 done)')))
+    with pytest.raises(sandbox.WallError): open_for(1)
+    assert _kept() == [kept] and MINE not in starts
+
+
+def test_what_rides_with_a_session_on_a_kept_connector_is_what_the_wall_lets_into_a_process_of_its_own(tmp_path, monkeypatch):
+    "A session's environment handed over the pipe passed no wall: his own token, or a config folder of his, rode in where a start of its own drops them."
+    from taskuary import sandbox
+    launch, base, log, starts, open_for = _pooled(tmp_path, monkeypatch, ahead=False)
+    monkeypatch.setattr(sandbox, 'on', lambda: True); monkeypatch.setattr(sandbox, 'stands', lambda: None)
+    env = {**base, 'TQ_TASK': '1', 'TASKUARY_TOKEN': 'his-own-token', 'CLAUDE_CONFIG_DIR': str(tmp_path / 'his-claude')}
+    a = agents._acp_open('claude', launch, str(tmp_path), env, None, 60, lambda *a: None, base=base)
+    a.close()
+    assert json.loads(log.read_text().splitlines()[0])['env'] == {'TQ_TASK': '1'}
+
+
+def test_a_coding_session_opens_on_the_kept_connector_as_a_chat_agent_s_does():
+    "One road: a coding task's session hands the open its launch's own environment beside its session's, so the same pool serves it."
+    from taskuary import acpcoding
+    sess = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
+    sess.profile, sess.args, sess.model, sess.agent, sess.label, sess.task_id, sess.cwd, sess.sid = {'cmd': 'claude'}, [], None, 'coding', 'coding', 7, '.', 's7'
+    sess.mode = 'full'
+    with mock.patch.object(agents, 'acp_launch', return_value={'cmd': ['adapter'], 'env': {'CLAUDE_CODE_EXECUTABLE': 'claude'}}):
+        _prof, _launch, env, base = sess._launch()
+    assert env['TASKUARY_TASK'] == '7' and 'TASKUARY_TASK' not in base and base['CLAUDE_CODE_EXECUTABLE'] == 'claude'
+    assert agents._in({'claudeCode': {'options': {'settings': 'f'}, 'x': 1}}, SESSION_ENV, {'A': '1'}) == \
+        {'claudeCode': {'options': {'settings': 'f', 'env': {'A': '1'}}, 'x': 1}} and agents._in(None, ('env',), {}) == {'env': {}}
+    assert agents.clis_mod.ADAPTERS['claude']['session_env'] == SESSION_ENV and 'session_env' not in agents.clis_mod.ADAPTERS['codex']
 
 
 def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_ai_card_s_does():
@@ -729,12 +833,12 @@ def test_no_connector_is_started_ahead_through_npx_while_taskuary_s_own_copy_of_
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...no fetch going (it failed, no npm): the next start is this launch too
     monkeypatch.setattr(agents.acpadapter, '_FETCHING', {ad['pkg']: agents.acpadapter.threading.Event()}); monkeypatch.setattr(agents.acpadapter, 'kept', lambda a: '/opt/kept/claude-agent-acp')
     assert agents.acp_launch({'cmd': 'claude'})['ahead'] is True            # ...its own launcher
-    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': 'claude-agent-acp@0', 'ahead': False}
+    launch = {'cmd': FAKE, 'env': {}, 'mode': '', 'meta': None, 'adapter': 'claude-agent-acp@0', 'ahead': False, 'session_env': SESSION_ENV}
     base = {**os.environ}
     a = agents._acp_open('claude', launch, str(tmp_path), {**base, 'TQ_TASK': '1'}, None, 60, lambda *a: None, base=base)
     try:
-        time.sleep(0.5); assert not agents._ACP_SPARE and not [t for t in threading.enumerate() if t.name == 'acp-spare']
-    finally: a.close(); agents._close_spares()
+        time.sleep(0.5); assert not clipool._SPARES and not clipool._AHEAD        # the sleep is the point: nothing to wait for where nothing may start
+    finally: a.close()
 
 
 def test_a_slow_start_says_its_phases_on_a_slow_line_of_the_log(tmp_path, monkeypatch):

@@ -103,6 +103,26 @@ class TheStartGoesThroughTheWall(unittest.TestCase):
             with self.assertRaises(sandbox.WallError): spawn.agent(['cli'], task=7)
         pop.assert_not_called()
 
+    def test_a_process_started_ahead_is_asked_what_a_start_is_before_it_is_handed_its_task(self):
+        """A connector kept ready (agents._acp_spare) was walled as it started, and its task starts later: the wall is asked again then - can it
+        be built now, his settings as they are today, and on Windows every place made since walled - and nothing is started for the asking."""
+        seen = []
+        win = types.SimpleNamespace(stands=lambda p: seen.append(('wall', p['home'])), sid=lambda: seen and b's2' or b's1', sid_str=lambda s: s.decode())
+        with mock.patch.dict(sys.modules, {'taskuary.sandbox_win': win}), mock.patch.object(taskuary, 'sandbox_win', win, create=True), \
+             mock.patch.object(sandbox, 'home_ready', side_effect=lambda: seen.append('settings') or []), mock.patch.object(spawn, 'popen') as pop, \
+             mock.patch.object(sandbox, 'popen', side_effect=AssertionError('nothing starts')):
+            for plat in ('win', 'mac'):
+                with mock.patch.object(sandbox, 'platform', return_value=plat), mock.patch.object(sandbox, 'why_not', return_value=''):
+                    before = sandbox.stamp(); sandbox.stands()
+                    # ...and whose wall it runs behind is a fact of the process: an agents' user made again since is another's
+                    self.assertEqual((before, sandbox.stamp()), ('s1', 's2') if plat == 'win' else ('mac', 'mac'))
+            self.assertEqual(seen, ['settings', ('wall', str(sandbox.agent_home())), 'settings'])        # ...the ACLs are the Windows wall's alone
+            with mock.patch.object(sandbox, 'platform', return_value='win'), mock.patch.object(sandbox, 'why_not', return_value='not set up yet'):
+                with self.assertRaises(sandbox.WallError): sandbox.stands()
+            with mock.patch.object(sandbox, 'platform', return_value=''), self.assertRaises(sandbox.NoWall): sandbox.stands()
+            self.assertEqual(len(seen), 3)                                                                # ...held before anything is copied or walked
+        pop.assert_not_called()
+
 
 class ThePolicy(unittest.TestCase):
     def test_denied_is_the_home_and_every_credential_place(self):

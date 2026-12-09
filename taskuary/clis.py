@@ -112,7 +112,11 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
                        # `reviewer`: the session mode in which the CLI's own reviewer answers and what it will not decide is asked of the
                        # client - a stranger's task's mode (AUTO's `--permission-mode auto`, the protocol's way). An adapter with none runs
                        # no stranger's task over ACP (agents._acp_road)
-                       'env': {'CLAUDE_CODE_EXECUTABLE': '{cli}'}, 'mode': 'default', 'reviewer': 'auto'},
+                       # `session_env`: where in session/new's _meta it takes that session's own environment, handing it to the CLI it starts
+                       # for it - so its process carries nothing of any task, and one is kept started ahead (agents._acp_open). codex-acp
+                       # 2.5.0 has no such door: its config and its app-server's environment are its process's (CODEX_CONFIG, read once)
+                       'env': {'CLAUDE_CODE_EXECUTABLE': '{cli}'}, 'mode': 'default', 'reviewer': 'auto',
+                       'session_env': ('claudeCode', 'options', 'env')},
             # `unnamed_own`: codex-acp names every message of the model by its item id, and sends its OWN lines - Codex's warnings, a turn's
             # terminal error - as a chunk with no id (2.5.0: createWarningEvent, createErrorEvent). Those are kept out of the answer (acp.prompt)
             # `rename`: its own command that names a session, answered by the adapter itself (2.5.0: `/rename <name>`; its _session/rename is

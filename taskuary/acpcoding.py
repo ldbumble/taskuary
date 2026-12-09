@@ -195,7 +195,7 @@ class ACPCoding(Session):
         launch = agents.acp_launch(prof)
         env = {**agents.spawn_env(prof, {**term.session_env(self.agent or self.label, self.task_id, self.cwd, sid=self.sid, stranger=theirs), **bv.env(self.sid)}),
                **launch['env']}
-        return prof, launch, env
+        return prof, launch, env, {**agents.spawn_env(prof), **launch['env']}
 
     def _say(self, kind, name, detail=None):
         "acp_open's progress lines: on the task, where the owner reads what happened to the start."
@@ -205,9 +205,9 @@ class ACPCoding(Session):
         from . import agents
         name = str(self.profile.get('cmd') or self.cli)
         try:
-            prof, launch, env = self._launch()
+            prof, launch, env, base = self._launch()
             self._out(f"\x1b[1;36m{self.cli} over ACP\x1b[0m \x1b[2m{launch['adapter'] or launch['cmd'][0]} - {self.cwd}\x1b[0m\r\n")
-            self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True)
+            self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True, base=base)
             if isinstance(getattr(self.client, 'fresh_from', None), str): self._carry_over()
             if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
         except Exception as e:

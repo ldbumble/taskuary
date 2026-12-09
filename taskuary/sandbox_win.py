@@ -435,16 +435,21 @@ def _prune():
     for pid, j in list(spawn._OWN.items()):
         if not spawn.job_pids(j): spawn._OWN.pop(pid, None); _dll('kernel32').CloseHandle(W.HANDLE(j))
 
+def stands(policy: dict, s=None) -> None:
+    """The wall on every place it is made of now, one made since mended - asked before each start (popen), and before a process started ahead
+    is handed its task (sandbox.stands). WallError while it is still going on his folders, or where it could not be checked."""
+    from . import sandbox
+    t = time.monotonic()
+    if (b := sandbox.building()): raise sandbox.WallError(b)
+    try: LAST['mended'] = mend(policy, s or sid())
+    except OSError as e: raise sandbox.WallError(f'the wall could not be checked: {e}')
+    LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
+
 def popen(argv, policy: dict, task=None, **kw):
     "Start `argv` as the agents' user, behind the wall (sandbox.popen calls this once why_not() said ''). kw as subprocess.Popen takes."
     from . import spawn
-    from . import sandbox
     from .sandbox import WallError
-    s, t = sid(), time.monotonic()
-    if (b := sandbox.building()): raise WallError(b)
-    try: LAST['mended'] = mend(policy, s)
-    except OSError as e: raise WallError(f'the wall could not be checked: {e}')
-    LAST['mend_ms'] = round((time.monotonic() - t) * 1000)
+    s = sid(); stands(policy, s)
     kw.pop('outlive', None); _prune()
     # ...the environment as sandbox.walled_env made it
     kw.update(env=spawn.env_for(dict(os.environ if kw.get('env') is None else kw['env'])), cwd=spawn.cwd_for(kw.get('cwd') or policy['home']),

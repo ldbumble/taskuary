@@ -15,12 +15,12 @@ import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
 import { REST_LOOK_MS, changes, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldChat, heldConversation, noteState, openRead } from "./taskDetail.js";
+import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -355,7 +355,10 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
 const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.latest)
 // ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
-const listOf = (tid) => { const l = paintable(LISTS.get(tid), heldConversation(tid)); if (l) LISTS.set(tid, l); return l; };
+// ...and the list this view last read is the newest word for as long as the socket has said nothing of its task since (taskDetail.unmoved):
+// back to a task left a minute ago, its chat stands at once and is not asked for behind a spinner
+const listOf = (tid) => { const own = LISTS.get(tid), ahead = heldConversation(tid), l = own && unmoved(tid, own._at) ? newerList(own, ahead) : paintable(own, ahead);
+  if (l) LISTS.set(tid, l); return l; };
 // ...and what the chat stands on beside its list - the agent's state, its picks, what it holds (`/assistant`) - by the same rule: as last
 // read here, else as asked ahead with the task; the read on mount follows and is the newest word
 const CHATS = new Map();

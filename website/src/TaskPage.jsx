@@ -128,7 +128,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, watchReads } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, showing, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -658,6 +658,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-12-06: after Send the chat's read told the rail "answered", and the header beside it said the old state until its own read, up to 0.5 s)
   const [, statusRead] = useState(0);
   useEffect(() => watchReads((id) => { if (id === Number(asked)) statusRead((n) => n + 1); }), [asked]);
+  useEffect(() => (made ? undefined : showing(asked)), [asked, !made]);      // ...on screen it reads itself: the store asks nothing beside it
   const [heldDetail, setDetail] = useState(() => (made || aheadChat(selected) ? null : heldTask(selected) || lastTask(selected)));
   // ...its settled cards' reviews from its chat, where each card carries its own (chatRows) - the task's read sends only the open ones
   const chatSettled = useChatRows(selected);
@@ -769,7 +770,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       const { data } = await api.get(`/api/tasks/${id}`, { signal, params: { ...(rev ? { rev } : {}), ...(wholeRead.current ? { whole: 1 } : {}) } });
       if (stale(id)) return;
       // ...and "nothing new" is the fresh word too: what stands is the server's, pressable
-      if (data?.same) { setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
+      if (data?.same) { if (held) keepTask(id, held.data, undefined, asked); setKeptCopy(null); if (loadFailed.current) { loadFailed.current = false; setErr(""); } return false; }
       servedDetail.current = { id, data };
       noteRead(data, asked);                // ...its cards' word, over what a read asked before it said (cardView.noteRead)
       const seen = detailSeen(data);

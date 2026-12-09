@@ -132,3 +132,44 @@ test("a task read speaks over the rail only when it was asked after the rail's, 
   stop(); forgetTasks();
   assert.equal(pageRead(7), null);
 });
+
+// THE RAIL'S ROWS ARE HELD BEFORE THEY ARE PRESSED, AND THE SOCKET KEEPS THEM (the owner, 2026-12-09: "we need the rail click around and task
+// loading to be instant"): a row's first open stood as a title over a spinner for the whole read - 1.4 s at the median of his live log. The
+// rows the rail names are read ahead, one at a time; a press draws from what is held and awaits nothing; a write lets one go and it is read again
+test("a rail row pressed draws from the store with no read awaited, however long it was held; a write to it is one read more, never beside a task on screen", async () => {
+  const { __testFanout, __testReset } = await import("../src/live.js");
+  const { feedTasks, heldConversation, showing, unmoved, warmTasks } = await import("../src/taskDetail.js");
+  const prev = globalThis.WebSocket, clock = Date.now;
+  globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
+  const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), "it never came"); };
+  forgetTasks();
+  const calls = [], asks = [], api = fake(calls), get = api.get;
+  api.get = (url, opts) => { asks.push([url, opts?.params || null]); return get(url); };
+  const off = feedTasks(api);
+  try {
+    warmTasks([4, 5, 6, 5, null]);
+    await until(() => heldTask(4) && heldTask(5) && heldTask(6));
+    const opens = () => calls.filter((u) => u.endsWith("/open"));
+    assert.deepEqual(opens(), ["/api/tasks/4/open", "/api/tasks/5/open", "/api/tasks/6/open"], "each row once, in the rail's order");
+    assert.ok(asks.filter(([u]) => u.endsWith("/open")).every(([, p]) => p?.ahead === 1), "read ahead: nothing on the server is touched for a row nobody opened");
+    // ...ten minutes on, nothing written: the press - the pointer's own ask, then the view's first frame - reads nothing and waits for nothing
+    Date.now = () => clock() + 600000;
+    const n = calls.length;
+    prefetchTask(api, 5);
+    assert.equal(heldTask(5).task.TaskId, 5, "its task, on the first frame");
+    assert.equal(heldConversation(5).rev, "r5", "...and its chat");
+    assert.deepEqual(calls.slice(n).filter((u) => u !== "/api/terminals"), [], "no read of the task at the press - only the sessions' list, on its own two minutes, which nothing waits for");
+    assert.equal(openRead(5, "conv"), null, "the view's own read on mount still follows: opening it is what keeps its agent's CLI open");
+    // ...a write to it lets it go at once, and it is read again once the writes stop; a task on screen reads itself, and the store asks nothing beside it
+    Date.now = clock;
+    const shown = showing(6);
+    __testFanout({ type: "task-changed", task_id: 5 }); __testFanout({ type: "run-tail", task_id: 6 });
+    assert.equal(heldTask(5), null); assert.equal(heldTask(6), null); assert.ok(heldTask(4), "another task's read stands");
+    assert.equal(unmoved(5, clock() - 1), false, "what a view read before the write is not the newest word");
+    await until(() => heldTask(5));
+    assert.equal(opens().length, 4, "one read for the write, and none for the task on screen");
+    assert.equal(unmoved(5, clock() + 1), true);
+    shown(); await until(() => heldTask(6));
+    assert.equal(opens().length, 5, "left, it is read once");
+  } finally { off(); __testReset(); globalThis.WebSocket = prev; Date.now = clock; forgetTasks(); }
+});

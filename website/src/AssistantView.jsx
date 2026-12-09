@@ -36,7 +36,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { afterRead, aheadChat, aheadTask, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -430,6 +430,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   const nextTid = items.find((i) => i.key === nextKey)?.tid || 0;
   // ...again whenever the rail is drawn anew: a write in between let the held read go (taskDetail.js), and it is read once more here
   useEffect(() => { if (nextTid) prefetchTask(api, nextTid); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...and every row's, behind it, in the rail's order: a row pressed draws from what is held (taskDetail.warmTasks)
+  useEffect(() => { warmTasks(items.filter((i) => !i.settling).map((i) => i.tid)); }, [displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the ranked tail, when a connector is in bulk mode ───────────────────────────────────────
   // The server says WHICH row wears the pill and how many wait behind it; on an install that ranks
@@ -1309,7 +1311,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   useEffect(() => onPressed((id) => { if (!walkMove(id)) forgetTasks(actedTid.current ?? null); }), []);
   // ...and a write anywhere - an agent, another tab, a sync - makes that task's held read old (all of them, when it names none)
   // ...every task the event's window touched, not the last one's alone (live._merged)
-  useEffect(() => onLive("task-changed", (ev) => { const ids = taskIdsOf(ev); if (!ids) forgetTasks(null); else ids.forEach((t) => forgetTasks(t)); }), []);
+  // ...and the store keeps itself by them, reading again what a write let go (taskDetail.feedTasks)
+  useEffect(() => feedTasks(api), []);
   const [continueOn, setContinueOn] = useState(null);  // the walk's Continue: { task, anchor, ref }
   // ...and the owner's notes the Assistant lit it with ("rerun it with these notes: ..."): its box opens holding them, for that task
   const continueNote = useRef(null);

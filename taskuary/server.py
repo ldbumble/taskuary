@@ -3070,7 +3070,7 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
-def task_open(task_id: int):
+def task_open(task_id: int, ahead: bool = False):
     """OPENING A TASK IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its
     header facts (task_detail), its transcript as the log keeps it with the one card that waits (chatlog.serve) and its agent's state, in one
     answer on one pass of the store - three reads asked side by side queued on its lock, 110-180 ms each on a 300-row task. It is also the
@@ -3079,6 +3079,7 @@ def task_open(task_id: int):
     rest, the cards) is the pass every write queues (advance_soon), never run inside it; what it writes reaches the page as every write does
     (task-changed)."""
     out = _open_read(task_id)
+    if ahead: return out        # ...the rail's read of a row nobody has opened (taskDetail.warmTasks): the same answer, and no touch
     if demo.enabled(): demo.scene_opened(store, task_id)
     assistant_seen(task_id)
     return out

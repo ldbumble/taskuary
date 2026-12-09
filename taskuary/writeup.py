@@ -42,7 +42,7 @@ def _set(tid, job, **kw):
         if st is None or st.get('job') != job: return
         st.update(kw)
     try:
-        from . import live; live.emit(live.TASK, taskId=int(tid))
+        from . import live; live.emit(live.TASK, task_id=int(tid))
     except Exception: pass
 
 
@@ -139,7 +139,7 @@ def _run(store, tid, record, harvested: dict = None, harvest_done=None, job: str
         store.set_setting(PREFIX + str(int(tid)), '', actor)
         if job: _set(tid, job, running=False, stage='failed' if failed else 'done', error=failed)
         _HERE.tid = _HERE.job = None
-        try: live.emit(live.TASK, taskId=tid)        # the page that left the task, or stayed on it, reads it again
+        try: live.emit(live.TASK, task_id=int(tid))        # the page that left the task, or stayed on it, reads it again
         except Exception: pass
 
 

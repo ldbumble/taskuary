@@ -2276,6 +2276,22 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         self.assertNotIn('still running', said); self.assertNotIn('my_task', said)
 
 
+    def test_a_search_that_failed_among_several_is_said_not_done_and_all_failed_is_a_failure(self):
+        """A replay, 2026-12-09: research he asked for ran as several searches in one call; one failed, and its failure rode inside an answer
+        said as done - the agent went on as if it had searched, and his chat marked the step done. Each failed search is said as not done, with
+        why; none that went is a failed call."""
+        from taskuary import harness, webtools
+        def search(store, tid, q, *a):
+            if 'rates' in q: raise ValueError('the search service refused the key')
+            return f'{q}: three results'
+        with mock.patch.object(webtools, 'search', search), mock.patch.object(harness, 'on_card', lambda *a: True):
+            said, err = tool(self.tid, 'web_search', query='vendor list', queries=['freight rates'])
+            self.assertFalse(err); self.assertIn('vendor list: three results', said)
+            self.assertIn(f'{agenttools.NOT_DONE}', said); self.assertIn('freight rates', said.split(agenttools.NOT_DONE, 1)[1])
+            self.assertIn('refused the key', said)
+            said, err = tool(self.tid, 'web_search', query='freight rates', queries=['shipping rates'])
+            self.assertTrue(err, said); self.assertNotIn(agenttools.DONE, said)
+
 def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
     """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
     Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""

@@ -1518,10 +1518,10 @@ def _off(k: str, v, p: dict) -> str:
     return ''
 
 
-def _searched(one, q: str) -> str:
-    "One of several searches run together - its failure said under its own query in the one shape (failed), never the others' end."
-    try: r = one(q); return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
-    except Exception as e: return failed('web_search', e, {'query': q})
+def _searched(one, q: str) -> tuple:
+    "One of several searches run together -> (its answer, '') or ('', why it failed): never the others' end, never inside their done."
+    try: r = one(q); return (r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)), ''
+    except Exception as e: return '', one_line(getattr(e, 'detail', None) or e)
 
 
 def _end_check(store, tid: int, cb, doors: dict, skip=()) -> str:
@@ -1738,7 +1738,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
-        return _out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in zip(qs, got)), fence_it=True)
+        # ...A SEARCH THAT FAILED IS NOT DONE, said as such (a replay, 2026-12-09: one failed search rode inside the others' done)
+        lost = '; '.join(f'{q!r}: {why}' for q, (_, why) in zip(qs, got) if why)
+        if not (went := [(q, r) for q, (r, why) in zip(qs, got) if not why]): raise ValueError(f'no search went - {lost}')
+        return answer(done=_out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in went), fence_it=True), not_done=lost and f'these searches failed - {lost}',
+                      next=lost and 'search those again, or tell the owner they could not be searched')
     if name == 'run_system':
         typed, a = a.get(TYPED) if _typed(a.get(TYPED)) else '', {k: v for k, v in a.items() if k != TYPED}
         tok = AS_TYPED.set(typed)

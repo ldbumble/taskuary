@@ -235,3 +235,23 @@ def test_the_start_reads_npms_list_so_the_connections_page_never_waits_on_it(mon
     acpadapter.state('claude')
     assert n[0] == 1, 'the page waited on npm after the start had read it'
     acpadapter.forget()
+
+
+def test_the_start_opens_the_task_next_brings_so_the_pages_read_ahead_finds_it_made(monkeypatch):
+    """A replay of real tasks, 2026-12-09: the page reads ahead the task Next will bring as it draws the rail, and that first open loaded the
+    code, the senders' names and the banner count inside its request - 2.6-4.9 s, then 0.2-0.4 s for the same read. The start makes that open
+    with the page's other first reads, the one read the page's makes (task_open), and a batch of FYIs by its first row as the page marks it."""
+    from taskuary import acpadapter, firstrun, server, setup as setup_mod
+    from taskuary.store import MemoryStore
+    monkeypatch.setattr(server, 'store', MemoryStore())
+    monkeypatch.setattr(server, '_walk_settled', lambda *a, **k: True)
+    for m, f in ((setup_mod, 'page'), (firstrun, 'state'), (server, 'agents'), (acpadapter, 'installed')): monkeypatch.setattr(m, f, lambda *a, **k: None)
+    for below, want in (('task:7', [7]), ('fyis:fyi:3,fyi:4', [3]), (None, [])):
+        pile = {'items': [{'key': 'task:7', 'tid': 7}, {'key': 'fyi:3', 'tid': 3}, {'key': 'fyi:4', 'tid': 4}], 'walk': {'below': below}}
+        monkeypatch.setattr(server, '_pile_payload', lambda *a, **k: pile)
+        opened = []
+        monkeypatch.setattr(server, '_open_read', lambda tid: opened.append(tid) or {})
+        server._warm_reads()
+        assert opened == want, f'{below}: opened {opened}'
+    monkeypatch.setattr(server, 'assistant_seen', lambda tid: None)
+    assert server.task_open(7) == {}, "the page's open is not the read the start made"

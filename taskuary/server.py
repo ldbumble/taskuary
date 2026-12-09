@@ -143,7 +143,15 @@ def _warm_reads():
     def read(name, f):
         try: f()
         except Exception as e: logger.debug(f'warm reads: {name} not made ahead - {e}')
-    rail = threading.Thread(target=read, args=('rail', lambda: (_walk_settled(), _pile_payload(force=True))), daemon=True, name='warm-rail')
+    # ...and the task Next will bring, which the page reads ahead as it draws the rail (taskDetail.prefetchTask): its first open built the
+    # process's own reads - the code it loads, the names every sender goes by, the banner count - inside his request (a replay of real
+    # tasks, 2026-12-09: 2.6-4.9 s on the start's first open, 0.2-0.4 s on the same read after)
+    def rail_then_next():
+        _walk_settled(); p = _pile_payload(force=True) or {}
+        b = str((p.get('walk') or {}).get('below') or '')
+        b = b[5:].split(',')[0] if b.startswith('fyis:') else b          # ...a batch of FYIs by its first row, as the page marks it (nextMarkerKey)
+        if tid := next((i.get('tid') for i in p.get('items') or [] if b and i.get('key') == b), None): _open_read(tid)
+    rail = threading.Thread(target=read, args=('rail', rail_then_next), daemon=True, name='warm-rail')
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
     # behind a first `npm ls -g` in its request)
@@ -3024,6 +3032,13 @@ def task_open(task_id: int):
     It READS what was written and writes nothing of the chat: the log's catch-up (chatlog.catch_up - the turn's CLI log, mail that came in at
     rest, the cards) is the pass every write queues (advance_soon), never run inside it; what it writes reaches the page as every write does
     (task-changed)."""
+    out = _open_read(task_id)
+    if demo.enabled(): demo.scene_opened(store, task_id)
+    assistant_seen(task_id)
+    return out
+
+def _open_read(task_id: int) -> dict:
+    "The open's one read, and nothing it touches: the page's (task_open) and the start's, made before the page asks for it (_warm_reads)."
     from . import chatlog, funnel_presentation
     from .readonce import once
     with store.held_settings(), once():
@@ -3031,8 +3046,6 @@ def task_open(task_id: int):
         _left_now(task_id)
         conv = funnel_presentation.since(store, chatlog.serve(store, task_id, catch=False), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
         chat = _assistant_payload(task_id, left=False)
-    if demo.enabled(): demo.scene_opened(store, task_id)
-    assistant_seen(task_id)
     return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')

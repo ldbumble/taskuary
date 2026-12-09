@@ -85,6 +85,11 @@ export const viewOf = (r) => {
   const at = OF.get(own), n = at === undefined ? null : NEWEST.get(String(r.ReviewId));
   return n && n.asked > at ? n.v : own;
 };
+// WHERE A REVIEW'S CARD STANDS, AS EVERY LIST OF THE PAGE ASKS IT (centralize, group A): off its view, never its raw Status - his to press or
+// his press under way (a draft parked while its agent works, store.hold_reviews, is neither); his yes went; put down unsent
+export const isOpen = (r) => ["pending", "pressed"].includes(viewOf(r).state) && r?.Status !== "held";
+export const isWent = (r) => ["approved", "handed"].includes(viewOf(r).mark);
+export const isUnsent = (r) => ["dismissed", "aside", "withdrawn", "failed"].includes(viewOf(r).mark);
 export const isPassed = (r) => viewOf(r).state === "set_aside";
 export const isFailed = (r) => viewOf(r).state === "failed";
 export const isReplaced = (r) => viewOf(r).aside === REPLACED_SAID && !!String(r?.DraftText || "").trim();

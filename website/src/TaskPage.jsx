@@ -102,7 +102,7 @@ import { waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
-import { noteRead } from "./cardView.js";
+import { isOpen, noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -2322,7 +2322,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const asks = proposals.filter((p) => !isCardReview(p));
   const cards = cardNodes({ reviews: allReviews, reply: inTurns && pendingReview && replyCardShown(pendingReview) ? pendingReview : null,
     asks, inTurns, sentId: sentBox?.id });
-  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => r.Status !== "pending");
+  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => !isOpen(r));
   const cardNode = (c) => { const r = c.reviews[0], live = c.past ? {} : { onChanged: decided };
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
@@ -2337,7 +2337,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
     if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
-    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && r.Status === "pending" && replyCardShown(r)) || null : null;
+    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && isOpen(r) && replyCardShown(r)) || null : null;
     const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
     return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)
       .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };

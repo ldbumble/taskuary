@@ -12,6 +12,7 @@ import { liveTerminal } from "./taskLayout.js";
 import { asks, filesOf, SHOW, viewOf } from "./viewSpec.js";
 import { plural } from "./timeWords.js";
 import { elapsedText } from "./agentWork.js";
+import { isOpen } from "./cardView.js";
 
 // ── a coding session's steps -> trace events, the one currency ───────────────────────────────────
 // a step the record kept without its arguments (saved before they were) is read off its one line of text
@@ -585,8 +586,7 @@ export const askTurn = (asking, items) => (asking?.turn && (items || []).some((x
 // it could not write yet - no words, no email beside it - is not drawn under the question as an empty box over a greyed Send; his answer's
 // turn writes it (the server's list leaves it out of the turn the same way, conversation.items)
 const words = (r) => String(r?.FinalText || r?.DraftText || "").trim();
-export const askedFirst = (asking, reviews = []) => !!asking && !(reviews || []).some((r) => r.Kind === "slot" && r.Status === "pending")
-  && !(reviews || []).some((r) => ["draft_reply", "draft"].includes(r.Kind) && r.Status === "pending" && words(r));
+export const askedFirst = (asking, reviews = []) => !!asking && !(reviews || []).some((r) => isOpen(r) && (r.Kind === "slot" || ["draft_reply", "draft"].includes(r.Kind) && words(r)));
 // THE ONE TURN THAT OFFERS ITS TRY AGAIN (its summary's `retry`): the newest turn, at rest, with nothing of his under it (nothing new is drawn
 // above his line), and never one whose own ask, card or letters wait: those ARE the step. What a turn left on him ("For you to do") is not this
 // one's: each turn says its own, settled once by the list (conversation.left_on_him)

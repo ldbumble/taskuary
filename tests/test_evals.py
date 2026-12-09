@@ -353,8 +353,8 @@ def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged
         cx.execute('CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT)')
         return types.SimpleNamespace(get_setting=lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or ('',))[0],
                                      set_setting=lambda n, v, by: cx.execute('INSERT OR REPLACE INTO setting VALUES (?,?)', (n, v)))
-    def fork(out, rd, sc, road):
-        (rd / 'home').mkdir(parents=True); store(rd / 'home'); forks.append(rd.name)
+    def fork(out, rd, sc, road, code=None, P=None):                       # ...the run's slot P is the loop's own (slot_take), made as the real fork makes it
+        P.mkdir(parents=True, exist_ok=True); (rd / 'home').mkdir(parents=True); store(rd / 'home'); forks.append(rd.name)
         return (pick, 'm') if road == 'api' else ('cli:codex', '')
     class Walk:                                                           # the replay at work: it ends only when it is ended
         pid = 4242

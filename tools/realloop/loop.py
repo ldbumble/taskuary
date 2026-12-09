@@ -843,11 +843,7 @@ def rechecks(out, fx, roads, jobs):
         for sha, i in tagged(out, seen) if q else []:
             # ...a commit is rechecked once, across restarts: the queue keeps which it was
             if i not in q or sha in q[i].get('rechecked', []): continue
-            landed.append({'commit': sha, 'runs': [f'runs/{s_}-{r}' for s_, r in q[i]['runs']]}); say(f'cloud fix {sha[:9]} names root {i}')
-            p = Path(out, 'cloud-queue.json'); d = jr(p, {}) or {}
-            for e in d.get('roots') or []:
-                if e['id'] == i: e['rechecked'] = [*e.get('rechecked', []), sha]
-            jw(p, d)
+            landed.append({'commit': sha, 'root': i, 'runs': [f'runs/{s_}-{r}' for s_, r in q[i]['runs']]}); say(f'cloud fix {sha[:9]} names root {i}')
         if not landed: time.sleep(60); continue
         pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
         sha = '-'.join(str(r.get('commit') or '')[:7] for r in landed)[:40]
@@ -858,6 +854,12 @@ def rechecks(out, fx, roads, jobs):
                 b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or [])
                 rows = jr(rnd / 'results.json', []) or []
                 said = ', '.join(f"{x['scenario']}-{x['road']} {x.get('overall', '!')}" for x in rows); say(f'recheck {rnd.name}: {said}')
+                # ...marked rechecked once its round has run - a restart in the middle rechecks it again
+                p = Path(out, 'cloud-queue.json'); d = jr(p, {}) or {}
+                for e in d.get('roots') or []:
+                    e['rechecked'] = [*e.get('rechecked', []), *[r['commit'] for r in landed if r.get('root') == e['id']]]
+                    if any(r.get('root') == e['id'] for r in landed): e['last_recheck'] = {'round': rnd.name, 'scores': [x.get('overall') for x in rows]}
+                jw(p, d)
             except Exception as e: say(f'recheck failed: {type(e).__name__}: {e}')
         threading.Thread(target=go, daemon=True).start()
 

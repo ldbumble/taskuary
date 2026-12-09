@@ -1092,6 +1092,11 @@ def gate_on(out, code) -> str:
 
 CORE = 'h1500'      # ...routine + three networks' posts + the browser + his three presses: cards, tabs, browser road, a write, a wait on him
 
+def played(rd) -> dict:
+    "How far the replay got: his moves played of all, and what stopped it."
+    w = jr(Path(rd, 'walk.json'), {}) or {}; e = (w.get('tasks') or [{}])[0]; n = len((jr(Path(rd, 'tasks.json'), [{}]) or [{}])[0].get('replay', {}).get('moves') or [])
+    return {'moves': f"{len(e.get('rounds') or [])}/{n}", 'stopped': rw._cut(str(w.get('error') or w.get('stopped') or ''), 160)}
+
 def tool_calls(rd) -> dict:
     "The replayed task's tool calls by name (find_tools and run_system named first), off the run's own log."
     w = jr(Path(rd, 'walk.json'), {}) or {}; tid = (w.get('tasks') or [{}])[0].get('task')
@@ -1113,7 +1118,7 @@ def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> 
     rnd = round_(out, list(roads), jobs, scs=scs, name=f"core-{branch.replace('/', '-')}-{datetime.now():%m%d-%H%M}", ref=f'origin/{branch}')
     rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
     got = {'round': rnd.name, 'branch': branch, 'code': (jr(rnd / 'plan.json', []) or [{}])[-1].get('code'), 'board': str(rnd / 'board.html'),
-           'runs': [{**{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note', 'findings', 'judge_model')}, 'tools': tool_calls(rnd / x['run'])} for x in rows],
+           'runs': [{**{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note', 'findings', 'judge_model')}, 'tools': tool_calls(rnd / x['run']), **played(rnd / x['run'])} for x in rows],
            'by_road': {r: round(sum(v) / len(v), 2) for r in roads if (v := [x['overall'] for x in rows if x['road'] == r and isinstance(x.get('overall'), (int, float)) and not x.get('error')])},
            'top_roots': [{k: g[k] for k in ('root', 'pillar', 'high', 'n', 'sources')} for g in (b.get('roots') or [])[:10]]}
     jw(rnd / 'core.json', got); jw(Path(out, 'core-last.json'), got)
@@ -1121,20 +1126,33 @@ def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> 
     return got
 
 
+STOP_W = set('a an the of to in on for and or is it its his was by with at as be not no that this from one every'.split())
+def _words(t): return {w for w in re.findall(r'[a-z]+', str(t).lower()) if w not in STOP_W and len(w) > 2}
+def _pair(a: dict, b: dict) -> tuple:
+    "Findings of two runs matched by their words (a judge words one cause differently each run): -> (new, fixed, still open)."
+    left, both = dict(b), []
+    for k, wa in a.items():
+        best = max(((len(wa & wb) / max(1, len(wa | wb)), kb) for kb, wb in left.items() if kb[0] == k[0]), default=(0, None))
+        if best[0] >= 0.34: both.append(k); left.pop(best[1])
+    return [k for k in a if k not in both], list(left), both
+
 def trend(out, got, was):
-    "The core run against the one before it, appended to core-trend.md: scores, findings new / fixed / still open, the tool calls."
-    def fs(g): return {(x['scenario'], x['road'], rw._cut(str(f.get('root') or f.get('said')), 80)) for x in g.get('runs') or [] for f in x.get('findings') or []}
-    def tools(g): return {f"{x['scenario']}-{x['road']}": x.get('tools') for x in g.get('runs') or []}
-    a, b = fs(got), fs(was or {})
+    "The core run against the one before it, appended to core-trend.md: scores, moves played, findings new / fixed / still open, the tool calls."
+    def fs(g): return {(x['road'], rw._cut(str(f.get('root') or f.get('said')), 80)): _words(f"{f.get('root')} {f.get('said')}")
+                       for x in g.get('runs') or [] for f in x.get('findings') or [] if f.get('by') == 'judge'}
+    new, fixed, still = _pair(fs(got), fs(was or {}))
     ls = [f"\n## {datetime.now():%Y-%m-%d %H:%M} - {got.get('branch')} @ {got.get('code')} (was {(was or {}).get('code') or '-'})",
-          '| run | overall | ' + ' | '.join(AXES) + ' | was |', '|' + '---|' * (len(AXES) + 3)]
+          '| run | overall | ' + ' | '.join(AXES) + ' | moves | was |', '|' + '---|' * (len(AXES) + 4)]
     old = {f"{x['scenario']}-{x['road']}": x for x in (was or {}).get('runs') or []}
     for x in got.get('runs') or []:
         k = f"{x['scenario']}-{x['road']}"; s_ = x.get('scores') or {}
-        ls.append(f"| {k}{' (judged by ' + x['judge_model'] + ')' if x.get('judge_model') not in (None, JUDGE_MODEL) else ''} | {x.get('overall') if x.get('overall') is not None else str(x.get('error') or '!')[:80]} | " + ' | '.join(str(s_.get(ax, '')) for ax in AXES) + f" | {old.get(k, {}).get('overall', '-')} |")
-    ls += [f"- tools {k}: {v}" for k, v in tools(got).items()]
-    for t, xs in (('new', a - b), ('fixed', b - a), ('still open', a & b)):
-        ls.append(f"- **{t}** ({len(xs)}): " + '; '.join(f'{r}: {c}' for _, r, c in sorted(xs))[:3000])
+        ls.append(f"| {k}{' (judged by ' + x['judge_model'] + ')' if x.get('judge_model') not in (None, JUDGE_MODEL) else ''} | "
+                  f"{x.get('overall') if x.get('overall') is not None else str(x.get('error') or '!')[:80]} | " + ' | '.join(str(s_.get(ax, '')) for ax in AXES)
+                  + f" | {x.get('moves', '?')} | {old.get(k, {}).get('overall', '-')} |")
+    ls += [f"- tools {x['road']}: {x.get('tools')}" for x in got.get('runs') or []]
+    ls += [f"- {x['road']}: {x['stopped']}" for x in got.get('runs') or [] if x.get('stopped')]
+    for t, xs in (('new', new), ('fixed', fixed), ('still open', still)):
+        ls.append(f"- **{t}** ({len(xs)}): " + '; '.join(f'{r}: {c}' for r, c in sorted(xs))[:3000])
     with open(Path(out, 'core-trend.md'), 'a', encoding='utf-8') as f: f.write('\n'.join(ls) + '\n')
 
 def watch(out, branch='core', roads=('api', 'codex'), every=60):

@@ -53,7 +53,36 @@ def test_answers_names_the_mail_the_owner_means():
     out = wrapup.agent_reply(s, tid, 'Hi Gail - noted.', 'coding', answers=ids[1])
     assert s.get_review(out['review_id'])['AnswersMid'] == ids[1] and 'gail@northwind.example' in json.dumps(s.review_envelope(out['review_id'])['to'])
     bad = wrapup.agent_reply(s, tid, 'Hi - noted again.', 'coding', answers=999)
-    assert bad['ok'] is False and bad['why'].startswith('#999 is not a mail on this task - use a number from THE MAIL ON THIS TASK')
+    assert bad['ok'] is False and bad['why'].startswith('there is no message m999 - nothing was saved')
+
+
+def test_a_line_another_task_holds_is_refused_with_where_it_is_and_what_works():
+    """The replay, 2026-12-09: on his own ask the agent read Paula's chat line - held by a finished task - and wrote its reply to it. The answer
+    was "not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave --answers out": a shell's flag and a
+    brief's heading, no word of where the line is or what does work. It emailed her and put the app's limit on the card as its note."""
+    s, tid, ids = thread(asks=[0])
+    other = s.create_task({'Title': 'Print costs', 'Kind': 'reply', 'Status': 'done', 'Source': 'teams'}, 'router')
+    paula = s.add_message({'TaskId': other, 'ExternalId': 'p1', 'ConversationId': 'chat-7', 'Channel': 'teams', 'SourceName': 'teams', 'FromName': 'Paula Vance',
+                           'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-04 09:20:00', 'BodyText': 'Is the daily export live?', 'Status': 'routed'})
+    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
+    assert out['ok'] is False and s.get_message(paula)['TaskId'] == other and not s.pending_review(tid), 'her line stays where it is, and no card stands'
+    assert f'm{paula} is on TQ-{other:04d}' in out['why'] and 'add_to_task' in out['why'] and 'kind email' in out['why'], out['why']
+    assert '--answers' not in out['why'] and 'brief' not in out['why']
+    mine = s.add_message({'TaskId': tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
+                          'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
+                          'Status': 'context'})
+    assert "the owner's own line" in wrapup.agent_reply(s, tid, 'Hi - noted.', 'agent', answers=mine)['why']
+
+
+def test_a_mail_no_task_holds_joins_the_task_at_the_reply_door_by_every_road():
+    "The tool joined it before the door (agenttools._review); the shell's `--reply --answers` and a session's marker reached the door and were refused."
+    s, tid, ids = thread(asks=[0])
+    erin = s.add_message({'ExternalId': 'u1', 'ConversationId': 'conv-3', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Subject': 'Totals',
+                          'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': '2026-11-04 09:40:00', 'BodyText': 'Can you send the new totals?',
+                          'Status': 'routed', 'RecipientsJson': json.dumps({'to': ['alex@northwind.example']})})
+    out = wrapup.agent_reply(s, tid, 'Hi Erin - the new totals are below.', 'agent', answers=erin)
+    assert out.get('ok') and s.get_message(erin)['TaskId'] == tid and s.get_review(out['review_id'])['AnswersMid'] == erin, out
+    assert 'erin@northwind.example' in json.dumps(s.review_envelope(out['review_id'])['to'])
 
 
 def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies_the_rest():

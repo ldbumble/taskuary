@@ -505,6 +505,39 @@ def message_of(store, text) -> str:
     return '\n'.join(ls).strip()
 
 
+def joined(store, tid: int, mid) -> list:
+    """Mail `mid`, where this task may read it and no task holds it, made task `tid`'s own (reshape.bring) - the ids placed - and covered by the
+    task's vouch, that line alone (senders.hand_over, as his press's own items are): a line its agent could already read changes nothing of who
+    the task runs as (walk 2b, 2026-12-07: joined unvouched, it turned his own task into a stranger's on the next turn)."""
+    from . import mailsearch
+    from .conversation import hear
+    from .reshape import bring
+    from .senders import hand_over
+    put = bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
+    hand_over(store, int(tid), put, 'agent')
+    # ...and heard as it is placed, at this step: no arrival by the box, drawn at the foot under later lines when the turn ends (walk 2b)
+    if put: hear(store, int(tid), mails=put)
+    return put
+
+
+# WHY A REPLY CANNOT ANSWER A MESSAGE HERE IS THE STORED FACT, WITH THE WAY ON (the replay, 2026-12-09: a colleague's chat line its agent had
+# read, held by another task, was refused as "not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave
+# --answers out" - a shell's flag and a brief's heading, to a tool call that had neither; the agent wrote her an email and put the app's
+# limit on the card as its note). A reply stands on the task that holds its message (processing_membership: one parent), so it says which.
+def not_answered_here(store, task_id: int, mid) -> str:
+    "'' where a reply on task `task_id` may answer message `mid` - else what is so of it, and what does work."
+    from .store import task_ref
+    m, email = store.get_message(mid) or {}, 'an email to them from this task is kind email with `to`'
+    if not m or m.get('Channel') == 'assistant': return f'there is no message m{mid} - nothing was saved. `answers` is the id of a message someone sent, as read_message shows it.'
+    if m.get('Status') in ('context', 'skipped') or str(m.get('Direction') or 'in') == 'out' or from_owner(store, m):
+        return f"m{mid} is the owner's own line or a copy of one, not a message someone sent him - nothing was saved. `answers` is one that came in; {email}."
+    if not m.get('TaskId'): return f'm{mid} is not placed yet - triage is still reading it; nothing was saved. The same call answers it once it is.'
+    if m['TaskId'] != task_id:
+        return (f"m{mid} is on {task_ref(m['TaskId'])}, not this task - nothing was saved. A reply on its thread is that task's card: add_to_task "
+                f"hands its agent your words; {email}.")
+    return ''
+
+
 def agent_reply(store, *a, **k) -> dict:
     """...THE CARD IS DRAWN ONCE, WITH ITS FILES (the HIPAA walk, 2026-12-06: a reply card drew, then grew 26 px as its signed PDF landed on it a
     second write later): the reply and the files that ride on it wake the screen once, after both."""
@@ -538,11 +571,13 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         store.add_comment(task_id, agent, 'agent', f'{agent} saved a reply that already went out{_at(sent)} - nothing new was put on the table.')
         return {'ok': False, 'already_sent': True, 'review_id': sent['ReviewId'],
                 'why': f'that reply already went out{_at(sent)} - nothing new was saved. Write a new one only if there is something new to say.'}
-    # ...and `answers` names the mail that holds the ask when the owner means one triage did not pick: it must be somebody's mail on this task
+    # ...and `answers` names the mail that holds the ask when the owner means one triage did not pick: somebody's mail, on this task - one no
+    # task holds joins it here, at the one door every road's reply comes through (joined)
     if answers:
-        a = store.get_message(answers) or {}
-        if a.get('TaskId') != task_id or a.get('Status') in ('context', 'skipped') or str(a.get('Direction') or 'in') == 'out' or from_owner(store, a):
-            return {'ok': False, 'why': f'#{answers} is not a mail on this task - use a number from THE MAIL ON THIS TASK in your brief, or leave --answers out'}
+        from .mailsearch import Walled
+        try: joined(store, task_id, answers)
+        except Walled as e: return {'ok': False, 'why': str(e)}
+        if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill

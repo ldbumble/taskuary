@@ -288,7 +288,7 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     """THE ONE HAND-OVER. Called ONCE at the moment a road gives the agent its input: `lines` - his lines it takes now, as they waited
     (store.take_lines' rows), or the name (LineId) of one sent this moment - its words `said`, not kept yet; `turn` - a turn begins, and with it the agent is told everything
     that came in or was pressed since its last one (its events, events.take), so those are heard here too, and the turn's own start is marked.
-    `mails`: messages the agent itself put on the task (agenttools.joined) - heard as it placed them, at that step, never news by the box.
+    `mails`: messages the agent itself put on the task (wrapup.joined) - heard as it placed them, at that step, never news by the box.
     `standing`: a line that begins a turn at the press - what already stood in the chat unheard is heard with it, before it, so nothing
     drawn moves under his line. `own`: the turn is his - his words a door filed itself, or his press (general.his_turn). Each input once,
     whoever calls and however often. -> how many were new.

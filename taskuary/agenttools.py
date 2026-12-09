@@ -1933,25 +1933,10 @@ def came_in(store, tid) -> list:
     return out
 
 
-def joined(store, tid: int, mid) -> list:
-    """Mail `mid`, where this task may read it and no task holds it, made task `tid`'s own (reshape.bring) - the ids placed - and covered by the
-    task's vouch, that line alone (senders.hand_over, as his press's own items are): a line its agent could already read changes nothing of who
-    the task runs as (walk 2b, 2026-12-07: joined unvouched, it turned his own task into a stranger's on the next turn)."""
-    from . import mailsearch
-    from .conversation import hear
-    from .reshape import bring
-    from .senders import hand_over
-    put = bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
-    hand_over(store, int(tid), put, 'agent')
-    # ...and heard as it is placed, at this step: no arrival by the box, drawn at the foot under later lines when the turn ends (walk 2b)
-    if put: hear(store, int(tid), mails=put)
-    return put
-
-
 def _review(store, tid: int, a: dict, doors: dict) -> str:
     from . import proposals, verdicts
     from .proposals import post_of, post_type
-    from .wrapup import no_correspondent
+    from .wrapup import joined, no_correspondent
     k = str(a.get('kind') or ('act' if a.get('action') else 'post' if a.get('network') else '')).strip().lower()
     # ...ITS NOTE TO HIM IS ONE FIELD, DRAWN ON THE CARD (the Claude walk, 2026-12-06: its answer to his question went in a reply's `why_to`, which
     # no card drew, and he saw it only after his press): a saved session's `why_to` is read as that note
@@ -1962,6 +1947,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     # ...THE MAIL A REPLY ANSWERS JOINS ITS TASK, AND THE REPLY GOES ON ITS THREAD (the HIPAA walk, 2026-12-06: on his own ask "tell Gail yes"
     # the reply to Gail's mail went as a fresh email "Re: ..." with no thread, and her mail stood "to go" on the rail): a mail no task holds,
     # that this task may read, is placed on it as the owner's other items are (server._bring) - then it is the reply road's like any other
+    # ...by the reply door's own step (wrapup.joined), taken here first: the files this card names are read off that mail before the door is reached
     if k == 'reply' and a.get('answers'): joined(store, tid, a['answers'])
     elif k == 'reply' and not a.get('to') and no_correspondent(store, tid):
         raise ValueError(refusal("nobody is behind this task to read a reply - it is the owner's own ask, or a machine's notice",

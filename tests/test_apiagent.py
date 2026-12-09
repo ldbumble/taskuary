@@ -92,6 +92,34 @@ class OneRoundTripTests(unittest.TestCase):
         self.assertEqual(made, [1])
         self.assertFalse(clipool.steerable('general:5'), "over: a line is the next turn's")
 
+    def test_calls_written_before_his_line_set_a_card_aside_are_not_run(self):
+        # live shape: one answer raised three posts, a call each; he wrote under the first that every picture had to change, and the two calls
+        # already written ran seconds after his line - the same pictures, no word to him
+        import time
+        from taskuary import agenttools, chatlog, general, proposals
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Launch posts', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+        call = lambda i, n='propose': {'id': f'c{i}', 'type': 'function', 'function': {'name': n, 'arguments': json.dumps({'kind': 'post', 'text': f'Post {i}'})}}
+        steps = iter([{'role': 'assistant', 'content': 'Three posts.', 'tool_calls': [call(1), call(2), call(3)]},
+                      {'role': 'assistant', 'content': None, 'tool_calls': [call(4, 'browser_open'), call(5, 'browser_open')]},
+                      {'role': 'assistant', 'content': 'I will redraw all three with motion.'}])
+        heard, ran = [], []
+        class Brain:
+            def chat(self, msgs, tools, max_tokens, **kw): heard.append([dict(m) for m in msgs]); return next(steps)
+        def tool(store, t, sid, name, a):
+            ran.append(a['text'])
+            if len(ran) > 1: return 'went'
+            s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'r', 'DraftText': a['text']})
+            s.add_comment(tid, 'owner', general.USER_TYPE, 'every picture needs an animation - this is for all three')
+            proposals.set_aside_drafts(s, tid, before=time.time() + 1); chatlog.logged(s, tid)
+            return 'Not done: never answered (set aside as he wrote his line)'
+        with mock.patch.object(apiagent, 'run_tool', side_effect=tool):
+            said = apiagent.turn(Brain(), s, tid, 's', 'sys', 'post the launch', 500)
+        self.assertEqual(ran, ['Post 1', 'Post 4', 'Post 5'], 'what it wrote before his line is not run; what it writes having read him is')
+        for m in heard[1][-2:]:
+            self.assertEqual(m['role'], 'tool'); self.assertIn('not run', m['content']); self.assertIn(agenttools.ANSWER_FIRST, m['content'])
+        self.assertEqual(said, 'I will redraw all three with motion.')
+
     def test_a_failed_tool_is_told_to_the_model_not_raised(self):
         steps = iter([{'tool_calls': [{'id': 'c1', 'function': {'name': 'browser_click', 'arguments': '{"ref": "@e9"}'}}]},
                       {'content': 'The button was gone.'}])

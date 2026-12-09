@@ -894,6 +894,12 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
             # same answer as end_turn was drawn after it, so end_turn read nothing on his screen and failed a turn that had done its job)
             if trace and (t := llm.said_text({'content': m.get('content')}).strip()): trace('progress', 'agent', t)
             new, pics = False, []
+            # ...A PLAN WRITTEN BEFORE HIS LINE ENDS AT IT (the real loop, 2026-12-09: one answer raised three posts, a call each; he wrote under
+            # the first that every picture had to change, and the two calls already written ran 3 s and 4 s after his line - the same pictures,
+            # no word to him): the calls of one answer were all written before any of them ran, so once his line has set a card of theirs
+            # aside (agenttools.unanswered_aside, the one fact) the rest are answered not run, and its next answer is written having read him
+            aside = lambda: agenttools.unanswered_aside(store, tid) if store is not None and len(calls) > 1 else None
+            was = aside()
             for j, c in enumerate(calls):
                 f = c.get('function') or {}
                 name = str(f.get('name') or '')
@@ -908,6 +914,8 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 if name in (DEFERRED.get((tid, sid)) or {}): load(tid, sid, tools, [name])       # called by the name it was given: loaded as it runs
                 key, again, raw = (name, json.dumps(a, sort_keys=True, default=str)), False, {}
                 if name in reads and key in seen: out, err, again = _again(msgs, *seen[key], name, tools, budget), False, True
+                elif j and (now := aside()) and now != was:
+                    out, err = agenttools.refusal(f'{name} - not run: you wrote this call before his line, which set your card aside', agenttools.ANSWER_FIRST), False
                 else:
                     # ...ITS OWN HANDS' OUTPUT IS WHAT THE CHAT SHOWS, as a CLI's own tool's is on ACP; the model reads it in the one shape (agenttools.reply)
                     out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store)

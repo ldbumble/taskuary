@@ -229,6 +229,17 @@ class RelatedIndexTests(unittest.TestCase):
         s.close()
 
 
+    def test_a_rows_operations_and_discussion_are_found_by_index_never_a_scan(self):
+        """His profile, 2026-12-09: every walk press read the row's operations (rulebook.recommended -> operations_for) and its discussion
+        (concierge._mirror) by scanning both tables whole - and every press adds to them. Each is an index lookup."""
+        s, _ = _file_store()
+        q = "SELECT * FROM operation WHERE (TargetKind='task' AND TargetId=?) OR (TargetKind='message' AND TargetId IN (?,?)) ORDER BY CreatedAt, rowid"
+        self.assertNotIn('scan operation', _plan(s, q, (4, 7, 9)))
+        for col in ('TaskId', 'MessageId'):
+            self.assertNotIn('scan discussion', _plan(s, f'SELECT * FROM discussion WHERE {col}=? ORDER BY Id', (4,)), col)
+        s.close()
+
+
 class SnapshotJoinTests(unittest.TestCase):
     def test_one_row_per_open_task_including_ones_with_no_mail(self):
         s = MemoryStore()

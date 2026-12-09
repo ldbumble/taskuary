@@ -1739,6 +1739,9 @@ class SQLiteStore:
                             'Sender TEXT, Topic TEXT, Verdict TEXT, VerdictRouteId INTEGER, Change TEXT, ContextJson TEXT, CreatedAt TEXT)')
             self.cx.execute('CREATE TABLE IF NOT EXISTS discussion (Id INTEGER PRIMARY KEY, MessageId INTEGER, TaskId INTEGER, Actor TEXT, '
                             'Body TEXT, OpId TEXT, CreatedAt TEXT)')
+            # ...each read by its row, never a scan (his profile, 2026-12-09: every walk press scanned both whole - operations_for, discussion)
+            for ix, on in (('operation_target', 'operation(TargetKind, TargetId)'), ('discussion_task', 'discussion(TaskId)'), ('discussion_message', 'discussion(MessageId)')):
+                self.cx.execute(f'CREATE INDEX IF NOT EXISTS {ix} ON {on}')
             # THE OUTCOME LEDGER (spec 2026-10-12, build step 2): what the app did, what the owner did next, what came of
             # it - resolved later by outcomes.resolve from facts already here. Evidence for reflection, never a rule.
             self.cx.execute('CREATE TABLE IF NOT EXISTS outcome (Id INTEGER PRIMARY KEY, Kind TEXT, TargetKind TEXT, TargetId INTEGER, '

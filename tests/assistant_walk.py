@@ -152,7 +152,7 @@ def _guards(st, live_box):
     info = lambda tid, **k: {'sid': f's{tid}', 'taskId': int(tid), 'alive': True, 'waiting': False}
     st.enter_context(mock.patch.object(terminal, 'live_sessions', lambda *a, **k: [info(t) for t in live_box]))
     st.enter_context(mock.patch.object(terminal, 'for_task', lambda tid, **k: info(tid) if live_box and int(tid) in live_box else None))
-    st.enter_context(mock.patch.object(terminal, 'session_for', lambda tid: SimpleNamespace(alive=True, started='', info=lambda details=False: info(tid))
+    st.enter_context(mock.patch.object(terminal, 'session_for', lambda tid, *_: SimpleNamespace(alive=True, started='', info=lambda details=False: info(tid))
                                        if live_box and int(tid) in live_box else None))
     st.enter_context(mock.patch.object(turnend, 'stop', lambda _st, tid: bool(live_box) and int(tid) in live_box))      # the x's road, never a real session
     st.enter_context(mock.patch.object(ingest, '_spawn'))

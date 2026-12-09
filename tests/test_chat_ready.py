@@ -24,9 +24,9 @@ def test_a_parked_chat_agent_is_ready_for_you_and_a_coding_one_waits_on_you(monk
         alive = True
         def waiting(self): return True
     class PtySession(GeneralSession): pass
-    monkeypatch.setattr(terminal, 'session_for', lambda tid: GeneralSession())
+    monkeypatch.setattr(terminal, 'session_for', lambda tid, *_: GeneralSession())
     assert funnel.live_session_state(1)[1] == lanes.word('chat_ready')
-    monkeypatch.setattr(terminal, 'session_for', lambda tid: PtySession())
+    monkeypatch.setattr(terminal, 'session_for', lambda tid, *_: PtySession())
     assert funnel.live_session_state(1)[1] == 'waiting on you'
 
 

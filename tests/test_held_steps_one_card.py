@@ -213,10 +213,13 @@ def test_a_server_pressed_out_of_the_sandbox_is_kept_running_and_its_card_links_
     assert p['action'] == 'shell_act' and 'outside the sandbox' in p['what'] and not p.get('wait'), p
     told = []
     try:
+        # ...its link on its card at the press, or - a server slower to come up than serve.GRACE (a busy CI runner) - once it listens
+        result = lambda: json.loads((r_ := s.get_review(rv['ReviewId']))['FinalText'] or r_['DraftText']).get('result') or {}
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
             out = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve')
-        assert out['ok'], out
-        r_ = s.get_review(rv['ReviewId']); res = json.loads(r_['FinalText'] or r_['DraftText'])['result']
+            assert out['ok'], out
+            _until(lambda: result().get('url') and told)
+        res = result()
         assert res['url'] == f'http://localhost:{port}/' and res['run'], res
         with urllib.request.urlopen(res['url'], timeout=5) as r: assert r.status == 200 and b'Planner' in r.read()
         st = serve.state(res['run'])
@@ -237,7 +240,8 @@ def test_closing_the_task_ends_the_server_its_press_kept(tmp_path, allow_test_po
     try:
         with mock.patch.object(sg, '_tell', lambda *a, **k: None):
             assert verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve')['ok']
-        assert _answers(port) and serve.of_task(tid)
+            _until(lambda: _answers(port))                                   # ...up at the press, or soon after it on a slow runner
+        assert serve.of_task(tid)
         concierge.close_task(s, tid)
         assert not serve.of_task(tid) and not _answers(port), 'nothing of a closed task runs on'
     finally: serve.stop_task(tid)

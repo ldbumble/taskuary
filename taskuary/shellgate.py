@@ -1105,6 +1105,11 @@ def listens(store, m: dict, url: str) -> None:
     from . import presswait
     p = (m.get('job') or {}).get('p') or {}
     _ended(store, m.get('tid'), p, 0, '', {'run': m['run'], 'url': url}, presswait.live(p.get('wait')))
+    # ...and its card links it, as one up at the press does: the link joins what his press came to (its result)
+    if str(p.get('review') or '').isdigit() and (rv := store.get_review(int(p['review']))):
+        try: d = json.loads(rv.get('FinalText') or '{}')
+        except ValueError: return
+        if isinstance(d, dict) and isinstance(d.get('result'), dict): store.review_result(rv['ReviewId'], json.dumps({**d, 'result': {**d['result'], 'url': url}}))
 
 
 def ran_out(store, m: dict, st: dict) -> None:

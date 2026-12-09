@@ -1796,7 +1796,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         click sends the answer at once, with no words beside it. The tool says what a pick does, on every road its schema is read from."""
         from taskuary import proposals
         c = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['choices']['description']
-        self.assertIn('whole answer', c); self.assertIn('sent at once', c)
+        self.assertIn('whole answer', c); self.assertIn('his click sends it', c)
         # ...as the card does it: a pick is the answer alone - nothing of the own-words choice rides with it
         self.assertFalse(tool(self.tid, 'ask_owner', questions=[{'question': 'Which account and regions?', 'choices': ['North only', 'North + South'], 'other': 'Give the account'}])[1])
         [rv] = proposals.asks_waiting(self.s, self.tid)

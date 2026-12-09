@@ -172,10 +172,10 @@ TOOLS = {
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. It "
                          "stands until answered or withdrawn.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string', 'maxLength': QUESTION_MAX}, 'choices': {
-                      'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'each a whole answer by itself: his click on one is his answer, sent at once; nothing goes out'},
+                      'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'other': {'type': 'string', 'description':
-                      'a choice that opens a box for his own words (e.g. "Something else"); what he writes there is his answer'}}}},
+                      'a choice that opens a box for his own words; what he writes there is his answer'}}}},
                       'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",

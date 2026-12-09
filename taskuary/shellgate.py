@@ -721,7 +721,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         return walled(store, tid, cmd, cwd)
     if how == 'dismissed': return _deny(said)
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
-    if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
+    if hold: what, why = what or serve.HELD_AS_HIM, why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step

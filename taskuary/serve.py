@@ -180,8 +180,19 @@ def state(rid: str) -> dict:
     phase = 'running' if running else 'stopped' if m.get('stopped') else 'gone' if rc is None and not end else 'finished' if rc == 0 else 'failed'
     return {'run': m['run'], 'running': running, 'url': m.get('url') if running else '', 'tail': tail[-TAIL:], 'exit': rc,
             'stopped': bool(m.get('stopped')), 'tid': m.get('tid'), 'since': m.get('since'), 'log': m.get('log'), 'command': m.get('command') or '',
-            'cwd': m.get('cwd') or '', 'what': (lambda p: p.get('about') or p.get('what') or '')((m.get('job') or {}).get('p') or {}), 'task': m.get('task'),
+            'cwd': m.get('cwd') or '', 'what': named(m), 'task': m.get('task'),
             'phase': phase, 'secs': secs, 'ended': end and end.isoformat(timespec='seconds'), 'progress': progress(tail)}
+_FILE = re.compile(r'^[^-].*\.[A-Za-z0-9]{1,6}$')
+def named(m: dict) -> str:
+    """What a run IS, by name: the agent's own words for it, else the script it runs ("full_once.py" - the first argument after the program that
+    names a file, a pattern of the command's grammar), else its card's step - '' where none says more than the command (the owner's live
+    run read "Run: Run this command as you", its card's words for any held command)."""
+    p = (m.get('job') or {}).get('p') or {}
+    if (about := ' '.join(str(p.get('about') or '').split())): return about
+    from .shellparse import words
+    if (f := next((a for a in words(str(m.get('command') or ''))[1:] if _FILE.match(a)), '')): return re.split(r'[\\/]', f)[-1]
+    return '' if str(p.get('what') or '').startswith(HELD_AS_HIM) else str(p.get('what') or '')
+HELD_AS_HIM = 'Run this command as you'
 def _ended_at(m: dict):
     "When it ended: its exit file's time - None where it wrote none (ended from outside)."
     try: return datetime.fromtimestamp((_dir() / f"{m['run']}.exit").stat().st_mtime)
@@ -228,8 +239,7 @@ def make_task(store, rid: str) -> int | None:
     if not (m := _meta(rid)): return None
     if m.get('task'): return int(m['task'])
     from .store import task_ref
-    p = (m.get('job') or {}).get('p') or {}
-    what = p.get('about') or p.get('what') or m.get('command') or 'a command'        # ...the agent's own words for it first
+    what = named(m) or m.get('command') or 'a command'
     try:
         new = store.create_task({'Title': f'Run: {str(what)[:120]}', 'Summary': f"Started from {task_ref(m['tid'])} on your press: {m.get('command') or ''}"[:2000],
                                  'Kind': 'general', 'AskedVia': 'desktop', 'OriginBase': 'owner'}, 'taskuary')

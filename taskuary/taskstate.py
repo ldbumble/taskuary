@@ -668,17 +668,14 @@ def _status(store, t: dict, k: str, queued) -> dict:
     if w and w.get('Kind') != 'action' and not capabilities.can_send_draft(store, w['ReviewId']): return {**words('unsendable'), 'spins': False}
     out = {**words(k), 'spins': k == 'working'}
     # ...a run's own task says its run's state (Running, Finished, Failed), and the task that raised a run that runs says it runs a command and
-    # where - since when and what, never a model at work it is not; the card and the run's page say how far and how long
+    # where - never a model at work it is not; both read their record's one line (serve.said: how far, how long, how it ended)
     if t.get('Status') in ('open', 'in_progress') and k in RUN_KEYS.values() and (run := run_is(t['TaskId'])):
         from . import serve
-        from .store import task_ref
-        came = f" from {task_ref(run['tid'])}" if run.get('tid') else ''
-        return {**out, 'word': serve.PHASES[run['phase']], 'hint': f"Started {str(run.get('since') or '')[11:16]}{came} - {run['what'] or 'a command'}", 'run': run['run'],
-                'spins': k == 'working'}
+        return {**out, 'word': serve.PHASES[run['phase']], 'hint': serve.said(run), 'run': run['run'], 'spins': k == 'working'}
+    # ...its hint is the rail row's line: the run's state, never its command (his live rail read a path cut at its front)
     if k == 'working' and (run := ran_on(t['TaskId'])):
-        from .store import task_ref
-        where = f" in {task_ref(run['task'])}" if run.get('task') else ''
-        return {**out, 'word': RUNNING, 'hint': f"Running since {str(run.get('since') or '')[11:16]}{where}: {run['command'][-120:]}", 'run': run['run']}
+        from . import serve
+        return {**out, 'word': RUNNING, 'hint': serve.said(run, where=True), 'run': run['run']}
     # ...and a model answering slower than its usual says so while it works (aiusage.pace): the hover, the rail's row and the chat's working line
     if k == 'working':
         from .aiusage import pace

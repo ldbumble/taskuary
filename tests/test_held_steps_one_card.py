@@ -450,6 +450,10 @@ def test_a_long_run_is_its_own_task_and_its_record_is_its_card_its_pills_and_its
                 st, mine = taskstate.status(s, s.get_task(tid)), taskstate.status(s, s.get_task(own))
                 assert (st['key'], st['word'], st['working']) == ('working', taskstate.RUNNING, True) and task_ref(own) in st['hint'], st
                 assert (mine['key'], mine['word'], mine['spins']) == ('working', 'Running', True), mine
+                # ...named by what it runs, and its rail line is how far it is - never the generic words of its card, never its command's path
+                assert s.get_task(own)['Title'] == 'Run: full_once.py', s.get_task(own)['Title']
+                assert mine['hint'].startswith('Running · batch 3/5 · ') and st['hint'].startswith(f'Running in {task_ref(own)} · batch 3/5 · '), (mine, st)
+                assert not any(str(tmp_path) in x['hint'] or 'python' in x['hint'].lower() for x in (st, mine)), (st, mine)
                 assert not told, 'nothing is told while it runs'
                 flag.write_text(str(code)); _over(res['run'], flag)
                 r_ = s.get_review(rv['ReviewId'])

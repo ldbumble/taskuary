@@ -161,6 +161,11 @@ def _new_walk():
         # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
         # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
         if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
+        # ...and a chat nobody spoke in is kept, its table put down all the same (the frozen-copy start, 2026-12-09: the row last on screen came
+        # back up under the opener, and the start's first read of it waited out the whole first rail before Back and Next stood)
+        else:
+            from . import railwalk
+            railwalk.reset(store)
     except Exception as e: logger.warning(f'assistant dock retire failed: {e}')
     finally: _WALK_READY.set()
 
@@ -7356,13 +7361,19 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
     """The pile as the page draws it, with the walk beside it (railwalk.peek): where the walk stands and the rows Back and Next would
     bring. One road for the GET, for the turn that carries the
     rail in its answer, and for the settle that does the same. `since`: the rail the page holds - answered with what moved from it."""
-    from . import funnel, railwalk
+    from . import funnel, funnel_presentation, railwalk
     started, seen = time.time(), live_bus.seq()
+    plain = not (current or only or include_surfaced or exclude)         # ...the page's own rail, nothing it holds or filters
+    # ...before this run has built a rail, the page draws the one the last run sent it (funnel.kept), with the walk on its rows: Back and
+    # Next lit at once, a press acting on the built rail as ever. Its build wakes the page when done
+    if not force and plain and (kept := funnel.kept(store)) is not None:
+        if not funnel.building():          # ...a start with no build running yet (the warm reads' waits on the new chat)
+            threading.Thread(target=lambda: (_walk_settled(), funnel.pile(store)), daemon=True, name='taskuary-kept-rail').start()
+        try: walk = railwalk.peek(store, ACTOR, rows=kept['items'])
+        except Exception as e: logger.debug(f'no walk beside the kept rail: {e}'); walk = None
+        return funnel_presentation.since(store, {**kept, 'generated_at': int(started * 1000), 'walk': walk}, since)
     # funnel.pile owns invalidation and single-flight across open tabs; the walk reads that same cached build, never a second one
-    # ...and before this run has built one, the page draws the rail the last run built (funnel.kept) - its build wakes the page when done
-    cached = (not force and not current and funnel.kept(store)) or funnel.pile(store, force=force)
-    if cached.get('kept') and not funnel.building():          # ...a start with no build running yet (the warm reads' waits on the new chat)
-        threading.Thread(target=lambda: (_walk_settled(), funnel.pile(store)), daemon=True, name='taskuary-kept-rail').start()
+    cached = funnel.pile(store, force=force)
     # generated_at: when this read BEGAN (server clock, ms) - the page compares it to its live events
     # to know which writes this read already saw (funnelPile.coveredByReload); transient, outside the revision
     # live_seq: the newest write stamp the rows were built after (live.seq) - the cached build's own when the cache answered
@@ -7380,7 +7391,7 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         from . import rulebook
         cur = funnel.next_item(store, current, items=funnel.full_items(store))
         p = {**p, 'current': {**cur, 'recommended': rulebook.recommended(store, cur, unlit=True)} if cur and cur.get('kind') != 'idea' else cur}
-    try: walk = None if cached.get('kept') else railwalk.peek(store, ACTOR)     # ...the walk reads the built rail (railwalk._rows), never the kept one
+    try: walk = railwalk.peek(store, ACTOR)
     except Exception as e: logger.debug(f'no walk beside the rail: {e}'); walk = None
     p['walk'] = walk
     # `fyi`: the page's own rail pages its plain FYI tail (funnel.page_fyi). Whatever is on the table or drawn next is sent whole.
@@ -7388,8 +7399,9 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         below = (walk or {}).get('below') or ''
         p = funnel.page_fyi(p, max(0, int(fyi)), keep=(current, exclude, (walk or {}).get('on'), below,
                                                        *((walk or {}).get('members') or ()), *railwalk.members_of(below)))
-    from . import funnel_presentation
-    return funnel_presentation.since(store, funnel.present(store, p), since)
+    p = funnel.present(store, p)
+    if plain: funnel.keep(store, {k: v for k, v in p.items() if k not in ('walk', 'generated_at')})
+    return funnel_presentation.since(store, p, since)
 
 def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str = None, fyi: int = None, force: bool = True,
                 since: str = None) -> dict | None:

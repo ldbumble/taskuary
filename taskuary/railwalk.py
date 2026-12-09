@@ -630,11 +630,12 @@ def leave(store, key: str, how: str, actor: str = 'owner', press: str = None, no
         return _remember(press, {**next(store, key, actor, effect=False, rows=rows), 'read': sorted(gone), **({'left': done['outcome']} if done.get('outcome') else {})})
 
 
-def peek(store, actor: str = 'owner') -> dict:
+def peek(store, actor: str = 'owner', rows=None) -> dict:
     """Pure: {on, ended, below, above} for the row on screen - `below` the key `next` would bring, `above` the key `back` would. Keys,
-    never Answers: the page draws only what a move answers, and reads these to grey Back and Next (one pass over the line, spec 7.3)."""
+    never Answers: the page draws only what a move answers, and reads these to grey Back and Next (one pass over the line, spec 7.3).
+    `rows`: the rail to read it on, where it is not the built one (the last run's, funnel.kept)."""
     with _LOCK:
-        st, rows = state(store), _rows(store)
+        st, rows = state(store), _rows(store) if rows is None else rows
         walk, ln = _walk(store, st, rows), line(rows)
         if st.get('on') or st.get('ended'):
             last = _tuple(st.get('last'))

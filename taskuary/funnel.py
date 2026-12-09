@@ -1446,7 +1446,6 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
                       generation=_CACHE.get('generation', 0) + 1, mark=mark, workers=workers)
         _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began)
         _keep_threads(store, [*full['items'], *p['items']])
-        _keep(store, p)
         if _KEPT['served']:
             _KEPT['served'] = False
             from . import live
@@ -1547,9 +1546,11 @@ def building() -> bool: return _LOCK.locked()          # a pile build (or its ca
 
 
 # THE RAIL KEPT ACROSS A RESTART (the frozen-copy walk, 2026-12-08): the first rail of a run was built from nothing - every root projected
-# and carded, 6-7 s behind the start's other work - and the page drew nothing until it came (11 s). The rail last built is kept beside the
-# database, and while no rail is built yet in this run the page draws that one at once (kept); the build behind it, done, wakes the page
-# with a stamp (live FEED) and the page reads the fresh rail. Kept is never a selection: the walk, a press and a lookup read the built one.
+# and carded, 6-7 s behind the start's other work - and the page drew nothing until it came (11 s). The rail last sent to the page is kept
+# beside the database as it was sent (keep), and while no rail is built yet in this run the page draws that one at once (kept): nothing is
+# worked out again for it, behind a start that has every request of the page's first draw in flight (2.6 s, 2026-12-09). The build behind it,
+# done, wakes the page with a stamp (live FEED) and the page reads the fresh rail. Kept is never a selection: a press and a lookup read the
+# built one.
 KEEP_EVERY = 5.0                 # ...written at most this often: a busy run builds after every write
 _KEPT = {'file': None, 'pile': None, 'timer': None, 'served': False}
 _KEEP_LOCK = threading.Lock()
@@ -1563,7 +1564,8 @@ def _kept_file(store):
     return Path(db).with_name('rail.json') if db else None
 
 
-def _keep(store, p):
+def keep(store, p):
+    "The page's rail as it was sent - kept, at most every KEEP_EVERY seconds, for the next run's first draw (kept)."
     try: f = _kept_file(store)
     except Exception: f = None
     if f is None: return
@@ -1593,6 +1595,12 @@ def kept(store) -> dict | None:
     except Exception as e: logger.debug(f'the kept rail was not read: {e}'); return None
     _KEPT['served'] = True
     return {**p, 'live_seq': 0, 'kept': True}
+
+
+def cold(store) -> bool:
+    """No rail built yet in this run, and one on its way (a pile build, or the store's own first rail): a read of the rail now waits out the
+    whole first build, where an item's own rows answer at once (item_for_key). Past the store's own build the pile's cards are still made."""
+    return known(store) is None and (building() or getattr(store, 'rail_cold_building', lambda: False)())
 
 
 def known_full(store) -> list | None: return _KNOWN['full'] if _KNOWN.get('store') is store else None
@@ -1812,7 +1820,7 @@ def next_item(store, key: str = None, include_surfaced: bool = False, items: lis
         if key.startswith('fyis:'): return batch_item(store, key)
         # ...and a task or a message opened while the first rail after a restart is still being built is drawn from its own rows
         # (item_for_key), not held until that build ends: opening a task waited up to 28 s on it (2026-10-21)
-        if items is None and getattr(store, 'rail_cold_building', lambda: False)():
+        if items is None and cold(store):
             quick = item_for_key(store, key)
             if quick: return quick
         # ...and a key is looked up, never the rail rebuilt for it: the keyed build cards only what answers to it (the

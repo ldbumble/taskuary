@@ -377,7 +377,7 @@ def restore_current(store, tid: int = None) -> dict | None:
     key = current_key(store)
     if not key: return None
     # the first rail after a restart is still being built: the item is shown from its own rows
-    if not key.startswith('fyis:') and getattr(store, 'rail_cold_building', lambda: False)():
+    if not key.startswith('fyis:') and funnel.cold(store):
         quick = funnel.item_for_key(store, key)
         if quick: return card_for(quick) | {'presentation_revision': quick.get('presentation_revision')}
     try: item = funnel.batch_item(store, key) if key.startswith('fyis:') else (funnel.next_item(store, key, include_surfaced=True)

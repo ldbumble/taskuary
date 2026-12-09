@@ -308,3 +308,11 @@ test("a task a routine's run brought back says that run's age, never its creatio
   // ...a wait that began AFTER it arrived is another time, and still said
   assert.equal(pile.subLine({ ...row, since: "2026-12-02 17:00:00" }, "asked you", now), "asked you · 2h ago");
 });
+
+test("the rail index.html asked for at once is taken by the first plain read only, and only in the page's first seconds", () => {
+  const asked = Promise.resolve({ items: [] }), w = { __tqRail: asked };
+  assert.strictEqual(pile.earlyRail(w, 900), asked);
+  assert.strictEqual(pile.earlyRail(w, 950), null, "taken once");
+  assert.strictEqual(pile.earlyRail({ __tqRail: asked }, pile.EARLY_MS + 1), null, "too late to be the page's start");
+  assert.strictEqual(pile.earlyRail({}, 10), null);
+});

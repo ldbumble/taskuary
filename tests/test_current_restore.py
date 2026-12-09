@@ -167,5 +167,30 @@ class RestoreTests(unittest.TestCase):
             cold = self.c.get('/api/concierge').json()
         self.assertEqual((cold['current']['key'], cold['current']['tid']), (key, t))
 
+    def test_a_relaunch_with_nothing_said_in_its_chat_puts_the_table_down_too(self):
+        """The frozen-copy start, 2026-12-09: a chat nobody spoke in is kept at a relaunch (retire_dock), and the row last on the table came
+        back up with it - under the opener, its first read waiting out the whole first rail before Back and Next stood."""
+        t, m = asked(self.s)
+        rows = funnel.build(self.s, keep_surfaced=True)['items']
+        concierge.set_current(self.s, general.dock_task(self.s, 'owner')[0]['TaskId'], rows[0]['key'])
+        self.assertEqual(concierge.current_key(self.s), rows[0]['key'])
+        self.assertFalse(general.history(self.s, general.dock_task(self.s, 'owner')[0]['TaskId']))
+        server._new_walk()
+        self.assertIsNone(self.c.get('/api/concierge').json()['current'])
+
+    def test_a_row_on_the_table_reads_from_its_own_rows_while_no_rail_is_built_in_this_run(self):
+        """Before this run has built a rail, a read of the row on the table is answered from its own rows (item_for_key) - never a rail
+        build behind the first one, which /api/concierge waited out at a start (5 s on a real home, 2026-12-09)."""
+        t, m = asked(self.s)
+        key = self.c.post('/api/concierge/next', json={}).json()['item']['key']
+        funnel.invalidate(); funnel._KNOWN.update(store=None, pile=None, full=None)
+        funnel._LOCK.acquire()               # ...the start's first build, holding the rail
+        try:
+            with mock.patch.object(self.s, 'processing_inventory_snapshot', side_effect=AssertionError('a rail read behind the first build')):
+                cur = concierge.restore_current(self.s)
+        finally: funnel._LOCK.release()
+        self.assertEqual((cur['key'], cur['tid']), (key, t))
+
+
 if __name__ == '__main__':
     unittest.main()

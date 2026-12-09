@@ -26,6 +26,15 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- THE RAIL ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09): the first read of it waited for the bundle to load and run, a second
+         at a restart; asked here it is on its way while the bundle loads, and the rail's first read takes it (funnelPile.earlyRail) -->
+    <script>
+      try {
+        const t = localStorage.getItem("taskuary_token");
+        if (t) window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
+          .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      } catch { /* storage disabled: the rail is read as ever */ }
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

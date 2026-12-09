@@ -707,6 +707,13 @@ export const heldSince = (pile, now = Date.now()) => {
 // or ACTS reads pile.items - the row on the table and the walk's next pick are always among them - and whatever COUNTS
 // (a heading, the day's opener, "in today", "N more fyi") reads pileRows, which is every row, the same as before paging.
 export const FYI_PAGE = 50;
+// ...and the rail index.html asked for before the bundle ran (its own read, fyi=FYI_PAGE): taken once, by the rail's first plain read - none
+// after that, and none past its first seconds, when what it holds is no longer the page's start
+export const EARLY_MS = 15000;
+export const earlyRail = (w = globalThis, now = typeof performance === "undefined" ? 0 : performance.now()) => {
+  const p = w.__tqRail; w.__tqRail = null;
+  return p && now < EARLY_MS ? p : null;
+};
 const tails = new WeakMap();
 export const fyiTail = (pile) => {
   const t = pile?.fyi_tail;

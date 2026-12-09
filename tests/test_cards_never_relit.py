@@ -208,13 +208,17 @@ def test_a_second_pass_never_runs_beside_the_one_at_work_and_the_one_at_work_goe
     assert len(went) == 2 and not chatlog._ADVANCING, 'the caller that came during it marked it to go once more, and nothing is left behind'
 
 
-def test_a_card_settled_before_its_view_was_kept_is_kept_the_first_time_its_task_opens(w):
-    "A task from an older build: its settled cards carry no view. The first open keeps each, once; the next writes nothing."
+def test_a_card_settled_before_its_view_was_kept_is_drawn_as_it_settled_and_kept_by_the_next_pass(w):
+    """A task from an older build: its settled cards carry no view. An open draws each as it settled and writes nothing (the owner, 2026-12-09:
+    "no need to reload or check the task"); the log's next pass, which a write to the task queues, keeps each, once; then nothing moves."""
+    from taskuary import chatlog
     rids = _dismissed(w, 3); want = _views(w.read())
     w.s._exec("UPDATE chatlog SET View=NULL WHERE TaskId=? AND Kind='card'", (w.tid,)); w.s._exec('DELETE FROM kept WHERE TaskId=?', (w.tid,))
+    kept = lambda: w.s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (w.tid,))['n']
+    assert _views(w.read()) == want and kept() == 0, 'an open draws them as they settled, and writes nothing'
+    chatlog.advance_soon(w.s, w.tid); assert chatlog.settled()
+    assert kept() == len(rids), 'each settled card kept again, once'
     assert _views(w.read()) == want
-    n = w.s._one("SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=? AND Kind='card' AND View IS NOT NULL", (w.tid,))['n']
-    assert n == len(rids), 'each settled card kept again, once'
     rev = w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev']
-    w.read()
-    assert w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev'] == rev, 'a second open writes nothing'
+    chatlog.advance_soon(w.s, w.tid); assert chatlog.settled(); w.read()
+    assert w.s._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (w.tid,))['Rev'] == rev, 'a second pass and an open write nothing'

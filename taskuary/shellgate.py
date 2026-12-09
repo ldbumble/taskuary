@@ -1057,6 +1057,14 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
     from . import gate, presswait, readgate
     v = 'write' if str(p.get('what') or '').startswith('write') else 'read'        # ...what his yes let it do, as the card said it (readgate._said, settings)
+    # ...A STRANGER'S LINE IS NEVER RUN AS HIM (the stranger floor, gate._floor): his yes lets the one call that waits run where it stands, inside
+    # its wall, and grants nothing after it; with no call waiting - its session over - nothing runs, as its permit door answered on a command line
+    if gate.theirs(store, tid):
+        if not presswait.release(p.get('wait'), presswait.APPROVED):
+            raise RuntimeError("the stranger's session that asked this is not waiting any more, so nothing was run - a stranger's step is never run "
+                               "as you. Start the task again to have it asked afresh, or trust its sender first")
+        store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'by': 'its call'})
+        return {'performed': p.get('what') or cmd[:200] or 'the step', 'said': ''}
     try: readgate.grant(store, p.get('reads'), v == 'write')
     except ValueError as e: raise RuntimeError(str(e)) from e
     # ...HIS PRESS RUNS THE CALL THAT WAITS FOR IT (presswait): the agent's own call goes on in its own process, and its result is what it hears -

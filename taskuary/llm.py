@@ -543,8 +543,10 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             prof['args'] = clis.auto_args(c, args) + ['--add-dir', sd, '--settings', origin.session_settings(store, task_id)]
             from . import agenttools                    # ...and the owner's harmless tools, Remind me's among them (agenttools.STRANGER_TOOLS)
             prof['args'] = agenttools.insert(['', *prof['args']], agenttools.stranger_args(hub_agents.cli_of(prof, agent_name), task_id, prof['args']))[1:]
-            prof['acp_ok'] = False      # the reviewer rides argv; ACP's own permission answer allows everything
-        elif stranger_mode == 'look':                                  # its floor is argv's too, and its card tool rides it (agenttools.card_argv)
+            # ...over ACP where its adapter's session carries that reviewer (clis.ADAPTERS `reviewer`; the floor there: gate._floor) - these same
+            # flags are what the adapter is handed, and the command line a start that failed falls back to
+            prof['acp_ok'] = bool(clis.acp_adapter(c).get('reviewer'))
+        elif stranger_mode == 'look':                                  # its floor is argv's alone (the CLI's own sandbox, or no tools), and its card tool rides it (agenttools.card_argv)
             from . import agenttools                                   # ...an agent's chat only: a headless research run gets no tools at all
             floor = clis.readonly_args(c, args)
             prof['args'], prof['acp_ok'] = (agenttools.card_argv(hub_agents.cli_of(prof, agent_name), task_id, floor) if chat else floor), False

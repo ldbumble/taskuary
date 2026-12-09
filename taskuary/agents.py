@@ -1427,8 +1427,9 @@ def run_context(store, task_id=None):
 def _acp_road(profile: dict) -> bool:
     "Does this run go over ACP: a run marked for it (llm: a general agent's run with hands) and a way to launch it."
     if not profile.get('acp_ok'): return False
-    # ...never a stranger's run, whatever acp_ok says: its trimmed environment (strict_env) marks the floor argv carries (llm.make_cli_llm)
-    if profile.get('strict_env'): return False
+    # ...a stranger's run (its trimmed environment marks it: strict_env, llm.make_cli_llm) only through an adapter whose session carries its
+    # CLI's own reviewer (clis.ADAPTERS `reviewer`), whatever acp_ok says: any other keeps the floor its command line carries (gate._floor)
+    if profile.get('strict_env'): return bool(clis_mod.acp_adapter(profile.get('cmd') or '').get('reviewer')) and not profile.get('acp')
     return bool(_acp_args(profile) or profile.get('acp_cmd') or clis_mod.acp_adapter(profile.get('cmd') or ''))
 def _acp_args(profile: dict) -> list:
     "The arguments its CLI speaks ACP on: the profile's own, else its KNOWN row's - an AI card's harness names none of its own (harness.row)."
@@ -1510,6 +1511,9 @@ def acp_launch(profile: dict) -> dict:
     driving the binary the owner already has - the one _resolve_cmd finds, so it is the same login, settings and hooks."""
     name, family, known = profile['cmd'], _cli_name(profile['cmd']), clis_mod.row(profile['cmd'])
     ad = {} if profile.get('acp') else clis_mod.acp_adapter(name)
+    # ...A STRANGER'S RUN IN ITS CLI'S REVIEWER MODE, AND IN NO OTHER (`must`, in_mode): a launch with no such mode is no launch at all
+    if (theirs := bool(profile.get('strict_env'))) and not ad.get('reviewer'):
+        raise acp_mod.ACPStartError(f"{name} has no reviewer mode over ACP, so a stranger's task does not run on it there")
     if not ad:
         cmd = _resolve_cmd(name) + _acp_args(profile)
         arg = known.get('acp_model_arg', profile.get('model_arg') or '--model')
@@ -1535,7 +1539,7 @@ def acp_launch(profile: dict) -> dict:
     args = _own_settings(profile, name, list(profile.get('args') or clis_mod.preset_args(name) or []))
     meta, dirs = None, []
     if family == 'claude':
-        opts = claude_acp_options(_ours_off(args))
+        opts = claude_acp_options(_asks_off(_ours_off(args)) if profile.get('strict_env') else _ours_off(args))
         if opts: meta = {'claudeCode': {'options': opts}}
     elif family == 'codex':
         from .harness import OWNER_CLI_OFF, OFF_KEYS          # ...his own Codex starts with ChatGPT's apps and plugins off and no bundled skills - his -c keys after
@@ -1547,7 +1551,8 @@ def acp_launch(profile: dict) -> dict:
         dirs = [os.path.normpath(r) for r in (cfg.get(ROOTS) if isinstance(cfg.get(ROOTS), list) else []) if os.path.isabs(os.path.normpath(r))]
     from . import sandbox
     mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
-    return {'cmd': cmd, 'env': env, 'mode': mode, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
+    if theirs: mode = ad['reviewer']
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp')}
 
 
@@ -1569,6 +1574,21 @@ def _ours_off(args: list) -> list:
             continue
         out += [a] if a != '--mcp-config' else [a, nxt]
     return out
+
+
+def _asks_off(args: list) -> list:
+    """A stranger's claude argv with its settings file's own permit door left out (origin.session_settings' PermissionRequest hook): over ACP
+    what its reviewer will not decide is session/request_permission, answered at gate.answerer - one road per ask, as hooks.safety steps aside
+    for the owner's. The floor's hook before every call stays (PreToolUse): the reviewer's own yes never reaches the gate."""
+    out = list(args or [])
+    if '--settings' not in out[:-1]: return out
+    i = out.index('--settings'); f = Path(out[i + 1])
+    try: d = json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, ValueError): return out
+    (d.get('hooks') or {}).pop('PermissionRequest', None)
+    g, body = f.with_name(f.stem + '.acp.json'), json.dumps(d, indent=1)
+    if not g.exists() or g.read_text(encoding='utf-8') != body: g.write_text(body, encoding='utf-8')
+    return [*out[:i + 1], str(g), *out[i + 2:]]
 
 
 def _long(cwd):
@@ -1700,7 +1720,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     # ...or, where its CLI starts none of those, the file of its own it reads them from - there for as long as this session is (own_file)
     try: undo = own_file(launch.get('cli') or '', cwd) if not launch.get('mcp') and acp_servers(env) else None
     except (RuntimeError, OSError) as e: raise acp_mod.ACPStartError(str(e)) from e
-    spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude'
+    spare = base is not None and bool(launch['adapter']) and _cli_name(name) == 'claude' and not launch.get('must')     # ...a stranger's adapter is its own: its whole process on its trimmed environment
     if spare:
         own = {k: v for k, v in env.items() if base.get(k) != v}
         launch = {**launch, 'meta': {'claudeCode': {**((launch['meta'] or {}).get('claudeCode') or {}),
@@ -1734,11 +1754,12 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
             # a CLI that is not signed in answers session/new in its own words: said as a sign-in, not as a broken app (2026-10-25)
             if f := failure_of(name, str(e), launch['cmd'][0], card=launch.get('card')): raise f from e
             raise acp_mod.ACPStartError(f'session: {e}') from e
-        if launch['mode'] and not client.set_option('mode', launch['mode']):
+        if launch['mode'] and not client.set_option('mode', launch['mode']) and not launch.get('must'):
             logger.warning(f"acp: {name} has no '{launch['mode']}' mode - it runs in {client.option('mode').get('currentValue') or 'its own'}")
         # ...AND NAMED BY TASKUARY, whose session it is (walk 27): a session codex-acp has no name for is titled after its first turn by a
         # model call of its own on a model it names itself (gpt-5.6-luna) - one an AI card's gateway does not serve: a 400 "Invalid model
         # name" beside every new conversation, his first words sent along with it. Named, the adapter never asks (clis.ADAPTERS `rename`)
+        in_mode(client, launch, name)
         if launch.get('rename'): client.rename(launch['rename'], f"Taskuary task {(env or {}).get('TASKUARY_TASK') or ''}".strip())
         done = time.time()
         logger.info(f"acp: {name} opened in {done - t0:.1f}s - spawn {at.get('spawn', t0) - t0:.1f}s, connect {at.get('connect', t0) - at.get('spawn', t0):.1f}s, "
@@ -1779,6 +1800,14 @@ def offered_effort(want: str, vals: list) -> str:
     if want not in EFFORTS: return ''
     known = [v for v in vals if v in EFFORTS]
     return min(known, key=lambda v: (abs(EFFORTS.index(v) - EFFORTS.index(want)), EFFORTS.index(v))) if known else ''
+
+
+def in_mode(client, launch: dict, name: str) -> None:
+    """A STRANGER'S SESSION RUNS IN ITS REVIEWER'S MODE OR NOT AT ALL (launch `must`): ACPStartError where the session is in any other - the
+    adapter offers none by that name, or took it back (claude-agent-acp falls from auto to acceptEdits on a model with no reviewer). Asked as
+    it opens and after its model is set, before a word of the turn is sent."""
+    if launch.get('must') and (now := client.option('mode').get('currentValue')) != launch['mode']:
+        raise acp_mod.ACPStartError(f"{name} is in its {now or 'own'} mode, not '{launch['mode']}' - the one a stranger's task runs in")
 
 
 def _acp_gears(client, profile: dict, name: str, trace):
@@ -1938,7 +1967,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     stop, ok = None, False               # ...set before anything can raise: the `finally` reads both, whatever ended the turn
     try:
         with conv.lock:
-            if launch['adapter']: _acp_gears(client, profile, name, trace)     # a native CLI took its model on its command line
+            if launch['adapter']: _acp_gears(client, profile, name, trace); in_mode(client, launch, name)     # a native CLI took its model on its command line
             # ...A STOP PRESSED BEFORE ITS PROMPT WAS SENT: the prompt is never sent. Sent and then cancelled, an agent quick enough did the work
             # he stopped (a call the gate allows on its own runs) and only its answer was thrown away. Nothing was asked: the conversation is sound
             if cancel is not None and cancel.is_set(): stop, ok = 'cancelled', True; raise Cancelled(client.session_id)

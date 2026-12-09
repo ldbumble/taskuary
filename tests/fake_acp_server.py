@@ -29,6 +29,9 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_USAGE=1       each turn's answer carries its usage and _meta.quota, as both adapters' PromptResponses do
   FAKE_ACP_MODELS=<a,b>  the model values it offers (default opus,sonnet)
   FAKE_ACP_LOG=<file>    each session/new, as a line: the env its _meta handed it, and its own process's TQ_ variables
+  FAKE_ACP_DUMP=<file>   each session it opens or reopens, as a line: the request as it came (method, params) and its process's whole environment
+  FAKE_ACP_MODES=<a,b>   the modes it offers (default default,auto); it starts in the first where it was in none of them
+  FAKE_ACP_TOOL=<json>   the permission it asks for is that toolCall, as written - any adapter's spelling of a call
   FAKE_DIRECTOR=<folder> each turn's words come from a scenario (fake_director.py), no permission asked; a session/cancel ends it meanwhile
   FAKE_ACP_SCRIPT=<file>  fake_claude's script: the first rule whose `when` the owner's words match answers `first`, after its `post`s ran
                          as the agent's own `taskuary --reply` would (fake_director.post) - a coding agent filing a reply, no permission asked;
@@ -85,10 +88,12 @@ def ended(stop=None):
             '_meta': {'quota': {'token_count': n, 'model_usage': [{'model': 'claude-opus-5-5', 'token_count': n}]}}}
 
 
+MODES = (os.environ.get('FAKE_ACP_MODES') or 'default,auto').split(',')
+if SET['mode'] not in MODES: SET['mode'] = MODES[0]
 def options():
     sel = lambda i, cat, vals: {'id': i, 'name': i, 'category': cat, 'type': 'select', 'currentValue': SET[i],
                                 'options': [{'value': v, 'name': v} for v in vals]}
-    return [sel('mode', 'mode', ['default', 'auto']), sel('model', 'model', (os.environ.get('FAKE_ACP_MODELS') or 'opus,sonnet').split(',')),
+    return [sel('mode', 'mode', MODES), sel('model', 'model', (os.environ.get('FAKE_ACP_MODELS') or 'opus,sonnet').split(',')),
             sel('effort', 'thought_level', ['low', 'high'])]
 
 
@@ -98,6 +103,8 @@ for line in sys.stdin:
     if not line: continue
     msg = json.loads(line)
     method, mid = msg.get('method'), msg.get('id')
+    if os.environ.get('FAKE_ACP_DUMP') and method in ('session/new', 'session/load', 'session/resume'):
+        with open(os.environ['FAKE_ACP_DUMP'], 'a', encoding='utf-8') as f: f.write(json.dumps({'method': method, 'params': msg['params'], 'environ': dict(os.environ)}) + chr(10))
 
     if method is None:                                  # the client answering our request
         if mid == PERM_ID and _prompt_id is not None:
@@ -222,6 +229,7 @@ for line in sys.stdin:
             update('agent_message_chunk', content={'type': 'text', 'text': _heard}); reply(mid, ended()); continue
         ask = os.environ.get('FAKE_ACP_ASK')
         tc = {'toolCallId': f'call_{STARTS}', 'title': ask, 'kind': 'execute', 'rawInput': {'command': ask}} if ask else \
+             {'toolCallId': f'call_{STARTS}', **json.loads(os.environ['FAKE_ACP_TOOL'])} if os.environ.get('FAKE_ACP_TOOL') else \
              {'toolCallId': f'call_{STARTS}', 'title': 'read the ledger'}
         update('tool_call', **tc, status='pending')
         _prompt_id = mid

@@ -107,6 +107,12 @@ def _own(tid: int, store=None) -> list:
     return list(dict.fromkeys([_norm(f, real=rl) for f in fs for rl in (True, False)] + sd))
 
 def _under(p, roots): return any(p == r or p.startswith(r.rstrip('/') + '/') for r in roots)
+
+def inside(path, tid: int, store=None, at: str = '') -> bool:
+    """Is `path` this stranger task's own - in its folder and its mail's files (_own), or under `at`, the folder its session runs in - by
+    every way it might be opened (_forms): a link out of the folder is not in it."""
+    roots = _own(tid, store) + ([_norm(at, real=rl) for rl in (True, False)] if at else [])
+    return bool(path) and all(_under(p, roots) for p in _forms(path, at))
 def _above(p, roots): return any(r == p or r.startswith(p.rstrip('/') + '/') for r in roots)   # a protected root lies inside p
 
 def _deny(why: str) -> dict:

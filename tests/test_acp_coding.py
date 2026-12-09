@@ -465,7 +465,7 @@ def test_an_old_homes_saved_switch_off_is_not_read(world):
     assert isinstance(open_(s, tid, repo), acpcoding.ACPCoding)
 
 
-# ── a stranger's task: never over ACP, on either road ────────────────────────────────────────────────────────────────────────
+# ── a stranger's task: over ACP in its CLI's reviewer mode alone (its floor there: tests/test_stranger_acp_floor.py) ────────────────────────────────────────────────────────────────────────
 def stranger(s):
     t = s.create_task({'Title': 'Fix the import warning', 'Kind': 'coding', 'Source': 'email'}, 'router')
     # ...a stranger with NO SENDER TO TRUST - Taskuary's own words from what it read: an untrusted sender's task starts no agent at all (origin.hold)
@@ -491,17 +491,18 @@ class Pane2(Pane):
 
 
 @pytest.mark.parametrize('resume', ['', 'sess_fake_1'])
-def test_a_strangers_coding_session_on_claude_keeps_its_terminal_and_its_floor(floor, monkeypatch, resume):
-    """A stranger's task on claude runs 'auto' (origin.launch_mode): the CLI's own reviewer, --strict-mcp-config, its session settings
-    file with the floor's hooks, a trimmed environment (Term mode 'auto' -> strict) - in a pty, new or resumed, never over ACP."""
+def test_a_strangers_coding_session_on_claude_runs_over_acp_in_its_reviewers_mode(floor, monkeypatch, resume):
+    """A stranger's task on claude runs 'auto' (origin.launch_mode) over ACP, new or resumed: the session in the adapter's reviewer mode,
+    and the launch its pty had - --strict-mcp-config, its session settings file with the floor's hooks, its own folder - handed to the adapter."""
     s, t, repo = floor
     monkeypatch.setattr(terminal, 'Term', Pane2)
     p = terminal.open_session(s, 'coding', t, None, str(repo), 32, 110, 'owner', seed_fn=lambda here: 'look', resume=resume or None)
-    assert isinstance(p, Pane2) and p.mode == 'auto' and not any(terminal.is_acp(x) for x in terminal.SESSIONS.values())
+    assert isinstance(p, acpcoding.ACPCoding) and p.mode == 'auto'
+    assert until(lambda: p.client and p.client.option('mode').get('currentValue') == 'auto')
     a = [str(x) for x in p.argv]
     assert a[a.index('--permission-mode') + 1] == 'auto' and '--strict-mcp-config' in a and '--dangerously-skip-permissions' not in a
     assert a[a.index('--settings') + 1] == origin.session_settings(s, t)
-    assert a[a.index('--mcp-config') + 1].endswith(f'TQ-{t}.stranger.mcp.json')   # ...the owner's harmless tools only (agenttools.STRANGER_TOOLS)
+    assert a[a.index('--mcp-config') + 1].endswith(f'TQ-{t}.stranger.mcp.json')   # ...its command line's; over ACP that server is session/new's
 
 
 def test_a_strangers_coding_session_on_a_cli_with_no_reviewer_reads_only_and_never_over_acp(floor):
@@ -514,14 +515,6 @@ def test_a_strangers_coding_session_on_a_cli_with_no_reviewer_reads_only_and_nev
     assert T.call_args.kwargs['mode'] == 'look' and argv[argv.index('--sandbox') + 1] == 'read-only' and '--dangerously-bypass-approvals-and-sandbox' not in argv
 
 
-@pytest.mark.parametrize('mode', ['full', 'auto', 'look', ''])
-def test_the_acp_gate_refuses_a_strangers_task_whatever_mode_it_is_handed(floor, mode):
-    s, t, repo = floor
-    prof = {'cmd': 'claude'}
-    assert not acpcoding.wanted(s, prof, mode, t)
-    assert acpcoding.wanted(s, prof, 'full', s.create_task({'Title': 'mine', 'Kind': 'coding', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner'))
-
-
 def _general(s, t, **kw):
     brain = llm.make_cli_llm(s, 'coding', task_id=t, **kw)
     with mock.patch.object(agents, 'run_cli', return_value=('ok', 'sid', '')) as run: brain('', 'hi')
@@ -529,14 +522,15 @@ def _general(s, t, **kw):
 
 
 @pytest.mark.parametrize('how', [dict(cli_tools=True), dict(research=True), dict()])
-def test_the_general_road_refuses_a_strangers_task_too(floor, how):
-    """A general agent's run on a stranger's task - with hands ('auto': the reviewer, its settings, a trimmed env, its own folder), a
-    look (no tools), or the classifier (every tool off) - stays on argv: acp_ok False, and the road refuses a trimmed env on its own."""
+def test_the_general_road_takes_a_strangers_task_with_hands_in_its_reviewers_mode_and_no_other(floor, how):
+    """A general agent's run on a stranger's task with hands ('auto': the reviewer, its settings, a trimmed env, its own folder) goes over
+    ACP in the adapter's reviewer mode; a look (no tools) and the classifier (every tool off) stay on argv."""
     s, t, repo = floor
     p = _general(s, t, **how)
-    assert not p.get('acp_ok') and not agents._acp_road(p)
+    hands = how == dict(cli_tools=True)
+    assert bool(p.get('acp_ok')) == hands and agents._acp_road(p) == hands
     if how: assert p.get('strict_env') is True
-    assert not agents._acp_road({**p, 'acp_ok': True}) if p.get('strict_env') else True
+    if hands: l = agents.acp_launch(p); assert l['mode'] == 'auto' and l['must']
     mine = _general(s, s.create_task({'Title': 'mine', 'Kind': 'coding', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner'), cli_tools=True)
     assert mine.get('acp_ok') is True and agents._acp_road(mine)          # the owner's own run with hands is the one that goes
 

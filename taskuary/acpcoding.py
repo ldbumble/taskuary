@@ -38,17 +38,18 @@ _SHELL = re.compile(r'^(bash|powershell|pwsh|shell|execute|terminal|local_shell|
 
 
 def wanted(store, profile: dict, mode: str, task_id) -> bool:
-    """Does this coding session run over ACP: a task's session, the owner's own (a stranger's runs on argv's floor), and a CLI whose
-    adapter we ship (claude, codex) - for those it is the only road. A native-ACP CLI keeps its pty here until its coding road is checked;
-    any other CLI has none."""
+    """Does this coding session run over ACP: a task's session on a CLI whose adapter we ship (claude, codex) - for those it is the only road.
+    A native-ACP CLI keeps its pty here until its coding road is checked; any other CLI has none."""
     from . import clis, origin
-    if not str(task_id or '').isdigit() or mode != 'full': return False
-    # ...and A STRANGER'S TASK NEVER, whatever mode a caller passed: its floor (the CLI's reviewer, --strict-mcp-config, its settings file and
-    # hooks, a trimmed environment) is argv's, and ACP's permission answer would allow what that reviewer refuses
-    try:
-        if origin.of_task(store, int(task_id))[0] == 'stranger': return False
+    if not str(task_id or '').isdigit(): return False
+    try: theirs = origin.stranger(store, int(task_id))
     except Exception: return False                         # who wrote it unknown: not over ACP
-    return bool(clis.acp_adapter(str(profile.get('cmd') or '')))
+    ad = clis.acp_adapter(str(profile.get('cmd') or ''))
+    # ...A STRANGER'S TASK ONLY IN ITS CLI'S REVIEWER MODE, whatever mode a caller passed, and only through an adapter whose session carries
+    # that reviewer (clis.ADAPTERS `reviewer`; its floor there: gate._floor). Its read-only launch ('look': a CLI with no reviewer) keeps the
+    # pty, where the CLI's own sandbox is its floor
+    if theirs or mode != 'full': return theirs and mode == 'auto' and bool(ad.get('reviewer'))
+    return bool(ad)
 
 
 def carried(args) -> list:
@@ -216,9 +217,11 @@ class ACPCoding:
 
     def _launch(self) -> tuple:
         from . import agents, browserview as bv, terminal as term
-        prof = {**self.profile, 'args': self.args, 'model': self.model or self.profile.get('model')}
+        # ...a stranger's session (its mode) as its pane was launched: a trimmed environment, a token bound to its task (Term, session_env)
+        theirs = self.mode != 'full'
+        prof = {**self.profile, 'args': self.args, 'model': self.model or self.profile.get('model'), **({'strict_env': True} if theirs else {})}
         launch = agents.acp_launch(prof)
-        env = {**agents.spawn_env(prof, {**term.session_env(self.agent or self.label, self.task_id, self.cwd, sid=self.sid), **bv.env(self.sid)}),
+        env = {**agents.spawn_env(prof, {**term.session_env(self.agent or self.label, self.task_id, self.cwd, sid=self.sid, stranger=theirs), **bv.env(self.sid)}),
                **launch['env']}
         return prof, launch, env
 
@@ -234,7 +237,7 @@ class ACPCoding:
             self._out(f"\x1b[1;36m{self.cli} over ACP\x1b[0m \x1b[2m{launch['adapter'] or launch['cmd'][0]} - {self.cwd}\x1b[0m\r\n")
             self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True)
             if isinstance(getattr(self.client, 'fresh_from', None), str): self._carry_over()
-            if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say)
+            if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
         except Exception as e:
             return self._not_started(e)
         from . import terminal as term

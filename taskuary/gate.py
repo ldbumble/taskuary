@@ -322,6 +322,7 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     # themselves (agenttools.on_him)
     if not own_tool(t['server'] or '') and store is not None and (c := _front(store, ctx.get('task_id'))):
         return REFUSED, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press - nothing runs until he settles it"
+    if not own_tool(t['server'] or '') and theirs(store, ctx.get('task_id')): return _floor(tc, t, ctx)
     if t['server']:
         raw = _raw(tc)
         return _mcp(store, ctx.get('cli') or '', t['server'], t['tool'], ctx.get('task_id'), raw.get('arguments') if 'arguments' in raw else raw)
@@ -352,6 +353,66 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     if press_state(r := reason(out)) or shellgate.LONE in r: return did(out)
     if out.get('wait'): ctx['wait'] = out['wait']             # ...the call waits at the call for his press (answerer)
     return HELD, reason(out)
+
+
+# ── THE STRANGER FLOOR, WHERE EVERY CALL IS ASKED BEFORE IT RUNS (the owner, 2026-12-08: a stranger's task takes the one road, its floor intact) ──
+# A task that runs as a stranger's (origin.stranger) keeps over ACP what its command line carries (llm.make_cli_llm, terminal.open_session):
+#   its own      what it reads and writes with no ask: the folder its session runs in, its stranger folder and its own mail's files (floor.inside);
+#   never        Taskuary's home, another stranger's folder, where sign-ins are kept, a path on the network or in a process, its session's token
+#                by name, Taskuary's own address and package, a file a later session of his reads as settings or runs (floor.check) - no yes
+#                of his moves one, and each is written on the task (floor_denied);
+#   his press    everything else its CLI asks - a command, a path outside its own, a fetch: one card at that call (presspolicy cli_safety_ask,
+#                which no standing yes answers); his Approve lets that one call run where it stands, inside its wall, and grants nothing after it -
+#                Taskuary never runs a stranger's line as him (shellgate.perform);
+#   tools        Taskuary's own server alone, which serves its task-bound token agenttools.STRANGER_TOOLS and its own task's doors
+#                (guard.stranger_token) - a call of any other MCP server is refused;
+#   launch       its CLI's own reviewer as the session's mode (clis.ADAPTERS `reviewer`: what the reviewer passes never asks, and the hooks of
+#                its settings file put floor.check before each of those too), a trimmed environment (terminal.STRICT_ENV) with that token and
+#                none of his, its own folder, and a resume of its own conversation alone.
+# A CLI with no reviewer runs a stranger's task read-only (origin.launch_mode 'look'), and that stays on its command line: its floor there is
+# the CLI's own sandbox or no tools at all (clis.READONLY), which no ACP mode of an adapter was seen to hold.
+def theirs(store, tid) -> bool:
+    "Does this call's task run as a stranger's? One whose origin cannot be read does: an unread fact never widens what an agent may do."
+    if store is None or not str(tid or '').isdigit(): return False
+    from . import origin
+    try: return origin.stranger(store, int(tid))
+    except Exception as e: logger.warning(f'gate: task {tid} - who wrote it could not be read ({e}), so its calls are held to the stranger floor'); return True
+
+
+def _hooked(tc: dict, t: dict, paths, w: bool, cwd: str) -> list:
+    "An ACP toolCall as the PreToolUse payloads floor.check reads, one a path it names - so each adapter's spelling meets the one list."
+    raw = _raw(tc)
+    new = next((c.get('newText') for c in tc.get('content') or [] if isinstance(c, dict) and c.get('type') == 'diff'), None)
+    name = 'Write' if w else 'Grep' if t['kind'] == 'search' else t['name']
+    inp = {**raw, 'command': t['command'], **({'content': new} if new is not None and 'content' not in raw else {})}
+    return [{'tool_name': name, 'cwd': cwd, 'tool_input': {**inp, **({'file_path': p} if p else {})}} for p in (paths or [None])]
+
+
+def _floor(tc: dict, t: dict, ctx: dict) -> tuple:
+    "tool_call's (answer, why) on a stranger's task - the floor above: refused, run inside its own, or his one card at this call."
+    from . import browsergate, floor, readgate, shellgate, workerstate as ws
+    store, tid, raw = ctx['store'], int(ctx['task_id']), _raw(tc)
+    if t['server']: return REFUSED, wall(f"{t['server']} is not Taskuary's own server, and a stranger's task is handed no other",
+                                         "Go on with Taskuary's own tools; what needs the owner is one card to him.")
+    cwd = str(raw.get('cwd') or ctx.get('cwd') or '')
+    paths, w = _paths(tc, cwd), _writes(tc)
+    if paths == [] and cwd: paths = [cwd]                       # ...a file tool that names no path works where it runs
+    no = browsergate.devtools(t['command']) if t['command'] else ''
+    no = no or next((r for p in _hooked(tc, t, paths, w, cwd) if (r := reason(floor.check(p, tid, store)))), '')
+    if not no and (never := (readgate.judge(store, tid, paths, cwd, w) if paths is not None else readgate.of_command(store, tid, t['command'], cwd))[1]):
+        no = wall(never, instead(never))
+    if no:
+        try: ws.record(store, tid, str(ctx.get('sid') or ''), 'floor_denied', text=f"{t['name'] or 'a tool'}: {no}", source='floor')
+        except Exception as e: logger.warning(f'floor denial on task {tid} not recorded: {e}')
+        return REFUSED, no
+    # ...its own folder is the SESSION's (ctx), never one the call names for itself
+    if paths and all(floor.inside(p, tid, store, str(ctx.get('cwd') or '')) for p in paths): return ALLOWED, ''
+    what = f"{'write' if w else 'read'} {', '.join(paths)}" if paths else call_words(t['name'], {**raw, 'command': t['command']})
+    ask = pp.act('cli_safety_ask', what[:300], tool=t['name'] or 'a tool', where='')
+    out = shellgate.check(store, tid, str(ctx.get('sid') or ''), t['command'], t['shell'], cwd, about=str(raw.get('description') or ''), reads=[ask],
+                          argv=t['argv'], waits=bool(ctx.get('waits')))
+    if out.get('wait'): ctx['wait'] = out['wait']
+    return (HELD if (r := reason(out)).startswith(HELD_SAID) else REFUSED), r
 
 
 DID = 'did'                      # ...a walled agent's push Taskuary ran as him (shellgate.walled): the call answered with what came of it

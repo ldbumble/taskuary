@@ -42,9 +42,10 @@ API brains stay direct: an API connector is already a typed stream.
 | General agent, CLI run with hands (`make_cli_llm` with `cli_tools` or a `cwd`) | **ACP**, argv as the fallback | every tool call typed, answered by our rules; the session id returned, not scraped |
 | General agent, plain chat on an API connector | API, unchanged | "dramatically quicker than launching a coding CLI" |
 | Coding sessions on claude and codex | **ACP** (`acpcoding.py`), the only road | step 2: one chat, every call typed and answered by our rules |
-| Any other coding CLI, and a stranger's coding task | native CLI in a pty | not checked over ACP / argv's floor |
+| Any other coding CLI, and a stranger's coding task on a CLI with no reviewer | native CLI in a pty | not checked over ACP / its read-only floor is the command line's |
 | Triage, the drafter, quick look-ups (`no_hands`) | argv, unchanged | one classification with every tool off; there is nothing to permit |
-| A stranger's task (`origin.launch_mode`: `auto`, `look`) | argv, unchanged | its floor is built from argv: the CLI's own reviewer mode, `--strict-mcp-config`, a trimmed environment |
+| A stranger's task in its CLI's reviewer mode (`origin.launch_mode` `auto`: claude) | **ACP**, the session in the adapter's `reviewer` mode | the same floor, enforced at `gate._floor` (below) |
+| A stranger's task read-only (`origin.launch_mode` `look`: codex, every CLI with no reviewer) | argv, unchanged | its floor is the CLI's own read-only sandbox, or no tools at all - no ACP mode carries it |
 
 There is no switch. An agent's work on claude or codex is asked for step by step before it runs, always: a CLI in a
 terminal only reports what it did after it did it. A home that saved the old `acp_cli` setting keeps the row; nothing reads it.
@@ -290,20 +291,32 @@ a sign-in included - takes the session out of the registry and runs nothing: no 
 for before it ran. The task says why and the way on (`ACPCoding._not_started`), and the owner's next line starts it again. A turn
 that fails part-way is said and not retried.
 
-**Still in a pty**: a stranger's task (its floor is argv's), a native-ACP CLI (gemini, qwen, cursor, copilot, devin -
+**Still in a pty**: a stranger's task on a CLI with no reviewer (read-only: its floor is the command line's), a native-ACP CLI (gemini, qwen, cursor, copilot, devin -
 their coding road over ACP is not checked yet), argv-only CLIs (muse, opencode, kimi), a plain shell, and the CLI install and sign-in
 terminals.
 
-### A stranger's task never runs over ACP
+### A stranger's task over ACP keeps its floor
 
-A task someone not on the trusted list wrote (a public PR or issue, a mail from outside) keeps exactly the floor it had, on both roads:
+A task that runs as a stranger's (`origin.stranger`) takes the ACP road only where its CLI's adapter carries the CLI's own reviewer as a
+session mode (`clis.ADAPTERS` `reviewer`: claude-agent-acp's `auto`). The floor is written as rules where it is enforced - `gate.py`, above
+`theirs` - and is one more input to the one check point every ACP call meets (`gate.tool_call` → `gate._floor`), for every adapter:
 
-| Road | A stranger's task | Where it is enforced |
+| Part of the floor | Over ACP | Where |
 |---|---|---|
-| Coding session | a pty in the CLI's own reviewer mode (`origin.launch_mode` → `auto`: claude's `--permission-mode auto`, `--strict-mcp-config`, its session settings file with the floor's hooks, `--add-dir` its own folder), a trimmed environment (`Term` mode `auto` → `STRICT_ENV`), a task-bound token, no Taskuary toolbox; a CLI with no reviewer (codex) is refused | `acpcoding.wanted` takes only `mode == 'full'` **and** refuses any task `origin.of_task` reads as a stranger's, whatever mode it is handed |
-| General agent, with hands | argv in the reviewer mode, `strict_env`, its own folder outside Taskuary's home | `llm.make_cli_llm` sets `acp_ok` False for `auto` and `look`; `agents._acp_road` also refuses any profile with `strict_env` |
-| General agent, a look (research) | argv with no tools, `strict_env` | as above |
-| The classifier, the drafter, a read-only look on a CLI with no reviewer (`origin.looks_only`) | argv with every tool off | `no_hands` sets `acp_ok` False, whatever a saved profile says |
+| Its own folder | read and written with no ask: the session's folder, its stranger folder, its mail's files | `floor.inside` |
+| Never | Taskuary's home, another stranger's folder, sign-ins, a network or process path, its token by name, Taskuary's address, a file a later session runs - refused, written on the task (`floor_denied`) | `floor.check`, asked by the gate and, before every call the reviewer passed, by the settings file's PreToolUse hook |
+| Everything else its CLI asks | his one card at that call (`cli_safety_ask`, which no standing yes answers); Approve lets that call run inside its wall and grants no folder; with no call waiting nothing runs - Taskuary never runs a stranger's line as him | `gate._floor`, `shellgate.perform` |
+| Tools | Taskuary's server alone in `session/new`, on the task-bound token (`agenttools.STRANGER_TOOLS`); a call of any other MCP server is refused; `--strict-mcp-config` rides to the CLI | `agenttools.acp_servers`, `gate._floor` |
+| Launch | the reviewer mode or no start at all (`agents.in_mode`, asked as it opens and after its model is set), a trimmed environment with that token and none of his, no adapter started ahead, its own folder, a resume of its own conversation alone | `agents.acp_launch`, `acpcoding.ACPCoding._launch`, `llm.make_cli_llm` |
+
+Its settings file is handed to the adapter without the PermissionRequest hook (`agents._asks_off`): over ACP that ask is
+`session/request_permission`, answered by the gate - one road per ask.
+
+**What stays on the command line**: a stranger's task on a CLI with no reviewer (`origin.launch_mode` `look` - codex and every other). Its
+floor there is the CLI's own read-only sandbox (codex `--sandbox read-only`) or no tools at all (claude `--tools ''`). codex-acp offers no
+session mode that holds it inside Taskuary's wall - there its commands are asked one by one, and no rule soundly tells a line that reads
+from one that writes - so `acpcoding.wanted`, `agents._acp_road` and `agents.acp_launch` each refuse it. The classifier, the drafter and a
+look with no tools (`no_hands`) stay on argv as before. Pinned by `tests/test_stranger_acp_floor.py`.
 
 A task that becomes a stranger's after its session started keeps today's rule on both transports: the waiting room types nothing into
 a session started `full` (`waitroom.full_on_stranger`), and peers' notes wait the same way. Pinned by `tests/test_acp_coding.py`.
@@ -351,4 +364,4 @@ holds its CLI until it is closed.
 
 - coding sessions over ACP on a native-ACP CLI (gemini, qwen, cursor, copilot, devin)
 - the `fs` and `terminal` client capabilities
-- a stranger's task over ACP: its floor is argv's
+- a stranger's read-only task (`look`) over ACP: no adapter mode carries its floor

@@ -327,6 +327,8 @@ def refused(store, tid, sid, out, write: bool = False, waits: bool = False, cmd:
     what is there by that name in its shell's folder; else no folder is known, and none is named."""
     from . import sandbox, sandboxsetup, shellgate
     if store is None or not str(tid or '').isdigit() or not sandbox.on() or not (said := wall_refused(out)): return {}
+    from . import gate
+    if gate.theirs(store, tid): return {}             # ...a stranger's task opens no folder of his to the agents: no card whose yes would (gate._floor)
     if not os.path.isabs(p := os.path.expanduser(said)):
         ws, tail = [], os.sep + os.path.normcase(os.path.normpath(p))
         rs = command_paths(cmd, cwd, env_for(store, tid, cwd), writes=ws) if cmd else []

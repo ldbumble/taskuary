@@ -499,6 +499,8 @@ def code_at(out, ref='origin/master') -> Path:
             rm(d); sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'prune'], capture_output=True)
             sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'add', '--detach', str(d), sha], check=True, capture_output=True)
             junction(d / 'website' / 'node_modules', REPO / 'website' / 'node_modules')
+            # ...with his checkout's Vite deps already built: four walks optimising them cold at once ran past the harness's 4 minutes (r009)
+            if (c := REPO / 'website' / '.vite-cache').is_dir(): shutil.copytree(c, d / 'website' / '.vite-cache', dirs_exist_ok=True)
         CODE_USE[d] += 1
     return d
 
@@ -553,7 +555,10 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
     say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on master {code.name}')
     if full: ROAD_OFF.clear(); API_USD[0] = 0.0     # ...a budget raised since the last round: each road is looked at again
     def one(s, r, probe):
-        try: return run(out, rnd, s, r, probe, code)
+        try:
+            row = run(out, rnd, s, r, probe, code)
+            if row.get('harness'): say(f"run {row['run']}: the harness failed - once more"); row = run(out, rnd, s, r, probe, code)
+            return row
         finally: give_slot()
     try:
         with ThreadPoolExecutor(len(plan)) as pool:
@@ -784,12 +789,12 @@ def cloud_queue(out, groups):
     naming "[root <id>]" is rechecked. An entry the coordinator marked dispatched keeps that mark (and its place) until its root is gone."""
     p, known = Path(out, 'cloud-queue.json'), _known()
     old = {e['id']: e for e in (jr(p, {}) or {}).get('roots') or []}
-    keep = [e for e in old.values() if e.get('status') == 'dispatched']
+    keep = [e for e in old.values() if e.get('status', 'queued') != 'queued']        # ...dispatched to the cloud or to a local agent
     taken, got, busy = {f for e in keep for f in e['files']}, list(keep), at_work(out)      # ...nor a root a local fixer left at work holds
     for g in groups:
         if len(got) >= QUEUE_N + len(keep): break
         i, fs = root_id(g['root']), set(g['sources'][:2])
-        if i in old and old[i].get('status') == 'dispatched' or fs & taken or g['root'][:100] in busy: continue
+        if i in old and old[i].get('status', 'queued') != 'queued' or fs & taken or g['root'][:100] in busy: continue
         taken |= fs
         got.append({'id': i, 'title': bare(g['root'], known), 'pillar': g['pillar'], 'files': sorted(fs), 'severity': {'high': g['high'], 'findings': g['n']},
                     'runs': [list(x) for x in sorted({pair_of(r) for r in g['runs']})], 'brief': shape(g, known), 'status': 'queued',

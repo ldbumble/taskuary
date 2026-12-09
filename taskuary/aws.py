@@ -220,9 +220,26 @@ def poll_source(store, cfg: dict, src: dict, since, llm=None, file_only=False) -
     return n
 
 
-def dot_path(data, path):
+def dot_path(data, path, shape=None):
+    """What sits at `path` ("a.0.b") in an answer - the one walk every `path` takes (an AWS call, an ARM object, a JSON file).
+
+    A PATH THAT NAMES NOTHING IS NOT AN ANSWER OF NOTHING (the replay, 2026-12-09: ten reads in a row came back "ok" over `null` - the key was
+    not in the answer, and the agent went reading this file to find out why): it raises with what the answer does hold there. AWS leaves an
+    empty list out of its answer altogether, so with the operation's `shape` (botocore's model) a list the model names is the empty list it
+    is, and the refusal names what that operation answers."""
     for k in (path or '').split('.'):
-        if k: data = data[int(k)] if isinstance(data, list) else (data or {}).get(k)
+        if not k: continue
+        if isinstance(data, list):
+            if not k.lstrip('-').isdigit() or not -len(data) <= int(k) < len(data):
+                raise LookupError(f"`path` {path!r} names nothing: there is no item {k!r} - the list there holds {len(data)}")
+            data, shape = data[int(k)], getattr(shape, 'member', None)
+            continue
+        held, m = data if isinstance(data, dict) else {}, getattr(shape, 'members', None) or {}
+        nxt = m.get(k) or getattr(shape, 'value', None)
+        if k in held: data, shape = held[k], nxt
+        elif getattr(m.get(k), 'type_name', '') == 'list': data, shape = [], nxt
+        else: raise LookupError(f"`path` {path!r} names nothing: the answer has no {k!r} there - it holds {', '.join(map(str, held)) or 'nothing'}"
+                                + (f"; this operation answers {', '.join(m)}" if m else ''))
     return data
 
 
@@ -283,12 +300,15 @@ def run_aws(cfg: dict):
     if not is_read(cfg) and not cfg.get('_write'):
         raise PermissionError(f"{cfg.get('service')} {op} is not a read - it runs only on your press, as a card on a task")
     cl = client(cfg, cfg['service'])
-    out = unmarked(getattr(cl, op)(**(cfg.get('params') or {})), _answer_shape(cl, op))
+    shape = _answer_shape(cl, op)
+    out = unmarked(getattr(cl, op)(**(cfg.get('params') or {})), shape)
     if isinstance(out, dict): out.pop('ResponseMetadata', None)
-    data = dot_path(out, cfg.get('path')) if cfg.get('path') else out
+    data = dot_path(out, cfg.get('path'), shape)
     if isinstance(data, dict) and not cfg.get('path'):
         lists = [v for v in data.values() if isinstance(v, list)]
         if len(lists) == 1 and len(data) == 1: data = lists[0]   # the one-key list envelope
+        # ...which AWS leaves out when it is empty: an answer of nothing, from an operation whose model answers one list, is none of them
+        elif not data and [s.type_name for s in (getattr(shape, 'members', None) or {}).values()].count('list') == 1: data = []
     if isinstance(data, list):
         lim, mine = row_limit(cfg)
         return rows_out(data, lim, unit='items', mine=mine)

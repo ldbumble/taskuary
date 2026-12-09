@@ -68,6 +68,30 @@ class AwsTests(unittest.TestCase):
     def test_dot_path(self):
         self.assertEqual(aws.dot_path({'a': [{'b': 7}]}, 'a.0.b'), 7)
 
+    def test_a_path_that_names_nothing_is_never_ok_over_null(self):
+        """The replay, 2026-12-09: an agent's reads of alarms, log groups, queues and budgets each came back "ok" over `null` - the key its
+        `path` named was not in the answer - and it went looking for this app's source to learn why. A path that names nothing says what the
+        answer holds and what the operation answers; a list AWS left out because it is empty is none of them, with or without a path."""
+        import pytest
+        bs = pytest.importorskip('botocore.session')
+        from botocore import xform_name
+        def call(service, api, answer, **cfg):
+            model = bs.get_session().get_service_model(service)
+            class Client:
+                meta = mock.Mock(service_model=model, method_to_api_mapping={xform_name(n): n for n in model.operation_names})
+            setattr(Client, xform_name(api), lambda self, **kw: dict(answer))
+            with mock.patch.object(aws, 'client', lambda cfg, svc, region=None: Client()):
+                return aws.run_aws({'service': service, 'operation': xform_name(api), **cfg})
+        with self.assertRaises(LookupError) as e: call('logs', 'DescribeLogGroups', {'logGroups': [{'logGroupName': '/aws/x'}]}, path='events')
+        for said in ("no 'events'", 'it holds logGroups', 'this operation answers logGroups'): self.assertIn(said, str(e.exception))
+        with self.assertRaises(LookupError) as e: call('sqs', 'ListQueues', {'QueueUrls': ['https://sqs.example/q']}, path='QueueUrls.3')
+        self.assertIn('holds 1', str(e.exception))
+        for cfg in ({'path': 'QueueUrls'}, {}):                                 # no queue: SQS answers with no QueueUrls at all
+            self.assertEqual(call('sqs', 'ListQueues', {}, **cfg)[0], '0 items', cfg)
+        self.assertEqual(call('sqs', 'ListQueues', {'QueueUrls': ['https://sqs.example/q']}, path='QueueUrls')[0], '1 item')
+        with self.assertRaises(LookupError) as e: aws.dot_path({'value': []}, 'items')        # an ARM object and a JSON file walk the same road
+        self.assertIn('it holds value', str(e.exception))
+
 
 class FakeResp:
     def __init__(self, j=None, text='', status=200):

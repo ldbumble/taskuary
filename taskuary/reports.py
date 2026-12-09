@@ -910,9 +910,8 @@ def run_local_file(cfg):
         return rows_out(rows, lim, unit=f'records from {p.name}', mine=mine)
     if suffix == '.json':
         data = _json.loads(text or 'null')
-        if cfg.get('path_expr'):
-            for k in str(cfg['path_expr']).split('.'):
-                if k: data = data[int(k)] if isinstance(data, list) else (data or {}).get(k)
+        from .aws import dot_path
+        data = dot_path(data, str(cfg.get('path_expr') or ''))
         if isinstance(data, list): return rows_out(data, lim, unit=f'records from {p.name}', mine=mine)
         return f'{p.name}', _json.dumps(data, indent=1, default=str)[:BODY_CHARS]
     lines = text.splitlines()

@@ -204,6 +204,8 @@ def tool_fields(t: str) -> tuple:
         v = (m[2] or '').strip() or ((d := re.search(r'\(default ([^,)]+)', part)) and d[1].strip()) or ''   # ...or its default: limit (default 100)
         try: sample = json.loads(v) if v else None
         except ValueError: sample = v.split(' (')[0].strip() or None          # ...an unquoted value, as written: {repo: owner/name}
+        # ...and a docstring's `{...}` / `[...]` is an object / a list of them, never text: a manual that read "args: text" got a string sent
+        if sample in ('{...}', '[...]'): sample = {} if sample[0] == '{' else []
         rows.append((m[1], sample))
     hidden = (CONNECTION_KEYS - ASKED.get(t, set())) | PLACED.get(t, set()) | {'type'}
     kind = lambda k, s: _KINDS.get(type(s), 'text') if s is not None else 'number' if k in _COUNTS else 'text'

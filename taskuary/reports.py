@@ -1064,6 +1064,7 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             # A stateful report: the scheduler opens a batch, the page confirms amounts, and Review sends. An agent's call and a card's
             # press open that same batch (invoice_workflow.open_batch) and answer what is in it - never a sentence about a preview
             'zoho_monthly_invoices': _lazy('invoice_workflow', 'run'),
+            'zoho_invoices': _lazy('zoho', 'run_invoices'), 'zoho_customers': _lazy('zoho', 'run_customers'),     # ...and what its sign-in reads
             # the bank and card feed (teller.py): where a transaction comes from before it becomes a bill
             'teller_accounts': _lazy('teller', 'run_teller_accounts'), 'teller_transactions': _lazy('teller', 'run_teller_transactions'),
             'teller_balances': _lazy('teller', 'run_teller_balances'),
@@ -1158,7 +1159,7 @@ def executor_for(type_name):
 # card's keys, the blob/logs and Entra types on the azure card's app.
 CARD_OF = {'s3_object': 'aws', 'cloudwatch_logs': 'aws', **{t: 'azure' for t in ('entra_users', 'entra_groups', 'entra_signins', 'entra_licenses')},
            'calendar': 'outlook', 'onedrive_save': 'outlook', **{t: 'smb_file' for t in ('smb_read', 'smb_write', 'smb_move')},
-           'zoho_monthly_invoices': 'zoho_invoice',
+           **{t: 'zoho_invoice' for t in ('zoho_monthly_invoices', 'zoho_invoices', 'zoho_customers')},
            **{t: 'amazon_sp' for t in ('amazon_report', 'amazon_sales_traffic', 'amazon_orders', 'amazon_inventory', 'amazon_settlement', 'amazon_marketplaces', 'amazon_business_transactions', 'amazon_invoice_pdf')},
            'fx_rates': 'frankfurter', 'edgar_filings': 'sec_edgar', 'edgar_facts': 'sec_edgar', 'td_quotes': 'twelvedata', 'td_indicator': 'twelvedata',
            'av_quotes': 'alphavantage', 'markets_screen': 'screen', 'kb_search': 'knowledge', 'kb_reindex': 'knowledge',
@@ -1413,7 +1414,7 @@ def _zoho_connection(store, connector_id=None) -> dict:
     return connection(store, connector_id)
 
 
-CONNECTION_OF = {'zoho_monthly_invoices': _zoho_connection, 'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
+CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho_invoices', 'zoho_customers')}, 'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
                  'exa': _apikey_card('exa'), 'tavily': _apikey_card('tavily'),
                  'firecrawl': _apikey_card('firecrawl'), 'reader': _apikey_card('reader'),
                  'brave_search': _apikey_card('brave_search'), 'serpapi': _apikey_card('serpapi'),

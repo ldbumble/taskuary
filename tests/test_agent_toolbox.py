@@ -2402,6 +2402,15 @@ def test_an_object_field_sent_as_its_json_text_is_read_as_the_object_and_text_th
     assert got == [{'MaxResults': 5}]                # ...and nothing ran on what was refused
 
 
+def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():
+    """The same replay: a field an executor's docstring shows as `{...}` or `[...]` (a MongoDB filter, an Intacct field list, a Robinhood
+    tool's args) was listed in its manual as text, so the natural call sent a string. Every one is said as the object or list it is."""
+    from taskuary import docsync, reports
+    said = {(t, f): k for t in reports.REGISTRY for f, k, _ in docsync.tool_fields(t)[1]}
+    assert (said[('mongodb', 'filter')], said[('treg_call', 'args')], said[('intacct', 'fields')]) == ('object', 'object', 'list'), said
+    assert [(t, f) for t in reports.REGISTRY for f, _, v in docsync.tool_fields(t)[1] if v in ('{...}', '[...]')] == []
+
+
 def test_every_assistant_operation_refused_names_all_it_needs():
     "The Assistant's catalogue (toolcatalog): a call refused for what it lacks names every field it needs - given them, the same call is taken."
     from taskuary import toolcatalog

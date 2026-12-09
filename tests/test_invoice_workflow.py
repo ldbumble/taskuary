@@ -123,3 +123,30 @@ def test_a_connection_with_no_saved_workflow_says_so(store):
     cid = store.get_connector_by_type('zoho_invoice')['ConnectorId']
     with pytest.raises(Exception, match='no monthly invoice workflow is saved'):
         reports.ran('zoho_monthly_invoices', reports.resolve_cfg(store, {'type': 'zoho_monthly_invoices', 'connector_id': cid}))
+
+
+def test_what_the_card_holds_is_read_by_an_agent_and_listed_with_the_card(store, monkeypatch):
+    """The replay, 2026-12-09: asked what Zoho shows right now, the agent found the monthly batch alone on the card - its invoices and
+    customers were reads in the rulebook and no tool - and handed the owner a browser sign-in to read them by hand. Both are its tools,
+    listed on the card's line, read with its own sign-in, and filtered only by what the call gives."""
+    from taskuary import docsync, reports
+    cid, asked = store.get_connector_by_type('zoho_invoice')['ConnectorId'], []
+    def call(cfg, method, path, **kw):
+        asked.append((method, path, kw.get('params')))
+        return {'invoices': [{'invoice_id': 'i1', 'invoice_number': 'INV-7', 'customer_name': 'Northwind Bakery', 'status': 'overdue', 'total': 90, 'balance': 90}],
+                'contacts': [{'contact_id': 'c1', 'contact_name': 'Northwind Bakery', 'outstanding_receivable_amount': 90}]}
+    monkeypatch.setattr(zoho, '_call', call)
+    run = lambda t, **a: reports.pair(reports.ran(t, reports.resolve_cfg(store, {'type': t, 'connector_id': cid, **a})))
+    head, body = run('zoho_invoices', status='overdue', customer_id='')
+    assert head == '1 invoice' and json.loads(body)['invoice_number'] == 'INV-7', (head, body)
+    assert asked[-1][0] == 'GET' and asked[-1][2]['status'] == 'overdue' and 'customer_id' not in asked[-1][2], asked
+    head, body = run('zoho_customers')
+    assert head == '1 customer' and json.loads(body)['outstanding'] == 90, (head, body)
+    store.save_connector({'ConnectorId': cid, 'Roles': 'report,tool'}, 'test')
+    assert {'zoho_invoices', 'zoho_customers', 'zoho_monthly_invoices'} <= set(docsync._kinds(store.get_connector(cid)))
+
+
+def test_every_read_the_rulebook_names_for_a_card_is_a_tool_that_runs():
+    "A type scopes calls a read of a card's is an executor an agent can call - a read named in the rulebook and run by nothing is a tool missing."
+    from taskuary import reports, scopes
+    assert [t for t, k in scopes.ACTIONS.items() if k == 'read' and '_' in t and t not in reports.REGISTRY] == []

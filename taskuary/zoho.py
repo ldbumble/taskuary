@@ -113,6 +113,33 @@ def invoices(cfg, **params):
     return _call(cfg, 'GET', 'invoices', params={'per_page': 200, **params}).get('invoices') or []
 
 
+# ...WHAT THE CARD HOLDS, READ BY AN AGENT (the replay, 2026-12-09: asked what Zoho shows right now, an agent found only the monthly batch on
+# the card - the invoices and customers its sign-in reads were no tool, and it handed the owner a browser sign-in to read them by hand)
+INVOICE_FILTERS = ('status', 'customer_id', 'date_start', 'date_end', 'due_date_start', 'due_date_end', 'search_text')
+def run_invoices(cfg):
+    """{"status": "unpaid", "customer_id", "date_start": "2026-11-01", "date_end", "due_date_start", "due_date_end", "search_text"}
+    - Zoho Invoice's invoices, newest first: each its number, customer, status (draft, sent, unpaid, overdue, partially_paid, paid, void), date,
+    due date, total and balance. `status` draft lists the drafts; any filter left out is not applied. Reads only."""
+    from .reports import row_limit, rows_out
+    lim, mine = row_limit(cfg)
+    got = invoices(cfg, sort_column='date', sort_order='D', **{k: cfg[k] for k in INVOICE_FILTERS if str(cfg.get(k) or '').strip()})
+    rows = [{k: x.get(k) for k in ('invoice_id', 'invoice_number', 'customer_name', 'status', 'date', 'due_date', 'total', 'balance', 'currency_code',
+                                   'reference_number')} for x in got]
+    return rows_out(rows, lim, unit='invoices', mine=mine)
+
+
+def run_customers(cfg):
+    """{"search_text": ""} - Zoho Invoice's active customers: each its id, name, email, currency and what they owe (outstanding, and unused
+    credits). Reads only."""
+    from .reports import row_limit, rows_out
+    lim, mine = row_limit(cfg)
+    q = {'contact_type': 'customer', 'status': 'active', 'per_page': 200, **({'search_text': cfg['search_text']} if str(cfg.get('search_text') or '').strip() else {})}
+    rows = [{'customer_id': str(x.get('contact_id') or ''), 'customer_name': x.get('contact_name') or x.get('company_name') or '', 'email': x.get('email') or '',
+             'currency': x.get('currency_code') or '', 'outstanding': x.get('outstanding_receivable_amount'), 'unused_credits': x.get('unused_credits_receivable_amount')}
+            for x in _call(cfg, 'GET', 'contacts', params=q).get('contacts') or []]
+    return rows_out(rows, lim, unit='customers', mine=mine)
+
+
 def invoice(cfg, invoice_id): return _call(cfg, 'GET', f'invoices/{invoice_id}').get('invoice') or {}
 
 

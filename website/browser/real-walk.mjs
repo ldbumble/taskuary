@@ -17,7 +17,7 @@ const { startHarness } = await import("./harness.mjs");
 const here = path.dirname(fileURLToPath(import.meta.url)), probe = (name, arg) => readFileSync(path.join(here, "probes", `${name}.js`), "utf8") + `(${JSON.stringify(arg ?? {})})`;
 const args = process.argv.slice(2), opt = (k, d = "") => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const home = path.resolve(opt("--home")), agentHome = path.resolve(opt("--agent")), out = path.resolve(opt("--out")), log = path.resolve(opt("--log"));
-const tasks = JSON.parse(await readFile(opt("--tasks"), "utf8")), ROUNDS = +opt("--rounds", "3"), TURN_MS = +opt("--turn-secs", "480") * 1000;
+const tasks = JSON.parse(await readFile(opt("--tasks"), "utf8")), ROUNDS = +opt("--rounds", "3"), TURN_MS = +opt("--turn-secs", "2400") * 1000;
 const shots = path.join(out, "screens"); await mkdir(shots, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() / 1000;
 const t0 = now();
@@ -38,10 +38,10 @@ const drawnBy = async (t, ready, max = 20000) => { const end = t + max; let draw
   return { drawn_ms: drawn, ms, slow }; };
 let t_ = Date.now();
 await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid], [data-tq-task-page], textarea", { timeout: 60000 }).catch(() => {});
-speed.push({ what: "app load", ...await drawnBy(t_, () => !!document.querySelector("[data-tq-tid], [data-tq-task-page]")) });
+speed.push({ what: "app load", at: now(), ...await drawnBy(t_, () => !!document.querySelector("[data-tq-tid], [data-tq-task-page]")) });
 for (const [what, hash] of [["settings", "#settings"], ["connections", "#connections"], ["about you", "#about"], ["reports", "#report=workflows"]]) {
   t_ = Date.now(); await page.evaluate((x) => { location.hash = x; }, hash); await sleep(30);
-  speed.push({ what, ...await drawnBy(t_, () => document.body.innerText.length > 200) });
+  speed.push({ what, at: now(), ...await drawnBy(t_, () => document.body.innerText.length > 200) });
 }
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
   body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
@@ -86,7 +86,7 @@ const open = async (tid, what = "task open") => { const t = Date.now();
   const got = await drawnBy(t, new Function(`return !!document.querySelector('${PAGE(tid)} .tq-aui-viewport [data-tq-item]')`)), s = Date.now();
   // ...the server's own share: the one read an open is (/api/tasks/<id>/open), asked again alone
   const server_ms = await fetch(`${h.fixtureApi}/api/tasks/${tid}/open`, { headers: { "X-Taskuary-Token": h.token } }).then(() => Date.now() - s).catch(() => null);
-  speed.push({ what, task: tid, ...got, server_ms });
+  speed.push({ what, task: tid, at: t / 1000, ...got, server_ms });
   try { await page.waitForSelector(`${PAGE(tid)} .tq-aui-viewport`, { timeout: 20000 }); } catch {} await sleep(2500); };
 let nshot = 0;
 const shoot = async (tid, label) => { const f = `t${tid}-${String(++nshot).padStart(3, "0")}-${label.replace(/[^\w-]+/g, "_").slice(0, 30)}.png`;
@@ -156,6 +156,9 @@ async function agentLogs() {
   return { bad, tools: [...tools].sort() };
 }
 
+// ...THE SERVER'S WORD ON IT (/conversation `working`): a page that looks calm between two calls of a turn is not its end (r006: a walk
+// ended at 18 s while its agent was still on its first calls); a read that fails is not a "no"
+const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => !c || c.error ? true : !!c.working).catch(() => true);
 // ── settle: the turn ends, sampled every 700 ms for words under a waiting card and cards that change size ────────────────────────────────
 async function settle(tid, ev, ms = TURN_MS) {
   const end = Date.now() + ms, sizes = {}; let calm = 0, L;
@@ -165,7 +168,7 @@ async function settle(tid, ev, ms = TURN_MS) {
     if (L.drawn) {
       if (L.below) { const last = ev.below.at(-1); if (!last || last.said !== L.below) ev.below.push({ at: now(), waiting: L.waiting, said: L.below, shot: await shoot(tid, "below-card") }); }
       for (const c of L.cards) { const s = sizes[c.key]; if (s && c.state === s.state && (Math.abs(s.w - c.w) > 2 || Math.abs(s.h - c.h) > 2)) ev.resized.push({ at: now(), key: c.key, state: c.state, was: [s.w, s.h], now: [c.w, c.h] }); sizes[c.key] = c; }
-      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) return L;
+      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) { if (!(await working(tid))) return L; calm = 0; }
     }
     await sleep(700);
   }

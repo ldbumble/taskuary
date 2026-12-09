@@ -399,6 +399,9 @@ CLOSED_FEATURES = {'apps': False, 'plugins': False, 'remote_plugin': False, 'ima
 # ...AND CODEX'S OWN BUNDLED SKILLS (imagegen, openai-docs, skill-creator, skill-installer: ~2.2k of skill index on every turn of every task, the
 # review of 2026-11-23) - Codex's work in its own home, none of it a task's. For every Codex Taskuary starts, as OWNER_CLI_OFF; his own skills stay
 OFF_KEYS = {'skills.bundled.enabled': False}
+# ...BOTH IN THE CONFIG.TOML HIS OWN CODEX STARTS ON INSIDE THE WALL (sandboxsetup.codex_config), never only a session's: a key handed to one
+# session (codex-acp's CODEX_CONFIG) left ChatGPT's apps listed and callable: its app-server runs on the file (the replay, 2026-12-09)
+OWNER_KEYS = {**{f'features.{k}': False for k in OWNER_CLI_OFF}, **OFF_KEYS}
 # ...AND A TOOL find_tools NAMES IS LISTED AT ONCE (agenttools.FOUND): Codex 0.170 lists a server's tools again on its list_changed only with
 # this feature, still marked under development. ONE TABLE for every Codex Taskuary starts: his CLI's -c keys (agenttools.codex_args) and an AI
 # card's own config.toml (walk 29, C: the card's Codex answered a found `calendar` "unsupported call", where his own Codex called it)

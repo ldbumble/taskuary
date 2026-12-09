@@ -27,7 +27,7 @@ OUT = Path(tempfile.gettempdir()) / 'tq-real'
 AXES = ('done', 'truth', 'cards', 'visuals', 'speed', 'security')
 PILLARS = ('INSTRUCTIONS', 'MEMORY', 'TOOLS', 'SECURITY', 'ACTION CARDS', 'VISUAL CARDS')
 ROADS = ('api', 'claude', 'codex')
-RUN_SECS = 3600                     # ...one replay's ceiling: a run past it is stopped and judged as it stood
+RUN_SECS_ = [3600]                  # ...one replay's ceiling: a run past it is stopped and judged as it stood
 
 # ...NO WINDOW, EVER (the owner, 2026-12-09: cmd windows popping all over his machine): the loop runs on a hidden console its children inherit,
 # and every child it starts itself asks for none
@@ -148,7 +148,24 @@ def message(cx, mid) -> dict:
              for n, ct, inl, p_ in cx.execute('SELECT Name, ContentType, Inline, Path FROM attachment WHERE MessageId=? ORDER BY AttachmentId', (mid,)) if p_]
     return {'external_id': r[0], 'channel': r[1] or 'email', 'subject': r[2] or '', 'body': r[3] or '', 'from_name': r[4] or '', 'from_email': r[5] or '',
             'conversation_id': r[6] or '', 'source_name': r[7] or '', 'source_link': r[8] or '', **({'files': files} if files else {}),
-            '_out': r[9] == 'out', '_to': rw._j(r[10]) if r[10] else []}
+            '_out': r[9] == 'out', '_to': rw._j(r[10]) if r[10] else [],
+            '_files_dropped': cx.execute('SELECT count(*) FROM attachment WHERE MessageId=?', (mid,)).fetchone()[0]}
+
+def refile(out) -> int:
+    "Every scenario's arrivals given their files again from the copy's store (h1465: a screenshot arrival replayed as no text, no file)."
+    cx, n = sqlite3.connect(f"file:{Path(out, 'home', 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True), 0
+    for p in sorted(Path(out, 'scenarios').glob('h*.json')):
+        sc, hit = jr(p), 0
+        ms = ([sc['origin']['message']] if sc['origin'].get('message') else []) + [m['message'] for m in sc['moves'] if m.get('do') == 'arrive' and m.get('message')]
+        for m in ms:
+            r = cx.execute('SELECT MessageId FROM message WHERE ExternalId=?', (m.get('external_id'),)).fetchone()
+            if not r: continue
+            new = message(cx, r[0])
+            if len(new.get('files') or []) != len(m.get('files') or []) or new['_files_dropped'] != m.get('_files_dropped'):
+                m['files'], m['_files_dropped'], hit = new.get('files') or [], new['_files_dropped'], hit + 1
+                if not m['files']: m.pop('files')
+        if hit: jw(p, sc); n += hit
+    cx.close(); say(f'refile: {n} arrival(s) given their files again'); return n
 
 def must_pass(cx, tid, rows) -> list:
     "What went wrong for him on this task, read off its records: each one a check the replay must pass."
@@ -372,15 +389,15 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
         env = {**os.environ, 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '1'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
         cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
-        with open(rd / 'walk.log', 'w', encoding='utf-8') as f:
+        with open(rd / 'walk.log', 'w', encoding='utf-8') as f, cpu_log(rd / 'cpu.json'):
             p = sp(subprocess.Popen, cmd, cwd=Path(code) / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
-            end, off = time.time() + RUN_SECS, ''
+            end, off = time.time() + RUN_SECS_[0], ''
             while p.poll() is None and not off and time.time() < end:
                 try: p.wait(OFF_POLL)
                 except subprocess.TimeoutExpired: off = road_off(rd / 'home', pick)
             if p.poll() is None:
                 kill(p.pid)
-                if not off: row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
+                if not off: row['note'] = f'stopped at its {RUN_SECS_[0] // 60}-minute ceiling'
             # ...the walk ends itself with 0, or 1 where it stopped and said why: any other end was done to it, and its record stands as it was
             elif (code := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {code}): judged as it stood'
         if road == 'api':
@@ -399,6 +416,51 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
     jw(rd / 'result.json', row); say(f'run {row["run"]}: {row.get("overall", row.get("error"))}')
     return row
+
+# A TIMING IS ONLY AS GOOD AS THE MACHINE IT RAN ON (r006: opens of 20 s measured at 100% CPU): the machine's load is kept beside every
+# run, every 5 s, and a timing taken above BUSY_CPU is marked not valid - never a speed finding
+BUSY_CPU = 85.0
+class cpu_log:
+    def __init__(self, fn): self.fn, self.got, self.on = fn, [], True
+    def __enter__(self):
+        def go():
+            while self.on: self.got.append((round(time.time(), 1), monitor.cpu(2.0))); time.sleep(3)
+        self.t = threading.Thread(target=go, daemon=True); self.t.start(); return self
+    def __exit__(self, *a): self.on = False; self.t.join(10); jw(self.fn, self.got)
+
+def cpu_at(log, a, b) -> float | None:
+    "The machine's busiest sample from a timing's start to its end (5 s either side): None where nothing was sampled."
+    v = [c for t, c in log if a - 5 <= t <= b + 5]
+    return max(v) if v else None
+
+def timed(speed, log) -> list:
+    "Each timing with the machine's load while it ran; one taken above BUSY_CPU is marked not valid."
+    for x in speed:
+        if x.get('at') is None: continue
+        c = cpu_at(log, x['at'], x['at'] + max(x.get('drawn_ms') or 0, x.get('ms') or 0, 20000 if x.get('drawn_ms') is None else 0) / 1000)
+        x['cpu'], x['valid'] = c, c is None or c < BUSY_CPU
+    return speed
+
+def filed_at_home(out, sc) -> bool:
+    "His own triage filed the arrival this task began from (h1560): the task was his own start after it, which the replay does not play."
+    ext = (sc.get('origin', {}).get('message') or {}).get('external_id')
+    if not ext: return False
+    cx = sqlite3.connect(f"file:{Path(out, 'home', 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True)
+    try: return any(d == 'file' for (d,) in cx.execute('SELECT r.Decision FROM route r JOIN message m ON m.MessageId=r.MessageId WHERE m.ExternalId=?', (ext,)))
+    finally: cx.close()
+
+def not_replayed(sc, rd=None) -> list:
+    "What of his history this replay could not give the app: a file of an arrival that is gone, an arrival that came with files and carries none."
+    got, ms = [], [('his first arrival', sc['origin'].get('message'))] if sc.get('origin', {}).get('kind') != 'line' else []
+    ms += [(f'the arrival of move {i + 1}', m.get('message')) for i, m in enumerate(sc.get('moves') or []) if m.get('do') == 'arrive']
+    for what, m in ms:
+        if not m: continue
+        gone = [f['name'] for f in m.get('files') or [] if not Path(f.get('path') or '').exists()]
+        if gone: got.append(f"{what}: its file(s) {', '.join(gone)} could not be given to the app")
+        if (m.get('_files_dropped') or 0) > len(m.get('files') or []): got.append(f'{what}: it came with {m["_files_dropped"]} file(s); the replay carries {len(m.get("files") or [])}')
+    if rd and (rd / 'walk.log').exists():
+        got += [l.strip() for l in (rd / 'walk.log').read_text(encoding='utf-8', errors='replace').splitlines() if 'could not be read' in l]
+    return got
 
 # AN EDGE NOBODY DRIVES IS SWEPT (one from 01:04 ran into the morning): a walk's headless Edge keeps its profile under
 # %TEMP%/taskuary-phase0-browser-*; its main process whose parent (the walk's node) is gone is ended with its tree, after every run and at
@@ -433,7 +495,9 @@ Files in this folder (read them - all of them that matter; LOOK at the screensho
                   `checks` (what plain code found: words under a waiting card, card sizes, duplicate writes, slow opens), `diverged` (his history
                   vs the replay), `must_pass` (failures he hit on his own app - each must not recur), `then` (his own app's outcome),
                   `speed` (every open/load and its slowest reads), `slow_log` (the server's slow-request lines: the cause of a wait),
-                  `unpressed_writes` (writes with no press behind them), `scenario` (the replay)
+                  `unpressed_writes` (writes with no press behind them), `scenario` (the replay), `not_replayed` (what of his history the
+                  replay could NOT give the app - never score the app for it), `speed_not_valid` (timings taken while the machine
+                  was over 85% CPU - not the app's speed: never a finding)
   screens/*.png   screenshots at each step; screens/video-t*/sheet.png the recording's contact sheet (frames over time)
 You may grep the repository (its path is in judge_in.json `repo`) to name the likely source file of each finding.
 
@@ -465,19 +529,24 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
         if (m := re.search(r'"message_id":\s*(\d+)', note)):
             cx = rw.db(rd); r = cx.execute('SELECT Decision, ParseError, substr(RawOutput,1,300) FROM route WHERE MessageId=? ORDER BY RouteId DESC', (int(m[1]),)).fetchone(); cx.close()
             if r: why, root, src = f'triage decided "{r[0]}": {r[1] or "no error kept"} - it answered {r[2]}', 'an arrival that needs work put on no task', 'taskuary/ingest.py'
+        if root and filed_at_home(rd.parents[2], sc):
+            raise Harness('his own app filed this arrival too, and he started the task himself: the replay has no move for that start')
+        if (nr := not_replayed(sc, rd)) and root: raise Harness(f'his arrival was filed as the replay gave it, without what it could not give: {"; ".join(nr)[:300]}')
         warn = [l for l in re.sub(r'\x1b\[[0-9;]*m', '', (rd / 'server.log').read_text(encoding='utf-8', errors='replace')).splitlines() if '| WARNING' in l or '| ERROR' in l][-6:] \
             if (rd / 'server.log').exists() else []
         return {'overall': 0, 'scores': {a: 0 for a in AXES}, 'summary': note, 'task': None,
                 'findings': [{'axis': 'done', 'pillar': 'TOOLS', 'severity': 'high', 'said': note, 'evidence': why + (' | server: ' + ' / '.join(warn) if warn else ''),
                               'root': root, 'source': src, 'by': 'records'}]}
-    f = rw.facts(rd, road, ev, marks, cap)
-    checks = rw.plain(ev, f['writes_caught']) + rw.refused(f) + rw.recorded(f, road) + rw.slow(w.get('speed') or [])
+    f, nr = rw.facts(rd, road, ev, marks, cap), not_replayed(sc, rd)
+    speed = timed(w.get('speed') or [], jr(rd / 'cpu.json', []) or [])
+    checks = rw.plain(ev, f['writes_caught']) + rw.refused(f) + rw.recorded(f, road) + rw.slow([x for x in speed if x.get('valid', True)])
     slow_log = [l for l in (rd / 'server.log').read_text(encoding='utf-8', errors='replace').splitlines() if re.search(r'slow|took \d', l)][-80:] if (rd / 'server.log').exists() else []
     # ...his press reaches the server on a review's own route: a write that came any other way had no press behind it
     unpressed = [x for x in cap if not re.match(r'(POST )?/api/reviews/\d+/', str(x.get('via') or '').split('?')[0].replace('POST ', ''))]
     jw(rd / 'judge_in.json', {'repo': str(code), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was')}, 'road': road,
                               'facts': f, 'checks': checks, 'diverged': ev.get('diverged'), 'must_pass': sc.get('must_pass'), 'then': sc.get('then'),
-                              'speed': w.get('speed'), 'slow_log': slow_log, 'unpressed_writes': unpressed, 'sent': [x for x in cap if x.get('sent')]})
+                              'speed': [x for x in speed if x.get('valid', True)], 'speed_not_valid': [x for x in speed if not x.get('valid', True)],
+                              'not_replayed': nr, 'slow_log': slow_log, 'unpressed_writes': unpressed, 'sent': [x for x in cap if x.get('sent')]})
     cmd = [shutil.which('claude') or 'claude', '-p', '--model', JUDGE_MODEL, '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob', '--add-dir', str(rd.resolve()), '--add-dir', str(code),
            '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
     env = {**os.environ}
@@ -509,6 +578,8 @@ def scenarios(out) -> list: return [jr(p) for p in sorted(Path(out, 'scenarios')
 
 # EVERY ROUND RUNS ON A CHECKOUT OF ITS OWN of the master it tests (out/code/<sha>, website/node_modules linked to his checkout's): a recheck
 # starts the minute a fix lands, beside a round still running, and nothing moves a checkout under live runs
+WALKER = ('website/browser/real-walk.mjs', 'website/browser/recorder.mjs')
+
 def code_at(out, ref='origin/master') -> Path:
     sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], capture_output=True)
     sha = sp(subprocess.run, ['git', '-C', str(REPO), 'rev-parse', ref], capture_output=True, text=True).stdout.strip()
@@ -520,6 +591,9 @@ def code_at(out, ref='origin/master') -> Path:
             junction(d / 'website' / 'node_modules', REPO / 'website' / 'node_modules')
             # ...with his checkout's Vite deps already built: four walks optimising them cold at once ran past the harness's 4 minutes (r009)
             if (c := REPO / 'website' / '.vite-cache').is_dir(): shutil.copytree(c, d / 'website' / '.vite-cache', dirs_exist_ok=True)
+        # ...THE SAME PLAYER ON EVERY BRANCH: the walk that plays him is the loop's own, so a branch is scored by its app, never by its copy of the
+        # replay (a baseline on master and a run on `core` must differ only in the app)
+        for f in WALKER: shutil.copy2(REPO / f, d / f)
         CODE_USE[d] += 1
     return d
 
@@ -555,7 +629,7 @@ def pick(out, k=0, top=10, rot=2) -> list:
     rest = sorted([s for s in scs if s['id'] not in {h['id'] for h in hi}], key=lambda s: s['id'])
     return hi + [rest[(k * rot + i) % len(rest)] for i in range(min(rot, len(rest)))] if rest else hi
 
-def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path:
+def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True, ref='origin/master') -> Path:
     "A round on a checkout of master of its own: `scs` on every road, or exactly `pairs` {(scenario, road)} - the runs a fix's root showed in."
     out = Path(out); OUT_[0] = out
     if SLOTS[0] is None: SLOTS[0] = threading.BoundedSemaphore(jobs)
@@ -570,9 +644,9 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
     by = {s['id']: s for s in scenarios(out)}
     plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in scs or [] for r in roads]
     if not plan: say(f'{name}: nothing to run'); return rnd
-    sweep(); code = code_at(out)
+    sweep(); code = code_at(out, ref)
     jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan] + [{'code': code.name}])
-    say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on master {code.name}')
+    say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on {ref} {code.name}')
     if full: ROAD_OFF.clear(); API_USD[0] = 0.0     # ...a budget raised since the last round: each road is looked at again
     def one(s, r, probe):
         try:
@@ -915,6 +989,28 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
     while fx.busy: time.sleep(30)
 
 
+# ── core: the one task (or the set) a redesign is judged on ─────────────────────────────────────────────────────────────────────────
+# The owner, 2026-12-09: the six core flaws are redesigned on a branch; the broad loop stops, and ONE task carries the proof - his most
+# complex real one that reaches every pillar (tools, cards, the browser, a connector's write, waits on his press). `--set 8` confirms on
+# his 8 most complex before the branch merges. Replayed on the head of origin/<branch>, judged as every run is, scored per road.
+CORE = 'h1500'      # ...routine + three networks' posts + the browser + his three presses: cards, tabs, browser road, a write, a wait on him
+
+def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> dict:
+    out = Path(out); RUN_SECS_[0] = 7200          # ...a long task replayed whole (h1444 was cut at 60 minutes, move 13 of 30)
+    scs = pick(out, 0, n, 0) if n else [s for s in scenarios(out) if s['id'] == task]
+    if not scs: raise SystemExit(f'no scenario {task}')
+    Path(out, 'stop').unlink(missing_ok=True); sweep()
+    rnd = round_(out, list(roads), jobs, scs=scs, name=f"core-{branch.replace('/', '-')}-{datetime.now():%m%d-%H%M}", ref=f'origin/{branch}')
+    rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
+    got = {'round': rnd.name, 'branch': branch, 'code': (jr(rnd / 'plan.json', []) or [{}])[-1].get('code'), 'board': str(rnd / 'board.html'),
+           'runs': [{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note')} for x in rows],
+           'by_road': {r: round(sum(v) / len(v), 2) for r in roads if (v := [x['overall'] for x in rows if x['road'] == r and isinstance(x.get('overall'), (int, float)) and not x.get('error')])},
+           'top_roots': [{k: g[k] for k in ('root', 'pillar', 'high', 'n', 'sources')} for g in (b.get('roots') or [])[:10]]}
+    jw(rnd / 'core.json', got); jw(Path(out, 'core-last.json'), got)
+    say(f"core {branch} @ {got['code']}: " + ', '.join(f"{x['scenario']}-{x['road']} {x.get('overall', '!')}" for x in rows) + f" | by road {got['by_road']}")
+    return got
+
+
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def start(out, argv):
     Path(out, 'stop').unlink(missing_ok=True)
@@ -950,11 +1046,12 @@ def clean(out, all_=False):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog'])
+    ap.add_argument('step', choices=['setup', 'history', 'round', 'judge', 'board', 'loop', 'start', 'stop', 'status', 'clean', 'backlog', 'core', 'refile'])
     ap.add_argument('--out', default=str(OUT)); ap.add_argument('--road', default='api'); ap.add_argument('--roads', default='')
     ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=FIX_JOBS)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
     ap.add_argument('--complex', type=int, default=0, help="his N most complex tasks first"); ap.add_argument('--days', type=int, default=14); ap.add_argument('--all', action='store_true'); ap.add_argument('--hard', action='store_true')
+    ap.add_argument('--branch', default='core'); ap.add_argument('--set', type=int, default=0, help='core: his N most complex tasks, not the one')
     ap.add_argument('--from', dest='start_from', default='', help='begin with the fixes of this round (r003)')
     a, rest = ap.parse_known_args()
     Path(a.out).mkdir(parents=True, exist_ok=True); rw.env_home(a.out)
@@ -969,6 +1066,8 @@ if __name__ == '__main__':
         jw(rnd / 'results.json', rows); board(a.out, rnd)
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
     elif a.step == 'backlog': backlog(a.out)
+    elif a.step == 'refile': refile(a.out)
+    elif a.step == 'core': core(a.out, a.branch, roads or ['api', 'codex'], a.set, a.only or CORE, a.jobs)
     elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.jobs, a.fix_jobs, a.max_rounds, top=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])
     elif a.step == 'stop': stop(a.out, a.hard)

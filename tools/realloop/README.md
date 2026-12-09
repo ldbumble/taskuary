@@ -45,6 +45,9 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
 ```
 python tools/realloop/loop.py setup                                  # the copy, the scenarios, the SQL testbed (once)
 python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one round: his 10 most complex tasks and 2 more
+python tools/realloop/loop.py core --branch core --roads api,codex      # the one core task on origin/core's head, scored per road
+python tools/realloop/loop.py core --branch core --set 8              # his 8 most complex tasks, to confirm before a merge
+python tools/realloop/loop.py refile                                  # every scenario's arrivals given their files again
 python tools/realloop/loop.py start --roads api,claude,codex --jobs 3 # the whole loop, in the background (log: loop.log)
 python tools/realloop/loop.py start --roads api,claude,codex --from r003   # ...beginning with the fixes of a round already run
 python tools/realloop/loop.py status                                 # CPU/RAM, the last rounds and their boards

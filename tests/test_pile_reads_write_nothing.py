@@ -7,7 +7,7 @@ two builds agree byte for byte and that the second read of an unchanged store is
 import json
 from datetime import datetime, timedelta
 import pytest
-from taskuary import funnel, terminal
+from taskuary import chatlog, funnel, terminal
 from taskuary.store import MemoryStore
 
 def ago(days=0, hours=0): return (datetime.now() - timedelta(days=days, hours=hours)).strftime('%Y-%m-%d %H:%M:%S')
@@ -35,6 +35,9 @@ def s(monkeypatch):
         if k % 2: s.add_message({'ConversationId': f'q{k}', 'Channel': 'email', 'Subject': f'Re: Schema {k}', 'FromEmail': 'ray@northwind.example',
                                  'FromName': 'Ray Colton', 'SentAt': ago(days=1), 'BodyText': 'done', 'Status': 'filed'})
     s.reconcile_processing_membership(); s.activate_processing_reads(fixed_now=datetime.now().isoformat(), live_state=[])
+    # ...the home's own writes judged first: each task's write queues the chat log worker's pass (chatlog._job -> origin.judge), which writes
+    # its origin - the home being made, not the build under test
+    assert chatlog.settled(30)
     funnel.invalidate(); yield s; funnel.invalidate(); s.close()
 
 def same(p): return json.dumps({k: v for k, v in p.items() if k not in ('rev', 'live_seq')}, sort_keys=True, default=str)

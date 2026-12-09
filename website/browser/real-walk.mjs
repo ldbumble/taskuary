@@ -320,9 +320,10 @@ async function replay(t, ev) {
     if (L.waiting?.length) L = (await pressShown(tid, ev, L, (t.replay.moves || []).length + 1)).L;
     if (L.waiting?.length) ev.diverged.push({ said: `a card still waits at the end (${L.waiting.join(", ")}): his history has no press for it` });
     ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
-    ev.vw = L.vw; ev.items = L.items; ev.fit = await fit(tid);
-    ev.conversation = await api(`/api/tasks/${tid}/conversation`);
-    await page.evaluate(() => { location.hash = "#settings"; }); await sleep(800); await open(tid, "task reopen");
+    ev.vw = L.vw; ev.items = L.items; ev.conversation = await api(`/api/tasks/${tid}/conversation`);
+    // ...the reads after his last move are the walk's own: a page that went from under it (2026-12-09: "detached Frame" after 8/8) is said, not fatal
+    try { step("fit and reopen"); ev.fit = await fit(tid); await page.evaluate(() => { location.hash = "#settings"; }); await sleep(800); await open(tid, "task reopen"); }
+    catch (e) { ev.timeouts.push({ at: now(), ms: 0, said: `after his last move the page could not be read: ${String(e.message || e).slice(0, 160)}` }); }
   } finally { await rec.stop({ sheet: 16 }).catch(() => {}); ev.ended = now(); }
 }
 

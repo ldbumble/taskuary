@@ -7,6 +7,7 @@ whatever checkout the coding agent guessed rather than the folder the workflow n
 clock, Run now, the assistant and the phone each make one task of the same shape with their trigger on it; it runs in its folder,
 as the worker it names, on the default brain; a failed start says why; a run still working is not started twice.
 """
+from tests.waiting import until
 import json, tempfile, unittest
 from unittest import mock
 
@@ -160,9 +161,15 @@ class OneRoadTests(Harness):
         tid = self.s.dock_tasks(f'workflow:{sid}')[0]['TaskId']
         rid = self.s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'x'})})
         at = FakeTerm('held', tid, None); at.busy = True; terminal.SESSIONS['held'] = at
-        with mock.patch.dict(presswait._HELD, {rid: [None]}):
+        # ...held as its tool's call holds it (agenttools.wait_for): the wait stands, and its turn's row says what it is held at
+        import threading
+        over = threading.Event()
+        th = threading.Thread(target=lambda: presswait.hold([rid], over.is_set, at=(self.s, tid)), daemon=True); th.start()
+        try:
+            self.assertTrue(until(lambda: presswait.task_held(self.s, tid), 5))
             self.assertIsNone(workflows.running(self.s, sid))
             got = self.run_now(sid)
+        finally: over.set(); th.join(5)
         self.assertEqual((got['task_id'], got['busy']), (tid, False))
         self.assertEqual(self.s.get_review(rid)['Status'], 'superseded')
         self.assertEqual(self.session.send_prompt.call_count, 2)

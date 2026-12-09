@@ -111,6 +111,124 @@ TURNS = [[{'call': 'find_tools', 'args': {'query': 'todos', 'run': {'add': [TODO
 OWN_WIRE = {r for r, v in ROADS.items() if not v['acp'] and v['cli'] != 'claude'}
 
 
+# ── THE TURN'S ROW HAS ONE WRITER (consolidation step 2) ──────────────────────────────────────────────────────────────────────────────
+STATES = ('starting', 'working', 'needs_him', 'done', 'stopped', 'failed')
+def watch_turns(s) -> list:
+    """Every write of a turn row's State on store `s`, as sqlite itself sees it (a trigger on the table): -> the list the rogue ones land in -
+    one no verb of turnend made (its frame is not on the stack), or one that wrote a state no turn has."""
+    from taskuary import turnend
+    rogue, mine = [], Path(turnend.__file__).name
+    def seen(key, was, now):
+        f, files = sys._getframe(1), []
+        while f: files.append(Path(f.f_code.co_filename)); f = f.f_back
+        if now not in STATES: rogue.append((key, was, now, 'no state of a turn'))
+        elif mine not in [x.name for x in files] and files[0].parent.name == 'taskuary': rogue.append((key, was, now, f'written by {files[0].name}'))
+        return 0
+    with s.lock:
+        s.cx.create_function('turn_written', 3, seen)
+        s.cx.executescript("""CREATE TEMP TRIGGER turn_began AFTER INSERT ON main.chatlog WHEN NEW.Kind='turn' BEGIN SELECT turn_written(NEW.Key, NULL, NEW.State); END;
+            CREATE TEMP TRIGGER turn_moved AFTER UPDATE OF State ON main.chatlog WHEN NEW.Kind='turn' AND OLD.State IS NOT NEW.State
+            BEGIN SELECT turn_written(NEW.Key, OLD.State, NEW.State); END;""")
+    return rogue
+
+
+def _begun(s, tid, general, conversation, chatlog):
+    general.wait_line(s, tid, 'Ask Erin to move the renewal call', line_id='l-1'); conversation.hear(s, tid, ['l-1'], turn=True)
+def _answered(s, tid, general, conversation, chatlog):
+    _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Erin is asked.')
+def _went_on_under_his_line(s, tid, general, conversation, chatlog):
+    _begun(s, tid, general, conversation, chatlog); chatlog.step(s, tid, 'sid1', 'a', {'k': 'said', 'text': 'Looking.'})
+    general.wait_line(s, tid, 'And copy Gail', line_id='l-2'); conversation.hear(s, tid, ['l-2'])
+    chatlog.step(s, tid, 'sid1', 'b', {'k': 'said', 'text': 'Copied Gail.'})
+def _stopped(s, tid, general, conversation, chatlog):
+    _begun(s, tid, general, conversation, chatlog); chatlog.pressed(s, tid, s.audit('task', tid, 'stopped_turn', 'owner'), 'stopped_turn')
+def _failed(s, tid, general, conversation, chatlog):
+    _begun(s, tid, general, conversation, chatlog); chatlog.failed(s, tid)
+def _left_by_a_gone_process(s, tid, general, conversation, chatlog):
+    _begun(s, tid, general, conversation, chatlog); chatlog.step(s, tid, 'sid1', 'a', {'k': 'said', 'text': 'Looking.'}); chatlog.rest(s, tid)
+def _wrote_with_no_start(s, tid, general, conversation, chatlog):
+    chatlog.step(s, tid, 'sid1', 'a', {'k': 'said', 'text': 'Looking.'}); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Done.')
+def _queued_at_his_press(s, tid, general, conversation, chatlog):
+    chatlog.starting(s, tid); conversation.hear(s, tid, turn=True); chatlog.at_work(s, tid, 'sid1')
+def _cut_by_its_road(s, tid, general, conversation, chatlog):
+    from taskuary import turnend
+    _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1'); turnend.cut(s, tid, 'sid1', 'acp', 'stopped')
+WAYS = {f.__name__[1:]: (f, last) for f, last in ((_begun, 'starting'), (_answered, 'done'), (_went_on_under_his_line, 'working'), (_stopped, 'stopped'),
+        (_failed, 'failed'), (_left_by_a_gone_process, 'done'), (_wrote_with_no_start, 'done'), (_queued_at_his_press, 'working'), (_cut_by_its_road, 'working'))}
+
+
+@pytest.mark.parametrize('way', WAYS)
+def test_every_way_a_turns_state_moves_is_turnends_write(way):
+    "Whatever begins, moves or ends a turn - a hand-over, his line under it, his stop, a failure, an answer, a process gone - turnend wrote its State."
+    from taskuary import chatlog, conversation
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    rogue = watch_turns(s)
+    f, last = WAYS[way]
+    f(s, tid, general, conversation, chatlog)
+    turns = s._rows("SELECT Key, State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
+    assert turns and turns[-1]['State'] == last, [(t['Key'], t['State']) for t in turns]
+    assert not rogue, f"a turn's State written outside turnend: {rogue}"
+    assert sum(t['State'] in ('starting', 'working') for t in turns) <= 1, f'two turns at work: {[(t["Key"], t["State"]) for t in turns]}'
+
+
+def test_a_turns_row_keeps_the_road_it_ran_on():
+    "The wire is on the turn's row when its end is filed or cut - once, never written over by a later end on another wire."
+    from taskuary import chatlog, conversation, turnend
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1')
+    road = lambda: json.loads(s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))[0]['Body']).get('road')
+    assert road() is None
+    turnend.cut(s, tid, 'sid1', 'acp', 'stopped'); assert road() == 'acp'
+    turnend.cut(s, tid, 'sid1', 'hook', 'stopped'); assert road() == 'acp'
+    turnend.cut(s, tid, 'another', 'live', 'stopped'); assert road() == 'acp'
+
+
+# ── A TURN HELD AT HIS CARD SAYS SO ON ITS ROW (consolidation step 3) ───────────────────────────────────────────────────────────────────────
+def _turn(s, tid) -> tuple:
+    "(State, waits_on) of the newest turn row of the task."
+    r = s._rows("SELECT State, Body FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))
+    return (r[0]['State'], json.loads(r[0]['Body']).get('waits_on')) if r else (None, None)
+def _by_a_tool(s, tid, rid, gone):
+    "A tool's call held at the card it raised (agenttools.wait_for -> presswait.hold); -> how his press lets it go."
+    from taskuary import presswait
+    done = threading.Event()
+    th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set, gone=gone, at=(s, tid)), daemon=True); th.start()
+    return th, done.set
+def _by_its_token(s, tid, rid, gone):
+    "A CLI's own call held through its card's token (the hook, the ACP gate, the API loop: presswait.wait)."
+    from taskuary import presswait
+    tok = json.loads(s.get_review(rid)['DraftText'])['wait']
+    presswait.new(tok); presswait.card(tok, s, tid)
+    th = threading.Thread(target=lambda: presswait.wait(tok, gone=gone), daemon=True); th.start()
+    return th, lambda: presswait.release(tok, presswait.APPROVED)
+HOLDS = {'a tool': _by_a_tool, 'its token': _by_its_token}
+@pytest.mark.parametrize('ends', ['his press', 'its turn is over', 'no turn was open'])
+@pytest.mark.parametrize('by', HOLDS)
+def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_let_go(by, ends, monkeypatch):
+    "Whatever road holds the call and however the hold ends: needs_him and the card on the turn's own row while it waits, written by turnend alone."
+    from taskuary import chatlog, conversation, presswait, turnend
+    monkeypatch.setattr(presswait, 'SETTLE_EVERY', 0.02)
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    rogue = watch_turns(s)
+    if ends != 'no turn was open': _begun(s, tid, general, conversation, chatlog); chatlog.at_work(s, tid, 'sid1')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'git push',
+                                                                                                         'wait': f'tok-{by}-{ends}'.replace(' ', '-')})})
+    over = threading.Event()
+    th, press = HOLDS[by](s, tid, rid, over.is_set)
+    assert until(lambda: _turn(s, tid) == ('needs_him', rid), 5), f'held {by}, its row reads {_turn(s, tid)}'
+    assert presswait.task_held(s, tid)['ReviewId'] == rid and turnend.held(s, tid) == rid
+    assert [x['state'] for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn'][-1] == 'working', "to the chat's readers it is one turn, still open"
+    if ends == 'its turn is over':
+        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Stopped here.'); over.set(); th.join(10)
+        assert _turn(s, tid) == ('done', None), f'a turn that ended while held stays ended: {_turn(s, tid)}'
+    else:
+        press(); th.join(10)
+        assert _turn(s, tid) == ('working', None), f'his press answered the call: the same row is at work again, not {_turn(s, tid)}'
+    assert not th.is_alive() and presswait.task_held(s, tid) is None and turnend.held(s, tid) is None
+    assert not rogue, f"a turn's State written outside turnend: {rogue}"
+
+
 class World:
     "One owner, one task, one road: Taskuary's real server on a loopback port, the road's agent row, every send kept."
     def __init__(self, road, tmp, mp):
@@ -128,7 +246,7 @@ class World:
         mp.setattr(agenttools, 'FOUND', {}); mp.setattr(agenttools, '_LOADED', [True])       # ...what was found on task 1 is this world's alone
         mp.setattr(agenttools, '_found_file', lambda: tmp / 'found.json')
         mp.setattr(sendfilter, 'claude_denied', lambda store: [])
-        self.s = s = MemoryStore()
+        self.s = s = MemoryStore(); self.rogue = watch_turns(s)
         s.set_setting('owner_email', 'alex@northwind.example', 't'); s.set_setting('owner_name', 'Alex Doyle', 't')
         mp.setattr(general, 'idle_for', lambda: 3600)
         mp.setattr(general, 'browser_offered', lambda *a, **k: True)       # ...one fact for every road: this task has the browser
@@ -238,6 +356,7 @@ def lifecycle(w: World):
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it
     [letter] = w.cards()
     assert not w.calls('propose'), f'{w.road}: propose answered before his press: {w.calls("propose")}'
+    assert _turn(w.s, w.tid) == ('needs_him', letter['ReviewId']), f"{w.road}: held at its card, its turn's row reads {_turn(w.s, w.tid)}"
     w.press(letter['ReviewId'])
     assert until(lambda: w.calls('propose'), 20), f'{w.road}: the held propose never answered after his press'
     [went] = w.calls('propose')
@@ -247,6 +366,7 @@ def lifecycle(w: World):
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it
     asked = w.cards()[1]
     assert not w.calls('ask_owner'), f'{w.road}: ask_owner answered before his answer'
+    assert _turn(w.s, w.tid) == ('needs_him', asked['ReviewId']), f"{w.road}: held at its question, its turn's row reads {_turn(w.s, w.tid)}"
     w.press(asked['ReviewId'], shown=json.loads(asked['DraftText']), fields={'answers': ['Thursday']})
     assert until(lambda: w.calls('ask_owner'), 20), f'{w.road}: the held ask_owner never answered after his answer'
     assert 'Thursday' in w.calls('ask_owner')[0]['answer'], w.calls('ask_owner')
@@ -276,6 +396,10 @@ def lifecycle(w: World):
         {'find_tools': 0, 'todos': 2, 'propose': 1, 'ask_owner': 1, 'end_turn': 2}, f'{w.road}: steps {[json.loads(r["Body"]).get("name") for r in w.log_rows("step")]}'
     assert sorted(r['Key'] for r in w.log_rows('card')) == sorted(f"r:{r['ReviewId']}" for r in w.cards()), w.log_rows('card')
     assert (w.said(FIRST), w.said(SECOND)) == (1, 1), f'{w.road}: its words drawn {(w.said(FIRST), w.said(SECOND))} times'
+    # ...and each turn's row is the turn's record: its State written by turnend alone, the wire it ran on kept on it
+    assert not w.rogue, f"{w.road}: a turn's State written outside turnend: {w.rogue}"
+    wire = 'acp' if ROADS[w.road]['acp'] else 'live'
+    assert [json.loads(r['Body']).get('road') for r in w.log_rows('turn')] == [wire, wire], f"{w.road}: {[r['Body'][:300] for r in w.log_rows('turn')]}"
     # ...and no call Taskuary had already answered was made again off the turn's trace (agenttools.made_late)
     made = w.s._rows("SELECT Body FROM comment WHERE TaskId=? AND Body LIKE ?", (w.tid, "Taskuary made the agent's call%"))
     assert not made, f'{w.road}: a call it had made was made again late: {made}'

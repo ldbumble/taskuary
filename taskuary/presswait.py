@@ -50,6 +50,32 @@ def _passed(token) -> str:
     return (proposals.passed_why(store, r) or 'the chat moved past its card') if proposals.passed(r) else ''
 
 
+# WHAT A TURN IS HELD AT IS WRITTEN ON ITS ROW (turnend.hold: `needs_him`, `waits_on`), from the first call of its task that waits to the last
+# (consolidation step 3, the owner, 2026-12-08: "no more things stored in different places"): one writer for every road that holds a call -
+# a tool's (hold), a CLI's own through its token (wait: the hook, the ACP gate, the API loop). The waiters themselves are threads of this
+# process; `_ON` is only which of them stand, so the row always names the oldest card still waited at.
+_ON: dict = {}                   # (store id, task id) -> the cards calls of that task wait at now, oldest first
+def _on_(at, key, n: int) -> None:
+    "A call of the task `at` (store, tid) begins (n=1) or ends (n=-1) its wait at card `key`: its turn's row says what it is held at now."
+    if not at or key is None: return
+    from . import turnend
+    store, tid = at
+    with _LOCK:
+        ks = _ON.setdefault((id(store), int(tid)), [])
+        ks.append(key) if n > 0 else key in ks and ks.remove(key)
+        head = ks[0] if ks else None
+        if not ks: _ON.pop((id(store), int(tid)), None)
+    try: turnend.release(store, tid) if head is None else turnend.hold(store, tid, head)
+    except Exception as e:
+        from loguru import logger; logger.warning(f'presswait: the hold of task {tid} was not written on its turn - {e}')
+def _rid(token):
+    "The review the card carrying `token` is, and where: ((store, tid), review id) - (None, None) for a token no card was filed with."
+    if not (c := _CARD.get(str(token))): return None, None
+    try: r = c[0]._one("SELECT ReviewId FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE ? ORDER BY ReviewId DESC LIMIT 1", (c[1], f'%{token}%'))
+    except Exception: r = None
+    return c, (r or {}).get('ReviewId')
+
+
 def wait(token: str, timeout: float = None, gone=None) -> tuple:
     """(answer, said): APPROVED or DISMISSED with his words, or (None, '') when the wait ended with no press (timeout, shutdown) - the card
     then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over. Its
@@ -61,6 +87,8 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
         w = _W.get(str(token))
         if w is None or not w['live']: return None, ''
         w['n'] += 1
+    at, rid = _rid(token)
+    _on_(at, rid, 1)
     try:
         step, left = 1.0, timeout
         while not w['ev'].wait(step if left is None else min(step, max(left, 0))):
@@ -71,6 +99,7 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
                 if left <= 0: return None, ''
         return w['answer'], w['said']
     finally:
+        _on_(at, rid, -1)
         with _LOCK:
             if (n := w['n'] - 1) > 0: w['n'] = n
             else:
@@ -134,14 +163,16 @@ def held_keys() -> list:
     return sorted(map(str, _held_now())) + sorted(toks)
 
 
-def hold(rids, settled, gone=None, timeout: float = None) -> bool:
+def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
     """Wait while the cards `rids` stand: True once `settled()` says every one of them is, False when the wait ended first (`gone()`: the
-    call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on."""
+    call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on.
+    `at` (store, task id): the task whose turn is held at them - its row says so while this waits (_on_)."""
     import time
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _LOCK:
         for r in rids: _HELD.setdefault(r, []).append(gone)
+    _on_(at, rids[0] if rids else None, 1)
     try:
         timeout = capped(timeout)
         end = None if timeout is None else time.time() + timeout
@@ -153,6 +184,7 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
             STOP.wait(SETTLE_EVERY)
         return True
     finally:
+        _on_(at, rids[0] if rids else None, -1)
         with _LOCK:
             for r in rids:
                 if (gs := _HELD.get(r)) and gone in gs: gs.remove(gone)
@@ -162,18 +194,12 @@ def hold(rids, settled, gone=None, timeout: float = None) -> bool:
 def task_held(store, tid) -> dict | None:
     """The card of task `tid` a call of its agent waits on now (its review row), else None - the task is then his to move (general.needs_him).
     EVERY HELD CALL, WHATEVER ROAD HOLDS IT (the visual check, 2026-12-01: a shell line the hook held read "agent working", its clock counting,
-    a "Running ... push --force" under the card that still waited): a card a tool's call waits on (hold), and one a CLI's own call waits on
-    through its token (wait - the hook, the ACP gate, the API loop)."""
-    rids = [r for r in _held_now() if not isinstance(r, str)]
-    with _LOCK: toks = {t for t, w in _W.items() if w['n'] > 0}
-    if not (rids or toks): return None
-    import json
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),)):
-        if r['ReviewId'] in rids: return r
-        try: tok = (json.loads(r.get('DraftText') or '{}') or {}).get('wait') if toks and r.get('Kind') == 'action' else None
-        except (TypeError, ValueError, AttributeError): tok = None
-        if tok and tok in toks: return r
-    return None
+    a "Running ... push --force" under the card that still waited): read off the turn's own row (turnend.held), which every hold writes (_on_)."""
+    with _LOCK: toks = any(w['n'] > 0 for w in _W.values())
+    if not (toks or _held_now()): return None                      # ...no call waits in this process, its turn still on: nothing is held
+    from . import turnend
+    if not isinstance(on := turnend.held(store, tid), int): return None
+    return r if (r := store.get_review(on)) and r.get('TaskId') == int(tid) and r.get('Status') in ('pending', 'held') else None
 
 
 def holds_task(store, tid) -> bool:

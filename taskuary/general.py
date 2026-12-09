@@ -2756,6 +2756,10 @@ class GeneralSession:
         "The pick this agent's turn RUNS on: an API card's agent - the dock's too - is its harness CLI (harness.road, `cli:card-<id>`)."
         from . import harness
         return harness.road(self.store, self.pick)
+    def wire(self) -> str:
+        "The wire this agent's turn runs on, as its turn's row keeps it (turnend.ROADS): its kept conversation's, a one-shot CLI, an API loop."
+        from . import clipool
+        return clipool.wire(self.keep()) or ('cli' if self.road().startswith('cli:') else 'api')
     # A TURN WHOSE CLI IS NOT UP IS OPENING FROM ITS FIRST READ UNTIL ITS PROMPT IS HANDED OVER (the walks, 2026-11-17, 7 of 20): said only once
     # clipool began opening it, the turn read "Thinking..." first and then stepped back to "Waiting for the agent to start". ONE fact, read
     # by the turn's own trace (`opening` here, ended by the road's `prompt`) and by the turn not yet handed over (cold)
@@ -3461,7 +3465,7 @@ class GeneralSession:
                     say_failure(self.store, self.task_id, kept, why, bool(down), drawn=not waits); e.filed = True       # ...said: a door behind it says nothing more
                 except Exception as skipped: logger.warning(f'task {self.task_id}: the failed turn was not filed - {skipped}')
             from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'api', said, failed=not stopped)
+            turnend.cut(self.store, self.task_id, self.sid, 'api', said, failed=not stopped, wire=self.wire())
             logger.warning(f'assistant turn failed on task {self.task_id}: {cause}' + (f' (the harness said: {e})' if cause is not e else ''))
             # ITS CLI DIED PART-WAY THROUGH (clipool.MID_TURN): the turn was not sent again, as it may have done some of the work.
             # The session ends here, its conversation saved - so the task reads stopped and its row offers Continue, which picks the
@@ -3593,7 +3597,7 @@ class GeneralSession:
         try: path = sessionrecord.READERS['claude'][0](self.cli_sid) if self.cli_sid and self.pick.startswith('cli:') and _cli_of_pick(self.store, self.pick) == 'claude' else None
         except Exception as e: logger.debug(f'task {self.task_id}: its CLI log was not found - {e}'); path = None
         got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, paths, self.trace, s=self, drafted=drafted or '', none_said=none_said,
-                           worded=getattr(self, 'worded', False), closing=closing, answer=True, judge=True, t0=t0, jobs=background.left(self.trace, path))
+                           worded=getattr(self, 'worded', False), closing=closing, answer=True, judge=True, t0=t0, jobs=background.left(self.trace, path), wire=self.wire())
         reply = got['reply']
         # ...and said in the chat under the turn its answer just ended, where its words may say otherwise (chatlog.made_late)
         if late:

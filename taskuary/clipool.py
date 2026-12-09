@@ -280,6 +280,10 @@ def deaf(key: str):
 def is_live(key: str) -> bool:
     with _LOCK: lv = _POOL.get(key)
     return lv is not None and lv.alive()
+def wire(key: str) -> str:
+    "The wire conversation `key` is kept open on - 'acp' (acp.Conversation), 'live' (a CLI process taking stream-json) - '' where none is kept."
+    with _LOCK: lv = _POOL.get(key)
+    return '' if lv is None else 'live' if isinstance(lv, Live) else 'acp'
 
 
 def touch(prefix: str) -> int:

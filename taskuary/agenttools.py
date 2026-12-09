@@ -764,7 +764,7 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
-    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone): return handed_on(store, tid, rids)
+    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
     # ...AND WHAT CAME IN WHILE THEY WAITED (ingest.asked: kept by the box, never passed into the held turn): heard with them, once settled
     came = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'message' and not e.get('own') and e['id'] > began]
     try: return _came_of(store, tid, rids, land, said_, gone, came)

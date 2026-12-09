@@ -1943,14 +1943,14 @@ BK_SAID = (('Read the till exports, the wholesale invoices and the ledger for Se
 def seed_bakery(store, f) -> int:
     """The bakery chat: three of the owner's questions and the agent's turns, each a said line, its views and its last words, written by the roads a
     live turn takes (his line filed, the turn at work, its steps, `show`'s checked answer, its answer filed). Made just before the tour, which stays the last task."""
-    from . import chatlog, general, viewspec
+    from . import chatlog, general, turnend, viewspec
     import uuid
     tid = f.task(title=BAKERY, status='in_progress', kind='general', source='own', Assignee='agent:general',
                  Summary='How the bakery did from September to November, where its money comes from and goes, and what to watch next.')
     sid = uuid.uuid4().hex[:12]
     for i, (ask, views, (first, last)) in enumerate(zip(BK_ASKS, bakery_views(), BK_SAID)):
         store.add_comment(tid, 'owner', general.USER_TYPE, ask)
-        chatlog.put(store, tid, 'turn', f't:{sid}:{i}', {'started': time.time(), 'sid': sid}, state='working', src=f'sid:{sid}')
+        turnend.begin(store, tid, f't:{sid}:{i}', {'started': time.time(), 'sid': sid}, state='working', src=f'sid:{sid}')
         if first: chatlog.step(store, tid, sid, f'said{i}', {'k': 'said', 'text': first}, state='completed')
         for v in views: chatlog.shown(store, tid, viewspec.shown(v))
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)

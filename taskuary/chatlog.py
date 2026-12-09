@@ -14,7 +14,7 @@ KINDS = ('line', 'arrival', 'press', 'note', 'turn', 'step', 'card', 'fail', 'ha
 TOP = ('line', 'arrival', 'press', 'note', 'turn', 'card', 'fail', 'handover')     # ...a card or a failure with no turn above it stands alone
 INPUTS = ('line', 'arrival', 'press')          # ...what a turn heard: one appended after a turn begun ends that turn's run of steps
 HIS = ('line', 'press')          # ...and of them what moves the chat past a card that waits: only his own acts (proposals.bears, the one rule)
-LIVE = ('starting', 'working')
+LIVE = turnend.LIVE
 WAITS = 'waiting'                # a turn held at his card, as it is drawn (serve): its row stays at work in the log
 
 
@@ -147,14 +147,10 @@ def _goes_on(store, tid: int, below: int) -> None:
 def _goes_on_(store, tid: int, below: int) -> None:
     """WHAT IS APPENDED WHILE A TURN WORKS STANDS ABOVE THE REST OF IT (the turn at work is always the last thing): the part of the turn before
     it is over, and the turn goes on in a new row under it ({cont}) - its steps from then on go there. Under the store's lock."""
-    t = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
+    t = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                          "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if not t: return
-    b = json.loads(t['Body'] or '{}')
-    turnend.close_row_(store, t, 'done')
-    store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
-                     (int(tid), f"{t['Key'].split('+')[0]}+{below}", 'turn', time.time(), t['Src'],
-                      json.dumps({'cont': t['Key'], 'started': time.time(), 'ended': None, 'text': '', **({'sid': b['sid']} if b.get('sid') else {})}), t['State']))
+    turnend.go_on_(store, tid, t, f"{t['Key'].split('+')[0]}+{below}", body={'ended': None, 'text': ''})
 
 
 def _update(store, tid: int, old: dict, state, patch: dict) -> bool:
@@ -268,15 +264,10 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
                     "SELECT 1 FROM chatlog WHERE TaskId=? AND Id>? AND Parent IS NULL AND Kind IN ('line','arrival') LIMIT 1", (int(tid), last['Id'])).fetchone():
                 return last['Id']
             if t is None:
-                prev = json.loads(last['Body']) if last else {}
                 k = f"{last['Key']}+{store.cx.execute('SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind=?', (int(tid), 'turn')).fetchone()[0]}" if last else f't:{sid}:0'
-                body = {'cont': last['Key'], 'started': time.time(), 'sid': sid} if last else {'started': time.time(), 'sid': sid}
-                cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
-                                       (int(tid), k, 'turn', time.time(), f'sid:{sid}', json.dumps(body, default=str), last['State'] if last and last['State'] in LIVE else 'working'))
-                t = {'Id': cur.lastrowid}
                 # ...and the part above his line is over: the work goes on below it (the same turn's state, carried down, never two at work)
-                if last and last['State'] in LIVE: turnend.close_row_(store, last, 'done')
-            if t.get('State') == 'starting': store.cx.execute("UPDATE chatlog SET State='working', Rev=Rev+1 WHERE Id=?", (t['Id'],))
+                t = {'Id': turnend.go_on_(store, tid, last, k, src=f'sid:{sid}', sid=sid)}
+            turnend.working_(store, t)
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
             store.cx.commit(); n = cur.lastrowid
@@ -359,7 +350,10 @@ def _item(r: dict) -> dict:
             if v.get('was'): b['was'] = v['was']
     # ...a card carries what it said (`was`) only while that is what it shows (card.drawn): one he pressed is its pressed card
     if r['Kind'] == 'card' and b.get('was') and b.get('status') not in ('passed', 'withdrawn', 'pending', 'rejected'): b.pop('was')
-    return {**b, 'id': r['Key'], 'kind': r['Kind'], **({'state': r['State']} if r['State'] is not None else {}), 'at': b.get('at', r['At'])}
+    # ...a turn held at his card is one row still at work to every reader of the chat (serve says it waits); what it is held at is the row's own
+    if (held := r['Kind'] == 'turn' and r['State'] == 'needs_him'): b.pop('waits_on', None)
+    st = 'working' if held else r['State']
+    return {**b, 'id': r['Key'], 'kind': r['Kind'], **({'state': st} if st is not None else {}), 'at': b.get('at', r['At'])}
 
 
 def rev(store, tid: int) -> int:
@@ -413,7 +407,8 @@ def reconcile(store, tid: int) -> None:
     # "working" ended the turn, and this write lit it again - the next answer then wrote over the one it had
     with store.lock:
         if (t := _live(store, tid)) and t['State'] == 'starting' and getattr(general._live_of(int(tid)), 'busy', False) and \
-                store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])): update(store, tid, t['Key'], state='working')
+                store._one("SELECT 1 AS x FROM heard WHERE TaskId=? AND Kind='turn' AND At>=? LIMIT 1", (int(tid), t['At'])) and turnend.working_(store, t):
+            store.cx.commit(); _poke(store, tid)
     logged(store, tid)
 
 
@@ -650,7 +645,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
             # ...read and written in one hold of the lock (Windows CI, 2026-12-02: his Stop filed between the read and the write left it "working")
             with store.lock:
                 gone = (h := _halted(store, tid)) == 'stopped_turn' and not _owed(store, tid, h)
-                put(store, tid, 'turn', f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', src='heard', at=at)
+                turnend.begin(store, tid, f't:{r}', {'started': at, 'ended': None, 'text': '', 'why': why}, state='stopped' if gone else 'starting', at=at)
     # ...HIS LINES HEARD AT A PRESS, THEIR TURN ON ITS WAY (general.stop_turn - the recorded stop, 2026-11-12: what waited is heard under the
     # stop, the turn that answers it at work from that moment): that turn stands under them from this read, never a beat of nothing under his line
     # ...AND EVERY LINE OF HIS HEARD HAS ITS TURN UNDER IT AT ONCE (the owner's rule: after his line, the turn at work is under it; audit parity b:
@@ -667,7 +662,7 @@ def _ahead(store, tid: int, at: float, why: dict) -> None:
     if (open_turn(store, tid) or {}).get('State') in LIVE: return
     if (old := _live(store, tid)): turnend.close_row(store, tid, old['Key'], 'done')
     from .events import _ns
-    put(store, tid, 'turn', f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, state='starting', src='heard', at=at)
+    turnend.begin(store, tid, f't:{_ns()}', {'started': at, 'ended': None, 'text': '', 'ahead': True, 'why': why}, at=at)
 
 
 @_safe
@@ -679,7 +674,7 @@ def starting(store, tid: int) -> None:
 
 def _live(store, tid: int):
     with store.lock:
-        r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
+        r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                              "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return dict(r) if r else None
 
@@ -726,11 +721,11 @@ def answered(store, tid: int, cid: int, actor: str, body: str, created: str) -> 
         if t['State'] == 'stopped': done = {**done, 'text': ''}       # ...an answer filed after his stop is the record's, never the stopped turn's words
         with store.lock:
             if not bs: said_rest(store, tid, t['Id'], done['text'], done['ended'])
-            update(store, tid, t['Key'], state='failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
+            turnend.end(store, tid, t['Key'], 'failed' if fail or t['State'] == 'failed' else t['State'] if t['State'] == 'stopped' else 'done', **done)
     else:
         opener(store, tid)                  # ...a task's first answer with no hand-over before it still opens on what started it
         with store.lock:
-            n = put(store, tid, 'turn', f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
+            n = turnend.begin(store, tid, f'a:c{cid}', {'started': _when(created), **done}, state='failed' if fail else 'done', src=f'comment:{cid}')
             if not bs: said_rest(store, tid, n, text, done['ended'])
     if bs: took_back(store, tid, cid, next((b['Sid'] for b in reversed(bs) if b['Sid']), '') or TOOK_BACK)
 
@@ -824,7 +819,7 @@ def ran(store, tid: int) -> None:
     elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
     if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
     head = {'at': ft['at'], 'started': ft['started'], **at}
-    put(store, tid, 'turn', key, {**head, 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else head, state=ft['state'], src=f'run:{tid}')
+    turnend.begin(store, tid, key, {**head, 'road': 'run', 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else {**head, 'road': 'run'}, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
     if ft['state'] == 'done' and (t := _row(store, tid, key)): said_rest(store, tid, t['Id'], ft['text'], ft['ended'])
 
@@ -896,7 +891,7 @@ def made_late(store, tid: int, text: str) -> None:
 @_safe
 def at_work(store, tid: int, sid: str = '') -> None:
     "The turn the agent has the prompt of: starting until then, working from its first word on (its road's own `prompt`)."
-    if (t := open_turn(store, tid)) and t['State'] == 'starting': update(store, tid, t['Key'], state='working', **({'sid': sid} if sid else {}))
+    turnend.working(store, tid, sid)
 
 
 ENDS = ('stopped_turn', 'close_from_assistant')      # ...his stop and his close end the turn they were pressed under, and never wait
@@ -914,7 +909,7 @@ def pressed(store, tid: int, aid: int, action: str) -> None:
     # the line stood by the box while the turn ran and was gone the moment it stopped
     stops = action == 'stopped_turn' or action == 'remind' and bool(_detail(store, aid).get('to'))
     with store.lock:            # ...the turn it ends and the press under it in one hold: no turn begins between them (heard reads _halted under it)
-        live = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
+        live = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                                 "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
         if live and (stops or action in ENDS): turnend.close_row(store, tid, live['Key'], 'stopped' if stops else 'done')
         put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
@@ -928,7 +923,7 @@ def _detail(store, aid: int) -> dict:
 def failed(store, tid: int) -> None:
     "A try that failed ends where it failed (conversation.failed_try): the turn at work is over, failed - its line is the answer filed after."
     with store.lock:
-        live = store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State IN ('starting','working') "
+        live = store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND " + turnend.LIVE_SQL + " "
                                 "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if live: turnend.close_row(store, tid, live['Key'], 'failed')
 
@@ -1742,8 +1737,8 @@ def _own_turn(store, tid: int, rv: dict):
     foot = store.cx.execute("SELECT Kind FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     if not foot or foot['Kind'] not in INPUTS: return None
     from .conversation import ep
-    return put(store, tid, 'turn', f"rt:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
-               state='done', src=f"review:{rv['ReviewId']}")
+    return turnend.begin(store, tid, f"rt:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
+                         state='done', src=f"review:{rv['ReviewId']}")
 
 
 def _before(step_at, raised) -> bool:

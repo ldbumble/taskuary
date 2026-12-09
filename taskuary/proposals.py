@@ -464,13 +464,17 @@ def as_left(p: dict, final_text, fields: dict = None) -> dict:
     return _edited(p, final_text, fields)
 
 
-def _ran(res) -> dict:
+UNCONFIRMED = 'its service answered, but handed back no id or link for it - that it went is not confirmed; look on the site before pressing again'
+def _ran(res, write: bool = False) -> dict:
     """An executor's answer as the card reads it: (headline, body), or the {rows, columns} a connector returns - its first row's
-    link the place it landed. Unpacking that dict as a pair read its two KEYS: a LinkedIn post said "rows" / "columns"."""
+    link the place it landed. Unpacking that dict as a pair read its two KEYS: a LinkedIn post said "rows" / "columns".
+    `write`: a write whose own answer has an id and a link left empty is said `unconfirmed` - never done on its call returning alone."""
     from .reports import pair
     head, body = pair(res)
     rows = res.get('rows') or [] if isinstance(res, dict) else []
-    url = rows[0].get('url') or '' if rows and isinstance(rows[0], dict) else ''
+    first = rows[0] if rows and isinstance(rows[0], dict) else {}
+    url = first.get('url') or ''
+    if write and {'id', 'uri'} & set(first) and not any(first.get(k) for k in ('id', 'uri', 'url')): return {'headline': str(head)[:200], 'unconfirmed': UNCONFIRMED}
     # ...AND THAT LINK BY ITS TITLE (walk 34: the agent told him a LinkedIn post went at `https://www.linkedin.com/feed/update/urn:li:share:7001`):
     # the row's own title, else "the post's link" - an id in an address is no name for it
     title = (str(rows[0].get('title') or '').strip() or "the post's link") if url else ''
@@ -1606,7 +1610,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...and what Taskuary's own executor files (a picture drawn on his press), it files on the card's task
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
-        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': scopes.kind_of(p['type'], cfg) != 'read'})))
+        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')})), w)
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
         from . import presspolicy
         presspolicy.press(store, p['type'], cfg, actor); presspolicy.spend(store, tid, p['type'], actor)

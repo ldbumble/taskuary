@@ -7,7 +7,7 @@ import pytest
 from taskuary import card
 from unittest import mock
 from fastapi.testclient import TestClient
-from taskuary import browserview, config, guard, proposals, scopes, server
+from taskuary import browserview, config, guard, proposals, scopes, server, verdicts
 from taskuary.reports import REGISTRY
 
 c = TestClient(server.app)
@@ -128,6 +128,17 @@ class ARedditPostFromItsInboxCard(unittest.TestCase):
         with mock.patch.object(inboxes.requests, 'request', rd.request): out = proposals.execute(server.store, rv, 'owner')
         self.assertEqual(rd.submitted()[0]['data']['sr'], 'smallbusiness')
         self.assertEqual(out['url'], RedditNet.OK['json']['data']['url'])
+
+    def test_a_post_its_service_named_no_id_or_link_for_is_said_unconfirmed(self):
+        "Reddit answered 200 with nothing of the post in it: what came of the press says it is not confirmed, never posted with a link."
+        from tests.test_social import RedditNet
+        from taskuary import inboxes
+        r = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'reddit_post', 'task_id': self.tid, 'subreddit': 'smallbusiness',
+                   'title': 'How we moved payroll', 'text': 'Three things we learned.', 'why': 'Alex asked to share it'})
+        with mock.patch.object(inboxes.requests, 'request', RedditNet({'json': {'errors': [], 'data': {}}}).request):
+            out = proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
+        self.assertNotIn('url', out)
+        self.assertIn('that it went is not confirmed', verdicts.in_words(out))
 
     def test_a_refused_press_raises_and_posts_nothing(self):
         from tests.test_social import RedditNet

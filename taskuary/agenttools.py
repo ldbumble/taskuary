@@ -2275,6 +2275,33 @@ def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
                       for k in kids if not k.name.startswith('.')]}
 
 
+# A DRAFT OF A SEND IS ITS CARD, NEVER A FILE (a replay, 2026-12-09: revised post and letter drafts were handed over by `show` as files - nothing
+# to press, the card he could send left as it was): a file shown that holds the words of one of this task's post or letter cards is that card's
+# draft, by the words it shares with it (most of each) - not shown, and its agent answered with the propose call that makes it the card
+def drafted(store, tid: int, p) -> str:
+    "'' - or why file `p` is not shown: it is a draft of a send of task `tid`, with the propose call that raises it."
+    from difflib import SequenceMatcher
+    from . import attachtext, proposals
+    text = next((str(e.get('text') or '') for e in attachtext.of_paths([p])), '')
+    if len(mine := text.split()) < 3: return ''
+    for rv in store._rows("SELECT * FROM review WHERE TaskId=? AND IFNULL(DraftText,'')<>'' ORDER BY ReviewId DESC", (int(tid),)):
+        d, env = proposals._draft(rv), json.loads(rv.get('Deliver') or '{}') if rv.get('Kind') != 'action' else {}
+        if rv.get('Kind') == 'action' and proposals.is_post(d):
+            words, call = d.get('text'), {'kind': 'post', 'networks': [{'network': d['type'].removesuffix('_post')}], **({'media': d['image']} if d.get('image') else {})}
+        elif rv.get('Kind') in ('draft', 'draft_reply', 'slot'):
+            words, call = rv['DraftText'], {'kind': 'email', **{x: env[x] for x in ('to', 'subject') if env.get(x)}} if rv['Kind'] == 'slot' else {'kind': 'reply'}
+        else: continue
+        theirs = str(words or '').split()
+        same = sum(b.size for b in SequenceMatcher(None, theirs, mine, autojunk=False).get_matching_blocks())
+        if same < HALF * len(theirs) or same < HALF * len(mine): continue
+        live = rv.get('Status') in ('pending', 'held')
+        call = {**call, 'text': text.strip()[:4000], **({'replaces': f"rv{rv['ReviewId']}"} if live else {})}
+        return (f"a draft of rv{rv['ReviewId']}'s words, and a draft of something to send is its card, never a file - call propose "
+                f"{json.dumps(call, ensure_ascii=False)}")
+    return ''
+HALF = 0.5
+
+
 def own_roots(tid: int) -> list:
     "The task's own folders - its outputs and a stranger's work folder: all a stranger's session may show him."
     from . import origin, outputs
@@ -2329,6 +2356,7 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # "212" in it went to the board after "update everything")
         reads.append(p); ok.append((n, p, title))
     for n, p, title in ok:
+        if (d := drafted(store, tid, p)): why.append((n, d)); reads.remove(p); continue
         # ...ONE OF ITS TASK'S FOLDER IS THE FILE OF THE FOLDER (a workbook or a deck previewed as it is - the walks, 2026-11-21: ".xlsx cannot be
         # shown" while the chat drew the sheet): its row, drawn at this step like every file shown - never also as a copy, never at the turn's foot
         if p.is_relative_to(outputs.folder(tid).resolve()):

@@ -1330,6 +1330,33 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]): got = {o['name']: o for o in server._assistant_payload(self.tid)['outputs']}
         self.assertEqual(set(got), {'notes.txt', 'drafts.md'}, "the card's picture is the card's alone"); self.assertFalse([n for n, o in got.items() if 'after' in o])
 
+    def test_a_revised_draft_of_a_send_shown_as_a_file_is_refused_with_the_propose_call_that_makes_it_its_card(self):
+        """A replay, 2026-12-09: after his no on a post, its agent wrote the revised post into a file and handed it over with `show` - nothing he
+        could press. A file whose words are mostly a send card's is that card's draft: not shown, and its agent is answered with the call."""
+        words = 'Three tools, compared side by side: what each costs, what each does well, and which one we picked for the team.'
+        tool(self.tid, 'propose', kind='post', network='linkedin', text=words, media='tools-compared.png')
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'post-v2.md').write_text('# LinkedIn post, revised\n\n' + words.replace('we picked', 'the team picked') + '\n')
+        said, err = tool(self.tid, 'show', files=['post-v2.md', 'notes.txt'])
+        self.assertFalse(err, said)                                    # ...the other file stands
+        self.assertEqual([r['name'] for r in json.loads(said.partition(agenttools.FILES_MARK)[2])], ['notes.txt'])
+        call = json.loads(said.split('call propose ', 1)[1].split(agenttools.FILES_MARK)[0].rsplit('}', 1)[0] + '}')
+        self.assertEqual((call['kind'], call['networks'], call['media']), ('post', [{'network': 'linkedin'}], 'tools-compared.png'))
+        self.assertIn('the team picked', call['text']); self.assertNotIn('replaces', call)
+        # ...and the call it was given raises the card
+        said, err = tool(self.tid, 'propose', **call); self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
+        # ...a letter the same: a file of its words is refused with the email it is
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        letter = 'Hi Erin, the renewal is due on Friday and the uplift is four percent; I suggest we accept it and move on this week.'
+        tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Renewal', text=letter)
+        for r in self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)): self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'email-v2.txt').write_text(letter.replace('Friday', 'Monday'))
+        said, err = tool(self.tid, 'show', files=['email-v2.txt'])
+        self.assertTrue(err, said); self.assertIn('"kind": "email"', said); self.assertIn('erin@northwind.example', said)
+        # ...and a file that is not a send's draft is shown as ever
+        (self.d / 'summary.md').write_text('# Vendors\n\nPayworth renews in March; Trainly is month to month; Spendly is under review.')
+        said, err = tool(self.tid, 'show', files=['summary.md']); self.assertFalse(err, said); self.assertIn('summary.md', said)
+
     def test_three_networks_raised_in_one_call_are_one_card_with_a_tab_each_and_none_posts(self):
         # the owner, 2026-11-26: what one call raises together is ONE card - different acts a tab each, each pressed by itself, never the list
         from taskuary import cardqueue

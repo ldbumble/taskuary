@@ -2130,6 +2130,27 @@ def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its
     assert not stuck, '\n'.join(f'{k}: {"; ".join(dict.fromkeys(v))}' for k, v in stuck.items())
 
 
+def test_a_listed_card_says_where_it_points_and_never_a_secret():
+    """A replayed task, 2026-12-09: an agent read a failing app's database by name on a cloud's card, and its list of systems said only
+    "Microsoft SQL Server (connector_id 8, authority admin) - tools: mssql" - nothing of which server or database that card opens - so
+    it ended "check that their expense actually went in", a read it could have run. A card's line, in the list of his systems and in its
+    own manual alike, says where its saved connection points; a secret kept on the card is never part of it."""
+    from taskuary import docsync
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'What needs attention on the portal this week', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    cid = next(c['ConnectorId'] for c in s.list_connectors() if c['Type'] == 'mssql')
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in', 'ConfigJson': json.dumps(
+        {'server': 'sql.northwind.example', 'database': 'portal', 'username': 'reader', 'password': 'hunter2-stand-in', 'last_read': {'at': 'x'}})}, 'test')
+    where = 'its connection: server sql.northwind.example, database portal, username reader'
+    line = next(x for x in docsync.agent_systems(s, tid=tid).splitlines() if f'(connector_id {cid}, ' in x)
+    assert where in line and line.endswith(' - tools: mssql'), line
+    for said in (agenttools.find(s, tid, 'mssql'), agenttools.find(s, tid, 'run_system')):
+        assert where in said, said
+        assert 'hunter2' not in said and 'stand-in' not in said and 'last read' not in said, said
+    bare = next(c for c in s.list_connectors() if c['Type'] == 'mssql') | {'ConfigJson': '{}'}
+    assert 'its connection' not in docsync.card_head(bare), 'a card that names no place says none'
+
+
 def test_every_tools_manual_and_example_build():
     "Release 0.4.6.20's gate: sign_form's `date` is of two kinds (a list type) and its manual raised 'unhashable type: list' on the first call."
     for n in agenttools.TOOLS: assert agenttools.usage(n) and isinstance(agenttools.example(n), dict), n

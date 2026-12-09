@@ -95,6 +95,26 @@ def tool_cards(store, tid=None) -> list:
     return [(c, k) for c in store.list_connectors() if c['Active'] and 'tool' in roles_of(c) and (k := _kinds(c))
             and state(c, srcs)['state'] in SIGNED_IN and may_use(store, tid, c['ConnectorId'])]
 
+# WHERE A CARD POINTS IS SAID WITH IT (a replayed task, 2026-12-09: an agent read a failing app's database by name on one system, was listed
+# "SQL Server (connector_id 8) - tools: mssql" with nothing of which server or database that card opens, and handed the owner a check on
+# rows it could have read). What the card's own saved connection names (reports.CONNECTION_KEYS - the fields no call may give, so nothing
+# else says them), never a secret (connectorcatalog.map_secrets), each a short name as he typed it.
+def reaches(c: dict) -> str:
+    "Where card `c` points - 'server sql.northwind.example, database ops' - from its saved connection; '' where it names no place."
+    from .reports import CONNECTION_KEYS
+    from .connectorcatalog import map_secrets, secret_keys
+    try: cfg = json.loads(c.get('ConfigJson') or '{}')
+    except (TypeError, ValueError): cfg = {}
+    said = map_secrets(cfg, lambda _: None, secret_keys(c['Type'])) if isinstance(cfg, dict) else {}
+    short = lambda v: isinstance(v, (str, int)) and not isinstance(v, bool) and 0 < len(' '.join(str(v).split())) <= 80
+    return ', '.join(f"{k.replace('_', ' ')} {' '.join(str(v).split())}" for k, v in said.items() if k in CONNECTION_KEYS and short(v))
+def card_head(c: dict) -> str:
+    "One connected card as every listing names it: its name, connector_id, Authority, and where it points (reaches)."
+    from . import scopes
+    from .connectorcatalog import by_type
+    name = c.get('Name') or (by_type(c['Type']) or {}).get('title') or c['Type']
+    return f"{name} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)})" + (f' - its connection: {w}' if (w := reaches(c)) else '')
+
 def data_cards(store) -> list:
     "The tool cards that hold the owner's own data - every one but the Hub's, which is notes, not figures (general.NUMBER_LINE)."
     return [c for c, _ in tool_cards(store) if c['Type'] != 'handbook']
@@ -105,7 +125,6 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     list is triage's; a general agent never read it, so it was told to use /api/tools/run and shown nothing to use it on
     (2026-10-05). '' when no connection is an agent tool. `tid`: the task it works - what it is told it has is what the wall lets it use
     (workstreams.may_use; walk 25: Harbor's agent was listed Northwind's mailbox, Outlook and QuickBooks as its own)."""
-    from . import scopes
     from .outbound import mailboxes
     # the TOOL types each card runs, by name: a card's own type is not one when its tools are named apart from it - the Hub card
     # is `handbook` and its tools handbook_search/..., so "type handbook" came back "unknown tool type" (2026-10-05). A card with
@@ -129,7 +148,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
     from .workstreams import elsewhere
     mail = '\n'.join(x for x in (mail, kept, act_cards(store, tid), elsewhere(store, tid)) if x)
     if not tools: return mail
-    lines = [f"- {c['Name'] or c['Type']} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)}) - tools: {', '.join(k)}"
+    lines = [f"- {card_head(c)} - tools: {', '.join(k)}"
              + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
@@ -203,11 +222,9 @@ def system_call(k: str, cid=None, also=()) -> dict:
     return {'type': k, **({'connector_id': cid} if cid else {}), **dict(shown)}
 def system_manual(c: dict, kinds) -> str:
     "One connected card whole: its connector_id, what it is, and each of its tool types - what it does, its fields, and a call run_system takes."
-    from . import scopes
     from .connectorcatalog import by_type
     cat = by_type(c['Type']) or {}
-    lines = [f"{c.get('Name') or cat.get('title') or c['Type']} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)})"
-             + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
+    lines = [card_head(c) + (f" - {cat['desc'].rstrip('.')}" if cat.get('desc') else '') + '. Its tools, each called with run_system:']
     for k in kinds:
         (does, fields), ex = tool_fields(k), system_call(k, c['ConnectorId'])
         took = '; '.join(f'{f}: {kind}' for f, kind, _ in fields) or 'none beyond type and connector_id'

@@ -436,6 +436,29 @@ def test_a_skill_file_a_running_agent_holds_is_left_unless_it_changed_and_copied
     assert 'skills' in sandboxsetup.sync() and (h / 'claude' / 'skills' / 'pdf' / 'SKILL.md').read_text() == 'pdf skill, newer'
 
 
+def test_a_second_start_copies_nothing_and_writes_nothing_and_a_changed_setting_is_copied(his, monkeypatch):
+    """His live log, 2026-12-09: "his settings copied 2.3s (nothing had changed)" on every start - a stat that opened each of a thousand skill
+    files, and ~/.claude.json, which his own CLI writes anew all day, copied again each time though no server of his had changed. A start
+    with nothing changed copies nothing and writes nothing in the agent home; a changed setting is copied; his CLI's rewrite of .claude.json
+    with the same servers is no copy, a new server of his is."""
+    c, _, h = his
+    for i in range(30): (c / 'skills' / f's{i}').mkdir(); (c / 'skills' / f's{i}' / 'SKILL.md').write_text(f'skill {i}')
+    assert sandboxsetup.sync()
+    before, wrote = _snap(h), []
+    real = Path.write_text
+    monkeypatch.setattr(Path, 'write_text', lambda self, *a, **k: wrote.append(self.name) or real(self, *a, **k))
+    assert sandboxsetup.sync() == [] and wrote == [] and _snap(h) == before, 'a second start: no copy, nothing written'
+    time.sleep(0.01); (c / 'skills' / 's7' / 'SKILL.md').write_text('skill 7, sharper')
+    assert sandboxsetup.sync() == ['skills'] and (h / 'claude' / 'skills' / 's7' / 'SKILL.md').read_text() == 'skill 7, sharper'
+    j = json.loads((c / '.claude.json').read_text()); j['numStartups'] = 41                # ...his CLI wrote it anew, its servers as they were
+    time.sleep(0.01); (c / '.claude.json').write_text(json.dumps(j)); wrote.clear()
+    assert sandboxsetup.sync() == [] and '.claude.json' not in wrote
+    assert sandboxsetup.sync() == [] and wrote == ['.synced.json'], 'the stamp is kept: the next start does not look at it again'
+    j['mcpServers']['wiki'] = {'command': 'wiki-mcp'}
+    time.sleep(0.01); (c / '.claude.json').write_text(json.dumps(j))
+    assert sandboxsetup.sync() == ['.claude.json'] and 'wiki' in json.loads((h / 'claude' / '.claude.json').read_text())['mcpServers']
+
+
 def test_the_copy_is_made_at_launch_ahead_of_the_first_start_and_never_twice_at_a_time(his, monkeypatch):
     """The real loop, 2026-12-09: "Waiting for the agent to start" for 20 s to two minutes on every AI's road - the first start after launch
     made the whole copy of his skills itself, before its process existed. The launch makes it, in the background, where the wall is up; a

@@ -84,6 +84,7 @@ class TheCliFinishesInItsTurnTests(unittest.TestCase):
             self.assertTrue(off(terminal.clean_env()) and off(terminal.clean_env({'TASKUARY_TASK': '7'}, strict=True)), 'the pane: coding agents')
             sess = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
             sess.profile, sess.args, sess.model, sess.agent, sess.label, sess.task_id, sess.cwd, sess.sid = {'cmd': 'claude'}, [], None, 'coding', 'coding', 7, '.', 's7'
+            sess.mode = 'full'                  # ...the owner's own session, as open_session makes it
             with mock.patch.object(agents, 'acp_launch', return_value={'cmd': ['adapter'], 'env': {'CLAUDE_CODE_EXECUTABLE': 'claude'}}):
                 self.assertTrue(off(sess._launch()[2]), 'the ACP adapter, whose Claude inherits its environment')
 

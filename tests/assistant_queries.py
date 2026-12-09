@@ -1292,7 +1292,7 @@ def _copy(t):
     seed writes after it reaches the rail as it does in the app, which starts a home before anything is written to it."""
     import sqlite3
     from taskuary import store as S
-    cx = sqlite3.connect(':memory:', check_same_thread=False, timeout=5.0); t.cx.backup(cx)
+    cx = sqlite3.connect(':memory:', check_same_thread=False, timeout=5.0, factory=S._Writer); t.cx.backup(cx)     # ...the store's own writer (one_write)
     with mock.patch.object(S.sqlite3, 'connect', lambda *a, **k: cx): s = S.MemoryStore()
     if getattr(t, 'membership_worker', None): s.membership_worker = SimpleNamespace(kick=s.reconcile_processing_membership)
     return s

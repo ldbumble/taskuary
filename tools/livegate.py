@@ -3,7 +3,7 @@ not working by me it means it's not working"). His running app is the truth, so 
 
     python tools/livegate.py [<sha or ref>, default origin/master] [--check]      # --check: only check the app running now, move nothing
 
-The sha he is on is kept; his checkout moves to the candidate (his uncommitted edits carried over), his app restarts hidden, and then: it
+The sha he is on is kept; his checkout moves to the candidate (his uncommitted edits carried over), his app restarts in a window he can see, and then: it
 answers, the pile comes back within 90 s, two py-spy dumps 5 s apart do not both show 3+ threads waiting in store.py's acquire, its log has
 no Traceback since the restart, and a recent task opens under 2 s. Any fail: back to the kept sha, restarted, and why. Evidence: %TEMP%/livegate/<sha>."""
 import argparse, json, os, re, subprocess, sys, tempfile, time, urllib.request
@@ -35,15 +35,15 @@ def stop():
 def start():
     subprocess.run(['powershell', '-NoProfile', '-Command', f"Start-Process cmd.exe -ArgumentList '/k title Taskuary & taskuary.exe' -WorkingDirectory '{REPO}'"], creationflags=NOWIN)
 
-def move(ref, ev):
+def move(ref, ev, branch=None):
     "His checkout to `ref`, his uncommitted edits to tracked files carried over (kept in the evidence too)."
     old, new = git('rev-parse', 'HEAD'), git('rev-parse', 'origin/master' if ref == 'master' else ref)
     fs = [f for f in git('diff', '--name-only', 'HEAD').split('\n') if f] if old != new else []      # ...the same commit: his edits stay put
     kept = {f: (REPO / f).read_bytes() for f in fs if (REPO / f).exists()}
     for f, b in kept.items(): (ev / 'his' / f).parent.mkdir(parents=True, exist_ok=True); (ev / 'his' / f).write_bytes(b)
     if kept: git('checkout', '--', *kept)
-    branch = git('show-ref', '--verify', '-q', f'refs/heads/{ref}', ok=True).returncode == 0
-    r = git('checkout', *(['-B', 'master', 'origin/master'] if ref == 'master' else [ref] if branch else ['--detach', ref]), ok=True)
+    on = git('show-ref', '--verify', '-q', f'refs/heads/{ref}', ok=True).returncode == 0
+    r = git('checkout', *(['-B', branch, ref] if branch else ['-B', 'master', 'origin/master'] if ref == 'master' else [ref] if on else ['--detach', ref]), ok=True)
     if r.returncode: print(r.stderr.strip())
     for f, b in kept.items():      # ...his edit goes back on a file the move did not change; else it waits in the evidence for him
         if git('diff', '--quiet', old, new, '--', f, ok=True).returncode == 0: (REPO / f).write_bytes(b)
@@ -78,9 +78,9 @@ def check(ev, since=None) -> list:
     if b'Traceback' in log: bad.append(f'Traceback in its log since the restart ({ev / "log.txt"})')
     return bad
 
-def restart(ref, ev):
+def restart(ref, ev, branch=None):
     since = (HOME / 'taskuary.log').stat().st_size if (HOME / 'taskuary.log').exists() else 0
-    stop(); move(ref, ev); start(); return check(ev, since)
+    stop(); move(ref, ev, branch); start(); return check(ev, since)
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('ref', nargs='?', default='origin/master'); ap.add_argument('--check', action='store_true'); a = ap.parse_args()
@@ -88,10 +88,11 @@ if __name__ == '__main__':
     ev = Path(tempfile.gettempdir()) / 'livegate' / (sha + ('-check' if a.check else '')); ev.mkdir(parents=True, exist_ok=True)
     if a.check: bad = check(ev)
     else:
-        was = git('symbolic-ref', '--short', '-q', 'HEAD') or git('rev-parse', 'HEAD'); print(f'from {was} to {sha}')
+        # ...back is the commit he was on, his branch put back on it: 'master' alone would roll forward to origin/master
+        was, on = git('rev-parse', 'HEAD'), git('symbolic-ref', '--short', '-q', 'HEAD'); print(f'from {on or ""} {was[:9]} to {sha}')
         bad = restart('master' if sha == git('rev-parse', '--short=9', 'origin/master') else a.ref, ev)
     print('PASS' if not bad else 'FAIL: ' + '; '.join(bad), f'(evidence: {ev})')
     if bad and not a.check:
-        print(f'rolling back to {was}'); (rb := ev / 'rollback').mkdir(exist_ok=True); back = restart(was, rb)
+        print(f'rolling back to {was[:9]}'); (rb := ev / 'rollback').mkdir(exist_ok=True); back = restart(was, rb, on or None)
         print('rollback ' + ('PASS' if not back else 'FAIL: ' + '; '.join(back)))
     sys.exit(1 if bad else 0)

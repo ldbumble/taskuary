@@ -64,14 +64,14 @@ SECRET = re.compile(r'((?:refresh|access|id)_token|client_secret|password|passwd
                     r"""(["']?\s*[:=]\s*["']?)([^"'&\s,}]+)""", re.I)
 def redact(t: str) -> str: return SECRET.sub(lambda m: f'{m[1]}{m[2]}[redacted]', t)
 
-def record(kind: str, host: str, method: str, path: str, body=None, why: str = '', held: str = '') -> dict:
-    "One caught write, into the log and this process's book. -> its row."
+def record(kind: str, host: str, method: str, path: str, body=None, why: str = '', held: str = '', task=None) -> dict:
+    "One caught write, into the log and this process's book. -> its row. `task`: the task it was for, where the request that led to it names none."
     t = _text(body)
     via = VIA.get()
     m = re.search(r'/api/(tasks|reviews)/(\d+)', via)
     row = {'n': next(_N), 'at': round(time.time(), 3), 'kind': kind, 'host': host, 'method': method, 'path': path, 'why': why,
            'digest': hashlib.sha256(t.encode()).hexdigest()[:16], 'body': redact(t)[:400], 'size': len(t), 'via': via,
-           'task': int(m[2]) if m and m[1] == 'tasks' else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
+           'task': int(m[2]) if m and m[1] == 'tasks' else int(task) if str(task or '').isdigit() else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
            'thread': threading.current_thread().name, 'where': _where(), **({'held': held} if held else {})}
     if (c := BOTO.get()): c['held'].append(row)
     if (u := UNDER.get()) is not None: u.append(row)
@@ -158,9 +158,7 @@ def target_of(kind: str, host: str, method: str, path: str, body=None, **ctx) ->
     if kind == 'program':
         r = _repo(ctx.get('remote') or '')
         return ('', r) if r and r in repos else (f'{r or "an unnamed remote"} is not a test repository', r)
-    if kind == 'site':
-        ok = any(str(x.get('site') or '').lower() in host for x in tg.get('social') or [] if x.get('browser'))
-        return ('', host) if ok and host else (f'{host or "the site"} is not a test account for a browser post', host)
+    if kind == 'site': return ('', host) if test_host(host) else (f'{host or "the site"} is not a fixture or a test account for a browser post', host)
     if kind != 'http': return f'an {kind} write is never let out', ''
     if host == 'graph.microsoft.com':
         m, box = re.search(r'/users/([^/]+)/', path), ''
@@ -232,6 +230,36 @@ def gate(kind: str, host: str, method: str, path: str, body=None, why: str = '',
             with open(log_path(), 'a', encoding='utf-8') as f: f.write(json.dumps(row, ensure_ascii=False) + '\n')
         except OSError: pass
     return None, path2, body2
+
+# ── THE BROWSER: DEFAULT DENY (the incident, 2026-12-09: a replay approved a held "click the Post button" it had no press of his for, and the
+# browser - signed in as him - put two real posts up; other runs typed into his live composer with no card). A browser act reaches no library
+# the doors above sit on: the page itself is the write. So in a captured run every act that can change a page - a click, a fill, a key, an
+# upload, a submit, a script - runs only on a fixture: this computer, an RFC 2606 name (.test .example .invalid .localhost) or a host the run's
+# targets declare (`fixtures`, a browser test account under `social`). Anything else is caught and logged with what it would have done, the
+# agent's own call and his press on a card alike (browsergate.captured). A look, or a move from page to page, goes.
+RESERVED = ('.test', '.example', '.invalid', '.localhost')
+MOVES = frozenset('navigate open goto back forward reload tab get value'.split())
+
+def _on(host: str, site: str) -> bool: return bool(site) and (host == site or host.endswith('.' + site))
+def test_host(host) -> bool:
+    "Is `host` one a captured run's browser may change a page on: a fixture, or a browser test account the targets declare?"
+    h, tg = str(host or '').strip().lower().rstrip('.'), targets()
+    if not h: return False
+    if h in ('localhost', '::1', '[::1]') or re.fullmatch(r'127(\.\d{1,3}){3}', h) or h.endswith(RESERVED) or '.' + h in RESERVED: return True
+    return any(_on(h, str(x).lower()) for x in tg.get('fixtures') or []) or \
+        any(_on(h, str(x.get('site') or '').lower()) for x in tg.get('social') or [] if isinstance(x, dict) and x.get('browser'))
+
+def browser(verb: str, urls, args=(), task=None, what: str = '') -> dict | None:
+    """THE ONE GATE every browser act of a captured run passes - an agent's own call (browsergate._check) and a held act his press runs
+    (browsergate._perform). -> its caught row, where `verb` can change a page and any of `urls` (the page it is on, the pages its command
+    goes to) is no test_host; None where it may run, or the run is no capture. An address nobody can read is no fixture."""
+    if not enabled() or str(verb or '').lower() in MOVES: return None
+    hosts = [(urlsplit(str(u or '')).hostname or '').lower() for u in urls or ['']] or ['']
+    if all(test_host(h) for h in hosts): return None
+    bad = next((h for h in hosts if not test_host(h)), '') or 'a page nobody can name'
+    return record('browser', bad, str(verb).upper(), ' '.join(str(u or '') for u in urls or []), ' '.join(map(str, args)),
+                  f'would have: {what or " ".join(map(str, args))} - on {bad}, which is no fixture or test host', held='not a fixture', task=task)
+
 
 def composed(host: str, method: str, path: str, resp_body) -> None:
     "A draft a test mailbox composed through the gate: its id kept, so its own attachments and send may go too."
@@ -591,21 +619,44 @@ def sandbox_home_is_his() -> bool:
     return sandbox.agent_home().resolve() == (Path.home() / '.taskuary-agent').resolve()
 
 
+_ENV = {}
+def fresh_browser() -> list:
+    """A captured run's browser starts signed in to nothing of his (the incident, 2026-12-09: the replay's browser carried his live sessions). His
+    kept cookies are in his ~/.agent-browser: Taskuary seeds a new session from there (browserview.seed), and agent-browser itself - which keeps
+    its state under HOME, whatever AGENT_BROWSER_HOME says - restores them at launch (`--restore`). So both read a home of the copy's own, made
+    empty here: Taskuary's reads by AGENT_BROWSER_HOME, every agent-browser the server runs by its HOME (browserview._cli_env). The copy's Chrome
+    profiles and its agents' browser home go too. -> what was taken out."""
+    from . import browserview, config, sandbox
+    import shutil
+    his, user = (Path.home() / '.agent-browser').resolve(), Path(config.home()) / 'browser-user'
+    _ENV.setdefault('AGENT_BROWSER_HOME', os.environ.get('AGENT_BROWSER_HOME')); os.environ['AGENT_BROWSER_HOME'] = str(user / '.agent-browser')
+    _put(browserview, '_cli_env', lambda sid, _f=browserview._cli_env: {**_f(sid), 'HOME': str(user), 'USERPROFILE': str(user)})
+    gone = []
+    for d in (user, Path(config.home()) / 'browser-profiles', sandbox.agent_home() / 'agent-browser'):
+        if d.resolve() != his and d.exists(): shutil.rmtree(d, ignore_errors=True); gone.append(str(d))
+    (user / '.agent-browser' / 'sessions').mkdir(parents=True, exist_ok=True)
+    return gone
+
+
 def install(store=None) -> bool:
-    "Every door above caught, in this process (idempotent). Never on his own home."
+    "Every door above caught, in this process (idempotent). Never on his own home, and never with his browser."
     if _KEPT: return True
     from . import config
     if Path(config.home()).resolve() == (Path.home() / '.taskuary').resolve(): raise SystemExit('a captured run is a copy of a home, never his own (tools/real_walk.py)')
     if sandbox_home_is_his(): raise SystemExit("a captured run's agents have a home of their own, never his ~/.taskuary-agent (TASKUARY_AGENT_HOME)")
+    fresh_browser()
     _http(); _aws(); _mail(); _programs(); _sql(); _site(); _walled(); _standing()
     if store is not None: settle(store)
     return True
 
 
 def settle(store) -> None:
-    "The copy's own standing yeses taken out, and its AI's hosts let through (the agents run on it)."
+    "The copy's own standing yeses and saved site sign-ins taken out (its browser signs in to nothing of his), and its AI's hosts let through."
     from . import flow, presspolicy
     store.set_setting(flow.STANDING, '{}', 'capture'); store.set_setting(presspolicy.PRESSED, '{}', 'capture')
+    try: store._exec('DELETE FROM signin_vault')
+    except Exception as e:
+        from loguru import logger; logger.debug(f'capture: no saved sign-ins to take out - {e}')
     try: _AI.update(ai_hosts(store))
     except Exception as e:
         from loguru import logger; logger.warning(f'capture: the AI cards were not read - {e}')
@@ -616,4 +667,5 @@ def uninstall():
     while _KEPT:
         o, name, was = _KEPT.pop()
         delattr(o, name) if was is _KEPT else setattr(o, name, was)
-    _AI.clear()
+    for k, v in _ENV.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    _ENV.clear(); _AI.clear()

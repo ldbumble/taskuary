@@ -388,6 +388,10 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
             API_USD[0] += row['api_usd']; say(f"run {row['run']}: the api road cost ${row['api_usd']:.2f}, ${API_USD[0]:.2f} this round")
             if API_USD[0] >= API_CAP: ROAD_OFF.setdefault('api', f'the api road spent ${API_USD[0]:.2f} this round, its cap')
         if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
+        # ...a walk that left no record never reached the app: its harness failed, which says nothing of the app (r008: Vite refused the page)
+        if not (rd / 'walk.json').exists():
+            tail = [l for l in (rd / 'walk.log').read_text(encoding='utf-8', errors='replace').splitlines() if l.strip()][-3:] if (rd / 'walk.log').exists() else []
+            raise Harness(f"the walk left no record: {' / '.join(tail)[-300:]}")
         row.update(judge(rd, sc, road, code=code))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
@@ -489,7 +493,7 @@ def scenarios(out) -> list: return [jr(p) for p in sorted(Path(out, 'scenarios')
 def code_at(out, ref='origin/master') -> Path:
     sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], capture_output=True)
     sha = sp(subprocess.run, ['git', '-C', str(REPO), 'rev-parse', ref], capture_output=True, text=True).stdout.strip()
-    d = Path(out, 'code', sha[:10])
+    d = Path(out).resolve() / 'code' / sha[:10]        # ...its long name: Vite refuses a page under a short (8.3) one as outside its allow list
     with CODE_LOCK:
         if not (d / 'website').is_dir():
             rm(d); sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'prune'], capture_output=True)
@@ -721,13 +725,15 @@ def to_master():
     say(f'instance code: {"at master" if r.returncode == 0 else "NOT moved - " + r.stderr.strip()[:200]}')
     sp(subprocess.run, ['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
 
-def at_work(out) -> set:
-    "The roots the loop before this one left fixers at work on (a restart keeps them: they push by themselves) - never handed out twice."
-    t = Path(out, 'loop.log').read_text(encoding='utf-8', errors='replace').split('loop started')
-    seg = t[-2] if len(t) > 2 else ''
-    on = dict(re.findall(r'fixer (\d+) on: (.*?) \(\d+ high', seg))
-    for i in re.findall(r'fixer (\d+) (?:PUSHED|did not fix)', seg): on.pop(i, None)
-    return set(on.values())
+def at_work(out, hours=2.0) -> set:
+    "The roots loops before this one (started in the last `hours`) left fixers at work on - a restart keeps them, they push by themselves."
+    got = set()
+    for seg in Path(out, 'loop.log').read_text(encoding='utf-8', errors='replace').split('] loop started' + chr(10))[1:-1]:
+        if time.time() - _t(seg.splitlines()[-1][1:20] if seg.strip() else '') > hours * 3600: continue
+        on = dict(re.findall(r'fixer (\d+) on: (.*?) \(\d+ high', seg))
+        for i in re.findall(r'fixer (\d+) (?:PUSHED|did not fix)', seg): on.pop(i, None)
+        got |= set(on.values())
+    return got
 
 def pair_of(run) -> tuple: return tuple(Path(str(run).replace('\\', '/')).name.rsplit('-', 1))
 

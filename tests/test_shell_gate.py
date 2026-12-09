@@ -1005,6 +1005,8 @@ class ReadingOutside(unittest.TestCase):
         """Timed on a long task, 2026-11-16: a grep over the files that came on the task's mail was refused as Taskuary's own data, and the
         agent spent its turn working around it. Each of the task's messages' folders is its own; another message's is not."""
         from taskuary import gate, config, readgate
+        # ...his own task: one a stranger wrote on keeps its floor, where only the files its mail brought are its own (tests/test_stranger_acp_floor.py)
+        self.s._exec("UPDATE task SET Source='manual', OriginBase='owner' WHERE TaskId=?", (self.tid,))
         mine = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g1', 'Channel': 'email', 'Subject': 'plan', 'Status': 'routed'})
         other = self.s.add_message({'ExternalId': 'g2', 'Channel': 'email', 'Subject': 'not ours', 'Status': 'routed'})
         there = (config.home() / 'attachments' / str(mine)).exists()      # ...the test home is shared: another test may have made it

@@ -376,9 +376,9 @@ def _moment(tid: int) -> str:
     from . import codingchat, general, presswait, workflows
     s, lv = general._live_of(tid), codingchat._live(tid)
     held = [str(r) for r in presswait._held_now()]
-    if not (s or lv or held or workflows.at_work(tid) or general.HANDED.get(tid)): return ''
+    if not (s or lv or held or workflows.at_work(tid)): return ''
     owes = getattr(s, 'owes_stop', None)
-    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), bool(general.HANDED.get(tid)), workflows.at_work(tid),
+    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), workflows.at_work(tid),
            general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None, held]
     return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:8]
 
@@ -1861,8 +1861,8 @@ def serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tru
 
 
 def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
-    """Is task `tid`'s agent at work, as its chat is read: (at_work, ending, handed, w) - its turn's answer filed and its session not yet let go
-    (`ending`), an input handed over on its turn (`handed`), his oldest line waiting (`w`). One reading for the read (serve) and the writer
+    """Is task `tid`'s agent at work, as its chat is read: (at_work, ending, w) - its turn's answer filed and its session not yet let go
+    (`ending`), his oldest line waiting (`w`). One reading for the read (serve) and the writer
     that writes the chat at rest (rest)."""
     from . import general, taskstate, workflows
     # ...A TURN HELD AT HIS CARD IS STILL AT WORK IN THE LOG (below: drawn as waiting): read as over, it was filed done, and after his press
@@ -1879,15 +1879,11 @@ def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
     # ...AND THE TURN ENDING IS NOT YET A CHAT AT REST (`ending`): what came in while it worked stays by the box until its session lets go -
     # written at the foot then (came_in), the next read (its session still busy, the turn no longer the newest) read it at work again
     with store.lock: t, w = open_turn(store, tid), _waits_from(store, tid)
-    # ...AND AN INPUT HANDED OVER ON IT (general.hand - a saved sign-in typed for the answer that asked it) KEEPS ITS TURN AT WORK until the agent
-    # hears it, where that turn is the chat's newest (below): the browser audit, 2026-11-15 - for the seconds it was typed the chat read
-    # "waiting on you" over the answer that handed it over
-    handed = at_work and bool(general.HANDED.get(tid)) and w is None
-    if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, not general.HANDED.get(tid)     # (a line of his not yet heard keeps it)
+    if at_work and t and t['State'] not in LIVE and w is None: at_work, ending = False, True     # (a line of his not yet heard keeps it)
     else: ending = False
     if at_work and (h := _halted(store, tid)): at_work = _owed(store, tid, h)
     at_work = at_work or workflows.at_work(tid)           # ...a routine running its steps is at work with no agent at all (flow.turn)
-    return at_work, ending, handed, w
+    return at_work, ending, w
 
 
 _ENDING: dict = {}
@@ -1945,7 +1941,7 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # rest - is the one worker's whole pass (advance_soon), queued here; a first read (`catch`) is served once it has written, a poll is not held
     # (what is at work read first, as the read finds it: what that pass writes is its own news)
     hold_ = origin.hold(store, tid)
-    at_work, ending, handed, w = _at_work(store, tid, hold_)
+    at_work, ending, w = _at_work(store, tid, hold_)
     # ...and a row that reads open over a session of Taskuary's own roads that is in no turn is the worker's to write at rest (rest asks the
     # session's own word): read at work off that row, nothing queued the pass that ends it (a start nothing took stood `starting`, 2026-12-09)
     s = general._live_of(tid)
@@ -1963,10 +1959,9 @@ def _serve(store, tid: int, level: str = None, known: str = '', catch: bool = Tr
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
     if at_work and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE and w is None and not workflows.at_work(tid):
-        at_work, ending = False, not general.HANDED.get(tid)
+        at_work, ending = False, True
     # ...and his stop that landed between the check above and the read is his stop in this read too (CI, 2026-12-01: "working" under it)
     if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
-    if handed and tail and tail['kind'] == 'turn' and tail.get('state') not in LIVE: at_work, ending, tail['state'] = True, False, 'working'
     # ...and a turn it holds at work while nothing works is drawn over, as a turn over is drawn - its level's rows, never all it wrote (read `over`)
     if not at_work and any(x['kind'] == 'turn' and x.get('state') in LIVE for x in got['items']):
         got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name, over=True); w = got.pop('also')

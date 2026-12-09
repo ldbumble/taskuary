@@ -277,3 +277,28 @@ def test_a_turn_that_ends_owing_goes_straight_on_to_the_wakes_turn_never_a_beat_
         assert turnend.file(s, tid, 'cx1', 'acp', 'Booked the Lakeside Room.', answer=True)['end'] == 'working'
     assert seen == [('starting', 1)], f'the wake begins its turn inside the end it was filed with: {seen}'
     assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))] == ['done', 'starting']
+
+
+@pytest.mark.parametrize('road', ['press', 'mail', 'coding mail'])
+def test_an_input_handed_to_the_agent_reads_starting_on_its_turn_row_before_the_agent_starts(road, tmp_path):
+    """'A press was handed to the agent' stood in a dict of the process (general.HANDED) beside the turn row: gone with a restart, and read by
+    its own lines in the chat, the header and the session. It is a start like his line's (turnend.start): the turn's row reads starting from
+    the hand-over, in the store - where a second reader of the same file, as a process come up again is, reads it - before the agent has a word."""
+    import threading
+    from taskuary import ingest
+    from taskuary.store import SQLiteStore
+    from tests.waiting import until
+    s = SQLiteStore(str(tmp_path / 't.db')); tid = Factory(s).task(title='Room for the vendor day', kind='coding' if road == 'coding mail' else 'general', status='in_progress')
+    row = lambda st: [r['State'] for r in st._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))]
+    go, seen = threading.Event(), []
+    def agent(*a, **k): seen.append(row(s)); go.wait(10)
+    sess = SimpleNamespace(send_prompt=agent, busy=False, alive=True, task_id=tid)
+    with mock.patch.object(general, 'session_for', return_value=sess), mock.patch.object(general, 'to_agent', agent), \
+         mock.patch.object(ingest, 'PASS_GATHER', 0), mock.patch.object(ingest, '_typing_turn'):
+        if road == 'press': general._next_turn(s, tid, sess, '', pressed=True)
+        else: ingest._spawn(ingest._replan_pass, s, tid, {'message_id': None, 'from_name': 'Erin Blake'}, 'Erin Blake wrote again about the room')
+        assert row(s) == ['starting'] and general.working(s, tid), 'at work on its row from the hand-over'
+        assert row(SQLiteStore(str(tmp_path / 't.db'))) == ['starting'], 'kept in the store, not in the process'
+        assert until(lambda: seen, 10) and seen == [['starting']], f'starting before the agent has it: {seen}'
+        go.set(); assert until(lambda: not turnend.starting(s, tid), 10)
+    assert row(s) == ['done'], 'a hand-over no turn took is over, never left starting'

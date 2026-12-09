@@ -1188,7 +1188,7 @@ def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = Fals
     """Taskuary's words as a live chat's next turn, AT ONCE: on their own thread - the chat's send_prompt is its whole next turn, so a press
     sat on "running..." for minutes (2026-10-25) - queued on the turn at work, never on the waiting room's clock. The task is at work from
     here (the browser audit, 2026-11-15: until the told turn began, the chat said nothing was happening). Not told, the task says so."""
-    hand(tid)
+    turnend.start(store, tid, handed=True)
     @_own_context
     def go():
         from . import origin
@@ -1198,7 +1198,7 @@ def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = Fals
             from .say import said as said_                 # a failure written to the chat is said in his words (say.py)
             logger.warning(f'task {tid}: the agent was not told - {e}')
             store.add_comment(tid, 'taskuary', 'agent', f'The agent could not be told: {said_(e)} - open the task and tell it.')
-        finally: hand(tid, -1)
+        finally: turnend.unstart(store, tid, handed=True)
     th = threading.Thread(target=go, daemon=True, name=f'told-{tid}'); th.start()
     if wait: th.join(30)
 TOLD = 'told_agent'          # audit on a review: its agent was woken on the press
@@ -2745,9 +2745,9 @@ class GeneralSession(Session):
     def turn_mark(self): return self.last if self.alive and self.busy else None      # its turn's start (send_prompt's t0) while one is at work (turn_of)
     # ...and a session OPENED for a turn that has not taken yet is not waiting either (turnend.starting): the header read "answered / waiting on
     # you" eight seconds into a start, while the run was only about to begin (email walk 2026-10-29)
-    # ...and never while an input is handed to it (hand: a mail's hand-over, a saved sign-in typed) - the task is at work by general.working,
+    # ...nor one an input is handed to (a mail's hand-over, a saved sign-in typed: a start like any other) - the task is at work by general.working,
     # and the page took this word for "agent waiting on you" over a chat that said it was working (real CLI, 2026-11-15)
-    def waiting(self): return self.alive and not self.busy and (self.spoke or not turnend.starting(self.store, self.task_id)) and not HANDED.get(self.task_id)
+    def waiting(self): return self.alive and not self.busy and not turnend.starting(self.store, self.task_id)
     # ...a turn he STOPPED that has not let go yet (its CLI takes seconds to end): busy, but no longer at work for him (take_line)
     def letting_go(self): return self.busy and self._cancel is not None and self._cancel.is_set()
     def ran(self) -> str:
@@ -3771,19 +3771,11 @@ class GeneralSession(Session):
 
 # A START IN FLIGHT IS ITS TURN'S ROW (turnend.start, starting): the walk's opening turn, a Continue, a carried-on turn - whichever kind of
 # agent comes up (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there should be no difference").
-# What stays here is what that row cannot carry yet, each read by a file this change does not reach:
 OPENING = turnend._BEHIND    # ...the starts this process stands behind, by the name a locked test's teardown clears (tests/contract)
 # ...AND A MAIL HANDED TO IT IS AS A TYPED LINE (the owner, 2026-11-13: "if a new message comes in, it's like typing"): a line that joined the
 # thread was handed to the chat agent at rest (ingest._pass_general) and waited seconds for the rest of a burst before its turn began, and
-# in between the task read "agent done", Mark done lit, over a mail owed an answer. At work from the hand-over until the pass is through
-HANDED = {}                  # task id -> inputs handed to its agent whose pass has not ended
-def hand(tid: int, n: int = 1):
-    "An input handed to the task's agent (n=1), or its pass through (n=-1): `starting` from the one to the other."
-    k = HANDED.get(tid, 0) + n
-    if k > 0: HANDED[tid] = k
-    else: HANDED.pop(tid, None)
-    turnend._moved(tid)
-def starting(store, tid: int) -> bool: return turnend.starting(store, tid) or bool(HANDED.get(tid))
+# in between the task read "agent done", Mark done lit, over a mail owed an answer. A start like his line's, from the hand-over (turnend.start)
+starting = turnend.starting
 
 
 def reopen(store, tid: int, actor='owner', why: str = 'reopened_by_typing', detail: dict = None, also: tuple = ()) -> dict:

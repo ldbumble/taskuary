@@ -2852,7 +2852,7 @@ def _pass_general(store, tid, msg: dict, turn: str = None):
     from . import general
     end = time.time() + PASS_WAIT
     # a conversation still opening (carry-on, Continue) takes ITS turn first: this one waits until that turn has the session
-    while time.time() < end and turnend.starting(store, tid) and not getattr(general.session_for(tid), 'busy', False): time.sleep(.25)
+    while time.time() < end and turnend.starting(store, tid, handed=False) and not getattr(general.session_for(tid), 'busy', False): time.sleep(.25)
     # ...and the turn that opened heard it as it began (general.send_prompt hears all that came in): that turn answers for it - "it is the
     # assistant's next turn" written under its answer was a turn nobody was going to take
     from . import conversation
@@ -2925,7 +2925,7 @@ def _pass_coding(store, tid, msg: dict):
     from . import general, terminal, waitroom
     live = lambda: next((x for x in list(terminal.SESSIONS.values()) if x.task_id == tid and x.alive), None)
     end = time.time() + PASS_WAIT
-    while time.time() < end and (turnend.starting(store, tid) or getattr(live(), 'accepted', True) is None): time.sleep(.5)
+    while time.time() < end and (turnend.starting(store, tid, handed=False) or getattr(live(), 'accepted', True) is None): time.sleep(.5)
     if isinstance(mid := msg.get('message_id'), int): _typing_turn(tid, mid, end - time.time())
     t = live()
     try: chooser = bool(t) and terminal.chooser_in(waitroom._screen(t))
@@ -3530,21 +3530,23 @@ def _spawn(fn, *args, **kw):
     # ...an agent's start is at work from the moment it is set going, as a hand-over's is (agent_on_reply `opening`): read before its thread
     # had run, a mail's new task said "yours" with nothing at work for the seconds its CLI took to come up (the audit, 2026-11-10)
     from . import general
-    if fn is _auto_general: turnend.start(args[0], args[1])
-    # ...and so is an input handed to a chat agent (general.HANDED), from the hand-over until its pass is through - the burst it waits for
+    # ...and so is an input handed to a chat agent, from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
     # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
+    if fn is _auto_general: turnend.start(args[0], args[1])
     elif fn in (_pass_general, _pass_coding, _replan_pass):
+        from . import chatlog
+        chatlog.came_in(args[0], args[1])        # ...under what came in: the message stands in the chat, its turn starting under it
+        turnend.start(args[0], args[1], handed=True)
         gen = general.handles(args[0].get_task(args[1]) or {})
         mid = None if gen or fn is _pass_general else (args[2] or {}).get('message_id')
         if (typed := isinstance(mid, int)):
             with _TYPING_CV: _TYPING.setdefault(args[1], []).append(mid)
-        general.hand(args[1])
         def fn(*a, _f=fn, **k):
             try: _f(*a, **k)
             finally:
-                general.hand(a[1], -1)
                 if typed: _typed(a[1], mid)
+                turnend.unstart(a[0], a[1], handed=True)
     threading.Thread(target=fn, args=args, kwargs=kw, daemon=True).start()
 
 

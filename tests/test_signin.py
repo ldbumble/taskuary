@@ -387,7 +387,8 @@ class Asking(unittest.TestCase):
         def working():     # ...read as the chat reads it, the turn at work its last
             with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
                 c = conversation.items(self.s, self.tid); turn = next(x for x in reversed(c['items']) if x['kind'] == 'turn')
-                return c['working'] and turn['state'] == 'working'
+                return c['working'] and turn['state'] in ('starting', 'working')
+        conversation.hear(self.s, self.tid, turn=True)          # ...the turn that asks for it
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'I need the site signed in to go on.')
@@ -395,7 +396,7 @@ class Asking(unittest.TestCase):
             self.assertTrue(working(), 'at work while the saved sign-in is typed, over the answer that handed it over')
             # ...and the chat's session says so of itself, where the header and the rail read it: not parked waiting on him
             parked = general.GeneralSession.__new__(general.GeneralSession)
-            parked.alive, parked.busy, parked.spoke, parked.task_id = True, False, True, self.tid
+            parked.alive, parked.busy, parked.spoke, parked.task_id, parked.store = True, False, True, self.tid, self.s
             self.assertFalse(parked.waiting(), 'the session is not waiting on him while the saved sign-in is typed')
             go.set(); self.wait_for(lambda: sess.said)
             self.wait_for(lambda: not general.starting(self.s, self.tid), secs=15)
@@ -415,9 +416,9 @@ class Asking(unittest.TestCase):
             def send_prompt(self, text, as_owner=True): self.said.append(text)
         sess, typing, go = Chat(), threading.Event(), threading.Event()
         def fill(*a, **k): typing.set(); go.wait(10)
-        def last():        # ...read as the chat reads it; the stand-in session is no session to read steps from
+        def last():        # ...read as the chat reads it (the turn that handed it over; the one it wakes starts under it); the stand-in session is no session to read steps from
             with mock.patch.dict('taskuary.terminal.SESSIONS', clear=True):
-                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn'), None)
+                return next((x for x in reversed(conversation.items(self.s, self.tid)['items']) if x['kind'] == 'turn' and x.get('steps')), None)
         with on_page('https://login.bank.example/'), mock.patch.dict('taskuary.terminal.SESSIONS', {'sess1': sess}):
             self.assertTrue(signin.needs(self.s, self.tid, 'sess1', 'bank.example', fill=fill)['auto'])
             # ...the answer is filed a moment after the ask (general._file), while the saved one is going in

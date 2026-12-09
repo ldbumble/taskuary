@@ -153,7 +153,7 @@ def _cancel(live) -> bool:
 # the start is through, and one that did not happen ends its row; a row nothing stands behind is over (unowned). One accepted while a turn
 # works (his line behind it) waits behind that turn's row, and is the row begun under it the moment that turn ends (_moved_). What this
 # process stands behind is kept beside the rows, by the verbs that write them and nowhere else - so the rail asks without a statement a task
-_BEHIND = weakref.WeakKeyDictionary()      # store -> {task id: (key of the open turn row a start of this process stands behind, it waits behind that turn)}
+_BEHIND = weakref.WeakKeyDictionary()      # store -> {task id: (key of the open turn row a start of this process stands behind, it waits behind that turn, the inputs handed over that hold it, a start of its own holds it)}
 LIVE = ('starting', 'working', 'needs_him')         # a turn's row still open: what its agent writes goes into it
 LIVE_SQL = "State IN ('starting','working','needs_him')"
 ROADS = ('api', 'acp', 'live', 'cli', 'hook', 'run')       # the wire a turn ran on: an API loop, ACP, a kept CLI process, a one-shot CLI, a pane, a routine
@@ -168,24 +168,28 @@ def begin(store, tid: int, key: str, body: dict, *, state: str = 'starting', src
 def _moved_(store, tid: int, key: str, was: str, state) -> None:
     """Turn row `key`, `was` in one state, was written `state` (None: taken off the log) - said by every writer of a turn's State, under the
     store's lock: a start whose own row left `starting` is that turn's now, and one that waited behind a turn at work is, as that turn ends,
-    the row begun under it - never behind one that ended before it began (his Stop on a start is that start's, every line of it)."""
+    the row begun under it - never behind one that ended before it began (his Stop on a start is that start's, every line of it); an input
+    handed over on a turn that answered at once (start `handed`) is still on its way, and is."""
     d = _BEHIND.get(store) or {}
     if state == 'starting' or (e := d.get(int(tid))) is None or e[0] != key: return
-    if not e[1] or state is None or (state not in LIVE and was == 'starting'): d.pop(int(tid))
-    elif state not in LIVE:
+    if state in LIVE: e[1] or d.pop(int(tid))
+    elif state is None or not e[1] or was == 'starting' and not (e[2] and state == 'done'): d.pop(int(tid))
+    else:
         from .events import _ns
-        now = time.time(); d[int(tid)] = (k := f't:{_ns()}', False)
+        now = time.time(); d[int(tid)] = (k := f't:{_ns()}', False, *e[2:])
         store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                          (int(tid), k, 'turn', now, 'heard', json.dumps({'started': now, 'ended': None, 'text': '', 'ahead': True, 'why': {}}), 'starting'))
-def starting(store, tid: int) -> bool:
-    "Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work."
-    return int(tid) in (_BEHIND.get(store) or ())
-def start(store, tid: int, at: float = None, behind: bool = False) -> None:
+def starting(store, tid: int, handed: bool = True) -> bool:
+    """Is a start in flight on task `tid`: its turn's row reads starting, a start of this process behind it - or it waits behind the turn at work.
+    Not `handed`: one a conversation coming up holds, whatever input is on its way to it besides."""
+    return bool((e := (_BEHIND.get(store) or {}).get(int(tid))) and (handed or e[3]))
+def start(store, tid: int, at: float = None, behind: bool = False, handed: bool = False) -> None:
     """A START IS IN FLIGHT ON TASK `tid` FROM HERE: its turn stands `starting` at the chat's foot (the owner, 2026-12-03: he pressed Trust and
     nothing said the agent was starting for about five seconds) - the row the start's hand-over takes over (chatlog._heard), begun here where
     none stands - and the start stands behind it until its turn has it or `unstart` ends it. Nothing begins over a turn at work: the start
     waits behind that turn, and is the row under it as it ends (_moved_) - as one the caller knows is `behind` a start still coming up does
-    (his next line, typed before the first has its agent)."""
+    (his next line, typed before the first has its agent). `handed`: an input handed to its agent (a press told, a mail's pass, a saved sign-in
+    typed) - the start stands until that hand-over is through (unstart `handed`), whatever start ends inside it."""
     from . import chatlog
     tid, was = int(tid), None
     try:
@@ -194,28 +198,35 @@ def start(store, tid: int, at: float = None, behind: bool = False) -> None:
             if not (t := chatlog._live(store, tid)): return
             # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began); a row
             # put up for it (ahead) began at the press already
-            if not (behind or (tb := json.loads(t['Body'] or '{}')).get('ahead')):
+            # ...and an input handed over on a turn already begun (its row its own, not one put up for a turn on its way) waits behind that turn
+            tb = json.loads(t['Body'] or '{}')
+            behind = behind or t['State'] != 'starting' or handed and not tb.get('ahead')
+            if not (behind or tb.get('ahead')):
                 store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**tb, 'began': at or time.time()}), t['Id'])); store.cx.commit()
             d = _BEHIND.setdefault(store, {}); was = d.get(tid)
             # ...a start already waiting behind this turn still waits behind it, however far the turn has got
-            d[tid] = (t['Key'], behind or t['State'] != 'starting' or bool(was and was[0] == t['Key'] and was[1]))
+            d[tid] = (t['Key'], behind or bool(was and was[0] == t['Key'] and was[1]), (was[2] if was else 0) + handed, not handed or bool(was and was[3]))
     except Exception as e: logger.warning(f'task {tid}: the start was not written to its chat - {e}')
     if not was: _moved(tid)
 def ahead(store, tid: int, at: float = None) -> None:
     """The turn on its way stands `starting` under his press, where none is open - with no start of its own behind it: a hand-over already on
-    its way holds the task at work (general.hand), and its turn takes this row over. One nothing takes is over once the task rests (unowned)."""
+    its way holds the task at work (its own start), and its turn takes this row over. One nothing takes is over once the task rests (unowned)."""
     from . import chatlog
     try:
         with store.lock: chatlog._ahead(store, int(tid), at or time.time(), {})
     except Exception as e: logger.warning(f'task {tid}: the turn on its way was not written to its chat - {e}')
-def unstart(store, tid: int) -> None:
+def unstart(store, tid: int, handed: bool = False) -> None:
     """THE START `start` BEGAN IS THROUGH. Its turn has the row - at work, held, ended: the row says which - or the start did not happen (queued
     for room, refused, failed before its hand-over), and then its row is over: never left reading that something is on its way with nothing
     behind it. A turn in its first beat, or a line a live agent was just handed (general.working), keeps the row: that turn is starting."""
     from . import chatlog, general
     tid = int(tid)
-    with store.lock: e = (_BEHIND.get(store) or {}).pop(tid, None)
-    if not e: return
+    with store.lock:
+        e = (d := _BEHIND.get(store) or {}).get(tid)
+        if not e or handed > e[2]: return
+        # ...an input still on its way to the agent holds it (start `handed`), and so does the conversation coming up it was handed to
+        if (n := e[2] - handed) or handed and e[3]: d[tid] = (*e[:2], n, handed and e[3]); return
+        d.pop(tid)
     _moved(tid)
     try:
         if e[1] or not ((row := chatlog._row(store, tid, e[0])) and row['State'] == 'starting') or general.working(store, tid, True): return
@@ -253,7 +264,7 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
                                 ('began', live and (b.get('began') or b.get('started')))) if v}}
     behind = live and (e := (_BEHIND.get(store) or {}).get(int(tid))) and e[0] == last['Key'] and _BEHIND[store].pop(int(tid))
     if live: close_row_(store, last, 'done')
-    if behind: _BEHIND[store][int(tid)] = (key, behind[1])           # ...a start in flight stands behind the row its turn goes on in
+    if behind: _BEHIND[store][int(tid)] = (key, *behind[1:])          # ...a start in flight stands behind the row its turn goes on in
     return store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, At, Src, Body, State) VALUES (?,?,?,?,?,?,?)',
                             (int(tid), key, 'turn', time.time(), src or last['Src'], json.dumps(new, default=str), last['State'] if live else 'working')).lastrowid
 

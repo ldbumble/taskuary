@@ -887,18 +887,6 @@ def no_opening_carryover():
 
 
 @pytest.fixture(autouse=True)
-def no_handed_carryover():
-    """general.HANDED counts the inputs handed to a task's agent whose pass has not ended (general.hand) - a test whose told turn ran on a
-    stand-in thread that never let go left the next test's task 1 "agent working", and the rail, which reads the one task state
-    (funnel.one_state), drew every row of it at work (the release CI, 2026-11-20)."""
-    from taskuary import general
-    marks = (general.HANDED,)
-    for m in marks: m.clear()                 # ...a stand-in's thread of the test before can still be letting go: each test starts with none
-    yield
-    for m in marks: m.clear()
-
-
-@pytest.fixture(autouse=True)
 def no_card_harness():
     """An API card's agent runs on its harness CLI (harness.py) - found on this machine, or installed for it. A test's card keeps its own
     loop and starts no install; tests/test_harness.py turns it on over stand-in CLIs."""

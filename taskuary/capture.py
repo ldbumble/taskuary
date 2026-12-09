@@ -61,7 +61,7 @@ SECRET = re.compile(r'((?:refresh|access|id)_token|client_secret|password|passwd
                     r"""(["']?\s*[:=]\s*["']?)([^"'&\s,}]+)""", re.I)
 def redact(t: str) -> str: return SECRET.sub(lambda m: f'{m[1]}{m[2]}[redacted]', t)
 
-def record(kind: str, host: str, method: str, path: str, body=None, why: str = '') -> dict:
+def record(kind: str, host: str, method: str, path: str, body=None, why: str = '', held: str = '') -> dict:
     "One caught write, into the log and this process's book. -> its row."
     t = _text(body)
     via = VIA.get()
@@ -69,7 +69,7 @@ def record(kind: str, host: str, method: str, path: str, body=None, why: str = '
     row = {'n': next(_N), 'at': round(time.time(), 3), 'kind': kind, 'host': host, 'method': method, 'path': path, 'why': why,
            'digest': hashlib.sha256(t.encode()).hexdigest()[:16], 'body': redact(t)[:400], 'size': len(t), 'via': via,
            'task': int(m[2]) if m and m[1] == 'tasks' else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
-           'thread': threading.current_thread().name, 'where': _where()}
+           'thread': threading.current_thread().name, 'where': _where(), **({'held': held} if held else {})}
     with _LOCK:
         CAUGHT.append(row)
         try:
@@ -77,6 +77,161 @@ def record(kind: str, host: str, method: str, path: str, body=None, why: str = '
         except OSError: pass
     from loguru import logger; logger.warning(f'capture: {kind} {method} {host}{path} caught ({why}) - not sent')
     return row
+
+
+# ── TEST TARGETS: the one gate every caught write passes (tools/realloop) ───────────────────────────────────────────────────────────
+# A write whose every target is a test target the run was given (TASKUARY_TARGETS, a local JSON never committed) really goes; any other is
+# caught and logged as above. DEFAULT DENY: no file, a target it cannot read, or a write that names none is caught. Read off the write's own
+# fields (the mailbox in its path, the recipients it lists, the repository it pushes to) - never off its words.
+TARGETS = 'TASKUARY_TARGETS'
+ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+_TG = {}
+
+def targets() -> dict:
+    p = os.environ.get(TARGETS) or ''
+    if p not in _TG:
+        try: _TG[p] = json.loads(Path(p).read_text(encoding='utf-8')) if p else {}
+        except (OSError, ValueError): _TG[p] = {}
+    return _TG[p]
+
+def _low(xs) -> set: return {str(x).strip().lower() for x in xs or [] if str(x).strip()}
+def _addr_ok(a, tg) -> bool:
+    a = a.strip().lower(); ok = _low(tg.get('recipients'))
+    return a in ok or '@' + a.split('@')[-1] in ok
+def _repo(s) -> str:
+    "owner/name of a GitHub/GitLab URL, ssh remote or API path - '' where it names none."
+    m = re.search(r'(?:github\.com|gitlab\.com)[:/]+([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/?#]|$)|/repos/([\w.-]+/[\w.-]+)|/projects/([\w.-]+(?:%2F|/)[\w.-]+)', str(s), re.I)
+    return (next(g for g in m.groups() if g).replace('%2F', '/').replace('%2f', '/').lower()) if m else ''
+
+def _rcpts(j) -> list:
+    "Every address a Graph/JSON mail body sends to: the emailAddress of each *Recipients list, at any depth."
+    got = []
+    if isinstance(j, dict):
+        for k, v in j.items():
+            if k.lower().endswith('recipients') and isinstance(v, list): got += [((r or {}).get('emailAddress') or {}).get('address') or '' for r in v if isinstance(r, dict)]
+            else: got += _rcpts(v)
+    elif isinstance(j, list):
+        for v in j: got += _rcpts(v)
+    return got
+
+def _raw_heads(t) -> dict:
+    "From/To/Cc/Bcc of a Gmail raw (base64url RFC 822) send."
+    import base64, email
+    raw = ((_json(t) or {}).get('raw') or (((_json(t) or {}).get('message') or {}).get('raw'))) if isinstance(_json(t), dict) else ''
+    if not raw: return {}
+    try: m = email.message_from_bytes(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)))
+    except Exception: return {}
+    return {k: ADDR.findall(m.get(k) or '') for k in ('From', 'To', 'Cc', 'Bcc')}
+
+X_HOSTS = {'api.x.com', 'api.twitter.com', 'upload.x.com', 'upload.twitter.com'}
+DRAFTS = set()               # ...drafts this run composed in a test mailbox, readdressed: only their send goes
+
+def sql_dbs(q) -> set:
+    "The databases a SQL batch names past its connection's: USE targets, and the first part of every three- or four-part name."
+    q = re.sub(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", ' ', str(q or ''), flags=re.S)
+    n = r'(?:\[[^\]]+\]|"[^"]+"|\w+)'
+    got = set(re.findall(rf'\bUSE\s+({n})', q, re.I))
+    got |= {m[0] for m in re.findall(rf'({n})\s*\.\s*({n})?\s*\.\s*({n})', q)}
+    return {x.strip('[]"') for x in got}
+
+def target_of(kind: str, host: str, method: str, path: str, body=None, **ctx) -> tuple:
+    "(why it may NOT go, '' where it may; what it reaches) - this write measured against the test targets."
+    tg, host, t = targets(), (host or '').lower(), _text(body)
+    if not tg: return 'no test targets were given', ''
+    boxes, repos = _low(tg.get('mailboxes')), _low(tg.get('github')) | _low(tg.get('gitlab'))
+    def mail(frm, to):
+        if not frm: return 'the mailbox it sends from is not named', ''
+        if frm.lower() not in boxes: return f'from {frm}, not a test mailbox', frm
+        bad = [a for a in to if not _addr_ok(a, tg)]
+        return (f'to {", ".join(bad)}, not test recipients', frm) if bad else ('', f'{frm} -> {", ".join(to)}')
+    if kind == 'smtp': return mail((ADDR.findall(path.split(' to ')[0]) or [''])[0], ADDR.findall(path.split(' to ', 1)[-1]))
+    if kind == 'sql':
+        # ...a statement reaches every database it names (USE x, x.schema.table, a linked server's four parts), not only its connection's
+        dbs = {str(ctx.get('database') or '').lower()} | {n.lower() for n in sql_dbs(t)}
+        ok = any(dbs == {str(x.get('database') or '').lower()} and (not x.get('host') or str(x['host']).lower() == host) for x in tg.get('sql') or [])
+        return ('', f'{host}/{"/".join(sorted(dbs))}') if ok else (f'{host or "?"}/{"/".join(sorted(d or "?" for d in dbs))} is not only a test database', host)
+    if kind == 'program':
+        r = _repo(ctx.get('remote') or '')
+        return ('', r) if r and r in repos else (f'{r or "an unnamed remote"} is not a test repository', r)
+    if kind == 'site':
+        ok = any(str(x.get('site') or '').lower() in host for x in tg.get('social') or [] if x.get('browser'))
+        return ('', host) if ok and host else (f'{host or "the site"} is not a test account for a browser post', host)
+    if kind != 'http': return f'an {kind} write is never let out', ''
+    if host == 'graph.microsoft.com':
+        m, box = re.search(r'/users/([^/]+)/', path), ''
+        box = m[1] if m else ''
+        if (d := re.search(r'/messages/([^/]+)(?:/(send|attachments.*))?$', path)) and method in ('POST', 'PATCH', 'DELETE') and not d[0].endswith('/messages/'):
+            if d[1] not in DRAFTS: return 'a message this run did not compose', box
+            if method == 'PATCH': return mail(box, _rcpts(_json(t)))
+            return ('', f'{box} draft {d[1][:12]}') if box.lower() in boxes else (f'from {box}, not a test mailbox', box)
+        if re.search(r'/(createReply|createReplyAll|replyAll)$', path): return 'a reply goes to whoever is on its thread', box
+        if re.search(r'/reply$', path): return 'a reply goes to whoever is on its thread', box
+        return mail(box, _rcpts(_json(t)))
+    if host == 'gmail.googleapis.com':
+        hd = _raw_heads(t)
+        return mail((hd.get('From') or [''])[0], hd.get('To', []) + hd.get('Cc', []) + hd.get('Bcc', [])) if hd else ('a Gmail write that names no sender', '')
+    if host in ('api.github.com', 'gitlab.com', 'uploads.github.com'):
+        r = _repo(path)
+        return ('', r) if r and r in repos else (f'{r or "no repository"} is not a test repository', r)
+    if host in X_HOSTS: return ('', 'his X account') if tg.get('x') else ('X is not a test account', host)
+    if host == 'slack.com':
+        j = _json(t) or {}; ch = (j.get('channel') if isinstance(j, dict) else '') or (re.search(r'channel=([\w-]+)', t) or [None, ''])[1]
+        return ('', ch) if ch and ch.lower() in _low(tg.get('slack')) else (f'channel {ch or "?"} is not a test channel', ch)
+    if host == 'api.linkedin.com':
+        a = str(((_json(t) or {}) if isinstance(_json(t), dict) else {}).get('author') or '').lower()
+        return ('', a) if a and any(a == str(x.get('account') or '').lower() for x in tg.get('social') or []) else (f'{a or "no author"} is not a test account', a)
+    ok = any(host == str(x.get('host') or '').lower() and path.startswith(x.get('path') or '/') for x in tg.get('http') or [])
+    return ('', f'{host}{path}') if ok else (f'{host} is not a test target', host)
+
+
+def readdress(kind: str, host: str, method: str, path: str, body) -> tuple:
+    """A mail from one test mailbox to people outside them, sent instead to the OTHER test mailbox (targets.json `readdress`): his real
+    thread replayed reaches his own second mailbox, never its people. -> (path, body, the addresses it would have gone to) - unchanged where it
+    is not such a mail. A one-shot Graph reply becomes a new mail to that mailbox: the thread's people are who a reply goes to."""
+    tg = targets(); boxes = [b.lower() for b in tg.get('mailboxes') or []]
+    if not tg.get('readdress') or len(boxes) < 2: return path, body, []
+    other = lambda frm: next((b for b in boxes if b != frm.lower()), boxes[0])
+    if kind == 'http' and host.lower() == 'graph.microsoft.com' and (m := re.search(r'/users/([^/]+)/', path)) and m[1].lower() in boxes:
+        j = _json(_text(body))
+        if (r := re.search(r'^(.*/users/[^/]+)/messages/[^/]+/(reply|replyAll)$', path)) and isinstance(j, dict):
+            msg = {'subject': '(replay) a reply on his thread', 'body': {'contentType': 'HTML', 'content': j.get('comment') or ((j.get('message') or {}).get('body') or {}).get('content') or ''},
+                   'toRecipients': [{'emailAddress': {'address': other(m[1])}}]}
+            return f'{r[1]}/sendMail', json.dumps({'message': msg, 'saveToSentItems': False}), ['(everyone on the thread)']
+        if isinstance(j, dict) and (was := [a for a in _rcpts(j) if a and not _addr_ok(a, tg)]):
+            to = [{'emailAddress': {'address': other(m[1])}}]
+            def fix(o):     # ...To becomes the other mailbox; Cc and Bcc are emptied
+                if isinstance(o, dict): return {k: (to if k.lower() == 'torecipients' else []) if k.lower().endswith('recipients') else fix(v) for k, v in o.items()}
+                return [fix(v) for v in o] if isinstance(o, list) else o
+            return path, json.dumps(fix(j)), was
+    if kind == 'smtp' and (frm := (ADDR.findall(path.split(' to ')[0]) or [''])[0]).lower() in boxes:
+        to = ADDR.findall(path.split(' to ', 1)[-1])
+        if (was := [a for a in to if not _addr_ok(a, tg)]): return f'from {frm} to {[other(frm)]}', body, was
+    return path, body, []
+
+
+def gate(kind: str, host: str, method: str, path: str, body=None, why: str = '', **ctx) -> tuple:
+    """THE ONE GATE every write of a captured run passes. -> (caught row or None, path, body): None where it may really go to a test target -
+    readdressed first where it would reach people outside them (readdress, the original kept in the log as `would_have`) - logged as `sent`;
+    else caught (record) and never sent."""
+    path2, body2, was = readdress(kind, host, method, path, body)
+    no, reach = target_of(kind, host, method, path2, body2, **ctx)
+    if no: return record(kind, host, method, path, body, why or no, held=no), path, body
+    t, t0 = _text(body2), _text(body)
+    row = {'n': next(_N), 'at': round(time.time(), 3), 'kind': kind, 'host': host, 'method': method, 'path': path2, 'why': why, 'sent': True, 'reach': reach,
+           'digest': hashlib.sha256(t0.encode()).hexdigest()[:16], 'body': redact(t0)[:400], 'size': len(t0), 'via': VIA.get(), 'where': _where(),
+           **({'would_have': {'path': path, 'to': was}, 'sent_body': redact(t)[:400]} if was else {})}
+    m = re.search(r'/api/(tasks|reviews)/(\d+)', row['via']); row['task'], row['review'] = (int(m[2]) if m and m[1] == 'tasks' else None), (int(m[2]) if m and m[1] == 'reviews' else None)
+    with _LOCK:
+        PASSED.append(row)
+        try:
+            with open(log_path(), 'a', encoding='utf-8') as f: f.write(json.dumps(row, ensure_ascii=False) + '\n')
+        except OSError: pass
+    return None, path2, body2
+
+def composed(host: str, method: str, path: str, resp_body) -> None:
+    "A draft a test mailbox composed through the gate: its id kept, so its own attachments and send may go too."
+    if host.lower() == 'graph.microsoft.com' and method == 'POST' and re.search(r'/users/[^/]+/messages$', path):
+        if isinstance(j := _json(_text(resp_body)), dict) and j.get('id'): DRAFTS.add(j['id'])
 
 
 # ── what passes ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -155,7 +310,15 @@ def _http():
     def urlopen(self, method, url, body=None, headers=None, *a, _f=HTTPConnectionPool.urlopen, **k):
         full = url if '://' in str(url) else f'{self.scheme}://{self.host}{url}'
         if not (why := verdict(method, full, body)): return _f(self, method, url, body, headers, *a, **k)
-        u = urlsplit(full); row = record('http', u.hostname or '', str(method).upper(), u.path + (f'?{u.query}' if u.query else ''), body, why)
+        u = urlsplit(full); pth = u.path + (f'?{u.query}' if u.query else '')
+        row, p2, b2 = gate('http', u.hostname or '', str(method).upper(), pth, body, why)
+        if row is None:
+            if b2 is not body: b2 = _same_type(body, b2); headers = {**(headers or {}), 'Content-Length': str(len(b2))}
+            r = _f(self, method, p2 if '://' not in str(url) else f'{u.scheme}://{u.netloc}{p2}', b2, headers, *a, **k)
+            if not re.search(r'/users/[^/]+/messages$', p2) or str(method).upper() != 'POST': return r
+            data = r.read(decode_content=True); composed(u.hostname or '', 'POST', p2, data)
+            return urllib3.HTTPResponse(body=io.BytesIO(data), headers={x: v for x, v in r.headers.items() if x.lower() not in ('content-encoding', 'transfer-encoding')},
+                                        status=r.status, reason=r.reason, preload_content=k.get('preload_content', True), decode_content=False, request_method=method)
         return urllib3.HTTPResponse(body=io.BytesIO(answer(row)), headers={'Content-Type': 'application/json'}, status=200, reason='OK',
                                     preload_content=k.get('preload_content', True), decode_content=False, request_method=method)
     _put(HTTPConnectionPool, 'urlopen', urlopen)
@@ -163,7 +326,10 @@ def _http():
         req = fullurl if isinstance(fullurl, urllib.request.Request) else urllib.request.Request(fullurl)
         if data is not None: req.data = data
         if not (why := verdict(req.get_method(), req.full_url, req.data)): return _f(self, req, None, *a, **k)
-        u = urlsplit(req.full_url); row = record('http', u.hostname or '', req.get_method(), u.path, req.data, why)
+        u = urlsplit(req.full_url); row, p2, b2 = gate('http', u.hostname or '', req.get_method(), u.path, req.data, why)
+        if row is None:
+            if b2 is not req.data: req.full_url, req.data = f'{u.scheme}://{u.netloc}{p2}', _same_type(b'', b2); req.remove_header('Content-length')
+            return _f(self, req, None, *a, **k)
         h = email.message.Message(); h['Content-Type'] = 'application/json'
         return urllib.request.addinfourl(io.BytesIO(answer(row)), h, req.full_url, 200)
     _put(urllib.request.OpenerDirector, 'open', opener_open)
@@ -173,21 +339,61 @@ def _http():
         try: body = req.content
         except Exception: body = b'(a stream)'
         if not (why := verdict(req.method, str(req.url), body)): return None
-        row = record('http', req.url.host, req.method, req.url.raw_path.decode(errors='replace'), body, why)
+        row, p2, b2 = gate('http', req.url.host, req.method, req.url.raw_path.decode(errors='replace'), body, why)
+        if row is None:
+            return None if b2 is body else httpx.Request(req.method, req.url.copy_with(raw_path=p2.encode()), content=_same_type(b'', b2),
+                                                        headers={x: v for x, v in req.headers.items() if x.lower() != 'content-length'})
         return httpx.Response(200, content=answer(row), headers={'Content-Type': 'application/json'}, request=req)
-    def send(self, request, *a, _f=httpx.Client.send, **k): return caught(request) or _f(self, request, *a, **k)
-    async def asend(self, request, *a, _f=httpx.AsyncClient.send, **k): return caught(request) or await _f(self, request, *a, **k)
+    # ...a Response is the caught write's answer; a Request is the same write readdressed (gate), sent instead
+    def send(self, request, *a, _f=httpx.Client.send, **k):
+        r = caught(request); return r if isinstance(r, httpx.Response) else _f(self, r or request, *a, **k)
+    async def asend(self, request, *a, _f=httpx.AsyncClient.send, **k):
+        r = caught(request); return r if isinstance(r, httpx.Response) else await _f(self, r or request, *a, **k)
     _put(httpx.Client, 'send', send); _put(httpx.AsyncClient, 'send', asend)
+
+
+def sql_db(cfg) -> str:
+    "The database a SQL card's connection opens on: its own field, or its connection string's."
+    if cfg.get('database'): return str(cfg['database'])
+    cs = str(cfg.get('connection_string') or cfg.get('url') or cfg.get('dsn') or '')
+    m = re.search(r'(?:Database|Initial Catalog)\s*=\s*([^;]+)', cs, re.I) or re.search(r'://[^/]+/([^?;]+)', cs)
+    return m[1].strip() if m else ''
+
+
+def _same_type(was, now):
+    "A readdressed body in the type its library was handed: bytes stay bytes."
+    return now.encode() if isinstance(now, str) and not isinstance(was, str) else now
+
+
+def remote_of(args, cwd) -> str:
+    "The URL a git push or gh/glab call reaches: its named remote's (origin by default) in `cwd`, or its -R repository."
+    a = [str(x) for x in (shlex.split(args, posix=False) if isinstance(args, str) else args)]
+    if (i := next((i for i, x in enumerate(a) if x in ('-R', '--repo')), None)) is not None and i + 1 < len(a): return f'github.com/{a[i + 1]}'
+    if 'push' not in a: return ''
+    rest = [x for x in a[a.index('push') + 1:] if not x.startswith('-')]
+    name = rest[0] if rest else 'origin'
+    if '://' in name or '@' in name: return name
+    import subprocess
+    try: return subprocess.run(['git', '-C', str(cwd or '.'), 'remote', 'get-url', '--push', name], capture_output=True, text=True, timeout=20).stdout.strip()
+    except Exception: return ''
 
 
 def _mail():
     import imaplib, smtplib
-    S = smtplib.SMTP
+    S, real = smtplib.SMTP, {k: getattr(smtplib.SMTP, k) for k in ('connect', 'ehlo', 'helo', 'starttls', 'login', 'noop', 'quit', 'sendmail')}
+    def sendmail(self, frm, to, msg, *a, **k):
+        "A test mailbox's mail to test recipients really goes (gate): on a connection of its own, the one this SMTP object was given never opened."
+        row, p2, _ = gate('smtp', getattr(self, '_host', ''), 'SEND', f'from {frm} to {to}', msg, 'mail sent')
+        if row is not None: return {}
+        c = smtplib.SMTP(); [real['connect'](c, self._host, getattr(self, '_port', 0) or 587), real['ehlo'](c), real['starttls'](c), real['ehlo'](c)]
+        if getattr(self, '_login', None): real['login'](c, *self._login)
+        try: return real['sendmail'](c, frm, ADDR.findall(p2.split(' to ', 1)[-1]), msg, *a, **k)
+        finally: real['quit'](c)
     def ehlo(self, name=''): self.ehlo_resp, self.does_esmtp, self.esmtp_features = b'captured', True, {'auth': 'LOGIN PLAIN', 'starttls': ''}; return 250, b'captured'
-    for k, v in {'connect': lambda self, host='localhost', port=0, source_address=None: (setattr(self, '_host', host), (220, b'captured'))[1],
-                 'ehlo': ehlo, 'helo': ehlo, 'starttls': lambda self, *a, **k: (220, b'captured'), 'login': lambda self, *a, **k: (235, b'captured'),
+    for k, v in {'connect': lambda self, host='localhost', port=0, source_address=None: (setattr(self, '_host', host), setattr(self, '_port', port), (220, b'captured'))[2],
+                 'ehlo': ehlo, 'helo': ehlo, 'starttls': lambda self, *a, **k: (220, b'captured'), 'login': lambda self, *a, **k: (setattr(self, '_login', a[:2]), (235, b'captured'))[1],
                  'noop': lambda self: (250, b'captured'), 'quit': lambda self: (221, b'captured'),
-                 'sendmail': lambda self, frm, to, msg, *a, **k: (record('smtp', getattr(self, '_host', ''), 'SEND', f'from {frm} to {to}', msg, 'mail sent'), {})[1]}.items():
+                 'sendmail': sendmail}.items():
         _put(S, k, v)
     I = imaplib.IMAP4
     def select(self, mailbox='INBOX', readonly=False, _f=I.select): return _f(self, mailbox, True)      # ...EXAMINE: a fetch marks nothing read
@@ -244,8 +450,9 @@ def _programs():
     P = subprocess.Popen if isinstance(subprocess.Popen, type) else frozen._POPEN      # ...the class, where a test's guard stands in its name
     def ex(self, args, executable, *a, _f=P._execute_child, **k):
         if (why := outward(args)):
-            record('program', '', 'RUN', ' '.join(map(str, args)) if not isinstance(args, str) else args, '', why)
-            args, executable = [sys.executable, '-c', 'pass'], None
+            line = ' '.join(map(str, args)) if not isinstance(args, str) else args
+            cwd = a[3] if len(a) > 3 else k.get('cwd')
+            if gate('program', '', 'RUN', line, '', why, remote=remote_of(args, cwd))[0] is not None: args, executable = [sys.executable, '-c', 'pass'], None
         return _f(self, args, executable, *a, **k)
     _put(P, '_execute_child', ex)
     # ...a step his press runs, as it was held (shellgate.perform's runner) or a walled push run as him (run_): never run, said as done
@@ -261,7 +468,8 @@ def _sql():
     for mod in (db, mssql):
         def run_query(cfg, *a, _f=mod.run_query, **k):
             if not cfg.get('_write'): return _f(cfg, *a, **k)
-            record('sql', str(cfg.get('host') or cfg.get('server') or ''), 'WRITE', '', cfg.get('query'), 'a statement that writes')
+            if gate('sql', str(cfg.get('host') or cfg.get('server') or ''), 'WRITE', '', cfg.get('query'), 'a statement that writes', database=sql_db(cfg))[0] is None:
+                return _f(cfg, *a, **k)
             return [{'rows_affected': 0}]
         _put(mod, 'run_query', run_query)
     try: import paramiko
@@ -282,9 +490,10 @@ def _sql():
 def _site():
     "A post the browser would put up at his press: never opened on the site, said as up - the end sitepost's own Post reaches (sitepost.went)."
     from . import sitepost, cardqueue as cq
-    def run(store, rid):
+    def run(store, rid, _f=sitepost.run):
         r = store.get_review(int(rid)) or {}; p = cq._pressed(r)
-        row = record('site', sitepost.compose(p) or '', 'POST', '', p.get('text') or p.get('body') or '', 'a post through the browser')
+        row, _, _ = gate('site', urlsplit(sitepost.compose(p) or '').hostname or sitepost.compose(p) or '', 'POST', '', p.get('text') or p.get('body') or '', 'a post through the browser')
+        if row is None: return _f(store, rid)
         tid = int(r['TaskId'])
         sitepost.went(store, int(rid), tid, f'https://captured.invalid/{row["n"]}', None, str((p.get('result') or {}).get('sid') or sitepost.session(tid)))
     _put(sitepost, 'run', run)

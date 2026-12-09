@@ -215,6 +215,54 @@ def test_a_post_through_the_browser_is_caught_and_reads_as_up(captured, monkeypa
     assert [w[1:4] for w in went] == [(5, 7, f"https://captured.invalid/{capture.CAUGHT[0]['n']}")]       # ...said as up, the end a real Post reaches
 
 
+# ── test targets (capture.gate): a write to one really goes, everything else is caught - default deny ─────────────────────────────────
+BOX, LOGS = 'alex@northwind.example', 'logs@northwind.example'
+
+@pytest.fixture
+def targeted(captured, tmp_path, monkeypatch):
+    f = tmp_path / 'targets.json'
+    f.write_text(json.dumps({'mailboxes': [BOX, LOGS], 'recipients': [BOX, LOGS], 'readdress': True, 'github': ['northwind/testbed'], 'x': True,
+                             'sql': [{'database': 'testbed'}]}), encoding='utf-8')
+    monkeypatch.setenv(capture.TARGETS, str(f)); capture._TG.clear(); capture.PASSED.clear()
+    yield captured
+    capture._TG.clear(); capture.PASSED.clear()
+
+
+def test_with_no_targets_every_write_is_caught(captured, monkeypatch):
+    monkeypatch.delenv(capture.TARGETS, raising=False); capture._TG.clear()
+    assert capture.target_of('http', 'api.github.com', 'POST', '/repos/northwind/testbed/issues')[0] == 'no test targets were given'
+
+
+def test_a_write_reaches_only_a_test_target(targeted):
+    t = lambda *a, **k: capture.target_of(*a, **k)[0]
+    send = lambda frm, *to: ('http', 'graph.microsoft.com', 'POST', f'/v1.0/users/{frm}/sendMail', json.dumps({'message': {'toRecipients': [{'emailAddress': {'address': a}} for a in to]}}))
+    assert not t(*send(BOX, LOGS)) and t(*send('erin@northwind.example', LOGS)) and t(*send(BOX, 'erin@northwind.example'))
+    assert t('http', 'graph.microsoft.com', 'POST', f'/v1.0/users/{BOX}/messages/AAA/send') == 'a message this run did not compose'
+    assert not t('http', 'api.github.com', 'POST', '/repos/northwind/testbed/issues') and t('http', 'api.github.com', 'POST', '/repos/northwind/ledger/issues')
+    assert not t('http', 'api.x.com', 'POST', '/2/tweets') and t('http', 'api.linkedin.com', 'POST', '/rest/posts', '{"author": "urn:li:person:1"}')
+    assert not t('program', '', 'RUN', 'git push', remote='https://github.com/northwind/testbed.git') and t('program', '', 'RUN', 'git push', remote='git@github.com:northwind/ledger.git')
+    # ...a SQL write goes only where EVERY database it names is the test one - a USE or a three-part name reaches past its connection
+    assert not t('sql', 'sql.northwind.example', 'WRITE', '', 'INSERT INTO t VALUES (1)', database='testbed')
+    assert t('sql', 'sql.northwind.example', 'WRITE', '', 'USE [Ledger]; DELETE FROM t', database='testbed')
+    assert t('sql', 'sql.northwind.example', 'WRITE', '', 'DELETE FROM Ledger.dbo.t', database='testbed') and t('sql', 'h', 'WRITE', '', 'DELETE FROM t', database='Ledger')
+
+
+def test_a_replayed_thread_reaches_his_other_mailbox_and_the_original_is_kept(targeted):
+    "His real thread replayed from a test mailbox: the mail goes to his OTHER mailbox, never its people; who it was for is logged."
+    import httpx
+    seen = []
+    c = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append((r.url.path, json.loads(r.content))) or httpx.Response(202)))
+    body = {'message': {'subject': 'Ledger', 'toRecipients': [{'emailAddress': {'address': 'erin@northwind.example'}}], 'ccRecipients': [{'emailAddress': {'address': 'gail@northwind.example'}}]}}
+    assert c.post(f'https://graph.microsoft.com/v1.0/users/{BOX}/sendMail', json=body).status_code == 202
+    assert c.post(f'https://graph.microsoft.com/v1.0/users/{BOX}/messages/AAA/reply', json={'comment': 'Done.'}).status_code == 202
+    assert [p for p, _ in seen] == [f'/v1.0/users/{BOX}/sendMail'] * 2
+    assert all(capture._rcpts(b) == [LOGS] for _, b in seen) and seen[1][1]['message']['body']['content'] == 'Done.'
+    rows = [json.loads(l) for l in targeted.read_text(encoding='utf-8').splitlines()]
+    assert [r['would_have']['to'] for r in rows] == [['erin@northwind.example', 'gail@northwind.example'], ['(everyone on the thread)']] and all(r['sent'] for r in rows)
+    # ...and from a mailbox that is not a test one, nothing goes
+    assert c.post('https://graph.microsoft.com/v1.0/users/erin@northwind.example/sendMail', json=body).json()['status'] == 'captured' and len(seen) == 2
+
+
 def test_a_capture_never_runs_on_his_own_home(monkeypatch):
     from taskuary import config
     monkeypatch.setattr(config, 'home', lambda: Path.home() / '.taskuary')

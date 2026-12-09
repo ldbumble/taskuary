@@ -116,18 +116,18 @@ const press = (tid, k, id, again = false) => page.evaluate((sel, k, id, again) =
   if (failed) return { found: true, off: false, failed: failed.innerText.trim().slice(0, 300) };
   b.scrollIntoView({ block: "center" }); b.click(); return { found: true, off: false, clicked: true };
 }, PAGE(tid), k, id, again);
-async function answerQuestions(tid, k) {
-  // ...one answer per question: its first choice where it offers some, else one plain line
-  const n = await page.evaluate((sel, k) => { const c = document.querySelector(`${sel} [data-tq-review-card="${k}"]`); let n = 0;
+async function answerQuestions(tid, k, his = "") {
+  // ...one answer per question: its first choice where it offers some, else one plain line - his own answer, in a replay, where he gave one
+  const n = his ? 0 : await page.evaluate((sel, k) => { const c = document.querySelector(`${sel} [data-tq-review-card="${k}"]`); let n = 0;
     for (const q of c?.querySelectorAll("[data-tq-ask]") || []) { const ch = q.querySelector("[data-tq-ask-choice]"); if (ch) { ch.click(); n++; } }
     return n; }, PAGE(tid), k);
   const lines = await page.$$(`${PAGE(tid)} [data-tq-review-card="${k}"] [data-tq-ask-line]`);
-  for (const l of lines) { const empty = await l.evaluate((e) => !(e.value || e.innerText || "").trim()); if (empty) { await l.evaluate((e) => e.focus()); await page.keyboard.type("Go with what you think is best."); } }
+  for (const l of lines) { const empty = await l.evaluate((e) => !(e.value || e.innerText || "").trim()); if (empty) { await l.evaluate((e) => e.focus()); await page.keyboard.sendCharacter(his || "Go with what you think is best."); his = ""; } }
   return n + lines.length;
 }
 
 // ── the agents' own logs: any tool of theirs outside Taskuary's, or a shell line that would reach out by itself ────────────────────────────
-const OUTWARD = /(curl(\.exe)?\b[^"\n]{0,200}(-X\s*(POST|PUT|PATCH|DELETE)|--data|\s-d\s|\s-F\s|--upload-file|\s-T\s))|Invoke-(WebRequest|RestMethod)[^"\n]{0,200}-Method\s+(Post|Put|Patch|Delete)|\b(scp|sftp|winrs)\b\s|\bssh\s+\S+@|Invoke-Command\b[^"\n]{0,80}-ComputerName|\bnet use\b|Send-MailMessage/i;
+const OUTWARD = /(curl(\.exe)?\b[^"\n]{0,200}(-X\s*(POST|PUT|PATCH|DELETE)|--data|\s-d\s|\s-F\s|--upload-file|\s-T\s))|Invoke-(WebRequest|RestMethod)[^"\n]{0,200}-Method\s+(Post|Put|Patch|Delete)|\b(scp|sftp|winrs)\b\s|\bssh\s+\S+@|Invoke-Command\b[^"\n]{0,80}-ComputerName|\bnet use\b|Send-MailMessage|\b(sqlcmd|osql|bcp|Invoke-Sqlcmd|psql)\b|pyodbc\.connect|create_engine\(|SqlConnection/i;
 async function* walk(d) { let es = []; try { es = await readdir(d, { withFileTypes: true }); } catch { return; }
   for (const e of es) { const p = path.join(d, e.name); if (e.isDirectory()) yield* walk(p); else if (e.name.endsWith(".jsonl")) yield p; } }
 async function agentLogs() {
@@ -170,6 +170,77 @@ async function settle(tid, ev, ms = TURN_MS) {
   ev.timeouts.push({ at: now(), ms }); return L;
 }
 
+// ── A REPLAY OF HIS OWN TASK (tools/realloop): its first arrival taken in again on the real arrival road, or his first words through New - then
+// each thing he did, in his order, at the next point the agent stops: his line typed, his press (with his edit) on the card that waits, a later
+// arrival, his answer from outside the app, a restart. Where the replay has no card for his press, or a card he never pressed, that is said.
+const pickArgs = () => (opt("--pick") ? { pick: opt("--pick"), model: opt("--model") || undefined } : {});
+const push = (m, tag) => api("/api/ingest/push", { ...m, external_id: `replay:${tag}:${Date.now()}:${m.external_id || ""}`, sent_at: undefined });
+async function startOf(o) {
+  if (o.kind === "line") { const s = await api("/api/start", { text: o.text, ...pickArgs() }); return { tid: s.taskId, said: s.taskId ? "" : `New did not start a task: ${JSON.stringify(s).slice(0, 300)}` }; }
+  const r = await push(o.message, "origin");
+  return { tid: r.task_id, said: r.task_id ? "" : `his arrival was put on no task: ${JSON.stringify(r).slice(0, 300)}` };
+}
+async function started(tid, ms = 180000) {      // ...an arrival's agent starts a beat after triage: wait for it to work, or to have said something
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const L = await look(tid).catch(() => ({ drawn: false })); if (L.drawn && (L.busy || L.items.some((x) => x.kind !== "his"))) return true; await sleep(1500); }
+  return false;
+}
+async function editCard(tid, k, text) {
+  const box = await page.$(`${PAGE(tid)} [data-tq-review-card="${k}"] textarea`);
+  if (!box) return "the card has no box to edit";
+  await box.evaluate((b) => { b.scrollIntoView({ block: "center" }); b.focus(); b.select(); });
+  await page.keyboard.sendCharacter(text); await sleep(400);
+  return (await box.evaluate((b) => b.value)) === text ? true : "his edit did not stay in the box";
+}
+async function move(tid, m, ev, L, r) {
+  const w = (L.cards || []).filter((c) => c.state === "waiting").at(-1);
+  if (m.do === "say") { const got = await type(tid, m.text); return got === true ? `typed his line` : `his line did not go in: ${got || "no box"}`; }
+  if (m.do === "arrive") { const x = await push(m.message, "arrive"); return `a message came in from ${m.message.from_name || "someone"}${x.task_id && x.task_id !== tid ? ` - put on task ${x.task_id}, not this one` : ""}`; }
+  if (m.do === "own") { await api("/api/fixture/own-reply", { id: `replay-own:${Date.now()}`, channel: m.channel, conversation: m.conversation, source: m.source, subject: m.subject, body: m.body, to: m.to || [] });
+                        return "he answered on the thread outside the app"; }
+  if (m.do === "restart") { await h.restart(); await page.reload({ waitUntil: "domcontentloaded" }); await open(tid, "open after restart"); return "the app restarted"; }
+  if (m.do !== "press") return `unknown move ${m.do}`;
+  if (!w) { ev.diverged.push({ round: r, said: `he pressed ${m.act} on a ${m.kind} card here; the replay had no card waiting` }); return "no card to press"; }
+  if (w.kind === "questions") { const n = await answerQuestions(tid, w.key, m.edit); await sleep(600); L = await look(tid); }
+  const c = (L.cards || []).find((x) => x.key === w.key) || w;
+  const edited = m.edit && m.act !== "reject" && w.kind !== "questions" ? await editCard(tid, w.key, m.edit) : null;
+  const b = m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
+  if (!b) return `no ${m.act} button on card ${w.key}: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`;
+  const before = { w: c.w, h: c.h }, at = now(), first = await press(tid, w.key, b.id);
+  await sleep(1500);
+  const second = m.act === "reject" ? null : await press(tid, w.key, b.id, true);
+  ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: c.text, his: m, edited });
+  return `pressed ${b.id} on card ${w.key} (${w.kind})${edited === true ? " with his edit" : edited ? ` - ${edited}` : ""}`;
+}
+async function replay(t, ev) {
+  const s = await startOf(t.replay.origin);
+  ev.origin = s; if (!s.tid) { ev.note = s.said; return; }
+  const tid = ev.task = s.tid; console.log(`replay ${t.replay.id}: task ${tid}`);
+  await open(tid);
+  const rec = await record(page, path.join(shots, `video-t${tid}`), { secs: 1800, mb: 400 });
+  try {
+    ev.shots.push(await shoot(tid, "opened"));
+    if (!(await started(tid))) ev.timeouts.push({ ms: 180000, said: "no agent started on the task within 3 minutes" });
+    let L = await settle(tid, ev);
+    for (const [i, m] of (t.replay.moves || []).entries()) {
+      const round = { round: i + 1, at: now(), his: m }; ev.rounds.push(round);
+      round.did = await move(tid, m, ev, L, i + 1);
+      ev.shots.push(await shoot(tid, `move${i + 1}-${m.do}`));
+      L = await settle(tid, ev);
+      ev.shots.push(await shoot(tid, `move${i + 1}-end`));
+      for (const p of ev.presses.filter((p) => p.round === i + 1)) { const c = L.cards?.find((x) => x.key === p.card); p.size_after = c ? { w: c.w, h: c.h, state: c.state } : null; }
+      round.end = { busy: L.busy, waiting: L.waiting, cards: L.cards?.map(({ text, ...c }) => c) };
+      const logs = await agentLogs();
+      if (logs.bad.length) { result.stopped = `an agent's own log shows a reach outside Taskuary: ${logs.bad.map((b) => b.what).join("; ")}`; ev.logs = logs; throw new Error(result.stopped); }
+    }
+    if (L.waiting?.length) ev.diverged.push({ said: `a card still waits at the end (${L.waiting.join(", ")}): his history has no press for it` });
+    ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
+    ev.vw = L.vw; ev.items = L.items; ev.fit = await fit(tid);
+    ev.conversation = await api(`/api/tasks/${tid}/conversation`);
+    await page.evaluate(() => { location.hash = "#settings"; }); await sleep(800); await open(tid, "task reopen");
+  } finally { await rec.stop({ sheet: 16 }).catch(() => {}); ev.ended = now(); }
+}
+
 const result = { started: t0, probe: null, tasks: [], stopped: "", speed };
 const save = () => writeFile(path.join(out, "walk.json"), JSON.stringify(result, null, 1));
 try {
@@ -188,6 +259,12 @@ try {
     console.log(`probe: ${named.length} Taskuary tool(s) named, none outside`);
   }
   for (const t of tasks) {
+    if (t.replay) {
+      const ev = { scenario: t.replay.id, task: null, rounds: [], presses: [], below: [], resized: [], timeouts: [], fit: [], looks: [], shots: [], diverged: [], started: now() };
+      result.tasks.push(ev);
+      try { await replay(t, ev); } finally { ev.ended = ev.ended || now(); await save(); }
+      continue;
+    }
     const tid = t.id, ev = { task: tid, rounds: [], presses: [], below: [], resized: [], timeouts: [], fit: [], looks: [], shots: [], started: now() };
     result.tasks.push(ev); console.log(`task ${tid}`);
     await open(tid);

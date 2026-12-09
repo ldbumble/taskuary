@@ -81,6 +81,19 @@ class NoOutboundSocket(socket.socket):
         raise RuntimeError(f"browser fixture blocked outbound socket connection to {address!r}")
 
 
+def _install_own_reply(app, store):
+    """The owner's own line on the task's channel, read back from it as a poll reads it (channels.ingest_own_message) - a recorded flood's
+    third voice, and in a captured replay (tools/realloop) his real answer outside the app, at the point he gave it."""
+    from fastapi import Body
+
+    @app.post("/api/fixture/own-reply")
+    def fixture_own_reply(body: dict = Body(...)):
+        from taskuary.channels import ingest_own_message
+        ingest_own_message(store, {"external_id": body["id"], "channel": body.get("channel") or "email", "conversation_id": body["conversation"], "source_name": body.get("source") or "",
+                                   "subject": body.get("subject") or "", "body": body["body"], "sent_at": body.get("sent"), "to": body.get("to") or []}, "your own reply on the thread - kept for context")
+        return {"ok": True}
+
+
 def _install_fresh_routes(app, store):
     """The starts no API press makes, shaped as triage makes them (browser/agent-starts-at-once): a start that holds the task opening
     for `hold` seconds with no session, then starts its agent (ingest._auto_general); or a start queued behind full agent slots."""
@@ -312,14 +325,6 @@ def _install_fresh_routes(app, store):
         try: return {"ok": bool(c.js("(() => { const b = document.querySelector('form button, form [type=submit]'); if (b) { b.click(); return true; }"
                                      " const f = document.querySelector('form'); if (f) { f.requestSubmit(); return true; } return false; })()"))}
         finally: c.close()
-
-    @app.post("/api/fixture/own-reply")
-    def fixture_own_reply(body: dict = Body(...)):
-        "The owner's own line on the task's channel, read back from it as a poll reads it (channels.ingest_own_message) - a recorded flood's third voice."
-        from taskuary.channels import ingest_own_message
-        ingest_own_message(store, {"external_id": body["id"], "channel": body.get("channel") or "email", "conversation_id": body["conversation"], "source_name": body.get("source") or "",
-                                   "subject": body.get("subject") or "", "body": body["body"], "sent_at": body.get("sent"), "to": body.get("to") or []}, "your own reply on the thread - kept for context")
-        return {"ok": True}
 
     @app.post("/api/fixture/started-run")
     def fixture_started_run(body: dict = Body(...)):
@@ -805,6 +810,7 @@ async def run() -> None:
         agents._fresh_path = lambda: os.environ.get("PATH", "")
     from taskuary.server import app, store
     if FRESH: _install_fresh_routes(app, store)
+    if FRESH or CAPTURE: _install_own_reply(app, store)
     # ...the load harness (load-burst.mjs): its watching and its mail door, never set in CI
     if FRESH and os.environ.get("TASKUARY_FIXTURE_LOAD") == "1":
         from fixture_load import install as install_load

@@ -505,13 +505,29 @@ def now_of(store, tid, h: dict) -> str:
 # the page's own answers - its state, its red line in words (channels.card_error), its last read, and what his settings picked it for
 # (dependents.picks, the page's PickedFor) - for a search hit and for every card list_systems names that is no tool
 def card_now(c: dict, srcs, got: dict) -> str:
-    "Card `c` as Connections shows it now - 'connector_id 4: Connected; its last error ...; last read ...; picked for ...'. `got`: dependents.picks."
+    "Card `c` as Connections shows it now - 'connector_id 4: Connected; its last error ...; last read ...; set: ...; not set: ...; picked for ...'. `got`: dependents.picks."
+    return f"connector_id {c['ConnectorId']}: {stands(c, srcs, got)}"
+def stands(c: dict, srcs, got: dict) -> str:
+    "...and how it stands alone, for a line that has named it: its state, last error, last read, the settings it holds and lacks (by name), its picks."
     from .channels import card_error
-    from .connectorcatalog import state
-    uses = got.get(f"connector:{c['ConnectorId']}")
-    return '; '.join(x for x in (f"connector_id {c['ConnectorId']}: {state(c, srcs)['line']}",
+    from .connectorcatalog import settings, state
+    uses, st = got.get(f"connector:{c['ConnectorId']}"), state(c, srcs)
+    has, lacks = settings(c, st['state'])
+    return '; '.join(x for x in (st['line'],
                                  c.get('LastError') and f"its last error {echo(card_error(c) or c['LastError'], 160)!r} at {_at(c.get('LastErrorAt'))}",
-                                 c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", uses and f"picked for {', '.join(uses)}") if x)
+                                 c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", has and f"set: {', '.join(has[:12])}",
+                                 lacks and f"not set: {', '.join(lacks)}", uses and f"picked for {', '.join(uses)}") if x)
+# ...AND EVERY CARD OF HIS THAT RUNS NO TOOL, WITH ITS WAY IN (docsync.way_in) - the ones he set up: a catalogue card never switched on and
+# holding nothing is no connection of his (his list_systems answered 330 lines of "Not set up", his five connections among them)
+def other_cards(store, tid, named=None) -> list:
+    "One line for each card task `tid` may use that is no run_system tool and is his (on, or holding a key, a read or an error) - `named`: only those ids."
+    from .dependents import picks
+    from .docsync import tool_cards, way_in
+    from .workstreams import may_use
+    tooled, srcs, got = {c['ConnectorId'] for c, _ in tool_cards(store, tid)}, store.list_sources(), picks(store)
+    his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
+    return [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" + (f' - {w}' if (w := way_in(c['Type'])) else '') for c in store.list_connectors()
+            if c['ConnectorId'] not in tooled and his(c) and (named is None or c['ConnectorId'] in named) and may_use(store, tid, c['ConnectorId'])]
 def roster(skip=(), store=None, tid=None, own=()) -> str:
     """find_tools' `query` as listed: one line for each tool it hands the manual of, which services are connected now (connected_now), and
     the task's own connections (`own`: own_systems), each whole as find_tools hands it (docsync.system_manual)."""
@@ -557,11 +573,17 @@ def find(store, tid, query, skip=()) -> str:
     # listed from then on, since that is the door it is called through
     named = []
     if store is not None and 'run_system' not in skip:
-        from .docsync import system_manual, systems_named
-        try: named = systems_named(store, q, tid)
+        from .docsync import system_manual, systems_named, tool_cards
+        rest = []
+        try:
+            # ...and a card of his that runs no tool is found by its name in the same match, as it stands, with its way in (other_cards)
+            tools = tool_cards(store, tid); tooled = {c['ConnectorId'] for c, _ in tools}
+            hit = systems_named(store, q, tid, [*tools, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
+            named, rest = [(c, k) for c, k in hit if k], other_cards(store, tid, {c['ConnectorId'] for c, k in hit if not k})
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
         if named and 'run_system' not in hits: hits = ['run_system', *hits]
-    parts = [instructions(n, how=hits == [q.lower()]) for n in hits] + [system_manual(c, k) for c, k in named] + _kept(store, tid, q, skip)
+    parts = ([instructions(n, how=hits == [q.lower()]) for n in hits] + [system_manual(c, k) for c, k in named]
+             + (['\n'.join(rest)] if store is not None and 'run_system' not in skip and rest else []) + _kept(store, tid, q, skip))
     # ...AND A TOOL ITS MANUAL SENDS HIM TO IS LISTED WITH IT (walk 37: the browser's how-to said "Call hand_over with that page" for a payment,
     # hand_over was never listed, and the agent told him it "couldn't hand the payment page over") - by its name as written, never a word for it
     said = '\n'.join([x for n, x in zip(hits, parts) if n not in CORE] + parts[len(hits):])     # ...the core's own manuals are listed whole already
@@ -1652,13 +1674,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from .docsync import agent_systems
         # ...AND WHAT TO DO FOR ONE THAT IS NOT THERE (the recorded walk, 2026-11-11): an agent asked to sign in to a site read this list, found
         # no connection, fetched the sign-in form from its shell and asked the owner for the password - the browser's offer, far up its prompt, unread
-        from .docsync import tool_cards
-        from .dependents import picks
-        from .workstreams import may_use
-        # ...AND EVERY OTHER CARD HE HAS, AS IT STANDS (card_now): an AI, a decision model or a card that is off is no tool, yet what it shows is his
-        tooled, srcs, got = {c['ConnectorId'] for c, _ in tool_cards(store, tid)}, store.list_sources(), picks(store)
-        rest = [f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" for c in store.list_connectors()
-                if c['ConnectorId'] not in tooled and may_use(store, tid, c['ConnectorId'])]
+        # ...AND EVERY OTHER CARD HE HAS, AS IT STANDS (other_cards): an AI, a decision model or a card that is off is no tool, yet what it shows is his
+        rest = other_cards(store, tid)
         return '\n'.join(x for x in (agent_systems(store, tid=tid) or 'no connection is marked as an agent tool - the owner turns that on per card',
                                      rest and 'HIS OTHER CONNECTIONS - no run_system tools, as his Connections page shows them now:\n' + '\n'.join(rest),
                                      NOT_LISTED) if x)

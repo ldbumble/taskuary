@@ -581,6 +581,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was, marks: marksOn } : {}), marks: blanks, code: codeBody(proposalFrom(r)) })),
     // ...and a skill's page, the same switch under it (a new one against nothing: all of it added)
     ...(!proposal?.asks && proposal?.was != null ? [marksFold] : []),
+    // ...and A SYSTEM CALL'S OWN REQUEST, a click away, waiting and settled (reviewProposal.toolRequest): its fields stand above in words
+    ...(proposal?.request ? [{ key: "request-fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the request`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) },
+      ...(cmdOpen ? [{ key: "request", type: "read", label: "Request", value: proposal.request }] : [])] : []),
   ];
   // ...its press row, the moves the action row registers (one list, `moves`): what the card itself draws of them, and an invite's other answers
   // WHAT A PRESS CAME TO, SAID IN THE CARD'S ROW (ReviewCard FailLine; locked rule 2, and the card keeps its size): one failure, said once - his

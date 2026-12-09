@@ -156,6 +156,20 @@ def state(c: dict, srcs=()) -> dict:
     k = ('off' if not c.get('Active') else 'signed_out' if signed_out(c) else 'not_signed_in' if not signed_in(c, srcs)
          else 'needs_model' if needs_model(c) else 'failing' if c.get('LastError') else 'connected')
     return {'state': k, 'line': LINES[k], 'fix': '' if k == 'connected' else f"#connector={c.get('Type') or ''}"}
+# WHICH OF A CARD'S SETTINGS ARE SET, BY NAME (design flaw #4: an agent asked whether a connection works had its state and last error, and
+# read the app's source for what the card still lacked). What it holds is its row's; what it needs is what its entry declares - a keyed
+# API read's `fields` (apireads.json) - and what its state says it lacks. A name, never a value.
+def settings(c: dict, st: str = '') -> tuple:
+    "(set, not set) of card `c` in state `st`: the names of what it holds, and of what it declares or its state says it lacks."
+    from . import apireads
+    try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}
+    except (TypeError, ValueError): cfg = {}
+    held = sorted(k for k, v in (cfg if isinstance(cfg, dict) else {}).items() if v not in (None, '', [], {}))
+    key = bool(c.get('HasSecret') or c.get('Secret'))
+    need = [k for _, k in (apireads.table().get(c.get('Type')) or {}).get('fields') or ()]
+    lacks = [*(['its key or sign-in'] if st in ('not_signed_in', 'signed_out') else []), *(['model'] if st == 'needs_model' else []),
+             *(k for k in need if k not in held)]
+    return [*(['its key'] if key else []), *held], list(dict.fromkeys(lacks))
 def is_connected(c: dict, srcs=()) -> bool: return state(c, srcs)['state'] == 'connected'
 SIGNED_IN = ('connected', 'failing', 'signed_out', 'needs_model')     # signed in once: a card failing for a moment is still his system, said as failing
 def connected(store, failing=False) -> list:

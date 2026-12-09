@@ -2220,8 +2220,12 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
                 reached = ran == [k] and not err or (err and said.startswith(agenttools.NOT_DONE) and 'queued' not in said and 'agent tool' not in said)
                 if not reached: missing[cat['type']] = f'its read {k} did not run: {said[:200]}'
             for k in writes[:1]:
-                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body)
+                # ...an MCP call is a write by the tool it names (one its server cannot be asked about waits); naming none, it lists them: a read
+                ran.clear(); said, err = tool(tid, 'run_system', type=k, **body, **({'tool': 'create_issue'} if k == 'mcp' else {}))
                 if ran: missing[cat['type']] = f'its write {k} ran with no press'
+            if kinds == ['mcp']:
+                ran.clear(); said, err = tool(tid, 'run_system', type='mcp', connector_id=c['ConnectorId'])
+                if ran != ['mcp'] or err: missing[cat['type']] = f'its tools were not listed at the call: {said[:200]}'
             # ...his no settles its card: while one waits for his press its agent waits, and nothing runs (locked rule 3)
             for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
@@ -2495,6 +2499,62 @@ def test_list_systems_says_every_other_connection_as_it_stands_now():
     picked = __import__('taskuary.dependents', fromlist=['x']).picked_for(s, cid)
     assert line and 'key refused (401)' in line and picked and f"picked for {', '.join(picked)}" in line, said
     assert said.rstrip().endswith(agenttools.NOT_LISTED), said
+
+
+# DESIGN FLAW #4, OVER EVERY CATALOGUE ENTRY (2026-12-09): a connection reached by hand-written pieces had, card by card, no read an agent could
+# call, no word of how it stands, or no way named at all - 71 vendor MCP servers and every tracker and chat were "no run_system tools", found by
+# no name. For each of the catalogue's cards, connected: (a) its read is a tool that exists - a run_system type, or the tool its way in names;
+# (c) list_systems says it as it stands - its state, its last error, what is set on it and what is not, by name, never a value - and find_tools
+# finds it by its title with that same state. (b), a write raised as the one card, is the test above's, for every card that has one.
+@pytest.mark.timeout(300)
+def test_every_catalogue_entry_has_a_read_an_agent_can_call_and_says_how_it_stands():
+    import re as re_
+    from taskuary import connectorcatalog, docsync, scopes
+    s = MemoryStore(); tid = s.create_task({'Title': 'Pull the quarter figures', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    secret = 'sk-stand-in-9f3'
+    for c in s.list_connectors():
+        s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Secret': secret, 'ConfigJson': json.dumps({'client_secret': secret, 'region': 'eu'})}, 'test')
+        s.touch_connector(c['ConnectorId'], error='the key was refused (401)')
+    listed, bad = agenttools.call(s, tid, 'list_systems', {}, {}), {}
+    assert secret not in listed
+    for cat in connectorcatalog.cards():
+        t = cat['type']
+        kinds, way = docsync._kinds({'Type': t}), docsync.way_in(t)
+        # (a) a read that is a tool: one of its own types the rulebook reads as a read, else a tool its way in names
+        reads = [k for k in kinds if k in REGISTRY and scopes.kind_of(k, {'query': 'SELECT 1', 'connector_id': 1}) == 'read']
+        # ...or it holds nothing to read (an AI), or all it does is an act, each raised as his card (a command on a remote machine)
+        acts = bool(kinds) and all(scopes.reaches(k, {'script': 'hostname', 'connector_id': 1}) for k in kinds)
+        if not reads and not acts and not [n for n in re_.findall(r'[a-z_]+', way) if n in agenttools.TOOLS] and 'nothing of its own to read' not in way:
+            bad[t] = f'no read an agent can call: its tools {kinds}, its way in {way!r}'; continue
+        if cat.get('preset') or not (rows := s.connectors_by_type(t)): continue                    # ...a preset is the card it fills in
+        # (c) as it stands, on its own line of list_systems and in find_tools' answer by its title
+        line = next((l for l in listed.splitlines() if re_.search(rf"connector_id {rows[0]['ConnectorId']}\b", l)), '')
+        want = ('the key was refused (401)', 'set: its key', 'region')
+        if not all(w in line for w in want): bad[t] = f'list_systems does not say how it stands: {line[:300]!r}'; continue
+        if not (kinds or way) or ('tools: ' in line) != bool(kinds): bad[t] = f'listed without its way in: {line[:300]!r}'; continue
+        found = agenttools.find(s, tid, cat['title'])
+        if secret in found or not re_.search(rf"connector_id {rows[0]['ConnectorId']}\b[^\n]*the key was refused", found): bad[t] = f'find_tools {cat["title"]!r} does not find it as it stands'
+    assert not bad, '\n'.join(f'{k}: {v}' for k, v in sorted(bad.items()))
+
+
+def test_a_connection_he_never_set_up_is_no_line_and_one_missing_a_setting_says_which():
+    """His list_systems answered a line for each of the catalogue's 330 cards he never switched on, his own five among them; and a card
+    connected but lacking a field its reads need (a keyed API's `fields`) read only "Connected"."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the registry', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    hub, asana = (s.get_connector_by_type(t)['ConnectorId'] for t in ('docker_hub', 'asana'))
+    for cid in (hub, asana): s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k'}, 'test')
+    said = agenttools.call(s, tid, 'list_systems', {}, {})
+    assert 'Not set up' not in said and len(said.splitlines()) < 12, said
+    assert 'tools: docker_hub_read' in said and 'set: its key; not set: user' in said, said
+    assert f'connector_id {asana}: Connected' in said and 'search_messages' in said, said
+    assert f'connector_id {asana}: Connected' in agenttools.find(s, tid, 'asana')
+    # ...and a task that names a vendor's MCP server starts with the door to it and its manual, as any connection's task does (own_systems)
+    from taskuary import connectorcatalog
+    mcp = next(c for c in connectorcatalog.cards() if c.get('mcp') and len(c['title']) > 4 and not c.get('system'))
+    s.save_connector({'ConnectorId': s.get_connector_by_type(mcp['type'])['ConnectorId'], 'Active': 1, 'Secret': 'k'}, 'test')
+    t2 = s.create_task({'Title': f"What is open in {mcp['title']}", 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    up = {t['name']: t for t in agenttools.listing(tid=t2, store=s)}
+    assert 'run_system' in up and '"type": "mcp"' in up['find_tools']['inputSchema']['properties']['query']['description'], list(up)
 
 
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():

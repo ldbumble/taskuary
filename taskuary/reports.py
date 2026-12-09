@@ -635,7 +635,7 @@ def run_python_script(cfg):
 
 
 def run_mcp(cfg):
-    """{"cmd", "args", "tool", "tool_args"} - call any MCP server's tool. See mcp.py."""
+    """{"tool": "<name>", "tool_args": {...}} - call a tool of the card's MCP server; with no "tool", its tools are listed."""
     from .mcp import run_report
     return run_report(cfg)
 

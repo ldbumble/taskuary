@@ -14,7 +14,7 @@ the truth, the deviation is the AI's; where it does not, it is the design's. The
 | | road | runs as |
 |---|---|---|
 | A1 | HIPAA AI / an API card | the card's own Codex over ACP, sending through Taskuary's relay (`harness.py` `road`, `relay.py` `send`) |
-| A2 | Taskuary's own loop | `apiagent.py` `turn` - a card the harness skips, or the harness off (`general.py` picks it) |
+| A2 | Taskuary's own loop | `apiagent.py` `Agent` - a card the harness skips, or the harness off: its loop an ACP agent in this process, run by `agents.py` `run_acp` as B and C are (its steps the session's updates, his words mid-turn a steer, Stop a cancel) |
 | B | Codex CLI | ACP; the argv `exec` road for a stranger's task or where ACP will not start (`agents.py` `_acp_road`) |
 | C | Claude CLI | ACP; the argv road with hooks for a stranger's task, a pane, or where ACP will not start (`hooks.py`) |
 | P | the page | `website/src` - what he sees |
@@ -95,7 +95,8 @@ Ranked by how likely each is to show on his screen or in what the agent does. **
    call answers `{done, came_of_it}` (`agenttools.came`); a hook answers a deny reason; the own loop returns the bare words.
 7. **"Done:" over what was not done (row 9) - open.** `agenttools.answered` heads any plain string "Done:", including answers that say
    nothing happened (nothing found, no calendar connected, nothing drawn, nothing to withdraw, an end_turn kept under a waiting card).
-8. **The own loop has its own tools (rows 6, 7, 17) - open.** `apiagent` wraps `find_tools`, drops a view from its `show` fallback, has no
+8. **The own loop has its own tools (rows 6, 7, 17) - open.** `apiagent` wraps `find_tools` (its `run` reaches the server since the loop went
+   onto ACP: `tests/test_road_conformance.py` runs it beside Claude and Codex), drops a view from its `show` fallback, has no
    `web_search`, and calls `browser` in-process. HIPAA AI runs on A1, so the walks do not cross it; an API card of a type the harness
    skips does.
 9. **The agent's words have two writers (row 19) - open.** The stream (`chatlog.feed`) and the filed answer (`chatlog.answered`) are

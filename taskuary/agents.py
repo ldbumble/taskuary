@@ -1510,6 +1510,8 @@ def acp_launch(profile: dict) -> dict:
     A native CLI is its own binary with its ACP arguments (`gemini --acp`); claude and codex are their adapter (clis.ADAPTERS)
     driving the binary the owner already has - the one _resolve_cmd finds, so it is the same login, settings and hooks."""
     name, family, known = profile['cmd'], _cli_name(profile['cmd']), clis_mod.row(profile['cmd'])
+    # ...or it is an agent in this process (apiagent.Agent, Taskuary's own loop): the launch is the agent itself
+    if profile.get('agent'): return {'cmd': list(profile['agent']), 'env': {}, 'mode': '', 'meta': None, 'adapter': '', 'mcp': True, 'cli': family}
     ad = {} if profile.get('acp') else clis_mod.acp_adapter(name)
     # ...A STRANGER'S RUN IN ITS CLI'S REVIEWER MODE, AND IN NO OTHER (`must`, in_mode): a launch with no such mode is no launch at all
     if (theirs := bool(profile.get('strict_env'))) and not ad.get('reviewer'):
@@ -1726,7 +1728,8 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         walled = sandbox.walled_env if sandbox.on() else dict
         was, now = walled(base), walled(env)
         launch, env = {**launch, 'meta': _in(launch['meta'], launch['session_env'], {k: v for k, v in now.items() if was.get(k) != v})}, base
-    try: client = (_acp_spare(launch['cmd'], base, timeout) if spare else None) or acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid)
+    try: client = (_acp_spare(launch['cmd'], base, timeout) if spare else None) or (launch['cmd'][0](*launch['cmd'][1:]) if callable(launch['cmd'][0]) else
+                   acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid))
     except BaseException as e:
         if undo: undo()
         if not isinstance(e, PermissionError): raise
@@ -1907,7 +1910,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     trace('prompt', 'prompt_sent_to_agent', prompt)
     trace('tool', 'cli', f"{name} over acp{' via ' + launch['adapter'] if launch['adapter'] else ''} cwd={cwd or os.getcwd()}"
                          + (f' resume={resume}' if resume else '') + (f' live={keep}' if keep else ''))
-    head0 = _git(cwd, 'rev-parse', 'HEAD')
+    head0 = _git(cwd, 'rev-parse', 'HEAD') if cwd else ''
     held, asked, told = {}, threading.Event(), []            # `asked`: this turn's prompt is on its way to the agent; `told`: what each no says
     steps = ACPSteps(trace, name, held)
     ctx_store, task_id = _RUN.get()

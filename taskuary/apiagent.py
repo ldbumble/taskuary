@@ -23,6 +23,7 @@ from pathlib import Path
 from loguru import logger
 from .selfclose import SHOW_WHAT
 from . import agenttools, gate as _gate
+from .acp import ACPAgentError, ACPClient
 from .agenttools import DONE, NOT_DONE, TOOLS, Pictured, aliased, answer, no_tool, refusal, shape, steps_of, unrostered, within
 
 IDLE_STEPS = 8                 # steps in a row whose answers held nothing the turn had not read already: going in circles, not working
@@ -656,7 +657,7 @@ def forget(tid: int, sid: str):
     """A SESSION THAT IS GONE KEEPS NOTHING HERE. What each was offered stayed for every session there had ever been, until the app was
     closed. Asked by a session with no turn on (general: idled out, closed), never under one: `call` reads these, and every turn that
     comes after says them again first (tools_for)."""
-    for d in (TOOLBOX, OFFERED, DEFERRED, READS): d.pop((tid, sid), None)
+    for d in (TOOLBOX, OFFERED, DEFERRED, READS, ON, KEPT): d.pop((tid, sid), None)
     STRANGERS.discard((tid, sid))
 
 
@@ -699,10 +700,13 @@ def load(tid: int, sid: str, tools: list, names) -> str:
 
 def find(tid: int, sid: str, tools: list, query, store=None, post=None) -> str:
     """find_tools on this road: Taskuary's own answer (agenttools.find, through the session's server, which lists what it names for this task
-    from then on) and this road's own hands that fit - each added to `tools` at once (load)."""
+    from then on) and this road's own hands that fit - each added to `tools` at once (load). `query`: its words, or the call's arguments
+    whole - its `run` is the server's to run, as on every road (the conformance round, 2026-12-09: dropped here, the found tool never ran)."""
+    a = query if isinstance(query, dict) else {'query': query}
+    query = a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or []))
     said, box, named, have = '', TOOLBOX.get((tid, sid)) or set(), [], {t['function']['name'] for t in tools}
     if LOAD in box:
-        said = call_taskuary(tid, sid, LOAD, {'query': query}, stranger=(tid, sid) in STRANGERS, post=post)
+        said = call_taskuary(tid, sid, LOAD, {'query': query, **({'run': a['run']} if a.get('run') else {})}, stranger=(tid, sid) in STRANGERS, post=post)
         for t in taskuary_tools(tid, sid, stranger=(tid, sid) in STRANGERS, post=post):
             if (n := t['function']['name']) in have: continue
             DEFERRED.setdefault((tid, sid), {})[n] = portable_tool(t); box.add(n); OFFERED.setdefault((tid, sid), set()).add(n); named.append(n)
@@ -837,7 +841,7 @@ def _settle(msgs: list):
 
 
 def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: int, trace=None, cancel=None, tools=None,
-         steps: int = None, images=None, history: list = None, ear: str = None) -> str:
+         images=None, history: list = None, ear=None) -> str:
     """One turn of an API brain with tools: call, run, answer back, until it answers in words. `trace(kind, name, detail)` sees each
     step as a CLI's do (tool_call / tool_result), so the pane and the chat draw them the same - a `show` among them as its pictures.
 
@@ -845,8 +849,8 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
     it and leaves this turn in it - what it called, what came back, what it said, and what a stopped turn had done. Every turn used to
     be one system and one user message, so whatever the agent had read with its tools was gone by the owner's next line - only its own
     last answer came back, as chat text - and it opened the same pages and files again. Kept under BUDGET (_fit).
-    `ear`: its conversation's key - what the owner says while it works reaches it at its next step (clipool.ear)."""
-    from . import clipool, llm
+    `ear(last)`: what the owner said to it since its last step (Agent._heard) - it reaches the turn at its next one."""
+    from . import llm
     tools = list(tools) if tools is not None else [SHOW]
     BRAINS[(tid, sid)] = brain
     if trace: SAY[(tid, sid)] = lambda s: trace('progress', 'browser', s)
@@ -856,14 +860,13 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
     mine = {'role': 'user', 'content': content}
     msgs, begun = [{'role': 'system', 'content': system}, *(history or []), mine], False
     load(tid, sid, tools, [(c.get('function') or {}).get('name') for m in history or [] for c in m.get('tool_calls') or []])   # what it used before
-    why, read, idle, seen, shown = 'You are out of steps for this turn.', set(), 0, {}, []
+    read, idle, seen, shown = set(), 0, {}, []
     reads = {*READS.get((tid, sid), ()), *(t['function']['name'] for t in FILES)}
     budget, idle_n = _setting(store, 'agent_request_chars', REQUEST_CHARS), _setting(store, 'agent_idle_steps', IDLE_STEPS)
     stopped = lambda: cancel is not None and cancel.is_set()
     # ...HIS WORDS MID-TURN, AT ITS NEXT STEP (design round 3): between its tool calls, as his next message - never held to the turn's end
-    if ear: clipool.ear(ear)
     def hears(last=False, m=None):
-        if not ear or not (w := clipool.heard(ear, last)): return False
+        if not ear or not (w := ear(last)): return False
         if m is not None and (t := said(m)) and trace: trace('progress', 'agent', t)      # ...the answer it was writing, a step of the turn
         msgs.append({'role': 'user', 'content': w}); return True
     def said(m):
@@ -871,7 +874,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
         if text: msgs.append({'role': 'assistant', 'content': text})
         return text
     try:
-        for i in (range(steps) if steps else __import__('itertools').count()):
+        for i in __import__('itertools').count():
             # ...stopped before its first answer, a conversation under way still heard the line: the next turn says only its own
             if stopped(): begun = begun or bool(history); raise RuntimeError('stopped')
             _fit(msgs)
@@ -918,7 +921,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                     out, err = agenttools.refusal(f'{name} - not run: you wrote this call before his line, which set your card aside', agenttools.ANSWER_FIRST), False
                 else:
                     # ...ITS OWN HANDS' OUTPUT IS WHAT THE CHAT SHOWS, as a CLI's own tool's is on ACP; the model reads it in the one shape (agenttools.reply)
-                    out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a.get('query') or a.get('name') or ' '.join(map(str, a.get('names') or [])), store)
+                    out, err = agenttools.reply(name, lambda: find(tid, sid, tools, a, store)
                                      if name == LOAD else raw.setdefault('out', _await(lambda: run_tool(store, tid, sid, name, a), cancel)), a)
                     if err and stopped(): raise RuntimeError('stopped')
                     if err: logger.info(f'apiagent: task {tid} {name} failed - {out[:300]}')
@@ -944,7 +947,7 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
                 logger.info(f'apiagent: task {tid} made {idle} steps with nothing new - asked for where it got')
                 if trace: trace('progress', 'agent', f'Stopped after {idle} steps that found nothing new - say what to try next and it carries on.')
                 break
-        # going in circles (or out of a caller's own bound): one last answer in words, no more tools - where it got and what is left
+        # going in circles: one last answer in words, no more tools - where it got and what is left
         msgs.append({'role': 'user', 'content': f'{why} Say what you did, what you found, and what is left.'})
         return said(_await(lambda: brain.chat(sent(msgs, tools, budget), tools, max_tokens, tool_choice='none'), cancel))
     finally:
@@ -955,4 +958,91 @@ def turn(brain, store, tid: int, sid: str, system: str, user: str, max_tokens: i
             history[:] = [{'role': 'user', 'content': '(the pictures your cards showed were here)'} if any(m is x for x in shown) else m for m in msgs[1:]]
         # ...and what was this TURN's goes with it - its brain, its Stop switch, its way to say a step: a step still under way has read its own
         for d in (SAY, STOPS, BRAINS): d.pop((tid, sid), None)
-        if ear: clipool.deaf(ear)
+
+
+# ── THE LOOP IS AN ACP AGENT (the owner, 2026-12-09: "We run everything through ACP, it should just use that no?") ────────────────────────
+# Taskuary's own loop answers what Claude's and Codex's adapters answer - initialize, session/new, session/prompt with its session/update,
+# _session/steering, session/cancel - in this process, as the one client every agent is driven by (acp.ACPClient, agents.run_acp): its steps
+# are the updates the chat keeps, his words mid-turn a steer, his Stop a cancel. What its turn runs on is its caller's to set (ON); its
+# conversation is its own to keep (KEPT), as a CLI keeps its sessions - whatever becomes of the connection
+ON, KEPT = {}, {}              # (tid, sid) -> {store, brain, system, tools, max_tokens, whole, key, trace}; -> (key, its conversation so far)
+
+
+def kept(tid: int, sid: str, key) -> bool:
+    "Does this session's agent hold a conversation had under `key` - the AI and the trust it was had under?"
+    return (KEPT.get((tid, sid)) or (None, ()))[0] == key and bool(KEPT[(tid, sid)][1])
+
+
+class Agent(ACPClient):
+    SID = 'own-{}'             # its session's id, by the session of Taskuary's it is the agent of
+    def __init__(self, tid, sid):
+        import threading
+        super().__init__(None)
+        self.at, self.stop, self.ear, self.lock = (int(tid), sid), threading.Event(), None, threading.Lock()
+    def alive(self): return self._alive
+    def close(self): self._alive = False; self.stop.set()
+    def cancel(self): self.cancels += 1; self.stop.set()
+
+    def request(self, method, params=None, timeout=None, sent=None):
+        if method == 'session/prompt':
+            self.stop.clear()                          # ...before it is on its way: a cancel from here on is this turn's
+            if sent: sent()
+            return self._turn(params['prompt'])
+        if method == self.STEER: return {'outcome': self._steered(params)}
+        if method in ('session/new', 'session/resume'): return {'sessionId': self.SID.format(self.at[1])}       # ...its conversation is its session's (KEPT)
+        if method == 'initialize': return {'agentCapabilities': {'promptCapabilities': {'image': True}, 'sessionCapabilities': {'resume': {}}},
+                                           '_meta': {'steering': {'supported': True}}}
+        raise ACPAgentError(f'{method} is not supported by this agent')
+
+    def _steered(self, p) -> str:
+        "His words into the turn at work, read at its next step (turn's `ear`) - 'promptRequired' where none takes them now: they stay his waiting lines."
+        with self.lock:
+            if self.ear is None: return 'promptRequired'
+            self.ear.append(chr(10).join(str(b.get('text') or '') for b in p.get('prompt') or [])); return 'injected'
+
+    def _heard(self, last=False) -> str:
+        "What was steered in since the turn's last step. `last`: it is about to answer - with nothing waiting its ear closes in the same step."
+        with self.lock: got, self.ear = list(self.ear or ()), None if last and not self.ear else []
+        return (chr(10) * 2).join(got)
+
+    def _step(self, kind, name, detail):
+        "One step of the loop as the session/update it is (conversation.acp_of_trace); what is no update - a set-up's progress - by its caller's trace."
+        from .conversation import acp_of_trace
+        said = (kind, name) == ('progress', 'agent')
+        if kind == 'progress' and not said: return ON[self.at]['trace'](kind, name, detail)
+        if isinstance(detail, dict) and detail.get('tool_call_id'): detail = {**detail, 'tool_call_id': f"{self.run}.{detail['tool_call_id']}"}    # ...its run's own: a provider's ids begin again
+        # ...and A TOOL OF TASKUARY'S IS NAMED AS EVERY AGENT'S CALL OF IT IS, its server's (mcp__taskuary__propose): one name in the record
+        if kind in ('tool_call', 'tool_result') and (name not in LOCAL or (name == 'show' and TOOLBOX.get(self.at))): name = f'mcp__taskuary__{name}'
+        self.k += 1
+        for u in acp_of_trace({'type': kind, 'name': 'text' if said else name, 'detail': detail}, f'{self.run}.{self.k}'):
+            self._notified({'method': 'session/update', 'params': {'update': {**u, **({'name': name} if kind == 'tool_call' else {})}}})
+
+    def _turn(self, blocks) -> dict:
+        import time
+        from . import llm
+        c, (key, msgs) = ON[self.at], KEPT.get(self.at) or (None, [])
+        if key != c['key']: msgs = []                  # ...another AI, or another trust: its conversation is not this one's
+        KEPT[self.at], self.run, self.k = (c['key'], msgs), str(int(time.time() * 1000)), 0
+        with self.lock: self.ear = []
+        go = lambda user, images=None: turn(c['brain'], c['store'], *self.at, c['system'], user, c['max_tokens'], trace=self._step, cancel=self.stop,
+                                            tools=c['tools'], images=images, history=msgs, ear=self._heard)
+        try:
+            try: said = go(user := chr(10).join(b['text'] for b in blocks if b.get('type') == 'text'),
+                           [(b['mimeType'], b['data']) for b in blocks if b.get('type') == 'image'][:llm.VISION_MAX])
+            except Lost as e:
+                # ...ITS CONVERSATION WAS TURNED DOWN ON THE TURN'S FIRST CALL: said again whole, once - and where nothing answers at all (the
+                # network), what it had is still its own, with the line it was just told
+                logger.info(f'own agent {self.at}: its conversation was turned down, so it is said again whole ({str(e)[:160]})')
+                was, msgs[:] = list(msgs), []
+                try: said = go(c['whole'])
+                except Exception:
+                    if not msgs and not self.stop.is_set(): msgs[:] = [*was, {'role': 'user', 'content': user}]
+                    raise
+            if said: self._notified({'method': 'session/update', 'params': {'update': {'sessionUpdate': 'agent_message_chunk', 'messageId': f't{self.run}.end',
+                                                                                         'content': {'type': 'text', 'text': said}}}})    # ...its answer, whole
+            return {'stopReason': 'cancelled' if self.stop.is_set() else 'end_turn'}
+        except Exception:
+            if self.stop.is_set(): return {'stopReason': 'cancelled'}
+            raise
+        finally:
+            with self.lock: self.ear = None

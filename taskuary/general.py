@@ -2586,7 +2586,6 @@ class GeneralSession(Session):
         self._input, self._lock = '', threading.Lock()
         self._cancel = None                  # the stop switch for the answer being written now
         self.cli_sid = ''                    # the CLI's OWN conversation, resumed turn to turn
-        self.card_msgs, self.card_key = [], None      # ...and an API card's, kept here: what it said, called and was answered (apiagent.turn)
         self.frozen = None                   # (the head, the system sent, the late lines it carried) of the conversation now kept (freeze)
         from . import continuity
         self.resume_notice = ''
@@ -2803,7 +2802,7 @@ class GeneralSession(Session):
         # ...AND TAKEN ONLY ONCE THEY WENT IN (the agent audit, 2026-11-22: a line sent in the second its turn ended was heard, the adapter
         # answered "promptRequired", and nothing ever answered it - a dead end): `lines(take=False)` makes the words from what waits, untaken;
         # the road that sent them takes exactly those (`lines(take=True)`) once the agent has them (clipool._took). Called with no look first
-        # (an API loop's ear, at its next step) it takes and says them in one go
+        # it takes and says them in one go
         peeked, looked = [], []
         def lines(take=True):
             # ...THE EVENTS NOT YET TOLD, the messages and his lines among them (events.py), in the one shape every turn reads them in -
@@ -3247,7 +3246,7 @@ class GeneralSession(Session):
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
             from . import apiagent
-            looped, api_tools, api_box, card_fact = False, None, (), False
+            looped, api_tools, api_box, card_fact, card_key = False, None, (), False, None
             if api_hands:
                 # THE CLI'S TOOLBOX ON AN API CARD (the owner, 2026-11-09: "make sure hipaa thing matches capabilities of claude cli"): Taskuary's
                 # own tools through the same gated server a CLI session reaches (apiagent.tools_for), and the browser on the owner's own task.
@@ -3267,8 +3266,7 @@ class GeneralSession(Session):
                 if looped:
                     # ...and ITS CONVERSATION SO FAR, where this is still the AI and the trust it was had under (as a CLI's id, above)
                     from . import continuity
-                    key = (continuity.context_key(self.store, self.pick, self.model), stranger)
-                    if self.card_key != key: self.card_msgs, self.card_key = [], key
+                    card_key = (continuity.context_key(self.store, self.pick, self.model), stranger)
                     # ...ITS SYSTEMS AS EVERY ROAD HAS THEM (the owner, 2026-11-29: "Even connectors should be progressive disclosure"): what is
                     # connected now rides in find_tools' listing, and each system's operations come with find_tools or list_systems
                     system = f'{system}\n\n{apiagent.TOOLS_BRIEF}\n\n{apiagent.where_line(self.store, self.task_id)}'
@@ -3291,7 +3289,7 @@ class GeneralSession(Session):
                                                   tools=[t['function']['name'] for t in api_tools or ()] if looped else ()))
             # ...a card whose toolbox has the reply and email tools acts by them; one without writes its acts as marks (marker_lines)
             if api_hands and markers and not (looped and 'propose' in api_box): system, self.worded = f'{system}\n\n{markers}', True
-            kept_conv = bool(self.cli_sid or (looped and self.card_msgs))
+            kept_conv = bool(self.cli_sid or (looped and apiagent.kept(self.task_id, self.sid, card_key)))
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)
             if self.cli_sid and news: self._remember_session()
@@ -3333,13 +3331,16 @@ class GeneralSession(Session):
                 return f'\n\n{t}' if (t := outputs.texts([*named, *([] if kept_conv else paths)])) else ''
             limit = DOCK_REPLY_TOKENS if is_dock(self.store.get_task(self.task_id)) else MAX_REPLY_TOKENS
             def ask(brain, user):
-                "The turn, asked of this brain: with its tools where it takes them (apiagent.turn), else the plain way."
+                "The turn, asked of this brain: with its tools where it takes them - its loop an ACP agent's, run as every agent's is (apiagent.Agent) - else the plain way."
                 # ...A CARD THAT TURNS ITS TOOLS DOWN FAILS THE TURN, in the provider's words (say.turn_failed) - never asked again without them:
                 # the agent then told him it had no files, browser or shell, and to install a CLI (the gateway walk, 2026-11-19)
                 if looped:
-                    return str(apiagent.turn(brain, self.store, self.task_id, self.sid, system, user, limit,
-                                             trace=visible, cancel=cancel, images=_images(paths), tools=api_tools, history=self.card_msgs,
-                                             ear=self.keep()) or '').strip()
+                    from . import agents as hub_agents
+                    apiagent.ON[(self.task_id, self.sid)] = dict(store=self.store, brain=brain, system=system, tools=api_tools, max_tokens=limit, key=card_key,
+                                                                 whole=whole + files(whole), trace=visible)
+                    with hub_agents.run_context(self.store, self.task_id):
+                        return str(hub_agents.run_acp({'cmd': 'taskuary', 'agent': (apiagent.Agent, self.task_id, self.sid), 'keep_alive': self.keep()},
+                                                      user, visible, resume=apiagent.Agent.SID.format(self.sid), cancel=cancel, store=self.store)[0] or '').strip()
                 if card_fact: user += texts(user)
                 with llm_mod.watching(visible):          # an API brain's own web searches are steps too (llm.watching)
                     said = str(brain(system, user, max_tokens=limit, images=_images(paths), **_web(brain)) or '').strip()
@@ -3352,14 +3353,13 @@ class GeneralSession(Session):
                 # ...but never a turn its CLI died part-way through: it may have done some of the work, and a fresh conversation
                 # saying the whole thing again would do it twice (clipool.MID_TURN) - that turn ends, and Continue picks it up. Nor any turn that did not
                 # finish on its road (clipool.Unfinished, as the exception says it: died or ended part-way, out of time): its conversation is kept
-                # ...and a card whose own conversation was turned down on the turn's first call (apiagent.Lost) is the same case
                 # ...nor a start the wall held (sandbox.WallError, NoWall): nothing was asked of its conversation, so it is kept for the retry -
                 # "could not resume" dropped the session of every task whose agent started while the wall was still going on (2026-12-08)
                 from .sandbox import WallError, NoWall
-                if (not (self.cli_sid or isinstance(e, apiagent.Lost)) or (cancel is not None and cancel.is_set()) or getattr(self, 'closing', False)
+                if (not self.cli_sid or (cancel is not None and cancel.is_set()) or getattr(self, 'closing', False)
                         or _unfinished(e) or _unfinished(e, (WallError, NoWall))): raise
                 logger.info(f"assistant could not resume {self.cli_sid or 'its conversation'} on task {self.task_id}; starting a new one ({str(e)[:160]})")
-                self.cli_sid, kept, self.card_msgs = '', self.card_msgs, []
+                self.cli_sid = ''
                 # ...ITS CLI NO LONGER HAS IT (hub_agents.Gone, on either road): one plain line in the chat, as a coding pane says it
                 from . import agents as hub_agents
                 if isinstance(e, hub_agents.Gone): hub_agents.said_afresh(self.store, self.task_id); self.resume_notice = ''
@@ -3374,11 +3374,7 @@ class GeneralSession(Session):
                 system = freeze(self, head, late, False)[0]      # ...and a fresh conversation is told what is true now, frozen from here
                 brain = llm_mod.build_llm(self.store, **anew, job='general')
                 if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
-                try: reply = ask(brain, whole + files(whole)); events.commit(self.store, self.task_id, upto)
-                except Exception:
-                    # nothing answered at all (the network): what it had is still its own, with the line it was just told - so told
-                    if kept and not self.card_msgs: self.card_msgs = [*kept, {'role': 'user', 'content': user + files(user)}]; events.commit(self.store, self.task_id, upto)
-                    raise
+                reply = ask(brain, whole + files(whole)); events.commit(self.store, self.task_id, upto)
             actual = getattr(brain, 'last_pick', '')
             if isinstance(actual, str) and actual and actual != self.pick:
                 choice = next((o for o in provider_options(self.store) if o['pick'] == actual), None)

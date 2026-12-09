@@ -72,9 +72,10 @@ class OneRoundTripTests(unittest.TestCase):
 
     def test_his_line_sent_while_it_works_reaches_it_at_its_next_step(self):
         """Design round 3, 2026-11-18: "sign up yourself" waited 13 minutes behind a long turn. An API card's turn hears what was steered to its
-        conversation (clipool.ear) between its tool calls, as his next message - made only as it goes in - and a line steered as it answers is
-        answered in the same turn; once the turn is over nothing more is taken."""
-        from taskuary import clipool
+        conversation between its tool calls, as his next message - made only as it goes in - and a line steered as it answers is answered in
+        the same turn; once the turn is over nothing more is taken. On the road every agent's steer takes: its loop is an ACP agent's
+        (apiagent.Agent), kept as a CLI's conversation is (clipool), steered by `_session/steering`."""
+        from taskuary import acp, clipool
         steps = iter([{'tool_calls': [{'id': 'c1', 'function': {'name': 'browser_open', 'arguments': '{"url": "vendor.example"}'}}]},
                       {'content': 'Opened it.'}, {'content': 'Signing up myself, then.'}])
         heard, made = [], []
@@ -85,9 +86,13 @@ class OneRoundTripTests(unittest.TestCase):
                 return next(steps)
         def tool(*a):
             assert clipool.steerable('general:5'); return 'PAGE vendor.example'
-        with mock.patch.object(apiagent, 'run_tool', side_effect=tool):
-            said = apiagent.turn(Brain(), MemoryStore(), 1, 's', 'sys', 'list the vendors', 500, ear='general:5')
-        self.assertEqual(said, 'Signing up myself, then.')
+        apiagent.ON[(1, 's')] = dict(store=MemoryStore(), brain=Brain(), system='sys', tools=None, max_tokens=500, key=None, whole='', trace=lambda *a: None)
+        def opened():
+            c = apiagent.Agent(1, 's'); c.connect(); c.new_session(None); return acp.Conversation(c, ('own',))
+        conv = clipool.take('general:5', ('own',), opened)
+        self.addCleanup(clipool.close, 'general:5'); self.addCleanup(apiagent.forget, 1, 's')
+        with mock.patch.object(apiagent, 'run_tool', side_effect=tool), conv.lock: stop, said = conv.client.prompt('list the vendors')
+        self.assertEqual((stop, said), ('end_turn', 'Opened it.\n\nSigning up myself, then.'))
         self.assertEqual(heard[2][-2:], [{'role': 'assistant', 'content': 'Opened it.'}, {'role': 'user', 'content': 'THE OWNER SAYS: sign up yourself'}])
         self.assertEqual(made, [1])
         self.assertFalse(clipool.steerable('general:5'), "over: a line is the next turn's")
@@ -143,14 +148,15 @@ class OneRoundTripTests(unittest.TestCase):
         got = next(d for k, n, d in seen if k == 'tool_result')
         self.assertEqual((got['result'], got['is_error']), (refused, True))
 
-    def test_it_stops_at_its_step_bound_and_says_where_it_got(self):
+    def test_it_stops_going_in_circles_and_says_where_it_got(self):
         call = {'tool_calls': [{'id': 'c', 'function': {'name': 'browser_look', 'arguments': '{}'}}]}
         asked = []
         class Brain:
             def chat(self, msgs, tools, max_tokens, **kw): asked.append(kw); return {'content': 'Got to the list.'} if kw else call
         with mock.patch.object(apiagent, 'run_tool', return_value='PAGE'):
-            self.assertEqual(apiagent.turn(Brain(), MemoryStore(), 1, 's', 'sys', 'go', 500, steps=3), 'Got to the list.')
-        self.assertEqual(len(asked), 4)
+            s = MemoryStore(); s.set_setting('agent_idle_steps', '3', 'owner')     # ...nothing counts its steps: only ones that bring nothing new
+            self.assertEqual(apiagent.turn(Brain(), s, 1, 's', 'sys', 'go', 500), 'Got to the list.')
+        self.assertEqual(len(asked), 5)
         self.assertEqual(asked[-1], {'tool_choice': 'none'})
 
     def test_the_next_turn_is_a_turn_of_the_same_conversation(self):
@@ -539,7 +545,8 @@ class TheSessionTests(unittest.TestCase):
             with mock.patch.object(llm_mod, 'build_llm', return_value=Full()): session.send_prompt('go on', echo=False)
         self.assertEqual([m['role'] for m in heard[2]], ['system', 'user'])
         self.assertIn('scheduling portal', heard[2][1]['content']); self.assertIn('and which is the oldest?', heard[2][1]['content'])
-        self.assertEqual([m['role'] for m in session.card_msgs], ['user', 'assistant'])
+        kept = apiagent.KEPT[(tid, session.sid)][1]
+        self.assertEqual([m['role'] for m in kept], ['user', 'assistant'])
         # ...and with nothing answering at all, what it had is still its own - with the line it was just told
         class Down(Brain):
             def chat(self, *a, **kw): raise RuntimeError('hipaa_ai could not be reached')
@@ -547,8 +554,8 @@ class TheSessionTests(unittest.TestCase):
              mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
             try: session.send_prompt('and the newest?', echo=False)
             except Exception: pass
-        self.assertEqual([m['role'] for m in session.card_msgs], ['user', 'assistant', 'user'])
-        self.assertIn('and the newest?', session.card_msgs[-1]['content'])
+        self.assertEqual([m['role'] for m in kept], ['user', 'assistant', 'user'])
+        self.assertIn('and the newest?', kept[-1]['content']); self.assertNotIn('scheduling portal', kept[-1]['content'])
 
     def test_a_kept_conversation_s_system_never_changes_and_what_changed_leads_the_next_turn(self):
         """A provider's prompt cache serves a prompt only up to its first changed byte: "the owner answered this themselves" landed in the

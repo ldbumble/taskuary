@@ -175,12 +175,13 @@ _LOCK = threading.Lock()
 # closed the oldest conversation with no turn LOCKED on it - and the only unlocked ones were those just opened, whose turns had not yet
 # taken their lock. An agent at work is never killed (the owner: only finish or Stop): dead ones go first, then one at rest (no turn on it,
 # untouched for REST), and with none a new start waits here - _LOCK held on the way in and out, let go while it waits
+def _proc(v) -> bool: return getattr(getattr(v, 'client', None), 'p', v) is not None       # ...an agent in this process (apiagent.Agent) holds none, and takes no room
 def _room(key: str):
     said = False
-    while len(_POOL) >= MAX_LIVE:
+    while sum(map(_proc, _POOL.values())) >= MAX_LIVE:
         now = time.time()
         out = next((k for k, v in _POOL.items() if not v.alive()), None) or min(
-            (k for k, v in _POOL.items() if k != key and not v.lock.locked() and now - v.used > REST), key=lambda k: _POOL[k].used, default=None)
+            (k for k, v in _POOL.items() if k != key and _proc(v) and not v.lock.locked() and now - v.used > REST), key=lambda k: _POOL[k].used, default=None)
         if out:
             _POOL.pop(out).close(); logger.info(f'clipool: closed {out}, at rest, to make room - {MAX_LIVE} processes were open'); continue
         if not said: logger.info(f'clipool: {key} waits for room - all {MAX_LIVE} open conversations are at work'); said = True
@@ -204,11 +205,8 @@ def _reap():
 
 
 # HIS LINE REACHES THE AGENT AT ITS NEXT STEP ON EVERY ROAD THAT CAN TAKE IT (design round 3, 2026-11-18: "sign up yourself" sat unheard 13
-# minutes behind a 15-minute turn on Codex): claude's stream-json input (Live.steer), an ACP agent that steers (`_session/steering`: claude-agent-
-# acp and codex-acp both say so at initialize), and an API card's own loop, which reads what was said to it between its tool calls (`ear`)
-_EARS: dict[str, list] = {}
-
-
+# minutes behind a 15-minute turn on Codex): claude's stream-json input (Live.steer), and an ACP agent that steers (`_session/steering`: claude-agent-
+# acp and codex-acp both say so at initialize, and Taskuary's own loop, which reads what was steered in between its tool calls - apiagent.Agent)
 def _acp_turn(lv) -> bool:
     "A kept ACP conversation (acp.Conversation) with a turn on it, whose agent takes words mid-turn."
     c = getattr(lv, 'client', None)
@@ -217,22 +215,20 @@ def _acp_turn(lv) -> bool:
 
 def takes_words(key: str) -> bool:
     "Can this conversation's road take his words in the middle of a turn at all - a fact of the road, not of this instant (the waiting line says so)."
-    with _LOCK: lv, ear = _POOL.get(key), key in _EARS
-    return ear or isinstance(lv, Live) or bool(getattr(getattr(lv, 'client', None), 'can_steer', lambda: False)())
+    with _LOCK: lv = _POOL.get(key)
+    return isinstance(lv, Live) or bool(getattr(getattr(lv, 'client', None), 'can_steer', lambda: False)())
 
 
 def steerable(key: str) -> bool:
-    "Is a turn at work on this conversation that takes words written now (Live.steer, an ACP steer, an API loop's ear)?"
-    with _LOCK: lv, ear = _POOL.get(key), key in _EARS
-    return ear or (isinstance(lv, Live) and lv.on and lv.alive()) or _acp_turn(lv)
+    "Is a turn at work on this conversation that takes words written now (Live.steer, an ACP steer)?"
+    with _LOCK: lv = _POOL.get(key)
+    return (isinstance(lv, Live) and lv.on and lv.alive()) or _acp_turn(lv)
 
 
 def steer(key: str, said) -> bool:
     """Words into the turn at work on this conversation: False where none is - they wait for the next turn. `said`: the text, or what makes it
-    (it takes his kept lines) - made only once it can go in: an API loop makes it at its next step, so one it never reaches stays kept."""
-    with _LOCK:
-        lv = _POOL.get(key)
-        if (ear := _EARS.get(key)) is not None: ear.append(said); return True
+    (it takes his kept lines) - made only once it can go in."""
+    with _LOCK: lv = _POOL.get(key)
     if isinstance(lv, Live): return lv.steer(said)
     if not _acp_turn(lv): return False
     text = _look(said)
@@ -257,26 +253,6 @@ def _look(said) -> str:
 def _took(said) -> None:
     "They went in: what they were made of is taken now, heard where they went in."
     if _looks(said): said(take=True)
-
-
-def ear(key: str):
-    "An API turn at work opens its ear (apiagent.turn): what is steered to its conversation waits here for its next step."
-    with _LOCK: _EARS[key] = []
-
-
-def heard(key: str, last: bool = False) -> str:
-    """What was said to the turn since its last step, made now (his kept lines taken as it goes in). `last`: the turn is about to answer - with
-    nothing waiting its ear closes in the same step, so a word steered after is the next turn's, never lost between."""
-    with _LOCK:
-        got = list(_EARS.get(key) or [])
-        if key in _EARS: _EARS[key].clear()
-        if last and not got: _EARS.pop(key, None)
-    return '\n\n'.join(t for t in ((f() if callable(f) else f) for f in got) if t)
-
-
-def deaf(key: str):
-    "The turn is over, however it ended: its ear closes; what never went in is still kept, the next turn's."
-    with _LOCK: _EARS.pop(key, None)
 
 
 def is_live(key: str) -> bool:
@@ -493,7 +469,7 @@ def _put(key: str, lv):
     with _LOCK:
         old = _POOL.get(key)
         if old is not None and old is not lv: _POOL.pop(key).close()
-        _room(key)
+        if _proc(lv): _room(key)
         _POOL[key] = lv
 
 

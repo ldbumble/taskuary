@@ -41,6 +41,20 @@ jobs:
           print('All required CI jobs passed')
           PY
 
+  # ...and the hour's full run is started from a push too: the schedule above fired none of its first three hours (2026-12-09). A push to
+  # master starts a full run (a run by hand, its own group) where none has started in the last 45 minutes; it takes seconds, so a push
+  # cancelled by the next one has started it already
+  full-hourly:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          last=$(gh run list --workflow ci.yml --branch master --limit 40 --json event,createdAt -q '[.[] | select(.event=="workflow_dispatch" or .event=="schedule")][0].createdAt // ""')
+          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 2700 ]; then gh workflow run ci.yml --ref master && echo "full run started"
+          else echo "a full run started at $last"; fi
+
   test:
     strategy:
       fail-fast: false

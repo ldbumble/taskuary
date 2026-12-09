@@ -685,7 +685,7 @@ def test_a_card_that_settles_a_beat_after_a_read_is_still_in_the_next_read_of_th
     s, tid = world()
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'e1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
                          'ToEmail': 'alex@northwind.example', 'Subject': 'Slip?', 'BodyText': 'The signed slip? Erin', 'Status': 'routed'})
-    rid = _rv(s, tid, mid, text='Hi Erin, the signed slip is attached. Alex'); chatlog.advance(s, tid)
+    rid = _rv(s, tid, mid, text='Hi Erin, the signed slip is attached. Alex'); chatlog.settled(); chatlog.advance(s, tid)
     with mock.patch.object(chatlog, 'advance_soon'): s.decide_review(rid, 'approved', 'Hi Erin, the signed slip is attached. Alex', 'owner')
     assert rid not in {r['ReviewId'] for r in card.kept_rows(s, tid)}         # ...the page's read between his press and the card settling
     chatlog.advance(s, tid)

@@ -344,6 +344,21 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
     assert not rogue, f"a turn's State written outside turnend: {rogue}"
 
 
+def test_a_card_logged_before_the_turn_its_held_call_opens_stands_in_that_turn():
+    """CI's flake on 'no turn was open': the chat's worker logged the card before turnend.hold opened the turn its call is held in, the turn's
+    row landed under the waiting card, and nothing under a waiting card is drawn - the turn was gone from the chat. Forced here in that order:
+    the card is that turn's, drawn in it, whichever was written first."""
+    from taskuary import chatlog, turnend
+    s = MemoryStore(); tid = s.create_task({'Title': 'Move the renewal call', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'git push', 'wait': 'tok-first'})})
+    chatlog.advance(s, tid)
+    assert s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')), 'the card is logged before the hold begins'
+    assert turnend.hold(s, tid, rid) and turnend.held(s, tid) == rid
+    turns = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
+    assert turns and turns[-1]['state'] == 'working', 'the turn holding at the card is drawn'
+    assert [c.get('review') for c in turns[-1].get('cards') or []] == [rid], 'and the card stands in it'
+
+
 class World:
     "One owner, one task, one road: Taskuary's real server on a loopback port, the road's agent row, every send kept."
     def __init__(self, road, tmp, mp):

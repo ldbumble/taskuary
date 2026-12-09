@@ -280,19 +280,30 @@ def _open_(store, tid: int, where: str = LIVE_SQL):
 def at(store, tid: int):
     "Where the newest turn of task `tid` stands while it is open - starting, working or needs_him - None once it is over, or with none."
     with store.lock: return (_open_(store, tid)[0] or {}).get('State')
+def opened_(store, tid: int):
+    """THE TURN A HELD CALL IS IN, OPEN BEFORE ANYTHING OF IT IS LOGGED: the open turn of task `tid`, else one begun here - a call held with no
+    turn of its own in the chat yet (a CLI he typed to in its pane, its log not read so far) has its turn from here, as its first step would
+    begin it (chatlog.step) - never after his Stop, which nothing of the agent's follows. Under the store's lock. -> (row, body), (None, {})."""
+    if (o := _open_(store, tid))[0]: return o
+    last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
+    if last and last['State'] == 'stopped': return None, {}
+    n = store.cx.execute("SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)).fetchone()[0]
+    go_on_(store, tid, last, f"{last['Key']}+{n}" if last else f't:held:{n}', src='held'); store.cx.commit()
+    return _open_(store, tid)
+def raising(store, tid: int) -> None:
+    """A CARD THAT HOLDS ITS CALL IS BEING RAISED (store.add_review): its turn is opened first, so the card is logged in it - whichever of the
+    chat's worker and the hold comes next (CI, 2026-12-09: the worker logged the card, the hold then opened the turn under it, and a turn
+    under a waiting card is not drawn)."""
+    from . import chatlog
+    with store.lock:
+        if opened_(store, tid)[0] is None: return
+    chatlog._poke(store, tid)
 def hold(store, tid: int, on) -> bool:
     "THE TURN AT WORK ON TASK `tid` IS HELD AT HIS CARD `on` (a review's id, the landing question, a held call's token): its row reads needs_him."
     from . import chatlog
     with store.lock:
-        t, b = _open_(store, tid)
-        # ...a call held with no turn of its own in the chat yet (a CLI he typed to in its pane, its log not read so far) has its turn from here,
-        # as its first step would begin it (chatlog.step) - never after his Stop, which nothing of the agent's follows
-        if not t:
-            last = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-            if last and last['State'] == 'stopped': return False
-            n = store.cx.execute("SELECT COUNT(*) FROM chatlog WHERE TaskId=? AND Kind='turn'", (int(tid),)).fetchone()[0]
-            go_on_(store, tid, last, f"{last['Key']}+{n}" if last else f't:held:{n}', src='held')
-            t, b = _open_(store, tid)
+        t, b = opened_(store, tid)
+        if not t: return False
         if (t['State'], b.get('waits_on')) == ('needs_him', on): return False
         store.cx.execute("UPDATE chatlog SET State='needs_him', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps({**b, 'waits_on': on}, default=str), t['Id'])); store.cx.commit()
         _moved_(store, tid, t['Key'], t['State'], 'needs_him')

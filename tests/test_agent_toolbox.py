@@ -1953,7 +1953,7 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
             said, err = tool(self.tid, 'find_tools', query=q)
             self.assertFalse(err, said)
             self.assertIn(f"Microsoft SQL Server (connector_id {card['ConnectorId']}", said, q)
-            self.assertIn('- mssql: one read-only T-SQL query', said, q); self.assertIn('Its fields: query: text; max_rows: number', said, q)
+            self.assertIn('- mssql: one T-SQL batch', said, q); self.assertIn('Its fields: query: text; max_rows: number', said, q)
             self.assertIn(f'Example: run_system {json.dumps(ex)}', said, q)
             self.assertIn('run_system', agenttools.found_on(self.tid), 'the door it is called through is listed with it')
         # ...and the call it hands runs through the tool door as written, on the card's own server

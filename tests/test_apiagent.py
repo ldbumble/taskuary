@@ -1345,7 +1345,7 @@ class CodingOnACardTests(unittest.TestCase):
             self.assertIn(session, peers.working(at_rest=False))
             with mock.patch('taskuary.blackboard.dirty', return_value={'ledger.py'}):
                 self.assertEqual(session.files(), [])                                   # before its first turn nothing is counted as its own
-                session.dirty0 = set()
+                session.dirty0 = set(); session.look_files()                            # the look is on the kept lists' clock, files() a read
                 self.assertEqual(session.files(), ['ledger.py'])
             session.cwd = 'elsewhere'                                                   # use_repo moved it (repochoice.use)
             self.assertEqual(session.cwd, 'elsewhere')

@@ -2223,11 +2223,11 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
                 # ...an MCP call is a write by the tool it names (one its server cannot be asked about waits); naming none, it lists them: a read
                 ran.clear(); said, err = tool(tid, 'run_system', type=k, **body, **({'tool': 'create_issue'} if k == 'mcp' else {}))
                 if ran: missing[cat['type']] = f'its write {k} ran with no press'
+            # ...his no settles its card: while one waits for his press its agent waits, and nothing runs (locked rule 3)
+            for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
             if kinds == ['mcp']:
                 ran.clear(); said, err = tool(tid, 'run_system', type='mcp', connector_id=c['ConnectorId'])
                 if ran != ['mcp'] or err: missing[cat['type']] = f'its tools were not listed at the call: {said[:200]}'
-            # ...his no settles its card: while one waits for his press its agent waits, and nothing runs (locked rule 3)
-            for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
 
 

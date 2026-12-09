@@ -2088,7 +2088,11 @@ def routine_act(store, a: dict, tid=None) -> dict:
     # ...ITS SKILL, WHERE IT IS NOT YET HIS, RIDES ON ITS CARD (proposals.ADDS): `skill` the path of a SKILL.md, a skill's folder or a .zip
     if (uses := str(keep.get('skill') or '').strip()) and skills.read(uses.lstrip('/')) is None and tid is not None and skill_at(store, tid, uses):
         from .proposals import ADDS
-        keep[ADDS] = skill_pack(store, tid, uses); keep['skill'] = keep[ADDS]['slug']
+        # ...ONE OF HIS BY ITS OWN NAME IS THAT SKILL CHANGED (a routine re-raised with its skill rewritten saved a '-2' copy its routine then named,
+        # and his own stood unchanged): the card shows his beside what it becomes, as add_skill's `skill` does
+        pk = skill_pack(store, tid, uses)
+        keep[ADDS] = skill_pack(store, tid, uses, into=pk['own']) if pk['slug'] != pk['own'] and skills.read(pk['own']) is not None else pk
+        keep['skill'] = keep[ADDS]['slug']
     if a.get('text') not in (None, '') and 'prompt' not in keep: keep['prompt'] = a['text']       # ...its instructions are the card's words
     if not name or workflows.named_setup(store, name): return {'action': 'change_routine', **({'routine': name} if name else {}), **keep}
     return {'action': 'save_routine', 'title': name, **keep, **({'why': str(a['goal'])} if a.get('goal') and not a.get('why') else {})}

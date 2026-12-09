@@ -453,9 +453,9 @@ def change_of(store, tid: int, p: dict) -> tuple:
         [{'label': 'Name', 'was': cfg.get('title') or src.get('Address') or '', 'now': patch['title']}] if patch.get('title') and patch['title'] != cfg.get('title') else []) + (
         [{'label': 'Browser', 'was': ON[not patch['browser']], 'now': ON[patch['browser']]}] if 'browser' in patch else [])
     words = {k: patch[k] for k in ('goal', 'done_when') if patch.get(k) and patch[k] != cfg.get(k)}
-    if not flow.diff(was, new) and not rows and not words: return {}, 'that is the routine as it already is'
-    return change_card({'action': 'repair_workflow', 'source_id': src['SourceId'], 'title': cfg.get('title') or src.get('Address') or '', 'flow': new,
-            **({'adds_skill': p['adds_skill']} if uses and p.get('adds_skill') and skills.key(uses) == p['adds_skill'].get('slug') else {}),
+    carried = {'adds_skill': p['adds_skill']} if uses and p.get('adds_skill') and skills.key(uses) == p['adds_skill'].get('slug') else {}
+    if not flow.diff(was, new) and not rows and not words and not carried: return {}, 'that is the routine as it already is'
+    return change_card({'action': 'repair_workflow', 'source_id': src['SourceId'], 'title': cfg.get('title') or src.get('Address') or '', 'flow': new, **carried,
             'was': was, 'rows': rows, 'why': ' '.join(str(p.get('why') or '').split())[:300], 'facts': facts(store, src),
             **({'patch': {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}}, 'before': {k: cfg.get(k) or '' for k in words}} if rows or words else {})}), ''
 

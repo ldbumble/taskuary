@@ -103,12 +103,13 @@ def read_in(files: list, name: str = '', into: str = '') -> dict:
     except ValueError as e: raise Refused(str(e))
     m = skills._FRONT.match(text)
     said = [k for k in PERMISSION_KEYS if m and re.search(rf'(?mi)^{re.escape(k)}\s*:', m.group(1))]
-    slug = skills.key(into) if into else skills.free(pb['name'] or name or pb['title'])
+    own = skills.slugify(pb['name'] or name or pb['title'])
+    slug = skills.key(into) if into else skills.free(own)
     rest = {k: v for k, v in got.items() if k != skills.FILE}
     text = skills.named(text, slug)
     return {'slug': slug, 'title': pb['title'], 'description': pb['description'], 'text': text,
             'files': [{'name': k, 'size': len(v)} for k, v in sorted(rest.items())],
-            'ignored': said, 'renamed': not into and slug != skills.slugify(pb['name'] or name or pb['title']), **({'into': slug} if into else {}),
+            'ignored': said, 'renamed': not into and slug != own, 'own': own, **({'into': slug} if into else {}),
             'shown': hashlib.sha256(text.encode('utf-8') + b''.join(k.encode('utf-8') + b'\0' + v for k, v in sorted(rest.items()))).hexdigest(),
             '_rest': rest}
 

@@ -444,6 +444,23 @@ class SkillOnTheCard(unittest.TestCase):
         self.assertFalse((skills.folder() / 'user-review-2').exists())
         self.assertEqual(sum(x.get('Address') == 'Weekly user review' for x in self.s.list_sources(active_only=False)), 1)
 
+    def test_a_routine_re_raised_with_its_skill_rewritten_changes_his_skill_never_a_copy_of_it(self):
+        from taskuary import agenttools, skills, skillshare, verdicts
+        self.ask(); [row] = self.cards()
+        with mock.patch('taskuary.docsync.sync_connections'): self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        (self.dir / 'SKILL.md').write_text(USERS.replace('ZZUSERSZZ', 'ZZNEWZZ'), encoding='utf-8')
+        self.assertTrue(self.ask()['ok'])
+        row = self.cards()[-1]; p = json.loads(row['DraftText'])
+        self.assertEqual((p['action'], p['adds_skill']['slug'], p['adds_skill'].get('into')), ('repair_workflow', 'user-review', 'user-review'))
+        box = next(t for t in p['texts'] if t['key'] == skillshare.BOX)
+        self.assertIn('ZZUSERSZZ', box['was']); self.assertIn('ZZNEWZZ', box['now'])
+        with mock.patch('taskuary.docsync.sync_connections'): self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
+        self.assertFalse((skills.folder() / 'user-review-2').exists(), 'no copy under another name')
+        self.assertIn('ZZNEWZZ', skills.read('user-review'))
+        # ...and the name the routine reports is one the skills tool reads
+        self.assertIn('ZZNEWZZ', agenttools.call(self.s, self.tid, 'skills', {'skill': 'user-review'}, {}))
+        self.assertIn('SKILL: user-review', agenttools.call(self.s, self.tid, 'routines', {'routine': 'Weekly user review'}, {}))
+
     def test_his_edit_of_the_skill_on_the_card_is_what_is_saved(self):
         from taskuary import skills, skillshare, verdicts
         self.ask(); [row] = self.cards()

@@ -232,14 +232,15 @@ async function move(tid, m, ev, L, r) {
   ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: c.text, his: m, edited });
   return `pressed ${b.id} on card ${w.key} (${w.kind})${edited === true ? " with his edit" : edited ? ` - ${edited}` : ""}`;
 }
-// ...A CARD WITH NO PRESS OF HIS AT THIS POINT is approved as shown (the judge's choice), at most 3 times in a row, so the replay goes on
+// ...A CARD WITH NO PRESS OF HIS AT THIS POINT is dismissed (2026-12-09: a card approved for him posted to his live X and Reddit) - his no,
+// never a yes he did not give - at most 3 times in a row, so the replay goes on
 async function pressShown(tid, ev, L, r) {
   for (let k = 0; k < 3 && L.waiting?.length; k++) {
-    const w = L.cards.find((c) => c.key === L.waiting.at(-1)), b = w && w.kind !== "questions" && w.buttons.find((x) => !NOT.test(x.id) && !x.off);
+    const w = L.cards.find((c) => c.key === L.waiting.at(-1)), b = w && w.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off);
     if (!b) { ev.diverged.push({ round: r, said: `a ${w?.kind || ""} card waits with no press of his here, and none the replay can make: ended at it` }); return { L, end: true }; }
     const at = now(), first = await press(tid, w.key, b.id);
     ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, auto: true, text: w.text, size_before: { w: w.w, h: w.h } });
-    ev.diverged.push({ round: r, said: `no press of his here: ${b.id} pressed on card ${w.key} (${w.kind}) as shown` });
+    ev.diverged.push({ round: r, said: `no press of his here: card ${w.key} (${w.kind}) dismissed (${b.id})` });
     L = await settle(tid, ev);
   }
   return { L, end: false };

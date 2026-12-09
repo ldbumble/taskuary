@@ -396,7 +396,7 @@ def _handed(store, r: dict) -> str:
 # agent drawn "ran"). The server says what the card IS, here, once; every surface draws `view`. The raw fields stay for editing only.
 MARKS = {'failed': 'failed', 'handed': 'handed', 'set_aside': 'aside', 'withdrawn': 'withdrawn'}
 def view(store, r: dict, off=None) -> dict:
-    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post} of review row `r`. state: STATES; words: what became of it (did);
+    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post, found} of review row `r`. state: STATES; words: what became of it (did);
     mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
@@ -406,7 +406,7 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'run': run} if (run := run_of(r)) else {})}
+            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'found': f} if (f := r.get('Found')) else {}), **({'run': run} if (run := run_of(r)) else {})}
 
 
 # ...A COMMAND HIS PRESS STARTED IS THE CARD'S OWN STATE (his live task, 2026-12-08: pressed at 23:03, the command ran for an hour, and the card
@@ -450,7 +450,7 @@ def drawn(r) -> dict:
     # only "You dropped the email" was left - the basic flow's "no card gone from the canvas")
     st = {'set_aside': 'passed', 'failed': 'failed'}.get(state_of(r)) or ('withdrawn' if gone else 'passed' if r['Status'] == 'superseded'
                                                                           and r.get('DecidedBy') not in OWNER_ACTORS else r['Status'])
-    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st,
+    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **({'found': f} if (f := r.get('Found')) else {}),
             'at': r['CreatedAt'], 'decided': r.get('DecidedAt'), **({'was': {'text': words if r['Kind'] == 'action' else r['DraftText']}} if words and st in ('passed', 'withdrawn', 'pending', 'rejected') else {})}
 
 
@@ -698,6 +698,7 @@ def unmet(store, tid) -> bool:
     return met(store, tid) is False or general.cut_turn(store, tid)
 
 
+FOUND_MAX = 1200                 # ...what an agent found before a card: a few sentences
 def _standing(store, tid) -> tuple:
     from . import landing
     rows = store._rows("SELECT ReviewId, DraftText, DraftAt FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
@@ -705,13 +706,19 @@ def _standing(store, tid) -> tuple:
 
 
 @contextmanager
-def raising(store, tid, then, todo=None):
+def raising(store, tid, then, todo=None, found: str = ''):
     """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
-    landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went)."""
-    from . import landing
+    landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went).
+    `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
+    put in his chat only once it carries them (chatlog.filing)."""
+    from . import chatlog, landing
     was = _standing(store, tid)
-    yield
-    now, then = _standing(store, tid), ' '.join(str(then or '').split())[:300]
+    with chatlog.filing(store, tid):
+        yield
+        now, found = _standing(store, tid), str(found or '').strip()[:FOUND_MAX]
+        if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
+        elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
+    then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
         # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way
@@ -719,7 +726,7 @@ def raising(store, tid, then, todo=None):
         if rid not in was[0] and then_of(store.get_review(rid)): continue
         store.set_review_next_step(rid, then)
         if todo: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
-    if now[1] and now[1] != was[1]: landing.keep_then(store, int(tid), then)
+    if now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'then', then)
 
 
 # THE PRESS'S RECORD IS TASKUARY'S, NEVER A TURN OF THE AGENT'S (the owner: "wake only for a real next step"; walk 22, 2026-11-25: every card

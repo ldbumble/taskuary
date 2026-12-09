@@ -192,6 +192,9 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
 - **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
+- **What the agent found rides on its card** (the owner, 2026-12-09: "yes do both"). A card holds its agent with nothing written under
+  it, so every card and question call takes `found`: kept on the card's record (card.raising), drawn as the agent's words above the
+  card on every surface and after a restart.
 
 ### Pillar 6: Visual cards
 

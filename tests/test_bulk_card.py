@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import bulkcard, card, cardqueue, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, verdicts
+from taskuary import bulkcard, card, cardqueue, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, turnend, verdicts
 from taskuary.store import MemoryStore
 from test_agent_toolbox import hdr
 from test_own_ask_no_reply import own_task
@@ -757,6 +757,36 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
         t2, got2, rv2 = raise_('Hi Erin, the two test invoices are gone. Alex', 'erin@northwind.example')
         try: seen(rv2)
         finally: verdicts.decide(s, rv2, 'reject'); t2.join(10)
+
+
+def _cards(s, tid):
+    chatlog._BUILT.clear()
+    return [x for i in chatlog.serve(s, tid)['items'] for x in ([i] if i['kind'] == 'card' else i.get('cards') or [])]
+
+
+FOUND = 'Payworth lists two plans, 9 and 19 a seat. The connection is live, and no payout account is set on it.'
+def test_what_the_agent_found_is_drawn_above_the_card_that_holds_it_from_the_cards_own_record():
+    """THE OWNER'S WRITTEN OK, 2026-12-09 ("yes do both"), from the replays: an agent read the prices, the connection's state and that no payout
+    account was set, asked for the account - and, held at that question with nothing written under it, he never heard any of it. A call that
+    holds its agent at a card takes `found`: kept on the card's record, drawn as the agent's words above it, there after a restart."""
+    from taskuary import presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
+    turnend.begin(s, tid, 't:1', {'started': time.time(), 'text': ''})          # its turn at work, nothing said in it
+    post = lambda name, **a: c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                                                                  'params': {'name': name, 'arguments': a}}).json()['result']
+    ask = {'questions': [{'question': 'Which account do the payouts go to?'}]}
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None):
+        t = threading.Thread(target=lambda: post('ask_owner', **ask, found=FOUND), daemon=True); t.start()
+        [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+        assert until(lambda: [x.get('found') for x in _cards(s, tid)] == [FOUND]), 'his chat draws it with the card, above it'
+        rv = s.get_review(rv['ReviewId'])
+        assert rv['Found'] == FOUND and card.view(s, rv)['found'] == FOUND, 'on the card\'s own record: every surface, and a restart'
+        with s.lock: s.cx.execute("DELETE FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,)); s.cx.commit()
+        chatlog.advance(s, tid)
+        assert [x.get('found') for x in _cards(s, tid)] == [FOUND], 'put again from its record, it is there'
+        sess.alive = False; t.join(10)
+    assert not t.is_alive()
 
 
 def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():

@@ -76,7 +76,7 @@ const SHAPES = {
     await end(t, "Three invoices are more than 60 days overdue."); return t; },
   // ...one question asked is headed as one (questionsCard.asksTitle)
   onequestion: async () => { const t = await task("Friday delivery window", "Tell the customers about Friday's delivery change.");
-    await agent(t, "ask_owner", { question: "What is the new delivery window on Friday?" }); await end(t, ""); return t; },
+    await agent(t, "ask_owner", { question: "What is the new delivery window on Friday?", found: "The carrier moved Friday's run. Its notice names no new window, and 14 customers have a delivery that day." }); await end(t, ""); return t; },
   charts: async () => { const t = await task("Invoices this quarter", "Chart the open invoices."); await agent(t, "show", CHARTS); await end(t, "Open invoices are down to 5, most of them Payworth's."); return t; },
   pdf: one("Offsite budget as a PDF", "Make the offsite budget a PDF.", ["offsite-budget.pdf"], "The budget is a two-page PDF."),
   markdown: one("Expense tools write-up", "Write up the three expense tools.", ["expense-tools.md"], "The write-up is ready."),

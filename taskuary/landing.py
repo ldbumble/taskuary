@@ -147,10 +147,10 @@ def _save(store, tid: int, r: dict):
     store.set_setting(f'{KEY}:{int(tid)}', json.dumps(r), 'system')
     from . import chatlog                           # ...its card's row written as the record changes (chatlog._land_row), never at a read
     chatlog.advance_soon(store, int(tid))
-def keep_then(store, tid: int, then: str):
-    "The agent's own step after his press on the landing question it just raised (card.raising) - '' for none."
+def keep(store, tid: int, k: str, v: str):
+    "What the landing question just raised carries from its call (card.raising): `then`, the agent's own step after his press; `found` - '' for none."
     if (r := record(store, tid)).get('proposal'):
-        r['proposal'] = {**{k: v for k, v in r['proposal'].items() if k != 'then'}, **({'then': then} if then else {})}; _save(store, tid, r)
+        r['proposal'] = {**{x: y for x, y in r['proposal'].items() if x != k}, **({k: v} if v else {})}; _save(store, tid, r)
 
 
 def mark_start(store, tid: int, cwd: str) -> dict | None:

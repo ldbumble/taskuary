@@ -1702,7 +1702,7 @@ def _land_row(store, tid: int, u, queued: bool) -> None:
         return
     if st == 'pending' and (queued or u is None): return
     from .conversation import ep
-    with store.lock: put(store, tid, 'card', key, {'what': 'land', 'review': 'land', 'at': p.get('raised') or ep(at) + 1},
+    with store.lock: put(store, tid, 'card', key, {'what': 'land', 'review': 'land', 'at': p.get('raised') or ep(at) + 1, **({'found': p['found']} if p.get('found') else {})},
                          parent=(_turn_at(store, tid, at) or {}).get('Id'), state=st, src='landing')
 
 

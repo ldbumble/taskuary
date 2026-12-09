@@ -169,13 +169,12 @@ TOOLS = {
                  ('did', 'nothing_left')), ('GET', '/api/tasks/1')),
     # ...ONE QUESTION OR SIX, ONE SHAPE, WITH ITS SUGGESTED ANSWER (the design audit, 2026-11-27: told to give "your recommended answer" with no
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
-    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest. It "
-                         "stands until answered or withdrawn.",
+    'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {'type': 'string', 'maxLength': QUESTION_MAX}, 'choices': {
                       'type': 'array', 'items': {'type': 'string', 'maxLength': PICK_MAX}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'other': {'type': 'string', 'description':
-                      'a choice that opens a box for his own words; what he writes there is his answer'}}}},
+                      'a choice that opens a box: his words there are his answer'}}}},
                       'withdraw': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     'skills': ('read', "How this company does each kind of job, written by the owner: with no `skill`, the list of skills, each with its "
                           "description; with a `skill` (its name), that skill's SKILL.md whole. Read-only.",
@@ -1206,10 +1205,11 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     raises = TOOLS[name][0] == 'propose'
     then, todo, args = ((args or {}).get('after_press') or (args or {}).get('then'), (args or {}).get('todo'),
                         {k: v for k, v in (args or {}).items() if k not in ('after_press', 'then', 'todo')}) if raises else (None, None, args)
+    found, args = (args.get('found'), {k: v for k, v in args.items() if k != 'found'}) if (cards := carded(name, args)) else ('', args)
     # ...an email's to-do IS the line it fills (`slot` folded into `todo`, the card-tool design 2026-11-27; `slot` still read for a saved session)
     if todo and name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and not args.get('slot'): args = {**args, 'slot': str(todo).strip().strip('[]')}
     try:
-        with (card.raising(store, tid, then, todo) if raises else contextlib.nullcontext()):
+        with (card.raising(store, tid, then, todo, found) if cards else contextlib.nullcontext()):
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
                 with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
@@ -1260,8 +1260,16 @@ TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'typ
 for _t in TOOLS.values():
     if _t[0] == 'propose':
         # ...NAMED FOR WHEN IT RUNS (the design audit, 2026-11-27: `then` read as "then, once they reply"): `then` is still read, for a saved session
-        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press (a wait: check_back); Taskuary reports what the press did'}
+        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press (a wait: check_back)'}
         _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does; his press ticks it"}
+# ...AND WHAT THE AGENT FOUND RIDES ON THE CARD THAT HOLDS IT (the owner's written OK, 2026-12-09: "yes do both"; the replays: an agent read
+# the prices, the connection's state and that no wallet was set, asked for the address - and, held at that question, he never heard any of it):
+# every call that raises a card or a question takes `found`, kept on the card's record (card.raising) and drawn as the agent's words above it
+SAID = {'type': 'string', 'description': 'what you found, as facts'}
+for _t in (*(t for t in TOOLS.values() if t[0] == 'propose'), TOOLS['ask_owner']): _t[2]['properties']['found'] = SAID
+def carded(name: str, a=None) -> bool:
+    "Is a call of `name` one that puts a card or a question to him (its schema takes `found`)? A question taken back is none."
+    return name in TOOLS and 'found' in TOOLS[name][2]['properties'] and not (isinstance(a, dict) and a.get('withdraw') is True)
 def _names(card, r: dict) -> bool:
     "Does `card` - an id (rv12, 12) or who or what it was to - name unsent card `r` (verdicts.unsent's row)?"
     k = str(card).casefold().strip().removeprefix('rv')
@@ -1403,7 +1411,7 @@ def fit(name: str, args) -> dict:
     # act or a card reads its own older shapes past its schema (ask_owner's one `question`, end_turn's `check_back`)
     ps = s.get('properties') or {}
     if not s.get('additionalProperties') and (odd := [k for k in a if k not in ps and not str(k).startswith('_')]):
-        texts = [k for k in [*(s.get('required') or ())] if (ps.get(k) or {}).get('type') == 'string'] or [k for k, p in ps.items() if (p or {}).get('type') == 'string']
+        texts = [k for k in [*(s.get('required') or ())] if (ps.get(k) or {}).get('type') == 'string'] or [k for k, p in ps.items() if (p or {}).get('type') == 'string' and p is not SAID]       # ...`found` is every card's, never a tool's one text
         # ...and the one text under several names at once (Codex: `{"query": "bakery", "text": "bakery"}`) is that one text
         vals = {a[k] if isinstance(a[k], str) else None for k in odd}
         if len(texts) == 1 and len(vals) == 1 and None not in vals and a.get(texts[0]) in (None, '', *vals):

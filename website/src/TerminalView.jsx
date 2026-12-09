@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -823,7 +823,15 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const hidden = hide ?? (browser.open && browser.shown === false);
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
   const layout = paneLayout(width, showingBrowser, hidden);
-  const share = paneShare(ratio);
+  const share = paneShare(ratio), over = quiet && layout === "split", edge = quiet && layout === "folded", chatPart = chatShare(layout, quiet, share);
+  // ...the view over a chat stops at its box (the chat's footer): what he types and its Send are never under it
+  const [foot, setFoot] = useState(0);
+  React.useLayoutEffect(() => {
+    const f = (over || edge) && slot.current?.querySelector(".tq-aui-footer");
+    if (!f) return undefined;
+    const ro = new ResizeObserver(() => setFoot(f.offsetHeight)); setFoot(f.offsetHeight); ro.observe(f);
+    return () => ro.disconnect();
+  }, [over, edge]);
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
   // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
@@ -891,7 +899,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
           </IconButton>
         </Tooltip>
       )}
-      <Box sx={{ flex: layout === "split" ? `0 0 calc(${((1 - share) * 100).toFixed(2)}% - 4px)` : 1, minWidth: 0, minHeight: 0,
+      <Box sx={{ flex: chatPart < 1 ? `0 0 calc(${(chatPart * 100).toFixed(2)}% - 4px)` : 1, minWidth: 0, minHeight: 0,
         display: "flex", flexDirection: "column", position: "relative",
         // the terminal takes what is left after the chip's row; only IT stretches
         "& > .tq-term-slot": { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -901,10 +909,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         <Box className="tq-term-slot">{children || <TermOnly sid={sid} height="100%" onExit={onExit} autoFocus={autoFocus} />}</Box>
       </Box>
       {layout === "split" && (
-        <>
+        <Box data-tq-browser-over={over ? "" : undefined} sx={{ display: "flex", minWidth: 0, minHeight: 0,
+          ...(over ? { position: "absolute", top: 0, right: 0, bottom: foot, width: `${(share * 100).toFixed(2)}%`, zIndex: 3, bgcolor: "#101010",
+            boxShadow: "-2px 0 6px rgb(0 0 0 / .12)" } : { flex: `0 0 calc(${(share * 100).toFixed(2)}% + 4px)` }) }}>
           <Box onMouseDown={startDrag} title="drag to resize"
             sx={{ flex: "0 0 8px", cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center",
-              "&:hover > *": { bgcolor: "#6b655c" } }}>
+              ...(over ? { bgcolor: "var(--tq-panel, #fbfaf7)" } : null), "&:hover > *": { bgcolor: "#6b655c" } }}>
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
@@ -912,12 +922,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
               yourTurn={yourTurn} onFold={() => fold(true)} clearRight={canFull} waiting={held} turn={turn} onDecided={onDecided}
               ended={ended} />
           </Box>
-        </>
+        </Box>
       )}
-      {quiet && layout === "folded" && (
+      {edge && (
         <Box component="button" data-tq-browser-edge="" onClick={() => fold(false)} aria-label="Show the browser"
           title={held.length ? "the browser waits for your Approve - show it" : yourTurn ? "your turn in the browser - show it" : `show the browser · ${shortUrl(browser.url, 36)}`}
-          sx={{ flex: "0 0 20px", p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "transparent", cursor: "pointer", color: "#8a8378",
+          sx={{ position: "absolute", top: 0, right: 0, bottom: foot, width: 20, zIndex: 3, p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #fbfaf7)", cursor: "pointer", color: "#8a8378",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, fontSize: 13, "&:hover": { bgcolor: "#00000010", color: "#4a453d" } }}>
           <Box sx={{ width: 7, height: 7, borderRadius: 99, bgcolor: held.length || yourTurn ? CATPPUCCIN.yellow : CATPPUCCIN.green }} />‹
         </Box>

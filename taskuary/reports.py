@@ -153,7 +153,7 @@ CONNECTION_KEYS = frozenset({'base_url', 'site', 'account', 'gateway', 'server',
 # ...save where one of those names is the executor's WHAT: a page reader's `url` is the page it reads (its key goes to its own provider,
 # never there) - stripped, run_system {"type": "reader", "url": ...} answered "no url to read" every time
 # ...and a QuickBooks bill's `account` is the expense account it posts to: stripped, every agent's bill answered "no expense account given"
-ASKED = {'reader': {'url'}, 'firecrawl': {'url'}, 'scrapingbee': {'url'}, 'quickbooks_bill': {'account'}, 'quickbooks_expense': {'account'}}
+ASKED = {'aws': {'region'}, 'reader': {'url'}, 'firecrawl': {'url'}, 'scrapingbee': {'url'}, 'quickbooks_bill': {'account'}, 'quickbooks_expense': {'account'}}
 # ...and the other way: where a name that is a WHAT elsewhere (a Redis or Robinhood call's `args`) is the card's own place - an MCP stdio
 # server's `args` are its command line; the tool's own arguments are `tool_args`
 PLACED = {'mcp': {'args'}, 'reader': {'reader_backend'}}
@@ -649,7 +649,7 @@ def run_database(cfg):
 
 
 def run_aws(cfg):
-    """{"service": "ec2", "operation": "describe_instances", "params": {}, "path"} - any boto3 call with the AWS card's keys."""
+    """{"service": "ec2", "operation": "describe_instances", "params": {}, "path", "region"} - any boto3 call with the AWS card's keys, in `region` (us-east-1) else the card's first."""
     from .aws import run_aws as _run
     return _run(cfg)
 
@@ -2572,9 +2572,13 @@ class Said(ValueError):
     it again"; the agent made its query right and it ran). Whose fault a system's no is, no door can know: it is told what the system said,
     with the way on."""
     def __init__(self, t: str, e: Exception):
+        import json
         from .agenttools import refusal
+        from .docsync import system_call
+        # ...with the call its manual shows (the replay, 2026-12-09: refused three times in one turn on the words "call it again made right" alone)
         super().__init__(refusal(f"{t} did not run it. It said: {' '.join(str(e).split()) or type(e).__name__}",
-                                 'where its words name what is wrong with the call, call it again made right - else go on without it and tell the owner what it said'))
+                                 "where its words name what is wrong with the call, call it again made right - its manual's call is run_system "
+                                 f'{json.dumps(system_call(t), ensure_ascii=False)} - else go on without it and tell the owner what it said'))
 def ran(t: str, cfg: dict):
     "Executor `t` run on `cfg`: what it gave - and what it raised that is no refusal of Taskuary's own, as what the system said (Said)."
     try: return REGISTRY[t](cfg)

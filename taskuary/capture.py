@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 FLAG, LOG = 'TASKUARY_CAPTURE', 'TASKUARY_CAPTURE_LOG'
 READS = {'GET', 'HEAD', 'OPTIONS'}
 AI = {'api.anthropic.com', 'api.openai.com'}
-TOKENS = {'login.microsoftonline.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'accounts.google.com'}   # ...whose refresh leaves the old token good
+TOKENS = {'login.microsoftonline.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'accounts.google.com', 'accounts.zoho.com'}   # ...whose refresh leaves the old token good
 TAKES = {'api.telegram.org'}                     # ...whose every read takes an update from his live app (getUpdates acknowledges)
 SEARCH = re.compile(r'/(search|_search|query|getSchedule|findMeetingTimes|freeBusy|calendar/getSchedule)$', re.I)
 SLACK_READ = re.compile(r'^/api/(conversations\.(history|replies|list|info|members)|users\.(info|list|lookupByEmail|conversations|getPresence|profile\.get)'

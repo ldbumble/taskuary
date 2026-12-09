@@ -150,3 +150,19 @@ def test_every_read_the_rulebook_names_for_a_card_is_a_tool_that_runs():
     "A type scopes calls a read of a card's is an executor an agent can call - a read named in the rulebook and run by nothing is a tool missing."
     from taskuary import reports, scopes
     assert [t for t, k in scopes.ACTIONS.items() if k == 'read' and '_' in t and t not in reports.REGISTRY] == []
+
+
+def test_a_refresh_that_gives_no_token_is_zohos_no_in_its_words(monkeypatch):
+    "The replay, 2026-12-09: a 200 refresh with no token was a KeyError, read as the agent's call lacking `access_token`."
+    class R:
+        status_code = 200
+        def json(self): return {'error': 'invalid_code'}
+    monkeypatch.setattr(zoho.requests, 'post', lambda *a, **k: R())
+    with pytest.raises(zoho.ZohoError, match='invalid_code'): zoho.token({'client_id': 'id', 'client_secret': 's', 'refresh_token': 'r', '_cid': 'nb-1'})
+
+
+def test_a_customers_address_is_read_from_its_primary_person_too(monkeypatch):
+    "The replay, 2026-12-09: the list holds a customer's address on its person, and every customer read back with a blank email."
+    rows = [{'contact_id': '7', 'contact_name': 'Northwind', 'contact_persons': [{'email': 'x@vendor.example'}, {'email': 'ap@northwind.example', 'is_primary_contact': True}]}]
+    monkeypatch.setattr(zoho, '_call', lambda *a, **k: {'contacts': rows})
+    assert json.loads(zoho.run_customers({})[1])['email'] == 'ap@northwind.example'

@@ -2456,6 +2456,32 @@ def test_a_setting_or_connection_found_is_found_as_it_stands_now():
     assert knob == f"set to 'connector:{cid}'", knob
 
 
+def test_a_system_that_refused_a_call_is_answered_with_the_call_its_manual_shows():
+    """The replay, 2026-12-09: a system's no came back "call it again made right" and nothing more, and the agent was refused three times in
+    one turn. Its way on names the call the tool's manual shows."""
+    from taskuary import reports
+    def refuses(cfg): raise RuntimeError('wallet must be a 0x address')
+    with mock.patch.dict(reports.REGISTRY, {'alchemy_wallet': refuses}), pytest.raises(reports.Said) as e: reports.ran('alchemy_wallet', {})
+    head, step = agenttools.steps_of(str(e.value))
+    assert 'wallet must be a 0x address' in head and 'run_system {"type": "alchemy_wallet"' in step, (head, step)
+
+
+def test_an_aws_call_reads_the_region_it_names():
+    """The replay, 2026-12-09: the charges were in us-east-1, the card's first region us-east-2; the agent's `region` was dropped as the card's
+    own field, and each read came back empty from the other region. A call's region is the call's, and its manual says so."""
+    from taskuary import docsync
+    assert 'region' in {f for f, _, _ in docsync.tool_fields('aws')[1]}
+    s, at = MemoryStore(), []
+    cid = s.save_connector({'Type': 'aws', 'Name': 'AWS', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read',
+                            'ConfigJson': json.dumps({'access_key_id': 'k', 'secret_access_key': 'x', 'region': 'us-east-2'})}, 'test')
+    class Cl:
+        def describe_alarms(self, **kw): return {'MetricAlarms': [{'AlarmName': 'invoice-api-5xx'}]}
+    def client(cfg, svc, region=None): at.append(region or cfg['region']); return Cl()
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.aws.client', client):
+        got = c.post('/api/tools/run', json={'type': 'aws', 'connector_id': cid, 'service': 'cloudwatch', 'operation': 'describe_alarms', 'region': 'us-east-1'}).json()
+    assert got.get('ok') and at == ['us-east-1'], (got, at)
+
+
 def test_list_systems_says_every_other_connection_as_it_stands_now():
     """The replay, 2026-12-09: asked what a decision-model connection shows right now, an agent called list_systems and read only the
     cards that are agent tools - the decision model was none - then searched the source and read /api/connectors from its shell with its

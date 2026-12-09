@@ -1008,8 +1008,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ...`working`: the list's one fact (general.working) - a start in flight for a line, or a turn at work
-  const busy = !!conv.list?.working || !!data?.starting || opening;
+  // ...`working`: the list's one fact (taskstate.working, as the header's) - a start in flight for a line, or a turn at work
+  const busy = !!conv.list?.working || opening;
   // ...and whether this turn has drawn anything yet: its trace holds more than what Taskuary itself writes as a turn opens - the `start`,
   // the prompt it sent and the CLI's launch line (server's run-tail reads them the same way: ours, not news)
   const drawn = (data?.session?.trace || []).some((e) => e?.type && !["start", "prompt"].includes(e.type) && !(e.type === "tool" && e.name === "cli"));
@@ -1025,20 +1025,13 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   useEffect(() => { const f = () => { if (quietRef.current) refresh(); }; window.addEventListener(SETUP_CHANGED, f); return () => window.removeEventListener(SETUP_CHANGED, f); }, [refresh]);
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;
 
-  // ...AND ONCE IT IS UP FOR THE OWNER IT STAYS UP until the agent answers again (the owner, 2026-11-05, signing in to a site in two steps: "I put
-  // in username then hit next the box disappeared then reopened to put in password. You can leave it open until auth is done"): between a
-  // sign-in's pages there is a moment with no ask open, and the page went away under them
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
   const ask = (conv.list || data)?.asking, asking = ask && ask.request_id !== answered ? ask : null;
   // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
-  const needRaw = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered), answers = (conv.list?.items || []).filter((x) => x.kind === "turn" && x.state !== "working" && x.state !== "starting").length;
-  const [needHeld, setNeedHeld] = useState(null);
-  useEffect(() => { if (needRaw) setNeedHeld(answers); }, [needRaw]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // ...or is AT WORK again: his part is done the moment it goes on (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to
-  // normal chat") - a sign-in's ask stays open through every page of it (signin.watch), so the gap this hold covers is never a turn at work
-  useEffect(() => { if (needHeld != null && !needRaw && (answers > needHeld || busy || !data?.session?.sid)) setNeedHeld(null); }, [answers, needRaw, needHeld, busy, data?.session?.sid]);
-  const needNow = needRaw || needHeld != null;
+  // ...shown while the server says so, and no longer (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to normal chat"):
+  // a sign-in's ask stays open through every page of it (signin.watch), so no gap between its pages is the page's to cover
+  const needNow = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered);
 
   // ...a start the page already knows of says so before the conversation's first read lands, never a 520px spinner over nothing
   // ...never drawn from the list alone before this read: the files and cards it carries landed a beat later and grew the turn by 900 px under

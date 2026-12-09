@@ -108,29 +108,23 @@ test("a task's session is held with it: unknown until read, null for a task no a
   assert.equal(heldTerm(3), undefined, "a write that names no task lets the whole list go");
 });
 
-// WHICH READ IS NEWER (the owner, 2026-10-23: "this shows agent working but it's not working"): the rail was built under the server's lock
-// for minutes, and its "agent working" stood over a task whose own read said the agent had finished - a task read asked after the rail's
-// is the newer word on that task, for its rail row and its header pill alike
-test("a task read speaks over the rail only when it was asked after the rail's, and the rail draws again when one says something new", async () => {
-  const { notePile, noteRead, pageRead, watchReads } = await import("../src/taskDetail.js");
+// A TASK'S READS ARE KEPT BY WHEN THEY WERE ASKED, never by when they landed; which status is drawn is the server's one object, newest by its
+// rev (railStatus.statusOf) - no read of the page's own takes a rail row's lane back (the owner's 'centralize everything', 2026-12-02)
+test("a task read is kept by the moment it was asked, and the rail draws again when one says something new", async () => {
+  const { noteRead, recRead, watchReads } = await import("../src/taskDetail.js");
   forgetTasks();
   const seen = [], stop = watchReads((tid) => seen.push(tid));
-  notePile(1000);
-  noteRead(7, { task: { TaskId: 7 }, state: "approve", session: null }, 900);
-  assert.equal(pageRead(7), null, "a read asked before the rail's is older than it");
   noteRead(7, { task: { TaskId: 7 }, state: "approve", session: { alive: false } }, 1100);
-  assert.deepEqual(pageRead(7), { at: 1100, state: "approve", status: null, working: false, rec: null });
+  assert.deepEqual(recRead(7), { at: 1100, state: "approve", working: false, rec: null });
   noteRead(7, { task: { TaskId: 7 }, state: "working", session: { alive: true } }, 1050);
-  assert.equal(pageRead(7).state, "approve", "a read asked earlier never overwrites a later one, whenever it lands");
+  assert.equal(recRead(7).state, "approve", "a read asked earlier never overwrites a later one, whenever it lands");
   noteRead(7, { task: { TaskId: 8 } }, 1200);
-  assert.equal(pageRead(7).at, 1100, "another task's answer is never kept under this one");
-  notePile(1300);
-  assert.equal(pageRead(7), null, "a newer rail stands again");
+  assert.equal(recRead(7).at, 1100, "another task's answer is never kept under this one");
   keepTask(7, { task: { TaskId: 7 }, state: "agentdone" }, undefined, 1400);
-  assert.equal(pageRead(7).state, "agentdone", "the page's own read is kept with the moment it was asked");
+  assert.equal(recRead(7).state, "agentdone", "the page's own read is kept with the moment it was asked");
   assert.deepEqual(seen, [7, 7], "a read that says the same thing again draws nothing");
   stop(); forgetTasks();
-  assert.equal(pageRead(7), null);
+  assert.equal(recRead(7), null);
 });
 
 // THE RAIL'S ROWS ARE HELD BEFORE THEY ARE PRESSED, AND THE SOCKET KEEPS THEM (the owner, 2026-12-09: "we need the rail click around and task

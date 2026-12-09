@@ -15,8 +15,8 @@ export const pressStarts = (tid, go) => {
   return go().then((o) => { if (!o?.started) trustStarted(tid); return o; }, (e) => { trustStarted(tid); throw e; });
 };
 
-const live = (x) => x?.kind === "turn" && ["starting", "working"].includes(x.state);
-export const listAtWork = (list) => !!list && (!!list.working || (list.items || []).some(live));
+// ...at work by the list's one fact (its `working`, taskstate's - the header's): never worked out again from its turns' rows
+export const listAtWork = (list) => !!list?.working;
 // ...and it is spent once the list has its own: at work, or a turn begun since the press that has ended already
 export const startSeen = (list, at) => listAtWork(list) || (list?.items || []).some((x) => x.kind === "turn" && (x.started || 0) * 1000 >= at - 1000);
 // ...AND NO HOLD IS DRAWN UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them still "You have not
@@ -25,5 +25,5 @@ export const heldShown = (list) => (listAtWork(list) ? null : list?.hold || null
 // the chat's list with the turn his press started standing under it, while the list has none at work - the list's own takes its place
 export const withPressedStart = (list, at) => {
   if (!at || !list || startSeen(list, at)) return list;
-  return { ...list, items: [...(list.items || []), { id: `t:trust:${at}`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: at / 1000 }] };
+  return { ...list, working: true, items: [...(list.items || []), { id: `t:trust:${at}`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: at / 1000 }] };
 };

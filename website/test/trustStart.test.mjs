@@ -12,12 +12,14 @@ test("the turn his Trust starts stands under it from the press, while the chat's
 });
 
 test("the chat's own turn takes its place, and with no press nothing is added", () => {
-  const own = { items: [said, { id: "t:9", kind: "turn", state: "starting" }], pending: [] };
+  const own = { items: [said, { id: "t:9", kind: "turn", state: "starting" }], pending: [], working: true };
   assert.equal(withPressedStart(own, 1_796_330_000_000), own, "the server's turn, never a second");
   assert.ok(listAtWork(own));
   const rest = { items: [said], pending: [] };
   assert.equal(withPressedStart(rest, 0), rest);
   assert.ok(!listAtWork({ items: [said, { id: "t:9", kind: "turn", state: "done" }] }), "an ended turn is not at work");
+  // ...at work by the list's one fact, never its rows read again: a turn row the server drew waiting on him is not at work
+  assert.ok(!listAtWork({ items: [said, { id: "t:9", kind: "turn", state: "working" }], working: false }), "the list's `working`, the header's");
 });
 
 test("a turn begun since the press that has ended already spends it: the drawn start never outlives the real one", () => {

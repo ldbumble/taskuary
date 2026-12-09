@@ -105,7 +105,7 @@ export const keepOpen = (o) => { const id = Number(o?.task?.task?.TaskId), at = 
 // ...one task's write leaves every other task's session as it was: only that task's is unknown again
 export const forgetTasks = (tid = null) => {
   const paint = (e, id) => { if (e?.chatP || e?.conv) painted.set(id, { at: now(), rec: e }); };
-  if (tid == null) { terms = null; held.forEach(paint); held.clear(); reads.clear(); pileAt = 0; return; }
+  if (tid == null) { terms = null; held.forEach(paint); held.clear(); reads.clear(); return; }
   paint(held.get(Number(tid)), Number(tid));
   held.delete(Number(tid));
   if (terms) terms.gone = new Set([...(terms.gone || []), Number(tid)]);
@@ -155,15 +155,10 @@ export const feedTasks = (api) => {
   return () => { off(); fed = false; feedApi = null; clearTimeout(later); later = 0; };
 };
 
-// WHICH READ IS NEWER, THE RAIL'S OR THE TASK'S (the owner, 2026-10-23: "this shows agent working but it's not working"). The rail is
-// one big read the server builds under a lock - 152 s on that morning - while the task's own read is small, so the page knew its agent
-// had finished (its Result) while the rail row and the header pill, which reads that row, still held the build from when it worked.
-// Each read is stamped with the moment it was ASKED: what it reflects is no older than that. A task read asked after the rail's last
-// one is the newer word on that task (railStatus.agentGone), for its header pill and its rail row alike. Never aged out - only compared.
-let pileAt = 0;
-const reads = new Map();                // tid -> { at, state, live, rec }
+// EACH TASK'S LAST READ, stamped with the moment it was ASKED (what it reflects is no older than that): its recommended move, and its one
+// status noted where the rail row and the header read it (railStatus.statusOf, newest by its `rev` - never by which read was asked last)
+const reads = new Map();                // tid -> { at, state, rec }
 const watchers = new Set(), recWatchers = new Set();
-export const notePile = (at) => { pileAt = Math.max(pileAt, Number(at) || 0); };
 // ...AND THE LAST READ OF EVERY TASK THIS PAGE HAS HAD, kept whatever was written since (the owner, 2026-11-20: "revisits never wait"): what a
 // view draws on its first frame when no fresh read is held - Back to a task closed a minute ago - and reads again under, in place
 const last = new Map();
@@ -174,8 +169,7 @@ export function noteRead(tid, data, at = now()) {
   if (!id || data?.task?.TaskId !== id || (was && was.at > at)) return;
   // ...and THE TASK'S OWN RECOMMENDED MOVE rides the same read (the owner, 2026-11-09: "the agents while running should recommend actions, no
   // assistant"): the payload's `recommended` - the agent's turn and the task's facts, read by the server (rulebook.recommended)
-  // ...and its State: whether anything runs for it now (State.working - the one answer the rail row's agent lane is taken back by)
-  const r = { at, state: data.state || null, status: data.State || null, working: !!data.State?.working,
+  const r = { at, state: data.state || null, working: !!data.State?.working,
     rec: "recommended" in data ? data.recommended || null : was?.rec ?? null };
   reads.set(id, r);
   noteStatus(id, data.State);           // ...the task's one status, the rail row's and the header's (railStatus.statusOf)
@@ -189,8 +183,6 @@ export function noteState(tid, State) {
   const id = Number(tid), was = statusOf(id), s = noteStatus(id, State);
   if (s !== was && (s?.key !== was?.key || !!s?.working !== !!was?.working)) watchers.forEach((f) => f(id));
 }
-// the task's own read when it was asked after the rail's last one - else null, and the rail's row stands
-export const pageRead = (tid) => { const r = reads.get(Number(tid)); return r && r.at > pileAt ? r : null; };
 // a view drawing rail rows draws again when a task's read says something new
 export const watchReads = (f) => { watchers.add(f); return () => { watchers.delete(f); }; };
 // ...the newest read of a task as it was asked, and every read of one as it lands: the canvas fills its row's button from these, and asks nothing

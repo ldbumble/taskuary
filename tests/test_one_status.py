@@ -252,3 +252,55 @@ def test_the_census_counts_what_the_rows_say_is_on_him():
     assert sorted(on) == sorted([mine, q, held]), [(r['tid'], r['State']['key']) for r in rows]
     assert lanes.census(rows)['on_you'] == len(on) == sum(map(lanes.on_you, rows))
     assert funnel.present(s, {'items': rows})['census']['on_you'] == len(on)
+
+
+# ── ONE STATE, EVERY PAYLOAD, A WHOLE TIMELINE (the owner's 'centralize everything', 2026-12-02; one-transcript pass 5) ─────────────────────
+def _held(s, tid):
+    "His push held for his press, a call of its agent waiting at it (presswait) - the wait it holds, to let go."
+    tok = presswait.new(); push_card(s, tid, token=tok); presswait.card(tok, s, tid)
+    th = threading.Thread(target=lambda: presswait.wait(tok, 20), daemon=True); th.start()
+    until(lambda: presswait.task_held(s, tid), 2)
+    return lambda: (presswait.release(tok, presswait.DISMISSED), th.join(2))
+
+
+def _restart(s, tid):
+    "Taskuary restarted: its sessions and every status it kept are gone; only the store remains."
+    terminal.SESSIONS.clear(); taskstate._KEPT.pop(s, None)
+
+
+@pytest.mark.parametrize('shape', ['turn at work', 'card pending, no call held', 'card pending, a call held', 'question waiting',
+                                   'turn ended, job unmet', 'turn ended, job met', 'agent gone', 'restart'])
+def test_every_payload_carries_the_identical_state_in_every_state(monkeypatch, shape):
+    """THE LIST, THE TASK'S READ, ITS CHAT (a poll; its first read rides with the task's own), THE RAIL'S ROW, THE PHONE AND THE ASSISTANT'S LOOKUP each carry the one
+    object taskstate.status says - in every state of a task's timeline, the same key, word, `working` and `on_you`. The Assistant's lookup said a row's own word ("agent finished" over an agent at work again) where the header said its State's."""
+    from taskuary import funnel_presentation, server
+    let_go = lambda: None
+    with sends():
+        s = MemoryStore(); tid = task(s); at_work(s, tid)
+        monkeypatch.setattr(server, 'store', s)
+        if shape == 'card pending, no call held': push_card(s, tid)
+        elif shape == 'card pending, a call held': let_go = _held(s, tid)
+        elif shape == 'question waiting':
+            ws.record(s, tid, 'run1', 'input_needed', request_id='q1', text='Staging or production?', event_id='run1-q')
+        elif shape in ('turn ended, job unmet', 'agent gone', 'restart'):
+            ws.record(s, tid, 'run1', 'turn_end', text='Moved the export; the date is still open.', event_id='run1-e')
+            if shape == 'agent gone': terminal.SESSIONS.clear()
+            if shape == 'restart': _restart(s, tid)
+        elif shape == 'turn ended, job met':
+            ws.record(s, tid, 'run1', 'turn_end', text='Pushed; nothing is left.', event_id='run1-e')
+        try:
+            def every():
+                row = funnel.one_state(s, {'items': [{'tid': tid, 'key': f'task:{tid}', 'kind': 'agentdone', 'lane': 'yours', 'title': 'Export'}]})['items'][0]
+                return {'list': next(t['State'] for t in server.tasks()['data'] if t['TaskId'] == tid), 'page': server._task_detail(tid)['State'],
+                        'poll': chatlog.serve(s, tid, known='an older list')['State'], 'rail': row['State'],
+                        'phone': remote_assistant.run_state(s, {'tid': tid}), 'lookup': funnel_presentation.state_of(row)}
+            every()                                          # ...a first read keeps what it judged (origin.hold): a write of its own
+            got = every()
+            one = got['list']
+            assert all(got[k] == one for k in ('page', 'poll', 'rail', 'phone')), {k: v and (v.get('key'), v.get('word'), v.get('rev')) for k, v in got.items() if k != 'lookup'}
+            assert got['lookup'] == one['word'], (got['lookup'], one['word'])
+            assert one['working'] == (one['key'] == 'working') and one['on_you'] == lanes.key_on_you(one['key']), one
+            # ...and nothing reads at work while a card or a question waits on him
+            if shape in ('card pending, no call held', 'card pending, a call held', 'question waiting'): assert not one['working'] and one['on_you'], one
+            if shape == 'turn at work': assert one['working'], one
+        finally: let_go()

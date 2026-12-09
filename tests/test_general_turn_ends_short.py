@@ -42,9 +42,10 @@ def verdict(unfinished, why=''):
     return lambda *a, **k: json.dumps({'unfinished': unfinished, 'why': why})
 
 
-def turn(s, tid, reply, judge=None):
+def turn(s, tid, reply, judge=None, mid=None, **how):
     """One turn of a general agent on a fake Claude; the turn judge reads it at once with `judge` as its brain. `reply` may be a list:
-    one answer per turn the CLI runs (a woken turn is the second), the last one repeated."""
+    one answer per turn the CLI runs (a woken turn is the second), the last one repeated. `mid`: what happens while its first turn works;
+    `how`: how that turn is begun (send_prompt's)."""
     seen, real, replies = {'prompts': []}, hooks.judge_ended, list(reply) if isinstance(reply, list) else [reply]
     def run_cli(profile, prompt, trace, resume=None, **kwargs):
         args = list(profile.get('args') or [])
@@ -52,14 +53,14 @@ def turn(s, tid, reply, judge=None):
         seen.update(prompt=(open(args[args.index(flag) + 1], encoding='utf-8').read() if flag else '') + '\n\n' + prompt,
                     env={**(profile.get('env') or {}), **(kwargs.get('extra_env') or {})})
         seen['prompts'].append(prompt)
+        if mid and len(seen['prompts']) == 1: mid(seen['session'])
         return (replies.pop(0) if len(replies) > 1 else replies[0]), None, None
     judged = lambda *a, **k: real(*a, **{**k, 'wait': True, 'brain': judge or verdict(False)})
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch('taskuary.agents.run_cli', side_effect=run_cli), \
          mock.patch.object(hooks, 'judge_ended', side_effect=judged):
-        sess = general.start_session(s, tid, pick='cli:claude')
-        sess.send_prompt("Read Gail Moreno's mail about the renewal and brief me", pick='cli:claude')
+        sess = seen['session'] = general.start_session(s, tid, pick='cli:claude')
+        sess.send_prompt("Read Gail Moreno's mail about the renewal and brief me", pick='cli:claude', **how)
         while getattr(sess, 'waking', None) and sess.waking.is_alive(): sess.waking.join(10)     # the woken turn, inside the fakes
-        seen['session'] = sess
         seen['ended'] = ws.ended(s, tid)
     return seen
 
@@ -347,6 +348,20 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
         seen = turn(s, tid, '', judge=self.no_judge)
         self.assertEqual(len(seen['prompts']), 2, 'woken once')
         self.assertEqual(asked(s, tid), [general.COULD_NOT], 'its question waits on its card - never a failure')
+
+    def test_his_line_taken_into_a_turn_at_work_makes_it_his_and_its_silence_is_woken(self):
+        """The real loop, 2026-12-09: a turn Taskuary's brief began was at work when he typed "is this done?"; the line went into that turn,
+        which worked on and ended with no word - a step count under his question. Only a turn his words BEGAN was his, so nobody was woken.
+        The turn that takes his line is his from there, on the one road every hand-over takes it by."""
+        from taskuary import clipool
+        def typed(sess):
+            general.wait_line(s, tid, 'is this done?', [])
+            with mock.patch.object(sess, 'can_steer', return_value=True), mock.patch.object(clipool, 'steer', side_effect=lambda keep, said: bool(said())):
+                self.assertTrue(sess.steer())
+        s = MemoryStore(); a_claude(self); tid = researcher(s)
+        seen = turn(s, tid, '', judge=self.no_judge, mid=typed, brief=True)
+        self.assertEqual(len(seen['prompts']), 2, 'woken once to answer him')
+        self.assertIn('without a word to the owner', seen['prompts'][1])
 
     def test_a_woken_turn_that_answers_keeps_its_own_words(self):
         s = MemoryStore(); a_claude(self); tid = researcher(s)

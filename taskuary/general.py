@@ -2814,6 +2814,9 @@ class GeneralSession:
                 # ...or a message alone (ingest._pass_general): a colleague's new ask on a busy task waited for a turn that never ended (walk 14)
                 got = take_kept(self.store, self.task_id, ids=peeked if looked else None, sid=self.sid, standing=bool(came))
                 if not (rows := new()) and not got: self.trace = [e for e in self.trace if e is not mark]; return ''
+                # ...AND THE TURN THAT TOOK HIS LINE IS HIS FROM THERE, as one his words began is (send_prompt): begun by Taskuary's brief or a
+                # mail, it ended with no word under his question and was nobody's to wake (the real loop, 2026-12-09)
+                if got: self.owned, self.woke, self.silent = True, False, False
                 events.commit(self.store, self.task_id, ids=[e['id'] for e in rows])
             else:
                 waiting = [r for r in self.store.list_comments(self.task_id, internal=True) if r.get('ActorType') == WAITING_TYPE]

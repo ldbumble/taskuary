@@ -233,6 +233,32 @@ class TaskOutputsTests(unittest.TestCase):
         got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
         self.assertIn('vendor comparison.xlsx', {r['name'] for r in got['outputs']})
 
+    def test_a_task_opened_again_reads_none_of_the_files_shown_in_it(self):
+        """The real-data replay, 2026-12-09: every reopen of a task waited on a read of each file shown in it - a picture's header, a short
+        text's words - before its transcript drew. What a file's bytes say is read once per file as it stands; an open after that is a stat."""
+        import builtins, struct
+        from taskuary import session_artifacts
+        png = b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', 640, 480) + b'\x08\x02\0\0\0' + b'\0' * 4
+        (self.dir / 'chart.png').write_bytes(png); (self.dir / 'post.txt').write_text('Meet our new rye loaf.', encoding='utf-8')
+        src = config.home() / 'scratch' / 'photo.png'; src.write_bytes(png)
+        session_artifacts.shown(self.store, self.tid, src, 'agent')
+        roots = (str(self.dir), str(session_artifacts.root()))
+        first = self.client.get(f'/api/tasks/{self.tid}/open').json()
+        self.assertEqual({r['name']: r.get('dims') for r in first['task']['artifacts']}, {'photo.png': [640, 480]})
+        read, real_open, real_bytes = [], builtins.open, Path.read_bytes
+        def spy(f, *a, **k):
+            if str(f).startswith(roots): read.append(Path(f).name)
+            return real_open(f, *a, **k)
+        def spy_bytes(p): read.extend([p.name] if str(p).startswith(roots) else []); return real_bytes(p)
+        with mock.patch('builtins.open', spy), mock.patch.object(Path, 'read_bytes', spy_bytes):
+            again = self.client.get(f'/api/tasks/{self.tid}/open').json()
+        self.assertEqual(read, [], 'opened again, the task read none of its files')
+        out = {r['name']: r for r in again['chat']['outputs']}
+        self.assertEqual((out['chart.png']['dims'], out['post.txt']['text']), ([640, 480], 'Meet our new rye loaf.'), 'and drew each as it was')
+        self.assertEqual(again['task']['artifacts'][0]['dims'], [640, 480])
+        (self.dir / 'post.txt').write_text('Two new loaves today.', encoding='utf-8')
+        self.assertEqual(outputs.row(self.tid, self.dir / 'post.txt', 'post.txt')['text'], 'Two new loaves today.', 'one written since is read again')
+
     def test_a_download_link_is_read_by_the_page_s_cookie_never_a_token_in_its_query(self):
         "An <a href> cannot send a header: the outputs route reads the cookie the page was handed (server.FILE_COOKIE) - never ?token= (T8c)."
         cfg = {**server.cfg, 'server': {**server.cfg['server'], 'token': 'owner-secret'}}

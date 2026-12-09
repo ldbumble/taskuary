@@ -5,7 +5,6 @@ fixture browser connections, but application code cannot open a TCP connection t
 a connector, model provider, owner server, or local bridge.
 """
 from __future__ import annotations
-from taskuary import turnend
 
 import asyncio
 import os
@@ -43,6 +42,7 @@ listener.setblocking(False)
 # Executing this file puts website/browser, rather than the checkout root, first
 # on sys.path. Force the fixture to import the code under test from this checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from taskuary import turnend      # ...only now: imported above the line, it was whatever taskuary is installed, not this checkout's
 
 
 def _pty_own(address) -> bool:

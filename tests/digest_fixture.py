@@ -13,9 +13,9 @@ def add_digest(store) -> dict:
     """Write the retired seed's row and sentinel, as the old seeder did, and return the source."""
     cfg = {'type': 'digest', 'title': 'Morning digest', 'days': 1, 'daily_at': '08:00',
            'on_startup': True, 'once_per_day': True, 'ai_prompt': PROMPT}
-    store.cx.execute('INSERT INTO source (Channel, Address, Owner, Active, ConfigJson) VALUES (?,?,?,?,?)',
-                     ('report', 'Morning digest', 'template', 1, json.dumps(cfg)))
-    store.cx.execute("INSERT OR IGNORE INTO setting (Name, Value, UpdatedBy) VALUES ('digest_report_seeded', '1', 'template')")
-    store.cx.commit()
+    # ...through the store's own writes, which its kept settings and sources hear (store._exec)
+    store._exec('INSERT INTO source (Channel, Address, Owner, Active, ConfigJson) VALUES (?,?,?,?,?)',
+                ('report', 'Morning digest', 'template', 1, json.dumps(cfg)))
+    store._exec("INSERT OR IGNORE INTO setting (Name, Value, UpdatedBy) VALUES ('digest_report_seeded', '1', 'template')")
     return next(x for x in store.list_sources(active_only=False)
                 if x['Channel'] == 'report' and json.loads(x['ConfigJson'] or '{}').get('type') == 'digest')

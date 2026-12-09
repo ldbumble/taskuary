@@ -1039,12 +1039,21 @@ def review_envelope(store, rv: dict) -> dict:
         except (TypeError, ValueError): d = {}
         return d if isinstance(d, dict) else {}
     went = load('DeliveryEnvelope').get('envelope')
-    if isinstance(went, dict) and went.get('to'): return went
+    if isinstance(went, dict) and went.get('to'):
+        off = load('DeliveryReceipt').get('refused') or {}        # ...less whom its server refused (not_reached): it never reached them
+        return {**went, **{k: [a for a in went[k] if a not in off] for k in ('to', 'cc', 'bcc') if isinstance(went.get(k), list)}}
+
     env = load('Deliver')
     if outgoing(env): return env
     mid = (rv or {}).get('AnswersMid') or (rv or {}).get('MessageId')
     m = store.get_message(int(mid)) if mid else None
     return {**(reply_envelope(store, m) or {'kind': 'reply'}), **({'cc': env['cc']} if env.get('cc') is not None else {})}
+
+
+def not_reached(sent) -> str:
+    "' The mail server refused x (550 no such user) - it did not reach them.' for a receipt naming whom its server refused - '' for any other."
+    off = (sent.get('refused') or {}) if isinstance(sent, dict) else {}
+    return f" The mail server refused {', '.join(f'{a} ({w})' for a, w in off.items())} - it did not reach {'them' if len(off) > 1 else 'that address'}." if off else ''
 
 
 UNKNOWN_ERRORS = (requests.exceptions.Timeout, requests.exceptions.ConnectionError, TimeoutError,

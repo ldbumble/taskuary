@@ -140,6 +140,31 @@ class PerConnectorEnvelopeTests(unittest.TestCase):
         self.assertIn('In-Reply-To: AAQk-x', seen['raw'])
         self.assertEqual((out['to'], out['cc']), (env['to'], env['cc']))
 
+    def test_a_recipient_the_smtp_server_refused_is_never_said_to_have_got_it(self):
+        """The server took the mail for one of two people and refused the other (sendmail's answer): the receipt, the card's envelope and
+        its agent read back whom it reached, and say whom it did not and why."""
+        s, msg, env = self.thread('imap:99')
+        s.save_connector({'Type': 'imap', 'Name': 'Work mail', 'Active': 1, 'Secret': 'app-password',
+                          'ConfigJson': json.dumps({'address': 'alex@northwind.example', 'imap_host': 'imap.northwind.example',
+                                                    'smtp_host': 'smtp.northwind.example'})}, 'owner')
+        class FakeSMTP:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def starttls(self, context=None): pass
+            def login(self, user, pw): pass
+            def sendmail(self, frm, rcpt, raw): return {'sam@vendor.example': (550, b'5.1.1 no such user')}
+            sock = None
+        rv = s.get_review(s._one('SELECT MAX(ReviewId) AS n FROM review')['n'])
+        with mock.patch('smtplib.SMTP', FakeSMTP), mock.patch('taskuary.imapmail.verify_pin', lambda *a, **k: None):
+            out = verdicts._deliver_review(s, rv, 'Here it is.', 'approve', 'owner')
+        self.assertTrue(out['ok'])
+        self.assertNotIn('sam@vendor.example', out['sent']['to'])
+        self.assertEqual(outbound.review_envelope(s, s.get_review(rv['ReviewId']))['to'], ['dana@vendor.example'])
+        said = verdicts.pressed(s, s.get_review(rv['ReviewId']), out)[1]
+        self.assertIn('refused sam@vendor.example (550 5.1.1 no such user) - it did not reach that address', said)
+        self.assertNotIn('sam@vendor.example,', said)
+
     def test_the_graph_mailbox_puts_the_envelope_on_the_reply_request(self):
         s, msg, env = self.thread('graph:AAMk-99')
         sent = {}

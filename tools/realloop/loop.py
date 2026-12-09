@@ -779,11 +779,11 @@ def cloud_queue(out, groups):
     p, known = Path(out, 'cloud-queue.json'), _known()
     old = {e['id']: e for e in (jr(p, {}) or {}).get('roots') or []}
     keep = [e for e in old.values() if e.get('status') == 'dispatched']
-    taken, got = {f for e in keep for f in e['files']}, list(keep)
+    taken, got, busy = {f for e in keep for f in e['files']}, list(keep), at_work(out)      # ...nor a root a local fixer left at work holds
     for g in groups:
         if len(got) >= QUEUE_N + len(keep): break
         i, fs = root_id(g['root']), set(g['sources'][:2])
-        if i in old and old[i].get('status') == 'dispatched' or fs & taken: continue
+        if i in old and old[i].get('status') == 'dispatched' or fs & taken or g['root'][:100] in busy: continue
         taken |= fs
         got.append({'id': i, 'title': bare(g['root'], known), 'pillar': g['pillar'], 'files': sorted(fs), 'severity': {'high': g['high'], 'findings': g['n']},
                     'runs': [list(x) for x in sorted({pair_of(r) for r in g['runs']})], 'brief': shape(g, known), 'status': 'queued',

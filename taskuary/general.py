@@ -4040,9 +4040,9 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
         from . import waitroom
         out = waitroom.deliver(store, tid)
         # ...held where nothing will take it now (a full house, a stranger's task, no AI): kept and said, never "working" over nothing
-        # ...AND ANY LINE NOTHING TOOK NOW waits by the box, whatever kept it (the owner's live task, 2026-12-08: a pane that only looked at
-        # rest kept his second line for its next stop, and a turn stood "starting" under it with nothing behind it): no turn row without a worker
-        if not out.get('delivered'):
+        # ...and a line kept for a box his own words fill (the owner's live task, 2026-12-08: a turn stood "starting" under his second line with
+        # nothing behind it). A line queued behind a turn at work, or a pane coming up, has its worker: its row and clock stay (test_line_road)
+        if out.get('state') in waitroom.HELD | {'owner_typing'} and not out.get('delivered'):
             answered(tid, every=True)
             from . import conversation
             conversation.unhear(store, tid, [line_id])        # ...nobody took it: it waits by the box again

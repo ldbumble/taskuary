@@ -36,7 +36,7 @@ import json, re, threading
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from loguru import logger
-from . import aiusage
+from . import aiusage, mailfiles
 from . import shipped
 
 # WHAT IT LOOKS FOR IS HIS FILE (the owner, 2026-11-24): the goals - the families and what each means, the bar, 2-3 a day, never invented,
@@ -478,7 +478,7 @@ def payee_lines(store, who: str, cs: list, rows: list = None) -> list:
         if p and a != p: head += f" - {'up' if a > p else 'down'} {_cash(abs(a - p))} ({abs(a - p) / p * 100:.1f}%)"
     for (x, v), d in _twice(cs)[-2:]: head += f"; the same {_cash(v)} twice in {d} days (msg{x[0]['MessageId']}, msg{x[1]['MessageId']})"
     if every and 25 <= every <= 35: head += f"; at this rate {_cash(a * 12)} a year (12 x {_cash(a)})"
-    files = [f"{x.get('Name')} (att{x['AttachmentId']})" for m in ms[-2:] for x in store.list_attachments(m['MessageId']) if not x.get('Inline')][:3]
+    files = [f"{x.get('Name')} (att{x['AttachmentId']})" for m in ms[-2:] for x in mailfiles.sent(store, m)][:3]
     # ...or, given `rows`, each charge added there as a record (viewspec.records: the shape a view's table and chart take as they are)
     if rows is not None: rows += [{'payee': who, 'date': str(m['SentAt'])[:10], 'amount': v, 'message': f"msg{m['MessageId']}",
                                    'subject': _one(m.get('Subject'), 70)} for m, v in cs[-SPEND_EACH:]]
@@ -758,7 +758,7 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
         if t == 'read_message':
             m = store.get_message(int(hit.group(2)))
             if not m or m.get('Channel') == 'assistant': return f'read_message {ref}: no such message'
-            att = [f"{x.get('Name')} (att{x['AttachmentId']})" for x in store.list_attachments(m['MessageId']) if not x.get('Inline')][:8]
+            att = [f"{x.get('Name')} (att{x['AttachmentId']})" for x in mailfiles.sent(store, m)][:8]
             # ...AND WHO IT WENT TO (his live app, 2026-12-07: an idea to show his manager a weekly report's overdue items, the manager on
             # that report's own list) - by the one road every surface says recipients (ingest.row_recipients)
             from .ingest import recipients_said, row_recipients

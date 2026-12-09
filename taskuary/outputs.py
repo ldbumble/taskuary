@@ -532,6 +532,7 @@ def task_files(store, tid: int) -> list:
     `attachment` the id the agent and a Send name it by - then what its agent MADE (deliverables, newest first). The phone's Send files
     read the outputs folder alone and never offered the contract the task came with; the agent's turn read the attachments alone.
     `chrome`: a picture inline in a mail - a signature's logo, which the page draws as chrome (Attachments.jsx), not a file sent."""
+    from . import mailfiles
     came, seen = [], set()
     for m in (store.task_detail(int(tid)) or {}).get('messages') or []:
         for a in store.list_attachments(m['MessageId']) or []:
@@ -540,7 +541,7 @@ def task_files(store, tid: int) -> list:
             seen.add(k)
             came.append({'id': f"attachment:{a['AttachmentId']}", 'name': a.get('Name') or 'a file', 'path': a.get('Path') or '', 'kind': 'attachment',
                          'attachment': a['AttachmentId'], 'size': a.get('Size') or 0, 'saved': bool(a.get('Path')),
-                         'chrome': bool(a.get('Inline')) and m.get('Channel') == 'email'})
+                         'chrome': mailfiles.chrome(a, m)})
     try: made = deliverables(listing(int(tid)))
     except Exception: made = []
     return came + made

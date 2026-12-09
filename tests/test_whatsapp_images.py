@@ -61,6 +61,26 @@ class APhotoArrivesTests(unittest.TestCase):
         self.assertEqual(len(atts), 1)
         self.assertEqual(atts[0]['ContentType'], 'image/png')
 
+    def test_the_agent_is_given_the_picture_by_its_id(self):
+        """A photo sent alone read "(no text - see the attachment)" and read_message listed no attachment under it: a chat's photo is
+        stored inline, and inline was hidden as an email's signature logo is - so the agent asked the owner to upload what was kept."""
+        from taskuary import agenttools, mailsearch
+        s, c = _store()
+        _poll(s, c, {'id': 'p10', 'name': 'Erin Blake', 'text': '', 'image': _photo(mkdtemp()), 'imageMime': 'image/png'})
+        m = s._rows("SELECT * FROM message WHERE Channel='whatsapp'")[0]
+        atts = mailsearch.message(s, m['MessageId'])['attachments']
+        self.assertEqual([a['name'] for a in atts], ['shot.png'])
+        # ...and that id opens it: the file itself handed into the task's files, where a CLI agent looks at a picture
+        with mock.patch('taskuary.outputs.take_in', lambda tid, paths: [f'kept/{Path(p).name}' for p in paths]):
+            out = agenttools.call(s, m.get('TaskId'), 'read_attachment', {'id': atts[0]['id']}, {})
+        self.assertIn('the file itself is among this task\'s files now: kept/', str(out))
+
+    def test_an_emails_inline_logo_is_still_not_listed_as_a_file(self):
+        from taskuary import mailfiles
+        self.assertTrue(mailfiles.chrome({'Inline': 1}, {'Channel': 'email'}))
+        self.assertFalse(mailfiles.chrome({'Inline': 1}, {'Channel': 'telegram'}))
+        self.assertFalse(mailfiles.chrome({'Inline': 0}, {'Channel': 'email'}))
+
     def test_triage_is_handed_the_picture_to_look_at(self):
         """The whole point: the classifier SEES the screenshot, instead of ruling on a caption."""
         s, c = _store()

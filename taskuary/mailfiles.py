@@ -9,8 +9,15 @@ from . import config
 def of_message(store, m: dict) -> list:
     "Message `m`'s files, then the documents it links to (linkdocs: what the last read found, never dialled out here)."
     from . import linkdocs
-    mail = str(m.get('Channel') or 'email').lower() == 'email'
-    return [att_row(a, mail) for a in store.list_attachments(m['MessageId'])] + [doc_row(d) for d in linkdocs.of_message(store, m['MessageId'])]
+    return [att_row(a, is_mail(m)) for a in store.list_attachments(m['MessageId'])] + [doc_row(d) for d in linkdocs.of_message(store, m['MessageId'])]
+
+
+# WHICH OF A MESSAGE'S FILES IS NOT ONE SENT, said once for every reader (the page, the task's files, read_message by either AI road): a
+# picture inline in an EMAIL is its chrome - a signature's logo. A chat's photo is stored inline too and IS the message: listed to the page
+# and hidden from read_message, a picture sent alone read "(no text - see the attachment)" over no attachment the agent could open.
+def is_mail(m: dict) -> bool: return str(m.get('Channel') or 'email').lower() == 'email'
+def chrome(a: dict, m: dict) -> bool: return bool(a.get('Inline')) and is_mail(m)
+def sent(store, m: dict) -> list: return [a for a in store.list_attachments(m['MessageId']) or [] if not chrome(a, m)]
 
 
 def att_row(a: dict, mail: bool = True) -> dict:

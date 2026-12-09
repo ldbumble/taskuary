@@ -426,6 +426,27 @@ def test_a_start_his_press_queued_stands_starting_from_the_press_and_is_the_turn
     assert len(turns()) == 1, 'a second press while it starts puts up nothing more'
 
 
+def test_a_turns_clock_is_its_rows_from_his_press_through_every_part_and_never_a_turn_before_it():
+    """ONE CLOCK, ON THE TURN'S ROW (the owner, 2026-12-08: "no more things stored in different places"): his press's time stood in a dict of
+    the process (general.PRESSED) beside the row the same start wrote, and a coding session kept a third copy. The clock is the row's: from
+    his press, kept as the turn goes on under a message that came in, and a turn a mail began later runs from its own start, never his old press."""
+    from taskuary import conversation, general
+    s, tid = world()
+    assert not hasattr(general, 'PRESSED'), 'no second copy of the clock in the process'
+    pressed = time.time() - 30
+    turnend.start(s, tid, at=pressed)
+    conversation.hear(s, tid, turn=True)
+    assert general.turn_started(s, tid) == pressed, 'from his press'
+    chatlog.step(s, tid, 'sid1', 'c1', {'k': 'tool', 'what': 'Read the vendor list'})
+    chatlog.put(s, tid, 'arrival', 'm:9', {'at': '2026-12-09 09:00:00', 'text': 'One more vendor'}, src='message:9')
+    assert len(s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))) == 2 and general.turn_started(s, tid) == pressed, \
+        'the turn went on under the arrival, its clock the same'
+    turnend.unstart(s, tid); turnend.close_row(s, tid, chatlog.open_turn(s, tid)['Key'], 'done')
+    assert general.turn_started(s, tid) is None, 'over: no clock'
+    conversation.hear(s, tid, turn=True)
+    assert general.turn_started(s, tid) > pressed + 20, "a turn nothing pressed runs from its own start"
+
+
 def test_his_line_under_a_held_turn_keeps_the_turn_drawn_under_it_when_the_next_turn_begins():
     """The evals' frames, 2026-12-04: a draft to Gail waited, holding its turn at that call; his line "why did you say Friday?" was heard
     while the turn was still at work, so the rest of it went on under his line (a part of its own, at work). That turn then ended with
@@ -627,7 +648,6 @@ def test_a_held_browser_step_and_the_reply_beside_it_each_stand_where_they_were_
     cards = [c for x in items for c in x.get('cards') or []]
     assert [(c['review'], c['status']) for c in cards] == [(act, 'pending')]
     s.decide_review(act, 'approved', None, 'owner')
-    general.PRESSED.pop(tid, None)
     from taskuary import cardqueue
     cardqueue._SEEN.clear()
     items = chatlog.read(s, tid)['items']

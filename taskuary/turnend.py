@@ -107,7 +107,7 @@ def stop(store, tid: int) -> bool:
     from . import general, terminal
     # ...ONCE A TURN (walk 5, 2026-11-22: Stop pressed fast wrote "You stopped the agent" 10 times): by the turn's clock; with none, a few seconds
     with _STOP_LOCK:
-        began, was = general.turn_started(tid), STOPPED_AT.get(tid, 0)
+        began, was = general.turn_started(store, tid), STOPPED_AT.get(tid, 0)
         if was and (was >= began if began else time.time() - was < STOP_AGAIN): return True
         STOPPED_AT[tid] = time.time()
     s = general.session_for(tid)
@@ -121,7 +121,6 @@ def stop(store, tid: int) -> bool:
     # them takes them as it begins (send_prompt), already heard
     if isinstance(s, general.GeneralSession) and (rows := [r for r in store.list_comments(int(tid), internal=True) if r.get('ActorType') == general.WAITING_TYPE]):
         from . import conversation
-        general.PRESSED[tid] = time.time()
         with store.lock: conversation.hear(store, tid, rows, standing=True); start(store, tid)       # ...one step: the turn under them is a start's from its first read
     return True
 def stopped_start(store, tid: int) -> bool:
@@ -192,6 +191,8 @@ def start(store, tid: int, at: float = None, behind: bool = False) -> None:
         with store.lock:
             ahead(store, tid, at)
             if not (t := chatlog._live(store, tid)): return
+            # ...and its clock is his press, on the row it stands behind - kept through every row the turn goes on in (go_on_, began)
+            if not behind: store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**json.loads(t['Body'] or '{}'), 'began': at or time.time()}), t['Id'])); store.cx.commit()
             d = _BEHIND.setdefault(store, {}); was = d.get(tid)
             # ...a start already waiting behind this turn still waits behind it, however far the turn has got
             d[tid] = (t['Key'], behind or t['State'] != 'starting' or bool(was and was[0] == t['Key'] and was[1]))
@@ -245,7 +246,8 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
     b = json.loads(last['Body'] or '{}') if last else {}
     live = bool(last) and last['State'] in LIVE
     new = {**({'cont': last['Key']} if last else {}), 'started': time.time(), **(body or {}),
-           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')), ('waits_on', live and b.get('waits_on'))) if v}}
+           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')), ('waits_on', live and b.get('waits_on')),
+                                ('began', live and (b.get('began') or b.get('started')))) if v}}
     behind = live and (e := (_BEHIND.get(store) or {}).get(int(tid))) and e[0] == last['Key'] and _BEHIND[store].pop(int(tid))
     if live: close_row_(store, last, 'done')
     if behind: _BEHIND[store][int(tid)] = (key, behind[1])           # ...a start in flight stands behind the row its turn goes on in
@@ -304,6 +306,11 @@ def release(store, tid: int) -> bool:
         store.cx.execute("UPDATE chatlog SET State='working', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), t['Id'])); store.cx.commit()
     chatlog._poke(store, tid)
     return True
+def began(store, tid: int):
+    """WHEN THE TURN OPEN ON TASK `tid` BEGAN - his press that wrote its row (start), else its own start - through every row it went on in
+    (go_on_ `began`): the turn's one clock, kept on its row, never a mark of the process that a restart loses or a later turn reads. None with none open."""
+    with store.lock: b = _open_(store, tid)[1]
+    return b.get('began') or b.get('started')
 def held(store, tid: int):
     "What the turn at work on task `tid` is held at (hold's `on`), None where it is not held - read from its row."
     with store.lock: t, b = _open_(store, tid, "State='needs_him'")

@@ -376,9 +376,9 @@ def _moment(tid: int) -> str:
     from . import codingchat, general, presswait, workflows
     s, lv = general._live_of(tid), codingchat._live(tid)
     held = [str(r) for r in presswait._held_now()]
-    if not (s or lv or held or workflows.at_work(tid) or general.HANDED.get(tid) or general.PRESSED.get(tid)): return ''
+    if not (s or lv or held or workflows.at_work(tid) or general.HANDED.get(tid)): return ''
     owes = getattr(s, 'owes_stop', None)
-    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), general.PRESSED.get(tid), bool(general.HANDED.get(tid)), workflows.at_work(tid),
+    now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), bool(general.HANDED.get(tid)), workflows.at_work(tid),
            general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None, held]
     return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:8]
 
@@ -2238,7 +2238,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     sid = getattr(lv, 'sid', '') or getattr(live, 'sid', '') or ''
     need = taskstate.needs_owner(ask, taskstate.browser_acts(store, tid), sid)
     return {'pending': pend, 'needsOwner': need, 'page': taskstate.owner_page(need, sid), 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
-            'started': general.turn_started(tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
+            'started': general.turn_started(store, tid) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have

@@ -352,7 +352,7 @@ def run_kept(store, tid: int) -> bool:
     if kept and origin.keeps_him(store, tid): return False         # a task a stranger's mail started: his lines wait behind its Trust (origin.his_own)
     if not kept or not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting') or not provider_options(store): return False
     w = kept[0]
-    PRESSED[tid] = time.time(); turnend.start(store, tid)
+    turnend.start(store, tid)
     def go():
         try: _start_line(store, tid, t, w['text'], w['files'], 'owner', w.get('line'), w['id'], {})
         except Exception as e: logger.warning(f'task {tid}: the lines that waited did not start their turn - {e}')
@@ -3750,7 +3750,6 @@ class GeneralSession(Session):
 # agent comes up (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there should be no difference").
 # What stays here is what that row cannot carry yet, each read by a file this change does not reach:
 OPENING = turnend._BEHIND    # ...the starts this process stands behind, by the name a locked test's teardown clears (tests/contract)
-PRESSED = {}                 # task id -> when the owner pressed the line that started the turn in flight: that turn's clock (turn_started; acpcoding reads it)
 # ...AND A MAIL HANDED TO IT IS AS A TYPED LINE (the owner, 2026-11-13: "if a new message comes in, it's like typing"): a line that joined the
 # thread was handed to the chat agent at rest (ingest._pass_general) and waited seconds for the rest of a burst before its turn began, and
 # in between the task read "agent done", Mark done lit, over a mail owed an answer. At work from the hand-over until the pass is through
@@ -3881,10 +3880,10 @@ def working(store, tid: int, said: bool = False) -> bool:
     "`said`: by its session's own word (waits), for what is decided of the session itself; every surface reads `rests`."
     s = _live_of(tid)
     return starting(store, tid) or (s is not None and not (waits if said else rests)(store, s)) or line_pending(store, tid, s)
-def turn_started(tid: int):
-    "The clock of the turn at work: from the press that began it (PRESSED), else the session's own start of it."
+def turn_started(store, tid: int):
+    "The clock of the turn at work: its row's (turnend.began - the press that began it), else the session's own start of it."
     s = _live_of(tid)
-    return PRESSED.get(tid) or getattr(s, 'turn_at', 0) or (getattr(s, 'last', 0) if getattr(s, 'busy', False) else 0) or None
+    return turnend.began(store, tid) or getattr(s, 'turn_at', 0) or (getattr(s, 'last', 0) if getattr(s, 'busy', False) else 0) or None
 
 
 def kept_held(ref: str, out) -> str:
@@ -3898,7 +3897,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
     a closed task opens again (reopen), the line is kept as the owner's (wait_line - a read a millisecond later draws it), the turn is at work
-    (turnend.start, from the press - PRESSED), and only then does the kind's own starter take it: a chat's turn (say_line) or a coding session's
+    (turnend.start, its clock the press), and only then does the kind's own starter take it: a chat's turn (say_line) or a coding session's
     next prompt, the session woken or reopened as needed (waitroom.deliver). How a process starts, its callbacks and its cards are the kind's;
     nothing before them is. NOTHING IS FETCHED FIRST (the owner, 2026-11-16: "tell me what to do and i will do it" drew "The newest mail could not
     be read first" over his own typed line): what he types is his, and mail that comes meanwhile reaches the agent as it arrives (waitroom).
@@ -3938,7 +3937,6 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # line under the stop, kept unheard it went down by the box, and came back up seconds later when the stopped turn ended. It begins the
     # next turn as a line that waited at the stop does (stop_turn) - heard now, taken when the session is free (send_prompt waits its lock)
     rest = not working(store, tid, True) or getattr(session_for(tid), 'letting_go', lambda: False)()
-    if rest: PRESSED[tid] = time.time()       # the turn's clock: the press
     # ...AND HIS LINE NEVER WAITS ON IT (the owner's live task, 2026-11-12: a chat poll held its lock, the start waited 45 s on it and was
     # refused, and his line came back red with "messages are still syncing ... try again" glued to it): the line is kept and heard first,
     # the sync runs in the start (_start_line), and a sync that cannot be done goes on from what is stored, said in one plain line
@@ -4026,7 +4024,6 @@ def answered(tid: int, n: int = 1, every: bool = False, store=None):
     # ...`store`: the caller's; a session that holds none to give (acpcoding) is answered on its own, else wherever the start stands
     st = getattr(_live_of(tid), 'store', None)
     if not every and st is not None and waiting_lines(st, tid): return
-    PRESSED.pop(tid, None)
     if (st := store or st) is not None: turnend.unstart(st, tid)
     else: turnend.unstart_any(tid)
 

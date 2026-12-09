@@ -892,7 +892,7 @@ def no_handed_carryover():
     stand-in thread that never let go left the next test's task 1 "agent working", and the rail, which reads the one task state
     (funnel.one_state), drew every row of it at work (the release CI, 2026-11-20)."""
     from taskuary import general
-    marks = (general.HANDED, general.PRESSED)
+    marks = (general.HANDED,)
     for m in marks: m.clear()                 # ...a stand-in's thread of the test before can still be letting go: each test starts with none
     yield
     for m in marks: m.clear()

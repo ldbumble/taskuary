@@ -153,7 +153,11 @@ def test_random_writes_carry_only_untouched_stamps_and_every_stamp_is_the_cold_o
     rng, carried, n, kinds = random.Random(20261020), 0, 100, set()
     other = sqlite3.connect(str(tmp_path / 'carry.db'))
     real = fp._backings
+    from taskuary import chatlog
     for step in range(60):
+        # ...the last write's own pass landed (the chat log's worker judges its task - origin.judge - a beat after it): between the warm
+        # present and the cold one it moved what both stamp
+        assert chatlog.settled(30)
         p = funnel.build(s, keep_surfaced=True)
         assert p['items']
         calls = []

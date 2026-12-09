@@ -3547,7 +3547,7 @@ def _spawn(fn, *args, **kw):
             finally:
                 if typed: _typed(a[1], mid)
                 turnend.unstart(a[0], a[1], handed=True)
-    threading.Thread(target=fn, args=args, kwargs=kw, daemon=True).start()
+    threading.Thread(target=fn, args=args, kwargs=kw, daemon=True, name=f"spawn-{getattr(fn, '__name__', 'start')}").start()
 
 
 def own_ask(m: dict) -> str:

@@ -2948,11 +2948,13 @@ def tell(t, text: str, done=None) -> str:
     return 'typed into'
 
 
-def session_for(task_id):
+def session_for(task_id, store=None):
     """This task's session OBJECT - the live one if there is one, else the most recent that has
     not been reaped yet. Unlike for_task, an exited session counts: its scrollback is exactly
-    what wrapping up needs to read."""
-    mine = [x for x in list(SESSIONS.values()) if x.task_id == task_id]
+    what wrapping up needs to read. `store`: only a session of that store's task - task ids are a
+    store's own, and one process can hold sessions of two stores (CI, 2026-12-09: another store's
+    task 1 answered for this one's, and its scrollback was wrapped as this task's work)."""
+    mine = [x for x in list(SESSIONS.values()) if x.task_id == task_id and (store is None or getattr(x, 'store', None) in (None, store))]
     return next((x for x in mine if x.alive), None) or (max(mine, key=lambda x: x.started) if mine else None)
 
 
@@ -2961,7 +2963,7 @@ def transcript_for(store, task_id) -> tuple:
     otherwise the one the last session filed when it ended. Wrapping up must not depend on a
     pty still being around - the work happened either way, and a task you cannot close out is
     the worst of the two failures."""
-    t = session_for(task_id)
+    t = session_for(task_id, store)
     if t:
         text = harvest(t)
         # a session that has printed nothing yet (just opened, or spawn failed) must not shadow

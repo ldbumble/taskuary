@@ -123,8 +123,11 @@ def _sessions_and_browser_watchers_end_with_their_test():
     and a follower left polling Chrome made a later read route look like it reached the network."""
     import sys as _sys
     term = _sys.modules.get('taskuary.terminal')
-    had = set(term.SESSIONS) if term else set()
+    had, threads = set(term.SESSIONS) if term else set(), set(threading.enumerate())
     yield
+    # ...and a start the test set going on its own thread (ingest._spawn) is let finish first, or it files its session into the next test
+    end = time.monotonic() + 5
+    for t in [t for t in threading.enumerate() if t not in threads and t.name.startswith('spawn-')]: t.join(max(0, end - time.monotonic()))
     if (term := _sys.modules.get('taskuary.terminal')) is not None:
         for k in set(term.SESSIONS) - had: term.SESSIONS.pop(k, None)
     if (bv := _sys.modules.get('taskuary.browserview')) is not None:

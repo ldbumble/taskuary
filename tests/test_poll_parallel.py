@@ -148,6 +148,32 @@ class WriterProxyTests(unittest.TestCase):
             self.assertEqual(w.list_tasks(), [], "the store's methods still hop onto its one thread")
         finally: w.close(); s.close()
 
+    def test_a_hop_never_waits_on_its_writer_where_that_cannot_end(self):
+        """The owner's live app, 2026-12-09, hung on a restart's catch-up: an agent's session kept the poll's writer as its store, took the
+        store's lock through it (`with store.lock`, its hand-over) and hopped a read; the writer's thread was at a worker's insert, waiting on
+        that lock - neither moved again. A hop under the lock, a hop from the writer's own thread, and one after the poll closed it run here."""
+        import os, tempfile
+        from taskuary.store import SQLiteStore
+        d = tempfile.mkdtemp(); s = SQLiteStore(os.path.join(d, 't.db'))
+        w, got = channels._Writer(s), {}
+        def held():
+            with w.lock: w.set_setting('k', 'held', 't'); got['held'] = w.get_setting('k')
+        def nested(): got['nested'] = w.do(lambda: w.set_setting('k', 'nested', 't') or w.get_setting('k'))
+        def ingested(): w.set_setting('k', 'worker', 't'); got['worker'] = 1
+        try:
+            for f in (held, nested):
+                t = threading.Thread(target=f, daemon=True); t.start(); t.join(10)
+                self.assertFalse(t.is_alive(), f'{f.__name__}: a hop that waits on its own writer never ends')
+            with w.lock:                     # ...a worker's write already at the writer while the lock is held: it waits, and then lands
+                t = threading.Thread(target=ingested, daemon=True); t.start(); t.join(0.3)
+                w.set_setting('k', 'under', 't')
+            t.join(10); self.assertEqual(got.get('worker'), 1)
+            w.close()
+            t = threading.Thread(target=lambda: got.update(closed=w.get_setting('k')), daemon=True); t.start(); t.join(10)
+            self.assertFalse(t.is_alive(), 'a hop kept past its poll waits on a queue nobody reads')
+            self.assertEqual((got['held'], got['nested'], got['closed']), ('held', 'nested', 'worker'))
+        finally: w.close(); s.close()
+
 
 if __name__ == '__main__':
     unittest.main()

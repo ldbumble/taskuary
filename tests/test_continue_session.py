@@ -1,6 +1,6 @@
 """Continue (A19, the owner, 2026-09-25): a pill on work an agent left - stopped, saved by you, or paused when
 Taskuary stopped - for coding and non-coding agents alike, with what to tell it as it picks up."""
-import json, unittest
+import json, threading, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -184,6 +184,27 @@ class OneRoadTests(unittest.TestCase):
         self.assertEqual(len(said), 1, 'the work he stopped goes on, on the AI he picked')
         self.assertIn('Make it look real', general.conversation_text(s, tid), 'carrying his line')
         turnend.unstart(s, tid)
+
+    def test_a_turn_that_failed_is_owed_work_and_a_pick_goes_on_with_it_once_on_every_road(self):
+        """The owner, 2026-12-09: "if you switch ai on top it did not continue". His line, its turn failed - its AI's budget used up - and
+        another AI picked at the task's head: the pick only switched, his line stood unanswered with nothing running. A failed turn is owed
+        work, as a stopped one is (rule 13): the pick starts the new AI on it, once, from the saved conversation - an AI card's road and a CLI's."""
+        from taskuary import clipool, general, terminal, workerstate as ws
+        for pick in ('connector:7', 'cli:codex', 'cli:claude'):
+            s = MemoryStore()
+            tid = s.create_task({'Title': 'Draft the vendor comparison', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
+            s.add_comment(tid, 'owner', general.USER_TYPE, 'Compare the three payroll vendors for Alex')
+            old, new = general.GeneralSession(s, tid), mock.Mock(alive=True, busy=False, sid='new', task_id=tid)
+            ws.record(s, tid, old.sid, 'working'); ws.record(s, tid, old.sid, 'failed', text="Payworth AI's monthly budget is used up")
+            said = []
+            ready = [{'pick': 'connector:7', 'label': 'HIPAA AI'}, {'pick': 'cli:codex', 'label': 'Codex CLI'}, {'pick': 'cli:claude', 'label': 'Claude Code'}]
+            with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {old.sid: old}), mock.patch.object(clipool, 'close'),                  mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready),                  mock.patch('taskuary.general.start_session', return_value=new) as start,                  mock.patch('taskuary.general.say_line', side_effect=lambda st, t, turn, *a, **k: said.append(turn)):
+                out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': pick}).json()
+                for t in [t for t in threading.enumerate() if t.name == f'continue-{tid}']: t.join(5)
+            self.assertTrue(out['continued'], pick); self.assertEqual(start.call_args.kwargs['pick'], pick)
+            self.assertEqual(len(said), 1, f'the work its failed turn owed goes on, once, on {pick}')
+            self.assertTrue(said[0].endswith(continuity.RESUME_PROMPT), 'from the saved conversation')
+            turnend.unstart(s, tid)
 
     def test_a_question_standing_when_he_switches_the_model_stands_on_the_new_run(self):
         """His model switch closed the run that asked and started a new one: the question was the old run's, so it fell off his chat and the

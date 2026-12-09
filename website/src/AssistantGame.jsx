@@ -10,6 +10,7 @@ import api from "./api";
 import { kindLabel } from "./kinds.js";
 import { pollWhileVisible } from "./visible.js";
 import { onLive } from "./live.js";
+import { byTask, watchRuns } from "./liveRuns.js";
 import { isAgentKind } from "./autostart.js";
 import { mono } from "./theme.jsx";
 import { FileChips } from "./BoardView.jsx";
@@ -123,13 +124,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
     return () => { offTask?.(); offWorld?.(); };
   }, [active, load, loadWorld]);
   useEffect(() => {
-    const update = () => api.get("/api/runs/live").then(({ data }) => {
-      setLive(Object.fromEntries((data.data || []).map((run) => [run.TaskId, run])));
-    }).catch(() => {});
-    if (!active) return undefined;
-    update();
-    const interval = setInterval(update, 3000);
-    return () => clearInterval(interval);
+    return active ? watchRuns((rows) => setLive(byTask(rows)), true) : undefined;
   }, [active]);
   useEffect(() => active ? pollWhileVisible(() => setClock(Date.now()), 30000) : undefined, [active]);
   useEffect(() => active ? pollWhileVisible(loadWorld, 20000) : undefined, [active, loadWorld]);

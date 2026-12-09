@@ -40,8 +40,7 @@ import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, note
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
-import { pollWhileActive } from "./visible.js";
-import { liveUp, onLive, taskIdsOf } from "./live.js";
+import { onLive, taskIdsOf } from "./live.js";
 import { TAB, covers, mine, wroteBy } from "./liveSeq.js";
 import { fyiHeaders } from "./fyiBatch.js";
 import { adviceShown, stripWord } from "./advice.js";
@@ -101,7 +100,7 @@ import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
-import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, madeRow, placed, pressOnto, pulledRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
+import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, madeRow, nextBack, placed, pressOnto, pulledRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { STAYS, dropHeld, ghostsOf, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
@@ -1558,8 +1557,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (answer) { setWork([]); return answer; }
     throw new Error(`${ASSISTANT_NAME} stopped without an answer.`);
   }, []);
-  // ...answered, refused or stopped, a turn can change what the sync caption shows (wrote.js)
-  const turn = useCallback(body => turnOnce(body).finally(noteWrite), [turnOnce]);
+  // ...answered, refused or stopped, a turn he typed can change what the sync caption shows (wrote.js) - a walk's move (a row opened, Next,
+  // Back, a close) changes nothing it shows, and asked the sync status again at every press
+  const turn = useCallback(body => turnOnce(body).finally(() => { if (body?.mode === "say") noteWrite(); }), [turnOnce]);
 
   const loadState = useCallback(async () => {
     const epoch = chatEpoch.current;
@@ -1853,17 +1853,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // Writes push an event and force one fresh rebuild. The timer is only a disconnected-socket
   // safety net: rebuilding this multi-source pile every five seconds starved Board, Tasks and
   // Past chats behind work whose answer had not changed.
-  // It rebuilt the pile every 30 s even under a live socket. With pushes arriving the pile only needs
-  // what no write announces - a Later coming due - so every tenth tick; the chat is still read each tick
-  // (readChat). The first call is the tab becoming active, with the live listener off until then: a full read.
+  // The tab becoming active is a full read, the live listener off until then. After it the rail and the chat are read when a write says so
+  // (feed-changed, task-changed, chat-changed - and hello, the socket back or the window shown again). The one change no write announces is a
+  // Later coming due, read at its moment (funnelPile.nextBack): a tick read the chat every 30 s and the rail every five minutes for it
+  useEffect(() => { if (active && document.visibilityState !== "hidden") loadPile(false); }, [active, loadPile]);
+  const backDue = nextBack(pile?.items);
   useEffect(() => {
-    let n = 0, first = true;
-    return pollWhileActive(active, () => {
-      if (first || !liveUp() || ++n % 10 === 0) loadPile(false);
-      else readChat().catch(() => { /* the next tick reads again */ });
-      first = false;
-    }, 30000);
-  }, [active, loadPile, readChat]);
+    if (!active || !backDue) return undefined;
+    const t = setTimeout(() => loadPile(false), Math.min(2 ** 31 - 1, Math.max(1000, backDue - Date.now() + 1000)));
+    return () => clearTimeout(t);
+  }, [active, backDue, loadPile]);
   // A TURN FROM THE PHONE shows here as it happens: the dots while WhatsApp is being answered, and the words the
   // moment they are sent - it used to wait for the 30 s tick (the owner, 2026-09-24: "it takes 20 seconds from when
   // message is responded to in whatsapp to show up on the assistant")

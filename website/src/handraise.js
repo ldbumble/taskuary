@@ -8,10 +8,11 @@
 import { useEffect, useRef } from "react";
 import api from "./api";
 import { IDLE_WAITING } from "./ui.jsx";
-import { advanceHandRaises, claimHandRaise, handRaiseDue, loadHandRaiseState, nonOverlapping,
+import { advanceHandRaises, claimHandRaise, loadHandRaiseState, LOOK, nextLook, nonOverlapping,
   saveHandRaiseState } from "./handraiseState.js";
-import { liveUp, onLive } from "./live.js";
-import { dueMeetings, meetingId, rememberRung, rungBefore } from "./meetingAlert.js";
+import { runsAgain, watchRuns } from "./liveRuns.js";
+import { onLive } from "./live.js";
+import { AHEAD_MIN, dueMeetings, meetingId, nextLook as nextMeetingLook, rememberRung, rungBefore } from "./meetingAlert.js";
 
 export const SOUNDS = ["off", "chime", "bell", "knock", "pop"];
 
@@ -58,56 +59,48 @@ export async function desktopNotify(title, body, onClick) {
 // Watch every live agent; call onRaise({tid, ref, agent, title, asking, tail}) on the moment
 // a task's agent flips from working to waiting. The tracker is persisted so a fast question
 // seen on the very first poll rings once, while a reload cannot replay the same hand-raise.
-// `onRows(rows)`: every poll's live rows, so a queued hand whose session has gone can be let go (pruneHandRaises).
-export function useHandRaise(onRaise, every = 8000, onRows = null) {
+// `onRows(rows)`: every read's live rows, so a queued hand whose session has gone can be let go (pruneHandRaises).
+// ...on the one shared read of the live runs (liveRuns.js): asked as the socket says something moved, never by a clock of its own
+export function useHandRaise(onRaise, onRows = null) {
   const tracker = useRef(null);
-  useEffect(() => {
-    let alive = true, live = 0, last = 0;
-    const poll = nonOverlapping(async () => {
-      try {
-        last = Date.now();
-        const { data } = await api.get("/api/runs/live", { params: { lines: 4 } });
-        if (!alive) return;
-        live = (data.data || []).length;
-        let storage = null;
-        try { storage = window.localStorage; } catch { /* private mode */ }
-        if (tracker.current === null) tracker.current = loadHandRaiseState(storage);
-        onRows?.(data.data || []);
-        const next = advanceHandRaises(tracker.current, data.data || [], IDLE_WAITING);
-        tracker.current = next.state;
-        saveHandRaiseState(storage, next.state);
-        for (const raise of next.raises) {
-          if (claimHandRaise(storage, raise)) onRaise(raise);
-        }
-      } catch { /* the server is asleep; try again next tick */ }
-    });
-    poll();
-    const id = setInterval(() => alive && handRaiseDue({ live, socket: liveUp(), last }) && poll(), every);
-    // ...with none live, an agent's start is read as it is pushed (handRaiseDue)
-    const off = onLive(["task-changed", "run-tail"], () => { if (alive && !live) poll(); }, { wait: 1000, max: 5000 });
-    return () => { alive = false; clearInterval(id); off(); };
-  }, [onRaise, every, onRows]);
+  useEffect(() => watchRuns((rows) => {
+    let storage = null;
+    try { storage = window.localStorage; } catch { /* private mode */ }
+    if (tracker.current === null) tracker.current = loadHandRaiseState(storage);
+    onRows?.(rows);
+    const next = advanceHandRaises(tracker.current, rows, IDLE_WAITING);
+    tracker.current = next.state;
+    saveHandRaiseState(storage, next.state);
+    for (const raise of next.raises) {
+      if (claimHandRaise(storage, raise)) onRaise(raise);
+    }
+    // ...a change seen once (an unknown quiet screen, a row gone) is confirmed by the look after it
+    if (nextLook(next.state) === LOOK) runsAgain(LOOK);
+  }), [onRaise, onRows]);
 }
 
-// A MEETING FIFTEEN MINUTES OUT (meetingAlert.js): the calendar read every minute, onDue(event) once per meeting
-export function useMeetingAlerts(onDue, every = 60000) {
+// A MEETING FIFTEEN MINUTES OUT (meetingAlert.js): onDue(event) once per meeting. The calendar is read at the moment the next one comes
+// due and when a sync has ended (meetingAlert.nextLook) - behind another tab too - never every minute
+export function useMeetingAlerts(onDue) {
   const cb = useRef(onDue);
   cb.current = onDue;
   useEffect(() => {
-    let alive = true, st = null;
+    let alive = true, st = null, timer = 0;
     try { st = window.localStorage; } catch { /* private mode */ }
     const poll = nonOverlapping(async () => {
+      clearTimeout(timer);
+      let events = [];
       try {
-        const { data } = await api.get("/api/calendar/upcoming", { params: { hours: 1 } });
+        const { data } = await api.get("/api/calendar/upcoming", { params: { hours: AHEAD_MIN / 60 } });
         if (!alive) return;
-        const due = dueMeetings(data?.events, Date.now(), rungBefore(st));
-        if (!due.length) return;
-        rememberRung(st, due.map(meetingId), Date.now());
-        due.forEach((e) => cb.current?.(e));
-      } catch { /* the server is asleep or the calendar unread: try again next minute */ }
+        events = data?.events || [];
+        const due = dueMeetings(events, Date.now(), rungBefore(st));
+        if (due.length) { rememberRung(st, due.map(meetingId), Date.now()); due.forEach((e) => cb.current?.(e)); }
+      } catch { /* the server is asleep or the calendar unread: looked at again below, and when the socket is back */ }
+      if (alive) timer = setTimeout(poll, nextMeetingLook(events, Date.now(), rungBefore(st)));
     });
     poll();
-    const id = setInterval(() => alive && poll(), every);
-    return () => { alive = false; clearInterval(id); };
-  }, [every]);
+    const off = onLive("ingest-status", () => alive && poll(), { wait: 5000, max: 60000, hidden: true });
+    return () => { alive = false; clearTimeout(timer); off(); };
+  }, []);
 }

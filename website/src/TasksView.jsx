@@ -12,6 +12,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import api from "./api";
 import { completionTransition, cutAway, filterForSelectedState, remindWaiting, remindDay } from "./taskFilter.js";
 import { onLive } from "./live.js";
+import { watchRuns } from "./liveRuns.js";
 import { PANEL2, BORDER, DIM, FAINT, INK, card, ACCENT, PILL_COLORS, ALERT } from "./theme.jsx";
 import { PRIORITIES, level } from "./priority.js";
 import { StateChip, stateOf, TASK_STATES, asUtc, timeAgo, askedAgo, Empty, FilterPills, isWaiting, assignedAgent } from "./ui.jsx";
@@ -160,13 +161,11 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
   useEffect(() => {
     if (!active) return undefined;
     let sig = null;
-    const tick = () => api.get("/api/runs/live").then(({ data }) => {
-      const now = (data.data || []).map((r) => `${r.TaskId}:${isWaiting(r) ? 1 : 0}`).sort().join(",");
+    return watchRuns((rows) => {
+      const now = rows.map((r) => `${r.TaskId}:${isWaiting(r) ? 1 : 0}`).sort().join(",");
       if (sig !== null && now !== sig) loadTasks();
       sig = now;
-    }).catch(() => {});
-    tick(); const id = setInterval(tick, 3000);
-    return () => clearInterval(id);
+    }, true);
   }, [active, loadTasks]);
   const create = async () => {
     // A general task made HERE is the same thing the Board makes: a question with an answer

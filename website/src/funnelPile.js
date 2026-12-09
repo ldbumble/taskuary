@@ -2,7 +2,7 @@ import vocab from "../../taskuary/lanes.json" with { type: "json" };
 import { label } from "./buttons.js";
 import { says, subState } from "./laneSays.js";
 import { age, ago, band, minsSince } from "./timeWords.js";
-import { fmtDateTime } from "./dates.js";
+import { fmtDateTime, tsMs } from "./dates.js";
 import { LEVEL_META, LEVEL_ORDER, SECTION_WORDS, attentionBand, isUrgent, levelOf, notYet, onYou } from "./lanes.js";
 import { AGENT_SHOWN } from "./kinds.js";
 export { says, subState };
@@ -517,6 +517,10 @@ export const stillLeaving = (leaving, pile, onTable = null) => (leaving || []).f
   && !(x.at && Number(pile?.generated_at) > x.at)) || (!!x.tid && x.tid === onTable && !(pile?.items || []).some((i) => i.tid === x.tid)));
 // when a For later row comes back: its Remind me date (an open task walked past has no clock - it is back with the next walk)
 export const backAt = (item) => item?.back_at || item?.defer_until || null;
+// ...and WHEN THE RAIL NEXT CHANGES WITH NO WRITE: the soonest moment a row put off comes back (ms, 0 for none). The rail is read then -
+// every other change to it is a write, pushed (the owner, 2026-12-09: it was read every five minutes, and its chat every thirty seconds, for this)
+export const nextBack = (items, now = Date.now()) => (items || []).reduce((soon, i) => { const at = tsMs(backAt(i));
+  return at > now && (!soon || at < soon) ? at : soon; }, 0);
 // ...said by timeWords.bandUntil, and every other gutter age by timeWords.band - one rule for how a time reads
 // a GOAL's gutter is its date, not its age: for a goal the date is the clock (spec 2026-10-12)
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

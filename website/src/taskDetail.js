@@ -129,8 +129,9 @@ const pump = () => {
   if (!id) return;
   pumping = true;
   const at = now();
-  Promise.resolve(prefetchTask(feedApi, id, true)).then((d) => { if (!d) missed.add(id); })
-    .finally(() => { setTimeout(() => { pumping = false; if (!later) pump(); }, Math.min(2000, now() - at)); });
+  // ...a read that failed is asked again only once the socket speaks (the server back, a write to it), and the rows after it wait with it
+  Promise.resolve(prefetchTask(feedApi, id, true)).then((d) => { if (!d) missed.add(id); return !!d; })
+    .then((ok) => { setTimeout(() => { pumping = false; if (ok && !later) pump(); }, Math.min(2000, now() - at)); });
 };
 const soon = () => { clearTimeout(later); burst ||= now(); later = setTimeout(pump, now() - burst >= CEIL ? 0 : QUIET); };
 export const warmTasks = (tids) => { want = [...new Set((tids || []).map(Number).filter(Boolean))].slice(0, WARM); if (!later) pump(); };

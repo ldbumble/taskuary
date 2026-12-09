@@ -25,9 +25,8 @@ test('a five-minute running job stays running until the server reports completio
   status = { state: 'idle' };
   await h.tick();
   assert.equal(h.changes.at(-1).status.state, 'idle');
-  assert.equal([...h.timers.values()][0].ms, 30000);
+  assert.equal(h.timers.size, 0, "idle again: its next start is pushed, and nothing is read by the clock");
   h.observer.stop();
-  assert.equal(h.timers.size, 0);
   assert.equal(h.stopped(), true);
 });
 

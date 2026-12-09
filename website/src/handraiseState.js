@@ -1,5 +1,4 @@
 import { says, subState } from "./laneSays.js";
-import { restLook } from "./visible.js";
 import { shownAgent } from "./kinds.js";
 // Pure hand-raise state. Keeping this out of React makes the polling edge cases testable:
 // delayed responses, uncertain idle screens, vanished processes, and multiple live rows.
@@ -128,11 +127,20 @@ export const pruneHandRaises = (queue, rows) => {
 };
 export const dismissHandRaise = (queue) => (queue || []).slice(1);
 
-// WHEN THE HAND-RAISE WATCH READS AGAIN (stress round, 2026-11-18): every 8 s while any agent is live - a parked session is told by its
-// quiet, which no event says - but with none live there is nothing to raise, and an agent's start pokes the socket (task-changed,
-// run-tail), which reads at once. It read /api/runs/live every 8 s on every page at rest, ~8 of the ~16 requests an idle minute.
-// The slow look stays for a lost event, a hidden tab (whose wake-ups wait) and a socket that is down.
-export const handRaiseDue = ({ live = 0, ...look } = {}) => live > 0 || restLook(look);
+// WHEN THE HAND-RAISE WATCH LOOKS AGAIN BY ITSELF (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - it read
+// /api/runs/live every 8 s on every page for as long as any agent was live, 4069 reads in his log, most over sessions parked on him). A
+// write, a start and a session's output are pushed (task-changed, run-tail) and read as they come; what no event says is a session going
+// quiet at its prompt. So it looks by itself only while that can happen: LOOK ms on while a change it saw is not yet confirmed (an unknown
+// quiet screen, a row gone once), and while a session is at work at LOOK doubling with each look nothing was pushed before, to MOST. With
+// every session waiting on him, or none, it asks nothing: null.
+export const LOOK = 8000, LOOK_MOST = 64000;
+export const nextLook = (state = {}, rows = [], quiet = 0, idleWaiting = 45) => {
+  if (Object.values(state).some((s) => !s.ended && (s.candidate || s.missing))) return LOOK;
+  const calm = Math.min(LOOK_MOST, LOOK * 2 ** quiet);
+  // ...and a screen Taskuary cannot read parks by its quiet alone (terminal.stable_phase_of): looked at as that comes due
+  return (rows || []).filter((r) => r.kind === "session" && !(r.asking || (r.waiting ?? false))).reduce((ms, r) =>
+    Math.min(ms ?? calm, calm, r.phase === "working" ? calm : Math.max(2000, (idleWaiting + 1 - (Number(r.idle) || 0)) * 1000)), null);
+};
 
 // setInterval does not wait for promises. Without this gate, an older slow response can land
 // after a newer one and rewind the tracker, making the next poll ring again at random.

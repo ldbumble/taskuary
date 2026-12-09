@@ -1,5 +1,5 @@
 // A MEETING IS A NOTIFICATION FIFTEEN MINUTES BEFORE IT (the owner, 2026-11-09: "It should just be a notification ... a prepare button
-// ... 15 minutes before the meeting, not two hours"). The page reads the calendar every minute; a meeting that comes inside LEAD_MIN of
+// ... 15 minutes before the meeting, not two hours"). The page reads the calendar when it can have changed and when a meeting comes due (nextLook); a meeting that comes inside LEAD_MIN of
 // its start rings once - the hand raise's sound and desktop popup (handraise.js) - and a notice with Prepare (/api/calendar/prepare)
 // stands until it is pressed, closed, or the meeting has begun. The rail's row comes at the same minute (funnel.from_calendar).
 // Pure, so node's tests read it; the poll itself is handraise.js's useMeetingAlerts.
@@ -16,6 +16,17 @@ export const dueMeetings = (events, now, seen = new Set()) => (Array.isArray(eve
   const left = tsMs(e.start) - now;
   return left > 0 && left <= LEAD_MIN * 60000 && !seen.has(meetingId(e));
 });
+
+// WHEN THE CALENDAR IS LOOKED AT AGAIN, in ms from `now` (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - it
+// was read every minute on every page to learn that a meeting had come inside its fifteen): at the moment the soonest meeting it has not
+// rung for comes inside LEAD_MIN - a clock, set from what was read - else once what was read (the next AHEAD_MIN) is nearly used up. A sync
+// that ends is read too (handraise.js): what a calendar holds changes there
+export const AHEAD_MIN = 60;
+export const nextLook = (events, now, seen = new Set()) => (Array.isArray(events) ? events : []).reduce((soon, e) => {
+  if (!e || e.all_day || !e.start || seen.has(meetingId(e))) return soon;
+  const ring = tsMs(e.start) - LEAD_MIN * 60000 - now;
+  return ring > 0 ? Math.min(soon, ring + 500) : soon;
+}, (AHEAD_MIN - LEAD_MIN - 1) * 60000);
 
 // ...and a meeting rung is remembered for a day across reloads, so one meeting rings once
 const load = (st) => { try { const o = JSON.parse(st?.getItem(KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } };

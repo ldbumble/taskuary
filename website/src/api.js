@@ -5,7 +5,7 @@ import demoApi, { DEMO } from "./demoApi.js";
 import { keepDetail } from "./apiError.js";
 import { staleToken, UNLINKED_EVENT } from "./unlinked.js";
 import { record, recordAction } from "./lastError.js";
-import { answered, asked, isWrite, noteWrite, noteSetup } from "./wrote.js";
+import { answered, asked, movesSync, noteWrite, noteSetup } from "./wrote.js";
 import { TAB } from "./liveSeq.js";
 import { FYI_HEADER, fyiBatch } from "./fyiBatch.js";
 import { PREFER, hear, isPress, pressed, working } from "./pressRoad.js";
@@ -21,8 +21,8 @@ api.interceptors.request.use((c) => {
 });
 // A string to render, and the structure to act on, both kept - see apiError.js for why one
 // without the other put a red banner over a refusal the app already knew how to absorb.
-// Any write, answered or refused, may have changed what the sync caption shows (wrote.js).
-const wrote = c => { if (isWrite(c)) noteWrite(); };
+// A write to what the sync caption shows, answered or refused, asks its status again (wrote.movesSync).
+const wrote = c => { if (movesSync(c)) noteWrite(); };
 const readPress = (id) => api.get(`/api/presses/${id}`, { validateStatus: () => true }).then((r) => ({ status: r.status, data: r.data }));
 // ...a press answered "working" settles with what came of it, as the answer or the refusal its request would have been
 // ...within the patience its caller gave it (`timeout`), counted from the press as it always was: past it the press is unanswered, not failed

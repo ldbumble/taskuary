@@ -95,6 +95,7 @@ export function holdLive() {
 // audit). `max` is the ceiling - after that long waiting, the next event goes straight through.
 // ...and `wait` may be a function of the event: the rail waits out a burst of the page's OWN presses (their answers bring the rows) and
 // reads anything else at once - an event that waits for nothing sends the burst it joins straight through.
+// ...`hidden`: heard behind another tab too - the hand-raise watch rings BECAUSE he is elsewhere (handraise.js)
 export function onLive(kinds, fn, opts) {
   const want = new Set(!kinds ? [] : (typeof kinds === "string" ? [kinds] : kinds));
   const waitOf = typeof opts?.wait === "function" ? opts.wait : () => Number(opts?.wait) || 0, max = Number(opts?.max) || 0;
@@ -115,7 +116,7 @@ export function onLive(kinds, fn, opts) {
   const trails = typeof opts?.wait !== "function";
   let dueAt = 0;
   const got = (ev) => {
-    if (!visible()) { dirty = true; return; }
+    if (!visible() && !opts?.hidden) { dirty = true; return; }
     dirty = false;
     lastAt = Date.now();
     const wait = waitOf(ev);

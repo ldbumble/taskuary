@@ -13,7 +13,7 @@ import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onLive, touches } from "./live.js";
-import { REST_LOOK_MS, changes, looking } from "./visible.js";
+import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
 import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
@@ -405,8 +405,8 @@ export function useConversation(tid, on) {
   const going = !!list?.working;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
   // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
-  // tick while the socket is down; under it every 3 s at work and 30 s at rest (restLook: not every write a chat shows pokes - a comment
-  // does not). Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a minute of the list (stress round, 2026-11-18)
+  // tick while the socket is down; under it every 3 s at work. Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a
+  // minute of the list (stress round, 2026-11-18)
   // ...AND THE ROWS IT PUSHED AS IT WROTE THEM ARE PATCHED IN AT ONCE (the owner, 2026-11-23: words stream into their row, Zed- and Obsidian-
   // style): each run-tail's rows (chatlog.pushed) go into the list in place, by their own ids, once per animation frame - never a jump each
   // 600 ms read; the read still follows, and finds the same rows
@@ -422,7 +422,10 @@ export function useConversation(tid, on) {
   }, [tid]);
   useEffect(() => {
     if (!on) return undefined;
-    const [wake, stop] = looking(load, 600, going ? 600 : 5000, going ? 3000 : REST_LOOK_MS, liveUp);
+    // ...AND AT REST NOTHING IS READ BY THE CLOCK (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - 1359 reads of
+    // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
+    // hello as it comes back (live.js), which the listeners below read
+    const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
     const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
     return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);

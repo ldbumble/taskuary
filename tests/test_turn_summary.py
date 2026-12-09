@@ -241,7 +241,8 @@ def test_the_rows_recommended_move_reads_the_agents_own_word():
     assert rulebook.agent_word(s, tid) is None, 'no turn summary: nothing the agent said'
     turn(s, tid, f'Done.\n{block(on_you=[], nothing_left=True)}')
     assert rulebook.agent_word(s, tid) == 'nothing_left' and rulebook.recommended_task(s, tid)['verb'] == 'close'
-    turn(s, tid, f'Still Friday.\n{block()}')
+    # ...its end wakes its agent once with that fact (turnend.owes); here no wake starts, and its word stands on him
+    with mock.patch.object(general, 'to_agent', return_value=''): turn(s, tid, f'Still Friday.\n{block()}')
     assert rulebook.agent_word(s, tid) == 'on_you', 'a turn that left its job unmet with steps on him waits on him (contract: nothing owed left unsaid)'
 
 

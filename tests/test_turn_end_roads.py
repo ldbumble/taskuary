@@ -133,6 +133,24 @@ def test_a_turn_that_ends_over_a_card_he_wrote_past_wakes_its_agent_once_with_it
     assert told == [tid], f'woken once on {road}, with what it owes (rv{rid})'
 
 
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_that_ends_its_job_unmet_with_nothing_lit_is_never_done_on_every_road(road):
+    """The replay of real tasks, 2026-12-09: end_turn said nothing_left false and left its steps on him only as words (a form only the sender
+    had) - no card, no question, no check-back - and its turn ended "done": nothing lit and nothing running. Every road's end wakes it once
+    with that fact; the same end again wakes nobody, and the task reads waiting on him."""
+    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor form for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    told, ends, real = [], [], turnend.file
+    def spy(*a, **k): ends.append((r := real(*a, **k))['end']); return r
+    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'), \
+         mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
+        for _ in range(2):
+            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Read her mail.', 'nothing_left': False,
+                                                                        'on_you': ['the signed form - only Erin has it']}))
+            ROADS[road](s, tid, 'The form is still with Erin.', [])
+    assert ends[0] == 'working' and told == [tid], (road, ends, told)
+
+
 def test_a_cut_turn_is_one_record_on_every_road():
     s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin')
     for road in ('api', 'acp', 'hook'): turnend.cut(s, tid, f'r-{road}', road, 'stopped')
@@ -198,7 +216,8 @@ def _codex_turn(said: str, after: str = '', retry: bool = False):
         with mock.patch('time.time', lambda t0=time.time(): t0 + 2):
             chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm2', 'content': {'type': 'text', 'text': after}})
     turnend.file(s, tid, 'cx1', 'acp', after or said, answer=True)       # ...acp.prompt hands over what it said after its last call
-    t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][-1]
+    # ...its own turn: its job unmet with nothing that moves it, its end wakes its agent once (turnend.owes) - that next turn is not this one
+    t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][0]
     _codex_turn.turn = t
     return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told
 

@@ -696,11 +696,12 @@ def walk_pick(store, task: dict = None) -> str:
 
 
 def _unset_gateway(store, pick: str) -> bool:
-    "A `connector:<id>` pick on a PICKED_ONLY card that no brain setting names now."
-    from . import agents
+    "A `connector:<id>` pick on a PICKED_ONLY card that no brain setting names now: a job's AI, or a level's in AI routing or its backup."
+    from . import agents, brainroute
     if not str(pick).startswith('connector:'): return False
     c = next((c for c in store.list_connectors() if f"connector:{c['ConnectorId']}" == pick), None)
-    return bool(c) and c['Type'] in agents.PICKED_ONLY and not any(str(store.get_setting(k) or '').strip() == pick for k in agents.BRAIN_SETTINGS)
+    if not c or c['Type'] not in agents.PICKED_ONLY: return False
+    return pick not in {str(store.get_setting(k) or '').strip() for k in agents.BRAIN_SETTINGS} | {p for v in brainroute._levels(store).values() for p in (v['pick'], *v['backups'])}
 
 
 def default_pick(store, task: dict = None, level: bool = True) -> str:

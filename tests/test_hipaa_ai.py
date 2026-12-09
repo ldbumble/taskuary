@@ -513,6 +513,22 @@ def test_a_session_saved_on_hipaa_ai_follows_the_setting_once_it_is_put_back():
     assert general._unset_gateway(s, pick) is True and general.default_pick(s, s.get_task(tid)) != pick
 
 
+def test_hipaa_ai_set_for_a_level_in_ai_routing_keeps_the_conversation_saved_on_it():
+    """THE REAL-DATA WALK (2026-12-08): HIPAA AI was his AI for hard work in AI routing, and named in no job setting - so it read as set by
+    nobody, and a task's conversation saved on it opened on another CLI at its next turn. A level's AI or backup names it as surely as a job does."""
+    from taskuary import brainroute, general
+    s = MemoryStore(); cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']; pick = f'connector:{cid}'
+    s.save_connector({'ConnectorId': cid, 'Secret': 'hai-code-123', 'Active': 1}, 'owner')
+    tid = s.create_task({'Title': 'Confirm the firewall rules with Ray', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    s.save_session(tid, pick, 'gemini-4-neon', 'n1', 'k1')
+    s.set_setting(brainroute.LEVEL_KEY, json.dumps({'hard': {'pick': pick, 'model': 'gemini-4-neon'}}), 'owner')
+    assert general._unset_gateway(s, pick) is False and general.opening(s, s.get_task(tid))[0] == pick, 'his hard-work AI: resumed'
+    s.set_setting(brainroute.LEVEL_KEY, json.dumps({'normal': {'pick': '', 'model': '', 'backups': [pick]}}), 'owner')
+    assert general._unset_gateway(s, pick) is False, 'a backup names it too'
+    s.set_setting(brainroute.LEVEL_KEY, '{}', 'owner')
+    assert general._unset_gateway(s, pick) is True, 'named nowhere: set aside, as before'
+
+
 def test_a_turned_down_key_is_said_in_plain_words_never_the_raw_http_answer():
     "Walk 5, 2026-11-22: a connection's Test printed \"openrouter error 401 at https://... {\\\"error\\\": ...}\" - its status went unread."
     from types import SimpleNamespace

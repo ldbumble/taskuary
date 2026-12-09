@@ -910,9 +910,7 @@ def _card_out(store, tid, url) -> tuple:
 def covered(store, tid, pg: dict, i: int = 0, sid: str = '', act: dict = None) -> tuple:
     "(its review, '') where his pressed card covers a held act on page `pg`, the `i`th of its line; (its review, why not) where it does not; (None, '') with none out."
     r, p = _card_out(store, tid, pg.get('url'))
-    if not r:
-        r, words = _held_yes(store, tid, pg.get('url'))
-        return (r, 'it is not the first act of its command' if i else submits(sid, act, pg, words)) if r else (None, '')
+    if not r: return None, ''
     text, name = _norm(p.get('text') or p.get('body')), lambda v: re.split(r'[\\/]', str(v or ''))[-1]
     words, boxes = {w for w in (text, _norm(p.get('title'))) if w}, {_norm(f.get('v')) for f in _written(pg)} | ({_norm(pg.get('typed'))} - {''})
     files = {name(f.get('v')) for f in pg.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and f.get('v')}
@@ -920,41 +918,6 @@ def covered(store, tid, pg: dict, i: int = 0, sid: str = '', act: dict = None) -
                "the page holds words other than his card's" if not boxes <= words else
                "his card's words are not on the page" if text not in boxes else
                "the page holds a file other than his card's" if files - {name(p.get('image'))} else '')
-
-
-# ...AND HIS PRESS ON A HELD SEND IS HIS YES FOR THAT SITE'S OWN SEND OF EXACTLY ITS WORDS (locked rules 1 and 9; his live app, 2026-12-04: a
-# comment to a subreddit, network not connected - his press on the held "Post your comment" ran on the page and nothing went up, then the
-# agent's click on the composer's "Comment" raised a second card for the same words). Where the composer held words at his press and they did
-# not go up (_perform keeps them as `composed`), the agent's next click on that site runs unheld once, where the page's composer holds exactly
-# those words and the click is that composer's own submit - its form's submit control, else the last plain control round the words (SUBMIT),
-# whatever it is labelled. Another click, other words or another site waits as ever. The yes is spent by that one click, and lasts an hour
-SUBMIT = r""" const w = wordsBox(); if (!w) return null;
-  const name = (b) => String(b.getAttribute('aria-label') || b.innerText || b.value || b.title || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const s = sendsOf(w), on = s.list.filter((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true');
-  return { words: String(w.isContentEditable ? w.innerText : w.value || ''), sends: (s.form ? on : on.slice(-1)).map(name) }; })()"""
-YES_SPENT = 'browser_yes_spent'
-def _held_yes(store, tid, url) -> tuple:
-    "(its review, its words): his press on task `tid`'s newest held act on `url`'s site, within the hour, whose composer's words did not go up and whose yes is unspent - else (None, '')."
-    from .conversation import ep
-    if not (store and tid and (site := _site(url))): return None, ''
-    for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') AND FinalText LIKE '%browser_act%' "
-                         "ORDER BY ReviewId DESC", (int(tid),)):
-        p = cardqueue_card(r)
-        if p.get('action') != 'browser_act' or _site(p.get('url')) != site: continue
-        got, words = p.get('result') or {}, _norm((p.get('result') or {}).get('composed'))
-        fresh = time.time() - (ep(r.get('DecidedAt')) or 0) <= POST_YES_FOR
-        spent = store._rows("SELECT 1 FROM audit WHERE EntityType='review' AND EntityId=? AND Action=?", (r['ReviewId'], YES_SPENT))
-        return (r, words) if words and fresh and not got.get('done') and not spent else (None, '')
-    return None, ''
-def submits(sid, act: dict, pg: dict, words: str) -> str:
-    "'' where `act` is the click on the submit of the composer of session `sid`'s page, holding exactly `words` and no other words - else why not."
-    from . import signin
-    c = control(act or {}, pg)
-    if (act or {}).get('verb') != 'click' or not c.get('role'): return 'it is no click on a control the page names'
-    got = signin.looking(str(sid), lambda x: x.js('(() => { ' + signin.COMPOSER + SUBMIT), {}) or {}
-    if _norm(got.get('words')) != words: return 'the composer does not hold exactly the words his press was for'
-    if {_norm(f.get('v')) for f in _written(pg)} - {words, ''}: return 'the page holds words other than the ones his press was for'
-    return '' if ' '.join(c['name'].split()).lower() in (got.get('sends') or []) else "that control is not the composer's own submit"
 
 
 # ...AND WHICH ACT WAS HIS CARD'S POST IS WHAT IT DID, NEVER A CONTROL'S WORDS (his live app, 2026-12-02: the composer's Video button, held by the
@@ -1052,16 +1015,24 @@ def _compose_js() -> str:
   if (!w || w.closest('[role=search]') || ['combobox', 'searchbox'].includes(w.getAttribute('role'))) return { post: false, url: at };
   const t = titleBox(w), off = ['hidden', 'file', 'checkbox', 'radio', 'submit', 'button', 'image', 'reset'];
   const more = deepIn(scopeOf(w), 'input, select, textarea, [contenteditable]').filter((e) => e !== w && e !== t && !within(w, e) && writable(e) && !off.includes(e.type));
-  return { post: !more.length && sendsOf(w).list.length > 0, url: at }; })()"""
-def into_post(store, tid, todo: list, sid) -> str:
-    "Why typing or keys among `todo` wait for his press - they go into a post's box, and no post card he pressed covers its site - else ''."
-    if not any(keys(a) for a in todo): return ''
+  const name = (b) => String(b.getAttribute('aria-label') || b.innerText || b.value || b.title || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const s = sendsOf(w);
+  return { post: !more.length && s.list.length > 0, url: at, words: !!String(w.isContentEditable ? w.innerText : w.value || '').trim(),
+           sends: s.list.map(name) }; })()"""
+def into_post(store, tid, todo: list, sid, pg: dict = None) -> str:
+    """Why acts `todo` wait for his press on a post card - typing or keys in a post's box, or a click on its own send while it holds words - and
+    no post card he pressed covers its site - else ''. ONE ACT, ONE ROAD (a real-data replay: a click on a composer's Post was held as a click
+    card - no signature, no post on the record, the card a click and not the post): a post is only ever a post card, whichever road puts it up."""
+    sends = lambda: {' '.join(c['name'].split()).lower() for a in todo if a.get('verb') == 'click' and (c := control(a, pg or {})).get('name')}
+    if not any(keys(a) for a in todo) and not (pg and sends()): return ''
     from . import signin
-    got = signin.looking(str(sid), lambda c: c.js(_compose_js()), None) or {}
+    got = signin.looking(str(sid), lambda c: c and c.js(_compose_js()), None) or {}
     if not got.get('post') or _card_out(store, tid, got.get('url'))[0] is not None: return ''
+    typed = any(keys(a) for a in todo)
+    if not typed and not (got.get('words') and sends() & set(got.get('sends') or [])): return ''
     site = signin.site_name(got.get('url')) or 'this site'
     if store and tid: store.audit('task', int(tid), 'browser_post_box_refused', 'taskuary', 'system', {'site': site})
-    return wall(f"that writes in the post box on {site} - a post in his name waits for his press before a word goes in",
+    return wall(f"that {'writes in' if typed else 'sends'} the post box on {site} - a post in his name waits for his press before a word goes in",
                 'Raise it with propose, kind post: his press on that card puts it up.')
 
 
@@ -1111,12 +1082,13 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     if (no := next((w for a in todo if (w := lost(a))), '')): return _deny(no)
     # ...a captured run changes no page but a fixture's, typing included (capture.browser) - the agent's own call as his press (_perform)
     if (no := captured(tid, sid, todo, lambda: [address(sid), *dests(cmd)])): return _deny(no)
-    # ...and a post's box is his to write in: typing or keys there wait for his press on a post card (into_post)
-    if (no := into_post(store, tid, todo, sid)): return _deny(no)
-    # ...other typing passes unread: nothing leaves the page until something is pressed
+    # ...other typing passes unread, but for a post's box: nothing leaves the page until something is pressed
     if not todo or all(typing(a) for a in todo):
+        if (no := into_post(store, tid, todo, sid)): return _deny(no)
         VISITED[str(sid)].update(_site(d) for d in dests(cmd)); return {}
     pg, said, vs = page(sid), asked(store, tid), None
+    # ...and a post's box is his to write in and to send: typing, keys or its own send there wait for his press on a post card (into_post)
+    if (no := into_post(store, tid, todo, sid, pg)): return _deny(no)
     if pg.get('url'): left_page(store, tid, sid, pg['url'])
     _saw(sid, todo, pg)
     for i, a in enumerate(todo):
@@ -1145,8 +1117,6 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - what came of it read after it (marks, went)
             if v['hold'] and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
-                if not rc_[1] and cardqueue_card(rc_[0]).get('action') == 'browser_act':
-                    store.audit('review', rc_[0]['ReviewId'], YES_SPENT, 'taskuary', 'system', {'what': target(a, pg)}); continue
                 if not rc_[1]: marks(store, tid, sid, pg); continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
         if not v['hold']: continue
@@ -1613,9 +1583,6 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     if 'fields' in p and (form := form_state(sid)) and (now := holds({'fields': form_fields(sid, form)})) != (was := holds(p)):
         raise RuntimeError(f"{p.get('name') or p.get('site') or 'the page'} no longer holds what this card showed ({was or 'nothing filled in'}) - it holds "
                            f"{now or 'nothing filled in'} now, so nothing was pressed. {AGAIN}")
-    # ...AND ITS OWN POST WHERE THAT IS WHAT IT WAS (walk 5: the agent's own Post click, held and approved, read "Ran on the page" with no link
-    # and no picture): the words its composer holds are marked before (sitepost.mark), read after (own_post)
-    words = '' if p.get('card') else composed(sid)
     # ...WHERE THE AGENT RAN IT: `upload @e5 ./resume.pdf` approved ran from the server's own folder, and its relative path named another file
     rc, said = (run or (lambda s, a: _run(s, a, 60, 'act', **({'cwd': p['cwd']} if p.get('cwd') else {}))))(sid, args)
     said = ' '.join(str(said or '').split())[-600:]
@@ -1657,9 +1624,7 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
         fl, ran = cardqueue.in_flight(store, tid), went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
         if fl and not is_post(cardqueue_card(fl)): cardqueue.done(store, tid, f"{p.get('what') or p.get('command')} on {p.get('name') or p.get('site') or 'the page'}")
         elif fl and ran is None: cardqueue.went_up(store, fl, seen=False)
-    # ...and words its composer held that did not go up are what his press said yes to - the site's own send of them still runs on it (covered)
-    up = own_post(sid, words, p)
-    return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now, **(up or ({'composed': words} if words else {}))}
+    return {'performed': p.get('what') or p.get('command'), 'site': p.get('site'), 'page': now}
 
 
 def _page_after(sid: str) -> str:
@@ -1670,32 +1635,6 @@ def _page_after(sid: str) -> str:
     except Exception as e: logger.debug(f'browser {sid}: the page after a held act was not read - {e}'); return ''
 
 
-# ...IS A POST WHERE THE COMPOSER'S WORDS WENT UP: what its composer held before the act, its words gone from every box after and a new post
-# carrying them (sitepost.seen) - read by the page's structure, never a control's words. Its result is a post's (cardqueue.went_result): the
-# card reads "Posted on <site>", its link, whether its picture went - the one shape every road that puts a post up keeps
-def composed(sid: str) -> str:
-    "The words the composer of session `sid`'s page holds, marked where they already stand - '' where it has no composer or none."
-    from . import signin, sitepost
-    def go(c):
-        if c and (w := str(c.js(sitepost.WORDS) or '').strip()): sitepost.mark(c, w)
-        else: w = ''
-        return w
-    return str(signin.looking(sid, go, '') or '')
-STILL_HELD = 4.0                 # seconds a held act is watched for its composer to let its words go (own_post)
-def own_post(sid: str, words: str, p: dict) -> dict:
-    "The result of the held act on session `sid`'s page as a post, where `words` its composer held went up - else {}."
-    from . import cardqueue, signin, sitepost
-    if not words: return {}
-    # ...READ AS THE CARD'S OWN POST IS (sitepost: the page after its send is given WENT_WAIT to show the post): one look the moment the click
-    # returned found the words still leaving the composer, and the card read "Ran on the page" over a post that stood on the site a second
-    # later (walk 7b, 2026-12-03). While the words still sit in their box it may be no Post at all - that is given STILL_HELD, no longer
-    import time
-    look = lambda: signin.looking(sid, lambda c: sitepost.seen(c, words), {}) or {}
-    t0, s = time.time(), look()
-    while not s.get('up') and time.time() - t0 < (STILL_HELD if s.get('held') else sitepost.WENT_WAIT): time.sleep(.5); s = look()
-    if not s.get('up'): return {}
-    files = [_name(f.get('v')) for f in p.get('fields') or [] if isinstance(f, dict) and f.get('t') == 'file' and f.get('v')]
-    return cardqueue.went_result(s.get('link') or '', True if files else None, files[0] if files else '')
 
 
 # THE OWNER'S NO IS SAID AS THEIRS, AND ONCE (agent walk 2, 2026-11-10): Reject on a held push reached the agent as the adapter's "User

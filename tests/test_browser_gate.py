@@ -1593,31 +1593,6 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
     assert [p['args'] for p in held()] == [['click', '@e6']], 'named, the same press is held as ever'
 
 
-def test_the_agents_own_held_post_click_that_sent_its_composer_reads_as_the_post_it_was():
-    """Walk 5: the agent's own Post click, held by the browser gate and approved, read "Ran on the page" - no link, no picture. Where the
-    composer's words left it and a new post carries them, its card is that post: Posted on the site, with its picture, its link. A click that
-    sent nothing (the words still in the box) stays a click. Its composer is the invented one (testing.Composer), answering sitepost's scripts."""
-    from taskuary import card, signin, testing
-    words = 'The ledger export now rounds totals to cents.'
-    class Page(testing.Composer):
-        def js(self, e):
-            if e == sitepost.WORDS: return '' if self.clicked else self.typed.get('words', '')
-            return super().js(e)
-    c = Page(form=False, went='https://social.example/p/2'); c.typed['words'] = words
-    act = {'action': 'browser_act', 'name': 'Hearth', 'site': 'social.example', 'what': 'click the "Share" button', 'fields': [{'t': 'file', 'v': 'C:/files/ledger.png'}]}
-    with mock.patch.object(signin, 'looking', lambda sid, f, default=None: f(c)), mock.patch.object(bg, 'STILL_HELD', 0):
-        assert bg.composed('run1') == words
-        assert bg.own_post('run1', words, act) == {}, 'nothing sent: the words still in the box - a click, never a post'
-        c.clicked = 1
-        got = bg.own_post('run1', words, act)
-    assert got == {'browser': True, 'done': 'posted', 'url': 'https://social.example/p/2', 'picture': True, 'image': 'ledger.png'}, got
-    s = MemoryStore(); tid = s.create_task({'Title': 'Post the ledger change', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(act)})
-    s.decide_review(rid, 'approved', json.dumps({**act, 'result': {'performed': act['what'], **got}}), 'owner')
-    v = card.view(s, s.get_review(rid))
-    assert (v['post'], v['url'], v['words']) == ('posted', 'https://social.example/p/2', 'Posted on Hearth with its picture - https://social.example/p/2.'), v
-
-
 class NothingAfterHisNo(unittest.TestCase):
     def test_a_post_card_he_dismissed_never_leads_to_its_sites_sign_in(self):
         """Walk 42: he dismissed the Bluesky card, and the agent opened bsky.app and handed him its sign-in for that same post. His no stands
@@ -1653,15 +1628,12 @@ def test_his_press_on_a_held_submit_tells_its_agent_the_page_that_came_back():
     assert 'PR-7731' not in json.dumps(out), "the card says what ran, never the whole page"
 
 
-class HisPressOnAHeldSendIsTheSitesSubmit(unittest.TestCase):
-    """His live app, 2026-12-04: a comment to a subreddit, the network not connected. The agent's click was held as "Post your comment on Reddit
-    in r/<sub>", his press ran it - "Ran on the page", nothing went up - and the agent's click on the composer's own "Comment" raised a second
-    card for the same words. Locked rule 1: that one press is his yes for the site's own send of exactly those words. Where the composer held
-    words at his press and they did not go up, the next click on that site that is the composer's own submit - however it is labelled - while
-    the composer holds exactly those words runs unheld, once. Any other control, other words or another site waits for his press. Invented
-    people; the composer's structure (its words box, its submit controls) is read on the page (SUBMIT), stood in here."""
+class APostIsOnlyEverAPostCard(unittest.TestCase):
+    """A real-data replay: words stood in a composer, and the agent's click on its Post was held as a click card ("Post your comment on Reddit")
+    - his press ran a click, no signature went under it, the record said a click ran and not that a post went. One act, one road: the
+    composer's own send while it holds words is refused like typing there (into_post), and the agent raises the post card; any other control
+    is judged as ever. Invented people; the composer's structure (its words, its send controls) is read on the page, stood in here."""
     WORDS = 'Same here - the wheels wore out after a year, the frame is fine.'
-    BEFORE = '- textbox "Join the conversation" [ref=e5]\n- button "Bold" [ref=e6]\n- button "Comment" [ref=e7]'
     NOW = ('- textbox "Join the conversation" [ref=e9]\n- button "Bold" [ref=e10]\n- button "Comment" [ref=e11]\n- button "Reply" [ref=e12]\n'
            '- button "Delete" [ref=e13]')
 
@@ -1669,13 +1641,13 @@ class HisPressOnAHeldSendIsTheSitesSubmit(unittest.TestCase):
         from taskuary import connectorcatalog as cat
         self.thread = 'https://www.' + cat.by_type('reddit')['hosts'][0] + '/r/strollers/comments/abc/wheels/'
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer the stroller thread')
-        self.composer = {'words': self.WORDS, 'sends': ['comment']}
+        self.composer = {'post': True, 'words': True, 'sends': ['comment', 'reply']}
 
-    def check(self, ref, snap=None, url=None):
+    def check(self, ref):
         "One click on the page as the gate reads it - the judge reads every click as speaking for him. -> (the refusal or '', the cards waiting)."
-        pg = {'url': url or self.thread, 'open': True, 'elements': snap or self.NOW, 'name': 'Reddit', 'fields': [], 'typed': ''}
+        pg = {'url': self.thread, 'open': True, 'elements': self.NOW, 'name': 'Reddit', 'fields': [], 'typed': ''}
         speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Post your comment on Reddit in r/strollers'}
-        page = SimpleNamespace(js=lambda src: dict(self.composer))
+        page = SimpleNamespace(js=lambda src: {**self.composer, 'url': self.thread})
         bg._PAGES['run1'] = pg
         with mock.patch.object(bg, 'page', return_value=pg), verdict(speaks), mock.patch.object(bg, 'watch', None), \
              mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')), mock.patch('taskuary.signin.acting', lambda *a, **k: None), \
@@ -1683,46 +1655,19 @@ class HisPressOnAHeldSendIsTheSitesSubmit(unittest.TestCase):
             out = bg.check(self.s, self.tid, 'run1', f"agent-browser click '{ref}'", Brain(None))
         return (gate.reason(out) if out else ''), [r for r in self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))]
 
-    def pressed(self):
-        "Card 1: the agent's click held, then his press runs it on the page - the composer held the words, and nothing went up."
-        no, held = self.check('@e7', self.BEFORE)
-        assert no and len(held) == 1, (no, held)
-        pg = {'url': self.thread, 'open': True, 'elements': self.BEFORE, 'name': 'Reddit', 'fields': []}
-        with mock.patch.object(browserview, 'state', lambda sid, fresh=False: {'open': True, 'url': self.thread}), \
-             mock.patch.object(bg, 'held_tab', return_value=''), mock.patch.object(bg, 'page', return_value=pg), \
-             mock.patch('taskuary.signin.form_state', lambda sid: {}), mock.patch('taskuary.signin.acting', lambda *a, **k: None), \
-             mock.patch.object(bg, 'composed', lambda sid: self.WORDS), mock.patch.object(bg, 'own_post', lambda *a: {}), \
-             mock.patch.object(bg, '_page_after', lambda sid: ''), mock.patch.object(bg, 'outcome', lambda *a, **k: ''), \
-             mock.patch.object(bg, '_tell', lambda *a, **k: None), mock.patch.object(bg, '_run', lambda *a, **k: (0, 'Done')):
-            verdicts.decide(self.s, self.s.get_review(held[0]['ReviewId']), 'approve')
-        r = self.s.get_review(held[0]['ReviewId'])
-        assert r['Status'] == 'approved' and json.loads(r['FinalText'])['result']['composed'] == self.WORDS, r['FinalText']
+    def test_the_composers_own_send_holding_words_is_a_post_card_never_a_click_card(self):
+        for ref in ('@e11', '@e12'):
+            no, held = self.check(ref)
+            self.assertIn('sends the post box on', no); self.assertIn('propose, kind post', no)
+            self.assertEqual(held, [], 'no click card stands for a post')
 
-    def test_the_composers_comment_submit_runs_on_his_one_press_once(self):
-        self.pressed()
-        self.assertEqual(self.check('@e11'), ('', []), 'the composer\'s own "Comment" is the send his press was for - no second card')
-        no, held = self.check('@e11')
-        self.assertTrue(no and len(held) == 1, 'his yes went with that one send: a second send of it waits for his press')
-
-    def test_a_submit_labelled_reply_is_the_same_submit(self):
-        self.composer = {'words': self.WORDS, 'sends': ['reply']}
-        self.pressed()
-        self.assertEqual(self.check('@e12'), ('', []))
-
-    def test_any_other_control_other_words_or_another_site_still_waits(self):
-        self.pressed()
+    def test_another_control_or_an_empty_composer_is_judged_as_ever(self):
         no, held = self.check('@e13')
-        self.assertIn("not the composer's own submit", no); self.assertEqual(len(held), 1)
+        self.assertNotIn('post box', no); self.assertEqual(len(held), 1)
         self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
-        self.composer = {'words': self.WORDS + ' Edited.', 'sends': ['comment']}
+        self.composer['words'] = False
         no, held = self.check('@e11')
-        self.assertIn('does not hold exactly the words', no); self.assertEqual(len(held), 1)
-        self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
-        self.composer = {'words': self.WORDS, 'sends': ['comment']}
-        no, held = self.check('@e11', url='https://forum.vendor.example/t/strollers')
-        self.assertTrue(no and len(held) == 1, 'another site is no yes of his')
-        self.s._exec("UPDATE review SET Status='closed_unsent' WHERE TaskId=? AND Status='pending'", (self.tid,))
-        self.assertEqual(self.check('@e11'), ('', []), 'none of those spent his yes: the real submit still runs')
+        self.assertNotIn('post box', no); self.assertEqual(len(held), 1)
 
 
 def test_typing_or_keys_in_a_posts_box_wait_for_his_press_and_run_under_his_post_card():

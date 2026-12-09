@@ -2361,3 +2361,21 @@ class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
         self.assertTrue(err, said); self.assertIn('`todos`', said); self.assertNotIn('`items`', said)
         said, err = tool(self.tid, 'propose', kind='break_out', title='Disable an old login', todos=['t-none'])
         self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)
+
+
+def test_a_thank_you_that_came_in_mid_turn_is_told_and_the_agents_end_stands():
+    "A sender's acknowledgement arrives while the agent works; it reads it as needing no answer and ends: kept, told once, no new turn woken."
+    from taskuary import general, turnend, workerstate
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Upload the files', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'tell Ray the files go up tonight')
+    workerstate.record(s, tid, 'r1', 'working')
+    for t in ('comment', 'worker_event'): s._exec(f'UPDATE {t} SET CreatedAt=? WHERE TaskId=?', ('2026-12-08 09:00:00', tid))
+    mid = s.add_message({'TaskId': tid, 'ExternalId': 'ack-1', 'ConversationId': 'c-r', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                         'Subject': 'Re: Files', 'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SentAt': '2026-12-08 09:05:00',
+                         'BodyText': 'Great, thanks - will wait to hear from you.', 'Status': 'routed'})
+    summ = {'did': 'Told Ray; his thank-you needs no answer.', 'nothing_left': True}
+    said = agenttools.call(s, tid, 'end_turn', summ, {}).removeprefix(agenttools.DONE)
+    assert said.startswith('Kept') and said.count(f"Ray Colton's mail m{mid}") == 1, said
+    with mock.patch.object(general, 'to_agent') as wake: assert turnend.owes(s, tid, summ) is False
+    wake.assert_not_called()

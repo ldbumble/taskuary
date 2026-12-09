@@ -1678,18 +1678,18 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...ITS JOB UNMET, ITS CARD NEVER ANSWERED AND NOTHING IN FRONT OF HIM IS A DEAD END, SO THE TURN IS NOT ANSWERED "Kept." (five walks on
         # three brains, 2026-12-06: told the fact, each agent answered his question under the reply to Gail, said its goal was not met, and
         # stopped - nothing waited and the reply never went): its end is kept, and the call answers what is owed and the way on, as a failure
-        # ...AND SO IS A MAIL NOBODY ANSWERED, WHATEVER nothing_left SAYS (the HIPAA walk, same night: Gail's "could we move it to 11?" came in
-        # under the waiting reply, and the turn ended "nothing_left: true" over it) - one reading of what is owed (owed)
         # ...ITS CHECK-BACK SET NOW, THROUGH THE check_back TOOL'S OWN DOOR (walk 14, 2026-11-24): kept unread and answered "Kept", a
         # "Thursday 26 November" it could not read was set nowhere at filing, while the agent told the owner "On Thursday, I'll check"
         # ...AND ITS ANSWER IS WHAT WAS KEPT, NOTHING MORE (a Codex chat, 2026-12-02: told "it shows ... when your answer is filed", it wrote a
         # second message): nothing in it asks for more words - what it writes after is drawn like any words it says
-        o = owed(store, tid, met=a.get('nothing_left') is not False)            # ...one read, for what it says and whether it fails (left_open)
+        # ...A MAIL THAT CAME IN WHILE IT WORKED IS TOLD, NEVER REFUSED (the owner's written OK, 2026-12-08: a thank-you came in mid-turn, the agent
+        # read it as needing no answer, and end_turn refused it into drafting a reply): whether a mail wants an answer is the agent's to read
+        o = aside(store, tid, met=a.get('nothing_left') is not False)           # ...one read, for what it says and whether it fails (left_open)
         # ...AND WHAT THIS TURN PUT ON HIS SCREEN, FROM THE TRANSCRIPT (the Claude walk 2, 2026-12-07: "It's in my message above" over nothing
         # above, answer_is_result true, answered "Kept."): words its result claims to be, never drawn, are no result - said so, as a failure
         seen = on_screen(store, tid)
         on = f" On his screen from this turn since his line: {'; '.join(seen)}." if seen else f' {NOTHING_ON}'
-        said = KEPT + on + left_open(store, tid, o) + refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
+        said = KEPT + on + left_open(store, tid, o + came_in(store, tid)) +refused_now(store, tid) + (_end_check(store, tid, a['check_back'], doors, skip) if a.get('check_back') else '')
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
         if o: raise ValueError(said)
@@ -1848,15 +1848,16 @@ def left_open(store, tid, owes: list = None) -> str:
 # waited; it was told in propose's answer, the agent ended "nothing_left: true", and her mail stood unanswered under "agent done"): what end_turn,
 # left_open and the task's state all read - each from the records, never from words
 def owed(store, tid, met: bool = False) -> list:
-    """[{what, fact}] owed on task `tid`: its newest card where his line set it aside before he pressed or dismissed it - unless `met`, the agent
-    having read his line as settling it - and each mail a person wrote while its agent worked, after his last line, that nothing answered: no
-    card raised on it or since, no message of his own since, its status still as it landed. `what` is what his screen says, `fact` the agent's."""
+    """[{what, fact}] owed on task `tid`: its card set aside unanswered (aside) and, unless `met` - its agent having ended its job met over them -
+    each mail that came in while it worked that nothing answered (came_in). `what` is what his screen says, `fact` the agent's."""
+    return aside(store, tid, met) + ([] if met else came_in(store, tid))
+def _at(x): return str(x or '').replace('T', ' ')[:19]
+def aside(store, tid, met: bool = False) -> list:
+    "[{what, fact}]: task `tid`'s newest card his line set aside before he pressed or dismissed it - unless `met`, the agent reading his line as settling it."
     from .cardqueue import what
     from .channels import by_card
-    from .general import USER_TYPE
     from .proposals import greyed_by_input
-    from .wrapup import reads_reply_row
-    tid, out, at = int(tid), [], lambda x: str(x or '').replace('T', ' ')[:19]
+    tid, out, at = int(tid), [], _at
     cards = store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))
     r = next((c for c in reversed(cards) if c.get('Kind') != 'action'), None)
     # ...SAID AS WHAT HAPPENED TO IT (the owner, 2026-12-06: "The agent should say i never responded to the card so it should bring it back
@@ -1869,6 +1870,15 @@ def owed(store, tid, met: bool = False) -> list:
                     "when he wrote his line, as any waiting card does. Nothing went and no card stands in its place."
                     + (" His line has no words of yours yet: answer it first." if unanswered_aside(store, tid) else '')
                     + "\nNext: propose puts it in front of him again"})
+    return out
+def came_in(store, tid) -> list:
+    """[{what, fact}]: each mail a person wrote to task `tid` while its agent worked, after his last line, that nothing answered - no card raised on
+    it or since, no message of his own since, its status still as it landed. A fact: whether it wants an answer is the agent's to read."""
+    from .channels import by_card
+    from .general import USER_TYPE
+    from .wrapup import reads_reply_row
+    tid, out, at = int(tid), [], _at
+    cards = store._rows('SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))
     # ...a mail that came in once its agent was at work and after his newest line: what it was started on, or he spoke after, is its to judge
     t = store._one('SELECT (SELECT MIN(CreatedAt) FROM worker_event WHERE TaskId=?) AS began, (SELECT MAX(CreatedAt) FROM comment WHERE TaskId=? AND '
                    'ActorType=?) AS his', (tid, tid, USER_TYPE)) or {}
@@ -1882,8 +1892,8 @@ def owed(store, tid, met: bool = False) -> list:
         came = at(m['CreatedAt'])
         if any(x >= came for x in mine) or not reads_reply_row(store, m): continue
         who = m.get('FromName') or m.get('FromEmail') or 'somebody'
-        out.append({'what': f"{who}'s mail of {came[5:16]} - no answer", 'fact': f"{who}'s mail m{m['MessageId']} ({came[5:16]}) has no answer: it came in while you "
-                    "worked, after his last line, and no reply went to it and no card was raised since.\nNext: propose answers it; ask_owner puts it to him"})
+        out.append({'what': f"{who}'s mail of {came[5:16]} - no answer", 'fact': f"{who}'s mail m{m['MessageId']} ({came[5:16]}) came in while you worked, after his "
+                    "last line: nothing went to it and no card was raised since."})
     return out
 
 

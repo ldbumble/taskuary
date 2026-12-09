@@ -1,15 +1,14 @@
 """NOTHING OWED IS LEFT UNSAID - LOCKED (the owner, 2026-12-06: "all flaws fix like this and then lock").
 
-A mail that came in while the agent worked, after his last line, that nothing answered - no reply, no card raised on it or since - is owed.
-A turn may not end over it as if its job were done: end_turn fails with the fact and the way on, whatever nothing_left says. And a turn that
-ended with something owed, or with its job unmet, never reads "agent done": the task's one state says it waits on him, with its fact.
+A mail that came in while the agent worked, after his last line, that nothing answered - no reply, no card raised on it or since - is told
+to the agent once, in end_turn's answer, and the agent decides (the owner's written OK, 2026-12-08: "yes on the other locked contract test" -
+whether a mail wants an answer is a model's to read, never code's): its end is kept, and a turn that ended its job met over it reads done.
+A turn that ended with its job unmet never reads "agent done": the task's one state says it waits on him, with its fact.
 Real tools and the real state, no browser, no model. The people and the company are invented.
 
 THIS FILE IS THE OWNER'S: no agent edits it, or tests/contract/LOCK, without his written OK (tests/test_contract_lock.py holds its hash).
 A test here that fails is a broken product, never a test to adjust.
 """
-import pytest
-
 from taskuary import agenttools, general, taskstate, workerstate
 from taskuary.store import MemoryStore
 
@@ -36,17 +35,15 @@ def _she_writes_again(s, tid):
                           'BodyText': 'Sorry - could we move it to 11?', 'Status': 'routed'})
 
 
-def test_a_mail_that_came_in_under_the_card_is_never_ended_over():
+def test_a_mail_that_came_in_under_the_card_is_told_and_the_agent_decides():
     s, tid, m1, rid = _task()
-    _she_writes_again(s, tid)
+    m2 = _she_writes_again(s, tid)
     s.decide_review(rid, 'approved', 'Yes, Friday at 10.', 'owner'); s.set_message_status(m1, 'sent')
-    with pytest.raises(ValueError, match="Gail Moreno's mail[^$]*no answer[^$]*Next: propose"):
-        agenttools.call(s, tid, 'end_turn', {'did': 'Sent the reply.', 'nothing_left': True}, {})
-    # ...and the task reads as waiting on him, with the fact - never "agent done"
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent the reply to Gail.')
-    st = taskstate.standing(s, tid)
-    assert st['waits_on'] == 'you' and any('Gail Moreno' in w for w in st['what'])
-    assert taskstate.TaskState(s, tid=tid).key != 'agentdone'
+    said = agenttools.call(s, tid, 'end_turn', {'did': 'Sent the reply.', 'nothing_left': True}, {}).removeprefix(agenttools.DONE)
+    assert said.startswith('Kept') and said.count(f"Gail Moreno's mail m{m2}") == 1 and 'nothing went to it' in said
+    # ...and its end, its job met, is the task's: nothing owed on him
+    general.file_summary(s, tid, *reversed(general.read_summary(s, tid, general.with_marks(tid, 'Sent the reply to Gail.'))))
+    assert taskstate.standing(s, tid)['waits_on'] != 'you'
 
 
 def test_a_mail_answered_by_a_card_raised_after_it_is_not_owed():

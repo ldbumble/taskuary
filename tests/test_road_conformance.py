@@ -39,29 +39,6 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          **{k['name']: {'cli': k['name'], 'acp': bool(k.get('acp'))} for k in clis.KNOWN if k['name'] not in ('claude', 'codex')},
          'card-codex': {'cli': 'codex', 'acp': True, 'card': True},
          'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
-# ...AND THE API MODEL (OWN): a card no harness runs - Taskuary's own loop, an ACP agent in this process (apiagent.Agent) driven by the one
-# client and the one run every road above is (acp.ACPClient, agents.run_acp). Its stand-in is the card's model itself (Scripted): the same
-# script, played through the card's own function calling, the same log. Not in ROADS: it has no CLI, launch or adapter to hand a server to
-OWN = 'api-model'
-
-
-class Scripted:
-    "The stand-in model behind an API card: fake_road_cli's script, one step an answer of the card's `chat`, logged as that stand-in logs."
-    def __init__(self, log): self.log, self.at, self.asked = log, None, None
-    def __call__(self, *a, **k): return ''
-    def say(self, **kw):
-        with open(self.log, 'a', encoding='utf-8') as f: f.write(json.dumps(kw) + '\n')
-    def chat(self, msgs, tools, max_tokens, **kw):
-        from taskuary import apiagent              # ...its own hands (files, the web, a shell) are a CLI's own: never Taskuary's server's
-        if msgs[-1]['role'] != 'tool':                 # ...a turn begins: what its session was handed of Taskuary's, and whether it goes on
-            n = sum(1 for l in open(self.log, encoding='utf-8') if json.loads(l)['ev'] == 'turn') if Path(self.log).exists() else 0
-            self.say(ev='listed', names=sorted(x for t in tools if (x := t['function']['name']) in agenttools.TOOLS and (x == 'show' or x not in apiagent.LOCAL)), resumed=any(m['role'] == 'assistant' for m in msgs))
-            self.say(ev='turn', n=n, wire='chat'); self.at = iter(TURNS[n] if n < len(TURNS) else [{'say': 'Ok.'}])
-        else: self.say(ev='call', name=self.asked, answer=msgs[-1]['content'], error=msgs[-1]['content'].startswith(agenttools.NOT_DONE))
-        step = next(self.at)
-        if 'say' in step: return {'content': step['say']}
-        self.asked = step['call']
-        return {'content': None, 'tool_calls': [{'id': f"call-{step['call']}", 'function': {'name': step['call'], 'arguments': json.dumps(step['args'])}}]}
 
 # ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
 # (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours - in its
@@ -406,14 +383,6 @@ class World:
         real_start = next(c.cell_contents for c in general.start_session.__closure__ or () if getattr(c.cell_contents, '__name__', '') == 'start_session') \
             if general.start_session.__closure__ else general.start_session
         mp.setattr(general, 'start_session', real_start)
-        if road == OWN:
-            from taskuary import browserview, llm
-            brain = Scripted(self.log)
-            cid = next(c['ConnectorId'] for c in s.list_connectors() if c['Type'] == 'openai')
-            s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-123456789', 'Active': 1, 'ConfigJson': json.dumps({'model': 'gpt-x'})}, 'owner')
-            s.set_setting('assistant_ai', f'connector:{cid}', 'owner'); mp.setattr(llm, 'build_llm', lambda *a, **k: brain)
-            mp.setattr(browserview, 'installed', lambda: True)             # ...this task has the browser, as on every road
-            return self._serve(mp)
         r = ROADS[road]
         conn = {'cmd': r['cli'], 'args': list(clis.preset_args(r['cli']) or [])}
         if r['acp'] and clis.acp_adapter(r['cli']): conn['acp_cmd'] = FAKE + ['--acp']      # ...the adapter's place: claude-agent-acp, codex-acp
@@ -497,15 +466,6 @@ def test_every_road_runs_each_tool_once_holds_at_its_cards_and_keeps_it_all_when
     finally: w.close()
 
 
-def test_the_api_model_runs_the_same_lifecycle_through_acp_as_claude_and_codex(tmp_path, monkeypatch):
-    """CORE DESIGN FLAW 3 (the owner: "We run everything through ACP, it should just use that no?"): the API model's loop was a road of its
-    own - its steps a trace, his words mid-turn an ear, his Stop a switch - so a fix on the ACP road never reached it. The same scenario the
-    claude-acp and codex-acp cases above run, with the same assertions on the same records."""
-    w = World(OWN, tmp_path, monkeypatch)
-    try: lifecycle(w)
-    finally: w.close()
-
-
 @pytest.mark.parametrize('road', VENDOR)
 def test_a_road_its_vendors_binary_must_launch(road):
     pytest.skip(f'{road}: {VENDOR[road]}')
@@ -555,9 +515,7 @@ def lifecycle(w: World):
     assert until(lambda: w.said(SECOND), 10), f'{w.road}: its resumed words were never drawn'
     # ...resumed, never a fresh session: and its opening lists the tool found before, at once
     _, again = w.events('listed')
-    # ...but the API model's conversation is kept in this process (apiagent.KEPT), where a CLI keeps its own on disk: after a restart it is
-    # said again whole from the saved chat - the one thing of this lifecycle its road does another way, and every record below is the same
-    assert again['resumed'] == (w.road != OWN), f'{w.road}: his next line opened a fresh session, not the one it was working in'
+    assert again['resumed'], f'{w.road}: his next line opened a fresh session, not the one it was working in'
     assert set(again['names']) == core | {'todos'}, f"{w.road}: resumed it was handed {sorted(again['names'])}"
     assert not w.calls('todos')[0]['error'] and AGENDA in w.calls('todos')[0]['answer'], w.calls('todos')
     # ── EACH THING ONCE, BY TASKUARY'S OWN RECORDS ──
@@ -574,7 +532,7 @@ def lifecycle(w: World):
     assert (w.said(FIRST), w.said(SECOND)) == (1, 1), f'{w.road}: its words drawn {(w.said(FIRST), w.said(SECOND))} times'
     # ...and each turn's row is the turn's record: its State written by turnend alone, the wire it ran on kept on it
     assert not w.rogue, f"{w.road}: a turn's State written outside turnend: {w.rogue}"
-    wire = 'acp' if w.road == OWN or ROADS[w.road]['acp'] else 'live'
+    wire = 'acp' if ROADS[w.road]['acp'] else 'live'
     assert [json.loads(r['Body']).get('road') for r in w.log_rows('turn')] == [wire, wire], f"{w.road}: {[r['Body'][:300] for r in w.log_rows('turn')]}"
     # ...and nothing of a turn outlives it: the thread that stands by for his Stop ends with its turn (agents.run_acp - one stayed per turn)
     assert until(lambda: not [t for t in threading.enumerate() if t.name == 'acp-stop-backstop'], 5), f'{w.road}: a turn that ended left its stop standing by'
@@ -583,7 +541,7 @@ def lifecycle(w: World):
     assert not made, f'{w.road}: a call it had made was made again late: {made}'
     # ...and what its session put in place for it is gone with it: the CLI's own file is as it was found (agenttools.own_file)
     w.restart()
-    if w.road != OWN and (own := clis.row(ROADS[w.road]['cli']).get('mcp_file')):
+    if (own := clis.row(ROADS[w.road]['cli']).get('mcp_file')):
         [cwd] = {e['cwd'] for e in w.events('listed')}
         assert until(lambda: not (Path(cwd) / own).exists(), 10), f'{w.road}: {own} outlived its session'
 

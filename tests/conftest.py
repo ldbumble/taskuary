@@ -890,11 +890,30 @@ def no_opening_carryover():
 
 
 @pytest.fixture(autouse=True)
-def no_card_harness():
-    """An API card's agent runs on its harness CLI (harness.py) - found on this machine, or installed for it. A test's card keeps its own
-    loop and starts no install; tests/test_harness.py turns it on over stand-in CLIs."""
+def no_card_harness_install():
+    """An AI card's agent runs on its harness CLI (harness.py) in a test as it does for him - never on a loop of Taskuary's own. Only the
+    install a missing harness would start is left out here: a test's card whose harness is not on this machine waits for it, and one that
+    runs a card's turn brings the stand-in (card_agent)."""
     from taskuary import harness
-    harness.ON = False; harness._ROWS.clear(); yield; harness.ON = True; harness._ROWS.clear()     # ...and no test's card row is the next's
+    harness._ROWS.clear(); harness._TRIED.update(harness.HARNESSES); yield; harness._ROWS.clear()     # ...and no test's card row is the next's
+
+
+@pytest.fixture
+def card_agent(monkeypatch):
+    """EVERY AI CARD'S HARNESS IS THE STAND-IN ACP AGENT (tests/fake_acp_server.py): a card's turn takes the real road - harness.road, its
+    row, ACP - against it, the harness the card chose named on its row. Scripted as the stand-in's own tests script it (FAKE_ACP_*)."""
+    import json
+    from taskuary import agents, harness
+    fake = Path(__file__).parent / 'fake_acp_server.py'
+    def row(store, name, chosen=''):
+        if (cid := harness.card_id(name)) is None: return None
+        t, cfg, _ = harness._cfg(store, cid)
+        prof = {'cmd': sys.executable, 'args': [], 'acp': [str(fake)], 'acp_ok': True, 'cwd': str(fake.parent), 'card': cid, 'harness': harness.harness_of(cfg, t)}
+        return {'Name': name, 'Kind': 'general', 'Runner': 'cli', 'Config': json.dumps(prof)} if t else None
+    monkeypatch.setattr(harness, 'row', row)
+    monkeypatch.setattr(harness, 'where', lambda name, install=True: sys.executable)
+    monkeypatch.setattr(harness, 'version', lambda cmd: '')
+    monkeypatch.setattr(agents, '_resolve_cmd', lambda *a, **k: [sys.executable])
 
 
 @pytest.fixture(autouse=True)

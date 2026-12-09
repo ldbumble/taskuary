@@ -612,12 +612,6 @@ def _provider_options(store) -> list:
     return out
 
 
-def _web(brain) -> dict:
-    """An API brain looks things up with its provider's own web search (llm.ANTHROPIC_WEB / _responses_web) - the general
-    agent is research work, and on a CLI it always could. A CLI brain brings its own tools and takes no such option."""
-    return {'web': True} if getattr(brain, 'takes_web', False) else {}
-
-
 def brain_options(store, keep: str = '') -> list:
     """The brains a general hand-off can choose - one entry per CLI tool that runs here, then the API connectors. A hand-off
     asks which BRAIN runs the job; which PROFILE it is, is a separate question (the 2026-09-16 split)."""
@@ -3066,10 +3060,7 @@ class GeneralSession(Session):
             turn_said = str(delivery_instructions or '').strip()
             if not as_owner and text: user = f'{user}\n\n{text}'      # the instruction, carried but not attributed
             browser_tools, browser_env, browser_offer = False, None, False
-            # AN API CARD HAS NO SHELL - but it can call tools (apiagent.py): the browser is the server's to run for it, on the owner's own
-            # task. Which of hands, "the browser is not set up" or "this AI takes no tools" it gets is read once the brain is built (below)
-            run = self.road()           # ...an API card's agent on its harness CLI runs as that CLI does (harness.py)
-            api_hands = not run.startswith('cli:') and not is_dock(self.store.get_task(self.task_id))
+            run = self.road()           # ...an AI card's agent runs on its harness CLI, as that CLI does (harness.py)
             if run.startswith('cli:'):
                 # This is still the conversational Assistant, not a coding PTY. Give its headless
                 # CLI the same named browser session as the pane, and wait for the one background
@@ -3147,7 +3138,7 @@ class GeneralSession(Session):
                 from . import origin
                 try: hands = origin.launch_mode(self.store, self.task_id, _cli_of_pick(self.store, run)) != 'look'
                 except origin.Refusal: pass                 # ...its run refuses it, and says so where it starts (llm.make_cli_llm)
-            # ...and WHAT IT CAN DO HERE, in one fact (capabilities.fact) - on a CLI here, on a card below, where it knows what the card takes
+            # ...and WHAT IT CAN DO HERE, in one fact (capabilities.fact)
             from . import capabilities
             told = not is_dock(self.store.get_task(self.task_id)) and _origin_of(self.store, self.task_id) != 'stranger'
             if told and run.startswith('cli:'): late.append(capabilities.fact(self.store, 'all' if hands else 'look', self.pick))
@@ -3161,7 +3152,7 @@ class GeneralSession(Session):
             carded = tooled or (run.startswith('cli:') and cli_ in REPLY_TOOL_CLIS)
             markers = '' if carded or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
             # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
-            self.worded = bool(markers) and not api_hands
+            self.worded = bool(markers)
             if self.worded: system = f'{system}\n\n{markers}'
             # ...HIS SYSTEMS ARE FOUND ON DEMAND where the session has the tool for it (list_systems; walk 9, 2026-11-23: the Company Hub's
             # seven tools and its authority rule rode every task, whatever it was) - said here only to a session with no tools to ask with
@@ -3245,51 +3236,7 @@ class GeneralSession(Session):
             # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
-            from . import apiagent
-            looped, api_tools, api_box, card_fact, card_key = False, None, (), False, None
-            if api_hands:
-                # THE CLI'S TOOLBOX ON AN API CARD (the owner, 2026-11-09: "make sure hipaa thing matches capabilities of claude cli"): Taskuary's
-                # own tools through the same gated server a CLI session reaches (apiagent.tools_for), and the browser on the owner's own task.
-                # A stranger's task gets the stranger's tools alone, as its CLI would
-                from . import browserview
-                stranger = _origin_of(self.store, self.task_id) == 'stranger'
-                looped = apiagent.can(brain)
-                # ...on a computer with no browser yet too: Taskuary fetches its own behind the turn (browserruntime), and the first browser
-                # call waits for it (apiagent.run_tool) - the agent is never told to send the owner off to install one
-                coming = looped and not stranger and browserview.can_set_up()
-                if coming: browserview.set_up_soon()
-                browser = looped and not stranger and (coming or browserview.installed())
-                if looped:
-                    api_tools = apiagent.tools_for(self.task_id, self.sid, browser, stranger, hands=full_hands(self.store))
-                    # ...nothing to do with them (a stranger's task whose toolbox did not answer): the plain way, as before
-                    looped = any(t['function']['name'] != 'show' for t in api_tools)
-                if looped:
-                    # ...and ITS CONVERSATION SO FAR, where this is still the AI and the trust it was had under (as a CLI's id, above)
-                    from . import continuity
-                    card_key = (continuity.context_key(self.store, self.pick, self.model), stranger)
-                    # ...ITS SYSTEMS AS EVERY ROAD HAS THEM (the owner, 2026-11-29: "Even connectors should be progressive disclosure"): what is
-                    # connected now rides in find_tools' listing, and each system's operations come with find_tools or list_systems
-                    system = f'{system}\n\n{apiagent.TOOLS_BRIEF}\n\n{apiagent.where_line(self.store, self.task_id)}'
-                    # ...ONE WAY TO WRITE A REPLY, as on a CLI with the toolbox: propose, not the marker line beside it - and its own
-                    # search and tick the same (for_toolbox), swapped where the turn is asked
-                    api_box = tuple(apiagent.TOOLBOX.get((self.task_id, self.sid), ()))
-                if browser:
-                    browser_tools, browser_offer = True, not browserview.state(self.sid, fresh=True).get('open')
-                    system = f'{system}\n\n{apiagent.BRIEF}'
-                elif not stranger:
-                    # ...and where it cannot, the next real step as the owner's question - never "cannot be done from here" (2026-11-09)
-                    if self.browser_wanted and not apiagent.can(brain): self._remember_trace('progress', 'browser', browser_card(self.store, self.task_id, self.pick))     # true of a card that takes no tools, and only of it
-                    if apiagent.can(brain): system = f'{system}\n\n{apiagent.no_browser_line()}'
-                # ...and WHAT IT CAN DO HERE (capabilities.fact): a card that takes no tools hears it has words alone, one with tools what its
-                # own hands make - read off the tools it is offered - and only the AIs really here
-                if not stranger:
-                    from . import capabilities
-                    card_fact = True
-                    late.append(capabilities.fact(self.store, ('all' if full_hands(self.store) else 'look') if looped else 'none', self.pick,
-                                                  tools=[t['function']['name'] for t in api_tools or ()] if looped else ()))
-            # ...a card whose toolbox has the reply and email tools acts by them; one without writes its acts as marks (marker_lines)
-            if api_hands and markers and not (looped and 'propose' in api_box): system, self.worded = f'{system}\n\n{markers}', True
-            kept_conv = bool(self.cli_sid or (looped and apiagent.kept(self.task_id, self.sid, card_key)))
+            kept_conv = bool(self.cli_sid)
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)
             if self.cli_sid and news: self._remember_session()
@@ -3323,29 +3270,9 @@ class GeneralSession(Session):
             def files(u):
                 named = {str(Path(f).resolve()) for f in prompt_files(u)}
                 return with_files('', rest) if (rest := [r for p in paths if (r := str(Path(p).resolve())) not in named]) else ''
-            # ...and to an AI card asked the plain way - no hands to open a file - the small text files among them whole (outputs.texts): this
-            # turn's own, and the task's on a conversation's first turn
-            from . import outputs
-            def texts(u):
-                named = prompt_files(u)
-                return f'\n\n{t}' if (t := outputs.texts([*named, *([] if kept_conv else paths)])) else ''
             limit = DOCK_REPLY_TOKENS if is_dock(self.store.get_task(self.task_id)) else MAX_REPLY_TOKENS
             def ask(brain, user):
-                "The turn, asked of this brain: with its tools where it takes them - its loop an ACP agent's, run as every agent's is (apiagent.Agent) - else the plain way."
-                # ...A CARD THAT TURNS ITS TOOLS DOWN FAILS THE TURN, in the provider's words (say.turn_failed) - never asked again without them:
-                # the agent then told him it had no files, browser or shell, and to install a CLI (the gateway walk, 2026-11-19)
-                if looped:
-                    from . import agents as hub_agents
-                    apiagent.ON[(self.task_id, self.sid)] = dict(store=self.store, brain=brain, system=system, tools=api_tools, max_tokens=limit, key=card_key,
-                                                                 whole=whole + files(whole), trace=visible)
-                    with hub_agents.run_context(self.store, self.task_id):
-                        return str(hub_agents.run_acp({'cmd': 'taskuary', 'agent': (apiagent.Agent, self.task_id, self.sid), 'keep_alive': self.keep()},
-                                                      user, visible, resume=apiagent.Agent.SID.format(self.sid), cancel=cancel, store=self.store)[0] or '').strip()
-                if card_fact: user += texts(user)
-                with llm_mod.watching(visible):          # an API brain's own web searches are steps too (llm.watching)
-                    said = str(brain(system, user, max_tokens=limit, images=_images(paths), **_web(brain)) or '').strip()
-                # ...and a card with no hands writes a file out in its words: saved as one (outputs.keep_written), as a CLI's would be
-                return outputs.keep_written(self.task_id, said)[0] if card_fact else said
+                with llm_mod.watching(visible): return str(brain(system, user, max_tokens=limit, images=_images(paths)) or '').strip()
             try: reply = ask(brain, user + files(user)); events.commit(self.store, self.task_id, upto)
             except Exception as e:
                 # the CLI could not pick that conversation back up (it was restarted, its history
@@ -3481,7 +3408,6 @@ class GeneralSession(Session):
         finally:
             self.busy, self.last, self.spoke = False, time.time(), True
             self._cancel = None
-            if not self.alive: self._forget_tools()          # closed under this turn (close): it was not close's to drop while the turn ran
             from . import clipool, terminal
             self.cli_up = clipool.is_live(f'general:{self.task_id}')       # watched while it sits idle (cli_gone)
             # ...the turn ended in this process, filed or failed: nothing is left for a restart to keep. One the app's close killed under it
@@ -3652,14 +3578,9 @@ class GeneralSession(Session):
         from . import clipool
         clipool.close(f'general:{self.task_id}')
         IDLED[self.task_id] = self.sid
-        self._left(); self._forget_tools()
+        self._left()
         logger.info(f'task {self.task_id}: its agent closed quietly - {why}; the next input starts it again')
         return True
-
-    def _forget_tools(self):
-        "What an AI card's turns were offered is dropped with the session (apiagent.forget) - it comes back idle as this sid, and is told again."
-        from . import apiagent
-        apiagent.forget(self.task_id, self.sid)
 
     def stop(self) -> bool:
         """Stop the answer being written now - the STOP BUTTON, and nothing else.
@@ -3724,7 +3645,6 @@ class GeneralSession(Session):
             try: terminal.release_held(self.store, self.task_id, 'assistant')
             except Exception as e: logger.debug(f'the held reply on task {self.task_id} stayed held: {e}')
         self.alive, self.ended = False, time.time()
-        if not getattr(self, 'busy', False): self._forget_tools()
         if was_alive:
             from . import browserview
             try: browserview.keep_page(self.task_id, browserview.state(self.sid, fresh=True).get('url'))

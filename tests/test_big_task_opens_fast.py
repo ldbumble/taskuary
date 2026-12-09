@@ -332,7 +332,7 @@ def worked(worked_home, tmp_path, monkeypatch):
     monkeypatch.setattr(server, 'store', s)
     monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
     # ...its AI cards asked as on his computer (conftest turns the harness off): no CLI here, none installed by a test
-    monkeypatch.setattr(harness, 'ON', True); monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
+    monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
     yield s, worked_home[1]
     s.close()
 
@@ -439,7 +439,7 @@ def heavy(heavy_home, tmp_path, monkeypatch):
     s = SQLiteStore(path)
     monkeypatch.setattr(server, 'store', s)
     monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
-    monkeypatch.setattr(harness, 'ON', True); monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
+    monkeypatch.setattr(harness, '_TRIED', set(harness.HARNESSES))
     monkeypatch.setattr(cliinstall, 'find', lambda name, *a, **k: str(tmp_path / name))
     # ...each card looked at as the app's start leaves it (harness.look_all_soon): what it found is kept
     for c in s.list_connectors():

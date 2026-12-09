@@ -24,7 +24,8 @@ def _home(conns=(), tests=None, settings=None, connector=None):
     for k, v in (settings or {}).items(): s.set_setting(k, v, 'owner')
     if connector:
         cid = s.get_connector_by_type(connector)['ConnectorId']
-        s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1}, 'owner')
+        s.save_connector({'ConnectorId': cid, 'Secret': 'sk-test-0123456789', 'Active': 1,
+                          'ConfigJson': json.dumps({'base_url': 'https://gateway.example/v1', 'model': 'm'})}, 'owner')
         # a gateway answers only the jobs set to it (agents.PICKED_ONLY) - first-run setup names them all, as here
         if connector in agents.PICKED_ONLY:
             for k in ('triage_ai', 'concierge_ai', 'assistant_ai'): s.set_setting(k, f'connector:{cid}', 'owner')
@@ -41,7 +42,7 @@ def world(tmp_path, monkeypatch):
         if Path(str(cmd)).name in w['installed']: return [str(cmd)]
         raise FileNotFoundError(f'{cmd} not found on PATH')
     def run_cli(prof, prompt, trace, resume=None, cancel=None, extra_env=None):
-        w['ran'].append({'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(prof.get('held_only'))})
+        w['ran'].append({'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(prof.get('held_only')), **({'card': prof['card']} if prof.get('card') else {})})
         if prof.get('cmd') in w['signed_out']: raise RuntimeError(agents.signed_out_msg('assistant', 'Not logged in', prof['cmd']))
         return 'Here is what I found.', 'sid-1', ''
     def make_llm(typ, conf, secret):
@@ -52,6 +53,11 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(agents, '_resolve_cmd', resolve)
     monkeypatch.setattr(agents, 'run_cli', run_cli)
     monkeypatch.setattr(llm, 'make_llm', make_llm)
+    # ...and an AI card's harness (harness.py) on this machine, as a stand-in: its card's agent is a CLI run too, never the card's endpoint
+    from taskuary import cliinstall, harness
+    monkeypatch.setattr(cliinstall, 'find', lambda n: n if n in harness.HARNESSES else '')
+    for name, stand_in in (('bundled', lambda cmd: {'slug': 'gpt-x'}), ('_unreadable', lambda *a: ''), ('version', lambda cmd: '')): monkeypatch.setattr(harness, name, stand_in)
+    w['installed'] |= set(harness.HARNESSES)
     monkeypatch.setattr(config, 'home', lambda: tmp_path)
     monkeypatch.setattr(origin, '_claude_version', lambda cmd='claude': (2, 1, 300))
     (tmp_path / 'scratch').mkdir()
@@ -140,10 +146,12 @@ def test_a_claude_only_home_runs_the_researcher_and_a_skill_on_claude(world):
 @pytest.mark.parametrize('typ', ['hipaa_ai', 'openai'])
 def test_an_api_only_home_runs_the_researcher_and_a_skill_on_the_connector(world, typ):
     s, cfg = _home(connector=typ)
+    cid = s.get_connector_by_type(typ)['ConnectorId']
     for tid in (_researcher(s), _job(s)):
         said = _run(s, cfg, tid)
         assert 'claude' not in said.lower() and not said.startswith('error'), said
-    assert world['ran'] == [] and world['api'] == [typ] * 2
+    # ...on the card's own harness CLI, never asked at its endpoint (the owner, 2026-12-09)
+    assert [(r['cmd'], r.get('card')) for r in world['ran']] == [('codex', cid)] * 2 and world['api'] == []
 
 
 # ── No AI at all ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,7 +306,7 @@ def test_a_connector_only_home_runs_a_coding_task_on_the_connector_as_the_coding
         try: out = terminal.start_on_task(s, tid)
         finally: general.ON_CARD.discard(tid)
     assert out['general'] and s.get_task(tid)['Kind'] == 'coding'
-    assert world['ran'] == [] and world['api'] == ['hipaa_ai']
+    assert [r['cmd'] for r in world['ran']] == ['codex'] and world['api'] == []
     assert not any('general agent works this' in str(c.get('Body') or '') for c in s.list_comments(tid))
 
 
@@ -315,7 +323,7 @@ def _as_the_general_agent(world, s, cfg, tid):
         clic.sync(cfg, s)
         out = terminal.start_on_task(s, tid)
     assert out['general'] and s.get_task(tid)['Kind'] == 'general'
-    assert world['ran'] == [] and world['api'] == ['hipaa_ai']
+    assert [r['cmd'] for r in world['ran']] == ['codex'] and world['api'] == []
     assert not any('claude' in str(c.get('Body') or '').lower() for c in s.list_comments(tid))
 
 

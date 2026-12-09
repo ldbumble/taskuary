@@ -70,7 +70,6 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setitem(terminal.SESSIONS, run.sid, run)
     # ...as on his computer: every AI CLI installed, the AI cards' harnesses on
     monkeypatch.setattr(pathcache, 'which', lambda cmd, *a, **k: str(tmp_path / f'{cmd}.exe'))
-    monkeypatch.setattr(harness, 'ON', True)
     # ...and as on CI's Mac, 2026-12-08: no card's package here yet - GET /api/mssql/drivers ran `pip install pyodbc` inside the request
     from taskuary import deps
     monkeypatch.setattr(deps, '_FETCHING', {}); monkeypatch.setattr(deps, 'installed', lambda p: False)

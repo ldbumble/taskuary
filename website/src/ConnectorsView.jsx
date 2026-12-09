@@ -3230,12 +3230,14 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           ))}
         </Stepper>
       )}
-      {/* WHAT ITS AGENT RUNS ON (harness.line): every API brain's agent works through Codex or OpenCode - picked here, saved as picked. ALWAYS
+      {/* WHAT ITS AGENT RUNS THROUGH (harness.line; the owner, 2026-12-09: "all api cards should choose opencode ... or codex ... add setting for
+          that"): every AI card's agent works through Codex or OpenCode - of those that speak its API, picked here, saved as picked. ALWAYS
           IN SIGHT (the owner, 2026-11-22: "I still don't see on HIPAA AI the harness section"): it stood inside Credentials, and a card whose key
           was in opened on a later step, so the choice was never drawn */}
       {tab === "Setup" && conn.Harness && (
         <Box data-tq-harness-section="" sx={{ mt: 2, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 460 }}>
-          <TextField select size="small" label="Its agent runs on" value={cfg.harness || conn.Harness.harness} data-tq-harness=""
+          <TextField select size="small" label="Runs through" data-tq-harness=""
+            value={conn.Harness.choices.some((c) => c.value === cfg.harness) ? cfg.harness : conn.Harness.harness}
             onChange={(e) => setCfg({ ...cfg, harness: e.target.value })} InputProps={{ endAdornment: boxes.tick("harness") }}
             sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 260 }} helperText={conn.Harness.line}>
             {conn.Harness.choices.map((c) => <MenuItem key={c.value} value={c.value} sx={{ fontSize: 13 }}>{c.label}</MenuItem>)}</TextField>

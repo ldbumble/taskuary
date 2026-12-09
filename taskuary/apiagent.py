@@ -77,12 +77,6 @@ RUN_WAIT = 600                 # one command - a build, a test run
 SEARCHERS = ('brave_search', 'tavily', 'exa', 'serpapi', 'serper')
 
 
-TOOLS_BRIEF = "YOUR TASKUARY TOOLS are functions you call; find_tools finds the ones not listed."
-NO_BROWSER = 'THIS COMPUTER HAS NO BROWSER FOR AGENTS YET - the owner sets one up under {where}.'
-# ...and A CARD THAT TAKES NO TOOLS is told so in the one fact of what it can do (capabilities.fact 'none'): its own line here ended every
-# answer "connect an AI that can use tools ... or switch this task to one?" - on a computer with no other AI, and on asks no browser served
-
-
 class Lost(RuntimeError): "The conversation carried from earlier turns was turned down on this turn's first call - it is said again, whole (general)."
 
 
@@ -91,10 +85,6 @@ def can(brain) -> bool:
     import inspect
     f = getattr(brain, 'chat', None)
     return inspect.isfunction(f) or inspect.ismethod(f)
-def _where() -> str:
-    from . import words
-    return words.name('ai_apps')
-def no_browser_line() -> str: return NO_BROWSER.format(where=_where())
 
 
 def _cut(s, n=CAP) -> str: s = str(s or ''); return s if len(s) <= n else s[:n] + f'\n... (cut at {n:,} of {len(s):,} characters - the rest is not shown)'
@@ -381,12 +371,6 @@ def _path(store, tid: int, raw) -> Path:
     if not raw: raise ValueError('no path given')
     p = Path(raw).expanduser()
     return (p if p.is_absolute() else Path(workdir(store, tid)) / p).resolve()
-
-
-def where_line(store, tid: int) -> str:
-    # ...and what it makes for him, by the CLI's own words (outputs.brief): one road for the files every agent makes, whatever runs it
-    from . import outputs
-    return f'YOUR WORKING FOLDER is {workdir(store, tid)}.\n\n{outputs.brief(tid)}'
 
 
 def env_of(store, tid: int, sid: str) -> dict:

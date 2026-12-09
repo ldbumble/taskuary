@@ -492,177 +492,6 @@ class TheSessionTests(unittest.TestCase):
             session.send_prompt('draft a plan for the offsite', echo=False)
         self.assertEqual([c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE], [])
 
-    def test_a_card_that_takes_tools_runs_the_loop_with_the_browser_brief(self):
-        seen = []
-        class Brain:
-            def __call__(self, *a, **kw): raise AssertionError('not the plain road')
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append((msgs[0]['content'], tools)); return {'content': 'Opened it.'}
-        self._turn(Brain(), toolbox=('browser',))
-        system, tools = seen[0]
-        self.assertIn(apiagent.BRIEF, system)
-        self.assertIn('browser', [t['function']['name'] for t in tools])
-
-    def test_a_card_with_the_toolbox_is_never_told_it_lacks_what_the_toolbox_holds(self):
-        from taskuary import general, selfclose
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append(msgs[0]['content']); return {'content': 'Read them.'}
-        self._turn(Brain(), toolbox=('search_messages', 'tick', 'propose'))
-        self.assertNotIn("NONE OF TASKUARY'S TOOLS", seen[0]); self.assertNotIn(selfclose.SUMMARY_OPEN, seen[0])
-        seen.clear(); self._turn(Brain())
-        self.assertIn("NONE OF TASKUARY'S TOOLS", seen[0])         # ...a card without them writes its acts as marks
-
-    def test_a_sign_in_is_hand_over_alone_never_a_marker_read_off_its_words(self):
-        # ONE ROAD (the owner, 2026-12-01: "remove all second way of doing things"): a sign-in is the hand_over call; a marker it writes anyway
-        # raises nothing beside it
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): return {'content': 'The sign-in page is open.\n[[TASKUARY-SIGNIN: portal.example]]'}
-        with mock.patch('taskuary.signin.needs') as needs: self._turn(Brain())
-        needs.assert_not_called()
-
-    def test_its_second_turn_is_the_turn_alone_on_the_conversation_it_kept(self):
-        from taskuary import general, llm as llm_mod
-        heard = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): heard.append([dict(m) for m in msgs]); return {'content': f'answer {len(heard)}'}
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Read the denials on the scheduling portal', 'Summary': 'the August period', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        session = general.GeneralSession(s, tid)
-        session.pick, session.provider, session.model = 'connector:1', 'HIPAA AI', ''
-        with mock.patch.object(llm_mod, 'build_llm', return_value=Brain()), mock.patch.object(bv, 'installed', return_value=True), \
-             mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
-            session.send_prompt('read the denials', echo=False)
-            session.send_prompt('and which is the oldest?', echo=False)
-            self.assertEqual([m['role'] for m in heard[1]], ['system', 'user', 'assistant', 'user'])
-            self.assertEqual(heard[1][1], heard[0][1], 'the task, said in full once')
-            self.assertIn('scheduling portal', heard[1][1]['content']); self.assertNotIn('scheduling portal', heard[1][3]['content'])
-            self.assertIn('and which is the oldest?', heard[1][3]['content'])
-            # ...and turned down on a later first call (too long for the model now), it is said again whole - once, on a fresh one
-            class Full(Brain):
-                def chat(self, msgs, *a, **kw):
-                    if len(msgs) > 2: raise RuntimeError('hipaa_ai error 400 at https://gateway.example: too many tokens')
-                    return super().chat(msgs, *a, **kw)
-            with mock.patch.object(llm_mod, 'build_llm', return_value=Full()): session.send_prompt('go on', echo=False)
-        self.assertEqual([m['role'] for m in heard[2]], ['system', 'user'])
-        self.assertIn('scheduling portal', heard[2][1]['content']); self.assertIn('and which is the oldest?', heard[2][1]['content'])
-        kept = apiagent.KEPT[(tid, session.sid)][1]
-        self.assertEqual([m['role'] for m in kept], ['user', 'assistant'])
-        # ...and with nothing answering at all, what it had is still its own - with the line it was just told
-        class Down(Brain):
-            def chat(self, *a, **kw): raise RuntimeError('hipaa_ai could not be reached')
-        with mock.patch.object(llm_mod, 'build_llm', return_value=Down()), mock.patch.object(bv, 'installed', return_value=True), \
-             mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
-            try: session.send_prompt('and the newest?', echo=False)
-            except Exception: pass
-        self.assertEqual([m['role'] for m in kept], ['user', 'assistant', 'user'])
-        self.assertIn('and the newest?', kept[-1]['content']); self.assertNotIn('scheduling portal', kept[-1]['content'])
-
-    def test_a_kept_conversation_s_system_never_changes_and_what_changed_leads_the_next_turn(self):
-        """A provider's prompt cache serves a prompt only up to its first changed byte: "the owner answered this themselves" landed in the
-        system, and everything after it - the conversation kept too - was paid for again on the next turn (the owner, 2026-11-14: "every agent
-        turn should not refresh the entire cache"). The system is the first turn's, byte for byte; his own reply is the next turn's event, once."""
-        from taskuary import general, llm as llm_mod, selfclose
-        heard = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): heard.append((msgs[0]['content'], msgs[-1]['content'])); return {'content': 'Found it.'}
-        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
-        tid = s.create_task({'Title': 'August export', 'Summary': 'Erin asks for the August export', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        mail = lambda i, who, at, body, **kw: s.add_message({'TaskId': tid, 'ExternalId': f'x-{i}', 'ConversationId': 'c1', 'Channel': 'email',
-                                                             'SourceName': 'alex@northwind.example', 'Subject': 'August export', 'FromName': who[0],
-                                                             'FromEmail': who[1], 'SentAt': at, 'BodyText': body, 'Status': 'routed', **kw})
-        mail(1, ('Erin Blake', 'erin@northwind.example'), '2026-11-06 09:00:00', 'Could you send the August export?')
-        session = general.GeneralSession(s, tid)
-        session.pick, session.provider, session.model = 'connector:1', 'HIPAA AI', ''
-        with mock.patch.object(llm_mod, 'build_llm', return_value=Brain()), mock.patch.object(bv, 'installed', return_value=True), \
-             mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
-            session.send_prompt('find the export', echo=False)
-            mail(2, ('Alex Doyle', 'alex@northwind.example'), '2026-11-06 10:00:00', 'Sent it.', Direction='out')
-            session.send_prompt('and the September one?', echo=False)
-            session.send_prompt('and the October one?', echo=False)
-        (a, _), (b, said), (c, again) = heard
-        self.assertEqual(a, b); self.assertEqual(b, c)
-        self.assertNotIn('Sent it.', b)
-        self.assertIn("The owner's own message on the thread", said); self.assertIn('Sent it.', said)
-        self.assertNotIn('Sent it.', again, 'said once')
-
-    def test_a_model_that_refuses_its_tools_fails_the_turn_in_the_providers_words(self):
-        """The gateway walk, 2026-11-19: the gateway turned the tools down (400) and the turn was asked again with none - the agent then told him
-        it had no files, browser or shell, and to install a CLI. The turn fails, and he reads the provider's reason, never a tool-less agent."""
-        from taskuary import conversation
-        inner = json.dumps({'error': {'code': 400, 'message': 'Duplicate function declaration found: show', 'status': 'INVALID_ARGUMENT'}}, indent=2)
-        why = json.dumps({'error': {'message': f'litellm.BadRequestError: Vertex_aiException BadRequestError - {inner}', 'type': 'invalid_request_error'}})
-        class Brain:
-            def __call__(self, *a, **kw): raise AssertionError('never asked again without its tools')
-            def chat(self, *a, **kw): raise RuntimeError(f'hipaa_ai error 400 at https://gateway.example/v1/chat/completions: {why}')
-        try: s, tid = self._turn(Brain(), toolbox=('search_messages', 'show'))
-        except RuntimeError: s, tid = self._s, self._tid
-        [t] = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
-        self.assertIn('refused the request - it said: Duplicate function declaration found: show', t['fail'])
-        self.assertNotIn('litellm', t['fail']); self.assertNotIn('{', t['fail'])
-
-    def test_the_clis_toolbox_rides_with_the_browser(self):
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append((msgs[0]['content'], [t['function']['name'] for t in tools])); return {'content': 'ok'}
-        self._turn(Brain(), toolbox=('search_messages', 'propose', 'show', 'browser'))
-        system, names = seen[0]
-        self.assertIn(apiagent.TOOLS_BRIEF, system)
-        self.assertEqual(names.count('show'), 1, "the server's show, never a second")
-        self.assertTrue({'search_messages', 'propose', 'browser'} <= set(names))
-
-    def test_a_card_with_tools_finds_the_owners_systems_as_a_cli_does_never_up_front(self):
-        # design round 2, 2026-11-18: one prompt for every road. The owner, 2026-11-29: "Even connectors should be progressive disclosure" -
-        # what is connected now rides in find_tools' listing on every road, and each system's operations come with find_tools or list_systems
-        from taskuary import docsync
-        SYSTEMS = 'YOUR SYSTEMS - Northwind books (connector_id 4). MAILBOXES you can send FROM: alex@northwind.example (gmail)'
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append(msgs[0]['content']); return {'content': 'ok'}
-        with mock.patch.object(docsync, 'agent_systems', return_value=SYSTEMS):
-            self._turn(Brain(), toolbox=('search_messages', 'run_system'))
-        self.assertNotIn(SYSTEMS, seen[0]); self.assertIn(apiagent.TOOLS_BRIEF, seen[0])
-
-    def test_a_card_with_the_email_tool_hears_the_tool(self):
-        # the agent walk, 2026-11-10: one road for an email by what the session has
-        from taskuary import selfclose
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append(msgs[0]['content']); return {'content': 'ok'}
-        self._turn(Brain(), toolbox=('search_messages', 'propose', 'show'))
-        self.assertNotIn(selfclose.DRAFT_OPEN, seen[0])
-
-    def test_no_browser_but_a_toolbox_still_loops_and_says_set_the_browser_up(self):
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append((msgs[0]['content'], [t['function']['name'] for t in tools])); return {'content': 'ok'}
-        self._turn(Brain(), installed=False, toolbox=('search_messages',))
-        system, names = seen[0]
-        self.assertIn('NO BROWSER FOR AGENTS YET', system)
-        self.assertNotIn('browser_open', names)
-
-    def test_a_small_text_file_reaches_a_card_whole_and_a_sheet_it_writes_out_is_a_file(self):
-        """The API walk, 2026-11-18: a two-line totals.py on his line reached the card as a path ("I could not open the attached totals.py from
-        here"), and a spreadsheet asked of it was a CSV in its words - "no spreadsheet file anywhere". The file's text rides in the message,
-        and a block it writes out under a file name is saved to the task's files."""
-        from taskuary import config, general, outputs
-        up = config.home() / 'attachments' / 'line' / 'totals.py'; up.parent.mkdir(parents=True, exist_ok=True)
-        up.write_text('def total(xs):' + chr(10) + '    return int(sum(xs))' + chr(10), encoding='utf-8')
-        heard = []
-        def brain(system, user, **kw):
-            heard.append(user)
-            return 'Here are the quotes.' + chr(10) + '```xlsx file=quotes.xlsx' + chr(10) + 'Caterer | Per head' + chr(10) + 'Ray\'s Kitchen | 42' + chr(10) + '```'
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'Caterers for the offsite', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        session = general.GeneralSession(s, tid)
-        session.pick, session.provider, session.model = 'connector:1', 'HIPAA AI', ''
-        with mock.patch.object(llm, 'build_llm', return_value=brain), mock.patch.object(bv, 'installed', return_value=False), \
-             mock.patch.object(bv, 'can_set_up', return_value=False):
-            session.send_prompt(general.with_files('why does this round wrong? and price three caterers as a sheet', [str(up)]), echo=False)
-        self.assertIn('    return int(sum(xs))', heard[0])
-        self.assertTrue((outputs.folder(tid) / 'quotes.xlsx').is_file())
-        said = [c['Body'] for c in s.list_comments(tid) if c['ActorType'] == general.ASSISTANT_TYPE][-1]
-        self.assertIn('quotes.xlsx', said); self.assertNotIn('```', said)
-
     def _down_session(self, s, tid):
         from taskuary import general
         session = general.GeneralSession(s, tid); session.pick, session.provider, session.model = 'connector:1', 'HIPAA AI', ''
@@ -684,7 +513,7 @@ class TheSessionTests(unittest.TestCase):
         ("trying again at 5:11" read "5:24" later) - each try that fails is its own dated line under the one before, and none is rewritten."""
         from taskuary import conversation, funnel, general
         class Down:
-            def chat(self, *a, **kw): raise llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='Gemini 4'))
+            def __call__(self, *a, **kw): raise llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='Gemini 4'))
         s = MemoryStore()
         tid = s.create_task({'Title': 'Weekly spend summary', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
         with self._patched(Down()):
@@ -704,10 +533,10 @@ class TheSessionTests(unittest.TestCase):
         "Rule 4: a start that cannot happen now is queued and retried - the try is Taskuary's, never a line in his name; answered, nothing is owed."
         from taskuary import blackboard, general
         class Down:
-            def chat(self, *a, **kw): raise llm.ProviderDown('hipaa_ai error 503 at https://gateway.example after 3 tries: overloaded')
+            def __call__(self, *a, **kw): raise llm.ProviderDown('hipaa_ai error 503 at https://gateway.example after 3 tries: overloaded')
         heard = []
         class Up:
-            def chat(self, msgs, tools, max_tokens, **kw): heard.append(str(msgs[-1]['content'])); return {'content': 'The Monday summary is set up.'}
+            def __call__(self, system, user, **kw): heard.append(str(user)); return 'The Monday summary is set up.'
         s = MemoryStore()
         tid = s.create_task({'Title': 'Weekly spend summary', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
         with self._patched(Down()):
@@ -740,9 +569,9 @@ class TheSessionTests(unittest.TestCase):
         import time
         from taskuary import chatlog, conversation, general
         class Down:
-            def chat(self, *a, **kw): raise llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='Gemini 4'))
+            def __call__(self, *a, **kw): raise llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='Gemini 4'))
         class Up:
-            def chat(self, *a, **kw): return {'content': 'The posts are drafted.'}
+            def __call__(self, *a, **kw): return 'The posts are drafted.'
         s = MemoryStore()
         tid = s.create_task({'Title': 'Launch posts', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
         with self._patched(Down()):
@@ -763,7 +592,7 @@ class TheSessionTests(unittest.TestCase):
         the agent that answers then keeps the draft if it still stands."""
         from taskuary import general, proposals
         class Down:
-            def chat(self, *a, **kw): raise llm.NoAnswer('hipaa_ai: the model ran out of room before answering, even with 8000 tokens (finish_reason length)')
+            def __call__(self, *a, **kw): raise llm.NoAnswer('hipaa_ai: the model ran out of room before answering, even with 8000 tokens (finish_reason length)')
         s = MemoryStore()
         tid = s.create_task({'Title': 'October spend summary for Paula', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The summary is drafted for Paula.')
@@ -776,43 +605,6 @@ class TheSessionTests(unittest.TestCase):
         from taskuary import cardqueue
         self.assertTrue(proposals.passed(s.get_review(rid)))
         self.assertIn('The AI stopped before it answered - trying again at', [c['Body'] for c in s.list_comments(tid)][-1])
-
-    def test_a_card_that_takes_no_tools_is_offered_only_the_ways_that_are_here(self):
-        """The API walk, 2026-11-18: every answer of a card that takes no tools ended "connect an AI that can use tools ... or switch this task
-        to one?" - with no other AI on the computer, and on asks no browser served. It is told it has words alone, and the AIs really here."""
-        from taskuary import capabilities
-        seen = []
-        def brain(system, user, **kw): seen.append(system); return 'Here is the plan.'
-        with mock.patch.object(capabilities, 'other_ais', return_value=[]): self._turn(brain)
-        self.assertIn(capabilities.HANDS['none'], seen[0]); self.assertIn('No other AI is connected here', seen[0])
-        self.assertNotIn('switch this task to one?', seen[0]); self.assertNotIn(apiagent.BRIEF, seen[0])
-        with mock.patch.object(capabilities, 'other_ais', return_value=['Claude Code']): self._turn(brain)
-        self.assertIn('Another AI could do this task: Claude Code - he picks it in the Agent menu on this task.', seen[1])
-
-    def test_what_it_states_can_be_checked_so_it_is_told_the_day_the_addresses_and_the_roads_here(self):
-        """The API walk, 2026-11-19: an email said "Thursday, March 12" (a Friday); "I guessed Ray's address" of a man whose invite was on the
-        task; "there is no button or setting you can press" with a CLI's install one page away; "I cannot schedule this" in an app that runs
-        routines. The agent is told the day, the address each person on the task wrote from, and the roads that are here."""
-        from datetime import datetime
-        from taskuary import agents, capabilities, general
-        seen = []
-        def brain(system, user, **kw): seen.append(system); return 'Done.'
-        s = MemoryStore()
-        s.set_setting('owner_email', 'alex@northwind.example', 'owner')
-        tid = s.create_task({'Title': 'Vendor review time', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')
-        s.add_message({'TaskId': tid, 'Channel': 'email', 'ConversationId': 'c-ray', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
-                       'Subject': 'Vendor review', 'BodyText': 'Invitation: vendor review, Thursday 2-3pm', 'Status': 'routed'})
-        session = general.GeneralSession(s, tid); session.pick, session.provider, session.model = 'connector:1', 'HIPAA AI', ''
-        with mock.patch.object(llm, 'build_llm', return_value=brain), mock.patch.object(bv, 'installed', return_value=False), \
-             mock.patch.object(bv, 'can_set_up', return_value=False), mock.patch.object(capabilities, 'other_ais', return_value=[]), \
-             mock.patch.object(agents, 'cli_ready', return_value=False):
-            session.send_prompt('can we move it to Friday?', echo=False)
-        self.assertIn(f"TODAY: {datetime.now().strftime('%A %d %B %Y')}", seen[0])
-        self.assertIn('Ray Colton <ray@northwind.example>', seen[0])
-        self.assertIn('An AI CLI - a shell, files and a browser on this computer - can be installed from', seen[0])
-        # ...and no hint at a tool or a setting it was not asked about (walk 9, 2026-11-23: a routine and Developer mode on every task)
-        self.assertNotIn('save_routine', seen[0]); self.assertNotIn('Developer mode', seen[0])
-
 
 class TheToolboxTests(unittest.TestCase):
     """Taskuary's own tools reach an API brain through the SAME server a CLI session's MCP does - its token and task proof, its gates."""
@@ -1357,38 +1149,6 @@ class CodingOnACardTests(unittest.TestCase):
             session.cwd = 'elsewhere'                                                   # use_repo moved it (repochoice.use)
             self.assertEqual(session.cwd, 'elsewhere')
         finally: terminal.SESSIONS.pop(session.sid, None)
-
-    def test_a_session_that_is_gone_leaves_nothing_behind_it(self):
-        from taskuary import llm as llm_mod
-        seen = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): seen.append(dict(apiagent.BRAINS)); return {'content': 'Done.'}
-        session = self.g.GeneralSession(self.s, self.tid)
-        session.pick, session.provider, session.model = f'connector:{self.cid}', 'Org AI', ''
-        k = (self.tid, session.sid)
-        with mock.patch.object(llm_mod, 'build_llm', return_value=Brain()), mock.patch.object(bv, 'installed', return_value=True),              mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(bv, 'close'), mock.patch.object(bv, 'keep_page'),              mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
-            session.send_prompt('fix add()', echo=False)
-            self.assertIn(k, seen[0])                                                   # the turn had its brain while it ran...
-            for d in (apiagent.BRAINS, apiagent.STOPS, apiagent.SAY): self.assertNotIn(k, d)       # ...and none of it once it ended
-            self.assertIn(k, apiagent.OFFERED)                                          # what it may call stays while the session lives
-            session.close(learn=False, report=False)
-        for d in (apiagent.OFFERED, apiagent.TOOLBOX, apiagent.STRANGERS): self.assertNotIn(k, d)
-
-    def test_a_note_another_agent_sent_it_is_heard_on_its_next_turn(self):
-        from taskuary import llm as llm_mod
-        other = self.s.create_task({'Title': 'sub() adds', 'Summary': 'fix it', 'Kind': 'coding', 'Status': 'open'}, 'owner')
-        self.s.add_peer_note(other, self.tid, 'task', '', 'I am changing ledger.py - hold off until I push')
-        self.g.ON_CARD.add(self.tid)
-        heard = []
-        class Brain:
-            def chat(self, msgs, tools, max_tokens, **kw): heard.append(msgs[-1]['content']); return {'content': 'Waiting for it.'}
-        session = self.g.GeneralSession(self.s, self.tid)
-        session.pick, session.provider, session.model = f'connector:{self.cid}', 'Org AI', ''
-        with mock.patch.object(llm_mod, 'build_llm', return_value=Brain()), mock.patch.object(bv, 'installed', return_value=True), \
-             mock.patch.object(bv, 'state', return_value={'open': False}), mock.patch.object(apiagent, 'taskuary_tools', return_value=[]):
-            session.send_prompt('fix add()', echo=False)
-        self.assertIn('hold off until I push', heard[0])
-        self.assertEqual(self.s.peer_notes(self.tid), [], 'read once: the next turn does not hear it again')
 
     def test_a_named_repo_with_no_checkout_refuses_as_the_cli_does(self):
         self.s.update_task(self.tid, {'Tags': 'repo:northwind/portal'}, 'owner')

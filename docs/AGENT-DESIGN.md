@@ -20,7 +20,8 @@ What success looks like:
 - **The agent tells the truth.** It never says something was done that was not. What he is shown as done is what happened.
 - **The agent always tries to help.** It goes as far as it can. It bothers him only for a yes or a fact only he has.
 - **It works on any AI.** His own Claude or Codex CLI, an API key, a local model, or an organisation's gateway (HIPAA AI).
-  The same task gives the same experience on every road.
+  The same task gives the same experience on every road: every AI card's agent runs through Codex or OpenCode over ACP, chosen on
+  its card ("Runs through"; the owner, 2026-12-09: "all api cards should choose opencode (it uses acp) or codex").
 - **It feels fast.** A press answers at once. Nothing he does waits on a model where stored facts already answer.
 - **It is safe by construction.** What an agent may touch, and what waits for his press, is code, not a prompt.
 
@@ -166,8 +167,8 @@ recommendations, build it":
 
 A held call **waits at the call** like Claude CLI's own permission prompt (`presswait.py`): the card is drawn at once, his Approve
 runs that very call and the turn goes on with its result, his Dismiss is that call's answer, as his. On every road - the Claude pane and
-headless run (PreToolUse and PermissionRequest hooks), ACP (Claude, Codex, HIPAA AI: the permission answered off the reader thread), the
-API loop. A wait lost to a restart leaves the card deferred: his press then runs the exact act and the agent is told (locked rule 7).
+headless run (PreToolUse and PermissionRequest hooks), ACP (Claude, Codex, and every AI card, whose agent is Codex or OpenCode: the
+permission answered off the reader thread). A wait lost to a restart leaves the card deferred: his press then runs the exact act and the agent is told (locked rule 7).
 Standing answers can move a press to run (a repo he trusts, the same exact step he approved, a routine's "Always approve") or to his no;
 never a wall, never the CLI's own ask.
 

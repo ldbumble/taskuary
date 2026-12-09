@@ -21,6 +21,23 @@ def _agent_tiers_answer():
     "A gateway here answers for every model it lists (firstrun.answers asks each agent tier once)."
     with mock.patch('taskuary.firstrun.answers', return_value=True): yield
 
+@pytest.fixture(autouse=True)
+def _the_cards_harness(monkeypatch):
+    """The card's agent runs on its harness CLI (harness.py), never asked at the gateway by Taskuary itself. Here Codex is a stand-in: on this
+    machine, and a run of it asks the card's own gateway on the model it was started on - what the real one does through the relay. So each
+    agent road below goes harness.road -> its row -> its gear, and the Gateway sees the call its CLI would make."""
+    from taskuary import agents, cliinstall, harness
+    monkeypatch.setattr(cliinstall, 'find', lambda n: f'/bin/{n}' if n in harness.HARNESSES else '')
+    for name, stand_in in (('bundled', lambda cmd: {'slug': 'gpt-x'}), ('_unreadable', lambda *a: ''), ('version', lambda cmd: '')): monkeypatch.setattr(harness, name, stand_in)
+    real = llm.make_cli_llm
+    def cli(store, name, model=None, *a, gear='light', **kw):
+        if harness.card_id(name) is None: return real(store, name, model, *a, gear=gear, **kw)
+        prof = json.loads(agents.agent_row(store, name, model or '')['Config'])
+        t, cfg, key = harness._cfg(store, prof['card'], key=True)
+        return llm.make_llm(t, {**cfg, 'model': model or prof[{'light': 'light_model', 'strong': 'strong_model'}.get(gear, 'model')]}, key)
+    monkeypatch.setattr(llm, 'make_cli_llm', cli)
+
+
 BASE, CODE = 'https://ai.northwind.example/v1', 'hai-code-1234567890'
 FLASH, SONNET, OPUS, PRO = 'gemini-3.8-flash', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gemini-2.5-pro'
 MODELS = ['hipaa-ai', 'hipaa-ai-hard', FLASH, SONNET, OPUS, PRO]
@@ -194,9 +211,7 @@ class GeneralAgentRoad(unittest.TestCase):
         from taskuary import general
         s = MemoryStore(); fx = Factory(s); cid = card(s, model, **conf); jobs_on(s, cid, mode=mode)
         tid = fx.task(title='Compare payroll vendors', kind='general')
-        # the PLAIN road, a card that takes no tools: nothing a gateway model may refuse rides (the tool road is test_apiagent's)
-        with Gateway(lambda b: answer) as g, mock.patch('taskuary.browserview.installed', return_value=False), \
-             mock.patch('taskuary.apiagent.can', return_value=False):
+        with Gateway(lambda b: answer) as g, mock.patch('taskuary.browserview.installed', return_value=False):
             sess = general.GeneralSession(s, tid)
             self.assertEqual(sess.pick, f'connector:{cid}')
             reply = sess.send_prompt('Compare Payworth and Trainly')
@@ -225,8 +240,7 @@ class DefaultsRoad(unittest.TestCase):
     def agent(self, s, cid, difficulty):
         from taskuary import general
         fx = Factory(s); tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': difficulty}, 'owner')
-        with Gateway(lambda b: SUMMARY) as g, mock.patch('taskuary.browserview.installed', return_value=False), \
-             mock.patch('taskuary.apiagent.can', return_value=False):
+        with Gateway(lambda b: SUMMARY) as g, mock.patch('taskuary.browserview.installed', return_value=False):
             general.GeneralSession(s, tid).send_prompt('Compare Payworth and Trainly')
         return g.said()['model']
 
@@ -267,7 +281,7 @@ class QuickWorkRoad(unittest.TestCase):
         for model in (FLASH, SONNET):
             s = MemoryStore(); fx = Factory(s); jobs_on(s, card(s, model))
             tid = fx.task(title='What is the PTO policy?', kind='general'); s.judge_task(tid, {'difficulty': 'quick'}, 'owner')
-            with Gateway(lambda b: 'Fifteen days a year.') as g, mock.patch('taskuary.browserview.installed', return_value=False),                  mock.patch('taskuary.apiagent.can', return_value=False):
+            with Gateway(lambda b: 'Fifteen days a year.') as g, mock.patch('taskuary.browserview.installed', return_value=False):
                 general.GeneralSession(s, tid).send_prompt('How many PTO days?', brief=True)
             self.assertEqual(general.history(s, tid)[-1]['content'][0]['text'], 'Fifteen days a year.', model)
             self.assertEqual(g.said()['model'], model)
@@ -386,21 +400,6 @@ class EmptyTurnRoad(unittest.TestCase):
                 self.assertEqual([m['role'] for m in g.said()['messages']], ['user'])
                 self.assertEqual(fn('Reply with exactly: ok', '  '), 'ok')
                 self.assertEqual(g.said()['messages'], [{'role': 'user', 'content': 'Reply with exactly: ok'}])
-
-
-class AgentTicksRoad(unittest.TestCase):
-    "(d) With no shell, the general agent's to-dos are ticked by a line in its answer."
-    def test_a_tick_line_ticks_the_to_do(self):
-        from taskuary import general, selfclose
-        s = MemoryStore(); fx = Factory(s); jobs_on(s, card(s, SONNET))
-        tid = fx.task(title='Census report', kind='general'); s.set_task_checklist(tid, ['Pull the numbers', 'Send it'], 'owner')
-        first = s.task_checklist(tid)[0]['id']
-        with Gateway(lambda b: f'Pulled the numbers.\n[[TASKUARY-TICK: {first}]]\n' + SUMMARY) as g:
-            reply = general.GeneralSession(s, tid).send_prompt('Pull the numbers')
-        system = g.said()['messages'][0]['content']          # ...in blocks for a Claude model, its stable part marked for the cache (llm.cache_mode)
-        self.assertIn(selfclose.TICK_CHAT_LINE, system if isinstance(system, str) else ''.join(b['text'] for b in system))
-        self.assertNotIn('TASKUARY-TICK', reply)
-        self.assertEqual([bool(i.get('done')) for i in s.task_checklist(tid)][:2], [True, False])
 
 
 class AgentStartsByItselfRoad(unittest.TestCase):
@@ -561,7 +560,7 @@ class BudgetRoad(unittest.TestCase):
             return R(200, {'model': 'gpt-x', 'choices': [{'message': {'content': text}}],
                            'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}]})
         gw = Gateway(lambda b: 'Back on the card.')
-        with gw, mock.patch('taskuary.llm.requests.post', side_effect=post), mock.patch('taskuary.browserview.installed', return_value=False),              mock.patch('taskuary.apiagent.can', return_value=False), mock.patch('taskuary.blackboard.drain_later'):
+        with gw, mock.patch('taskuary.llm.requests.post', side_effect=post), mock.patch('taskuary.browserview.installed', return_value=False), mock.patch('taskuary.blackboard.drain_later'):
             sess = general.GeneralSession(s, tid); self.assertEqual((sess.pick, sess.model), (h, SONNET))
             with self.assertRaises(llm.BudgetSpent): sess.send_prompt('Compare Payworth and Trainly')
             q = s.get_dispatch(tid)

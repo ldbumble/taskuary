@@ -130,8 +130,6 @@ HANDS = {
             'that leaves this computer becomes his card when you run it.'),
     'look': ("Reading only: you read files and look things up, and change and run nothing - his setting "
              f"{settings_schema.link('general_agent_hands', 'General agents can')} is 'only look things up'."),
-    'none': ('Words only: this AI takes no tools - you have what this conversation holds. A file written whole in a fenced block whose first '
-             'line names it (```csv file=quotes.csv, ```xlsx file=quotes.xlsx with `a | b | c` rows) is saved to the task\'s files.'),
 }
 
 
@@ -146,24 +144,14 @@ def other_ais(store, pick: str = '', clis: bool = False, options: bool = False) 
             if o.get('pick') != pick and (o['pick'] in ready if o.get('type') == 'cli' else not clis)]
 
 
-def fact(store, hands: str, pick: str = '', tools=()) -> str:
-    """WHAT THIS AGENT CAN DO HERE, in one block: `hands` 'all' (a shell and files), 'look' (reads only) or 'none' (a card that takes no
-    tools); the AIs the owner could hand it to instead, from his own menu. Said where every turn's late facts
-    are (general), so a change - a switch flipped, an AI connected - reaches a conversation under way. `tools`: the names an AI card's agent is
-    offered this turn - its own hands among them said by their own lines, so what it can make is read off what it has, never guessed."""
-    from . import agents, words
+def fact(store, hands: str, pick: str = '') -> str:
+    """WHAT THIS AGENT CAN DO HERE, in one block: `hands` 'all' (a shell and files) or 'look' (reads only); the AIs the owner could hand it
+    to instead, from his own menu. Said where every turn's late facts are (general), so a change - a switch flipped, an AI connected -
+    reaches a conversation under way."""
     others = other_ais(store, pick)
-    # ...AND THE APP'S OWN ROADS WHERE THIS AGENT HAS NONE (design round 4, H5: an AI card told him "there is no button or setting you can press"
-    # with the install of a CLI one page away, and "I cannot schedule this" in an app that runs routines): a road that is here is named
-    cli = _safe(lambda: agents.cli_ready(store))
-    from .apiagent import LOCAL
-    mine = [n for n in tools if n in LOCAL]                 # ...by name: what each does is its own description, in the list it is offered
-    out = [FACT_HEAD, f'- {HANDS.get(hands, HANDS["none"])}',
-           *([f"- Your own hands here, as tools: {'; '.join(mine)}."] if mine else []),
+    out = [FACT_HEAD, f'- {HANDS[hands]}',
            f"- Another AI could do this task: {', '.join(others)} - he picks it in the Agent menu on this task." if others else
-           '- No other AI is connected here.',
-           # ...the road for hands it LACKS: an agent with tools has them, and was told to send him off to install one as a to-do (2026-11-19)
-           *([] if cli or hands != 'none' else [f"- An AI CLI - a shell, files and a browser on this computer - can be installed from {words.link('ai_apps')}."])]
+           '- No other AI is connected here.']
     # ...and no hints at settings or at a tool it was not asked to use (walk 9, 2026-11-23: "propose save_routine" and "Developer mode is off
     # ([Settings](#...))" on every task, whatever it was): a routine is its tool's own description, found when the work wants one
     return '\n'.join(out)

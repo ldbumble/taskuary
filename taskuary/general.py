@@ -3623,10 +3623,9 @@ class GeneralSession:
         from . import presswait            # ...and never under a call of it held at his card: its press is that call's answer (agenttools.held)
         if presswait.holds_task(self.store, self.task_id): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
-        from . import ingest, workerstate as ws
+        from . import ingest
         if starting(self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
-        if ws.held_for(self.task_id): return 'a question is held for the owner'
         # ...nor while the owner has a part on its page (a sign-in, a step handed over, a held act): the browser stays up until the agent answers
         return page_needs_owner(self.store, self.task_id)
 

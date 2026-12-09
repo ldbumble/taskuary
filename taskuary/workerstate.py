@@ -484,7 +484,6 @@ def question_group(store, t) -> list:
 # owner held the process open with it (R26, the task 10 live check). Every wait at a card watches this (presswait.hold), and lets go
 # the moment the server is told to exit.
 STOP = threading.Event()
-def held_for(tid: int) -> list: return []          # general.idle_why's last caller: goes with that line
 # ...and the server itself, so Quit in the browser (POST /api/quit) can tell it to exit. Here and not on desktop.Server: the exe runs
 # desktop.py as __main__, a second copy of that module, and this one is shared by both (2026-10-25)
 SERVER = [None]

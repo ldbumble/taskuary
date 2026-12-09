@@ -145,7 +145,11 @@ def _warm_reads():
         except Exception as e: logger.debug(f'warm reads: {name} not made ahead - {e}')
     rail = threading.Thread(target=read, args=('rail', lambda: (_walk_settled(), _pile_payload())), daemon=True, name='warm-rail')
     rail.start()
-    for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents)): read(name, f)
+    # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
+    # behind a first `npm ls -g` in its request)
+    from . import acpadapter
+    for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents),
+                    ('npm', acpadapter.installed)): read(name, f)
     rail.join()
 
 

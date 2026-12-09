@@ -155,3 +155,22 @@ def test_the_rail_is_made_ahead_beside_the_other_first_reads_not_behind_them(mon
     monkeypatch.setattr(server, '_pile_payload', lambda *a, **k: rail_made.set())
     server._warm_reads()
     assert seen == [True], 'the rail waited behind the agents read'
+
+
+def test_the_start_reads_npms_list_so_the_connections_page_never_waits_on_it(monkeypatch):
+    """The real-data walk, 2026-12-08: Connections drew, and its AI CLIs came 19 s later - the CLI card's connector line asked npm for its
+    global list (`npm ls -g`, 14 s) inside the page's request, the first look of the run. The start makes that read with the page's other first
+    reads: the page's own then waits on no npm."""
+    from taskuary import acpadapter, cliinstall, server
+    from taskuary.store import MemoryStore
+    monkeypatch.setattr(server, 'store', MemoryStore())
+    monkeypatch.setattr(server, '_pile_payload', lambda *a, **k: None)
+    monkeypatch.setattr(cliinstall, 'npm', lambda: 'npm')
+    n = [0]
+    monkeypatch.setattr(acpadapter, '_read', lambda exe: (n.__setitem__(0, n[0] + 1), {'@zed-industries/claude-code-acp': '1.0.0'})[1])
+    acpadapter.forget()
+    server._warm_reads()
+    assert n[0] == 1, 'the start did not read npm'
+    acpadapter.state('claude')
+    assert n[0] == 1, 'the page waited on npm after the start had read it'
+    acpadapter.forget()

@@ -407,6 +407,8 @@ def test_a_trust_press_re_presents_every_task_it_lifts_in_the_next_rail_read(db,
     if scope == 'org': senders.trust_org(db, tids[0], 'owner')
     else: origin.raise_to(db, tids[0], 'trusted', 'owner')
     assert sorted(origin.released(db, was)) == tids[1:]
+    # ...and each lifted task's hold taken off by the start the press makes of it (server._trusted_starts): a read of the hold writes nothing
+    for t in tids[1:]: db.tag_task(t, HOLD_TAG, on=False, actor='owner')
     got = funnel.pile(db)
     assert sorted(set(asked)) == tids, 'every task the press lifted is presented again'
     _same_as_cold(db, got)
@@ -506,9 +508,11 @@ def test_the_roots_a_sync_touched_are_read_in_a_few_indexed_statements(db):
 # source row for the census - the pile 5-17 s, eight times in one run. The window and the census are kept by root and by row, and a write
 # re-asks only its own. Counted in SQLite's own steps, never timed: the same write on a home ten times the size costs the same read.
 def _steps_of_a_read_after(db, write):
-    read(db)
+    from taskuary import chatlog
+    assert chatlog.settled(30); read(db)
     write()
-    db.reconcile_processing_membership()
+    # ...a mail's task judged by the chat log's worker (origin.judge) as the write's own pass: its write is the write's, never the read's
+    assert chatlog.settled(30); db.reconcile_processing_membership()
     steps = []
     for cx in db._readers: cx.set_progress_handler(lambda: steps.append(1), 100)
     try: got = db.processing_inventory_snapshot(fixed_now=NOW.isoformat(), live_state=[], display_only=True, history_days=14)
@@ -560,12 +564,16 @@ def test_an_agent_s_step_cards_again_only_the_rows_that_read_its_task(db, write,
     [mail(db, n) for n in range(1, 7)]
     tids = [db.create_task({'Title': f'Rail task {n}', 'Assignee': 'agent:coding', 'Kind': 'coding'}, 'fixture') for n in range(3)]
     for t, n in zip(tids, (2, 3, 4)): db._exec('UPDATE message SET TaskId=? WHERE ExternalId=?', (t, f'rail:{n}'))
-    db.reconcile_processing_membership()
+    # ...the home as the chat log's worker leaves it: each task judged (origin.judge) as the pass its mail's routing queues - the bare UPDATE
+    # above queued none, and the step's own pass judged its task first, a write the rail reads
+    from taskuary import chatlog, origin
+    for t in tids: origin.judge(db, t)
+    assert chatlog.settled(30); db.reconcile_processing_membership()
     funnel.pile(db, force=True)
     carded, real = [], processing_unread._card
     monkeypatch.setattr(processing_unread, '_card', lambda store, kept, item, *a: carded.append(item['item_id']) or real(store, kept, item, *a))
     write(db, tids[1])
-    db.reconcile_processing_membership()
+    assert chatlog.settled(30); db.reconcile_processing_membership()
     patched = funnel.pile(db)
     assert len(set(carded)) == 1, f'{len(set(carded))} rows carded again for one task\'s step'
     shown = lambda p: [(i['key'], i['lane'], i['title'], i['unread'], i.get('tid')) for i in p['items']]

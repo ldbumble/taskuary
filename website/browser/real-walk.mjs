@@ -160,15 +160,21 @@ async function agentLogs() {
 // ended at 18 s while its agent was still on its first calls); a read that fails is not a "no"
 const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => !c || c.error ? true : !!c.working).catch(() => true);
 // ── settle: the turn ends, sampled every 700 ms for words under a waiting card and cards that change size ────────────────────────────────
+// ...A CARD THAT WAITS ENDS THE TURN (the server calls a turn held on its card working: 45 minutes waited on one, 2026-12-09), and a turn with
+// nothing new on the page for STALL_MS is said stalled and left - never waited on
+const STALL_MS = +opt("--stall-secs", "300") * 1000;
 async function settle(tid, ev, ms = TURN_MS) {
-  const end = Date.now() + ms, sizes = {}; let calm = 0, L;
+  const end = Date.now() + ms, sizes = {}; let calm = 0, L, sig = "", moved = Date.now();
   await sleep(1500);
   while (Date.now() < end) {
     L = await look(tid).catch(() => ({ drawn: false }));
     if (L.drawn) {
       if (L.below) { const last = ev.below.at(-1); if (!last || last.said !== L.below) ev.below.push({ at: now(), waiting: L.waiting, said: L.below, shot: await shoot(tid, "below-card") }); }
       for (const c of L.cards) { const s = sizes[c.key]; if (s && c.state === s.state && (Math.abs(s.w - c.w) > 2 || Math.abs(s.h - c.h) > 2)) ev.resized.push({ at: now(), key: c.key, state: c.state, was: [s.w, s.h], now: [c.w, c.h] }); sizes[c.key] = c; }
-      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) { if (!(await working(tid))) return L; calm = 0; }
+      const sig_ = JSON.stringify([L.items.length, L.items.at(-1), L.cards.map((c) => [c.key, c.state]), L.busy]);
+      if (sig_ !== sig) { sig = sig_; moved = Date.now(); }
+      if (Date.now() - moved > STALL_MS) { ev.timeouts.push({ at: now(), ms: STALL_MS, said: "stalled: nothing new on the page" }); console.log(`settle ${tid}: stalled`); return L; }
+      if (L.busy) calm = 0; else if ((calm += 700) >= 5000) { if (L.waiting?.length || !(await working(tid))) return L; calm = 0; }
     }
     await sleep(700);
   }
@@ -226,6 +232,18 @@ async function move(tid, m, ev, L, r) {
   ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: c.text, his: m, edited });
   return `pressed ${b.id} on card ${w.key} (${w.kind})${edited === true ? " with his edit" : edited ? ` - ${edited}` : ""}`;
 }
+// ...A CARD WITH NO PRESS OF HIS AT THIS POINT is approved as shown (the judge's choice), at most 3 times in a row, so the replay goes on
+async function pressShown(tid, ev, L, r) {
+  for (let k = 0; k < 3 && L.waiting?.length; k++) {
+    const w = L.cards.find((c) => c.key === L.waiting.at(-1)), b = w && w.kind !== "questions" && w.buttons.find((x) => !NOT.test(x.id) && !x.off);
+    if (!b) { ev.diverged.push({ round: r, said: `a ${w?.kind || ""} card waits with no press of his here, and none the replay can make: ended at it` }); return { L, end: true }; }
+    const at = now(), first = await press(tid, w.key, b.id);
+    ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, auto: true, text: w.text, size_before: { w: w.w, h: w.h } });
+    ev.diverged.push({ round: r, said: `no press of his here: ${b.id} pressed on card ${w.key} (${w.kind}) as shown` });
+    L = await settle(tid, ev);
+  }
+  return { L, end: false };
+}
 async function replay(t, ev) {
   const s = await startOf(t.replay.origin);
   ev.origin = s; if (!s.tid) { ev.note = s.said; return; }
@@ -237,6 +255,7 @@ async function replay(t, ev) {
     if (!(await started(tid))) ev.timeouts.push({ ms: 180000, said: "no agent started on the task within 3 minutes" });
     let L = await settle(tid, ev); await save();
     for (const [i, m] of (t.replay.moves || []).entries()) {
+      if (L.waiting?.length && m.do !== "press") { const x = await pressShown(tid, ev, L, i + 1); L = x.L; if (x.end) break; }
       const round = { round: i + 1, at: now(), his: m }; ev.rounds.push(round);
       round.did = await move(tid, m, ev, L, i + 1);
       ev.shots.push(await shoot(tid, `move${i + 1}-${m.do}`));
@@ -248,6 +267,7 @@ async function replay(t, ev) {
       if (logs.bad.length) { result.stopped = `an agent's own log shows a reach outside Taskuary: ${logs.bad.map((b) => b.what).join("; ")}`; ev.logs = logs; throw new Error(result.stopped); }
       await save();
     }
+    if (L.waiting?.length) L = (await pressShown(tid, ev, L, (t.replay.moves || []).length + 1)).L;
     if (L.waiting?.length) ev.diverged.push({ said: `a card still waits at the end (${L.waiting.join(", ")}): his history has no press for it` });
     ev.looks = L.cards?.map(({ text, ...c }) => ({ ...c, of_chat: L.vw ? +(c.w / L.vw).toFixed(2) : null })) || [];
     ev.vw = L.vw; ev.items = L.items; ev.fit = await fit(tid);

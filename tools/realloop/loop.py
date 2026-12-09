@@ -996,7 +996,7 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
 CORE = 'h1500'      # ...routine + three networks' posts + the browser + his three presses: cards, tabs, browser road, a write, a wait on him
 
 def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> dict:
-    out = Path(out); RUN_SECS_[0] = 7200          # ...a long task replayed whole (h1444 was cut at 60 minutes, move 13 of 30)
+    out = Path(out)
     scs = pick(out, 0, n, 0) if n else [s for s in scenarios(out) if s['id'] == task]
     if not scs: raise SystemExit(f'no scenario {task}')
     Path(out, 'stop').unlink(missing_ok=True); sweep()

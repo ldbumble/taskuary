@@ -2129,7 +2129,8 @@ def asked_in(store, tid: int, turns: list) -> dict:
     if not turns: return {}
     evs = ws.events(store, int(tid))
     live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
-    ids, seen, n, out, said = {t['id'] for t in turns}, set(), {}, {}, {}
+    from .conversation import ep
+    ids, seen, n, out, said, lines = {t['id'] for t in turns}, set(), {}, {}, {}, None
     for i, e in enumerate(evs):
         rid = e['RequestId']
         if e['Kind'] == 'answered': n[said.get(rid, rid)] = n.get(said.get(rid, rid), 0) + 1; continue
@@ -2145,8 +2146,13 @@ def asked_in(store, tid: int, turns: list) -> dict:
         try: choices = json.loads(e.get('ChoicesJson') or '[]') or []
         except ValueError: choices = []
         got = next((a for a in evs[i + 1:] if a['Kind'] == 'answered' and a['RequestId'] == rid), None)
-        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': rid in live and not got,
-                                                                       'answer': (got.get('Text') or '') if got and got.get('Source') == 'owner' else ''})
+        # ...AND A QUESTION HIS TYPED LINE OVERTOOK IS ANSWERED BY THAT LINE (locked rule 4; a replay, 2026-12-09: his line went to the run that
+        # took the task after the one that asked, or to its pane, the asking run's record kept no answer - and the card drew "passed over")
+        if not (open_ := rid in live and not got) and not (got and got.get('Source') != 'owner'):
+            if not got and lines is None: lines = ws.his_lines(store, tid)
+            said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
+        else: said_ = ''
+        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_})
     return out
 
 

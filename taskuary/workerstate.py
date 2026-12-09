@@ -397,8 +397,13 @@ def answering(store, tid: int, at: float) -> bool:
     asked = ep(evs[q]['CreatedAt'])
     if any(ep(e['CreatedAt']) < sec and (e['Kind'] == 'answered' and e['RequestId'] == evs[q]['RequestId'] or e['Kind'] == 'working' and e.get('Text') != WAKE)
            for e in evs[q + 1:]): return False
-    return not any(asked < ep(x['CreatedAt']) < sec for x in store.list_comments(int(tid), internal=True)
-                   if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE) and x.get('Actor') == 'owner' and not general.is_brief(x))
+    return not any(asked < at < sec for at, _ in his_lines(store, tid))
+def his_lines(store, tid: int) -> list:
+    "[(when, his words)] of each line he typed on task `tid`, oldest first - never a note Taskuary wrote in his place."
+    from .conversation import ep
+    from . import general
+    return [(ep(x['CreatedAt']), general.line_words(x)) for x in store.list_comments(int(tid), internal=True)
+            if x.get('ActorType') in (general.USER_TYPE, general.WAITING_TYPE) and x.get('Actor') == 'owner' and not general.is_brief(x)]
 
 
 def left_asking(store, tid) -> list:

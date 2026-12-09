@@ -154,3 +154,25 @@ def test_a_turn_that_ends_its_job_unmet_with_its_card_never_answered_is_not_ende
     # ...and once the agent put it in front of him again, its end is kept as any end under a card that waits
     s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply', 'DraftText': 'Yes, Friday at 10.'})
     assert 'never answered' not in agenttools.call(s, tid, 'end_turn', {'did': 'Raised the reply again.', 'nothing_left': False}, {})
+
+
+def test_a_turn_that_ends_its_job_unmet_with_nothing_he_can_press_is_told_so_with_the_way_on():
+    """The replay of real tasks, 2026-12-09: the sender's attachment could not be read and a connection answered nothing, and each agent ended
+    nothing_left false with the step left to him in words (`on_you`) - answered "Kept.", no card, no question, no check-back: a task waiting
+    on him with nothing to press. Its end is kept and answered with that fact and the way on; one that a card, a check-back or a job met
+    carries on ends as before."""
+    from taskuary import agenttools
+    s = MemoryStore(); tid, mid = vendor_task(s)
+    s.update_task(tid, {'OriginBase': 'owner'}, 't')            # ...his own task: no stranger's Trust waits on it
+    end = lambda **a: agenttools.call(s, tid, 'end_turn', {'did': 'Could not read their attachment.', **a}, {})
+    said = end(nothing_left=False, on_you=['Upload the file Payworth sent so it can be read'])
+    assert said.removeprefix(agenttools.DONE).startswith('Kept') and 'nothing moves it on' in said and f'{agenttools.NEXT_STEP}propose' in said
+    assert 'nothing moves it on' not in end(nothing_left=True)
+    # ...a check-back set is what moves it
+    s.update_task(tid, {'CheckBackAt': '2099-01-01 09:00:00', 'CheckBackWhat': 'see if they sent it again'}, 't')
+    assert 'nothing moves it on' not in end(nothing_left=False)
+    s.update_task(tid, {'CheckBackAt': None}, 't')
+    assert 'nothing moves it on' in end(nothing_left=False)
+    # ...and the card that asks them for it stands in front of him: kept under it, as any end under a card that waits
+    s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply', 'DraftText': 'Could you send it again?'})
+    assert 'nothing moves it on' not in end(nothing_left=False)

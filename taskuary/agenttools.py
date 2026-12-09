@@ -1718,7 +1718,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if a.get('answer_is_result') is True and not seen:
             raise ValueError(refusal(said, 'say the result in your words - they are what he reads - then end_turn'))
         if o: raise ValueError(said)
-        return said
+        return said + (unlit(store, tid) if a.get('nothing_left') is False else '')
     if name == 'ask_owner':
         from . import cardqueue, proposals, workerstate
         if a.get('withdraw') is True:
@@ -1876,6 +1876,17 @@ def owed(store, tid, met: bool = False) -> list:
     """[{what, fact}] owed on task `tid`: its card set aside unanswered (aside) and, unless `met` - its agent having ended its job met over them -
     each mail that came in while it worked that nothing answered (came_in). `what` is what his screen says, `fact` the agent's."""
     return aside(store, tid, met) + ([] if met else came_in(store, tid))
+# ...AND A JOB ENDED UNMET WITH NOTHING THAT MOVES IT IS SAID AT ITS END (the replay of real tasks, 2026-12-09, two of them: a file only the
+# sender had and a look at a service's own site were left to him as `on_you` steps under nothing_left false, each answered "Kept." - no card, no
+# question, no check-back, and the task read waiting on him with nothing to press): the fact, from what taskstate.standing reads, its end kept
+def unlit(store, tid) -> str:
+    "' ' + the fact that task `tid`, its job unmet, has nothing that moves it - no card or question before him, no check-back, nobody awaited; else ''."
+    from . import card, checkback, general, waiton
+    if not str(tid or '').isdigit() or general.is_dock(t := store.get_task(int(tid))): return ''
+    if any(c['state'] in ('pending', 'failed') for c in card.waiting(store, int(tid))) or checkback.of_task(t) or waiton.on_them(store, t): return ''
+    return (" Your job is not met and nothing moves it on: no card or question stands on his screen to press or answer, no check-back is set and nobody's "
+            f"answer is awaited - what is left on him is only words.\n{NEXT_STEP}propose puts a step in front of him or somebody else as a card, ask_owner "
+            "asks what only he has, check_back comes back to it")
 def _at(x): return str(x or '').replace('T', ' ')[:19]
 def aside(store, tid, met: bool = False) -> list:
     "[{what, fact}]: task `tid`'s newest card his line set aside before he pressed or dismissed it - unless `met`, the agent reading his line as settling it."

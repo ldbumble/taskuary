@@ -51,6 +51,29 @@ class TomlTests(unittest.TestCase):
         self.assertEqual(config.load()['server']['agent_token'], before)
         self.assertIn(before, path.read_text(encoding='utf-8'))
 
+    def test_a_config_that_has_not_changed_is_not_opened_again(self):
+        # every poll of an open task read config.toml again, many times a request: under load that read was 15-60% of the request
+        import time
+        from pathlib import Path
+        path, real, opened = config.home() / 'config.toml', Path.read_text, []
+        before, whole = config.load()['server']['agent_token'], path.read_text(encoding='utf-8')
+        def counted(p, *a, **k):
+            if p.name == 'config.toml': opened.append(p)
+            return real(p, *a, **k)
+        try:
+            old = time.time() - 60; os.utime(path, (old, old))      # ...a file nobody wrote lately, as on any poll
+            with mock.patch.object(Path, 'read_text', counted):
+                config.load(); opened.clear()
+                for _ in range(20): self.assertEqual(config.load()['server']['agent_token'], before)
+                self.assertEqual(opened, [])
+                # ...and a write by anyone - another process, an editor - is still seen by the very next read
+                path.write_text(whole +'\n[agents.fresh]\ncmd = "echo"\n', encoding='utf-8')
+                self.assertEqual(config.load()['agents']['fresh'], {'cmd': 'echo'})
+                os.utime(path, (old + 1, old + 1))                  # ...settled again, with other words: its stamp says so
+                self.assertEqual(config.load()['agents']['fresh'], {'cmd': 'echo'})
+        finally: path.write_text(whole, encoding='utf-8')
+        self.assertNotIn('fresh', config.load().get('agents', {}))
+
     def test_env_overrides_server_bind(self):
         # Docker sets these so the process listens on 0.0.0.0 without rewriting config.toml
         with mock.patch.dict(os.environ, {'TASKUARY_HOST': '0.0.0.0', 'TASKUARY_PORT': '9000',

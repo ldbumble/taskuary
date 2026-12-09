@@ -63,17 +63,28 @@ def home() -> Path:
             pass
     return p
 
-_PARSED: dict = {}          # path -> (its text, that text parsed)
+_PARSED: dict = {}          # path -> (its text, that text parsed, the file's stamp when that text was read)
+SETTLED = 2.0               # a file changed this long ago has a stamp no later write can share (coarse filesystem clocks, same-size writes)
+
+def _stamp(f):
+    """What says config.toml is the file last read, without opening it - None while it was written too lately for a stamp to say so."""
+    import time
+    st = f.stat()
+    return None if abs(time.time() - st.st_mtime) < SETTLED else (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
 
 def _read() -> dict:
     """config.toml as it stands, parsed once per text: every brain lookup reads it (load), ~190 times a task open, and the parse was a
-    seventh of that open's server time (2026-12-03) - the text is still read each time, so a write by anyone is seen at once."""
+    seventh of that open's server time (2026-12-03). The text was still read each time, and under load that read was the request: 15-60%
+    of a task's reopen, its conversation and the rail's polls (the real-data replay, 2026-12-09). So a file whose stamp stands is not
+    opened again; one just written (by anyone) is read and compared as before, so a write is seen at once."""
     if (w := _walled()) is not None: return w
     f = home() / 'config.toml'
-    try: text = f.read_text(encoding='utf-8')
+    try:
+        got, stamp = _PARSED.get(str(f)), _stamp(f)
+        if not got or stamp is None or got[2] != stamp:
+            text = f.read_text(encoding='utf-8')
+            got = _PARSED[str(f)] = (text, got[1] if got and got[0] == text else tomllib.loads(text), stamp)
     except FileNotFoundError: return {}
-    got = _PARSED.get(str(f))
-    if not got or got[0] != text: got = _PARSED[str(f)] = (text, tomllib.loads(text))
     return copy.deepcopy(got[1])
 
 def _put(text: str):

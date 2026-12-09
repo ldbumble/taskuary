@@ -601,10 +601,10 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
 
 
 def level_pick(store, job: str, task) -> tuple | None:
-    """(pick, model) of the owner's AI for this task's level when it would run `job` now (choose) - or of the AI that stands in for one that is
-    off - else None: what a new session opens on."""
+    """(pick, model, off) of the owner's AI for this task's level when it would run `job` now (choose) - or of the AI that stands in for `off`, one
+    that is off - else None: what a new session opens on."""
     r = choose(store, job, task)
-    return (r.pick, r.model) if r.level or r.off else None
+    return (r.pick, r.model, r.off or '') if r.level or r.off else None
 
 
 def others(store) -> list:

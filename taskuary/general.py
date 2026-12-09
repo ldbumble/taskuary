@@ -745,7 +745,7 @@ def opening(store, task: dict = None, level: bool = True) -> tuple:
     """(pick, model, why) a general task's session opens on when nobody steers it - ONE answer for the session (GeneralSession) and for the
     task's header (server: defaultPick): they read it two ways, so the header named the General agent card while the session opened on
     the AI set for this level of work, or resumed a conversation the header had set aside. None for the model: the AI's own; `why` 'saved', 'walk', 'level' or 'card'.
-    `level` False for the router's fixed answer (brainroute._fixed), which steps up to the level's AI itself."""
+    `level` False for the router's fixed answer (brainroute._fixed), which steps up to the level's AI itself. 'off:<pick>': a stand-in for that AI."""
     task = store.get_task(int(task)) if task is not None and not isinstance(task, dict) and str(task).isdigit() else task
     saved = store.saved_session((task or {}).get('TaskId')) or {}
     # a saved pick is the owner's own choice of BRAIN and nothing about the role contradicts it:
@@ -753,9 +753,11 @@ def opening(store, task: dict = None, level: bool = True) -> tuple:
     # ...but never a gateway card no job is set to any more (agents.PICKED_ONLY): a session started while HIPAA AI was wrongly the
     # general agent's brain kept every later turn on it after the setting was put back (the owner, 2026-11-09: "we changed it back");
     # nor a CLI whose test failed and that he did not choose (_failed); nor an AI that is off now (brainroute.down): the router's stand-in opens
+    # ...and a conversation a stand-in ran is its own AI's (StoodFor): kept as the conversation's, it ran the task on the stand-in for good,
+    # unsaid, long after his own AI was on again (the live app, 2026-12-09: a default of Codex, a task on Claude two days after one failed test)
     from . import brainroute
-    if (p := saved.get('Pick')) and not _unset_gateway(store, p) and not _failed(store, p) and not brainroute.down(store, p):
-        if any(o['pick'] == p for o in provider_options(store)): return p, saved.get('Model') or None, 'saved'
+    if (p := saved.get('StoodFor') or saved.get('Pick')) and not _unset_gateway(store, p) and not _failed(store, p) and not brainroute.down(store, p):
+        if any(o['pick'] == p for o in provider_options(store)): return p, (saved.get('Model') if p == saved.get('Pick') else None) or None, 'saved'
     # ...and the same is true of any task with a BROWSER, whoever opened it. A workflow's repeat run
     # carried its browser and its brief and answered "opening the secure area cannot be done from
     # here", because the quick API brain this falls back to has no shell to run agent-browser in
@@ -765,8 +767,26 @@ def opening(store, task: dict = None, level: bool = True) -> tuple:
         if walk: return walk, None, 'walk'
     # ...a first start nobody steered opens on the AI the owner set for this task's level in AI routing (brainroute.by_level), or on the one
     # that stands in for an AI that is off
-    if level and task and not is_dock(task) and (lp := brainroute.level_pick(store, 'general', task)): return lp[0], lp[1] or None, 'level'
+    if level and task and not is_dock(task) and (lp := brainroute.level_pick(store, 'general', task)):
+        return lp[0], lp[1] or None, f'off:{lp[2]}' if lp[2] else 'level'
     return _selected(store)[0], None, 'card'
+
+
+def heal_stand_ins(store) -> int:
+    """A CONVERSATION SAVED BEFORE ITS STAND-IN WAS MARKED (StoodFor): its last word on the AI it runs on - the note a stand-in's first turn
+    files (_steer: "Running on <it> - <his AI> ..."), with no "is on again" after it - names the AI it stood in for. Once, at start: every
+    other such row is its own AI's. Returns how many it gave back."""
+    from . import brainroute, sessionrecord
+    rows, n = store._rows('SELECT TaskId, Pick FROM session_resume WHERE StoodFor IS NULL'), 0
+    picks = [o['pick'] for o in provider_options(store)]
+    for r in rows:
+        last = store._rows('SELECT Body FROM comment WHERE TaskId=? AND Actor=? AND (Body LIKE ? OR Body LIKE ?) ORDER BY CommentId DESC LIMIT 1',
+                           (r['TaskId'], sessionrecord.NOTE_ACTOR, 'Running on %', '% is on again - the agent runs on it.'))
+        head = f"Running on {brainroute._said(store, r['Pick'])} - "
+        b = str(last[0]['Body']) if last else ''
+        was = next((p for p in picks if p != r['Pick'] and b.startswith(f'{head}{brainroute._said(store, p)} ')), '') if b.startswith(head) else ''
+        store._exec('UPDATE session_resume SET StoodFor=? WHERE TaskId=?', (was, r['TaskId'])); n += bool(was)
+    return n
 
 
 def _selected(store, connector_id=None, model=None, pick=None) -> tuple[str, str, str]:
@@ -1508,7 +1528,7 @@ def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     CLI id is dropped all the same. `said`: the row's words, ANEW for a routine's next run (workflows.anew)."""
     had = bool(chat_rows(store, tid, run=True))
     if had: store.add_comment(tid, actor, RUN_TYPE, said)
-    if (saved := store.saved_session(tid)): store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'))
+    if (saved := store.saved_session(tid)): store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'), saved.get('StoodFor'))
     return had
 
 
@@ -2559,7 +2579,7 @@ class GeneralSession(Session):
     def __init__(self, store, task_id: int, connector_id=None, model=None, pick=None, sid=None):
         self.sid = sid or uuid.uuid4().hex[:12]         # `sid`: an idled-out session's own, brought back as the same run (idle_out)
         self.store, self.task_id = store, task_id
-        saved, model = store.saved_session(task_id) or {}, his_model(store, task_id, model)
+        saved, model, why = store.saved_session(task_id) or {}, his_model(store, task_id, model), ''
         # nobody steered it: the one answer the task's header shows too (opening) - its saved conversation's AI, a browser's hands, the
         # level's AI in AI routing, else the General agent card. The task's ROLE is not a candidate - it names the instructions, never the brain
         # ...the level's AI without its model: which model each turn runs is the router's, turn by turn, never kept as a pick (his_model)
@@ -2572,7 +2592,10 @@ class GeneralSession(Session):
         self.pick, self.provider, self.model = _selected(store, connector_id, model, pick)
         # ...its conversation's AI is off, so another stands in (opening): it takes the turns back once it is on (_steer)
         from . import brainroute
-        self.stood_for = p if (p := saved.get('Pick')) and p != self.pick and brainroute.down(store, p) else ''
+        back = saved.get('StoodFor') or saved.get('Pick') or (why[4:] if why.startswith('off:') else '')
+        self.stood_for = back if back and back != self.pick and brainroute.down(store, back) else ''
+        # ...and one back on the AI a stand-in held its place for says so at its first turn (_steer)
+        self.back_on = self.pick if saved.get('StoodFor') == self.pick != saved.get('Pick') else ''
         self.started = datetime.now().isoformat(sep=' ', timespec='seconds')
         self._stream(); self.ended, self.last, self.seen = None, time.time(), 0.0
         self.alive, self.busy = True, False
@@ -2620,7 +2643,7 @@ class GeneralSession(Session):
     def _remember_session(self):
         from . import continuity
         self.store.save_session(self.task_id, self.pick, self.model, self.cli_sid,
-                                continuity.context_key(self.store, self.pick, self.model))
+                                continuity.context_key(self.store, self.pick, self.model), getattr(self, 'stood_for', ''))
         # ...and WHAT THAT CONVERSATION WAS TOLD, kept with its id (the memory round, 2026-11-14): `frozen` lived in this object alone, so a
         # conversation picked up by another one - any after a restart or an idle shutdown - was sent
         # a system written afresh (the whole conversation at full price again) with nothing saying which line of it had changed
@@ -2659,6 +2682,7 @@ class GeneralSession(Session):
         from . import brainroute, sessionrecord
         back, say = getattr(self, 'stood_for', ''), lambda p: brainroute._said(self.store, p)
         if back and back != self.pick and not brainroute.down(self.store, back): to, model, line = back, None, f'{say(back)} is on again - the agent runs on it.'
+        elif (on := getattr(self, 'back_on', '')) and on == self.pick: self.back_on, to, model, line = '', on, self.model, f'{say(on)} is on again - the agent runs on it.'
         elif back and back != self.pick and self.pick and not getattr(self, 'told', False):
             # ...a conversation that opened on the stand-in says so at its first turn - unless the failure that queued this try already did
             self.told, q = True, self.store.get_dispatch(self.task_id) or {}
@@ -2674,8 +2698,8 @@ class GeneralSession(Session):
                 (r := brainroute.choose(self.store, 'general', self.store.get_task(self.task_id))).level and r.pick != self.pick:
             to, model, line = r.pick, r.model or None, f'Running on {say(r.pick)} - this task is {r.level} work now.'
         else: return
-        if to != self.pick: self.select_provider(pick=to, model=model)
         self.stood_for = '' if to == back else back
+        if to != self.pick: self.select_provider(pick=to, model=model)
         try: self.store.add_comment(self.task_id, sessionrecord.NOTE_ACTOR, ASSISTANT_TYPE, line)
         except Exception as e: logger.debug(f'task {self.task_id}: the AI it moved to was not said - {e}')
 

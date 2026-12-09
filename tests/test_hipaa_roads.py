@@ -6,6 +6,7 @@ rules their provider enforces behind it (an empty system or user turn refused, C
 tool call refused while it thinks), `usage` on every answer. Each test goes in through the app's own door - build_llm, ingest_message,
 draft_reply, GeneralSession, concierge.brain - never by calling make_llm with a hand-built config."""
 import json, unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -580,6 +581,43 @@ class BudgetRoad(unittest.TestCase):
             self.assertIn('Back on the card', again.send_prompt('And Trainly?'))
             self.assertEqual((again.pick, again.model), (h, SONNET))
             self.assertIn('HIPAA AI is on again - the agent runs on it.', [c['Body'] for c in s.list_comments(tid, internal=True)])
+
+    def test_a_conversation_a_stand_in_ran_goes_back_to_its_own_ai_once_that_is_on_after_its_session_ended(self):
+        """The live app, 2026-12-09: his default AI failed one test, a task's agent stood in on another and said so - then its session idled
+        out, and every start after it resumed the stand-in as the conversation's own AI, unsaid, two days after his own was on again."""
+        from taskuary import general
+        s = MemoryStore(); fx = Factory(s); cid = card(s, SONNET); jobs_on(s, cid, mode='auto'); h = f'connector:{cid}'
+        brainroute.save_by_level(s, {l: {'pick': h, 'model': SONNET} for l in ('quick', 'normal', 'hard')})
+        self.backup(s); set_backups(s, '')
+        other = f"connector:{s.get_connector_by_type('openai')['ConnectorId']}"
+        tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': 'standard'}, 'owner')
+        with mock.patch('taskuary.browserview.installed', return_value=False), mock.patch('taskuary.apiagent.can', return_value=False),                 mock.patch('taskuary.blackboard.drain_later'):
+            general.GeneralSession(s, tid).close(); general.drop_session(tid)        # ...a conversation on his own AI
+            brainroute.spend(s, h, 'budget spent', datetime.now() + timedelta(hours=1))
+            stand = general.GeneralSession(s, tid); self.assertEqual((stand.pick, stand.stood_for), (other, h))
+            stand.close(); general.drop_session(tid)                                  # ...idled out while it still stood in
+            fresh = fx.task(title='Book the offsite', kind='general'); s.judge_task(fresh, {'difficulty': 'standard'}, 'owner')
+            new = general.GeneralSession(s, fresh); self.assertEqual((new.pick, new.stood_for), (other, h), 'a first start on the stand-in')
+            new.close(); general.drop_session(fresh)
+            self.assertEqual(general.opening(s, tid)[0], other, 'his AI still off: the stand-in carries on')
+            brainroute.unspend(s, h); s.set_setting(brainroute.COOL_KEY, '', 'router')
+            self.assertEqual(general.opening(s, tid)[0], h, 'his AI on again: the header names it')
+            self.assertEqual(general.opening(s, fresh)[0], h)
+            back = general.GeneralSession(s, tid); self.assertEqual(back.pick, h)
+            self.assertEqual(brainroute.choose(s, 'general', tid).pick, h)
+            back._steer(); back._steer()
+            self.assertEqual([c['Body'] for c in s.list_comments(tid, internal=True)].count('HIPAA AI is on again - the agent runs on it.'), 1)
+
+    def test_a_stand_in_saved_before_it_was_marked_is_given_back_by_its_own_note(self):
+        from taskuary import general, sessionrecord
+        s = MemoryStore(); fx = Factory(s); cid = card(s, SONNET); jobs_on(s, cid, mode='auto'); h = f'connector:{cid}'
+        self.backup(s); other = f"connector:{s.get_connector_by_type('openai')['ConnectorId']}"
+        a, b = fx.task(title='Compare payroll vendors', kind='general'), fx.task(title='Book the offsite', kind='general')
+        for t in (a, b): s.save_session(t, other, '', '', ''); s._exec('UPDATE session_resume SET StoodFor=NULL WHERE TaskId=?', (t,))
+        s.add_comment(a, sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, 'Running on OpenAI API - HIPAA AI has spent its budget.')
+        self.assertEqual(general.heal_stand_ins(s), 1)
+        self.assertEqual((s.saved_session(a)['StoodFor'], s.saved_session(b)['StoodFor']), (h, ''), 'b is the conversation his pick made')
+        self.assertEqual((general.opening(s, a)[0], general.opening(s, b)[0]), (h, other))
 
     def test_a_sensitive_task_waits_on_its_marked_card_and_never_goes_to_the_unmarked_backup(self):
         s = MemoryStore(); fx = Factory(s); cid = card(s, FLASH, sensitive_ok='1'); jobs_on(s, cid, 'triage_ai', mode='auto')

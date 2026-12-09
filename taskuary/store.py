@@ -733,7 +733,7 @@ CREATE TABLE IF NOT EXISTS attachment (AttachmentId INTEGER PRIMARY KEY, Message
 CREATE TABLE IF NOT EXISTS transcript (TranscriptId INTEGER PRIMARY KEY, TaskId INTEGER, Sid TEXT,
   Agent TEXT, Cwd TEXT, Text TEXT, CreatedAt TEXT, ExtId TEXT);
 CREATE TABLE IF NOT EXISTS session_resume (TaskId INTEGER PRIMARY KEY, Pick TEXT, Model TEXT,
-  NativeId TEXT, ContextKey TEXT, UpdatedAt TEXT, Frozen TEXT);
+  NativeId TEXT, ContextKey TEXT, UpdatedAt TEXT, Frozen TEXT, StoodFor TEXT);
 CREATE TABLE IF NOT EXISTS task_artifact (ArtifactId INTEGER PRIMARY KEY, TaskId INTEGER, Name TEXT,
   ContentType TEXT, Size INTEGER, Path TEXT, Kind TEXT, CreatedBy TEXT, CreatedAt TEXT, Url TEXT, ExtId TEXT, Version TEXT);
 CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER, TaskId INTEGER,
@@ -1537,6 +1537,9 @@ class SQLiteStore:
             # ...and what a kept conversation was told (general.freeze), beside the id it is picked back up by
             if 'Frozen' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
                 self.cx.execute('ALTER TABLE session_resume ADD COLUMN Frozen TEXT')
+            # ...and the AI it stands in for, where one ran in another's place: a stand-in kept as the conversation's own AI ran its task on it for good
+            if 'StoodFor' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
+                self.cx.execute('ALTER TABLE session_resume ADD COLUMN StoodFor TEXT')
             routecols = {r[1] for r in self.cx.execute('PRAGMA table_info(route)')}
             if 'RawOutput' not in routecols:
                 self.cx.execute('ALTER TABLE route ADD COLUMN RawOutput TEXT')
@@ -5470,11 +5473,12 @@ class SQLiteStore:
     def saved_session(self, task_id):
         return self._one('SELECT * FROM session_resume WHERE TaskId=?', (task_id,))
 
-    def save_session(self, task_id, pick, model, native_id, context_key):
-        self._exec('INSERT INTO session_resume (TaskId,Pick,Model,NativeId,ContextKey,UpdatedAt) VALUES (?,?,?,?,?,?) '
+    def save_session(self, task_id, pick, model, native_id, context_key, stood_for=''):
+        "`stood_for`: the AI `pick` runs in place of while that one is off - '' where `pick` is the conversation's own."
+        self._exec('INSERT INTO session_resume (TaskId,Pick,Model,NativeId,ContextKey,UpdatedAt,StoodFor) VALUES (?,?,?,?,?,?,?) '
                    'ON CONFLICT(TaskId) DO UPDATE SET Pick=excluded.Pick, Model=excluded.Model, '
-                   'NativeId=excluded.NativeId, ContextKey=excluded.ContextKey, UpdatedAt=excluded.UpdatedAt',
-                   (task_id, pick, model, native_id or '', context_key, _now()))
+                   'NativeId=excluded.NativeId, ContextKey=excluded.ContextKey, UpdatedAt=excluded.UpdatedAt, StoodFor=excluded.StoodFor',
+                   (task_id, pick, model, native_id or '', context_key, _now(), stood_for or ''))
 
     def save_frozen(self, task_id, frozen: str):
         "What the task's kept conversation was told - its instructions and the late lines it has heard (general.freeze)."

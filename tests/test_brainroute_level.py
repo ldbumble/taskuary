@@ -66,7 +66,7 @@ def test_set_and_available_routes_there_with_the_card_behind_it(s):
 def test_a_new_general_session_opens_on_the_level_s_ai(s):
     _set(s, quick=('cli:codex', ''))
     tid = _task(s, 'quick')
-    assert brainroute.level_pick(s, 'general', tid) == ('cli:codex', '') and general.GeneralSession(s, tid).pick == 'cli:codex'
+    assert brainroute.level_pick(s, 'general', tid)[:2] == ('cli:codex', '') and general.GeneralSession(s, tid).pick == 'cli:codex'
     assert general.GeneralSession(s, _task(s, 'standard')).pick == s.a
     assert brainroute.choose(s, 'quick_work', task=tid).pick == 'cli:codex'
 
@@ -189,7 +189,7 @@ def test_triage_s_quick_runs_on_his_quick_ai_and_its_hard_on_his_hard_ai(s):
     assert (q.pick, q.level, q.rule) == ('cli:codex', 'quick', 'quick-work')
     assert (h.pick, h.model, h.level, h.rule) == ('cli:claude', 'opus@max', 'hard', 'hard-work')
     assert (n.pick, n.level) == (s.a, '')                                               # standard: his normal AI (the card, none set)
-    assert brainroute.level_pick(s, 'general', _arrived(s, 'quick')) == ('cli:codex', '')   # a new session opens there
+    assert brainroute.level_pick(s, 'general', _arrived(s, 'quick'))[:2] == ('cli:codex', '')   # a new session opens there
 
 
 def test_his_correction_beats_triage_s_and_a_later_triage_never_overwrites_it(s):

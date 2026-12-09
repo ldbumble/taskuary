@@ -1115,7 +1115,7 @@ def migrate_brain_settings(store, cfg: dict = None) -> int:
         if new == row['Pick']: continue
         live = row['ContextKey'] == continuity.context_key(store, row['Pick'], row['Model'])
         store.save_session(row['TaskId'], new, row['Model'], row['NativeId'],
-                           continuity.context_key(store, new, row['Model']) if live else row['ContextKey'])
+                           continuity.context_key(store, new, row['Model']) if live else row['ContextKey'], row['StoodFor'])
         n += 1
     return n
 
@@ -1133,6 +1133,8 @@ def layer_profiles(cfg: dict, store) -> bool:
     agents = cfg.setdefault('agents', {})
     before = json.dumps(agents, sort_keys=True, default=str)
     migrate_brain_settings(store, cfg)          # first: a `cli:<profile>` pick is read as its tool while that profile and its provider exist
+    from . import general
+    general.heal_stand_ins(store)               # ...and a conversation a stand-in ran, saved before that was marked, is given back to its own AI
     if not str(store.get_setting('default_brain') or '').strip():
         key = default_brain(store)
         if key and key in (cfg.get('cli_connections') or {}): store.set_setting('default_brain', key, 'migration')

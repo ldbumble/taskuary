@@ -6,7 +6,7 @@ ChatGPT sign-in to do the same - "slowness is a design flaw"). A request reads w
   - each AI card's harness, looked at where it or its CLI changed (harness.look_all_soon),
   - what an AI card's access code has spent (llm.refresh_spend), the tools' versions (clis.refresh_versions), each mailbox's signature
     (signatures.refresh_due), whether an account may save files (sharing.refresh),
-  - the calendar the rail's meetings come from (assistant.refresh_agenda).
+  - the calendar the rail's meetings come from (assistant.refresh_agenda), which MCP tools send (sendfilter.refresh).
 At the start, every LOOK seconds for what changed, everything again every EVERY seconds and when soon() is called (a card tested, a CLI
 installed). Never on a frozen copy or the demo: it reaches out."""
 import threading, time
@@ -21,11 +21,12 @@ _STARTED: list = []
 
 def tick(store, sigs: dict, full: bool) -> None:
     "One pass: `full` asks everything again; else only what changed since `sigs` (card -> what it was asked as), which it keeps."
-    from . import assistant, calendar, clis, climodels, deps, harness, llm, sandbox, sharing, signatures, terminal
+    from . import assistant, calendar, clis, climodels, deps, harness, llm, sandbox, sendfilter, sharing, signatures, terminal
     from .readonce import connectors
     jobs = [('harness looks', lambda: harness.look_all_soon(store)), ('the calendar', lambda: (assistant.refresh_agenda(store), calendar.refresh(store)))]
     slow = [('the wall', lambda: sandbox.why_not(fresh=True)), ('cli models', climodels.refresh), ('tool versions', clis.refresh_versions), ('signatures', lambda: signatures.refresh_due(store))]
-    jobs += [('share checks', lambda: sharing.refresh(store)), ('card packages', lambda: deps.ensure(store)), ("sessions' files", terminal.look_all_files)]
+    jobs += [('share checks', lambda: sharing.refresh(store)), ('card packages', lambda: deps.ensure(store)), ("sessions' files", terminal.look_all_files),
+             ('send filter', lambda: sendfilter.refresh(store))]
     for name, f in (slow if full else []) + jobs:
         try: f()
         except Exception as e: logger.info(f'kept lists: {name} not refreshed - {e}')

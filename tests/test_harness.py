@@ -721,3 +721,15 @@ default_tools_approval_mode = "approve"
     handed =[json.dumps(x.get('output')) for b in got[1:] for x in b.get('input', []) if isinstance(x, dict) and str(x.get('type', '')).endswith('_output')]
     assert handed and 'Script running' not in ' '.join(handed), f'the model was handed a yielding cell, not his answer: {handed} {r.stderr[-600:]!r}'
     assert any('Thursday at ten' in h for h in handed), handed
+
+
+def test_the_clocks_look_reads_the_cards_once_a_pass_whatever_their_number(here, monkeypatch):
+    # every 5 s each card's own check read every card again: a third of a quiet copy's server time (2026-12-09)
+    s = MemoryStore()
+    for n in range(5): _card(s, strong='' if n else 'neon')
+    monkeypatch.setattr(harness, 'look_soon', lambda *a: None)
+    reads, real = [], s.list_connectors
+    monkeypatch.setattr(s, 'list_connectors', lambda *a, **k: reads.append(1) or real(*a, **k))
+    harness.look_all_soon(s)
+    assert len(reads) == 1, f'{len(reads)} reads of the cards for one look'
+

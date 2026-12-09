@@ -1308,19 +1308,42 @@ from .triage import LEAD_SENDERS
 LEAD_SCAN, _LEADS, NL = 3000, {}, chr(10)
 
 
+_HEADS = {'store': None, 'top': None, 'rows': []}      # ...the newest LEAD_SCAN messages' (sender, opening), newest first, as of `top`
+_HEAD = 1800                                           # ...a lead paragraph is at most 1200 (triage.drop_lead), and 600 more beside it
+
+
+def _heads(store, top) -> list:
+    """The openings _stamped counts in, read once per arrival and only what arrived: a task's open counted each long lead line in the newest
+    3000 bodies with a scan of its own, again after every arrival (the replay on his data, 2026-12-09: 40% of a 3 s open)."""
+    w = _HEADS
+    if w['store'] is store and w['top'] == top: return w['rows']
+    new = w['store'] is store and w['top'] is not None and top is not None and top > w['top']
+    q = ("SELECT LOWER(IFNULL(FromEmail, FromName)) AS who, substr(BodyText, 1, ?) AS head FROM message"
+         + (" WHERE MessageId > ?" if new else "") + " ORDER BY MessageId DESC LIMIT ?")
+    got = [(r['who'], r['head'] or '') for r in store._rows(q, (_HEAD, w['top'], LEAD_SCAN) if new else (_HEAD, LEAD_SCAN))]
+    w.update(store=store, top=top, rows=(got + w['rows'])[:LEAD_SCAN] if new else got)
+    return w['rows']
+
+
+def _top(store):
+    try: return (store._one("SELECT MAX(MessageId) AS m FROM message") or {}).get('m')
+    except Exception: return None
+
+
+def warm_heads(store): _heads(store, _top(store))
+
+
 def _stamped(store, line: str) -> bool:
     """Whether `line` opens the mail of LEAD_SENDERS different senders among the newest LEAD_SCAN messages. A stamp, once counted, is remembered;
     a "not yet" only until the next message lands - every arrival reads its own preview (events.arrived), so a "no" remembered for good was
     counted at the first outside mail and kept the banner over every one after it."""
-    try: top = (store._one("SELECT MAX(MessageId) AS m FROM message") or {}).get('m')
-    except Exception: top = None
+    top = _top(store)
     hit = _LEADS.get(line)
     if hit is True or (hit is not None and hit == top): return hit is True
     if len(_LEADS) > 2048: _LEADS.clear()
-    try: r = store._one("SELECT COUNT(DISTINCT LOWER(IFNULL(FromEmail, FromName))) AS n FROM (SELECT FromEmail, FromName, BodyText FROM message "
-                        "ORDER BY MessageId DESC LIMIT ?) WHERE instr(substr(BodyText, 1, ?), ?) > 0", (LEAD_SCAN, len(line) + 600, line))
-    except Exception: r = None
-    _LEADS[line] = True if r and (r['n'] or 0) >= LEAD_SENDERS else top
+    try: n = len({w for w, h in _heads(store, top) if w is not None and line in h[:len(line) + 600]})
+    except Exception: n = 0
+    _LEADS[line] = True if n >= LEAD_SENDERS else top
     return _LEADS[line] is True
 
 

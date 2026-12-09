@@ -1340,6 +1340,31 @@ def _moved(store, workers) -> bool:
     _CACHE['mark'] = top; return False                 # ...the Assistant's own words only: the build stands, at the new mark
 
 
+def _patched(store, top, workers) -> dict | None:
+    """THE RAIL AFTER AN AGENT'S STEP IS THE RAIL WITH ITS TASK'S ROWS MADE AGAIN (the replay on his data, 2026-12-09: every line, comment and
+    run an agent wrote rebuilt all ~380 rows - 0.6-1.2 s a read on a quiet copy, 5-27 s under load - for the one row that moved). Where every
+    write since the last build moves only its own task's card (processing_rail.CARD_ONLY), the rows that read those tasks are carded again by
+    a keyed build and put where they stand. None - the whole rail is built - where that cannot be told: another kind of write, a worker that
+    moved, an FYI mail among them (its thread folds with others), or a whole build older than a cached pile may be (PILE_EVERY: a row's age)."""
+    from .processing_unread import reads_of, _fyi_mail
+    folds = lambda i: _fyi_mail(i) or bool(i.get('thread'))
+    full, mark, reads = _CACHE.get('full'), _CACHE.get('mark'), reads_of(store)
+    if (not full or reads is None or _CACHE.get('store') is not store or None in (mark, top, workers) or top == mark
+            or workers != _CACHE.get('workers') or time.time() - _CACHE.get('whole', 0.0) >= PILE_EVERY): return None
+    try:
+        if not store.rail_cards_only(mark, top) or (tids := store.rail_touched_tasks(mark, top)) is None: return None
+    except Exception: return None
+    stale = [i for i in full if i.get('tid') in tids or i['key'] in reads and (reads[i['key']] is None or reads[i['key']] & tids)]
+    if any(map(folds, stale)): return None
+    names = {k for i in stale for k in (i['key'], *(i.get('aliases') or ()))} | {f'task:{t}' for t in tids}
+    got = build(store, keep_surfaced=True, keys=sorted(names))
+    new = {i['key']: i for i in got['items'] if i.get('kind') == 'meeting' or names & {i['key'], *(i.get('aliases') or ())}}
+    if any(map(folds, new.values())): return None
+    gone = {i['key'] for i in stale} | {i['key'] for i in full if i.get('kind') == 'meeting'}
+    items = [new.pop(i['key'], i) for i in full if i['key'] not in gone or i['key'] in new]
+    return {**got, 'items': _order(items + list(new.values())), 'counts': _CACHE.get('counts') or got['counts'], 'patched': True}
+
+
 def warm(store) -> bool:
     """A read of the pile now is served from the cache: built for this store, in its time, and nothing written or moved since."""
     try: workers = workers_signature(observe())
@@ -1374,7 +1399,11 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     with _LOCK:
         same_store = _CACHE.get('store') is store
         moved = lambda: _moved(store, workers)
-        if same_store and _CACHE['pile'] and not force and moved(): _CACHE.update(at=0.0); force = True
+        # ...A FORCED READ OF A RAIL NOTHING MOVED UNDER IS THAT RAIL (the replay on his data, 2026-12-09: the page's force=1 polls rebuilt it
+        # whole each time, 3 s apiece while nothing had changed): fresh is what the dirty rows and the workers say, never the asking
+        if same_store and _CACHE['pile']:
+            if moved(): _CACHE.update(at=0.0); force = True
+            elif _CACHE.get('mark') is not None and _rail_top(store) is not None: force = False
         # One websocket event wakes every open browser. If they all arrive while the first forced
         # rebuild is running, that one result satisfies all of them; rebuilding once per tab is a
         # thundering herd that can hold every other API request behind this lock for a minute. A
@@ -1404,13 +1433,15 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
             try: observed = observe()
             except Exception: observed = None
             workers = workers_signature(observed)
-        mark, began = _rail_top(store), time.perf_counter()   # taken BEFORE the build: a write during it counts as after
         # the watcher speaks first: a transition changes the pile too. Quiet, it keeps what it last said.
         events = ((_CACHE['pile'] or {}).get('events') or [] if same_store else []) if quiet else announce(store)
+        # ...and the mark is taken after it, BEFORE the build: what the watcher wrote is in this build (a read of a rail with an agent at work
+        # built it again at the next read for its own notice, 2026-12-09), a write during the build counts as after
+        mark, began = _rail_top(store), time.perf_counter()
         # ONE build serves the pile and the item the page is holding: the builder computes
         # every card's read state anyway, and the pile is its unread subset (processing_unread.build)
         from .processing_unread import rail_of
-        full = build(store, keep_surfaced=True)
+        full = _patched(store, mark, workers) or build(store, keep_surfaced=True)
         items = rail_of(full['items'])
         p = {**full, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in full['lanes']],
              'counts': {**full['counts'], 'unread': len(items), 'actionable': sum(i['actionable'] for i in items)}}
@@ -1442,8 +1473,8 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
             logger.debug(f'batch progress did not reach the rail: {e}'); p['batch_progress'] = {}
         p['events'] = events
         p['live_seq'] = seen
-        _CACHE.update(at=time.time(), pile=p, store=store, full=full['items'],
-                      generation=_CACHE.get('generation', 0) + 1, mark=mark, workers=workers)
+        _CACHE.update(at=time.time(), pile=p, store=store, full=full['items'], generation=_CACHE.get('generation', 0) + 1, mark=mark,
+                      workers=workers, whole=_CACHE.get('whole', 0.0) if full.get('patched') else time.time(), counts=full['counts'])
         _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began)
         _keep_threads(store, [*full['items'], *p['items']])
         if _KEPT['served']:
@@ -1609,7 +1640,13 @@ def cold(store) -> bool:
 def known_full(store) -> list | None: return _KNOWN['full'] if _KNOWN.get('store') is store else None
 
 
-def invalidate(): _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None); _SOURCES.update(at=0.0, by={})
+def invalidate(written: bool = False, store=None):
+    """The cached pile let go. `written`: by a write the store's dirty rows name (store._poke) - the last build is kept, so the next read
+    makes again only what that write moved (_patched); else whatever moved is not in them, and the next read builds the whole rail. `store`:
+    the store written - another's write (a second store in the process) never lets this one's rail go."""
+    if store is not None and _CACHE.get('store') not in (None, store): return
+    _CACHE.update(at=0.0, pile=None) if written else _CACHE.update(at=0.0, pile=None, store=None, full=None, mark=None, workers=None)
+    _SOURCES.update(at=0.0, by={})
 def forget_states(): _STATE.clear(); _SEEN.clear(); _WATCHED[0] = False; _THREADS.update(store=None, by={})
 
 

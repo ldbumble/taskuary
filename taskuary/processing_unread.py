@@ -825,6 +825,17 @@ def arrived(store, now, query) -> list:
 # with a live agent, a goal, the Assistant's or the calendar's - what they read moves without a write to them.
 _CARDS = weakref.WeakKeyDictionary()     # store -> {'mark': dirty-row top, 'by': {item_id: (key, made at, card, tid, tids if kept on calm only)}}
 _ALWAYS_MADE = ('assistant', 'calendar')
+# ...and what each card of the last whole build reads, by its key (funnel._patched): the tasks it was made from, or None - made again whatever
+# moved (a live agent's, a goal's, the Assistant's). A write that moves only some tasks' own cards makes again only the cards that read them.
+_READS = weakref.WeakKeyDictionary()     # store -> {card key: frozenset of task ids | None}
+
+
+def reads_of(store) -> dict | None: return _READS.get(store)
+
+
+def _reads(item, live_state):
+    keep, tid, reads = _keepable(item, live_state)
+    return None if not keep else frozenset({tid} if tid else reads or ())
 
 
 def _kept_cards(store) -> dict | None:
@@ -923,6 +934,7 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     kept = _kept_cards(store) if keys is None else None       # ...a lookup cards its few rows afresh: the item on the table is read as it is
     with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
         cards = [_card(store, kept, by_id[row['item_id']], row, live_state, now, states, noise, leads) for row in rows]
+    if keys is None: _READS[store] = {c['key']: _reads(by_id[r['item_id']], live_state) for r, c in zip(rows, cards)}
     # ...and a task put away with Remind me stays on the rail, in For later, saying its day - it is still open work, and
     # the rail is where open work lives (2026-09-29). It is never actionable, so the walk does not offer it early.
     # ...a goal's child told by the goal's row is not a row, read or unread (on_rail)

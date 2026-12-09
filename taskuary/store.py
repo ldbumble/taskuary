@@ -2570,7 +2570,7 @@ class SQLiteStore:
             # views: new provider messages stay immediate without every open tab rebuilding it.
             if any(k in ('feed-changed', 'task-changed') for k in kinds):
                 from . import funnel
-                funnel.invalidate()
+                funnel.invalidate(written=True, store=self)
             from . import live
             for k in kinds: live.emit(k, **payload)
             # an ask the owner made is checked when its task moves (asks.py) - a no-op until the watcher runs
@@ -6777,7 +6777,8 @@ class SQLiteStore:
         """Every card, secrets left out. ASKED A DOZEN TIMES A PAGE READ (the owner's restart, 2026-11-16: /api/setup, the first run, the
         agents and the rail each asked it again, ~340 cards each time): kept until a connector is written (_kept_rows). A copy each time:
         callers edit what they get."""
-        return [dict(r) for r in self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)]
+        return [dict(r) for r in self._cards()]
+    def _cards(self): return self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)
     def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs):
         """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE, ONE WAY FOR EVERY KEPT TABLE (the cards, the settings, the sources): by the
         writer's own count of what it wrote to the table (_written - every statement, so no write road is missed) and another process's
@@ -6839,11 +6840,15 @@ class SQLiteStore:
         for v in was - _sealed_in(out): vault.forget(v)
         return (json.dumps(cfg) if cj is None else cj) if out == cfg else json.dumps(out)
     def get_connector(self, cid, with_secret=False):
+        # ...off the writer, the kept cards (list_connectors): a card's page read asked its own row a dozen times
+        if not with_secret and self._off_writer() and str(cid).strip().isdigit():
+            cid = int(cid)
+            return next((dict(r) for r in self._cards() if r['ConnectorId'] == cid), None)
         r = self._one(f"SELECT {'*' if with_secret else self._CONN_SAFE} FROM connector WHERE ConnectorId=?", (cid,))
         return self._opened(r) if with_secret else self._shown(r)
     def connectors_by_type(self, ctype, with_secret=False):
         if not with_secret:             # ...the kept cards (list_connectors), never a read of its own
-            return sorted((dict(r) for r in self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)
+            return sorted((dict(r) for r in self._cards()
                            if r['Type'] == ctype), key=lambda r: -(r.get('Active') or 0))
         return [self._opened(r) for r in self._rows('SELECT * FROM connector WHERE Type=? ORDER BY Active DESC, ConnectorId', (ctype,))]
     def get_connector_by_type(self, ctype, with_secret=False):
@@ -7010,7 +7015,7 @@ class SQLiteStore:
             # to PILE_EVERY seconds later, or not until New chat (2026-09-10 audit).
             try:
                 from . import funnel
-                funnel.invalidate()
+                funnel.invalidate(store=self)
             except Exception: pass
         if name == 'ingest_status':
             try: extra = json.loads(value) if isinstance(value, str) else {}

@@ -543,3 +543,42 @@ def test_an_item_folded_into_one_outside_the_window_is_the_rail_built_whole(db):
     got = db.processing_inventory_snapshot(fixed_now=NOW.isoformat(), live_state=[], display_only=True, history_days=14)
     assert was not in projections(got)
     equal_to_cold(db, got)
+
+
+@pytest.mark.parametrize('write', [
+    pytest.param(lambda s, tid: s.add_transcript(tid, 'sid-1', 'a step', agent='coding'), id='transcript'),
+    pytest.param(lambda s, tid: s.add_comment(tid, 'coding', 'agent', 'Found it.'), id='comment'),
+])
+def test_an_agent_s_step_cards_again_only_the_rows_that_read_its_task(db, write, monkeypatch):
+    """The replay on his data, 2026-12-09: every line, comment and run an agent wrote rebuilt all ~380 rows of the rail - 0.6-1.2 s a read on
+    a quiet copy, 5-27 s under load - for the one row that moved. The pile after such a write is the last one with that task's rows made
+    again, and it reads exactly as a whole build does."""
+    from taskuary import processing_unread
+    [mail(db, n) for n in range(1, 7)]
+    tids = [db.create_task({'Title': f'Rail task {n}', 'Assignee': 'agent:coding', 'Kind': 'coding'}, 'fixture') for n in range(3)]
+    for t, n in zip(tids, (2, 3, 4)): db._exec('UPDATE message SET TaskId=? WHERE ExternalId=?', (t, f'rail:{n}'))
+    db.reconcile_processing_membership()
+    funnel.pile(db, force=True)
+    carded, real = [], processing_unread._card
+    monkeypatch.setattr(processing_unread, '_card', lambda store, kept, item, *a: carded.append(item['item_id']) or real(store, kept, item, *a))
+    write(db, tids[1])
+    db.reconcile_processing_membership()
+    patched = funnel.pile(db)
+    assert len(set(carded)) == 1, f'{len(set(carded))} rows carded again for one task\'s step'
+    shown = lambda p: [(i['key'], i['lane'], i['title'], i['unread'], i.get('tid')) for i in p['items']]
+    funnel.invalidate(); whole = funnel.pile(db, force=True)
+    assert shown(patched) == shown(whole) and patched['counts'] == whole['counts']
+
+
+def test_a_forced_read_of_a_rail_nothing_moved_under_builds_nothing(db, monkeypatch):
+    """The replay on his data, 2026-12-09 [root d4dda2f6]: the page's force=1 polls rebuilt the whole rail each time, 3 s apiece while
+    nothing had changed. Fresh is what the dirty rows and the workers say; a write still makes the next forced read build."""
+    [mail(db, n) for n in range(1, 4)]
+    funnel.invalidate(); funnel.pile(db, force=True)
+    built, real = [], funnel.build
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: built.append(k.get('keys')) or real(*a, **k))
+    for _ in range(3): funnel.pile(db, force=True)
+    assert built == [], f'{len(built)} builds for forced reads of an unmoved rail'
+    mail(db, 9); funnel.pile(db, force=True)
+    assert built, 'a write did not move a forced read'
+

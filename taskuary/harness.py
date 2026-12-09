@@ -138,10 +138,11 @@ def look_all_soon(store) -> None:
     """Every active AI card with a harness not yet looked at as it is now (never, or its settings or CLI changed since) looked at behind the
     start of the app and on the kept lists' clock (look_soon, keptlists): a task open reads what they found."""
     if not ON: return
-    from .readonce import connectors
-    for c in connectors(store):
-        if _card(store, f"connector:{c['ConnectorId']}") and (_KNOWN.get(int(c['ConnectorId'])) or (None,))[0] != _seen_as(store, c['ConnectorId'])[1]:
-            look_soon(store, c['ConnectorId'])
+    from .readonce import connectors, once
+    # ...the cards read once a pass: each card's _card read every card again, every 5 s - a third of a quiet copy's server time (2026-12-09)
+    with once(): due = [c['ConnectorId'] for c in connectors(store) if _card(store, f"connector:{c['ConnectorId']}")
+                        and (_KNOWN.get(int(c['ConnectorId'])) or (None,))[0] != _seen_as(store, c['ConnectorId'])[1]]
+    for cid in due: look_soon(store, cid)
 
 
 # WHY A CARD'S HARNESS DOES NOT RUN, kept per card from its last start or look (row): Codex reads a config.toml it cannot parse as no config

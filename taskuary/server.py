@@ -155,9 +155,12 @@ def _warm_reads():
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
     # behind a first `npm ls -g` in its request)
-    from . import acpadapter
+    # ...and what a task's open reads of the whole mailbox, kept from then on and grown by each arrival: who is who by name, and the openings
+    # a stamped lead is counted in (the frozen copy, 2026-12-09: the first open after a start built both, 1.6-3.7 s)
+    from . import acpadapter, general, ingest
     for name, f in (('setup', lambda: setup_mod.page(store)), ('first run', lambda: firstrun.state(store)), ('agents', agents),
-                    ('npm', acpadapter.installed)): read(name, f)
+                    ('npm', acpadapter.installed), ('names', lambda: ingest.known_names(store)), ('leads', lambda: general.warm_heads(store))):
+        read(name, f)
     rail.join()
 
 
@@ -10759,13 +10762,12 @@ def mcp_tools(body: dict):
 @app.get('/api/sendfilter')
 def sendfilter_list():
     """The owner's own MCP servers per CLI and each tool's verdict - kept, or left out of agent sessions because it sends (sendfilter):
-    what a card shows so the owner can correct it. Reading it starts a scan when the last one is stale."""
+    what a card shows so the owner can correct it. The scan is the kept lists' clock's (keptlists): a read starts nothing."""
     from . import sendfilter
-    scanning = sendfilter.refresh(store)
     cache = sendfilter._load(store, sendfilter.CACHE, {}) or {}
     at, ai = float(cache.get('at') or 0), cache.get('claudeai') or {}
     return {'claude': sendfilter.verdicts(store, 'claude'), 'codex': sendfilter.verdicts(store, 'codex'),
-            'scanned_at': at or None, 'scanning': scanning or sendfilter._RUNNING['on'],
+            'scanned_at': at or None, 'scanning': sendfilter._RUNNING['on'],
             'claudeai': {'at': ai.get('at') or None, 'error': ai.get('error') or ''}}
 
 class SendFilterFix(BaseModel): server: str; tool: str = '*'; verdict: str = ''

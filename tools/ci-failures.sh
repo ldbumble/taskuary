@@ -8,6 +8,7 @@
 # A job that ran past its time limit shows as CANCELLED, not failed: it is named as such here, since a cancelled job can also be
 # a person's cancel. GitHub serves a run's logs only once the WHOLE run completes, so this waits for that before reading them.
 set -uo pipefail
+export LC_ALL=C   # a test name with a non-ASCII word stopped `sort` (2026-12-09: "string comparison failed") and hid the lines after it
 WAIT=0; IDS=0
 while :; do case "${1:-}" in --wait) WAIT=1; shift;; --ids) IDS=1; shift;; *) break;; esac; done
 REF="${1:?usage: tools/ci-failures.sh [--wait] <run-id | sha>}"

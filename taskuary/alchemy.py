@@ -76,8 +76,11 @@ def run_alchemy_wallet(cfg):
     key = _key(cfg)
     address = str(cfg.get('address') or '').strip()
     networks = _items(cfg.get('networks') or 'eth-mainnet')
-    if not address or len(address) > 128 or not re.fullmatch(r'[A-Za-z0-9.:-]+', address):
-        raise AlchemyError('set a valid wallet address on the report')
+    # Whoever calls - a report's row, an agent's run_system - is told the field by its name and a call that works: this executor's own manual
+    eg = run_alchemy_wallet.__doc__.split(' - ')[0]
+    if not address: raise AlchemyError(f'`address` was not given: the wallet to read - e.g. {eg}')
+    if len(address) > 128 or not re.fullmatch(r'[A-Za-z0-9.:-]+', address):
+        raise AlchemyError(f'`address` {address[:40]!r} is not a wallet address - e.g. {eg}')
     if not isinstance(networks, list) or not 1 <= len(networks) <= 20 or any(
             not isinstance(n, str) or not re.fullmatch(r'[a-z0-9-]{1,40}', n) for n in networks):
         raise AlchemyError('networks must be comma-separated Alchemy network identifiers')

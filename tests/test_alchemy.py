@@ -70,6 +70,20 @@ class AlchemyReports(unittest.TestCase):
                 alchemy.run_alchemy_prices({'api_key': 'private-key'})
         self.assertNotIn('private-key', str(ctx.exception))
 
+    def test_a_wallet_call_with_no_address_is_told_the_field_and_a_call_that_works(self):
+        # the shape: an agent's run_system {"type": "alchemy_wallet"} was answered with a line about a report's form, and called it wrong again
+        eg = alchemy.run_alchemy_wallet.__doc__.split(' - ')[0]
+        self.assertIn('address', json.loads(eg))                                      # the example is a call, from the executor's own manual
+        for cfg, why in (({}, 'was not given'), ({'address': 'not a wallet!'}, "'not a wallet!' is not a wallet address")):
+            with mock.patch.object(alchemy.requests, 'request') as send:
+                with self.assertRaises(reports.Said) as ctx:
+                    reports.ran('alchemy_wallet', {'api_key': 'key', **cfg})
+            said = str(ctx.exception)
+            self.assertIn(f'`address` {why}', said)
+            self.assertIn(eg, said)
+            self.assertNotIn('on the report', said)
+            send.assert_not_called()
+
     def test_both_types_are_registered_as_reads_on_one_card(self):
         for kind in ('alchemy_prices', 'alchemy_wallet'):
             self.assertIn(kind, reports.REGISTRY)

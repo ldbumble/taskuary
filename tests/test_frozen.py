@@ -159,6 +159,17 @@ def test_a_captured_write_is_answered_and_never_sent(captured):
     assert [(x['host'], x['method'], x['path']) for x in rows] == [('mail.northwind.example', 'POST', '/send'), ('vendor.example', 'POST', '/pay'), ('vendor.example', 'POST', '/post')]
     assert rows[0]['digest'] and 'erin@northwind.example' in rows[0]['body'] and rows == capture.CAUGHT
 
+
+def test_a_caught_upload_hands_back_an_address_and_its_put_is_caught_too(captured):
+    "A post with a picture asks for an upload address first: the stand-in success carries one, so the press goes on to the post, which is kept."
+    import urllib3
+    pm = urllib3.PoolManager()
+    v = json.loads(pm.request('POST', 'https://api.vendor.example/images?action=initializeUpload', body=b'{"owner": "urn:li:person:x"}').data)['value']
+    assert v['uploadUrl'] and v['image']
+    assert pm.request('PUT', v['uploadUrl'], body=b'PNG').status == 200
+    assert json.loads(pm.request('POST', 'https://api.vendor.example/posts', body=json.dumps({'media': v['image']}).encode()).data)['status'] == 'captured'
+    assert [x['method'] for x in capture.CAUGHT] == ['POST', 'PUT', 'POST']
+
 def test_a_sign_in_in_a_caught_write_never_reaches_the_log(captured):
     "A token refresh is a write the walk catches: its refresh token, kept in the log, would outlive the copy it was taken from."
     import httpx

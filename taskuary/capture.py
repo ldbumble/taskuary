@@ -277,9 +277,12 @@ def verdict(method: str, url: str, body=None) -> str:
 
 # ── the answer a caught write gets ──────────────────────────────────────────────────────────────────────────────────────────────────
 def answer(row: dict) -> bytes:
-    n = row['n']
-    return json.dumps({'id': f'captured-{n}', 'ok': True, 'status': 'captured', 'number': 0, 'ts': f'{time.time():.6f}', 'messageId': f'captured-{n}',
-                       'html_url': f'https://captured.invalid/{n}', 'url': f'https://captured.invalid/{n}', 'webLink': f'https://captured.invalid/{n}'}).encode()
+    """A success in the shape the next step reads: an id, a link, and an upload's address (itself a write to no test target, so caught too) -
+    flat and again under `value`, where an API nests what it made."""
+    n, u = row['n'], f'https://captured.invalid/{row["n"]}'
+    o = {'id': f'captured-{n}', 'ok': True, 'status': 'captured', 'number': 0, 'ts': f'{time.time():.6f}', 'messageId': f'captured-{n}',
+         'html_url': u, 'url': u, 'webLink': u, 'uploadUrl': f'{u}/upload', 'image': f'urn:li:image:captured-{n}', 'asset': f'urn:li:digitalmediaAsset:captured-{n}'}
+    return json.dumps({**o, 'value': dict(o)}).encode()
 
 
 def ai_hosts(store) -> set:

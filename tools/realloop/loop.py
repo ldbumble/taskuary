@@ -308,7 +308,7 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
         # ...a SQL client run from an agent's own shell is not the gate's to see: in a run it is not there (the SQL card reads and writes)
         sh = rd / 'shims'; sh.mkdir(exist_ok=True)
         for n in ('sqlcmd', 'osql', 'bcp'): (sh / f'{n}.cmd').write_text(f'@echo {n} is not on this computer in a captured run 1>&2\r\n@exit /b 9009\r\n')
-        env = {**os.environ, 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
+        env = {**os.environ, 'TASKUARY_BROWSER_PLAIN_ENV': '1', 'TQ_RECORD_FPS': os.environ.get('TQ_RECORD_FPS', '3'), 'TASKUARY_TARGETS': str(Path(out, 'targets.json').resolve()), 'PATH': f'{sh.resolve()}{os.pathsep}{os.environ.get("PATH", "")}'}
         cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f:

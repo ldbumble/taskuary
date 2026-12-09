@@ -14,10 +14,10 @@ import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import Artifact, { FailLine, ReviewCard } from "./Artifact.jsx";
+import Artifact, { FailLine, FoldPress, ReviewCard } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
 import { baseName, outputUrl } from "./taskOutputs.js";
-import { CODE_WRAP } from "./codeBox.js";
+import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
 const MARK = { ran: "✓", dismissed: "✗", failed: "✗", waiting: "" };
@@ -27,7 +27,8 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   const c = heldCard(past ? reviews.map(asLive) : reviews), n = c.steps.length;
   // ...WHAT IT RUNS IS ALWAYS ON THE CARD (the visual check, 2026-12-01: "What it runs" folded shut over a delete - he would press Approve on a
   // command he could not see; the owner, 2026-12-01: two cards, one title, each command folded under it - "same approval twice?")
-  const [busy, setBusy] = useState(""), [err, setErr] = useState("");
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [whole, setWhole] = useState(false);
+  const runs = c.steps.filter((s) => s.command).length ? c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n") : "", fold = folds(runs) && !whole;
   const go = async (verb) => {
     setBusy(verb); setErr("");
     const o = await pressSteps(api, c.waiting, verb), data = o.data;
@@ -59,8 +60,10 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
           off the top of the chat, and its Approve stood a screen under them) */}
       {/* ...AND DRAWN WHOLE, the same waiting and once pressed (the owner, 2026-12-04: "a scroll bar with a query that was cut off"): wrapped, never
           sideways, in full (codeBox.js, every card's code) */}
-      {c.steps.some((s) => s.command) && <Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM }}>
-        {c.steps.map((s, i) => `${n > 1 ? `${i + 1}. ` : ""}${s.command}`).join("\n")}</Box>}
+      {/* ...folded past the one bound every card keeps (codeBox.FOLD), its first lines on the card and the whole a click away */}
+      {!!runs && <><Box component="pre" data-tq-held-commands="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
+        sx={{ m: 0, mt: 0.4, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11.5, color: DIM, ...(fold ? FOLDED : {}) }}>{runs}</Box>
+        {folds(runs) && <FoldPress open={whole} set={setWhole} />}</>}
       <Box data-tq-held-row="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.6, flexWrap: says ? "nowrap" : "wrap", "& > button": { flexShrink: 0 } }}>
         {live ? <>
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve")}

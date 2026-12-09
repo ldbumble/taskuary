@@ -1425,7 +1425,8 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     tid, a = rv.get('TaskId'), p['action']
     before = (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
     try:
-        with store.outside(): out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
+        from . import sink                  # ...the one seam a press's act leaves through: in a replay, written down instead (sink.out)
+        with store.outside(): out = sink.out(a, p, lambda: _run(store, rv, p, tid, a, actor, edited, skip_checks), rv)
     except Exception as e:                  # ...the act itself ran and failed (verdicts settles its card), never a refusal before it ran
         try: e.ran = True
         except AttributeError: pass

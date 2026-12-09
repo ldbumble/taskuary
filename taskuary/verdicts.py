@@ -321,7 +321,8 @@ def _send_snapshot(store, snapshot):
 
 
 def _reconcile_snapshot(store, snapshot):
-    from . import outbound
+    from . import outbound, sink
+    if sink.enabled(): return {'state': 'unknown', 'reason': 'a replay asks no provider what went'}
     env = snapshot['envelope']
     try:
         if env.get('kind') == 'reply' and env.get('moved'):       # ...checked in the mailbox it left from, as the new email it went as
@@ -501,7 +502,8 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
                 store.audit('review', rid, verb, actor, detail={'kind': rv.get('Kind'), 'sent': False, 'blocked': block})
                 return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': error, 'send_fix': fix, 'delivery': 'failed'}
         try:
-            with store.outside(): sent = send_fn(attempted) if send_fn is not None else _send_snapshot(store, attempted)
+            from . import sink                  # ...the one seam a press's act leaves through: in a replay, written down instead (sink.out)
+            with store.outside(): sent = sink.out('letter', attempted, lambda: send_fn(attempted) if send_fn is not None else _send_snapshot(store, attempted), rv)
         except Exception as e:
             if isinstance(e, outbound.UNKNOWN_ERRORS) and outbound.delivery_uncertain(e):
                 with store.outside(): checked = _reconcile_snapshot(store, attempted)
@@ -1079,7 +1081,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             store._review_changed(rid)
         try:
             if verb == 'close_pr':
-                try: out = proposals.close_pr(store, rv, actor)
+                from . import sink
+                try: out = sink.out('close_pr', proposals._draft(rv), lambda: proposals.close_pr(store, rv, actor), rv)
                 except Exception as e:
                     store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'Closing the pull request did not go: {_said(e)}')   # Taskuary's line, never his
                     _TELLING.add(rid); store.review_act_failed(rid, str(e), actor)

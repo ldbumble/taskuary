@@ -5,6 +5,7 @@ walk presses them - but from this process every WRITE is caught where every road
 home, or TASKUARY_CAPTURE_LOG) and answered as if it went, so the flow goes on as a press would make it:
   - HTTP: urllib3 (requests, boto3), httpx and urllib. A read passes - GET/HEAD/OPTIONS, a GraphQL query, a Microsoft Graph $batch of GETs, a
     search, a free/busy - and so do this computer, the AI the agents run on, and a sign-in's token refresh. ANYTHING ELSE IS CAUGHT (fail closed).
+  - AWS: a call is what its operation is (aws.is_read, the one rule its cards wait by) - its protocols read over POST, so the verb says nothing.
   - mail: SMTP's send and IMAP's every change (a mailbox is only ever opened read-only, so a fetch marks nothing read).
   - SQL: a statement that writes (a card's `_write`), never run. SFTP's writes and SSH commands.
   - programs Taskuary starts: `git push`, and every `gh`/`glab` call but a read; a held command his press would run; a post the browser would put up.
@@ -27,6 +28,7 @@ SEARCH = re.compile(r'/(search|_search|query|getSchedule|findMeetingTimes|freeBu
 SLACK_READ = re.compile(r'^/api/(conversations\.(history|replies|list|info|members)|users\.(info|list|lookupByEmail|conversations|getPresence|profile\.get)'
                         r'|search\.\w+|auth\.test|team\.info|bots\.info|files\.(info|list)|emoji\.list|reactions\.(get|list)|pins\.list)$')
 VIA = contextvars.ContextVar('capture_via', default='')     # the request of the page that led to it (server.token_gate)
+BOTO = contextvars.ContextVar('capture_aws', default=None)  # the AWS call under way (_aws): {'read': aws.is_read of it, 'held': the rows caught under it}
 CAUGHT, PASSED = [], []                                     # this process's own book, beside the log
 _N, _LOCK, _AI = itertools.count(1), threading.Lock(), set()
 
@@ -70,6 +72,7 @@ def record(kind: str, host: str, method: str, path: str, body=None, why: str = '
            'digest': hashlib.sha256(t.encode()).hexdigest()[:16], 'body': redact(t)[:400], 'size': len(t), 'via': via,
            'task': int(m[2]) if m and m[1] == 'tasks' else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
            'thread': threading.current_thread().name, 'where': _where(), **({'held': held} if held else {})}
+    if (c := BOTO.get()): c['held'].append(row)
     with _LOCK:
         CAUGHT.append(row)
         try:
@@ -261,6 +264,7 @@ def verdict(method: str, url: str, body=None) -> str:
     if local(host): return '' if m in READS or port in own_ports() or f'{host}:{port}' in _AI else 'a write to another program on this computer'
     if host in AI or host in _AI: return ''
     if host in TAKES: return 'a read here takes an update from his live app'
+    if (c := BOTO.get()) and c['read']: return ''
     if m in READS: return ''
     if host in TOKENS and path.endswith('/token'): return ''
     t = _text(body); j = _json(t)
@@ -361,6 +365,22 @@ def _http():
     async def asend(self, request, *a, _f=httpx.AsyncClient.send, **k):
         r = caught(request); return r if isinstance(r, httpx.Response) else await _f(self, r or request, *a, **k)
     _put(httpx.Client, 'send', send); _put(httpx.AsyncClient, 'send', asend)
+
+
+def _aws():
+    """An AWS call is read or write by its operation (aws.is_read), never by its verb: a read goes to the wire, and a write that was held is
+    answered here as gone - the HTTP door's stand-in is JSON, which the XML protocols' parsers took for a fault worth retrying."""
+    try: from botocore.client import BaseClient; from botocore import xform_name
+    except ImportError: return
+    from . import aws
+    def call(self, op, params, *a, _f=BaseClient._make_api_call, **k):
+        c = {'read': aws.is_read({'operation': xform_name(op), 'params': params}), 'held': []}; tok = BOTO.set(c)
+        try: r = _f(self, op, params, *a, **k)
+        except Exception:
+            if not c['held']: raise
+        finally: BOTO.reset(tok)
+        return {'ResponseMetadata': {'HTTPStatusCode': 200}, 'captured': [x['n'] for x in c['held']]} if c['held'] else r
+    _put(BaseClient, '_make_api_call', call)
 
 
 def sql_db(cfg) -> str:
@@ -574,7 +594,7 @@ def install(store=None) -> bool:
     from . import config
     if Path(config.home()).resolve() == (Path.home() / '.taskuary').resolve(): raise SystemExit('a captured run is a copy of a home, never his own (tools/real_walk.py)')
     if sandbox_home_is_his(): raise SystemExit("a captured run's agents have a home of their own, never his ~/.taskuary-agent (TASKUARY_AGENT_HOME)")
-    _http(); _mail(); _programs(); _sql(); _site(); _walled(); _standing()
+    _http(); _aws(); _mail(); _programs(); _sql(); _site(); _walled(); _standing()
     if store is not None: settle(store)
     return True
 

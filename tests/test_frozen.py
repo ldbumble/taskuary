@@ -160,6 +160,23 @@ def test_a_captured_write_is_answered_and_never_sent(captured):
     assert rows[0]['digest'] and 'erin@northwind.example' in rows[0]['body'] and rows == capture.CAUGHT
 
 
+def test_an_aws_read_over_post_goes_to_the_wire_and_a_held_write_is_answered_as_gone(captured):
+    "AWS's query and JSON protocols read over POST: a describe held as 'a POST' was answered the stand-in, read as the service's own empty answer."
+    boto3 = pytest.importorskip('boto3'); from botocore.config import Config
+    cl = lambda svc: boto3.client(svc, region_name='us-east-1', aws_access_key_id='k', aws_secret_access_key='s', endpoint_url=f'https://{svc}.aws.invalid',
+                                  config=Config(retries={'total_max_attempts': 1}, connect_timeout=2, read_timeout=2))
+    reads = [(cl('cloudwatch').describe_alarms, {}), (cl('health').describe_events, {}), (cl('logs').start_query, dict(logGroupName='g', startTime=0, endTime=1, queryString='fields @message')),
+             (cl('ce').get_cost_and_usage, dict(TimePeriod={'Start': '2026-01-01', 'End': '2026-01-02'}, Granularity='DAILY', Metrics=['UnblendedCost'])),
+             (cl('athena').start_query_execution, dict(QueryString='SELECT 1'))]
+    for f, kw in reads:
+        with pytest.raises(Exception) as e: f(**kw)                 # ...nothing answers at .invalid: it went to the wire
+        assert 'captured' not in str(e.value) and not capture.CAUGHT
+    for n, (f, kw) in enumerate([(cl('cloudwatch').delete_alarms, dict(AlarmNames=['a'])), (cl('sns').publish, dict(TopicArn='arn:aws:sns:us-east-1:1:t', Message='hi')),
+                                 (cl('athena').start_query_execution, dict(QueryString='DELETE FROM invoice'))], 1):
+        assert f(**kw)['captured'] == [capture.CAUGHT[-1]['n']] and len(capture.CAUGHT) == n
+    assert capture.BOTO.get() is None
+
+
 def test_a_caught_upload_hands_back_an_address_and_its_put_is_caught_too(captured):
     "A post with a picture asks for an upload address first: the stand-in success carries one, so the press goes on to the post, which is kept."
     import urllib3

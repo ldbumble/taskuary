@@ -331,10 +331,11 @@ def as_key(store, ln, n, down=True) -> str:
     return rows[0]['key'] if len(rows) == 1 else 'fyis:' + ','.join(r['key'] for r in rows)
 
 
-def _answer(store, st, rows, out: dict) -> dict:
+def _answer(store, st, rows, out: dict, hold: bool = True) -> dict:
     """The move's Answer, its `rows` the rail with the move's own effect in it: held (_hold) for the next move, so the move's own writes -
-    made by now, `out` included - never cost the next press a rebuild."""
-    _hold(store, rows)
+    made by now, `out` included - never cost the next press a rebuild. `hold=False`: rows that lack the row put up (read alone, open) are
+    no line to walk on - the next move reads the rail as built."""
+    _hold(store, rows) if hold else _HAND.clear()
     out = {**out, 'walk': _walk(store, st, rows)}
     out['answer_hash'] = answer_hash(out)
     return out
@@ -493,8 +494,10 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         # 2026-12-09). Only a row that rail does not have (a name, a link, a search hit) is looked for on the rail as it stands
         st, rows = state(store), _known(store)
         row = find(rows, key)
-        # ...nor one a press has changed since (_moved) - asked only where the row is drawn from this answer (`record`)
-        if row is None or record and _moved(store, row): rows = _rows(store); row = find(rows, key)
+        # ...nor one a press has changed since (_moved) - asked only where the row is drawn from this answer (`record`). A row that rail does
+        # not have - a task he has just started, a name, a link - is read alone (_lookup) and placed by its arrival (place_of), never the
+        # whole rail built for it: the open of a task just started waited out a whole build, 5-8 s on a big home (2026-12-09)
+        if row is not None and record and _moved(store, row) or row is None and back: rows = _rows(store); row = find(rows, key)
         brought = row is None and back and funnel.bring_back(store, key)
         if brought: rows = _rows(store); row = find(rows, key)
         item = as_item(store, [row]) if row is not None else _lookup(store, key)
@@ -511,7 +514,7 @@ def open(store, key: str, actor: str = 'owner', press: str = None, llm=None, at:
         _put(st, item, rows, place=place)
         if row is None and item.get('tid') and kind_of(item) != 'reads': st['kind'] = 'none'
         _write(store, st)
-        return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, llm=llm, rows=rows, record=record)))
+        return _remember(press, _answer(store, st, rows, _present(store, item, actor, picked=True, llm=llm, rows=rows, record=record), hold=row is not None))
 
 
 def top(store) -> dict | None:

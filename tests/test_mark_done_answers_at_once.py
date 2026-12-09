@@ -96,16 +96,21 @@ def test_opening_a_row_answers_off_the_known_rail(world):
     assert walk['on'] == t2 and walk['above'] and walk['below']
 
 
-def test_a_row_the_known_rail_does_not_have_is_found_on_the_rail_as_it_stands(world):
-    "What he opens by a name, a link or a search hit may have landed since: only then is the rail read as it stands now."
+def test_a_row_the_known_rail_does_not_have_is_read_alone(world):
+    """What he opens by a name, a link, or a task he has just started may have landed since the rail was built: that row is read alone,
+    never the whole rail built for it (a replay, 2026-12-09: the open of a task just started waited out a whole build, 5-8 s)."""
     from taskuary import funnel, railwalk
     s, src = world
-    t1, t2 = walkworld.key_of(s, src, 'T1'), walkworld.key_of(s, src, 'T2')
+    t2 = walkworld.key_of(s, src, 'T2')
     known = {'items': [r for r in funnel.pile(s)['items'] if r['key'] != t2]}
     railwalk._HAND.clear(); funnel.invalidate()
-    with mock.patch.dict(funnel._KNOWN, store=s, pile=known):
+    real = funnel.build
+    def build(*a, **k):
+        assert k.get('keys'), 'the open built the whole rail'
+        return real(*a, **k)
+    with mock.patch.dict(funnel._KNOWN, store=s, pile=known), mock.patch.object(funnel, 'build', build):
         out = railwalk.open(s, t2)
-    assert out['item']['key'] == t2 and railwalk.find(railwalk._rows(s), t2)
+    assert out['item']['key'] == t2 and out['walk']['on'] == t2 and railwalk.find(railwalk._rows(s), t2)
 
 
 def test_the_rail_built_behind_a_move_is_the_rail_from_then_on(world):

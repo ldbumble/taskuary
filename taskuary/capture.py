@@ -29,6 +29,7 @@ SLACK_READ = re.compile(r'^/api/(conversations\.(history|replies|list|info|membe
                         r'|search\.\w+|auth\.test|team\.info|bots\.info|files\.(info|list)|emoji\.list|reactions\.(get|list)|pins\.list)$')
 VIA = contextvars.ContextVar('capture_via', default='')     # the request of the page that led to it (server.token_gate)
 BOTO = contextvars.ContextVar('capture_aws', default=None)  # the AWS call under way (_aws): {'read': aws.is_read of it, 'held': the rows caught under it}
+UNDER = contextvars.ContextVar('capture_under', default=None)   # the rows caught under one agent's tool call (agenttools.reply): its answer says so
 CAUGHT, PASSED = [], []                                     # this process's own book, beside the log
 _N, _LOCK, _AI = itertools.count(1), threading.Lock(), set()
 
@@ -73,6 +74,7 @@ def record(kind: str, host: str, method: str, path: str, body=None, why: str = '
            'task': int(m[2]) if m and m[1] == 'tasks' else None, 'review': int(m[2]) if m and m[1] == 'reviews' else None,
            'thread': threading.current_thread().name, 'where': _where(), **({'held': held} if held else {})}
     if (c := BOTO.get()): c['held'].append(row)
+    if (u := UNDER.get()) is not None: u.append(row)
     with _LOCK:
         CAUGHT.append(row)
         try:

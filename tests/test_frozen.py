@@ -356,3 +356,19 @@ def test_a_capture_never_runs_its_agents_in_his_own_agent_home(monkeypatch):
     monkeypatch.setenv('TASKUARY_AGENT_HOME', str(Path.home() / '.taskuary-agent'))
     with pytest.raises(SystemExit): capture.install()
     assert not capture._KEPT
+
+
+def test_a_tool_call_whose_read_the_gate_held_says_it_reached_nothing(captured, monkeypatch):
+    """The replay, 2026-12-09: reads the gate held (a POST that only asks) came back as the stand-in parsed - "0 events in the last 168h",
+    "{}" - answered Done, and the agent told the owner nothing had run all week. A call any of whose requests were held reached nothing,
+    and is said so with the way on, at the one wrapper every road's call ends in; the same call with nothing held answers as it did."""
+    import httpx
+    from taskuary import agenttools
+    monkeypatch.setenv(capture.FLAG, '1')
+    def read():                                                       # ...a read executor that asks over POST, as JSON-RPC and query APIs do
+        httpx.Client().post('https://rpc.vendor.example/v2', json={'method': 'getBalances'})
+        return '{"ok": true, "headline": "0 items", "output": ""}'
+    said, bad = agenttools.reply('run_system', read, {'type': 'vendor_wallet'})
+    assert bad and said.startswith(agenttools.NOT_DONE) and 'rpc.vendor.example' in said and f'\n{agenttools.NEXT_STEP}' in said, said
+    assert agenttools.reply('run_system', lambda: '{"ok": true, "headline": "3 items", "output": "x"}')[1] is False
+    assert capture.UNDER.get() is None

@@ -487,6 +487,25 @@ def connected_now(store, tid=None) -> str:
            for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {', '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it.")
+# A SETTING OR A CONNECTION FOUND IS FOUND AS IT STANDS (the replay, 2026-12-09: asked what a connection shows right now, an agent found the
+# card and the setting that uses it by their words alone - no value, no state - and read the app's own API from its shell to learn them):
+# a setting's hit carries its value, a connection's each card of it with its state, its last error and read, and the settings set to it
+def now_of(store, tid, h: dict) -> str:
+    "Hit `h` of search as it stands now, from live state: a setting's value, a connection's cards (those this task may use) - '' for any other hit."
+    kind, _, key = str(h.get('id') or '').partition(':')
+    if (h.get('type'), kind) == ('setting', 'set'):
+        return f'set to {echo(v, 80)!r}' if (v := store.get_setting(key)) not in (None, '') else 'not set'
+    if (h.get('type'), kind) != ('connector', 'con'): return ''
+    from .connectorcatalog import state
+    from .settings_schema import knobs
+    from .workstreams import may_use
+    srcs, ks, vals = store.list_sources(), knobs(), {r['Name']: str(r.get('Value') or '') for r in store.list_settings()}
+    def one(c):
+        uses = [ks[k]['label'] for k in ks if (v := vals.get(k)) and (v in (c['Type'], str(c['ConnectorId'])) or v.endswith(f":{c['ConnectorId']}"))]
+        return '; '.join(x for x in (f"connector_id {c['ConnectorId']}: {state(c, srcs)['line']}",
+                                     c.get('LastError') and f"its last error {echo(c['LastError'], 160)!r} at {_at(c.get('LastErrorAt'))}",
+                                     c.get('LastSyncAt') and f"last read {_at(c['LastSyncAt'])}", uses and f"set for {', '.join(uses)}") if x)
+    return ' | '.join(one(c) for c in store.list_connectors() if c['Type'] == key and may_use(store, tid, c['ConnectorId']))
 def roster(skip=(), store=None, tid=None) -> str:
     "find_tools' `query` as listed: one line for each tool it hands the manual of, and which services are connected now (connected_now)."
     lines = [f'- {n}: {ROSTER[n]}' for n in TOOLS if n in ROSTER and n not in skip]
@@ -1544,7 +1563,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                     + (_out(f"\n\nIn his mail: {mailsearch.says(near)}", fence_it=True) if near else ''))
         # ...a report's number rides on its hit (`report`, the N of #report=N): share names a report by it, and nothing else told the agent
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
-                         **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {})} for h in got.get('hits', [])][:40])
+                         **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {}),
+                         **({'now': now} if (now := now_of(store, tid, h)) else {})} for h in got.get('hits', [])][:40])
                     + (f'\n\n{done}' if done else ''), fence_it=True)
     if name == 'past_work':
         from . import context
@@ -1641,7 +1661,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
         # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
         if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
-        return _out(_j(r), fence_it=True)
+        # ...and what came back is said first, from the run's own record: an answer of nothing is said as nothing, never "ok" over "{}" (the
+        # replay, 2026-12-09: ten such answers read as done, and the agent told him the services were fine)
+        if not (isinstance(r, dict) and 'headline' in r): return _out(_j(r), fence_it=True)
+        return f"{DONE}{a.get('type')} answered {came_back(r)}\n" + _out(_j(r), fence_it=True)
     if name == 'show':
         from . import viewspec
         drawn = a.get('elements') is not None or a.get('type') is not None
@@ -2488,8 +2511,21 @@ def answer(done: str = '', not_done: str = '', next: str = '', data: dict = None
 _MARKED = ('TASKUARY-VIEW ', 'TASKUARY-FILES ')
 def reply(name: str, go, args: dict = None) -> tuple:
     "THE ONE WRAPPER every road's call ends in (rpc, apiagent.turn): (go()'s answer in the one shape - or its failure - and whether it failed)."
+    from . import capture
+    caught = []
+    tok = capture.UNDER.set(caught) if capture.enabled() else None
+    out = err = None
     try: out = go()
-    except Exception as e: return failed(name, e, args), True
+    except Exception as e: err = e
+    finally:
+        if tok: capture.UNDER.reset(tok)
+    # ...AND WHAT A CAPTURED RUN HELD UNDER IT IS NOT AN ANSWER (the replay, 2026-12-09: reads its gate held came back as stand-ins - "0 events",
+    # "{}" - and the agent told him nothing had run all week): a call whose requests were held reached nothing; a card's press is its own
+    if caught and TOOLS.get(name, ('',))[0] != 'propose':
+        where = ', '.join(dict.fromkeys(f"{x['host']} ({x.get('held') or x.get('why')})" for x in caught))
+        return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
+                               'what came back was a stand-in, not the answer', next='go on without it, and tell the owner it could not be read'), True
+    if err is not None: return failed(name, err, args), True
     if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures, said.manual = out.pictures, out.manual
     return said, False
 def answered(out) -> str:
@@ -2506,7 +2542,18 @@ def answered(out) -> str:
     # ...what it says it did is its done - a card's, what it stands as (propose's `shown`), before the record of every card; a held call's
     # carries its own, from the record (came)
     k = next((k for k in ('says', 'shown', 'your_cards') if got.get(k)), '')
-    return answer(done=one_line(got[k]) if k else 'as its fields say', data=got)
+    return answer(done=one_line(got[k]) if k else holds(got), data=got)
+def holds(got: dict) -> str:
+    "What a data answer holds, said from its own fields - each by its value, a list by its count, an empty one as none - never 'as its fields say'."
+    one = lambda k, v: (f'no {k}' if v in (None, '', [], {}) else f'{len(v)} {k}' if isinstance(v, (list, dict)) else f'{k} {echo(v, 60)}')
+    return echo('; '.join(one(k, v) for k, v in got.items() if k != 'ok') or 'nothing', 300)
+EMPTY = ('', '{}', '[]', 'null', 'None')
+def came_back(r: dict) -> str:
+    "What a system's read gave ({headline, output|rows}), from its record: an empty answer said as one, never 'ok' over nothing."
+    head = str(r.get('headline') or '').strip()
+    if not r.get('rows') and str(r.get('output') or '').strip() in EMPTY:
+        return f"with nothing{f' ({head})' if head not in ('', 'ok') else ''} - the read ran, and what it read is empty"
+    return head if head not in ('', 'ok') else 'with what is below'
 # ...AND THE STEP IS ONE THE AGENT CAN TAKE THROUGH THE DOOR IT CAME IN BY (the truth judge, 2026-11-18): `taskuary --message ZZZ` from a shell
 # agent read "Next: search_messages lists them" - a tool it does not have. A thing an agent can do is named from ONE table, by its name on each
 # door: a tool caller's tool, a shell agent's `taskuary` command - None where that door has none, and the step then leaves it out. DOOR is the

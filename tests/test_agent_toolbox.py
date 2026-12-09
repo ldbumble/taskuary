@@ -83,6 +83,7 @@ class TheServer(unittest.TestCase):
                 self.assertTrue(text.startswith(agenttools.NOT_DONE) and f'\n{agenttools.NEXT_STEP}' in text, (name, text))
             elif isinstance(got, dict): self.assertTrue(next(iter(got)) in ('done', 'not_done') and isinstance(got[next(iter(got))], str), (name, text))
             else: self.assertTrue(text.startswith((agenttools.DONE, agenttools.NOT_DONE)), (name, text))
+            self.assertNotIn('as its fields say', text, (name, text))        # ...what was done is said from its fields, never pointed at them
         self.assertLess(len(skipped), 6, skipped)                   # ...walked: all but the few this task is not offered
         # ...walk 28: propose's card, hand_over and a tick held by a card came back `{"ok": true, ...}`, its done last or none - the three lead
         for raw, said in (({'ok': True, 'review_id': 21, 'shown': 'It stands as its card.', 'your_cards': 'WHAT HIS SCREEN SHOWS'}, 'It stands as its card.'),
@@ -2400,6 +2401,32 @@ def test_an_object_field_sent_as_its_json_text_is_read_as_the_object_and_text_th
     said = json.dumps(bad.json())
     assert bad.status_code == 422 and '`params`' in said and 'object' in said and '_api_call' not in said and 'mapping' not in said, said
     assert got == [{'MaxResults': 5}]                # ...and nothing ran on what was refused
+
+
+def test_a_read_that_came_back_empty_is_said_empty_never_ok_over_nothing():
+    """The replay, 2026-12-09: a system's read answered `"headline": "ok", "output": "{}"` ten times, each read as Done, and the agent told the
+    owner the services were fine. What came back is said first, from the run's record: nothing as nothing, rows by their headline."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the bakery ledger', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    ran = lambda r: agenttools.call(s, tid, 'run_system', {'type': 'quickbooks_vendors', 'connector_id': 3}, {'tool_run': lambda a: r})
+    for r in ({'ok': True, 'headline': 'ok', 'output': '{}'}, {'ok': True, 'headline': '0 items', 'output': ''}):
+        said = ran(r)
+        assert said.startswith(f'{agenttools.DONE}quickbooks_vendors answered with nothing') and 'empty' in said.splitlines()[0], said
+    said = ran({'ok': True, 'headline': '2 vendors', 'output': '{"name": "Payworth"}'})
+    assert said.startswith(f'{agenttools.DONE}quickbooks_vendors answered 2 vendors') and 'Payworth' in said, said
+
+
+def test_a_setting_or_connection_found_is_found_as_it_stands_now():
+    """The replay, 2026-12-09: asked what a connection shows right now, an agent found its card and the setting that uses it by their words
+    alone and read the app's own API from its shell for their state. A found setting carries its value; a found connection each card of it
+    with its state, its last error and the settings set to it."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Check the suggestions model', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    cid = s.get_connector_by_type('typesafe')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k'}, 'test'); s.touch_connector(cid, error='key refused (401)')
+    s.set_setting('suggest_by', f'connector:{cid}', 'owner')
+    hits = {h['id']: h for h in json.loads(agenttools.call(s, tid, 'search_tasks', {'query': 'TypeSafe'}, {}).removeprefix(agenttools.DONE).strip('⟦⟧'))}
+    con, knob = hits['con:typesafe']['now'], hits['set:suggest_by']['now']
+    assert f'connector_id {cid}' in con and 'key refused (401)' in con and 'Suggestions by' in con, con
+    assert knob == f"set to 'connector:{cid}'", knob
 
 
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():

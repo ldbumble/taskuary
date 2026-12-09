@@ -915,6 +915,10 @@ INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_message_from ON message(FromEmail)',
     # ...and by the address as the trust rules spell it (wrote_to_locally, known_sender: LOWER(FromEmail)) - a scan of every message per person
     'CREATE INDEX IF NOT EXISTS idx_message_from_lower ON message(LOWER(FromEmail))',
+    # ...and everyone who wrote, from the index alone (store.people: who the prompt box, a card's recipient and the pickers name people from).
+    # Grouped on the address's own index it fetched every mail's whole row for a name and a date - seconds on a full mailbox, again after
+    # each line of his, since a new message is what the kept list is read again for
+    "CREATE INDEX IF NOT EXISTS idx_message_people ON message(LOWER(FromEmail), FromEmail, FromName, SentAt, Status) WHERE FromEmail LIKE '%@%' AND Status<>'context'",
     f"CREATE INDEX IF NOT EXISTS idx_message_mail_id ON message({meta_expr('mid')})",
     f"CREATE INDEX IF NOT EXISTS idx_message_gm_thread ON message({meta_expr('gm_thread')})",
     'CREATE INDEX IF NOT EXISTS idx_project_link_identity ON project_link(Kind, Value, Confidence)',

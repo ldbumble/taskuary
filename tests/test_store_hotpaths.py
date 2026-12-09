@@ -152,6 +152,23 @@ def _message_scans(s, seen):
     return out
 
 
+class PeopleReadTests(unittest.TestCase):
+    def test_everyone_who_wrote_is_read_from_the_index_alone(self):
+        """The prompt box names people from everyone who wrote (suggest._people -> peoplesearch.index -> store.people), read again after
+        each new message - his own line is one. Grouped on the address's index it fetched every mail's whole row: seconds a keystroke."""
+        def fill(s):
+            for i, (e, n, st) in enumerate([('erin@northwind.example', 'Erin Blake', 'filed'), ('Erin@northwind.example', 'Erin Blake', 'new'),
+                                            ('gail@vendor.example', 'Gail Moreno', 'filed'), ('ray@vendor.example', 'Ray Colton', 'context')]):
+                s.add_message({'ExternalId': f'p{i}', 'Channel': 'email', 'FromEmail': e, 'FromName': n, 'SentAt': f'2026-08-2{i} 10:00:00', 'Status': st})
+        got = []
+        s, seen = _traced(fill, lambda s: got.extend(s.people(None)))
+        self.assertEqual([(r['Email'].lower(), r['Name'], r['N']) for r in got],
+                         [('gail@vendor.example', 'Gail Moreno', 1), ('erin@northwind.example', 'Erin Blake', 2)])
+        self.assertTrue(any('FROM message' in q for q in seen))
+        self.assertEqual(_message_scans(s, seen), [])
+        s.close()
+
+
 class MailboxScanTests(unittest.TestCase):
     """A read that runs on every poll never reads the mailbox whole: the rail's rebuild after any write, and a task's read with a quoted
     sender in its chain. Asserted over every statement they ran, so a new one that scans is caught too."""

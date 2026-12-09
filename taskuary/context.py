@@ -736,14 +736,12 @@ def build(store, tid: int, msgs: list = None, repo: str = None, general: bool = 
     # of a goal, was worked blind to both (the owner picked a richer agent read, 2026-10-22)
     if meet := _meetings(store): parts.append("## Today's meetings\n" + meet)
     if goals := render_goals(open_goals(store)): parts.append('## Open goals (what the owner is working toward)\n' + goals)
-    # THE OWNER'S MEMORY, WHAT BEARS ON THIS TASK (memory.for_task): everything he said about nobody or about the people on it - "no meetings
+    # THE OWNER'S MEMORY, WHAT BEARS ON THIS TASK (memory.of_task - the one block every road hands its agent): everything he said about nobody or about the people on it - "no meetings
     # before 10, none on Fridays", told on one task, reached no other (the walk, 2026-11-21) - the facts about those people, and what he
     # confirmed of what was learned. Never on a stranger's task: what the owner knows about colleagues is not a stranger's to read (2026-10-25).
     # A general agent is told the same block every turn instead (general.learned_block), so a line said since reaches it mid-conversation
     from . import memory
-    task_people = {str(m.get('FromEmail') or '').lower() for m in msgs} | {str(a).lower() for m in msgs for a in _recipients(m)}
-    lrn = '' if stranger or general else memory.for_task(store, task_people - {''}, _ws_of(store, tid), target=f'task:{tid}',
-                                                             topic=f"{t.get('Title') or ''} {t.get('Summary') or ''}")
+    lrn = '' if general else memory.of_task(store, tid)
     if lrn: parts.append("## The owner's memory\n" + re.sub(r'(?m)^## ', '### ', lrn) + '\n\n' + MEMORY_LINE)
     # the documents the owner indexed that speak to this thread - a policy, a contract, a runbook
     from . import knowledge

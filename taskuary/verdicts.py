@@ -740,6 +740,10 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         from . import gate, proposals
         if proposals._action(rv) not in proposals.HELD_ACTS:
             gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))], 'dismissed' if verb_in == 'reject' else 'approved')
+    # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card)
+    if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId'):
+        from . import learning
+        learning.from_card(store, rv['ReviewId'])
     # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
     went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
     if went:

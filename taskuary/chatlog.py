@@ -577,8 +577,10 @@ def moved_past(store, out: list, tid: int = None) -> None:
     for x in out:
         for c in [x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else []:
             if c.get('status') == 'pending': c.update({'status': 'passed'} if c.get('review') in past else {'stands': True})   # ...one the rule keeps (his own email) still stands
-            # ...and a bulk card, which has no words of its own (`was`) for the page to grey from his Enter, says it will be (withMine)
-            if c.get('status') == 'pending' and c.get('what') == 'batch': c['aside'] = proposals.WROTE_PAST
+            # ...and each card his next line would grey says so (proposals.bears), for the page to grey from his Enter (withMine): never a
+            # questions card, which his line answers (a replay, 2026-12-09: his typed answer drew the card passed over, then answered)
+            if c.get('status') == 'pending' and str(c.get('review')).isdigit() and proposals.bears(store, store.get_review(int(c['review'])) or {}, None):
+                c['aside'] = proposals.WROTE_PAST
 
 
 # ── the producers' doors: each writes the log as it happens ───────────────────────────────────────────────────────────────

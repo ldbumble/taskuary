@@ -786,6 +786,16 @@ def test_his_answer_to_the_agents_own_question_moves_the_chat_on_for_every_kind(
     assert 'Waiting for his press now' not in cardqueue.screen(w.s, w.tid), 'never told that a greyed card still waits'
 
 
+@pytest.mark.parametrize('kind', WAITING)
+def test_the_page_greys_from_his_enter_exactly_the_cards_his_line_greys(w, kind):
+    """A replay, 2026-12-09: he typed his answer to the agent's questions card, and the card drew passed over the instant he pressed Enter, then
+    answered a read later - the page greyed every card with words, the server's rule (proposals.bears) greys every card but the questions card
+    his line answers. The page reads that rule off each waiting card (`aside`), never its own."""
+    rids = _waiting(w, kind)
+    got = w.cards()[rids[0]]
+    assert got['status'] == 'pending' and bool(got.get('aside')) == (kind != proposals.ASKS), got
+
+
 def test_a_questions_card_his_line_answers_keeps_the_choice_he_picked_on_it(w):
     """The owner, 2026-11-29: a question with no choices is the question alone - "you have to write prompt to move on". A card that mixes the two
     has no Send: he picks where there are choices, then answers the rest in the box - and the agent gets his pick for its question, his line for

@@ -471,7 +471,7 @@ export const withMine = (list, mine) => {
   // ...ONLY A CARD THAT STOOD BEFORE HIS LINE (a walk, 2026-11-18): a Post card raised twelve seconds after his line was drawn greyed "you wrote
   // ... after it" - he never saw it lit. A card from his line's own second on is the answer to it (the server's rule: proposals._older)
   const before = (c) => !c.at || +new Date(String(c.at).replace(" ", "T")) + 1000 <= +new Date(by.at);
-  const aside = (c) => (by && c.status === "pending" && (c.was || c.aside) && before(c) ? { ...c, status: "passed" } : c);
+  const aside = (c) => (by && c.status === "pending" && c.aside && before(c) ? { ...c, status: "passed" } : c);
   // ...AND HIS LINE KEEPS ITS WORDS THROUGH THE SWAP (the owner, live 2026-11-20: his line showed, vanished, came back): the server places his
   // line the moment it is heard and fills its words a beat later, when its row is filed - in that beat its item had no words and drew nothing.
   // One identity from the send: the server's item takes the place, the words he sent stay in it until the server's own arrive

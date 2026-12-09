@@ -33,11 +33,20 @@ test("his line sent at rest has the turn it begins under it even in the beat the
 });
 
 test("his line greys the reply card above it in the same frame, before the server's read is back", () => {
-  const card = { id: "r:1", review: 1, what: "draft_reply", status: "pending", was: { text: "Hi Gail, yes." } };
+  const card = { id: "r:1", review: 1, what: "draft_reply", status: "pending", was: { text: "Hi Gail, yes." }, aside: 'Not sent - you wrote "{line}" after it' };
   const read = { items: [mail, { ...answer, cards: [card] }], pending: [], working: false };
   const got = withMine(read, [{ id: "l-2", kind: "line", text: "try now", at: new Date(), rest: true }]);
   assert.deepEqual(got.items[1].cards.map((c) => c.status), ["passed"]);
   assert.deepEqual(withMine(read, []).items[1].cards.map((c) => c.status), ["pending"]);     // ...and only then
+});
+
+// ...BUT ONLY A CARD THE SERVER SAYS HIS LINE GREYS (`aside`, proposals.bears; a replay, 2026-12-09): his typed answer to the agent's questions card
+// drew it passed over from his Enter, then answered a read later - a card with words but no `aside` is one his line answers, and stays as it is
+test("his typed answer never greys the questions card it answers, not even for a frame", () => {
+  const card = { id: "r:3", review: 3, what: "action", status: "pending", was: { text: "Which vendors?" } };
+  const read = { items: [mail, { ...answer, cards: [card] }], pending: [], working: false };
+  const got = withMine(read, [{ id: "l-3", kind: "line", text: "Only Payworth", at: new Date(), rest: true }]);
+  assert.equal(got.items[1].cards[0].status, "pending");
 });
 
 // ...THE SAME CARD, ITS BUTTONS GREYED, NO REASON (the owner, 2026-11-18: "don't need reason. just keep it with buttons but the buttons grayed

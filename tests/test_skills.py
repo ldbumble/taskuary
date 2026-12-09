@@ -106,6 +106,28 @@ class ParseAndFile(unittest.TestCase):
         self.assertTrue(skills.delete('onboard')); self.assertFalse(skills.delete('onboard'))
         self.assertEqual(len(skills.list_all()), 1)
 
+    def test_the_shelf_is_read_from_disk_once_per_change_not_once_per_ask(self):
+        """Every page that lists skills, each connector card, triage and each agent's context ask for the shelf, and each ask opened
+        and parsed every SKILL.md again - the Skills page's read came back in over a second. Asked again with nothing changed, no
+        file is opened; anything changed on disk, by any process or by hand, is in the next answer."""
+        from pathlib import Path
+        skills.write('bill', BILL); skills.write('onboard', ONBOARD)
+        first = skills.list_all()
+        with mock.patch.object(Path, 'read_text', side_effect=AssertionError('a file was opened for a shelf nothing changed')):
+            self.assertEqual(skills.list_all(), first)
+            self.assertEqual([b['slug'] for b in skills.for_connector('github')], ['onboard'])
+        first[0]['uses'].append('x'); first[0]['title'] = 'x'               # a caller's own copy: the kept one is never its to change
+        self.assertNotIn('x', [v for b in skills.list_all() for v in (b['title'], *b['uses'])])
+        p = skills.path_of('bill')
+        p.write_text(p.read_text(encoding='utf-8').replace('ZZMARKSKILLZZ', 'ZZEDITEDBYHAND'), encoding='utf-8')     # the same length
+        self.assertIn('ZZEDITEDBYHAND', {b['slug']: b for b in skills.list_all()}['bill']['text'])
+        (p.parent / 'notes').mkdir(); (p.parent / 'notes' / 'rates.csv').write_text('a,b', encoding='utf-8')
+        self.assertEqual({b['slug']: b for b in skills.list_all()}['bill']['files'], ['notes/rates.csv'])
+        skills.set_on('onboard', False); skills.set_origin('bill', 'imported')
+        self.assertEqual({b['slug']: (b['enabled'], b['origin']) for b in skills.list_all()}, {'bill': (True, 'imported'), 'onboard': (False, '')})
+        skills.delete('onboard'); self.assertEqual([b['slug'] for b in skills.list_all()], ['bill'])
+        skills.restore('onboard'); self.assertCountEqual([b['slug'] for b in skills.list_all()], ['bill', 'onboard'])
+
     def test_a_file_is_kept_under_its_folders_name_and_given_frontmatter_when_it_has_none(self):
         self.assertEqual(skills.write('card-bill', BILL), 'card-bill')
         self.assertEqual(skills.parse(skills.read('card-bill'))['name'], 'card-bill')

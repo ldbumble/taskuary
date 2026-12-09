@@ -22,7 +22,7 @@ Three readers, none of which re-reads the mail to second-guess triage:
   corrections, or a new one filed for a kind of work that will come again - Taskuary's own store, no card; a quiet line at the foot of that
   task's chat says so, with the change and Undo.
 """
-import json, re, shutil, time
+import json, os, re, shutil, time
 from pathlib import Path
 from loguru import logger
 
@@ -331,25 +331,54 @@ def set_origin(slug: str, origin: str):
     _save(ORIGIN_FILE, m)
 
 
+def _tree(d: Path, deep: bool = False) -> dict:
+    """Every file under `d` as {its path under it: (mtime_ns, size, mtime)} - one walk, on the stats the listing itself gave, nothing
+    opened. A linked folder is followed at the top only (a skill kept in another agent's library), never below it."""
+    out, todo = {}, [(str(d), '')]
+    while todo:
+        top, pre = todo.pop()
+        try: es = list(os.scandir(top))
+        except OSError: continue
+        for e in es:
+            try:
+                if e.is_dir(follow_symlinks=not (pre or deep)): todo.append((e.path, f'{pre}{e.name}/'))
+                elif e.is_file(): st = e.stat(); out[pre + e.name] = (st.st_mtime_ns, st.st_size, st.st_mtime)
+            except OSError: continue
+    return out
+
+
 def files_of(slug: str) -> list:
     "What else is in a skill's folder, as paths under it - stored, listed, and never run by Taskuary."
-    d = folder() / key(slug)
-    return sorted(p.relative_to(d).as_posix() for p in d.rglob('*') if p.is_file() and p.relative_to(d).as_posix() != FILE) if d.is_dir() else []
+    return sorted(f for f in _tree(folder() / key(slug), deep=True) if f != FILE)
+
+
+# THE SHELF IS READ ONCE PER CHANGE, NOT ONCE PER ASK: every page that lists skills, every connector card, triage and each agent's
+# context call list_all(), and each call opened and parsed every SKILL.md again. What is on disk is the one truth - another process
+# files skills too, and he edits them by hand - so the walk still runs each time, but it is the only thing that does: a file is opened
+# only when the walk differs from the one the kept listing was read under.
+_shelf = {}
 
 
 def list_all() -> list:
     """Every skill on disk and not deleted, oldest first, each parsed - the shelf, the cards, triage and the agents all read this."""
-    d = folder()
-    if not d.is_dir(): return []
-    out, shut, gone, came, whose = [], off(), deleted_at(), origins(), profiles()
-    found = [p for p in d.glob(f'*/{FILE}') if p.is_file() and p.parent.name not in gone]
-    for p in sorted(found, key=lambda p: p.stat().st_mtime):
-        try: text = p.read_text(encoding='utf-8')
+    d = folder(); tree = _tree(d); at = (str(d), tree)
+    if _shelf.get('at') != at: _shelf.update(books=_listed(d, tree)); _shelf['at'] = at
+    return [{**b, 'uses': [*b['uses']], 'files': [*b['files']]} for b in _shelf['books']]       # each caller's own, never the kept one
+
+
+def _listed(d: Path, tree: dict) -> list:
+    out, shut, gone, came, whose, files = [], off(), deleted_at(), origins(), profiles(), {}
+    for f in tree:
+        slug, _, rest = f.partition('/')
+        if rest and rest != FILE: files.setdefault(slug, []).append(rest)
+    found = [f.split('/')[0] for f in tree if f.count('/') == 1 and f.endswith(f'/{FILE}') and f.split('/')[0] not in gone]
+    for slug in sorted(found, key=lambda s: tree[f'{s}/{FILE}'][2]):
+        try: text = (d / slug / FILE).read_text(encoding='utf-8')
         except (OSError, ValueError): continue
-        slug = p.parent.name; pb = parse(text, slug)
+        pb = parse(text, slug)
         out.append({'slug': slug, 'title': pb['title'], 'description': pb['description'], 'uses': uses_of(pb),
-                    'about_code': about_code(pb), 'updated': p.stat().st_mtime, 'text': text, 'enabled': slug not in shut,
-                    'origin': came.get(slug) or '', 'profile': whose.get(slug) or '', 'files': files_of(slug)})
+                    'about_code': about_code(pb), 'updated': tree[f'{slug}/{FILE}'][2], 'text': text, 'enabled': slug not in shut,
+                    'origin': came.get(slug) or '', 'profile': whose.get(slug) or '', 'files': sorted(files.get(slug, []))})
     return out
 
 

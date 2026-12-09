@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -454,8 +454,8 @@ const useWaitClock = (on) => {
   useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
   return on ? now : 0;
 };
-// ...THE WORKING DOTS STAND OVER THE CHAT'S FOOT, never in a turn (Transient.jsx): the newest turn at work draws them there
-export { DotsSlot };
+// ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
+export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
 export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
@@ -521,7 +521,7 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
       {ask}
       {/* ...what it left on him, at its FOOT, under its cards (design round 5, I3): said once they are pressed, it stood up over them - a line
           drawn in the middle of what was already there */}
-      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), over the chat's foot (DotsSlot) -
+      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), under the transcript's end (DotsSlot) -
           never while its card is the newest thing it drew (an eval's frames, 2026-12-06): the card says what its press is doing */}
       {dots}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
@@ -703,7 +703,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
   const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
-  const [dotsAt, dotsHost] = useDotsHost();
+  const [dotsAt, dotsHost] = useDotsHost(true);
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
@@ -770,13 +770,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...OPENED AT THE START OF THE NEWEST REPLY (chatStream.openAt), held at the end only where that is the end
     const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; foot.current = footOf(v, foot.current); };
     const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
-    // ...and at the end a fold waits a beat for what comes under it (chatStream.shrinkHeld): one move, never up and back down
-    let tall = 0, free = null, wide = v.clientWidth;
-    const own = () => { const m = el.style.minHeight; el.style.minHeight = ""; const h = el.offsetHeight; el.style.minHeight = m; return h; };
+    // ...NOTHING HOLDS A HEIGHT THE CHAT NO LONGER HAS (the owner, 2026-12-09: "extra space" - a fold at the end kept its old height for a beat, an
+    // empty band between the last step and the working row): what it is now is what is drawn
+    let wide = v.clientWidth;
     const ro = new ResizeObserver(() => {
-      const h = own(), keep = shrinkHeld(stick.current, tall, h);
-      if (keep) { el.style.minHeight = `${keep}px`; clearTimeout(free); free = setTimeout(() => { tall = own(); el.style.minHeight = ""; }, SHRINK_HOLD); }
-      else { if (el.style.minHeight) { clearTimeout(free); el.style.minHeight = ""; } tall = h; }
       if (opening.current) { place(); hold(); return; }
       if (stick.current) { v.scrollTop = stuckAt(v, el, foot.current, wide); foot.current = footOf(v, foot.current); }
       else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
@@ -786,7 +783,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // 2026-11-11: 14 px behind its end for a beat each time)
     // ...AND A LINE HE OPENS OR SHUTS HIMSELF ("Show all" / "Show less", ArrivedWords) is his move, never the chat's own growth or fold: the end lets
     // go, and what he pressed stays where it stood - the line's top as it opens, its toggle as it shuts (the owner, 2026-11-25: Show less "reloaded
-    // the page" - held at the end, the chat kept its old height over nothing for SHRINK_HOLD, a blank view, then dropped back to the top)
+    // the page" - held at the end, the chat kept its old height over nothing for a beat, a blank view, then dropped back to the top)
     // ...through the scroll the shrink itself makes (the browser pulls the view up to the new end, which read as "at the end" again) until the
     // observer has placed it
     let folding = false;
@@ -802,7 +799,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     opening.current = true; place(); hold();
     const settle = setTimeout(() => { opening.current = false; }, OPEN_HOLD);
-    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    return () => { clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
@@ -889,9 +886,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {/* ...said once: where the list holds his close as a press (`closes`), that line is the close (one press, one line) */}
             {closedLine && !merged.items.some((x) => x.closes) && <div className="tq-aui-closed" data-tq-chat-closed="">{closedLine}</div>}
           </div>
+          {/* ...THE WORKING ROW HANGS UNDER THE NEWEST LINE, as its next step (the owner, 2026-12-09: "i told you to fix this 10 times ... extra
+              space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
+          {dotsHost}
         </ThreadPrimitive.Viewport>
           <div className="tq-aui-footer">
-            {dotsHost}
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}

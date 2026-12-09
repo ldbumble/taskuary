@@ -1,7 +1,7 @@
 /* A SIGN THAT COMES AND GOES IS NEVER IN A CHAT'S FLOW (walk 2, 2026-12-07: the working dots under the agent's words went as its turn ended, and
    the turn shrank 27 px while the next item drew): a chat holds only what stays. The working dots, a pending "…", what the agent is doing, its
-   clock and its Stop stand over the chat's foot, just above the box - in a host of no height they are drawn into, taking no room, so their
-   coming and going moves nothing. THE ONE OVERLAY of every chat (the task chat, the Assistant's, New's): a host (`useDotsHost`), and what
+   clock and its Stop stand in a host of no height they are drawn into - over the box, or hanging under what it serves (the task chat's: its
+   transcript's end, as its next step line) - taking no room, so their coming and going moves nothing. THE ONE OVERLAY of every chat (the task chat, the Assistant's, New's): a host (`useDotsHost`), and what
    comes and goes drawn into it (`Transient`) - where no host is given, nowhere. Its look: generalWorkspace.css `.tq-dots-host` */
 import React, { useState } from "react";
 import { createPortal } from "react-dom";

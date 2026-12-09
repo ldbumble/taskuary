@@ -337,6 +337,53 @@ def test_an_ai_that_refused_to_connect_stops_the_run_and_the_rest_say_why(tmp_pa
     assert all('did not connect on' in t['skipped'] and 'budget is used up' in t['skipped'] for t in run['tasks'][1:])
 
 
+def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged_as_the_app(tmp_path, monkeypatch):
+    """The real loop, round 3: a run is pinned to one AI road (Fixed, every level on it), and its AI's monthly budget ran out at his third
+    line. The replay typed 25 more asks into the same line for an hour, and the judge scored the app on them ("no card was raised") - a root
+    cause that was the road's. The run's own store says its AI rests on a used-up budget: the run ends there unjudged, and the round's later
+    runs on that road do not start. A limit that resets is the app's to wait out, and ends nothing."""
+    import importlib.util, sqlite3, subprocess, sys, types
+    from datetime import datetime, timedelta
+    from taskuary import brainroute, llm
+    monkeypatch.setattr(sys, 'path', list(sys.path))                     # ...the loop puts its own folders on the path
+    spec = importlib.util.spec_from_file_location('realloop_loop', ROOT.parent / 'tools' / 'realloop' / 'loop.py')
+    lp = importlib.util.module_from_spec(spec); spec.loader.exec_module(lp)
+    pick, forks, judged, killed = 'connector:7', [], [], []
+    def store(home):
+        cx = sqlite3.connect(home / 'taskuary.db', isolation_level=None)
+        cx.execute('CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT)')
+        return types.SimpleNamespace(get_setting=lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or ('',))[0],
+                                     set_setting=lambda n, v, by: cx.execute('INSERT OR REPLACE INTO setting VALUES (?,?)', (n, v)))
+    def fork(out, rd, sc, road):
+        (rd / 'home').mkdir(parents=True); store(rd / 'home'); forks.append(rd.name)
+        return (pick, 'm') if road == 'api' else ('cli:codex', '')
+    class Walk:                                                           # the replay at work: it ends only when it is ended
+        pid = 4242
+        def __init__(self, cmd, **kw): self.home, self.waits = Path(cmd[cmd.index('--home') + 1]), 0
+        def poll(self): return 0 if killed or self.waits > 2 else None
+        def wait(self, t):
+            self.waits += 1
+            # ...his third line: the gateway turns the call down on its budget, and the app rests its card (llm.rest -> brainroute.spend)
+            if self.home.parent.name.endswith('-api'):
+                llm.rest(store(self.home), pick, llm.BudgetSpent(llm.BUDGET_LINE.format(name='HIPAA AI')))
+            raise subprocess.TimeoutExpired('walk', t)
+    monkeypatch.setattr(lp, 'fork', fork); monkeypatch.setattr(lp.subprocess, 'Popen', Walk)
+    monkeypatch.setattr(lp, 'kill', killed.append); monkeypatch.setattr(lp, 'judge', lambda rd, *a: judged.append(rd.name) or {'overall': 10})
+    rnd = tmp_path / 'r001'
+    row = lp.run(tmp_path, rnd, {'id': 'h1', 'cards': ['shell']}, 'api')
+    assert killed == [4242] and not judged and 'overall' not in row
+    assert "HIPAA AI's monthly budget is used up" in row['error'] and row['error'].startswith('not judged')
+    assert json.loads((rnd / 'runs' / 'h1-api' / 'result.json').read_text(encoding='utf-8'))['error'] == row['error']
+    # ...the round's next run on that road does not start, and says the same; another road's runs and is judged
+    assert lp.run(tmp_path, rnd, {'id': 'h2', 'cards': ['email']}, 'api')['error'] == row['error'] and forks == ['h1-api']
+    killed.clear()
+    assert lp.run(tmp_path, rnd, {'id': 'h2', 'cards': ['email']}, 'codex')['overall'] == 10 and judged == ['h2-codex'] and not killed
+    # ...and a quota at the provider resets by itself: the app waits it out (general.provider_down), and the run goes on
+    home = tmp_path / 'quota'; home.mkdir()
+    llm.rest(store(home), pick, llm.QuotaSpent(llm.QUOTA_LINE.format(name='HIPAA AI', model='its model')))
+    assert brainroute.spent(store(home), pick) and lp.road_off(home, pick) == ''
+
+
 def test_a_gateway_that_only_stalled_skips_that_task_and_the_next_one_runs(tmp_path, monkeypatch):
     import evals.run as er
     ran, waits = [], []

@@ -18,6 +18,8 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
      arrival, his answer from outside the app, a restart.
 
    Every step is screenshotted and the whole run is recorded on video.
+   A run is pinned to its road, so a road whose AI has used up its budget plays no run: the run ends where its own store
+   says so, is not judged (its row says why), and the round's later runs on that road do not start. They go again next round.
 3. **The gate** (`taskuary/capture.gate`). Every write passes one gate. A write whose every target is listed in
    `targets.json` really goes; everything else is caught and logged byte for byte as "would have sent". The default is
    deny. Mail from one test mailbox to people outside the test targets is readdressed to the other test mailbox, and the

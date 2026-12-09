@@ -247,6 +247,26 @@ def road_pick(out, road) -> tuple:
     if road == 'claude': return rw.road_pick(out, 'cli')
     return 'cli:codex', ''
 
+# A RUN IS PINNED TO ITS ROAD (fork: Fixed, every level on it), SO A ROAD WHOSE AI HAS USED UP ITS BUDGET PLAYS NO RUN (round 3: one met it at its
+# third line - 25 more asks were typed into the same line for an hour, and the judge scored the app on them: "no card was raised", a root cause
+# that was the road's). The run's own store says it; the run ends there unjudged, and this round's later runs on that road do not start.
+ROAD_OFF, OFF_POLL = {}, 30         # road -> the line its AI's used-up budget is said in, this round; seconds between looks at a run's store
+NOT_JUDGED = 'not judged - {why}: no ask of this run could be answered on its road, which says nothing of the app'
+class RoadOff(RuntimeError): pass
+
+def road_off(home, pick) -> str:
+    """The line a run's store holds while its road's AI rests on a used-up budget - read by the app's own readers (brainroute.spent,
+    llm.budget_said), never a second reading here - else ''. A limit that resets (a quota, a CLI's allowance) is the app's to wait out: none."""
+    if str(REPO) not in sys.path: sys.path.insert(0, str(REPO))
+    from types import SimpleNamespace
+    from taskuary import brainroute, llm
+    try: cx = sqlite3.connect(f'file:{(Path(home) / "taskuary.db").as_posix()}?mode=ro', uri=True)
+    except sqlite3.Error: return ''
+    get = lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or ('',))[0]
+    try: return llm.budget_said(brainroute.spent(SimpleNamespace(get_setting=get), pick))
+    except sqlite3.Error: return ''                # ...a store its app is writing this second is read at the next look
+    finally: cx.close()
+
 def fork(out, rd: Path, sc, road):
     "A copy of the base for one run, on its own paths: its database, his config and sign-ins, his files (shared, read), its own agents and repo clones."
     out, home = Path(out), rd / 'home'
@@ -303,6 +323,7 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
     rd = rnd / 'runs' / f"{sc['id']}-{road}"
     row = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}
     try:
+        if (off := ROAD_OFF.get(road)): raise RoadOff(off)
         say(f'run {row["run"]}: forking'); pick, model = fork(out, rd, sc, road)
         jw(rd / 'tasks.json', [{'replay': sc}])
         # ...a SQL client run from an agent's own shell is not the gate's to see: in a run it is not there (the SQL card reads and writes)
@@ -313,9 +334,16 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f:
             p = subprocess.Popen(cmd, cwd=REPO / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
-            try: p.wait(RUN_SECS)
-            except subprocess.TimeoutExpired: kill(p.pid); row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
+            end, off = time.time() + RUN_SECS, ''
+            while p.poll() is None and not off and time.time() < end:
+                try: p.wait(OFF_POLL)
+                except subprocess.TimeoutExpired: off = road_off(rd / 'home', pick)
+            if p.poll() is None:
+                kill(p.pid)
+                if not off: row['note'] = f'stopped at its {RUN_SECS // 60}-minute ceiling'
+        if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
         row.update(judge(rd, sc, road))
+    except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
     jw(rd / 'result.json', row); say(f'run {row["run"]}: {row.get("overall", row.get("error"))}')
     return row
@@ -436,6 +464,7 @@ def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_
     jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan])
     say(f'round {n}: {len(plan)} runs on {roads}, at most {jobs} at once while the laptop has room')
     rows, probed = [], set()
+    ROAD_OFF.clear()                     # ...a budget raised since the last round: each road is looked at again
     with ThreadPoolExecutor(jobs) as pool:
         futs = []
         for s, r in plan:

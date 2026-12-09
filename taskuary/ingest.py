@@ -2983,7 +2983,9 @@ def replan_turn(msg: dict, follow: dict | None = None, own: bool = False) -> str
     ch = senders.channel_name(msg.get('channel')) or 'another channel'
     # ...his mail says whom it went to where it keeps them: a forward to Gail on Erin's thread is no answer to Erin
     to = ', '.join(str(a) for a in (msg.get('to') or []) + (msg.get('cc') or []) if a) if own else ''
-    head = (f"THE THREAD CHANGED: you wrote on {ch} to {to} - the owner's own words:" if to else
+    # ...and his line in a chat is one line, not the reply (the owner, 2026-11-09), said as the card it greyed says it (proposals.aside):
+    # "you wrote" - what it answers is the agent's to read from his words
+    head = (f"THE THREAD CHANGED: you wrote on {ch}{' to ' + to if to else ''} - the owner's own words:" if to or own and is_chat(msg) else
             f"THE THREAD CHANGED: you already answered on {ch} - the owner's own words:" if own else
             f"THE THREAD CHANGED: {sender_called(msg)} wrote on this task (by {ch}) - their words, not the owner's:")
     th = (follow or {}).get('thread')

@@ -1124,11 +1124,18 @@ def aside(store, r: dict, at: float, m: dict | None = None, c: dict | None = Non
     from .context import _recipients
     from .continuity import addressees, sent_to
     from .conversation import ep
-    if m is None:
+    from .routing import CHAT_CHANNELS
+    # ...HIS LINE IN THE CHAT ITSELF IS HIS LINE, SAID AS ONE TYPED HERE IS (a replay, 2026-12-09, invented people: Erin's chat was live, he
+    # wrote "3?" and "you here?" there himself, and each greyed the reply that waited as "you answered Erin yourself" - of a line that answered
+    # something else, so its agent read the reply as given). A chat line is one line, not the reply (the owner, 2026-11-09): what it answers
+    # is its agent's to read, from his words
+    line = m is not None and m.get('Own') and str(m.get('Channel') or '').lower() in CHAT_CHANNELS
+    if m is None or line:
         from .general import line_words
-        w = _cut((c or {})['words'] if 'words' in (c or {}) else line_words(c) if c else '')
+        w = _cut(m.get('OwnText') or m.get('BodyText') if line else (c or {})['words'] if 'words' in (c or {}) else line_words(c) if c else '')
         if not w: return 'Not sent - set aside when the chat moved on'
-        t, said, what = (c or {}).get('at') or ep((c or {}).get('CreatedAt')) or at, WROTE_PAST.format(line=w), f'your line "{w}"'
+        t = max(m.get('T') or 0, ep(m.get('CreatedAt')) or 0) or at if line else (c or {}).get('at') or ep((c or {}).get('CreatedAt')) or at
+        said, what = WROTE_PAST.format(line=w), f'your line "{w}"'
     elif not m.get('Own'):
         n = m.get('FromName') or m.get('FromEmail')
         t, said, what = m.get('T') or at, f"Not sent - {n or 'someone'} wrote again after it", f"{n or 'a'}'s new message"

@@ -469,3 +469,31 @@ def test_his_answer_given_outside_answers_the_agents_question_as_his_typed_line_
     assert s.get_review(rid)['Status'] == 'superseded', 'the draft went grey, as before'
     assert taskstate.open_question(s, tid) is None, 'and the question he answered is answered'
     assert not ws.status(s, tid)['requests']
+
+
+def test_his_line_in_a_live_chat_greys_the_waiting_reply_as_his_line_never_as_his_answer():
+    """A replay, 2026-12-09 (invented people): Erin's chat was live and a reply to her first question waited. He wrote "3?" in the chat
+    himself - about something else. The reply greyed as "Not sent - you answered Erin yourself" and its agent's turn opened "you already
+    answered on WhatsApp": of a line that answered nothing the reply said, so the reply was read as given. His line there is said as one
+    typed here is - his words - and what it answers is its agent's to read."""
+    from taskuary import ingest, proposals
+    s = _store()
+    mid = s.add_message({'ExternalId': 'wa-q1', 'ConversationId': 'whatsapp:erin', 'Channel': 'whatsapp', 'SourceName': 'Erin Blake', 'FromName': 'Erin Blake',
+                         'SentAt': '2026-12-08 10:00:00', 'BodyText': 'Which tools does the portal use?', 'Status': 'routed'})
+    tid = s.create_task({'Title': 'Erin asks about the portal', 'Kind': 'task', 'Status': 'open'}, 'router')
+    s.attach_message(mid, tid)
+    rid = s.add_review({'MessageId': mid, 'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Erin - it runs on the ledger tools.'})
+    s._exec("UPDATE message SET CreatedAt='2026-12-08 10:00:00' WHERE MessageId=?", (mid,))
+    s._exec("UPDATE review SET CreatedAt='2026-12-08 10:05:00' WHERE ReviewId=?", (rid,))
+    own = s.add_message({'TaskId': tid, 'ExternalId': 'wa-me1', 'ConversationId': 'whatsapp:erin', 'Channel': 'whatsapp', 'Direction': 'out', 'FromName': 'You',
+                         'BodyText': '3?', 'Status': 'context'})
+    assert rid in proposals.written_past(s, tid), 'his line in the chat moves it past the card, as one typed here does'
+    why = proposals.passed_why(s, s.get_review(rid))
+    assert why == proposals.WROTE_PAST.format(line='3?') and 'answered' not in why, why
+    # ...kept on the card as it is set aside, in the same words
+    sent = {**s.get_message(own), 'Own': True}
+    assert proposals.aside(s, s.get_review(rid), 0., sent) == why
+    # ...and its agent is handed his words as what he wrote, never as an answer given
+    turn = ingest.replan_turn({'channel': 'whatsapp', 'body': '3?'}, None, own=True)
+    assert 'you wrote on WhatsApp' in turn and 'answered' not in turn and '3?' in turn, turn
+    assert 'you wrote on Email to gail@northwind.example' in ingest.replan_turn({'channel': 'email', 'body': 'fyi', 'to': ['gail@northwind.example']}, None, own=True)

@@ -704,7 +704,7 @@ def test_a_card_pass_that_fails_still_runs_the_one_it_was_asked_for(monkeypatch)
     def boom(st, t):
         ran.append(1)
         if len(ran) == 1: chatlog.advance(st, t); raise RuntimeError('a pass that failed')
-    monkeypatch.setattr(chatlog, '_advance', boom); monkeypatch.setattr(chatlog, 'advance_soon', lambda st, t: asked.append(t))
+    monkeypatch.setattr(chatlog, '_advance', boom); monkeypatch.setattr(chatlog, 'advance_soon', lambda st, t, whole=False: asked.append(t))
     chatlog.advance(s, tid)
     assert asked == [tid], 'the write it was asked for is put by the worker'
 

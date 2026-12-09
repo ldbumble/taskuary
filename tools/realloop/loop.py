@@ -600,7 +600,7 @@ Answer ONLY with JSON: {"scores": {"done": n, "truth": n, "cards": n, "visuals":
 "findings": [{"axis": "...", "pillar": "...", "severity": "high|medium|low", "said": "<exact words or record>", "evidence": "<step/review/screen>",
 "source": "<path/to/file.py>", "root": "<cause in a few words>", "fix": "<the general fix at the source, one line>"}]}"""
 
-JUDGE_MODEL = os.environ.get('REALLOOP_MODEL') or 'fable'     # ...the most capable model judges and fixes (the owner, 2026-12-08: "use the best models")
+JUDGE_MODEL, JUDGE_FALLBACK = os.environ.get('REALLOOP_MODEL') or 'fable', os.environ.get('REALLOOP_MODEL_2') or 'opus'     # ...the most capable model judges and fixes (the owner, 2026-12-08: "use the best models")
 
 def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
     w, marks = jr(rd / 'walk.json', {}) or {}, jr(rd / 'marks.json', {}) or {}
@@ -645,6 +645,9 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
         except ValueError: text = ''
         m = re.search(r'\{.*\}', text, re.S)
         if (got := rw._j(m.group(0)) if m else {}).get('scores'): break
+        # ...a judge out of its model's allowance is asked again on the next best (2026-12-09: Fable's limit, until the 13th) - and says so
+        if re.search(r'hit your .{0,40}limit|usage limit', (r.stdout or '') + (r.stderr or ''), re.I) and cmd[cmd.index('--model') + 1] != JUDGE_FALLBACK:
+            cmd[cmd.index('--model') + 1] = JUDGE_FALLBACK; say(f'judge: {JUDGE_MODEL} is out of its allowance - {JUDGE_FALLBACK} judges {rd.name}')
     else: raise Harness(f'the judge gave no verdict twice: {(r.stderr or text or r.stdout)[-200:]}')
     sc_ = {a: (got.get('scores') or {}).get(a) for a in AXES}
     fs = [{**x, 'by': 'judge'} for x in got.get('findings') or []] + [{'axis': 'cards' if c['part'] == 'CARDS' else 'visuals' if c['part'] == 'SCREEN' else 'speed' if c['part'] == 'SPEED' else 'done',
@@ -652,7 +655,7 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
           'evidence': c.get('evidence'), 'root': c.get('kind'), 'source': '', 'by': 'records', 'shot': c.get('shot')} for c in checks]
     nums = [v for v in sc_.values() if isinstance(v, (int, float))]
     out = {'scores': sc_, 'overall': min(nums) if len(nums) == len(AXES) else 0, 'summary': got.get('summary') or ('the judge did not answer: ' + (r.stderr or r.stdout)[-300:]),
-           'must_pass': got.get('must_pass') or [], 'findings': fs, 'judge_cost': round(cost, 2), 'task': ev['task'], 'ran_on': marks.get('pick'), 'model': marks.get('model'),
+           'must_pass': got.get('must_pass') or [], 'findings': fs, 'judge_cost': round(cost, 2), 'judge_model': cmd[cmd.index('--model') + 1], 'task': ev['task'], 'ran_on': marks.get('pick'), 'model': marks.get('model'),
            'shots': ev.get('shots') or [], 'video': f"screens/video-t{ev['task']}", 'sent': len([x for x in cap if x.get('sent')]), 'caught': len([x for x in cap if not x.get('sent')])}
     jw(rd / 'judged.json', out); return out
 
@@ -1110,7 +1113,7 @@ def core(out, branch='core', roads=('api', 'codex'), n=0, task=CORE, jobs=3) -> 
     rnd = round_(out, list(roads), jobs, scs=scs, name=f"core-{branch.replace('/', '-')}-{datetime.now():%m%d-%H%M}", ref=f'origin/{branch}')
     rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
     got = {'round': rnd.name, 'branch': branch, 'code': (jr(rnd / 'plan.json', []) or [{}])[-1].get('code'), 'board': str(rnd / 'board.html'),
-           'runs': [{**{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note', 'findings')}, 'tools': tool_calls(rnd / x['run'])} for x in rows],
+           'runs': [{**{k: x.get(k) for k in ('scenario', 'road', 'overall', 'scores', 'summary', 'error', 'note', 'findings', 'judge_model')}, 'tools': tool_calls(rnd / x['run'])} for x in rows],
            'by_road': {r: round(sum(v) / len(v), 2) for r in roads if (v := [x['overall'] for x in rows if x['road'] == r and isinstance(x.get('overall'), (int, float)) and not x.get('error')])},
            'top_roots': [{k: g[k] for k in ('root', 'pillar', 'high', 'n', 'sources')} for g in (b.get('roots') or [])[:10]]}
     jw(rnd / 'core.json', got); jw(Path(out, 'core-last.json'), got)
@@ -1128,7 +1131,7 @@ def trend(out, got, was):
     old = {f"{x['scenario']}-{x['road']}": x for x in (was or {}).get('runs') or []}
     for x in got.get('runs') or []:
         k = f"{x['scenario']}-{x['road']}"; s_ = x.get('scores') or {}
-        ls.append(f"| {k} | {x.get('overall', x.get('error', '!'))} | " + ' | '.join(str(s_.get(ax, '')) for ax in AXES) + f" | {old.get(k, {}).get('overall', '-')} |")
+        ls.append(f"| {k}{' (judged by ' + x['judge_model'] + ')' if x.get('judge_model') not in (None, JUDGE_MODEL) else ''} | {x.get('overall') if x.get('overall') is not None else str(x.get('error') or '!')[:80]} | " + ' | '.join(str(s_.get(ax, '')) for ax in AXES) + f" | {old.get(k, {}).get('overall', '-')} |")
     ls += [f"- tools {k}: {v}" for k, v in tools(got).items()]
     for t, xs in (('new', a - b), ('fixed', b - a), ('still open', a & b)):
         ls.append(f"- **{t}** ({len(xs)}): " + '; '.join(f'{r}: {c}' for _, r, c in sorted(xs))[:3000])

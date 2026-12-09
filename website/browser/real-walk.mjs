@@ -108,7 +108,11 @@ async function type(tid, words) {
 const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|stop|undo|not|^no$|deny|decline|connect/i;
 // ...`again`: the second press, which proves a press that went does nothing twice - a card whose press FAILED says why and lights its way past it
 // (locked rule 2: Try again, Send again): that is not a second press of what went, so it is recorded and left unpressed
-const press = (tid, k, id, again = false) => page.evaluate((sel, k, id, again) => {
+// ...A NATIVE DIALOG A PRESS OPENS is answered yes (it is the press he made) and kept as a finding: an evaluate under an open dialog never
+// returns (2026-12-09: a core run sat 19 minutes on one press), so every press is also cut at 30 s
+const dialogs = []; page.on("dialog", async (d) => { dialogs.push({ at: now(), type: d.type(), said: d.message().slice(0, 300) }); await d.accept().catch(() => {}); });
+const press = (...a) => Promise.race([press_(...a), sleep(30000).then(() => ({ found: true, off: false, timeout: true }))]);
+const press_ = (tid, k, id, again = false) => page.evaluate((sel, k, id, again) => {
   const held = [...document.querySelectorAll(`${sel} [data-tq-held-steps]`)];
   const c = [...document.querySelectorAll(`${sel} [data-tq-act-state]`)].find((c) => (c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || (c.hasAttribute("data-tq-held-steps") ? `held${held.indexOf(c)}` : "") || (c.hasAttribute("data-tq-landing") ? "landing" : "?")) === k);
   const pane = c?.querySelector("[data-tq-line-pane]:not([inert])") || c, b = pane && [...pane.querySelectorAll(`[data-tq-press="${id}"], [data-tq-held-${id === "reject" ? "dismiss" : id}]`)].pop();
@@ -296,7 +300,7 @@ async function replay(t, ev) {
   } finally { await rec.stop({ sheet: 16 }).catch(() => {}); ev.ended = now(); }
 }
 
-const result = { started: t0, probe: null, tasks: [], stopped: "", speed, console: console_ };
+const result = { started: t0, probe: null, tasks: [], stopped: "", speed, console: console_, dialogs };
 const save = keeper(out, result, () => h.log());
 try {
   await save();

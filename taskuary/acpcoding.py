@@ -111,7 +111,7 @@ class ACPCoding(Session):
         self._again = False                      # the turn about to begin answers what his stop left unanswered (_unanswered)
         self._owed = []                          # ...and what a SECOND stop left unanswered: it rides on his next prompt (_turn)
         self._began = None                       # when the turn now queued began: his press, else the moment it was queued (prompt)
-        self.owned = self.woke = self.silent = self.stop_next = False   # his turn; woken once (wake); woken for saying nothing; stop the turn as it goes
+        self.owned = self.woke = self.silent = self.stop_next = False   # his turn; woken once (wake); its turn is a woken one; stop the turn as it goes
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
     # ── the terminal a Wall cell and the Terminal toggle show ──────────────────────────────────────────────────────────────
@@ -368,9 +368,10 @@ class ACPCoding(Session):
 
     def wake(self, why: str, said: str = ''):
         "The chat's wake (general.GeneralSession.wake): ONCE per turn of the owner's, Taskuary's words as its next prompt - `said` in WAKE's place."
-        if self.woke or not self.alive: return
-        self.woke, self.silent = True, said == general.SILENT
+        if self.woke or not self.alive: return False
+        self.woke = self.silent = True
         self.prompt(said or general.WAKE.format(why=why or 'work of its own'), brief=True)
+        return True
 
     def say(self, text: str, done=None):
         "terminal.type_into / tell for this session: a prompt, never keystrokes. `done(True)` once it is sent."

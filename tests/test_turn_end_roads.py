@@ -18,7 +18,7 @@ PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 
 def _api(s, tid, said, woken):
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    sess.owned, sess.wake = True, lambda why, said='', back='': woken.append(said or why)
+    sess.owned, sess.wake = True, lambda why, said='', back='': woken.append(said or why) or True
     try:
         with mock.patch.object(hooks, 'judge_ended'): sess._file(said, [], time.time())
     finally: sess.close()
@@ -30,7 +30,7 @@ def _acp(cli):
         a = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
         a.__dict__.update(store=s, task_id=tid, sid=f'acp-{cli}', cli=cli, argv=[cli], mode='full', agent='coding', alive=True, busy=True, seeding=False,
                           last=0., owned=True, woke=False, silent=False, bg={}, witness=SimpleNamespace(source='acp', note=lambda n: None),
-                          wake=lambda why, said='': woken.append(said or why))
+                          wake=lambda why, said='': woken.append(said or why) or True)
         with mock.patch.dict(term.SESSIONS, {a.sid: a}), mock.patch('taskuary.waitroom.later'), mock.patch('taskuary.handraise.moved'): a._idle(said)
         return a.sid
     return go

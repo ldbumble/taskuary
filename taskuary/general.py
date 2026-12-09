@@ -1836,9 +1836,10 @@ def said_nothing(store, tid: int, reply: str) -> bool:
     return not str(reply or '').strip() and not store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status IN ('pending','held') "
                                                           "AND IFNULL(DraftText,'')<>'' LIMIT 1", (int(tid),))
 # THE SILENT TURN'S ROAD, EVERY AGENT'S (the audit, 2026-11-10: a coding agent's empty turn sat as nothing at all): `s` is the session - a chat's
-# or a coding one's - with its own wake(why, said) and `silent`, the mark of a turn woken for saying nothing
+# or a coding one's - with its own wake(why, said) -> did it wake, and `silent`, the mark of the turn a wake began: its one wake is spent, so
+# its silence has nobody left to move it but him (the real loop, 2026-12-09: woken for ending short, it read on and ended with no word)
 def could_not(s, reply: str) -> str:
-    "A woken-for-silence turn that says nothing again asks him the one thing left (COULD_NOT) on a questions card: -> the reply to file."
+    "A woken turn that says nothing asks him the one thing left (COULD_NOT) on a questions card: -> the reply to file."
     if not getattr(s, 'silent', False): return reply
     s.silent = False
     if not said_nothing(s.store, s.task_id, reply): return reply
@@ -1849,7 +1850,7 @@ def could_not(s, reply: str) -> str:
 def woke_for_silence(s, reply: str, owned: bool) -> bool:
     "An owner's ask answered with nothing is said back first, from the task's own rows - no judge to ask: woken once with SILENT. True when it was."
     if not (owned and said_nothing(s.store, s.task_id, reply)): return False
-    s.wake('', said=SILENT); return True
+    return bool(s.wake('', said=SILENT))
 def earlier_mail(store, tid: int) -> str:
     "The owner's earlier mail from this task's senders and on its subject, outside its own thread - '' on a stranger's task or with none."
     from . import mailsearch, origin
@@ -3659,8 +3660,8 @@ class GeneralSession(Session):
         filed as the owner's words, never again until the owner writes - a woken turn that ends short again stays the answer it gave.
         `said`: the words in place of WAKE's (SILENT, which its next turn answers or else asks COULD_NOT). `back`: the answer this wake has
         the agent take back - from here a step of the work that goes on, never its answer (conversation.take_back)."""
-        if getattr(self, 'woke', False) or not self.alive: return
-        self.woke, self.silent = True, said == SILENT
+        if getattr(self, 'woke', False) or not self.alive: return False
+        self.woke = self.silent = True
         if back:
             from . import conversation
             conversation.take_back(self.store, self.task_id, back)
@@ -3668,6 +3669,7 @@ class GeneralSession(Session):
             try: self.send_prompt(said or WAKE.format(why=why or 'work of its own'), as_owner=False, echo=False)
             except Exception as e: logger.info(f'task {self.task_id}: the agent was not woken to finish - {e}')
         self.waking = threading.Thread(target=go, daemon=True, name=f'wake-{self.sid}'); self.waking.start()
+        return True
 
     def close(self, learn=True, report=True):
         self.closing = True          # a turn running now ends because of this, not on its own (send_prompt: stopped, not failed)

@@ -364,6 +364,22 @@ class AnOwnersAskAnsweredWithNothingTests(unittest.TestCase):
         self.assertEqual(len(seen['prompts']), 2, 'woken once to answer him')
         self.assertIn('without a word to the owner', seen['prompts'][1])
 
+    def test_a_turn_woken_for_ending_short_that_then_says_nothing_asks_too(self):
+        """The real loop, 2026-12-09: a turn ended waiting on work of its own, was woken once to finish it, read its data and ended with no
+        word - an empty answer under his ask, no card, no question, nothing at work. Only a turn woken FOR silence asked; the one wake a turn
+        gets was spent, so nobody moved. Any woken turn that says nothing asks its one question."""
+        s = MemoryStore(); a_claude(self); tid = researcher(s)
+        seen = turn(s, tid, [SHORT, ''], judge=verdict(True, 'the app walkthrough'))
+        self.assertEqual(len(seen['prompts']), 2, 'woken once')
+        self.assertEqual(asked(s, tid), [general.COULD_NOT], 'its question waits on its card: never an empty answer and nothing lit')
+
+    def test_a_wake_that_woke_nobody_is_never_said_as_one(self):
+        "A session already woken, or gone, starts nothing: the turn's end is never read as at work on a wake that did not happen (turnend.file)."
+        s = MemoryStore(); tid = researcher(s)
+        for how in ({'woke': True}, {'alive': False}):
+            sess = mock.Mock(store=s, task_id=tid, **{'woke': False, 'alive': True, **how}); sess.wake = lambda *a, **k: general.GeneralSession.wake(sess, *a, **k)
+            with self.subTest(how): self.assertFalse(general.woke_for_silence(sess, '', True))
+
     def test_a_woken_turn_that_answers_keeps_its_own_words(self):
         s = MemoryStore(); a_claude(self); tid = researcher(s)
         seen = turn(s, tid, [self.EMPTY, 'I could not tell what to say to the vendor - keep the 12 seats, or change them?'], judge=self.no_judge)

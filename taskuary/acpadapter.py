@@ -6,8 +6,9 @@ first time - and with no Node at all the argv road answered. So the CLI's own in
 package; a card whose CLI is already here says whether the connector is, in one quiet line with its own press; and a global copy of any
 other version is never what runs (`runs_pinned`): a stale one left by an older release would speak a protocol this one no longer does.
 
-WHAT IS INSTALLED is npm's own answer (`npm ls -g --depth=0 --json`), cached: a second-long spawn is no part of drawing a page. A stale
-answer is served while a fresh one is read behind it, and an install through here forgets it at once.
+WHAT IS INSTALLED is npm's own answer (`npm ls -g --depth=0 --json`), kept: a second-long spawn is no part of drawing a page. A read
+never waits for it - the card says `checking` while it is read behind (the replay on his data, 2026-12-09: Connections waited 4-20 s on a
+first `npm ls -g` inside its request) - a stale answer is served while a fresh one is read, and an install through here asks it again.
 """
 import json, os, threading, time
 from pathlib import Path
@@ -18,7 +19,8 @@ from . import clis, pathcache, spawn
 
 TTL = 600
 STEP = 'Installing the agent connector…'
-_LS = {'at': 0.0, 'pkgs': None, 'reading': False}
+_LS = {'at': 0.0, 'pkgs': None, 'reading': None}       # reading: the Event of the read under way, one at a time
+CHECKING = object()               # npm is here, its answer not read yet: a read never waits for it
 _LOCK = threading.Lock()
 _BUSY = set()                     # the CLIs whose connector is installing right now, on whichever road
 
@@ -42,40 +44,47 @@ def _read(exe: str) -> dict:
         logger.warning(f'npm ls -g did not answer: {e}'); return {}
 
 
-def installed(refresh: bool = False) -> dict | None:
-    """{package: version} npm has installed globally, or None when this machine has no npm. Cached: past TTL the old answer is
-    served while a thread reads the new one; only the first look, or `refresh`, waits for npm."""
+def _fill(exe: str, ev: threading.Event):
+    try: _LS.update(pkgs=_read(exe), at=time.time())
+    finally: _LS['reading'] = None; ev.set()
+
+
+def installed(refresh: bool = False, wait: bool = True) -> dict | None:
+    """{package: version} npm has installed globally, or None when this machine has no npm. Kept: past TTL the old answer is served while
+    a thread reads the new one. Nothing known yet: `wait` reads it (or waits out the read under way), else CHECKING at once while a thread
+    reads it; `refresh` (an install) reads it now. One read at a time."""
     from .cliinstall import npm
     exe = npm()
     if not exe: return None
+    if refresh:
+        _LS.update(pkgs=_read(exe), at=time.time()); return _LS['pkgs']
     with _LOCK:
-        have, stale = _LS['pkgs'], time.time() - _LS['at'] > TTL
-        if have is not None and not refresh and not stale: return have
-        if have is not None and not refresh:
-            if not _LS['reading']:
-                _LS['reading'] = True
-                def again():
-                    try: _LS.update(pkgs=_read(exe), at=time.time())
-                    finally: _LS['reading'] = False
-                threading.Thread(target=again, daemon=True, name='npm-ls').start()
-            return have
-    pkgs = _read(exe)
-    _LS.update(pkgs=pkgs, at=time.time())
-    return pkgs
+        have, ev = _LS['pkgs'], _LS['reading']
+        if have is not None and time.time() - _LS['at'] <= TTL: return have
+        new = ev is None
+        if new: ev = _LS['reading'] = threading.Event()
+    here = new and have is None and wait                 # ...nothing known and the caller waits: read on its own thread
+    if here: _fill(exe, ev)
+    elif new: threading.Thread(target=lambda: _fill(exe, ev), daemon=True, name='npm-ls').start()
+    if have is not None: return have
+    if not wait: return CHECKING
+    ev.wait(70)
+    return _LS['pkgs'] if _LS['pkgs'] is not None else {}
 
 
-def state(name: str, refresh: bool = False, busy: bool = True) -> dict:
+def state(name: str, refresh: bool = False, busy: bool = True, wait: bool = False) -> dict:
     """The card's line: {pkg, want, have, status} - installed | update (an older one is here) | other (some other version) | missing |
-    no_npm | installing. {} for a CLI that needs no connector."""
+    no_npm | installing | checking (npm's answer is being read: a read never waits for it, unless `wait`). {} for a CLI that needs none."""
     ad = row(name)
     if not ad: return {}
     pkg, want = split(ad['pkg'])
     out = {'pkg': pkg, 'want': want, 'have': ''}
     if busy and name in _BUSY: return {**out, 'status': 'installing'}
-    got = installed(refresh)
+    if kept(ad): return {**out, 'have': want, 'status': 'installed'}       # ...Taskuary's own copy runs: no npx, whatever npm holds
+    got = installed(refresh, wait=wait)
     if got is None: return {**out, 'status': 'no_npm'}
+    if got is CHECKING: return {**out, 'status': 'checking'}
     have = got.get(pkg, '')
-    if have != want and kept(ad): return {**out, 'have': want, 'status': 'installed'}       # ...Taskuary's own copy runs: no npx either
     st = 'installed' if have == want else 'missing' if not have else 'update' if _ver(have) < _ver(want) else 'other'
     return {**out, 'have': have, 'status': st}
 
@@ -132,7 +141,7 @@ def install(name: str, runner=None) -> dict:
 
 def start(name: str) -> bool:
     """Install it in the background, for the Set it up press: the CLI's own setup has the pane, and the card's line says this one."""
-    if name in _BUSY or state(name).get('status') not in ('missing', 'update', 'other'): return False
+    if name in _BUSY or state(name, wait=True).get('status') not in ('missing', 'update', 'other'): return False
     _BUSY.add(name)
     def work():
         try: install(name)

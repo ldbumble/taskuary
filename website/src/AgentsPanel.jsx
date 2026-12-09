@@ -50,9 +50,10 @@ export const CliConnectionsPage = ({ onBack }) => {
   // ...and the optional tools the agents drive (agent-browser, agent-desktop): a line only when one is behind npm's latest (clis.tools)
   const [behind, setBehind] = useState(null);
   useEffect(() => { api.get("/api/cli/detect").then(({ data }) => setBehind((data.tools || []).map(toolUpdateLine).filter(Boolean))).catch(() => {}); }, []);
-  // a connector installing beside a Set it up (acpadapter.start) is read again until it lands - its line says it meanwhile
+  // a connector installing beside a Set it up (acpadapter.start), or npm's list still being read (acpadapter.installed), is read again until it
+  // lands - its line says it meanwhile
   useEffect(() => {
-    if (!(clis || []).some((c) => c.connector?.status === "installing")) return undefined;
+    if (!(clis || []).some((c) => ["installing", "checking"].includes(c.connector?.status))) return undefined;
     const t = setTimeout(load, 3000); return () => clearTimeout(t);
   }, [clis, load]);
   // CONNECT, in one press: the CLI's own known command saved as its connection. A card only ever becomes connected through this

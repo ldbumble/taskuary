@@ -103,7 +103,7 @@ def test_set_it_up_installs_the_connector_in_the_background(npm, monkeypatch):
 
 # ── 2. the card's line ────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_state_reads_npm_once_and_says_each_case(npm, monkeypatch):
-    assert acpadapter.state('claude')['status'] == 'missing'
+    assert acpadapter.state('claude', wait=True)['status'] == 'missing'
     for have, st in ((WANT, 'installed'), ('0.1.0', 'update'), ('99.0.0', 'other')):
         npm.pkgs[PKG] = have
         assert acpadapter.state('claude', refresh=True) == {'pkg': PKG, 'want': WANT, 'have': have, 'status': st}
@@ -116,7 +116,7 @@ def test_the_state_reads_npm_once_and_says_each_case(npm, monkeypatch):
 
 
 def test_a_stale_answer_is_served_while_a_fresh_one_is_read_behind_it(npm, monkeypatch):
-    acpadapter.state('claude'); acpadapter._LS['at'] = 0.1                           # long past TTL
+    acpadapter.state('claude', wait=True); acpadapter._LS['at'] = 0.1                # long past TTL
     npm.pkgs[PKG] = WANT
     later = []
     monkeypatch.setattr(acpadapter.threading, 'Thread', lambda target, **k: mock.Mock(start=lambda: later.append(target)))
@@ -130,9 +130,25 @@ def test_the_cli_card_carries_the_connector_line(npm, monkeypatch):
             {'name': 'gemini', 'cmd': 'gemini', 'label': 'Gemini CLI', 'installed': True, 'install': 'gemini'}]
     monkeypatch.setattr(clis, 'detect', lambda store=None: rows)
     for k in ('cli_connections', 'agents'): monkeypatch.setitem(server.cfg, k, {})
-    data = {r['name']: r for r in TestClient(server.app).get('/api/cli/connections').json()['data']}
+    read = lambda: {r['name']: r for r in TestClient(server.app).get('/api/cli/connections').json()['data']}
+    acpadapter.installed()                                                            # ...npm's answer known, as the start reads it
+    data = read()
     assert data['claude']['connector'] == {'pkg': PKG, 'want': WANT, 'have': '', 'status': 'missing'}
     assert 'connector' not in data['gemini']
+
+
+def test_a_read_never_waits_for_npm_it_says_checking_while_npm_is_read_behind(npm, monkeypatch):
+    # the replay on his data, 2026-12-09: Connections' first read waited 4-20 s on `npm ls -g` inside its request
+    rows = [{'name': 'claude', 'cmd': 'claude', 'label': 'Claude Code', 'installed': True, 'install': 'claude'}]
+    monkeypatch.setattr(clis, 'detect', lambda store=None: rows)
+    for k in ('cli_connections', 'agents'): monkeypatch.setitem(server.cfg, k, {})
+    later = []
+    monkeypatch.setattr(acpadapter.threading, 'Thread', lambda target, **k: mock.Mock(start=lambda: later.append(target)))
+    c = TestClient(server.app)
+    for _ in range(3): assert c.get('/api/cli/connections').json()['data'][0]['connector']['status'] == 'checking'
+    assert npm.ran.count('ls') == 0 and len(later) == 1                                # ...no npm on the request, one read behind it
+    later[0]()
+    assert c.get('/api/cli/connections').json()['data'][0]['connector']['status'] == 'missing' and npm.ran.count('ls') == 1
 
 
 def test_the_connector_press_is_the_owner_s_alone():

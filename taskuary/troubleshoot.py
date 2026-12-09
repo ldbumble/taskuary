@@ -166,7 +166,7 @@ def agent_cli(name: str) -> str:
 def agent_start(name: str, n: int = 0) -> dict:
     "Whether this CLI's agents start through its installed connector - and the card that installs it when they do not."
     from . import acpadapter, clis
-    st, label = acpadapter.state(name), next((k['label'] for k in clis.KNOWN if k['name'] == name), name)
+    st, label = acpadapter.state(name, wait=True), next((k['label'] for k in clis.KNOWN if k['name'] == name), name)
     have, want, s = st.get('have'), st.get('want'), st.get('status')
     card = {'label': 'Update the connector' if s in ('update', 'other') else 'Install the connector', 'href': '#cli-agents'}
     why = {'installed': f"{label}'s agent connector {want} is installed, so agents start without fetching it - a slow first turn is the "

@@ -12,6 +12,7 @@ export const connectorLine = (cli) => {
     update: { text: "Faster agent start: update the connector", state: `${have} installed · ${want} available`, press: "Update connector" },
     other: { text: "Faster agent start: install the connector", state: `${have} installed · this Taskuary runs ${want}`, press: "Install connector" },
     installing: { text: "Installing the agent connector…", state: "", press: "" },
+    checking: { text: "Agent connector", state: "checking…", press: "" },
     installed: { text: "Agent connector", state: `${have} installed`, press: "" },
     no_npm: { text: "Agent connector", state: "needs npm (Node.js) · agents start without it", press: "" },
   }[s] || null;

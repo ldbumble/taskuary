@@ -321,8 +321,8 @@ def fork(out, rd: Path, sc, road):
             (home / 'scratch' / 'outputs').mkdir(parents=True, exist_ok=True)
             for g in c.iterdir():
                 if g.is_dir(): junction(home / 'scratch' / 'outputs' / g.name, g)
-    # ...a replay opens fresh sessions: the agents' past session logs (gigabytes) stay behind
-    shutil.copytree(out / 'base' / 'agent', rd / 'agent', ignore=lambda d, ns: [n for n in ns if n in ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots')])
+    # ...a replay opens fresh sessions: the agents' past session logs (gigabytes) stay behind, and Codex's scratch clones (11k of 13k files: a fork took 5 min)
+    shutil.copytree(out / 'base' / 'agent', rd / 'agent', ignore=lambda d, ns: [n for n in ns if n in ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots', '.tmp')])
     for s_, d_ in (jr(out / 'repos.json', {}) or {}).items():
         dd = rd / 'repos' / Path(d_).name
         sp(subprocess.run, ['git', 'clone', '-q', '--shared', s_, str(dd)], check=True)

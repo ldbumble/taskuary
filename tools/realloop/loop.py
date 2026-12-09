@@ -235,7 +235,7 @@ def history(out, days=14):
         for rid, kind, st, draft, final, at in cx.execute("SELECT ReviewId, Kind, Status, DraftText, FinalText, DecidedAt FROM review WHERE TaskId=? AND DecidedBy='owner'", (tid,)):
             if st not in PRESSED: continue
             edit = final if final and final != draft and not str(final).startswith('{') else ''
-            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], **({'edit': edit} if edit else {})}, None))
+            ev.append((_t(at), 1e12, {'do': 'press', 'kind': kind, 'act': PRESSED[st], 'card': outward(final or draft), **({'edit': edit} if edit else {})}, None))
         ev.sort(key=lambda x: (x[0], x[1]))
         # ...its origin is the arrival that made the task, where one did: an arrival's time is when it was sent, so a message of its thread
         # that came days before and was filed (a bare link, a picture whose file is gone) sorted first, and the replay began on it
@@ -255,6 +255,12 @@ def history(out, days=14):
         jw(d / f'{sc["id"]}.json', sc); index.append({k: sc[k] for k in ('id', 'task', 'cards', 'road_was', 'complexity')} | {'moves': len(moves), 'must_pass': len(sc['must_pass'])})
     jw(d / 'index.json', index); jw(d / 'skipped.json', skipped)
     say(f'history: {len(index)} scenarios from his last {days} days, {len(skipped)} skipped; cards: {dict(collections.Counter(c for s in index for c in s["cards"]))}')
+
+# ...WHAT A PRESS SENDS OUT BY ITSELF (the incident, 2026-12-09): a browser act or a post - the replay approves such a card only by his recorded press
+# on the same kind (website/browser/real-walk.mjs `outward`, the same reading), and dismisses every card it has no press of his for
+def outward(d) -> str:
+    d = str(d or '')
+    return 'browser' if re.search(r'"action"\s*:\s*"(browser_act|page_step)"', d) else 'post' if re.search(r'"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"', d) else ''
 
 def generated(out):
     "For each connected card his history never touched - and each test target - a job in his words' shape, on his real systems."

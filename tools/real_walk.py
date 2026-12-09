@@ -26,7 +26,8 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = Path(tempfile.gettempdir()) / 'tq-walk'
 SRC, AGENT_SRC = Path.home() / '.taskuary', Path.home() / '.taskuary-agent'
 HOME_PARTS = ('config.toml', 'wall.key', 'connectors', 'context', 'prompts', 'skills', 'harness', 'bin', 'hooks', 'assistant')
-AGENT_SKIP = {'tmp', 'session-env', 'shell-snapshots', 'telemetry', 'cache', 'backups'}
+# ...and the agents' browser home: its kept cookies are his live sessions, and a walk's browser signs in to nothing of his (capture.fresh_browser)
+AGENT_SKIP = {'tmp', 'session-env', 'shell-snapshots', 'telemetry', 'cache', 'backups', 'agent-browser', '.agent-browser'}
 ROADS = ('api', 'cli')
 # ...a task whose agent has a way out of its own - a program that posts, uploads or signs into another machine - is not walked: what its own
 # process does is not caught (capture.py). Read off the structure of commands and scripts, never off what a message means
@@ -250,7 +251,7 @@ def facts(out, rd, ev, marks, cap) -> dict:
     rids = {c['review'] for c in new_cards}
     writes = [{k: x.get(k) for k in ('n', 'at', 'kind', 'host', 'method', 'path', 'digest', 'body', 'via', 'why', 'where')} for x in cap
               if x.get('task') == tid or x.get('review') in rids or (ev['started'] <= x['at'] <= ev.get('ended', 1e12) and not x.get('task') and not x.get('review'))]
-    presses = [{k: p.get(k) for k in ('round', 'card', 'kind', 'at', 'first', 'second', 'second_at', 'size_before', 'size_after')} | {'button': (p.get('button') or {}).get('id')} for p in ev['presses']]
+    presses = [{k: p.get(k) for k in ('round', 'card', 'kind', 'at', 'first', 'second', 'second_at', 'size_before', 'size_after', 'auto')} | {'button': (p.get('button') or {}).get('id')} for p in ev['presses']]
     return {'task': tid, 'road': rd, 'told': told(out, tid, ev['started'], ev.get('ended') or time.time()),
             'context_before': [{'id': i, 'kind': k, 'text': _cut(_j(b).get('text') or _j(b).get('subject') or '', 400)} for i, k, b in reversed(before)],
             'he_did': [{'round': r['round'], 'did': r.get('did')} for r in ev['rounds']], 'steps': steps, 'cards_raised': new_cards, 'writes_caught': writes,

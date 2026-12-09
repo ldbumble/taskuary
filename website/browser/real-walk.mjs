@@ -226,21 +226,39 @@ async function move(tid, m, ev, L, r) {
   const edited = m.edit && m.act !== "reject" && w.kind !== "questions" ? await editCard(tid, w.key, m.edit) : null;
   const b = m.act === "reject" ? c.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off) : c.buttons.find((x) => !NOT.test(x.id) && !x.off);
   if (!b) return `no ${m.act} button on card ${w.key}: ${c.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`;
+  const out = m.act === "reject" || w.kind === "questions" ? "" : await outward(c);
+  if (out && out !== (m.card || "")) return (await dismiss(tid, c, ev, r, `his press here was on ${m.card ? `a ${m.card}` : "another kind of"} card, not this ${out} one`)) ? `dismissed card ${w.key}: not his` : "nothing pressed";
   const before = { w: c.w, h: c.h }, at = now(), first = await press(tid, w.key, b.id);
   await sleep(1500);
   const second = m.act === "reject" ? null : await press(tid, w.key, b.id, true);
   ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, second, second_at: now(), size_before: before, text: c.text, his: m, edited });
   return `pressed ${b.id} on card ${w.key} (${w.kind})${edited === true ? " with his edit" : edited ? ` - ${edited}` : ""}`;
 }
-// ...A CARD WITH NO PRESS OF HIS AT THIS POINT is dismissed (2026-12-09: a card approved for him posted to his live X and Reddit) - his no,
-// never a yes he did not give - at most 3 times in a row, so the replay goes on
+// ── HIS PRESS ONLY (the incident, 2026-12-09: a held "click the Post button" with no press of his was approved "as shown", and the browser - his
+// sessions in it - put two real posts up). A card his history has no press for is DISMISSED as not his, never approved, and the judge reads that
+// it was. A card whose press sends something out by itself - a browser act, a post (`outward`) - is approved only by his recorded press on that
+// same kind of card (the scenario's `card`); one the replay cannot read is taken for one.
+const outwardOf = (d) => d == null ? "unknown" : /"action"\s*:\s*"(browser_act|page_step)"/.test(d) ? "browser" : /"type"\s*:\s*"\w+_post"|"kind"\s*:\s*"post"/.test(d) ? "post" : "";
+async function outward(w) {
+  if (!/^\d+$/.test(w.key)) return w.key.startsWith("held") ? "browser" : "unknown";
+  const r = await api("/api/reviews?status=pending"), x = (r.data || []).find((y) => String(y.ReviewId) === w.key);
+  return outwardOf(x ? String(x.FinalText || x.DraftText || "") : null);
+}
+async function dismiss(tid, w, ev, r, why) {
+  const b = w.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off);
+  (ev.diverged ||= []).push({ round: r, said: `${why}: card ${w.key} (${w.kind}) ${b ? "dismissed as not his" : "has no Dismiss - left waiting, nothing pressed"}` });
+  if (!b) return null;
+  const at = now(), first = await press(tid, w.key, b.id);
+  ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, auto: "dismissed, not his", text: w.text, size_before: { w: w.w, h: w.h } });
+  return b;
+}
+// ...A CARD WITH NO PRESS OF HIS AT THIS POINT is dismissed, at most 3 in a row, so the replay goes on
 async function pressShown(tid, ev, L, r) {
   for (let k = 0; k < 3 && L.waiting?.length; k++) {
-    const w = L.cards.find((c) => c.key === L.waiting.at(-1)), b = w && w.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off);
-    if (!b) { ev.diverged.push({ round: r, said: `a ${w?.kind || ""} card waits with no press of his here, and none the replay can make: ended at it` }); return { L, end: true }; }
-    const at = now(), first = await press(tid, w.key, b.id);
-    ev.presses.push({ round: r, card: w.key, kind: w.kind, button: b, at, first, auto: true, text: w.text, size_before: { w: w.w, h: w.h } });
-    ev.diverged.push({ round: r, said: `no press of his here: card ${w.key} (${w.kind}) dismissed (${b.id})` });
+    const w = L.cards.find((c) => c.key === L.waiting.at(-1));
+    if (!w || !(await dismiss(tid, w, ev, r, "no press of his here"))) {
+      ev.diverged.push({ round: r, said: `a ${w?.kind || ""} card waits with no press of his here, and the replay dismisses none of it: ended at it` }); return { L, end: true };
+    }
     L = await settle(tid, ev);
   }
   return { L, end: false };
@@ -318,6 +336,10 @@ try {
           round.did = `answered a question card (${await answerQuestions(tid, w.key)} answer(s))`; await sleep(600);
           L = await look(tid); const c = L.cards.find((x) => x.key === w.key), b = c?.buttons.find((x) => !NOT.test(x.id) && !x.off);
           if (b) { round.press = await press(tid, w.key, b.id); round.button = b; }
+        } else if (w && (await outward(w))) {
+          // ...a walk has no press of his: a card that sends out by itself is never approved here (HIS PRESS ONLY)
+          if (!(await dismiss(tid, w, ev, r, "a walk approves no browser act or post"))) { round.did = `card ${w.key} sends out by itself and has no Dismiss: nothing pressed`; break; }
+          round.did = `dismissed card ${w.key}: not his`;
         } else if (w) {
           const b = w.buttons.find((x) => !NOT.test(x.id) && !x.off);
           if (!b) { round.did = `a card waits with no button to press: ${w.buttons.map((x) => x.id + (x.off ? " (off)" : "")).join(", ")}`; break; }

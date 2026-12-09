@@ -550,20 +550,28 @@ def to_master():
     say(f'instance code: {"at master" if r.returncode == 0 else "NOT moved - " + r.stderr.strip()[:200]}')
     subprocess.run(['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
 
-def loop(out, roads, per_card=1, jobs=3, fix_jobs=2, max_rounds=30, sample=4, complex_=10):
-    "Round after round until every card x road is 10 on every axis in two rounds running."
-    streak, only = 0, None
+def loop(out, roads, per_card=1, jobs=3, fix_jobs=2, max_rounds=30, sample=4, complex_=10, start_from=''):
+    """Round after round until every card x road is 10 on every axis in two rounds running. After a round: its root causes to the fixers, the
+    instance moved to master, then a round of what failed, one real task for each card not yet run, and a sample of the rest.
+    `start_from`: a round already run (r003) - the loop begins with its fixes."""
+    streak, only, covered = 0, None, set()
+    def after(rnd):
+        nonlocal only
+        rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
+        covered.update(c for r in rows for c in r.get('cards') or [])
+        if b.get('roots'): fixers(out, rnd, b['roots'], fix_jobs); to_master()
+        fresh = {s['id'] for s in choose(out, per_card) if not set(s['cards']) <= covered}
+        only = {r['scenario'] for r in rows if r.get('overall') != 10} | fresh or None
+        return b
+    if start_from: after(Path(out, start_from))
     for _ in range(max_rounds):
         if stopped(out): say('stop file found: the loop ends'); return
         rnd = round_(out, roads, per_card, jobs, only, sample if only else 0, complex_=0 if only else complex_)
-        b = jr(rnd / 'board.json', {})
+        b = jr(rnd / 'board.json', {}) or {}
         streak = streak + 1 if b.get('perfect') else 0
         say(f'{rnd.name}: {"perfect" if b.get("perfect") else str(len(b.get("roots") or [])) + " root cause(s)"}; perfect rounds in a row: {streak}')
         if streak >= 2: say('every card x road at 10 twice running - done'); return
-        if b.get('roots'):
-            fixers(out, rnd, b['roots'], fix_jobs); to_master()
-            only = {r['scenario'] for r in jr(rnd / 'results.json', []) if r.get('overall') != 10}
-        else: only = None
+        after(rnd)
 
 
 # ── start, stop, status, clean ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -605,6 +613,7 @@ if __name__ == '__main__':
     ap.add_argument('--per-card', type=int, default=1); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fix-jobs', type=int, default=2)
     ap.add_argument('--max-rounds', type=int, default=30); ap.add_argument('--only', default=''); ap.add_argument('--round', default='')
     ap.add_argument('--complex', type=int, default=0, help="his N most complex tasks first"); ap.add_argument('--days', type=int, default=14); ap.add_argument('--all', action='store_true'); ap.add_argument('--hard', action='store_true')
+    ap.add_argument('--from', dest='start_from', default='', help='begin with the fixes of this round (r003)')
     a, rest = ap.parse_known_args()
     Path(a.out).mkdir(parents=True, exist_ok=True); rw.env_home(a.out)
     roads = [r for r in (a.roads or a.road).split(',') if r in ROADS]
@@ -617,7 +626,7 @@ if __name__ == '__main__':
         rows = [{**jr(p, {}), **judge(p.parent, jr(Path(a.out, 'scenarios', f"{jr(p, {})['scenario']}.json")), jr(p, {})['road'])} for p in rnd.glob('runs/*/result.json')]
         jw(rnd / 'results.json', rows); board(a.out, rnd)
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
-    elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.per_card, a.jobs, a.fix_jobs, a.max_rounds, complex_=a.complex or 10)
+    elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.per_card, a.jobs, a.fix_jobs, a.max_rounds, complex_=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])
     elif a.step == 'stop': stop(a.out, a.hard)
     elif a.step == 'status': status(a.out)

@@ -40,6 +40,7 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
 python tools/realloop/loop.py setup                                  # the copy, the scenarios, the SQL testbed (once)
 python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one round: his 10 most complex tasks, then one per card
 python tools/realloop/loop.py start --roads api,claude,codex --jobs 3 # the whole loop, in the background (log: loop.log)
+python tools/realloop/loop.py start --roads api,claude,codex --from r003   # ...beginning with the fixes of a round already run
 python tools/realloop/loop.py status                                 # CPU/RAM, the last rounds and their boards
 python tools/realloop/loop.py stop [--hard]                          # no new run starts; --hard also ends the runs now
 python tools/realloop/loop.py clean [--all]                          # every copy holding his secrets deleted

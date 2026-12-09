@@ -897,11 +897,14 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # live session on every build
     live_state = funnel.observe() if live_state is None else live_state
     query = query_for(store, only, history=not full_history)
+    # ...and a lookup past the window reads the window with the named roots beside it (store._rail_lookup), never a rail of the whole history
+    looked = full_history and keys is not None
+    window = query_for(store, only)['days'] if looked else query['days']
     for attempt in (1, 2):
         processing_all.wait_settled(store)
         snapshot = store.processing_inventory_snapshot(
             fixed_now=now.isoformat(), live_state=live_state, display_only=True,
-            history_days=query['days'])
+            history_days=window, lookup=(query['days'], keys) if looked else None)
         # ...and the SECOND attempt takes what there is. A write landing between the settle check and
         # the snapshot deserves one more try; a census that is still unsettled after it is a state
         # the rail has to live in, not a reason to have no rail (processing_all.compact_inventory).

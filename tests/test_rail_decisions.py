@@ -352,6 +352,42 @@ def test_a_row_opened_says_what_its_move_wrote_and_one_rail_read_after_that_writ
         assert live.wrote() is None, 'outside a request nothing is said'
 
 
+def test_a_restart_draws_the_rail_the_last_run_built_at_once_and_its_build_wakes_the_page(tmp_path):
+    """The frozen-copy walk, 2026-12-08: the first rail of a run was built from nothing, 6-7 s behind the start's other work, and the page
+    drew nothing for 11 s. The rail last built is kept beside the database: while the start's build runs, the page is answered with it at
+    once - stamped 0, so any wake-up reads again - and that build, done, wakes the page."""
+    import threading
+    from fastapi.testclient import TestClient
+    from taskuary import live, server
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 'taskuary.db')
+    with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+        s = SQLiteStore(db)
+        tid = s.create_task({'Title': 'Vendor review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        s.add_message({'TaskId': tid, 'ExternalId': 'kept1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                       'Subject': 'Vendor review', 'BodyText': 'Can you look?', 'Status': 'routed'})
+        s.reconcile_processing_membership(); funnel.invalidate()
+        built = [i['key'] for i in funnel.pile(s)['items']]
+        funnel._write_kept()
+        assert built and (tmp_path / 'rail.json').exists()
+        # ...the app starts again: a new store on the same database, nothing built in this run, and the start's build holding the rail
+        s.close(); s = SQLiteStore(db); funnel.invalidate(); funnel._KNOWN.update(store=None, pile=None, full=None)
+        answered = {}
+        with mock.patch.object(server, 'store', s), mock.patch.object(live, 'emit') as woke:
+            funnel._LOCK.acquire()
+            try:
+                t = threading.Thread(target=lambda: answered.update(got=TestClient(server.app).get('/api/funnel/pile').json()), daemon=True)
+                t.start(); t.join(20)
+                assert 'got' in answered, "the page waited out the start's build"
+            finally: funnel._LOCK.release()
+            got = answered['got']
+            assert [i['key'] for i in got['items']] == built and got['live_seq'] == 0 and got['walk'] is None
+            assert not woke.called
+            funnel.pile(s)
+            assert [c.args[0] for c in woke.call_args_list] == [live.FEED], 'the build behind the kept rail wakes the page, once'
+        s.close()
+
+
 def test_a_task_opened_from_search_and_typed_into_stays_and_next_never_takes_a_working_task_off():
     """The owner, live 2026-11-20: Next on a task took the task before it - its agent at work - off the rail. A closed task opened from
     search is opened as any task is; typed into, it is open and on the rail, and Next past it while its agent works leaves it there."""

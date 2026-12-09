@@ -143,7 +143,7 @@ def _warm_reads():
     def read(name, f):
         try: f()
         except Exception as e: logger.debug(f'warm reads: {name} not made ahead - {e}')
-    rail = threading.Thread(target=read, args=('rail', lambda: (_walk_settled(), _pile_payload())), daemon=True, name='warm-rail')
+    rail = threading.Thread(target=read, args=('rail', lambda: (_walk_settled(), _pile_payload(force=True))), daemon=True, name='warm-rail')
     rail.start()
     # ...and npm's global list, the CLI cards' connector line (the real-data walk, 2026-12-08: Connections' AI CLIs came 19 s after the page,
     # behind a first `npm ls -g` in its request)
@@ -7372,7 +7372,10 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
     from . import funnel, railwalk
     started, seen = time.time(), live_bus.seq()
     # funnel.pile owns invalidation and single-flight across open tabs; the walk reads that same cached build, never a second one
-    cached = funnel.pile(store, force=force)
+    # ...and before this run has built one, the page draws the rail the last run built (funnel.kept) - its build wakes the page when done
+    cached = (not force and not current and funnel.kept(store)) or funnel.pile(store, force=force)
+    if cached.get('kept') and not funnel.building():          # ...a start with no build running yet (the warm reads' waits on the new chat)
+        threading.Thread(target=lambda: (_walk_settled(), funnel.pile(store)), daemon=True, name='taskuary-kept-rail').start()
     # generated_at: when this read BEGAN (server clock, ms) - the page compares it to its live events
     # to know which writes this read already saw (funnelPile.coveredByReload); transient, outside the revision
     # live_seq: the newest write stamp the rows were built after (live.seq) - the cached build's own when the cache answered
@@ -7390,7 +7393,7 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         from . import rulebook
         cur = funnel.next_item(store, current, items=funnel.full_items(store))
         p = {**p, 'current': {**cur, 'recommended': rulebook.recommended(store, cur, unlit=True)} if cur and cur.get('kind') != 'idea' else cur}
-    try: walk = railwalk.peek(store, ACTOR)
+    try: walk = None if cached.get('kept') else railwalk.peek(store, ACTOR)     # ...the walk reads the built rail (railwalk._rows), never the kept one
     except Exception as e: logger.debug(f'no walk beside the rail: {e}'); walk = None
     p['walk'] = walk
     # `fyi`: the page's own rail pages its plain FYI tail (funnel.page_fyi). Whatever is on the table or drawn next is sent whole.

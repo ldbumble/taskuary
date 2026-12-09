@@ -608,7 +608,32 @@ def test_named_lookup_reads_the_unread_window_first_and_only_then_the_whole_hist
     windows.clear()
     item = funnel.next_item(store, f'msg:{old}')
     assert item and item['mid'] == old
-    assert 36500 in windows
+    assert windows and all(w < 36500 for w in windows), 'a named item past the window is looked up by its name (_rail_lookup)'
+
+
+def test_a_lookup_past_the_window_projects_its_own_thread_and_never_the_whole_history(store, monkeypatch):
+    """A task opened from search past the window built a rail of the whole history to keep one card: every root projected, ~7,800 on
+    a real home, 9-12 s (2026-12-08). The lookup projects the named root and the roots on its conversation, and the card is the one
+    the whole-history build gives - its thread's later reply on another root included."""
+    old = '2020-01-01 09:00:00'
+    for n in range(30): add(store, f'Old {n}', sent=old)
+    tid = store.create_task({'Title': 'Old task', 'Kind': 'task', 'Status': 'done'}, 'fixture')
+    asked = add(store, 'Thread', tid=tid, status='routed', sent=old)
+    store.add_message({'ExternalId': 'reply', 'ConversationId': 'Thread', 'Channel': 'email', 'SourceName': 'fixture@example.test',
+                       'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'Subject': 'Re: Thread', 'BodyText': 'Done.',
+                       'Status': 'context', 'Direction': 'out', 'SentAt': '2020-01-02 09:00:00'})
+    store._exec("UPDATE message SET CreatedAt=SentAt")
+    add(store, 'Recent')
+    store.reconcile_processing_membership()
+    projected, orig = [], store._processing_snapshot_cursor
+    monkeypatch.setattr(store, '_processing_snapshot_cursor', lambda cur, root, **kw: projected.append(root) or orig(cur, root, **kw))
+    for key in (f'task:{tid}', f'msg:{asked}'):
+        funnel.build(store, keep_surfaced=True)          # the rail, as the page holds it
+        projected.clear()
+        got = funnel.next_item(store, key, include_surfaced=True)
+        assert got and got.get('tid') == tid, key
+        assert len(set(projected)) <= 2, f'{len(set(projected))} roots projected to look up {key}'
+        assert got == funnel._present_one(store, _whole(store, key, full_history=True)), key
 
 
 def _whole(store, key, **kw):

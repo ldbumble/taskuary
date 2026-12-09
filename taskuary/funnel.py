@@ -1446,6 +1446,11 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
                       generation=_CACHE.get('generation', 0) + 1, mark=mark, workers=workers)
         _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began)
         _keep_threads(store, [*full['items'], *p['items']])
+        _keep(store, p)
+        if _KEPT['served']:
+            _KEPT['served'] = False
+            from . import live
+            live.emit(live.FEED)
         return p
 
 
@@ -1539,6 +1544,57 @@ def known(store) -> dict | None:
     """The rail as last built, however much was written since - None only before the first build. Never a build, never a wait."""
     return _KNOWN['pile'] if _KNOWN.get('store') is store else None
 def building() -> bool: return _LOCK.locked()          # a pile build (or its cache check) holds the lock right now
+
+
+# THE RAIL KEPT ACROSS A RESTART (the frozen-copy walk, 2026-12-08): the first rail of a run was built from nothing - every root projected
+# and carded, 6-7 s behind the start's other work - and the page drew nothing until it came (11 s). The rail last built is kept beside the
+# database, and while no rail is built yet in this run the page draws that one at once (kept); the build behind it, done, wakes the page
+# with a stamp (live FEED) and the page reads the fresh rail. Kept is never a selection: the walk, a press and a lookup read the built one.
+KEEP_EVERY = 5.0                 # ...written at most this often: a busy run builds after every write
+_KEPT = {'file': None, 'pile': None, 'timer': None, 'served': False}
+_KEEP_LOCK = threading.Lock()
+
+
+def _kept_file(store):
+    cx = getattr(store, '_rail_cx', None)            # ...a database on disk; a memory one has nowhere to keep it
+    if cx is None: return None
+    from pathlib import Path
+    with store._rail_lock: db = next((r[2] for r in cx.execute('PRAGMA database_list') if r[1] == 'main'), '')
+    return Path(db).with_name('rail.json') if db else None
+
+
+def _keep(store, p):
+    try: f = _kept_file(store)
+    except Exception: f = None
+    if f is None: return
+    with _KEEP_LOCK:
+        _KEPT.update(file=f, pile=p)
+        if _KEPT['timer'] is None:
+            _KEPT['timer'] = t = threading.Timer(KEEP_EVERY, _write_kept); t.daemon = True; t.start()
+
+
+def _write_kept():
+    with _KEEP_LOCK: f, p, _KEPT['timer'] = _KEPT['file'], _KEPT['pile'], None
+    try:
+        tmp = f.with_name(f.name + '.tmp')
+        tmp.write_text(json.dumps({k: v for k, v in p.items() if k not in ('alerts', 'events')}, ensure_ascii=False, default=str), encoding='utf-8')
+        tmp.replace(f)
+    except Exception as e: logger.debug(f'the rail was not kept: {e}')
+
+
+def kept(store) -> dict | None:
+    """The rail the last run built, for the page to draw while none is built in this one - None once one is (known), or where none was kept.
+    Its live_seq is 0: any stamp is newer, so the page reads the rail again at the first wake-up - the build's own, at the latest."""
+    if known(store) is not None: return None
+    try: f = _kept_file(store)
+    except Exception: return None
+    if f is None or not f.exists(): return None
+    try: p = json.loads(f.read_text(encoding='utf-8'))
+    except Exception as e: logger.debug(f'the kept rail was not read: {e}'); return None
+    _KEPT['served'] = True
+    return {**p, 'live_seq': 0, 'kept': True}
+
+
 def known_full(store) -> list | None: return _KNOWN['full'] if _KNOWN.get('store') is store else None
 
 

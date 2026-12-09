@@ -4290,7 +4290,7 @@ class SQLiteStore:
             return self._processing_snapshot_cursor(cur, resolved, live_state=live_state)
 
     def processing_inventory_snapshot(self, *, fixed_now, live_state=None, display_only=False,
-                                      history_days=None, include_history=True):
+                                      history_days=None, include_history=True, lookup=None):
         """Read the complete, non-activating canonical inventory from one SQLite snapshot.
 
         This reports gaps in explicit membership but never allocates identity, infers read or
@@ -4348,6 +4348,7 @@ class SQLiteStore:
             # the rail: re-project what a write touched, reuse the rest (processing_rail)
             snapshot, hashes = self._rail_read(as_of=as_of, history_days=history_days, frozen_live=frozen_live,
                                                worker_revision=worker_revision)
+            if lookup: snapshot, hashes = self._rail_lookup(snapshot, hashes, *lookup, as_of, history_days, frozen_live)
             snapshot = apply_workers(snapshot)
             snapshot['snapshot_revision'] = processing_rail.revision(snapshot, hashes)
             return snapshot
@@ -4583,6 +4584,34 @@ class SQLiteStore:
             status = self._processing_reconcile_status_cursor(cur)
         return self._rail_snapshot(rail, as_of, history_days, projection_live, worker_revision, status)
 
+    # A NAMED ITEM OUTSIDE THE WINDOW IS LOOKED UP BY ITS NAME (the frozen-copy walk, 2026-12-08): a task opened from search or a link past the rail's
+    # window built a rail of the whole history - every root projected, ~7,800 on a real home, 9-12 s the first time and ~0.5 s each look after -
+    # to keep the one card. `lookup` (days, keys): the window as it stands, and beside it the roots answering to those names
+    # (_processing_read_target) and every root on their conversations, of those a rail of `days` holds (_rail_selected) - so a card, its
+    # thread and the lines it is told apart from read as that rail would give them
+    def _rail_lookup(self, snapshot, hashes, days, keys, as_of, history_days, frozen_live):
+        from . import processing_rail
+        rail = self._processing_display_cache.get((history_days, frozen_live is not None))
+        have, projection_live = {i['item_id'] for i in snapshot['items']}, [] if frozen_live is not None else None
+        with self._snapshot_read() as cur:
+            proj = {}
+            def project(roots):
+                for r in self._rail_selected(cur, rail, as_of, days, among=roots - have - set(proj)):
+                    proj[r] = self._processing_snapshot_cursor(cur, r, live_state=projection_live, lineage=rail['lineage'][r],
+                                                               item=rail['roots'][r], include_history=False, display_only=True)
+            project({t[0] for k in keys if (t := self._processing_read_target(cur, k))})
+            convs = sorted({m['ConversationId'] for p in proj.values() for m in p['view'].get('messages', []) if m.get('ConversationId')})
+            for o in range(0, len(convs), 400):
+                part = convs[o:o + 400]
+                # ...a line's own root, and its task's: his sent copy on the thread is no member, and reads in its task's view
+                project({self._processing_follow(cur, r[0]) for r in cur.execute(
+                    f"SELECT pm.ItemId FROM message m CROSS JOIN processing_member pm ON pm.RetiredAt IS NULL AND ((pm.EntityKind='message' AND "
+                    f"pm.LocalId=CAST(m.MessageId AS TEXT)) OR (pm.EntityKind='task' AND pm.LocalId=CAST(m.TaskId AS TEXT))) "
+                    f"WHERE m.ConversationId IN ({','.join('?' * len(part))})", part).fetchall()} - {None})
+        if not proj: return snapshot, hashes
+        items = sorted([*snapshot['items'], *({**p, 'view': dict(p['view'])} for p in proj.values())], key=lambda i: i['item_id'])
+        return {**snapshot, 'items': items}, {**hashes, **{r: processing_rail.root_hash(p) for r, p in proj.items()}}
+
     @staticmethod
     def _rail_snapshot(rail, as_of, history_days, projection_live, worker_revision, status):
         # one atomic read of the rail's view: an update in another thread swaps the tuple, never edits it
@@ -4655,14 +4684,18 @@ class SQLiteStore:
             if root not in rail['selected']: rail['proj'].pop(root); rail['hash'].pop(root)
         self._rail_publish(cur, rail, census=structural or reselect)
 
-    def _rail_selected(self, cur, rail, as_of, history_days):
+    def _rail_selected(self, cur, rail, as_of, history_days, among=None):
         """The roots in the history window. The HTTP history window must constrain the expensive projection,
         not merely slice its result: a 14-day, 100-row All page once projected every one of 4,590 roots before
         pagination. A root with any message can only be represented by an in-window, non-history message;
-        message-less roots use the same task/idea/review timestamps as compact_inventory."""
+        message-less roots use the same task/idea/review timestamps as compact_inventory.
+        `among`: only those roots are asked about (a lookup's handful, _rail_lookup)."""
         from . import processing_rail
-        roots = rail['roots']
+        roots = rail['roots'] if among is None else {r: rail['roots'][r] for r in among if r in rail['roots']}
         if history_days is None: return set(roots)
+        ids = json.dumps([i for r in roots for i in rail['lineage'][r]]) if among is not None else None
+        # ...the handful's members first, each source row by its key (the same rows: a LocalId is its row's id as text)
+        pms, args = ('json_each(?) j CROSS JOIN processing_member pm ON pm.ItemId=j.value', (ids,)) if ids else ('processing_member pm', ())
         try:
             cutoff = datetime.fromisoformat(as_of.replace('Z', '+00:00')) - timedelta(days=history_days)
             if cutoff.tzinfo is not None: cutoff = cutoff.astimezone().replace(tzinfo=None)
@@ -4680,7 +4713,7 @@ class SQLiteStore:
 
         follow = lambda i: processing_rail.follow(rail['redirect'], i)
         message_roots = {follow(row[0]) for row in cur.execute(
-            '''SELECT DISTINCT ItemId FROM processing_member WHERE RetiredAt IS NULL AND EntityKind='message' ''')}
+            f'''SELECT DISTINCT pm.ItemId FROM {pms} WHERE pm.RetiredAt IS NULL AND pm.EntityKind='message' ''', args)}
         selected = set()
         sources = (
             ('message', 'message', 'MessageId', 'source.CreatedAt',
@@ -4691,17 +4724,17 @@ class SQLiteStore:
         )
         for kind, table, column, stamp_expr, extra in sources:
             for row in cur.execute(f'''SELECT DISTINCT pm.ItemId,{stamp_expr} ActivityAt
-                FROM processing_member pm JOIN {table} source
-                  ON pm.EntityKind=? AND pm.LocalId=CAST(source.{column} AS TEXT)
-                WHERE pm.RetiredAt IS NULL {extra}''', (kind,)).fetchall():
+                FROM {pms} {'CROSS JOIN' if ids else 'JOIN'} {table} source
+                  ON pm.EntityKind=? AND pm.LocalId=CAST(source.{column} AS TEXT) {f'AND source.{column}=CAST(pm.LocalId AS INTEGER)' if ids else ''}
+                WHERE pm.RetiredAt IS NULL {extra}''', (*args, kind)).fetchall():
                 root = follow(row['ItemId'])
                 if root not in roots or (kind != 'message' and root in message_roots): continue
                 if in_window(row['ActivityAt']): selected.add(root)
         # ...and AN OPEN TASK IS ON THE RAIL HOWEVER OLD (processing_unread.card_for): the window is the mail's. A task whose one
         # message aged past it fell off the rail with work still going on it - found through search, worked, and gone on Next (2026-10-29)
-        for row in cur.execute(f'''SELECT DISTINCT pm.ItemId FROM processing_member pm JOIN task t
+        for row in cur.execute(f'''SELECT DISTINCT pm.ItemId FROM {pms} JOIN task t
                 ON pm.EntityKind='task' AND pm.LocalId=CAST(t.TaskId AS TEXT)
-                WHERE pm.RetiredAt IS NULL AND t.Status NOT IN ('done','dropped') AND COALESCE(t.SourceRef,'')!='assistant:dock' '''):
+                WHERE pm.RetiredAt IS NULL AND t.Status NOT IN ('done','dropped') AND COALESCE(t.SourceRef,'')!='assistant:dock' ''', args):
             if (root := follow(row['ItemId'])) in roots: selected.add(root)
         return selected
 

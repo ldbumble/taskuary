@@ -251,7 +251,7 @@ def test_a_pending_draft_is_not_nothing_left():
     turn(s, tid, f'Done.\n{block(on_you=[], nothing_left=True)}')
     s.add_review({'TaskId': tid, 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Gail'})
     row = [{'verb': v, 'label': v} for v in ('send_close', 'approve', 'close')]
-    with mock.patch.object(rulebook, 'unconnected', return_value=False), mock.patch.object(rulebook, 'offered', lambda *a, **k: row):
+    with mock.patch('taskuary.outbound.review_connect', return_value=None), mock.patch.object(rulebook, 'offered', lambda *a, **k: row):
         assert rulebook.recommended_task(s, tid)['verb'] in ('send_close', 'approve'), 'the draft that waits is the move, not Mark done'
 
 

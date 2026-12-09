@@ -66,9 +66,9 @@ def send_refusal(store, channel) -> str:
 
 def draft_channel(store, rid) -> str:
     """The channel a draft would leave on: its envelope's for a message the owner started, else the message it answers.
-    '' when it is not a reply at all (an agent's proposal, an invoice) or nothing says - nothing to refuse then."""
+    '' when it is not a reply at all (an agent's proposal, an invoice) or nothing says - nothing to refuse then. `rid`: its id, or its row."""
     import json
-    r = (store.get_review(int(rid)) if store is not None and rid else None) or {}
+    r = rid if isinstance(rid, dict) else (store.get_review(int(rid)) if store is not None and rid else None) or {}
     if not r or r.get('Kind') == 'action': return ''
     try: env = json.loads(r.get('Deliver') or '{}') or {}
     except (TypeError, ValueError): env = {}
@@ -79,13 +79,31 @@ def draft_channel(store, rid) -> str:
     return str(m.get('Channel') or env.get('channel') or '')
 
 
+def send_state(store, r: dict, memo: dict = None) -> tuple:
+    """(can it send, why not) of draft row `r` - THE ONE ANSWER its card's Send (the row's CanSend), its record (card.presses), the rail's pill
+    and the phone read: they were two, and a letter's record said Send over a card that drew Copy. A message he STARTED (slots.py, + New's Send
+    something) answers nothing, so its channel and recipient are in its envelope; one with nobody to go to has "nothing arrived to reply to";
+    and a card that says Connect instead is no Send (the walk, 2026-11-21: "ready to send" over "No mailbox is connected"). `memo`: one
+    answer per channel for a list of rows."""
+    import json
+    from . import outbound
+    try: env = json.loads(r.get('Deliver') or '{}') or {}
+    except (TypeError, ValueError, AttributeError): env = {}
+    env = env if isinstance(env, dict) else {}
+    if env.get('kind') in outbound.OWN_ROAD: return True, ''
+    ch, memo = r.get('Channel') or draft_channel(store, r), {} if memo is None else memo
+    k = (str(ch or '').lower(), bool(r.get('MessageId')) or bool(env.get('to')))
+    if k not in memo:
+        ok = k[1] and (not ch or outbound.can_reply(store, ch))       # ...no channel known: nothing to refuse
+        memo[k] = (ok, '' if ok else outbound.send_block(store, ch) if k[1] else 'nothing arrived to reply to')
+    ok, why = memo[k]
+    return (False, fix['says']) if ok and (fix := outbound.review_connect(store, r, memo)) else (ok, why)
+
+
 def can_send_draft(store, rid) -> bool:
-    """False only where the draft's channel is known and cannot deliver - the Send that would only ever fail."""
-    ch = draft_channel(store, rid)
-    if ch and not can_send(store, ch): return False
-    # ...and never one whose card says Connect instead: one reader of that, rulebook.unconnected (the walk, 2026-11-21)
-    from . import rulebook
-    return not (store is not None and rid and _safe(lambda: rulebook.unconnected(store, {'rid': rid}), False))
+    "Can the draft of review `rid` leave from here at his Send (send_state)?"
+    r = (store.get_review(int(rid)) if store is not None and rid else None) or {}
+    return bool(r) and _safe(lambda: send_state(store, r)[0], False)
 
 
 def channels() -> tuple:

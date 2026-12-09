@@ -123,28 +123,30 @@ def doubt(r: dict) -> bool:
 
 def presses(store, r: dict) -> tuple:
     """THE BUTTONS A REVIEW'S CARD DRAWS, by verb - the one answer every surface that names a press reads (the phone's picks, the Assistant's
-    lines, the agent's screen fact, where it stands). A letter its channel cannot deliver (capabilities.can_send_draft) has no Send: its
-    Connect where a connection would lift it ('connect:<its label>', outbound.review_connect), else Copy - as the desk draws it (walk 21:
-    "ready to send" and a phone poll's Send over a Teams card that had only Copy); an act's card its own press (proposals.press_of: the agent's
-    questions draw his picks, 'answer', never an Approve)."""
+    lines, the agent's screen fact, where it stands). A card whose connection is not set up has no Send and no Approve: its Connect where a
+    connection would lift it ('connect:<its label>', outbound.review_connect) - a post's own road through the browser before it (locked rule
+    1), a connector's act with its words to Copy - else a letter's Copy alone, as the desk draws it (walk 21: "ready to send" and a phone
+    poll's Send over a Teams card that had only Copy; the phone's Approve on a tracker comment its tracker never connected, which went
+    nowhere); an act's card its own press (proposals.press_of: the agent's questions draw his picks, 'answer', never an Approve)."""
     from . import capabilities, outbound
+    fix = lambda: capabilities._safe(lambda: outbound.review_connect(store, r), None) or {}
     if r.get('Kind') == 'action':
-        # ...a card asking for his signature is its Connect: his save is its press (handsign.saved)
-        fix = capabilities._safe(lambda: outbound.review_connect(store, r), None) if _p(r).get('action') == 'add_signature' else None
-        from .proposals import press_of
-        return (f"connect:{fix['label']}",) if fix else (press_of(_p(r)),)
+        from .connectorcatalog import action_for
+        from .proposals import is_post, press_of
+        p = _p(r)
+        if not (lab := fix().get('label')): return (press_of(p),)
+        return (*(('browser',) if is_post(p) else ()), f'connect:{lab}', *(('copy',) if p.get('action') == 'run_tool' and action_for(p.get('type')) else ()))
     if capabilities.can_send_draft(store, r.get('ReviewId')): return ('approve',)
-    fix = capabilities._safe(lambda: outbound.review_connect(store, r), None)
-    if not (fix and fix.get('label')): return ('copy',)
-    return (f"connect:{fix['label']}", *(('copy',) if fix.get('waits') else ()))     # ...its draft kept to copy, where it says so
+    if not (f := fix()).get('label'): return ('copy',)
+    return (f"connect:{f['label']}", *(('copy',) if f.get('waits') else ()))     # ...its draft kept to copy, where it says so
 
 
 def press_words(c: dict) -> str:
     "A card's buttons by their names, for a reader that reads words: 'Copy - it cannot be sent from here'."
     from . import buttons
     ps = c.get('presses') or ()
-    return ', '.join(v.partition(':')[2] or buttons.label(v, 'action' if c.get('kind') == APPROVE else None) for v in ps) + \
-        (' - it cannot be sent from here' if c.get('kind') == SEND and 'approve' not in ps else '')
+    name = lambda v: v.partition(':')[2] or buttons.label(v, 'action' if c.get('kind') == APPROVE else None) or buttons.label('approve', v)
+    return ', '.join(map(name, ps)) + (' - it cannot be sent from here' if c.get('kind') == SEND and 'approve' not in ps else '')
 
 
 def _of(store, rows: list, front: bool = False) -> dict:
@@ -297,7 +299,15 @@ def lines(store, tid, asks: bool = True) -> list:
     if cs and cs[0]['kind'] == TRUST: return [{'rid': None, 'verb': 'trust', 'says': '', 'line': cs[0]['what']}]      # ...no press it holds open (HOLDS_CLOSE)
     for c in cs:
         r = c.get('row') or {}
-        if c['kind'] == SEND:
+        # ...AS ITS CARD STANDS (view): his press under way is said as that, never as a draft still his to send; and an act's card with no
+        # Approve by the presses it draws (presses) - the agent's questions as its question, a connection to set up by its Connect
+        if c['state'] == 'pressed': out.append({'rid': r.get('ReviewId'), 'verb': None, 'says': (w := did(store, c)), 'line': w})
+        elif c['kind'] == APPROVE and asked(r) and c['state'] == 'pending': out.append({'rid': r['ReviewId'], 'verb': 'answer_agent', 'says': f"the agent's question still waits for your answer - {c['what']}", 'line': f"the agent asks: {c['what']}"})
+        elif c['kind'] == APPROVE and c['state'] == 'pending' and 'approve' not in c['presses']:
+            w = f"a {proposals.POSTS[_p(r)['type']]} post waits" if c['sort'] == 'post' else ' '.join(str(r.get('Reason') or 'a proposal').split())[:200]
+            w = f'{w} - {press_words(c)}'
+            out.append({'rid': r['ReviewId'], 'verb': None, 'says': w, 'line': w})
+        elif c['kind'] == SEND:
             d = json.loads(r.get('Deliver') or '{}') if str(r.get('Deliver') or '').startswith('{') else {}
             to = ', '.join(d['to']) if isinstance(d.get('to'), list) else str(d.get('to') or '')
             from .continuity import answers

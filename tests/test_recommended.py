@@ -52,7 +52,7 @@ def test_a_draft_that_waits_fills_its_send_whoever_wrote_it(s):
     f = Factory(s)
     plain = f.task(title='Q3 accruals', kind='reply'); f.review(plain, f.message(plain), draft='Here are the Q3 accruals.')
     agent = agent_task(s, summary={'about': 'Gail asked', 'did': 'Drafted the answer', 'nothing_left': True}); f.review(agent, f.message(agent), draft='Friday.')
-    with mock.patch.object(rulebook, 'unconnected', return_value=False):
+    with mock.patch('taskuary.outbound.review_connect', return_value=None):
         assert rec(s, plain) == rec(s, agent) == 'send_close'
     with mock.patch.object(rulebook, 'unconnected', return_value=True):
         assert rec(s, plain) is None and rec(s, agent) is None, 'its card says Connect: no Send is filled'

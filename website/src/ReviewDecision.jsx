@@ -837,7 +837,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
   const pressRow = triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
     spin: busy === "approve" || busy === "browser", disabled: !!busy, run: post && row?.connect ? viaBrowser : again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
     : gone || !st.live ? [{ id: "approve", label: w.press, tone: "p" }, dismiss] : row?.connect ? [
-    ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : "Post via the browser", tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
+    ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : btn("approve", "browser"), tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
       attrs: { "data-tq-act-browser": "" } }] : []),
     { id: "connect", label: row.connect.label, tone: post ? "s" : "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } },
     { id: "copy", label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "s", disabled: !text.trim(), title: hint("copy"), attrs: { "data-tq-act-copy": "" },

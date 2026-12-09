@@ -112,20 +112,20 @@ test("a card's copy press takes its words as they stand - the body, a query - an
 
 // THE RECORD LISTS THE PRESSES ITS CARD DRAWS, FOR EVERY KIND (taskuary/card.py presses): the agent's questions card was recorded with an
 // Approve, and drew his picks and Dismiss - the phone offered a press no card had. Each waiting cell's yes, as drawn (Approve, Send, a bulk
-// card's one run, a held step's), its Connect and its Copy are the ones its view lists - and a card whose press is his answer draws his picks.
-// A post whose network is not connected is left out: its yes is drawn as its own road (Post via the browser, locked rule 1)
+// card's one run, a held step's), its Connect and its Copy are the ones its view lists - and a card whose press is his answer draws his picks,
+// a post whose network is not connected its own road (Post via the browser, locked rule 1), a connector's act not set up no Approve at all.
 test("every waiting card draws the presses its record lists - the agent's questions his picks, never an Approve", async () => {
   const P = await page();
   let n = 0;
   for (const { kind, state, row } of CELLS) {
-    if (state !== "pending" || (row.Kind === "action" && row.Connect)) continue;
+    if (state !== "pending") continue;
     const html = kind === "bulk" ? P.bulk(row) : kind === "held" ? P.held(row, false) : P.card(row, false);
     const ids = [...html.matchAll(/data-tq-press="([^"]*)"/g)].map((m) => m[1]);
     const drawn = [
       ...(ids.some((i) => ["approve", "run"].includes(i)) || html.includes("data-tq-held-approve") ? ["approve"] : []),
-      ...(html.includes("data-tq-picks-rows") ? ["answer"] : []),
+      ...(html.includes("data-tq-picks-rows") ? ["answer"] : []), ...(ids.includes("browser") ? ["browser"] : []),
       ...(ids.includes("connect") ? [`connect:${row.Connect?.label}`] : []), ...(ids.includes("copy") ? ["copy"] : [])];
     assert.deepEqual(drawn.sort(), [...row.view.presses].sort(), `${kind}: its record and its card`); n += 1;
   }
-  assert.ok(n >= 6 && at("questions", "pending").view.presses.join() === "answer", "every kind, the questions card among them");
+  assert.ok(n === new Set(CELLS.map((c) => c.kind)).size && at("questions", "pending").view.presses.join() === "answer", "every kind, the questions card among them");
 });

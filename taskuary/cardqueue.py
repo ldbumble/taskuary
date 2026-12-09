@@ -592,7 +592,9 @@ def screen(store, tid: int, skip=(), whole: bool = False) -> str:
                 # came of a press on it that did not go, in its card's own words (card.view)
                 v = card.view(store, r) if r else {'presses': [], 'error': ''}
                 shown = '' if not r or r.get('Kind') == 'action' or 'approve' in v['presses'] else f" (its card: {card.press_words({'kind': card.SEND, 'presses': v['presses']})})"
-                waiting.append(f"Waiting for his press now{' - ' + v['words'] if v['error'] else ''}: {n}{shown}")
+                # ...and his press under way is that, in its card's own sentence - never a card still waiting for it
+                waiting.append(f"His press is under way - {v['words']} {n}" if v.get('state') == 'pressed' else
+                               f"Waiting for his press now{' - ' + v['words'] if v['error'] else ''}: {n}{shown}")
             continue
         # ...EACH SETTLED CARD IN ITS CARD'S OWN SENTENCE (card.view - the one the desk and the phone say; the owner, 2026-12-02: "Yes, one
         # wording"), whose decision his no was beside it (locked rule 2)

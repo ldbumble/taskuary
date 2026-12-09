@@ -1321,15 +1321,9 @@ def _review_connect(memo: dict, r: dict) -> dict | None:
 
 
 def _review_send_state(memo: dict, r: dict) -> tuple:
-    """(CanSend, SendBlock) for one draft. A message the owner STARTED - one of a task's own emails or chats (slots.py), or
-    + New's Send something - answers nothing, so its channel and recipient are in its envelope, not on a message: read off
-    the message alone it was "nothing arrived to reply to", and the card offered Copy & close instead of Send (2026-10-09)."""
-    try: env = json.loads(r.get('Deliver') or '{}') or {}
-    except (TypeError, ValueError, AttributeError): env = {}
-    if env.get('kind') in outbound.OWN_ROAD: return True, ''
-    # ...and a card that says Connect instead is no Send (the walk, 2026-11-21: "ready to send" over "No mailbox is connected")
-    ok, why = _send_state(memo, r.get('Channel') or env.get('channel'), bool(r.get('MessageId')) or bool(env.get('to')))
-    return (False, fix['says']) if ok and (fix := _review_connect(memo, r)) else (ok, why)
+    "(CanSend, SendBlock) for one draft: capabilities.send_state, the one answer its record reads too."
+    from .capabilities import send_state
+    return send_state(store, r, memo)
 
 
 @app.get('/api/feed')

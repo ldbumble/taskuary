@@ -508,8 +508,12 @@ class Term:
         fully-typed prompt as 'eaten' and retyped it on top of itself, three glued copies and no
         Enter). Tail-presence alone is safe ONLY because seed() proves the box is listening with
         a short toe BEFORE the payload goes in - without that proof, a booting TUI that ate the
-        front of the prompt still shows the tail, and a beheaded ask gets submitted (it did)."""
-        return len(self.seeded) > 10 and self._sees(self.seeded[-40:])
+        front of the prompt still shows the tail, and a beheaded ask gets submitted (it did).
+        ...READ IN THE BOX AS THE SCREEN STANDS (in_box), never in the whole stream (the owner's live task, 2026-12-08: a reopened Codex
+        conversation redrew 90 KB of its history, his line never read as landed and was given up on - and the same words typed once before
+        would read as landed from the history alone). Else what the pane printed SINCE our typing began (`_since`, seed's tap): a spinner
+        that wipes its row with erase-line leaves the echo in those bytes alone. Only a pane with neither is read the old way."""
+        return len(self.seeded) > 10 and _landed(self, self.seeded[-40:])
 
     def seed(self, text: str):
         """Type the first prompt in AND SEND IT. The owner asked for the work when they clicked
@@ -532,25 +536,27 @@ class Term:
             # ...the toe never ends on a space: a TUI's box trims it, and "FROM THE OWNER: try now" landed "trynow" (2026-11-09)
             cut = next((i for i in range(20, len(self.seeded)) if not self.seeded[i - 1].isspace()), len(self.seeded))
             toe, rest = self.seeded[:cut], self.seeded[cut:]
+            retyped = False
             for attempt in range(SEED_RETRIES):
+                if hasattr(self, 'taps'): self._since = []      # ...what the pane prints from this typing on (_echoed)
                 self.write(toe)                           # attempt > 0 = retyped: the first toe was eaten
                 end = time.time() + 12                    # generous: a loaded CI runner echoes LATE, and a
-                while self.alive and not self._sees(toe) and time.time() < end:
+                while self.alive and not _landed(self, toe) and time.time() < end:
                     time.sleep(.25)                       # fast poll, no quiet-wait - spinners are never quiet
                 if not self.alive: return
-                if not self._sees(toe):
+                if not _landed(self, toe):
                     # a dialog is up, or the echo is still coming: hold until the screen moves,
                     # and judge AGAIN before retyping - calling a late echo 'eaten' stalled the
                     # whole seed on slow macOS runners (dialog-wait outlived the test's patience)
                     was = self.n
                     while self.alive and self.n == was and time.time() - start < SEED_BUDGET:
                         time.sleep(.5)
-                    if self._sees(toe):
+                    if _landed(self, toe):
                         pass                              # late echo: it landed - go type the payload
                     elif time.time() - start >= SEED_BUDGET:
                         logger.warning(f'terminal {self.sid}: the CLI is waiting on a prompt of its own '
                                        f'(trust/login?) - answer it and the seeded ask will need retyping')
-                        return
+                        self.unseen = 'dialog'; return
                     else:
                         if not self.settle(SEED_SETTLE): return
                         continue
@@ -579,6 +585,10 @@ class Term:
                                    f'(typed {len(self.seeded)} chars, {len(raw)} echoed back, '
                                    f'looking for {self.seeded[-40:]!r})')
                     self.write('\x15')                    # kill-line: a retype must not glue onto the wreckage
+                    # ...ONE RETYPE, then the seed is over (unseeded): retyped again and again into a box that never showed it whole,
+                    # his line went nowhere for minutes while the chat said the agent worked (the owner's live task, 2026-12-08)
+                    if retyped: self.unseen = 'incomplete'; return
+                    retyped = True
                     time.sleep(.4)
                     if not self.settle(SEED_SETTLE): return
                     continue
@@ -588,12 +598,19 @@ class Term:
                     time.sleep(SEED_ENTER)
                     if self.n > was: self.accepted = True; return   # it answered: the prompt went in
                     if not self.settle(SEED_SETTLE): return
-                self.accepted = False; return             # echoed but never submitted: stop typing
-            self.accepted = False
+                self.accepted, self.unseen = False, 'not_taken'; return     # echoed but never submitted: stop typing
+            self.accepted, self.unseen = False, 'not_taken'
             logger.warning(f'terminal {self.sid}: prompt typed but nothing came back - press Enter')
+        def since(data):
+            if (out := getattr(self, '_since', None)) is not None: out.append(data)
         def seeding():
+            self.unseen = ''
+            if hasattr(self, 'taps'): self.tap(since)
             try: go()
-            finally: self.seeding = False
+            finally:
+                if hasattr(self, 'taps') and since in self.taps: self.taps.remove(since)
+                self._since, self.seeding = None, False
+                if self.alive and self.accepted is not True and self.unseen: unseeded(self, self.unseen)
         self.seeding = True
         threading.Thread(target=seeding, daemon=True).start()
 
@@ -2820,11 +2837,22 @@ def in_box(t, frag: str):
     The box is the screen from its LAST prompt line down: a turn already sent is drawn above it, and a line a busy agent queued
     is too. Never the byte count: a TUI mid-turn repaints its spinner and timer every frame, so "something printed after Enter"
     is true whether Enter did anything or not - which is how a passed-in line sat unsent in a working Claude's box."""
-    try: lines = render_visible(t.scrollback(), t.cols, t.rows).splitlines()
+    try: lines = render_visible(t.scrollback(), t.cols, t.rows).rstrip().splitlines()      # ...the screen's blank foot is no part of the box
     except (AttributeError, TypeError): return None
     i = next((i for i in range(len(lines) - 1, -1, -1) if _PROMPT.match(lines[i])), max(0, len(lines) - 6))
     box = ''.join(''.join(lines[i:]).split())
-    return ''.join(frag.split()) in box or '[Pastedtext' in box
+    return ''.join(frag.split()) in box or '[Pasted' in box      # ...Claude's "[Pasted text #N]", Codex's "[Pasted Content N chars]"
+
+
+def _landed(t, frag: str) -> bool:
+    """DID WHAT WE TYPED LAND - read where it lands, never in what the pane drew before (the owner's live task, 2026-12-08: a reopened Codex
+    conversation redrew 90 KB of its history, his same words among it; the first words typed read as landed from that history while a screen
+    of its own took them, and his line was typed into nothing, retyped and given up on). The box as the screen stands (in_box), else what the
+    pane printed since our typing began (seed's `_since` - a spinner that wipes its row with erase-line leaves the echo there alone); only a
+    pane with neither is read the old way, whole (Term._sees)."""
+    if (got := in_box(t, frag)): return True
+    if (out := getattr(t, '_since', None)) is not None: return ''.join(frag.split()) in ''.join(_ESC_SEQ.sub('', ''.join(out)).split())
+    return got is None and t._sees(frag)
 
 
 _PASTE = re.compile(r'\x1b\[200~(.*?)\x1b\[201~', re.S)
@@ -3065,18 +3093,44 @@ def conversation_gone(t) -> bool:
                 and time.time() - t.started_ts < 120 and gone(plain(t.tail_chars(4000))))
 
 
-def start_afresh(t):
+def start_afresh(t, said: str = ''):
     """The same CLI on the same task and folder in a FRESH conversation, told the task and what the dead one was about to be (afresh_seed), with
     one plain line in the chat (agents.said_afresh). The dead pane leaves the list, as a sign-out's does (sign_in_again)."""
     from .agents import said_afresh
     told = getattr(t, 'told', '')
     try: n = open_session(t.store, t.agent, t.task_id, None, t.cwd, t.rows, t.cols, 'owner', seed_fn=lambda here: afresh_seed(t.store, t.task_id, here, t.cli, told),
                           brain=t.cli or None)
-    except Exception as e: logger.warning(f'{t.sid}: its conversation was gone and a fresh one did not open ({e}); its session ends'); return None
+    except Exception as e: logger.warning(f'{t.sid}: a fresh conversation did not open in its place ({e}); its session ends'); return None
     logger.info(f'{t.sid}: {t.resumed_from} was gone - {n.sid} carries the task on in a fresh conversation')
     SESSIONS.pop(t.sid, None)
-    said_afresh(t.store, t.task_id)
+    said_afresh(t.store, t.task_id, *((said,) if said else ()))
     return n
+
+
+# ...AND A PROMPT WE TYPED THAT NEVER WENT IN IS NEVER LEFT AT WORK (the owner's live task, 2026-12-08: his line typed into a reopened Codex
+# conversation never showed whole in its box, was retyped, and the seed gave up saying nothing - the chat stood "working" over an agent that
+# never heard him, and his next line waited behind it for good). What we typed is cleared; a reopened conversation is opened FRESH with his
+# line as its first prompt; only where that cannot help is the turn over, in one line, with Try again.
+UNSEEDED = {'incomplete': "{cli} did not take your line - it never showed whole in its box.",
+            'not_taken': "{cli} showed your line but did not take it when Enter was pressed.",
+            'dialog': "{cli} is waiting on a question of its own in its pane - answer it there."}
+AFRESH_LINE = "{cli} did not take your line in its reopened conversation, so a fresh one carries the task on with it."
+def unseeded(t, why: str):
+    "Seed `why` (UNSEEDED) did not go in on live pane `t`: cleared, then opened afresh where it was a reopened conversation, else said. -> the new pane or None."
+    # ...kill-line: what we typed never stands in the box as anyone's draft (a CLI's own question took none of it: nothing to clear there)
+    try: why != 'dialog' and t.write('\x15')
+    except Exception as e: logger.debug(f'{getattr(t, "sid", "?")}: the unsent seed was not cleared - {e}')
+    store, tid = getattr(t, 'store', None), getattr(t, 'task_id', None)
+    if not (store and tid): return None
+    cli = str(getattr(t, 'cli', '') or '').capitalize() or 'The agent'
+    if why != 'dialog' and getattr(t, 'resumed_from', '') and getattr(t, 'agent', None) and not getattr(t, 'on_purpose', False):
+        t.on_purpose = True                # its end is ours: nothing released, nothing reopened by the pump
+        t.close()
+        if (n := start_afresh(t, AFRESH_LINE.format(cli=cli))): return n
+    from . import general
+    general.answered(tid, every=True)
+    general.say_failure(store, tid, [], UNSEEDED.get(why, UNSEEDED['not_taken']).format(cli=cli))
+    return None
 
 
 def _turn_cut(store, task_id) -> bool:

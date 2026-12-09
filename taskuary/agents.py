@@ -1602,11 +1602,11 @@ class Gone(RuntimeError):
     "The CLI no longer has the conversation the turn resumed: nothing ran, and the caller carries the task over to a fresh one (general.Session)."
     def __init__(self, resume=''): super().__init__(GONE_LINE); self.resume = resume or ''
 
-def said_afresh(store, task_id) -> None:
+def said_afresh(store, task_id, line: str = GONE_LINE) -> None:
     "The one plain line every road says when its conversation was gone and a fresh one carries the task on - Taskuary's note, never the CLI's error."
     if not (store and task_id): return
     from . import general, sessionrecord
-    try: store.add_comment(task_id, sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, GONE_LINE)
+    try: store.add_comment(task_id, sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, line)
     except Exception as e: logger.debug(f'task {task_id}: the fresh start was not said - {e}')
 
 # A CONNECTOR STARTED AHEAD (the speed round, 2026-11-20: every new task's agent waited ~1 s for claude's adapter to start and initialise,

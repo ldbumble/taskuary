@@ -247,6 +247,95 @@ class SeedEchoTests(unittest.TestCase):
         self.assertEqual(h.landed, SEED)                         # eaten toe retyped; payload whole, once
 
 
+class Reopened:
+    """A reopened Codex conversation as the owner's live task met it (2026-12-08): it redraws its whole history - his same words among it,
+    typed once before - and a notice it shows as it opens takes the first keys typed at it, then goes. `eats`: its box never shows the line
+    past its first words (a pane that will not take it). Taskuary's typing goes in by write(); ^U clears the box; Enter sends what the box holds."""
+    alive, cols, rows, sid, seeded, unseen, cwd = True, 110, 32, 'reopened', '', '', '.'
+    _sees, _echoed = terminal.Term._sees, terminal.Term._echoed
+    def __init__(self, line, eats=False, store=None, task_id=None, resumed='', agent=None, notice=True):
+        self.line, self.eats, self.typed, self.keys, self._n, self.taps, self.accepted = line, eats, '', [], 1, [], None
+        self.store, self.task_id, self.resumed_from, self.agent, self.cli, self.closed, self.notice, self.sent = store, task_id, resumed, agent, 'codex', False, notice, []
+        self.gone_at = 0
+        self.history = ''.join(f'› {line if i == 450 else f"an earlier ask, number {i}"}\r\n  answer {i:04d}: the quick brown fox jumps over the lazy dog\r\n'
+                               for i in range(900))
+    @property
+    def n(self):
+        if self.gone_at and not self.typed: self._n += 1        # ...repainting as the notice goes, until something is typed in the box
+        return self._n
+    def settle(self, budget=None): return True
+    def tap(self, fn): self.taps.append(fn)
+    def close(self): self.closed, self.alive = True, False
+    def scrollback(self):
+        box = 'What is new in this version - press any key' if self.notice else '› ' + (self.typed[:24] if self.eats else self.typed)
+        return f'{self.history}\x1b[?1049h\x1b[H\x1b[2J{box}'
+    def write(self, s):
+        if self.notice: self.notice, self.gone_at = False, time.time(); return          # ...the notice takes the keys, and goes
+        if s in ('\r', '\n'):
+            self.keys.append(s)
+            if self.typed and not self.eats: self.sent.append(self.typed); self._n += 5; self.typed = ''
+            return
+        if s == '\x15': self.typed = ''; return
+        self.typed += s
+        for f in self.taps: f(s if not (self.eats and len(self.typed) > 24) else '')
+
+
+class ReopenedSeedTests(unittest.TestCase):
+    LINE = 'can you check whether new accounts are still being created there now?'
+
+    def test_his_line_typed_into_a_reopened_conversation_that_redraws_its_history_is_taken(self):
+        """Read in the box as the screen stands: his same words in 90 KB of redrawn history never read as typed, so the keys a notice took are
+        typed again once it goes - and what Enter sends is his whole line, once."""
+        r = Reopened(self.LINE)
+        terminal.Term.seed(r, self.LINE)
+        self.assertTrue(_wait(lambda: r.accepted is not None, 60), r.typed)
+        self.assertTrue(r.accepted, 'his line never read as landed, and was given up on')
+        self.assertEqual(r.sent, [self.LINE], 'what went in was not his whole line')
+
+    def test_a_reopened_conversation_that_never_takes_his_line_is_opened_fresh_with_it(self):
+        "After one retype it is not left at work: what we typed is cleared, and a fresh conversation carries the task on, told his line."
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); tid = s.create_task({'Title': 'Accounts check', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        r, fresh = Reopened(self.LINE, eats=True, store=s, task_id=tid, resumed='conv-1', agent='coding', notice=False), mock.Mock(sid='fresh1')
+        r.told = self.LINE
+        with mock.patch.object(terminal, 'open_session', return_value=fresh) as opened:
+            terminal.Term.seed(r, self.LINE)
+            self.assertTrue(_wait(lambda: opened.called, 60), r.typed)
+        self.assertTrue(r.closed); self.assertEqual(r.typed, '', 'what we typed was left in its box')
+        self.assertIn(self.LINE, opened.call_args.kwargs['seed_fn']('.'), 'the fresh conversation was not told his line')
+        self.assertIn(terminal.AFRESH_LINE.format(cli='Codex'), [c['Body'] for c in s.list_comments(tid, internal=True)])
+
+    def test_a_line_no_pane_takes_ends_its_turn_in_one_line_with_try_again_and_nothing_stays_starting(self):
+        "No reopened conversation to start afresh: the turn his line began is over, said in one line, and nothing reads at work."
+        from taskuary import conversation, general
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); tid = s.create_task({'Title': 'Accounts check', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        with mock.patch('taskuary.waitroom.deliver', return_value={'delivered': 1, 'state': 'restarted', 'left': 0}):    # ...handed to the pane
+            general.take_line(s, tid, self.LINE, line_id='l-typed')
+        self.addCleanup(general.answered, tid, every=True)
+        self.assertIn('starting', [x.get('state') for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn'])
+        r = Reopened(self.LINE, eats=True, store=s, task_id=tid, notice=False)
+        terminal.Term.seed(r, self.LINE)
+        why = terminal.UNSEEDED['incomplete'].format(cli='Codex')
+        self.assertTrue(_wait(lambda: any(why in str(c['Body']) for c in s.list_comments(tid, internal=True)), 60), r.typed)
+        self.assertEqual(r.typed, ''); self.assertFalse(general.working(s, tid))
+        turns = [x for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn']
+        self.assertFalse([x for x in turns if x.get('state') in ('starting', 'working')], turns)
+        self.assertEqual((turns[-1]['state'], why in str(turns[-1].get('fail') or '')), ('failed', True), turns[-1])
+
+    def test_a_line_the_pane_keeps_for_its_next_stop_waits_by_the_box_with_no_turn_under_it(self):
+        "His second line on the live task: a pane that read at rest kept it - drawn heard, a turn 'starting' under it that nothing ran, for good."
+        from taskuary import conversation, general
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); tid = s.create_task({'Title': 'Accounts check', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        with mock.patch('taskuary.waitroom.deliver', return_value={'delivered': 0, 'state': 'owner_typing', 'left': 1}):
+            general.take_line(s, tid, self.LINE, line_id='l-kept')
+        got = conversation.items(s, tid)
+        self.assertFalse([x for x in got['items'] if x['kind'] == 'turn' and x.get('state') in ('starting', 'working')], got['items'])
+        self.assertFalse(got['working']); self.assertEqual([w['line'] for w in general.waiting_lines(s, tid)], ['l-kept'], 'his line is no longer kept for the agent')
+        general.answered(tid, every=True)
+
+
 class TerminalTests(unittest.TestCase):
     def test_shutdown_closes_every_session_without_starting_general_closeout_work(self):
         coding = mock.Mock(mode='terminal')

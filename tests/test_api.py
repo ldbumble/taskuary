@@ -1011,7 +1011,8 @@ class ApiTests(unittest.TestCase):
 
     def test_editing_a_draft_teaches_learned_md(self):
         """The README's promise, made true: your edit to a draft leaves a lesson behind - the draft against what went, citing the
-        review, which the background reflection reads (learning.gather); the press itself asks no model (the code judge, 2026-12-03)."""
+        review, which the background reflection reads (learning.gather), and handed off the press to the one learn road (learning.from_card,
+        2026-12-09); the press itself asks no model (the code judge, 2026-12-03)."""
         tid = c.post('/api/tasks', json={'Title': 'a question'}).json()['taskId']
         server.store.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'r',
                                  'DraftText': 'Dear sir, I will most certainly look into it.'})
@@ -1021,10 +1022,14 @@ class ApiTests(unittest.TestCase):
         from taskuary import learning
         asked = []
         fake = lambda sys_, usr, **kw: asked.append(usr) or json.dumps({'line': 'You drop formal openers.', 'subject': 'formal openers'})
-        with mock.patch('taskuary.llm.build_llm', return_value=fake):
+        off = []
+        with mock.patch('taskuary.llm.build_llm', return_value=fake), \
+                mock.patch.object(learning, 'teach_soon', lambda st, *a, **kw: off.append(a)):
             r = c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': 'On it.'})
         self.assertEqual(r.json()['status'], 'edited')            # the diff, not the verb, says edited
         self.assertEqual(asked, [])                                # ...and the press asks no model
+        self.assertEqual([(k, src) for k, src, *_ in off], [('card_edited', f'rv{rid}')])   # its lesson is taught off the press
+        self.assertIn('WHAT HE SENT INSTEAD:\nOn it.', off[0][2])
         lesson = learning.gather(server.store, '2000-01-01')       # the edit IS the lesson, citing the review, read by the reflection
         self.assertIn(f'rv{rid} [edited]', lesson)
         self.assertIn('DRAFT: Dear sir, I will most certainly look into it.', lesson); self.assertIn('SENT:  On it.', lesson)

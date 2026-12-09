@@ -255,7 +255,8 @@ async function replay(t, ev) {
     if (!(await started(tid))) ev.timeouts.push({ ms: 180000, said: "no agent started on the task within 3 minutes" });
     let L = await settle(tid, ev); await save();
     for (const [i, m] of (t.replay.moves || []).entries()) {
-      if (L.waiting?.length && m.do !== "press") { const x = await pressShown(tid, ev, L, i + 1); L = x.L; if (x.end) break; }
+      const asks = L.cards?.find((c) => c.key === L.waiting?.at(-1))?.kind === "questions";
+      if (L.waiting?.length && m.do !== "press" && !(asks && m.do === "say")) { const x = await pressShown(tid, ev, L, i + 1); L = x.L; if (x.end) break; }
       const round = { round: i + 1, at: now(), his: m }; ev.rounds.push(round);
       round.did = await move(tid, m, ev, L, i + 1);
       ev.shots.push(await shoot(tid, `move${i + 1}-${m.do}`));

@@ -330,7 +330,7 @@ def slow(speed) -> list:
     got = []
     for x in speed:
         d, m = x.get('drawn_ms', x.get('ms')), x.get('ms')
-        if d is not None and d <= 1000 and m is not None and m <= 1000: continue
+        if d is not None and d <= 1000 and (m is None or m <= 1000): continue      # ...reads not measured are no wait of his
         got.append({'part': 'SPEED', 'kind': 'other', 'task': x.get('task') or '-', 'severity': 'high' if d is None or d > 3000 else 'medium',
                     'said': f"{x['what']}: drawn in {d} ms, its reads back in {m} ms" if d is not None else f"{x['what']} never drew within 20 s",
                     'evidence': f"server open {x.get('server_ms')} ms; slowest reads: " + '; '.join(f"{s['url']} {s['ms']} ms{' (still open)' if s.get('open') else ''}" for s in x.get('slow') or [])})

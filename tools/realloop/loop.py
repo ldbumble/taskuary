@@ -347,6 +347,9 @@ def fork(out, rd: Path, sc, road):
                 if g.is_dir(): junction(home / 'scratch' / 'outputs' / g.name, g)
     # ...a replay opens fresh sessions: the agents' past session logs (gigabytes) stay behind, and Codex's scratch clones (11k of 13k files: a fork took 5 min)
     shutil.copytree(out / 'base' / 'agent', rd / 'agent', ignore=lambda d, ns: [n for n in ns if n in ('projects', 'sessions', 'archived_sessions', 'file-history', 'todos', 'shell-snapshots', '.tmp')])
+    # ...and with no record of an earlier copy of his settings (.synced.json, written for his own agent home): the app under test makes the agents'
+    # copy itself, its way - a branch that changes what the copy holds (a197a15b6: ChatGPT's apps closed in Codex's config) is run with it
+    (rd / 'agent' / '.synced.json').unlink(missing_ok=True)
     for s_, d_ in (jr(out / 'repos.json', {}) or {}).items():
         dd = rd / 'repos' / Path(d_).name
         sp(subprocess.run, ['git', 'clone', '-q', '--shared', s_, str(dd)], check=True)
@@ -399,7 +402,7 @@ def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
                 kill(p.pid)
                 if not off: row['note'] = f'stopped at its {RUN_SECS_[0] // 60}-minute ceiling'
             # ...the walk ends itself with 0, or 1 where it stopped and said why: any other end was done to it, and its record stands as it was
-            elif (code := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {code}): judged as it stood'
+            elif (rc := p.poll()) not in (0, 1): row['note'] = f'the walk was ended from outside it (exit {rc}): judged as it stood'
         if road == 'api':
             row['api_usd'] = round(max(0.0, api_usd(rd / 'home' / 'taskuary.db', pick) - api_usd(Path(out, 'base', 'taskuary.db'), pick)), 3)
             API_USD[0] += row['api_usd']; say(f"run {row['run']}: the api road cost ${row['api_usd']:.2f}, ${API_USD[0]:.2f} this round")
@@ -817,13 +820,6 @@ class Fixers:
             s.busy.pop(g['root'], None)
             if r.get('fixed'): s.landed.append(r)
 
-def to_master():
-    "The checkout the instances run from, fast-forwarded to master: the next round runs on what the fixers pushed."
-    sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], check=True)
-    r = sp(subprocess.run, ['git', '-C', str(REPO), 'merge', '--ff-only', '-q', 'origin/master'], capture_output=True, text=True)
-    say(f'instance code: {"at master" if r.returncode == 0 else "NOT moved - " + r.stderr.strip()[:200]}')
-    sp(subprocess.run, ['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
-
 def at_work(out, hours=2.0) -> set:
     "The roots loops before this one (started in the last `hours`) left fixers at work on - a restart keeps them, they push by themselves."
     got = set()
@@ -979,7 +975,6 @@ def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, st
     threading.Thread(target=rechecks, args=(out, fx, roads, jobs), daemon=True).start()
     for k in range(max_rounds):
         if stopped(out): break
-        to_master()
         rnd = round_(out, roads, jobs, scs=pick(out, k, top, rot))
         b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or []); backlog(out)
         streak = streak + 1 if b.get('perfect') else 0

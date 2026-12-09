@@ -5357,7 +5357,7 @@ class SQLiteStore:
         row = self._one("SELECT * FROM setting WHERE Name='general_auto_enabled'")
         seeded = row is None or not row.get('UpdatedBy')
         changed = False
-        if seeded and cfg.get('coding_auto_enabled') == '0':
+        if seeded and self.get_setting('coding_auto_enabled') == '0':
             self.set_setting('general_auto_enabled', '0', 'upgrade'); changed = True
         elif row is None: self.set_setting('general_auto_enabled', '1', 'upgrade')
         self.set_setting('auto_start_upgraded', '1', 'upgrade')

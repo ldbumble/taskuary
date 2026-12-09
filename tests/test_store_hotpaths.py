@@ -632,3 +632,25 @@ class ChatWitnessTests(unittest.TestCase):
             outer = [d for d in (r['detail'] for r in s._rows('EXPLAIN QUERY PLAN ' + q)) if d.split()[:2] in (['SCAN', 'm'], ['SEARCH', 'm'])]
             self.assertTrue(outer and all('<expr>' in d or 'rowid' in d.lower() for d in outer), outer)
         s.close()
+
+
+def test_a_trace_taken_off_while_another_thread_is_mid_statement_waits_for_it():
+    """Windows CI, 2026-12-09: a count took its trace off the writer while a line's start thread was inside a statement - sqlite waited
+    for that statement holding the GIL, the statement's trace waited for the GIL, and both stood for good. Run apart: the old code hangs."""
+    import subprocess, sys, textwrap, tempfile
+    from pathlib import Path
+    code = textwrap.dedent('''
+        import sys, threading, time
+        sys.path.insert(0, %r)
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); s.cx.execute('CREATE TABLE t (x)'); s.cx.commit()
+        inside = threading.Event()
+        def slow(q): inside.set(); time.sleep(0.3)
+        def work():
+            with s.lock: s.cx.set_trace_callback(slow); s.cx.execute('INSERT INTO t VALUES (1)'); s.cx.commit()
+        w = threading.Thread(target=work, daemon=True); w.start()
+        inside.wait(5); s.cx.set_trace_callback(None); w.join(5); print('done', not w.is_alive())''') % str(Path(__file__).resolve().parents[1])
+    fn = Path(tempfile.mkdtemp()) / 'trace.py'; fn.write_text(code, encoding='utf-8')
+    try: out = subprocess.run([sys.executable, '-I', str(fn)], capture_output=True, text=True, timeout=30, env=os.environ).stdout
+    except subprocess.TimeoutExpired: out = 'hung'
+    assert 'done True' in out, out

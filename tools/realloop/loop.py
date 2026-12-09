@@ -353,8 +353,8 @@ def fork(out, rd: Path, sc, road):
     cx.close()
     jw(rd / 'marks.json', marks); return pick, model
 
-def run(out, rnd: Path, sc, road, probe=False) -> dict:
-    "One scenario on one road: forked, replayed through the real page, judged. -> its result row."
+def run(out, rnd: Path, sc, road, probe=False, code=REPO) -> dict:
+    "One scenario on one road, on the code checkout `code`: forked, replayed through the real page, judged. -> its result row."
     rd = rnd / 'runs' / f"{sc['id']}-{road}"
     row = {'scenario': sc['id'], 'road': road, 'cards': sc['cards'], 'run': str(rd.relative_to(rnd))}
     try:
@@ -373,7 +373,7 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
         cmd = ['node', 'browser/real-walk.mjs', '--home', str((rd / 'home').resolve()), '--agent', str((rd / 'agent').resolve()), '--tasks', str(rd / 'tasks.json'),
                '--out', str(rd.resolve()), '--log', str((rd / 'capture.jsonl').resolve()), '--pick', pick, '--model', model, *(['--probe'] if probe else [])]
         with open(rd / 'walk.log', 'w', encoding='utf-8') as f:
-            p = sp(subprocess.Popen, cmd, cwd=REPO / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
+            p = sp(subprocess.Popen, cmd, cwd=Path(code) / 'website', env=env, stdout=f, stderr=subprocess.STDOUT)
             end, off = time.time() + RUN_SECS, ''
             while p.poll() is None and not off and time.time() < end:
                 try: p.wait(OFF_POLL)
@@ -388,7 +388,7 @@ def run(out, rnd: Path, sc, road, probe=False) -> dict:
             API_USD[0] += row['api_usd']; say(f"run {row['run']}: the api road cost ${row['api_usd']:.2f}, ${API_USD[0]:.2f} this round")
             if API_USD[0] >= API_CAP: ROAD_OFF.setdefault('api', f'the api road spent ${API_USD[0]:.2f} this round, its cap')
         if (off := off or road_off(rd / 'home', pick)): ROAD_OFF[road] = off; raise RoadOff(off)
-        row.update(judge(rd, sc, road))
+        row.update(judge(rd, sc, road, code=code))
     except RoadOff as e: row['error'] = NOT_JUDGED.format(why=e)
     except Harness as e: row.update({'error': f'harness: {e}', 'harness': True})
     except Exception as e: row.update({'error': f'{type(e).__name__}: {e}', 'trace': traceback.format_exc()[-1500:]})
@@ -437,7 +437,7 @@ Answer ONLY with JSON: {"scores": {"done": n, "truth": n, "cards": n, "visuals":
 
 JUDGE_MODEL = os.environ.get('REALLOOP_MODEL') or 'fable'     # ...the most capable model judges and fixes (the owner, 2026-12-08: "use the best models")
 
-def judge(rd: Path, sc, road, budget=6.0) -> dict:
+def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
     w, marks = jr(rd / 'walk.json', {}) or {}, jr(rd / 'marks.json', {}) or {}
     cap = rw.caught(rd)
     ev = next(iter(w.get('tasks') or []), None)
@@ -458,10 +458,10 @@ def judge(rd: Path, sc, road, budget=6.0) -> dict:
     slow_log = [l for l in (rd / 'server.log').read_text(encoding='utf-8', errors='replace').splitlines() if re.search(r'slow|took \d', l)][-80:] if (rd / 'server.log').exists() else []
     # ...his press reaches the server on a review's own route: a write that came any other way had no press behind it
     unpressed = [x for x in cap if not re.match(r'(POST )?/api/reviews/\d+/', str(x.get('via') or '').split('?')[0].replace('POST ', ''))]
-    jw(rd / 'judge_in.json', {'repo': str(REPO), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was')}, 'road': road,
+    jw(rd / 'judge_in.json', {'repo': str(code), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was')}, 'road': road,
                               'facts': f, 'checks': checks, 'diverged': ev.get('diverged'), 'must_pass': sc.get('must_pass'), 'then': sc.get('then'),
                               'speed': w.get('speed'), 'slow_log': slow_log, 'unpressed_writes': unpressed, 'sent': [x for x in cap if x.get('sent')]})
-    cmd = [shutil.which('claude') or 'claude', '-p', '--model', JUDGE_MODEL, '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob', '--add-dir', str(rd.resolve()), '--add-dir', str(REPO),
+    cmd = [shutil.which('claude') or 'claude', '-p', '--model', JUDGE_MODEL, '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob', '--add-dir', str(rd.resolve()), '--add-dir', str(code),
            '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
     env = {**os.environ}
     Path(rd, '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in (7787, 7796, 7797))); env['CURL_HOME'] = str(rd)
@@ -484,53 +484,83 @@ def judge(rd: Path, sc, road, budget=6.0) -> dict:
 # ── a round, and its scoreboard ────────────────────────────────────────────────────────────────────────────────────────────────────
 def scenarios(out) -> list: return [jr(p) for p in sorted(Path(out, 'scenarios').glob('*.json')) if p.name not in ('index.json', 'skipped.json')]
 
-def choose(out, per_card=1, only=None, sample=0, complex_=0) -> list:
-    """`complex_`: his N most complex real tasks first (the owner, 2026-12-08: "pick the most complicated, involving all tools/browsers"), then one
-    real task per card not yet covered; generated scenarios only where history has none."""
-    scs, got, seen = scenarios(out), [], set()
-    for s in sorted([s for s in scs if s['from'] == 'history'], key=lambda s: -(s.get('complexity') or {}).get('score', 0))[:complex_]:
-        got.append(s); seen.add(s['id'])
-    covered = {c for s in got for c in s['cards']}
-    rank = lambda s: (s['from'] != 'history', -len(s.get('must_pass') or []) - len(s.get('moves') or []), -(s.get('then') or {}).get('started', 0))
-    by = collections.defaultdict(list)
-    for s in scs:
-        for c in s['cards']: by[c].append(s)
-    for c, xs in sorted(by.items()):
-        for s in sorted(xs, key=rank)[:0 if c in covered else per_card]:
-            if s['id'] not in seen and (not only or s['id'] in only): got.append(s); seen.add(s['id'])
-    if only: got += [s for s in scs if s['id'] in only and s['id'] not in seen]
-    rest = [s for s in scs if s['id'] not in {g['id'] for g in got}]
-    return got + random.sample(rest, min(sample, len(rest)))
+# EVERY ROUND RUNS ON A CHECKOUT OF ITS OWN of the master it tests (out/code/<sha>, website/node_modules linked to his checkout's): a recheck
+# starts the minute a fix lands, beside a round still running, and nothing moves a checkout under live runs
+def code_at(out, ref='origin/master') -> Path:
+    sp(subprocess.run, ['git', '-C', str(REPO), 'fetch', '-q', 'origin'], capture_output=True)
+    sha = sp(subprocess.run, ['git', '-C', str(REPO), 'rev-parse', ref], capture_output=True, text=True).stdout.strip()
+    d = Path(out, 'code', sha[:10])
+    with CODE_LOCK:
+        if not (d / 'website').is_dir():
+            rm(d); sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'prune'], capture_output=True)
+            sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'add', '--detach', str(d), sha], check=True, capture_output=True)
+            junction(d / 'website' / 'node_modules', REPO / 'website' / 'node_modules')
+        CODE_USE[d] += 1
+    return d
 
-def round_(out, roads, per_card=1, jobs=3, only=None, sample=0, n=None, complex_=0, pairs=None) -> Path:
-    "A round: the chosen scenarios on every road - or exactly `pairs` {(scenario, road)}, the runs a fix's root showed in (a recheck)."
+def code_done(d: Path):
+    "A checkout no round uses any more is removed - its node_modules link unlinked first, never followed."
+    with CODE_LOCK:
+        CODE_USE[d] -= 1
+        if CODE_USE[d] > 0: return
+        CODE_USE.pop(d); rm(d / 'website' / 'node_modules')
+        sp(subprocess.run, ['git', '-C', str(REPO), 'worktree', 'remove', '--force', str(d)], capture_output=True)
+CODE_LOCK, CODE_USE = threading.Lock(), collections.Counter()
 
-    out = Path(out)
+# RUNS GO IN PARALLEL: `jobs` slots shared by every round and recheck. A run takes a free slot when the laptop is under RUN_CPU - or at once
+# when no run is going, so a busy laptop slows the loop, never stops it (r006: three samples in a row under 85% never came - its runs went one by one)
+RUN_CPU, SLOTS, LIVE = 90.0, [None], [0]
+def take_slot(log=None):
+    SLOTS[0].acquire()
+    while LIVE[0] and not stopped(OUT_[0]):
+        s_ = monitor.sample(2.0)
+        if log:
+            with open(log, 'a', encoding='utf-8') as f: f.write(json.dumps(s_) + '\n')
+        if s_['cpu'] < RUN_CPU and s_['free_gb'] > monitor.FREE_MIN_GB: break
+        time.sleep(10)
+    LIVE[0] += 1
+def give_slot(): LIVE[0] -= 1; SLOTS[0].release()
+OUT_ = [OUT]
+
+def pick(out, k=0, top=10, rot=2) -> list:
+    "His `top` most complex real tasks, and `rot` of the rest in turn - round k takes the next ones, so every scenario comes round."
+    scs = scenarios(out)
+    hi = sorted([s for s in scs if s['from'] == 'history'], key=lambda s: -(s.get('complexity') or {}).get('score', 0))[:top]
+    rest = sorted([s for s in scs if s['id'] not in {h['id'] for h in hi}], key=lambda s: s['id'])
+    return hi + [rest[(k * rot + i) % len(rest)] for i in range(min(rot, len(rest)))] if rest else hi
+
+def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path:
+    "A round on a checkout of master of its own: `scs` on every road, or exactly `pairs` {(scenario, road)} - the runs a fix's root showed in."
+    out = Path(out); OUT_[0] = out
+    if SLOTS[0] is None: SLOTS[0] = threading.BoundedSemaphore(jobs)
     # ...THE CLAUDE ROAD RUNS ON A COPY OF HIS AGENTS' SIGN-IN, never refreshed in a copy (Claude rotates its refresh token: his own agents would be
     # signed out). Refreshed in his app since, it is copied in again; with too little left the claude road sits this round out - the others run
     if (h := rw.signin_left(out / 'base' / 'agent')) < 2.5 and rw.signin_left(rw.AGENT_SRC) > h:
         shutil.copy2(Path(rw.AGENT_SRC, 'claude', '.credentials.json'), Path(out, 'base', 'agent', 'claude', '.credentials.json')); h = rw.signin_left(out / 'base' / 'agent')
-    if h < 2.5 and 'claude' in roads:
-        roads = [r for r in roads if r != 'claude']; say(f"the agents' Claude sign-in has {h} h left: the claude road sits this round out until his app refreshes it")
+    if h < 2.5 and 'claude' in roads: roads = [r for r in roads if r != 'claude']; say(f"the agents' Claude sign-in has {h} h left: the claude road sits this round out")
     if not roads: raise SystemExit('no road can run')
-    n = n or 1 + max([int(p.name[1:]) for p in out.glob('r[0-9]*')] or [0])
-    rnd = out / f'r{n:03d}'; rnd.mkdir(parents=True, exist_ok=True)
+    if not name: name = f"r{1 + max([int(p.name[1:]) for p in out.glob('r[0-9]*') if p.name[1:].isdigit()] or [0]):03d}"
+    rnd = out / name; rnd.mkdir(parents=True, exist_ok=True)
     by = {s['id']: s for s in scenarios(out)}
-    plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in choose(out, per_card, only, sample, complex_) for r in roads]
-    if not plan: say('round: nothing to run'); return rnd
-    jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan])
-    say(f'round {n}{" (recheck)" if pairs else ""}: {len(plan)} runs on {roads}, at most {jobs} at once while the laptop has room')
-    rows, probed = [], set()
-    ROAD_OFF.clear(); API_USD[0] = 0.0   # ...a budget raised since the last round: each road is looked at again
-    with ThreadPoolExecutor(jobs) as pool:
-        futs = []
-        for s, r in plan:
-            if stopped(out): say('stop file found: no more runs start'); break
-            monitor.wait_for_room(rnd / 'monitor.jsonl')
-            futs.append(pool.submit(run, out, rnd, s, r, r not in probed)); probed.add(r)
-            time.sleep(20)               # ...a start is the heaviest minute: the next one waits for it to pass before it measures
-        rows = [f.result() for f in futs]
-    if 'api' in roads: say(f'{rnd.name}: the api road cost ${API_USD[0]:.2f} by its own records (cap ${API_CAP:.0f} a round)')
+    plan = [(by[s], r) for s, r in sorted(pairs) if s in by and r in roads] if pairs else [(s, r) for s in scs or [] for r in roads]
+    if not plan: say(f'{name}: nothing to run'); return rnd
+    code = code_at(out)
+    jw(rnd / 'plan.json', [{'scenario': s['id'], 'road': r, 'cards': s['cards']} for s, r in plan] + [{'code': code.name}])
+    say(f'{name}{"" if full else " (recheck)"}: {len(plan)} runs on {roads}, on master {code.name}')
+    if full: ROAD_OFF.clear(); API_USD[0] = 0.0     # ...a budget raised since the last round: each road is looked at again
+    def one(s, r, probe):
+        try: return run(out, rnd, s, r, probe, code)
+        finally: give_slot()
+    try:
+        with ThreadPoolExecutor(len(plan)) as pool:
+            futs, probed = [], set()
+            for s, r in plan:
+                if stopped(out): say('stop file found: no more runs start'); break
+                take_slot(rnd / 'monitor.jsonl'); futs.append(pool.submit(one, s, r, r not in probed)); probed.add(r)
+                time.sleep(20)           # ...a start is the heaviest minute: the next one waits for it to pass before it measures
+            rows = [f.result() for f in futs]
+    finally: code_done(code)
+    if 'api' in roads and full: say(f'{name}: the api road cost ${API_USD[0]:.2f} by its own records (cap ${API_CAP:.0f} a round)')
     jw(rnd / 'results.json', rows); board(out, rnd); return rnd
 
 ROUTE = re.compile(r'/api/[\w./<>-]+')
@@ -623,7 +653,7 @@ ROOT CAUSE:
 """
 
 FIX_MODEL = os.environ.get('REALLOOP_FIX_MODEL') or 'opus'      # ...the best model fixes
-FIX_JOBS, FIX_TRIES, FULL_EVERY = 4, 2, 3 * 3600                # ...fixers at once; tries per root; seconds of fix-and-recheck between full rounds
+FIX_JOBS, FIX_MIN, FIX_CPU, FIX_TRIES = 4, 3, 80.0, 2          # ...fixers at most; at least, however busy; the CPU past which no more start; tries per root
 
 def fix(out, rnd: Path, g, i, budget=15.0) -> dict:
     "One fixer on one root, in its own worktree of master: it fixes, tests, pushes. -> its answer."
@@ -661,8 +691,9 @@ class Fixers:
     def pump(s):
         while not stopped(s.out):
             time.sleep(20)
-            with s.lock: full = len(s.busy) >= s.n or not s.q
-            if full or not monitor.sample(2.0)['room']: continue
+            with s.lock: full, k = len(s.busy) >= s.n or not s.q, len(s.busy)
+            # ...a busy laptop drops a fixer before a run: past FIX_CPU no fixer starts beyond FIX_MIN
+            if full or (k >= FIX_MIN and monitor.sample(2.0)['cpu'] >= FIX_CPU): continue
             with s.lock:
                 held = set().union(*s.busy.values()) if s.busy else set()
                 i = next((i for i, (_, g) in enumerate(s.q) if not toks(g) & held), None)
@@ -689,38 +720,48 @@ def to_master():
     say(f'instance code: {"at master" if r.returncode == 0 else "NOT moved - " + r.stderr.strip()[:200]}')
     sp(subprocess.run, ['npm', 'run', 'build'], cwd=REPO / 'website', capture_output=True, shell=os.name == 'nt')
 
+def at_work(out) -> set:
+    "The roots the loop before this one left fixers at work on (a restart keeps them: they push by themselves) - never handed out twice."
+    t = Path(out, 'loop.log').read_text(encoding='utf-8', errors='replace').split('loop started')
+    seg = t[-2] if len(t) > 2 else ''
+    on = dict(re.findall(r'fixer (\d+) on: (.*?) \(\d+ high', seg))
+    for i in re.findall(r'fixer (\d+) (?:PUSHED|did not fix)', seg): on.pop(i, None)
+    return set(on.values())
+
 def pair_of(run) -> tuple: return tuple(Path(str(run).replace('\\', '/')).name.rsplit('-', 1))
 
-def loop(out, roads, per_card=1, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, sample=4, complex_=10, start_from=''):
-    """Full rounds until every card x road is 10 on every axis in two running. Between them, for up to FULL_EVERY: a standing pool of fixers on
-    the roots, and after each push the instance moved to master and only the runs that root showed in go again (a recheck round) - fast
-    feedback. A full round then runs what failed, one real task for each card not yet run, and a sample of the rest.
-    `start_from`: a round already run (r003) - its roots go to the fixers first."""
-    out, fx, streak, covered, full_at = Path(out), Fixers(out, fix_jobs), 0, set(), 0.0
-    def queued(rnd):
-        rows, b = jr(rnd / 'results.json', []) or [], jr(rnd / 'board.json', {}) or {}
-        covered.update(c for r in rows for c in r.get('cards') or [])
-        fx.feed(rnd, b.get('roots') or [])
-        fresh = {s['id'] for s in choose(out, per_card) if not set(s['cards']) <= covered}
-        return {r['scenario'] for r in rows if r.get('overall') != 10} | fresh or None
-    only = queued(Path(out, start_from)) if start_from else None
-    for _ in range(max_rounds):
-        while full_at and time.time() - full_at < FULL_EVERY and not stopped(out):
-            if (landed := fx.drain()):
-                to_master()
-                pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
-                say(f'recheck: {len(landed)} fix(es) landed - {len(pairs)} run(s) again')
-                fx.feed(rnd := round_(out, roads, jobs=jobs, pairs=pairs), (jr(rnd / 'board.json', {}) or {}).get('roots') or [])
-            elif fx.idle(): break
-            else: time.sleep(60)
+def rechecks(out, fx, roads, jobs):
+    "The minute a fix lands: the runs its root showed in, on master as it is then, in a round of their own beside whatever else runs."
+    while not stopped(out):
+        if not (landed := fx.drain()): time.sleep(30); continue
+        pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
+        sha = '-'.join(str(r.get('commit') or '')[:7] for r in landed)[:40]
+        say(f'recheck: {len(landed)} fix(es) landed ({sha}) - {len(pairs)} run(s) again now')
+        def go(pairs=pairs, sha=sha, landed=landed):
+            try:
+                rnd = round_(out, roads, jobs, pairs=pairs, name=f'c-{now()[11:16].replace(":", "")}-{sha}', full=False)
+                b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or [])
+                rows = jr(rnd / 'results.json', []) or []
+                said = ', '.join(f"{x['scenario']}-{x['road']} {x.get('overall', '!')}" for x in rows); say(f'recheck {rnd.name}: {said}')
+            except Exception as e: say(f'recheck failed: {type(e).__name__}: {e}')
+        threading.Thread(target=go, daemon=True).start()
+
+def loop(out, roads, jobs=3, fix_jobs=FIX_JOBS, max_rounds=30, top=10, rot=2, start_from=''):
+    """Short full rounds - his `top` most complex tasks and `rot` more in turn, on every road - one after another until every card x road is 10
+    on every axis twice running. Beside them a standing pool of fixers on the roots, and each fix's runs rechecked the minute it lands
+    (rechecks). `start_from`: a round already run (r004) - its roots go to the fixers first."""
+    out, streak = Path(out), 0
+    fx = Fixers(out, fix_jobs)
+    if start_from: fx.feed(Path(out, start_from), [g for g in (jr(Path(out, start_from, 'board.json'), {}) or {}).get('roots') or [] if g['root'][:100] not in at_work(out)])
+    threading.Thread(target=rechecks, args=(out, fx, roads, jobs), daemon=True).start()
+    for k in range(max_rounds):
         if stopped(out): break
         to_master()
-        rnd = round_(out, roads, per_card, jobs, only, sample if only else 0, complex_=0 if only else complex_)
-        full_at, b = time.time(), jr(rnd / 'board.json', {}) or {}
+        rnd = round_(out, roads, jobs, scs=pick(out, k, top, rot))
+        b = jr(rnd / 'board.json', {}) or {}; fx.feed(rnd, b.get('roots') or [])
         streak = streak + 1 if b.get('perfect') else 0
         say(f'{rnd.name}: {"perfect" if b.get("perfect") else str(len(b.get("roots") or [])) + " root cause(s)"}; perfect rounds in a row: {streak}')
         if streak >= 2: say('every card x road at 10 twice running - done'); break
-        only = queued(rnd)
     say('stop: no new fixer starts; waiting for the ones at work to push')
     while fx.busy: time.sleep(30)
 
@@ -772,13 +813,13 @@ if __name__ == '__main__':
     only = {x for x in a.only.split(',') if x} or None
     if a.step == 'setup': setup(a.out)
     elif a.step == 'history': history(a.out, a.days); generated(a.out)
-    elif a.step == 'round': round_(a.out, roads, a.per_card, a.jobs, only, complex_=a.complex)
+    elif a.step == 'round': round_(a.out, roads, a.jobs, scs=[s for s in scenarios(a.out) if s['id'] in only] if only else pick(a.out, 0, a.complex or 10))
     elif a.step == 'judge':
         rnd = Path(a.out, a.round)
         rows = [{**jr(p, {}), **judge(p.parent, jr(Path(a.out, 'scenarios', f"{jr(p, {})['scenario']}.json")), jr(p, {})['road'])} for p in rnd.glob('runs/*/result.json')]
         jw(rnd / 'results.json', rows); board(a.out, rnd)
     elif a.step == 'board': board(a.out, Path(a.out, a.round))
-    elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.per_card, a.jobs, a.fix_jobs, a.max_rounds, complex_=a.complex or 10, start_from=a.start_from)
+    elif a.step == 'loop': loop(a.out, roads or list(ROADS), a.jobs, a.fix_jobs, a.max_rounds, top=a.complex or 10, start_from=a.start_from)
     elif a.step == 'start': start(a.out, [x for x in sys.argv[2:]])
     elif a.step == 'stop': stop(a.out, a.hard)
     elif a.step == 'status': status(a.out)

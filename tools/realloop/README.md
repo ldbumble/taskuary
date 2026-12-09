@@ -31,18 +31,20 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
    checks.
 5. **Scoreboard.** `r<NNN>/board.html` shows cards x roads, root causes and links to each run's frames. `board.json` is
    what the fixers read.
-6. **Fix.** A standing pool of fixers (`--fix-jobs`, 4) beside the rounds: roots by severity, never two on one main file, a new one only
-   while the laptop has room. Findings group by cause: a wait by its slow route (`/api/walk/open slow`), a refusal by its tool and the system
-   that refused. A fixer decides UX calls itself by CLAUDE.md's rules and pushes to master with a test; only a change to a locked rule or a big
-   change to the product goes to `for-his-ok.md`. Each push is said in one plain line in `what-changed.md`, the instance's checkout is
-   fast-forwarded, and only the runs that root showed in go again (a recheck round). A full round runs every 3 hours of that.
-   The api road's cost per round is added up from the run's own records and capped (`REALLOOP_API_CAP`, $25).
+6. **Fix.** A standing pool of fixers (`--fix-jobs`, 4; past 80% CPU no more start beyond 3) beside the rounds: roots by severity, never
+   two on one main file. Findings group by cause: a wait by its slow route (`/api/walk/open slow`), a refusal by its tool and the system that
+   refused. A fixer decides UX calls itself by CLAUDE.md's rules and pushes to master with a test; only a change to a locked rule or a big
+   change to the product goes to `for-his-ok.md`. Each push is said in one plain line in `what-changed.md`, and the runs its root showed in
+   go again at once (`c-<time>-<sha>`), on a checkout of master of their own, beside whatever round runs.
+7. **Rounds** are short: his 10 most complex tasks and 2 more in turn, on every road, one after another. Every round runs on a checkout of
+   the master it tests (`code/<sha>`); runs share `--jobs` slots and start while CPU is under 90% (always at least one). The api road's
+   cost per round is added up from the runs' own records and capped (`REALLOOP_API_CAP`, $25).
 
 ## Start, stop, clean
 
 ```
 python tools/realloop/loop.py setup                                  # the copy, the scenarios, the SQL testbed (once)
-python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one round: his 10 most complex tasks, then one per card
+python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one round: his 10 most complex tasks and 2 more
 python tools/realloop/loop.py start --roads api,claude,codex --jobs 3 # the whole loop, in the background (log: loop.log)
 python tools/realloop/loop.py start --roads api,claude,codex --from r003   # ...beginning with the fixes of a round already run
 python tools/realloop/loop.py status                                 # CPU/RAM, the last rounds and their boards

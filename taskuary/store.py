@@ -59,16 +59,18 @@ class _Writer(sqlite3.Connection):
     # statement whose table cannot be read off its first words (DDL, a script, a WITH) moves every one. Grammar, never meaning.
     # ...noted once the statement has run (a read memo'd between the note and the write would hold the rows from before it under the count
     # after it); from then until its commit the writer is in a transaction, which no memo reads across (SQLiteStore._rows)
-    def execute(self, q, *a): r = super().execute(q, *a); self._wrote(q); return r
-    def executemany(self, q, *a): r = super().executemany(q, *a); self._wrote(q); return r
-    def executescript(self, q): r = super().executescript(q); self._wrote(None); return r
+    def execute(self, q, *a):
+        if (q := self._pre(q)) is None: return super().cursor()
+        r = super().execute(q, *a); self._wrote(q, a[0] if a else (), n=r.rowcount); return r
+    def executemany(self, q, *a): self._open(); r = super().executemany(q, *a); self._wrote(q, a[0] if a else (), True, r.rowcount); return r
+    def executescript(self, q): self._flush(); r = super().executescript(q); self._wrote(None); return r
     def cursor(self, factory=None): return super().cursor(factory or _WriterCursor)
     # ...ITS TRACE TOO (Windows CI, 2026-12-09): set while another thread was mid-statement, sqlite waited for that statement's connection
     # mutex holding the GIL, and the statement's trace callback waited for the GIL - both stopped for good
     def set_trace_callback(self, f):
         if (st := o() if (o := getattr(self, '_owner', None)) else None) is None: return super().set_trace_callback(f)
         with st.lock: return super().set_trace_callback(f)
-    def _wrote(self, q):
+    def _wrote(self, q, p=(), many=False, n=-1):
         head = q.lstrip()[:10].upper() if isinstance(q, str) else ''
         # ...a PRAGMA writes no table's rows: the check-in road's busy_timeout (_touch) moved every count, twice a check-in
         if head.startswith(('SELECT', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'PRAGMA')): return
@@ -76,6 +78,72 @@ class _Writer(sqlite3.Connection):
         m = _WRITES.match(q) if isinstance(q, str) else None
         if not m: gen.clear(); self.__dict__['epoch'] = self.__dict__.get('epoch', 0) + 1; self.__dict__.pop('fires', None); return
         for x in self._fires(m[1].lower()): gen[x] = gen.get(x, 0) + 1
+        # ...and a write that changed no row moves no mark, as a trigger fired for none (an UPDATE that found nothing, an INSERT OR IGNORE kept out)
+        if n: _marks(self.__dict__.setdefault('marks', {'gens': set(), 'rail': set(), 'chat': set()}), m[1].lower(), q, p, many)
+    # CHANGE MARKS, ONCE A TRANSACTION (the owner, 2026-12-09: "why does typing a line take 245 database writes, it should be one no?" - "You are
+    # doing 100's of writes and 46 trigger steps"): what moved - the rail's freshness, the census's inputs, who is trusted, the connection cards -
+    # is noted as each statement runs (_marks, from its grammar) and written once, just before the transaction commits, by one road: a trigger
+    # on every table did it once a row, ~10 statements for each card set aside. A read of the rail's and the census's marks inside the
+    # transaction sees the writes before it (_pre): the census and a funnel write read their own generation back. Marks flushed into a
+    # savepoint later rolled back are marked again.
+    def _pre(self, q):
+        "The statement as it runs under a held transaction (hold), and the marks written before what reads them or ends the transaction."
+        if not isinstance(q, str): return q
+        head = q.lstrip()[:12].upper()
+        if head.startswith('ROLLBACK') and not head.startswith('ROLLBACK TO'):
+            if self.__dict__.get('held'): self.rollback(); return None
+            self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None); return q
+        if head.startswith('ROLLBACK TO'): self._repend(); return q
+        if self.__dict__.get('held'):
+            if head.startswith('BEGIN') or _WRITES.match(q): self._open()
+            if head.startswith('BEGIN'): return self._savepoint()
+            if head.startswith(('COMMIT', 'END')): self.commit(); return None
+        if head.startswith(('COMMIT', 'END', 'RELEASE')) or (self.__dict__.get('marks') and _MARK_TABLES.search(q)): self._flush()
+        if head.startswith(('COMMIT', 'END')): self.__dict__.pop('flushed', None)
+        return q
+    def _flush(self):
+        if not (m := self.__dict__.pop('marks', None)): return
+        g, ex = m['gens'], super().execute
+        if g & {'dirty', 'census'}:
+            ex('UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+?, MembershipGeneration=MembershipGeneration+? WHERE Singleton=1',
+               (int('dirty' in g), int('census' in g)))
+        if (t := sorted(g & {'trust', 'connector'})): ex(f"UPDATE change_gen SET Gen=Gen+1 WHERE Tbl IN ({','.join('?' * len(t))})", t)
+        if m['rail']: super().executemany("INSERT INTO processing_dirty_row (Kind, LocalId, Tbl) VALUES ('setting', ?, 'setting')", [(n,) for n in m['rail']])
+        if m['chat']: super().executemany(CHAT_MOVED, [(t,) for t in m['chat']])
+        gen = self.__dict__.setdefault('gen', {})
+        for x in ('processing_reconcile_state', 'change_gen', 'processing_dirty_row', 'chatlog_task'): gen[x] = gen.get(x, 0) + 1
+        f = self.__dict__.setdefault('flushed', {'gens': set(), 'rail': set(), 'chat': set()})
+        for k in f: f[k] |= m[k]
+    def _repend(self):
+        "A savepoint rolled back may take marks already flushed with it: they are written again at the commit (a mark too many reads again, no harm)."
+        if (f := self.__dict__.get('flushed')):
+            m = self.__dict__.setdefault('marks', {'gens': set(), 'rail': set(), 'chat': set()})
+            for k in f: m[k] |= f[k]
+    def unmark(self, *gens):
+        "This transaction moves none of `gens` after all: a write that only looks like an input of them (a mail poll's checkpoint)."
+        for d in (self.__dict__.get('marks'), self.__dict__.get('flushed')):
+            if d: d['gens'] -= set(gens)
+    # ...AND ONE ACTION OF HIS IS ONE TRANSACTION (SQLiteStore.one_write): inside it every road's own BEGIN is a savepoint and its COMMIT that
+    # savepoint's release, so what each road writes, with its marks, lands at once - or not at all
+    def _open(self):
+        "Begun at its first write, so one that writes nothing (a pass that finds every card as it stands) is no transaction at all."
+        if self.__dict__.get('held') and not self.in_transaction: sqlite3.Cursor(self).execute('BEGIN IMMEDIATE')   # ...a bare cursor: ours comes back here
+    def _savepoint(self):
+        sp = self.__dict__.setdefault('sps', []); sp.append(f'h{len(sp)}'); return f'SAVEPOINT {sp[-1]}'
+    def commit(self):
+        if self.__dict__.get('held'):
+            if (sp := self.__dict__.get('sps')): super().execute(f'RELEASE {sp.pop()}')
+            return
+        if self.in_transaction: self._flush()
+        self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None)
+        return super().commit()
+    def rollback(self):
+        if self.__dict__.get('held'):
+            if (sp := self.__dict__.get('sps')):
+                n = sp.pop(); super().execute(f'ROLLBACK TO {n}'); super().execute(f'RELEASE {n}'); self._repend()
+            return
+        self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None)
+        return super().rollback()
     def _fires(self, tbl):
         "The table and every table its triggers write, and theirs (read once from the schema; a DDL statement reads it again)."
         if (f := self.__dict__.get('fires')) is None:
@@ -106,12 +174,73 @@ class _Writer(sqlite3.Connection):
 
 class _WriterCursor(sqlite3.Cursor):
     "A cursor of the writer's, noting what it writes as the writer does (_Writer._wrote)."
-    def execute(self, q, *a): r = super().execute(q, *a); self.connection._wrote(q); return r
-    def executemany(self, q, *a): r = super().executemany(q, *a); self.connection._wrote(q); return r
-    def executescript(self, q): r = super().executescript(q); self.connection._wrote(None); return r
+    def execute(self, q, *a):
+        if (q := self.connection._pre(q)) is None: return self
+        r = super().execute(q, *a); self.connection._wrote(q, a[0] if a else (), n=r.rowcount); return r
+    def executemany(self, q, *a): self.connection._open(); r = super().executemany(q, *a); self.connection._wrote(q, a[0] if a else (), True, r.rowcount); return r
+    def executescript(self, q): self.connection._flush(); r = super().executescript(q); self.connection._wrote(None); return r
 
 
 _WRITES = re.compile(r"\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[\"`\[]?(\w+)", re.I)
+_MARK_TABLES = re.compile(r'\bprocessing_reconcile_state\b', re.I)     # ...a trust or a card generation read early only judges again
+_SET_COLS = re.compile(r'^\s*UPDATE(?:\s+OR\s+\w+)?\s+\w+\s+SET\s+(.*?)(?:\s+WHERE\b.*)?\s*$', re.I | re.S)
+_LITERAL = re.compile(r"'(?:[^']|'')*'")
+_SETTING_ROW = re.compile(r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO)\s+setting\s*\(\s*Name\b[^)]*\)\s*VALUES\s*\(\s*(\?|'([^']*)')", re.I)
+_SETTING_WHERE = re.compile(r"^\s*(?:UPDATE\s+setting\s+SET\s+[^?]*?|DELETE\s+FROM\s+setting\s+)WHERE\s+Name\s*(?:=\s*(\?|'([^']*)')|IN\s*\(([^)]*)\))\s*$", re.I)
+
+
+def _set_cols(q):
+    "The columns an UPDATE sets, read off its grammar - None (every one) where it is not a plain UPDATE ... SET ... [WHERE ...]."
+    if not (m := _SET_COLS.match(_LITERAL.sub('?', q))): return None
+    out, depth, piece = set(), 0, ''
+    for ch in m[1] + ',':
+        if ch == ',' and not depth:
+            if '=' not in piece: return None
+            out.add(piece.split('=')[0].strip().strip('"`[]').lower()); piece = ''
+        else: depth += (ch == '(') - (ch == ')'); piece += ch
+    return out
+
+
+def _setting_names(q, p, many):
+    "The settings a write names, from its grammar and its arguments - None where it cannot be read (it is then read as any)."
+    rows = p if many else [p]
+    if (m := _SETTING_ROW.match(q)): return [m[2]] if m[2] is not None else [str(r[0]) for r in rows]
+    if (m := _SETTING_WHERE.match(q)):
+        if m[2] is not None: return [m[2]]
+        if m[1] == '?': return [str(r[-1]) for r in rows]
+        if m[3] is not None and set(m[3].replace(',', ' ').split()) == {'?'}: return [str(x) for r in rows for x in r[-m[3].count('?'):]]
+    return None
+
+
+_RULES = {}
+def _rules() -> dict:
+    """{table: [(mark, the columns whose UPDATE moves it - None for any, a set, or ('-', the set it is all columns but))]}, from the lists that
+    say what each reader reads (PROCESSING_DIRTY_TABLES, TRUST_INPUTS, processing_membership.CENSUS_INPUTS). Built once."""
+    if _RULES: return _RULES
+    from .processing_membership import CENSUS_INPUTS
+    cols = lambda s: {c.strip().lower() for c in s.split(',') if c.strip()}
+    for t in PROCESSING_DIRTY_TABLES: _RULES.setdefault(t, []).append(('dirty', None))
+    for t, c in CENSUS_INPUTS.items(): _RULES.setdefault(t, []).append(('census', None if c is None else {x.lower() for x in c}))
+    for t, c in TRUST_INPUTS:
+        if t != 'setting': _RULES.setdefault(t, []).append(('trust', None if not c else ('-', cols(c[1:])) if c.startswith('-') else cols(c)))
+    _RULES.setdefault('connector', []).append(('connector', None))
+    return _RULES
+
+
+def _marks(m, tbl, q, p, many):
+    "Note in `m` what a write to `tbl` moves (_Writer._flush writes it): the generations its readers watch, and a setting's own marks."
+    if tbl == 'setting':
+        from .processing_membership import CENSUS_SETTINGS
+        for n in (names := _setting_names(q, p, many)) or ['*']:
+            if names is None or n in PROCESSING_DIRTY_SETTINGS: m['gens'].add('dirty'); m['rail'].add(n)
+            if names is None or n in CENSUS_SETTINGS: m['gens'].add('census')
+            if names is None or not n.startswith(PILE_BLIND_SETTINGS): m['gens'].add('trust')
+            if n.startswith('landing:') and n[8:].isdigit(): m['chat'].add(int(n[8:]))
+        return
+    if not (rules := _rules().get(tbl)): return
+    sets = _set_cols(q) if q.lstrip()[:6].upper() == 'UPDATE' else None
+    for mark, on in rules:
+        if sets is None or on is None or (sets - on[1] if isinstance(on, tuple) else sets & on): m['gens'].add(mark)
 _WRITES_IN = re.compile(r"\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[\"`\[]?(\w+)", re.I)
 # ...a read whose tables are not each named after FROM or JOIN (a comma join, a schema's name before its table) is never kept
 _UNSURE = re.compile(r"\bFROM\s+[\w\"`\[\]]+(?:\s+(?:AS\s+)?(?!WHERE|ORDER|GROUP|LIMIT|LEFT|JOIN|INNER|CROSS|ON|UNION)\w+)?\s*,|\b(?:FROM|JOIN)\s+\w+\.", re.I)
@@ -629,12 +758,9 @@ CREATE TABLE IF NOT EXISTS source (SourceId INTEGER PRIMARY KEY, Channel TEXT, A
 CREATE TABLE IF NOT EXISTS connector (ConnectorId INTEGER PRIMARY KEY, Type TEXT, Name TEXT,
   ConfigJson TEXT, Secret TEXT, Active INTEGER DEFAULT 0, LastSyncAt TEXT, LastError TEXT, LastErrorAt TEXT, Roles TEXT,
   Scope TEXT);
--- every write to the connectors, from any process, moves its generation: list_connectors keeps its read until it moves
+-- every write to the connectors, from any process, moves its generation (the writer's marks): list_connectors keeps its read until it moves
 CREATE TABLE IF NOT EXISTS change_gen (Tbl TEXT PRIMARY KEY, Gen INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('connector', 0);
-CREATE TRIGGER IF NOT EXISTS connector_gen_ins AFTER INSERT ON connector BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='connector'; END;
-CREATE TRIGGER IF NOT EXISTS connector_gen_upd AFTER UPDATE ON connector BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='connector'; END;
-CREATE TRIGGER IF NOT EXISTS connector_gen_del AFTER DELETE ON connector BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='connector'; END;
 CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT, Description TEXT, UpdatedBy TEXT);
 CREATE TABLE IF NOT EXISTS deleted (DeletedId INTEGER PRIMARY KEY, Kind TEXT, Title TEXT, DataJson TEXT, DeletedAt REAL, KeepUntil REAL);
 -- (the notes table, `memory`, is gone: an older install's rows are read into memory_line once and the table dropped - memory.migrate)
@@ -1752,60 +1878,15 @@ class SQLiteStore:
             kept = self.cx.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sent_to'").fetchone()
             for sql in SENT_TO: self.cx.execute(sql)
             if not kept: self.cx.execute(f"INSERT OR IGNORE INTO sent_to {_sent_rows('o', 'message o, ')}")     # ...the mail written before it was kept
-            for table in PROCESSING_DIRTY_TABLES:
-                for action in ('INSERT', 'UPDATE', 'DELETE'):
-                    self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_{table}_{action.lower()}
-                        AFTER {action} ON {table} BEGIN
-                          UPDATE processing_reconcile_state
-                          SET DirtyGeneration=DirtyGeneration+1 WHERE Singleton=1;
-                        END''')
-            # WHO IS TRUSTED moves with these writes, from any process (origin.hold keeps each task's judged hold under this generation)
+            # WHO IS TRUSTED moves with what the trust rules read (TRUST_INPUTS), from any process (origin.hold keeps each task's judged hold under
+            # this generation) - marked by the writer that wrote it (_Writer._flush), as the rail's, the census's and the connection cards' are
             self.cx.execute("INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('trust', 0)")
             self.cx.execute('CREATE TABLE IF NOT EXISTS origin_hold (TaskId INTEGER PRIMARY KEY, Sig TEXT, HoldJson TEXT)')
-            # ...a setting only where its value moved, and none a pile never reads (a stamp the store rewrites as it opens left every hold stale)
-            blind = lambda r: ' AND '.join(f"{r}.Name NOT LIKE '{k}%'" for k in PILE_BLIND_SETTINGS)
-            for table, cols in TRUST_INPUTS:
-                if cols.startswith('-'):
-                    but = {c.strip() for c in cols[1:].split(',')}
-                    cols = ', '.join(r[1] for r in self.cx.execute(f'PRAGMA table_info({table})') if r[1] not in but)
-                # ...an update trigger's columns move with this list and with the table's own (an older one kept firing on all of them)
-                self.cx.execute(f'DROP TRIGGER IF EXISTS trust_gen_{table}_update')
-                for action in ('INSERT', 'UPDATE', 'DELETE'):
-                    of = f' OF {cols}' if action == 'UPDATE' and cols not in ('', 'blind') else ''
-                    row = 'OLD' if action == 'DELETE' else 'NEW'
-                    cond = '' if cols != 'blind' else f' WHEN {blind(row)}' + (' AND OLD.Value IS NOT NEW.Value' if action == 'UPDATE' else '')
-                    self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS trust_gen_{table}_{action.lower()} AFTER {action}{of} ON {table}{cond}
-                        BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='trust'; END''')
-            # ...ONE STATEMENT A WRITE (the judge, round 3: every press counted each Rev bump twice - an update's old and new task each its own
-            # statement, a write to another task's audit or another setting a statement that did nothing): the old and the new row's task in one
-            # insert, and a row that is no task's chat input never enters the trigger
-            for action in ('insert', 'update', 'delete'): self.cx.execute(f'DROP TRIGGER IF EXISTS chat_rev_heard_{action}')   # ...CHAT_MOVED
-            for table, of, only in CHAT_INPUTS:
-                for action in ('INSERT', 'UPDATE', 'DELETE'):
-                    rs = {'INSERT': ['NEW'], 'DELETE': ['OLD'], 'UPDATE': ['NEW', 'OLD']}[action]
-                    ids = ' UNION '.join(f"SELECT {of.format(r=r)} AS x{' WHERE ' + only.format(r=r) if only else ''}" for r in rs)
-                    when = f" WHEN {' OR '.join(only.format(r=r) for r in rs)}" if only else ''
-                    self.cx.execute(f'DROP TRIGGER IF EXISTS chat_rev_{table}_{action.lower()}')
-                    self.cx.execute(f'CREATE TRIGGER chat_rev_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN '
-                                    f'INSERT INTO chatlog_task (TaskId, Rev) SELECT x, 1 FROM ({ids}) WHERE x IS NOT NULL ON CONFLICT(TaskId) DO UPDATE SET Rev=Rev+1; END')
-            setting_names = ','.join("'" + name + "'" for name in PROCESSING_DIRTY_SETTINGS)
-            self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_setting_insert
-                AFTER INSERT ON setting WHEN NEW.Name IN ({setting_names}) BEGIN
-                  UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1 WHERE Singleton=1;
-                END''')
-            self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_setting_update
-                AFTER UPDATE ON setting WHEN OLD.Name IN ({setting_names}) OR NEW.Name IN ({setting_names}) BEGIN
-                  UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1 WHERE Singleton=1;
-                END''')
-            self.cx.execute(f'''CREATE TRIGGER IF NOT EXISTS processing_dirty_setting_delete
-                AFTER DELETE ON setting WHEN OLD.Name IN ({setting_names}) BEGIN
-                  UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1 WHERE Singleton=1;
-                END''')
-            from . import processing_rail, processing_membership
+            from . import processing_rail
             # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
             if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:
                 self.cx.execute('ALTER TABLE processing_dirty_row ADD COLUMN Tbl TEXT')
-            processing_rail.install(self.cx, PROCESSING_DIRTY_SETTINGS)
+            processing_rail.install(self.cx, CHAT_INPUTS)
             # what the census reads, apart from what readers need to see (processing_membership.CENSUS_INPUTS);
             # -1 never equals a generation, so a database new to these columns runs its next census in full
             rscols = {r[1] for r in self.cx.execute('PRAGMA table_info(processing_reconcile_state)')}
@@ -1814,7 +1895,6 @@ class SQLiteStore:
             if 'CensusGeneration' not in rscols:
                 self.cx.execute('ALTER TABLE processing_reconcile_state ADD COLUMN CensusGeneration INTEGER NOT NULL DEFAULT -1')
             if 'CensusMark' not in rscols: self.cx.execute('ALTER TABLE processing_reconcile_state ADD COLUMN CensusMark INTEGER')
-            processing_membership.install_census_triggers(self.cx)
             try: self.cx.execute(KB_FTS); self.kb_fts = True
             except sqlite3.OperationalError as e:
                 self.kb_fts = False; logger.warning(f'no FTS5 in this sqlite build - knowledge search falls back to LIKE: {e}')
@@ -2458,7 +2538,7 @@ class SQLiteStore:
             if self.cx.in_transaction: self.cx.rollback()
             raise
     def _clear_stale(self):
-        if self.cx.in_transaction:
+        if self.cx.in_transaction and not self.cx.__dict__.get('held'):
             logger.warning('store: a failed write had left a transaction open - rolled back before BEGIN'); self.cx.rollback()
     def _patch_poll_state(self, table, row_id, *, config_set=None, config_remove=(),
                           expect_fields=None, expect_config=None, last_polled_at=_POLL_UNSET):
@@ -2508,10 +2588,9 @@ class SQLiteStore:
                 # ...NOR IN WHO IS TRUSTED (2026-11-27): a checkpoint, a cursor or the signature read off Sent mail is no rule's input, but it
                 # lands in ConfigJson, which is (TRUST_INPUTS) - every mail poll moved change_gen 'trust' and the next rail judged every
                 # open task's hold again. The one road for poll metadata keeps the generation where it stood, in the same transaction
-                gen = self.cx.execute("SELECT Gen FROM change_gen WHERE Tbl='trust'").fetchone()
                 self.cx.execute(f"UPDATE {table} SET {','.join(assignments)} WHERE {key}=?",
                                 [*values, row_id])
-                if gen is not None: self.cx.execute("UPDATE change_gen SET Gen=? WHERE Tbl='trust'", (gen[0],))
+                self.cx.unmark('trust')
                 self.cx.commit()
                 self._writes += 1
                 # Watermarks and poll checkpoints do not participate in a processing item.
@@ -2546,7 +2625,45 @@ class SQLiteStore:
             yield
         finally:
             held, self._poke_held = self._poke_held, None
-            for kinds, payload in held.values(): self._poke(*kinds, **payload)
+            # ...stamped as they go (live.stamp): one held while its transaction was open had none, and is stamped now it has landed
+            for kinds, payload in held.values(): self._poke(*kinds, **{k: v for k, v in payload.items() if k != 'seq' or v is not None})
+    @contextlib.contextmanager
+    def one_write(self):
+        """ONE ACTION OF HIS, ONE TRANSACTION (the owner, 2026-12-09: "why does typing a line take 245 database writes, it should be one no?"):
+        what every road inside writes lands at once, with its marks, or not at all - a road's own BEGIN is a savepoint in it and its COMMIT that
+        savepoint's release (_Writer) - and its wake-ups go once it has. Re-entrant on the thread that holds it. The store's lock is held
+        throughout, so nothing inside waits on another thread that needs it."""
+        if self.lock._is_owned() and self.cx.__dict__.get('held'): yield; return
+        with self.one_poke():
+            with self.lock:
+                self._clear_stale(); self.cx.__dict__.update(held=True, after=[])
+                try: yield
+                except BaseException:
+                    self.cx.__dict__.update(held=False, sps=[], after=[]); self.cx.rollback(); raise
+                after = self.cx.__dict__['after']; self.cx.__dict__.update(held=False, sps=[], after=[])
+                if self.cx.in_transaction: self.cx.commit(); self._writes += 1
+            for f in after: f()
+    @contextlib.contextmanager
+    def outside(self):
+        """WHAT LEAVES THE COMPUTER, OR WAITS ON ANOTHER THREAD, RUNS OUTSIDE HIS ONE TRANSACTION: inside one_write what is written so far lands
+        first - a claim is on the record before the act it claims, so a restart under it knows (locked rule 2) - its wake-ups go, and the act runs
+        with the store's lock let go, never holding every other press behind a far side's answer, nor waiting on a thread that waits on the lock.
+        What the press writes after it is its one transaction after the act. Outside one_write, or inside a road's own step, it changes nothing."""
+        d = self.cx.__dict__
+        if not (d.get('held') and self.lock._is_owned()) or d.get('sps') or self.lock._depth != 1: yield; return
+        after, d['held'] = d.get('after', []), False
+        if self.cx.in_transaction: self.cx.commit(); self._writes += 1
+        if (held := getattr(self, '_poke_held', None)):
+            self._poke_held = {}
+            for kinds, payload in held.values(): self._poke(*kinds, **{k: v for k, v in payload.items() if k != 'seq' or v is not None})
+        self.lock.release()
+        try: yield
+        finally: self.lock.acquire(); self._clear_stale(); d.update(held=True, after=after, sps=[])
+    def after_write(self, f):
+        """`f` once what this thread writes is in: at once, or - inside one_write - after its one commit, its lock let go (a thread it starts
+        reads what was written, and never waits on the lock the write holds)."""
+        if self.lock._is_owned() and self.cx.__dict__.get('held'): self.cx.__dict__['after'].append(f)
+        else: f()
 
     def _poke(self, *kinds, **payload):
         """Wake the UI. A write that does not change what a tab is looking at stays quiet."""

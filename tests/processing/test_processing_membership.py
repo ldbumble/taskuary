@@ -93,10 +93,8 @@ def test_all_raw_projection_tables_have_atomic_dirty_triggers_and_rollback_is_cl
     store.reconcile_processing_membership(fixed_now=NOW)
     complete = store.processing_reconcile_status()
 
-    triggers = {row[0] for row in store.cx.execute('''SELECT name FROM sqlite_master
-        WHERE type='trigger' AND name LIKE 'processing_dirty_%' ''')}
-    for table in PROCESSING_DIRTY_TABLES:
-        assert {f'processing_dirty_{table}_{action}' for action in ('insert', 'update', 'delete')} <= triggers
+    # ...every table's write moves the generation once, marked by the writer (store._Writer._flush) where a trigger did it once a row
+    assert set(PROCESSING_DIRTY_TABLES) >= {'task', 'message', 'review', 'idea', 'attachment', 'run', 'route', 'funnel_state', 'comment', 'task_artifact'}
 
     columns = {
         'task': ('TaskId', task), 'message': ('MessageId', mid),

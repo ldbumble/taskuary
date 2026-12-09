@@ -4205,7 +4205,8 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     # ...and a write-up running for this task (writeup.py) finishes first: a close from anywhere - the task page, the chat, an
     # operation - never ends the session before its transcript is harvested, and lands on what the write-up left
     from . import writeup
-    if not writeup.in_job(): writeup.wait_for(tid)
+    if not writeup.in_job():
+        with store.outside(): writeup.wait_for(tid)
     t = store.get_task(tid) or {}
     if not t: return False
     closed = t.get('Status') in ('done', 'dropped')
@@ -4232,7 +4233,7 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
         from . import terminal
         s = terminal.session_for(tid, store)
         if s and getattr(s, 'alive', False):
-            terminal.close(s.sid)
+            with store.outside(): terminal.close(s.sid)
             store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
     except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
     # ...and what his press kept running for it (a server, serve.py) ends with it: nothing of a closed task's runs on

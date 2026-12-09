@@ -621,7 +621,8 @@ def _heard(store, tid: int, new: list, at: float) -> None:
     # marked it done" from two weeks before under that mail)
     if presses:
         top = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
-        presses = {r: m for r, m in presses.items() if _row(store, tid, f'p:{r}') or _when(m['createdAt']) >= top}
+        have = _keys(store, tid, [f'p:{r}' for r in presses])
+        presses = {r: m for r, m in presses.items() if f'p:{r}' in have or _when(m['createdAt']) >= top}
     # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
@@ -1907,8 +1908,13 @@ class ending:
 
 
 def _job(store, tid: int, whole: int) -> None:
-    "One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after."
-    (catch_up if whole else advance)(store, tid)
+    """One pass of the worker on task `tid` (advance_soon): its cards; with `whole` the log caught up; with REST the chat at rest written after.
+    A pass over its cards is one transaction (store.one_write): a card pressed or moved past is written as it now stands, and settled, at once."""
+    if whole:
+        catch_up(store, tid)
+    else:
+        with store.one_write(): advance(store, tid)
+    if whole == REST: rest(store, tid)
     if whole == REST: rest(store, tid)
 
 

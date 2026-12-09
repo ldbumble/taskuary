@@ -1399,7 +1399,8 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     if not ok: raise RuntimeError(f'refused at execution: {why}')
     tid, a = rv.get('TaskId'), p['action']
     before = (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
-    try: out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
+    try:
+        with store.outside(): out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
     except Exception as e:                  # ...the act itself ran and failed (verdicts settles its card), never a refusal before it ran
         try: e.ran = True
         except AttributeError: pass
@@ -1423,7 +1424,7 @@ def go_on(store, rv: dict, out: dict) -> None:
     p = _draft(rv); a = p.get('action')
     if isinstance(p.get('flow_run'), dict) and a in ('run_tool', 'repair_workflow'):
         from . import flow, workflows
-        workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None))
+        store.after_write(lambda: workflows._spawn(lambda: flow.resume(store, p['flow_run'], out if a == 'run_tool' else None)))
 
 
 def _keep_skill(store, p: dict) -> dict:

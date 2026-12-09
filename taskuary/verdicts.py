@@ -463,14 +463,17 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         if rv.get('Kind') != 'action' and not rv.get('Batch'):
             from . import asks
             new = outgoing or anew or rv.get('Kind') == 'slot'
-            try: asks.watch_reply(store, rv, attempted['body'], to=(_went_to(store, rv, attempted) or list(sent.get('to') or [])) if new else None)
-            except Exception as e: logger.warning(f'the reply watch did not start on review {rid}: {e}')
+            to = (_went_to(store, rv, attempted) or list(sent.get('to') or [])) if new else None
+            def watch():
+                try: asks.watch_reply(store, rv, attempted['body'], to=to)
+                except Exception as e: logger.warning(f'the reply watch did not start on review {rid}: {e}')
+            store.after_write(watch)                    # ...its thread reads what this press wrote: started once it is in
         return {'ok': True, 'status': attempted['status'], 'sent': sent, 'send_error': None,
                 'delivery': 'reconciled' if reconciled else 'sent'}
 
     try:
         if claim['previous'] in ('unknown', 'sending'):
-            checked = _reconcile_snapshot(store, attempted)
+            with store.outside(): checked = _reconcile_snapshot(store, attempted)
             if checked['state'] == 'sent': return confirmed(checked['sent'], True)
             # SEND ANYWAY (2026-10-18): a provider that keeps no receipt (plain SMTP) never answers "absent", and every press of Send
             # or Try again answered "nothing was sent again" - a loop with no way out. Only the owner's own Send anyway goes past it.
@@ -497,14 +500,14 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
                 store.audit('review', rid, verb, actor, detail={'kind': rv.get('Kind'), 'sent': False, 'blocked': block})
                 return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': error, 'send_fix': fix, 'delivery': 'failed'}
         try:
-            sent = send_fn(attempted) if send_fn is not None else _send_snapshot(store, attempted)
+            with store.outside(): sent = send_fn(attempted) if send_fn is not None else _send_snapshot(store, attempted)
         except Exception as e:
             if isinstance(e, outbound.UNKNOWN_ERRORS) and outbound.delivery_uncertain(e):
-                checked = _reconcile_snapshot(store, attempted)
+                with store.outside(): checked = _reconcile_snapshot(store, attempted)
                 if checked['state'] == 'sent': return confirmed(checked['sent'], True)
                 return unknown(f'the provider did not answer ({str(e)[:120]}); {checked.get("reason") or "no delivery receipt is available"}')
             if outbound.delivery_uncertain(e):
-                checked = _reconcile_snapshot(store, attempted)
+                with store.outside(): checked = _reconcile_snapshot(store, attempted)
                 if checked['state'] == 'sent': return confirmed(checked['sent'], True)
                 return unknown(f'the provider did not establish delivery ({str(e)[:120]})')
             # said in words, once (failures.classify): a mail server's raw answer is its bookkeeping, not the owner's sentence
@@ -526,8 +529,9 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
     finally:
         if not finished:
             # KeyboardInterrupt, cancellation and failed bookkeeping cannot turn an
-            # interrupted attempt into a fresh send. SIGKILL is recovered from SQLite.
-            store.finish_review_delivery(rid, token, 'unknown', reason='Delivery unknown after an interrupted attempt; verify with the provider before retrying.')
+            # interrupted attempt into a fresh send. SIGKILL is recovered from SQLite. On the record by itself: the press's one transaction
+            # is undone by what interrupted it, and this must stand
+            with store.outside(): store.finish_review_delivery(rid, token, 'unknown', reason='Delivery unknown after an interrupted attempt; verify with the provider before retrying.')
 
 
 # A REPLY NO LONGER NEEDED IS GONE (the owner, 2026-11-09, said ~40 times: "if we respond show on left side and then agent reevaluates if
@@ -662,7 +666,7 @@ def _settle_task_after_sent_reply(store, rv: dict, actor: str, was_sent: bool):
     if kind == 'clarification':
         from . import terminal
         session = terminal.session_for(task_id)
-        stopped = bool(session and getattr(session, 'alive', False) and terminal.close(session.sid))
+        with store.outside(): stopped = bool(session and getattr(session, 'alive', False) and terminal.close(session.sid))
         if task.get('Status') not in ('done', 'dropped'):
             store.update_task(task_id, {'Status': 'waiting'}, actor)
         if stopped:
@@ -727,29 +731,33 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'send_error': 'only a routine\'s own write step can be always approved - nothing was run'}
     # ...A LETTER FROM HIS OTHER PROFILE'S MAILBOX MOVES ITS TASK THERE AT HIS SEND (workstreams.moved_by, the owner's OK 2026-11-27): the move
     # first, as his picker makes it, so the send leaves as the moved task's; one refused before anything went puts it back
+    # ...HIS PRESS IS ONE TRANSACTION (the owner, 2026-12-09: "it should be one no?"): what it decides, records and ticks lands at once - an act that
+    # leaves the computer runs between its claim and its result, each on the record as it happens (store.outside); his agent is told after it
     from . import workstreams
-    was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
-    out = _decide(store, rv, verb_in, *a, **kw)
-    if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
-    if always and out.get('ok'):
-        from . import flow
-        out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
-    # ...his answer on a proposed card is written down for the one rule (gate): the same card raised again after his no is refused as his.
-    # A held act's own gate writes its own (perform, declined)
-    if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit', 'reject'):
-        from . import gate, proposals
-        if proposals._action(rv) not in proposals.HELD_ACTS:
-            gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))], 'dismissed' if verb_in == 'reject' else 'approved')
-    # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card)
+    with store.one_write():
+        was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
+        out = _decide(store, rv, verb_in, *a, **kw)
+        if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
+        if always and out.get('ok'):
+            from . import flow
+            out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
+        # ...his answer on a proposed card is written down for the one rule (gate): the same card raised again after his no is refused as his.
+        # A held act's own gate writes its own (perform, declined)
+        if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit', 'reject'):
+            from . import gate, proposals
+            if proposals._action(rv) not in proposals.HELD_ACTS:
+                gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))], 'dismissed' if verb_in == 'reject' else 'approved')
+        # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
+        went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
+        if went:
+            from . import card
+            try: card.went(store, rv)
+            except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: it went, and its to-do was not ticked - {e}")
+    # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
+    # his press is in
     if out.get('ok') and verb_in in ('approve', 'edit', 'reject') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner' and rv.get('ReviewId'):
         from . import learning
         learning.from_card(store, rv['ReviewId'])
-    # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
-    went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
-    if went:
-        from . import card
-        try: card.went(store, rv)
-        except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: it went, and its to-do was not ticked - {e}")
     # ...and a card a call of its agent waits on is that call's answer (presswait.holding): its press wakes nobody - what came of it is the answer
     from . import presswait
     if QUIET.get() or presswait.holding(rv.get('ReviewId')): return out

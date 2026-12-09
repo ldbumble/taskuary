@@ -3845,6 +3845,34 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # all: a line held behind a stranger's Trust keeps the task's copy too, and a line whose only file was no upload is empty, and said so
     files = outputs.take_in(tid, files) if files else files
     if not text and not files: raise ValueError('empty message')
+    # ...ALL OF IT ONE TRANSACTION (the owner, 2026-12-09: "why does typing a line take 245 database writes, it should be one no?"): the task opened
+    # again, his line kept, heard where it stands, the turn begun under it, a card it moves past set aside and the question it answers answered
+    # land together (store.one_write) - no read sees one without the rest, nor his line with no turn starting under it, nor that turn with no
+    # start behind it (turnend.start). Kept first, it is heard with its words (chatlog._heard)
+    from . import presswait
+    begun = [False]
+    try:
+        with store.one_write(): t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
+    except Exception:
+        if begun[0]: answered(tid, every=True, store=store)
+        raise
+    if line_id is None: return wid                          # ...held behind a stranger's Trust (origin.keeps_him): kept, no turn
+    # ...AND WHERE A CALL OF ITS AGENT IS HELD AT A CARD (agenttools.held) HIS LINE IS THAT CALL'S ANSWER: his answer to its question, or the chat
+    # moving past the card it waits at (proposals.set_aside_drafts) - heard as the call is let go, drawn under its card, and never a turn or a
+    # steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude, and on Codex a
+    # prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
+    if answers is not None and (presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv'))):
+        take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True, store=store)
+        return {'kept': wid, 'answered': True}
+    if not wait:
+        store.after_write(threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start)
+        return {'kept': wid}
+    return _start_line(store, tid, t, text, files, actor, line_id, wid, kw)
+
+
+def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list):
+    """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
+    question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
     # ...AND WHAT HE TYPES STARTS THE GENERAL AGENT on a task of another kind - a reply, his own list's (the owner, 2026-11-06: no separate Send
@@ -3861,7 +3889,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     watch.stop(store, tid, actor)
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
-    if (h := origin.keeps_him(store, tid)): return {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}
+    if (h := origin.keeps_him(store, tid)): return t, None, {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}, None
     # ...A TASK HE TYPES INTO IS HIS TO END (selfclose.claim, as a session he opened): its agent answers and waits - told to close the task when
     # finished, a coding agent spent a plain question's answer on wrapping up (the recorded walk, 2026-11-11)
     if not handles(t):
@@ -3875,36 +3903,15 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # ...AND HIS LINE NEVER WAITS ON IT (the owner's live task, 2026-11-12: a chat poll held its lock, the start waited 45 s on it and was
     # refused, and his line came back red with "messages are still syncing ... try again" glued to it): the line is kept and heard first,
     # the sync runs in the start (_start_line), and a sync that cannot be done goes on from what is stored, said in one plain line
-    # ...AT WORK BEFORE THE LINE IS KEPT: keeping it tells every screen to read, and a read between the two drew his line with nothing at work
-    # under it, so the next line he typed was taken as one sent to an agent at rest (the recorded walk, 2026-11-11)
     # ...AN AGENT AT REST HEARS IT NOW (the owner, 2026-11-11: "where the agent listens to it is where it shows"): the line begins its turn, so it
     # stands in the chat from the press with the turn under it; one sent while a turn works waits by the box until a road takes it (take_kept)
-    # ...HEARD BEFORE IT IS KEPT (the owner, 2026-11-11: "dots above the prompt starting going"): keeping it tells every screen to read, and a
-    # read between the two had his line by the box, unheard, with the answer above it marked at work
-    # ...HIS LINE, AND THE START UNDER IT, IN ONE STEP (the store's lock): no read sees his line with no turn starting under it, nor that turn
-    # with no start behind it (turnend.start)
-    from . import conversation
-    with store.lock:
-        if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
-        turnend.start(store, tid, behind=not rest)
-    try: wid = wait_line(store, tid, text, files, line_id)
-    except Exception: answered(tid, every=True, store=store); conversation.unhear(store, tid, [line_id]); raise
+    from . import conversation, workerstate as ws
+    wid = wait_line(store, tid, text, files, line_id)
+    if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
+    turnend.start(store, tid, behind=not rest); begun[0] = True
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
-    if text and not built:
-        from . import presswait, workerstate as ws
-        # ...AND WHERE A CALL OF ITS AGENT IS HELD AT A CARD (agenttools.held) HIS LINE IS THAT CALL'S ANSWER: his answer to its question, or the
-        # chat moving past the card it waits at (proposals.set_aside_drafts) - heard as the call is let go, drawn under its card, and never a
-        # turn or a steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude,
-        # and on Codex a prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
-        answers = ws.line_answers(store, tid, text, actor)
-        if presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv')):
-            take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True, store=store)
-            return {'kept': wid, 'answered': True}
-    if not wait:
-        threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start()
-        return {'kept': wid}
-    return _start_line(store, tid, t, text, files, actor, line_id, wid, kw)
+    return t, line_id, wid, ws.line_answers(store, tid, text, actor) if text and not built else None
 
 
 def _start_behind(store, tid, t, *a):

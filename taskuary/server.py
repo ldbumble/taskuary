@@ -4784,8 +4784,9 @@ def open_reply(mid: int, body: OpenReplyBody = None):
     promise = store.promise_task(mid) if (m.get('Status') == 'context' or m.get('Direction') == 'out') else None
     body = body or OpenReplyBody()
     if body.write and body.own and not (promise or m.get('TaskId')): return _own_reply(m, body.text)
-    tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
-    if body.write:
+    if not body.write: return _ask_reply(m, mid, promise, body)
+    with store.one_write():
+        tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
         # ...and answering a thread its last reply closed is work again (TQ-0426): the task comes back, where its card is seen
         if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): store.update_task(tid, {'Status': 'waiting'}, ACTOR)
         rv = store.pending_review(tid)
@@ -4793,9 +4794,18 @@ def open_reply(mid: int, body: OpenReplyBody = None):
                                                           'Reason': 'you opened a reply on this message'})
         if str(m.get('Channel') or '').lower() == 'email' and not store.review_envelope(rid) and (env := outbound.reply_envelope(store, m)):
             store.set_review_envelope(rid, env)
-        return {'reviewId': rid, 'taskId': tid, 'ref': task_ref(tid)}
+    return {'reviewId': rid, 'taskId': tid, 'ref': task_ref(tid)}
+
+
+def _ask_reply(m: dict, mid: int, promise, body) -> dict:
+    """His Reply as his line to the task's agent: the task made where there is none and his line taken on it - ONE TRANSACTION (store.one_write,
+    the owner, 2026-12-09: "it should be one no?"), the agent's start behind it."""
+    from . import concierge, general
     said = (body.instruction or '').strip() or buttons.label(body.verb if body.verb in ('reply', 'redraft') else 'reply')
-    try: how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False, built=not (body.instruction or '').strip())
+    try:
+        with store.one_write():
+            tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
+            how = general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False, built=not (body.instruction or '').strip())
     except (ValueError, RuntimeError) as e: raise HTTPException(422, str(e))
     text = f'Asked the agent on {task_ref(tid)} - its card lands in the task.'
     concierge.settle(store, body.line, text, True)
@@ -7506,14 +7516,17 @@ def funnel_settle(body: SettleBody):
     from . import concierge, funnel, general
     # `read` rides only on 'surfaced': the Assistant Game's Next is the chat's Next - shown is read (2026-09-06)
     # `shown`: the card's {key: view_revision}, so what landed after it was drawn stays unread (funnel.settle)
-    try: out = funnel.settle(store, body.key, body.verb, ACTOR, body.hours, read=body.read and body.verb == 'surfaced', shown=body.shown)
+    # ...HIS PRESS, AND THE BADGE IT WEARS, ONE TRANSACTION (store.one_write, the owner 2026-12-09: "it should be one no?")
+    try:
+        with store.one_write():
+            out = funnel.settle(store, body.key, body.verb, ACTOR, body.hours, read=body.read and body.verb == 'surfaced', shown=body.shown)
+            # ...and the card wears what its press did, from the server too, so a reload draws it: "All read, next" on an fyi batch folded with
+            # its badge on the page and lost it on the next read - this road, not Next's, is the one its button takes (concierge._stamp_next)
+            # ...a button's own word, never free text: anything else is not a press of this app's
+            if body.verb in ('done', 'later', 'skip') and body.pressed and body.pressed in buttons.labels():
+                concierge._stamp_next(store, general.dock_task(store, ACTOR)[0]['TaskId'], body.key, body.pressed)
     except ValueError as e: raise HTTPException(422, str(e))
     if body.verb in ('done', 'later', 'skip'):                              # settled: the row leaves the rail; the table is the walk's (railwalk)
-        dock = general.dock_task(store, ACTOR)[0]['TaskId']
-        # ...and the card wears what its press did, from the server too, so a reload draws it: "All read, next" on an fyi batch folded with
-        # its badge on the page and lost it on the next read - this road, not Next's, is the one its button takes (concierge._stamp_next)
-        # ...a button's own word, never free text: anything else is not a press of this app's
-        if body.pressed and body.pressed in buttons.labels(): concierge._stamp_next(store, dock, body.key, body.pressed)
         # ...answered with the rail it can have at once, as the walk's light answer is: forced, Mark done waited out a whole rebuild of a
         # rail its own write had just made stale (6 s p50, 48 s at 300 mails, 2026-11-24). Nothing warm, nothing rides: the page reads it behind
         out = {**out, 'pile': _pile_along(only=body.only, fyi=body.fyi, force=False, since=body.since) if funnel.warm(store) else None}

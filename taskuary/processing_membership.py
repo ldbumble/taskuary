@@ -84,8 +84,8 @@ def _grouped_messages_sql(cur, among='1', among_params=()):
 # What the census reads, column by column - and so the only writes that can change its answer. Every other
 # write still bumps DirtyGeneration (PROCESSING_DIRTY_TABLES, which the readers' freshness rests on), but
 # re-running an identical census for a task's Status, a route or a funnel_state row held store.lock 1-4 s
-# every few seconds on a real mailbox (the owner's console, 2026-10-28). These triggers bump
-# MembershipGeneration instead, and a census that finds it where the last clean census left it
+# every few seconds on a real mailbox (the owner's console, 2026-10-28). A write to these bumps
+# MembershipGeneration instead (the writer's marks, store._Writer._flush), and a census that finds it where the last clean census left it
 # (CensusGeneration) skips the pass: same inputs, same membership. None means any UPDATE counts.
 # A column the census starts reading must be added here - test_census_skips_what_cannot_move_it pins it.
 CENSUS_INPUTS = {
@@ -99,30 +99,6 @@ CENSUS_INPUTS = {
     'processing_member': None, 'processing_alias': None, 'processing_relation': None,
 }
 CENSUS_SETTINGS = ('processing_membership_rules',)
-_BUMP = 'UPDATE processing_reconcile_state SET MembershipGeneration=MembershipGeneration+1 WHERE Singleton=1;'
-
-
-def census_triggers():
-    """CREATE TRIGGER statements bumping MembershipGeneration on every write the census can see."""
-    out = []
-    for table, cols in CENSUS_INPUTS.items():
-        for action in ('INSERT', 'UPDATE', 'DELETE'):
-            when = f" WHEN {' OR '.join(f'OLD.{c} IS NOT NEW.{c}' for c in cols)}" if action == 'UPDATE' and cols else ''
-            out.append(f'CREATE TRIGGER IF NOT EXISTS census_dirty_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN {_BUMP} END')
-    names = ','.join(f"'{n}'" for n in CENSUS_SETTINGS)
-    for action, rows in (('INSERT', ('NEW',)), ('UPDATE', ('OLD', 'NEW')), ('DELETE', ('OLD',))):
-        when = ' OR '.join(f'{r}.Name IN ({names})' for r in rows)
-        out.append(f'CREATE TRIGGER IF NOT EXISTS census_dirty_setting_{action.lower()} AFTER {action} ON setting WHEN {when} BEGIN {_BUMP} END')
-    return out
-
-
-def install_census_triggers(cx):
-    """Create the triggers, replacing any whose stored text is not today's (a column added above must reach old installs)."""
-    have = dict(cx.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'census_dirty_%'"))
-    for sql in census_triggers():
-        name, want = sql.split()[5], sql.replace(' IF NOT EXISTS', '', 1)
-        if name in have and have[name] != want: cx.execute(f'DROP TRIGGER {name}')
-        cx.execute(sql)
 
 
 def census_current(cur):

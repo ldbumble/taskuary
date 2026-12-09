@@ -229,16 +229,19 @@ def test_the_trigger_names_every_connector_column_but_the_stamp(db):
 
 
 def test_an_install_made_before_the_when_gets_it(tmp_path):
+    """An install from before the row marks were one trigger a table (its rail trigger with no WHEN, the generation triggers beside it) has
+    them taken off and today's put on as it opens; a second open leaves every trigger as it is."""
     path = str(tmp_path / 'old.db')
     s = SQLiteStore(path)
-    s.cx.execute('DROP TRIGGER rail_dirty_connector_update')
     s.cx.execute("CREATE TRIGGER rail_dirty_connector_update AFTER UPDATE ON connector BEGIN "
                  "INSERT INTO processing_dirty_row(Kind, LocalId) VALUES ('connector', NEW.ConnectorId); END")
+    s.cx.execute("CREATE TRIGGER trust_gen_review_update AFTER UPDATE ON review BEGIN UPDATE change_gen SET Gen=Gen+1 WHERE Tbl='trust'; END")
     s.cx.commit(); s.close()
     s = SQLiteStore(path)
     triggers = lambda: {r[0]: r[1] for r in s.cx.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger'")}
     before = triggers()
-    assert ' WHEN ' in before['rail_dirty_connector_update']
+    assert not {'rail_dirty_connector_update', 'trust_gen_review_update'} & set(before)
+    assert ' WHEN ' in before['row_marks_connector_update']
     s.close(); s = SQLiteStore(path)                                   # a second open leaves every trigger as it is
     assert triggers() == before
     s.close()

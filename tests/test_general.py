@@ -171,6 +171,8 @@ class SharedSessionTests(unittest.TestCase):
         with mock.patch.object(llm, 'build_llm', return_value=brain) as build:
             session.close()
             session.close()
+            # ...mined behind the close, never inside it (general.close's learn thread): waited for here
+            for th in [th for th in threading.enumerate() if th.name == f'learn-{tid}']: th.join(10)
         build.assert_called_once()
         self.assertEqual(brain.call_count, 1)
         prompt = brain.call_args.args[1]

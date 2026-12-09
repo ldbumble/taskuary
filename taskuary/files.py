@@ -35,6 +35,7 @@ Both write, which is new here, so three rules are enforced below rather than ass
 """
 import base64, hashlib, io, os, posixpath, re, shutil, stat as statmod
 from contextlib import contextmanager
+from functools import lru_cache
 from datetime import datetime
 from pathlib import Path
 
@@ -271,6 +272,13 @@ def _mapped(cfg) -> str:
 _UNC = re.compile(r'^\\\\(?P<host>[^\\]+)\\(?P<share>[^\\]+)\\?(?P<rest>.*)$', re.S)
 
 
+@lru_cache(1)
+def _my_names() -> frozenset:
+    # ...asked once: getfqdn is a reverse DNS lookup, and on a host with no reverse record (a macOS CI runner) each call took 30 s+
+    import socket
+    return frozenset({'localhost', '.', '?', socket.gethostname().lower(), socket.getfqdn().lower(), (os.environ.get('COMPUTERNAME') or '').lower()})
+
+
 def _here(host: str) -> bool:
     "Is `host` this computer, by any of its names or addresses?"
     import ipaddress, socket
@@ -281,8 +289,9 @@ def _here(host: str) -> bool:
     def loop(a):
         try: return ipaddress.ip_address(a).is_loopback or ipaddress.ip_address(a).is_unspecified
         except ValueError: return False
-    me, got = {'localhost', '.', '?', socket.gethostname().lower(), socket.getfqdn().lower(), (os.environ.get('COMPUTERNAME') or '').lower()}, addrs(h)
-    return h in me or any(map(loop, got)) or bool(got & addrs(socket.gethostname()))
+    if h in ('localhost', '.', '?'): return True
+    got = addrs(h)
+    return any(map(loop, got)) or h in _my_names() or bool(got & addrs(socket.gethostname()))
 
 
 def _where(cfg, key: str = 'path') -> tuple:

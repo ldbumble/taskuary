@@ -1159,15 +1159,15 @@ class TheList(unittest.TestCase):
         the card aside - a greyed card with a dead Approve drawn UNDER the live one the agent raised again, the last thing above the box.
         ONE RULE FOR EVERY CARD (2026-11-12, from his own root rule - a chat only grows at its foot and the live action is the last thing): the
         card he wrote past greys IN ITS OWN PLACE, never moved or copied, and the turn that answers him is told it was set aside because he
-        wrote again - never that he declined - and to raise it again at its end if it is still needed. And his line is heard before it is
-        kept, so no read has it by the box with the answer above it at work."""
+        wrote again - never that he declined - and to raise it again at its end if it is still needed. And his line is kept and heard in his
+        one transaction (store.one_write), so no read has it by the box with the answer above it at work."""
         import json
         from taskuary import proposals
         self.say('Fix the tax rows.', 'l-one'); self.rest()
         step = {'action': 'shell_act', 'sid': general.session_for(self.tid).sid, 'command': 'sqlcmd -Q "UPDATE ledger SET tax = 1"', 'what': 'run an update on the ledger database'}
         rid = proposals.queue(self.s, self.tid, dict(step))['reviewId']
         real, at_keep = general.wait_line, []
-        def keep(store, tid, text, files=None, line_id=None): at_keep.append(conversation.heard(store, tid, 'line', [line_id])); return real(store, tid, text, files, line_id)
+        def keep(store, tid, text, files=None, line_id=None): at_keep.append(bool(store.cx.__dict__.get('held'))); return real(store, tid, text, files, line_id)
         next_second()                       # (his line in a later second than the card: a stamp is a whole second)
         with mock.patch.object(general, 'wait_line', side_effect=keep): self.say('What does that step change?', 'l-two')
         self.rest()

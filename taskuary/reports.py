@@ -165,6 +165,25 @@ def query_only(body: dict) -> dict:
     return {k: v for k, v in (body or {}).items() if (k not in CONNECTION_KEYS or k in keep) and k not in drop and k not in ('_write', '_hand')}
 
 
+def as_taken(cfg: dict, must: bool = False) -> dict:
+    """A CALL AS ITS EXECUTOR TAKES IT, made so once, where it comes in - before it is judged, proposed or run (tools/run, a card's raise):
+    its code under the one field its executor runs (databases.with_statement; `must`: a card with none is no card), and each field its
+    type takes as an object or a list (docsync.tool_fields, the catalogue its manual is written from) given as one. Sent as that object's
+    JSON text it is read as the object; text that is no such JSON is refused by its field's name: ValueError. (The
+    replay, 2026-12-09: `params` sent as JSON text reached the executor and came back as a Python function's name, three times a turn.)"""
+    from .databases import RUNS, with_statement
+    from .docsync import tool_fields
+    cfg = with_statement(cfg, must) if (t := (cfg or {}).get('type')) in RUNS else dict(cfg or {})
+    for k, kind, _ in tool_fields(t)[1] if t in REGISTRY else ():
+        if kind not in ('object', 'list') or not isinstance(v := cfg.get(k), str) or not v.strip(): continue
+        try: got = json.loads(v)
+        except ValueError: got = None
+        if not isinstance(got, dict if kind == 'object' else list):
+            raise ValueError(f"`{k}` is {'an object' if kind == 'object' else 'a list'}, and was given as text that is not one")
+        cfg[k] = got
+    return cfg
+
+
 def run_sqlite(cfg):
     """{"db": "path.db", "query": "SELECT ...", "max_rows": 200} - the local-first database report."""
     cx = ro_sqlite(cfg['db']); cx.row_factory = sqlite3.Row
@@ -630,7 +649,7 @@ def run_database(cfg):
 
 
 def run_aws(cfg):
-    """{"service", "operation", "params", "path"} - any boto3 call with the AWS card's keys."""
+    """{"service": "ec2", "operation": "describe_instances", "params": {}, "path"} - any boto3 call with the AWS card's keys."""
     from .aws import run_aws as _run
     return _run(cfg)
 

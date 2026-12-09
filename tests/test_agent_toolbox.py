@@ -2328,6 +2328,26 @@ def test_every_system_tool_refused_is_answered_with_a_run_system_call_of_its_own
     assert bad == []
 
 
+def test_an_object_field_sent_as_its_json_text_is_read_as_the_object_and_text_that_is_none_is_refused_by_its_name():
+    """The replay, 2026-12-09: an AI told a system tool's `params` was text sent its JSON as text, three times in one turn - each answered with
+    a Python function's name ("_api_call() argument after ** must be a mapping, not str") and a next step that named no field. What a tool
+    type takes as an object is said as one (docsync.tool_fields), read as one where the call comes in, and refused by its field where it is not."""
+    from taskuary import docsync
+    assert dict((f, k) for f, k, _ in docsync.tool_fields('aws')[1])['params'] == 'object'
+    s, got = MemoryStore(), []
+    cid = s.save_connector({'Type': 'aws', 'Name': 'AWS', 'Active': 1, 'Roles': 'report,tool', 'Scope': 'read',
+                            'ConfigJson': json.dumps({'access_key_id': 'k', 'secret_access_key': 'x', 'region': 'us-east-1'})}, 'test')
+    class Cl:
+        def describe_instances(self, **kw): got.append(kw); return {'Reservations': [{'id': 'i-1'}]}
+    call = lambda params: c.post('/api/tools/run', json={'type': 'aws', 'connector_id': cid, 'service': 'ec2', 'operation': 'describe_instances', 'params': params})
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.aws.client', lambda *a, **k: Cl()):
+        ok, bad = call('{"MaxResults": 5}').json(), call('MaxResults=5')
+    assert ok.get('ok') is True and got == [{'MaxResults': 5}], (ok, got)
+    said = json.dumps(bad.json())
+    assert bad.status_code == 422 and '`params`' in said and 'object' in said and '_api_call' not in said and 'mapping' not in said, said
+    assert got == [{'MaxResults': 5}]                # ...and nothing ran on what was refused
+
+
 def test_every_assistant_operation_refused_names_all_it_needs():
     "The Assistant's catalogue (toolcatalog): a call refused for what it lacks names every field it needs - given them, the same call is taken."
     from taskuary import toolcatalog

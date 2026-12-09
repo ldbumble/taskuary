@@ -764,7 +764,7 @@ def refusal_line(why) -> str:
     return f"the proposal was refused: {why or 'it did not validate'}. Fix that and propose it again."
 
 
-from .databases import READS, RUNS, SQL, clause, code, statement, with_statement
+from .databases import READS, RUNS, SQL, clause, code, statement
 def tool_words(store, p: dict) -> str:
     from . import reports, scopes, trackers
     t = str(p.get('type') or '')
@@ -829,8 +829,9 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # credential or a program of its own - which the owner's Approve ran, the body winning over the card (resolve_cfg). A workflow's
     # write is the owner's own saved step and keeps what he saved
     several = ''
-    if p.get('action') == 'run_tool' and p.get('type') in RUNS:      # ...a card that runs code holds it once, under the field its executor runs - or is never shown
-        try: p = with_statement(p, must=True)
+    if p.get('action') == 'run_tool':      # ...a card holds its call as its executor takes it (code once, under its field; an object as one) - or is never shown
+        from .reports import as_taken
+        try: p = as_taken(p, must=True)
         except ValueError as e: several = f'{e} - no card was raised'
     if p.get('action') == 'run_tool' and actor != 'workflow':
         from .connectorcatalog import action_for, keyed

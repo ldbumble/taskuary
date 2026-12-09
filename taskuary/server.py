@@ -9594,8 +9594,8 @@ def tool_run(body: dict, request: Request):
     without the 'tool' role also refuses, and so does one whose Authority sits below what
     the executor needs - running PowerShell on a box is 'admin', reading a table is 'read'."""
     t = (body or {}).get('type')
-    from . import databases
-    try: body = databases.with_statement(body) if t in databases.RUNS else body      # ...judged, proposed and run as the one statement its executor runs
+    from .reports import as_taken
+    try: body = as_taken(body)                   # ...judged, proposed and run as the one call its executor takes
     except ValueError as e: raise HTTPException(422, str(e))
     if t not in REGISTRY:
         from .docsync import not_a_tool

@@ -9,8 +9,8 @@ that name no option are never typed into a chooser.
 
 2026-11-11: ...and never refused either. They were kept with "not_a_choice: coding is waiting on a pick - say one of: ..." and every line
 after them piled up behind the chooser. They are the owner's next line: a terminal's chooser is put down with its own Esc and the words
-typed as any line; under a held request's buttons they wait as a line does and the request stays lit; over ACP there is no screen to
-read a chooser off at all - the agent's own numbered list a turn back was read as one.
+typed as any line; over ACP there is no screen to read a chooser off at all - the agent's own numbered list a turn back was read as one.
+(A permission asked of him through its hook is his questions card: test_permit.)
 """
 import unittest
 from types import SimpleNamespace
@@ -40,10 +40,10 @@ def pane(tid, store, working=True, mode='auto'):
 class Base(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = Factory(self.s).task(title='Fix the export', kind='coding')
-        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear(); ws.HELD.clear()
+        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear()
         self.t = pane(self.tid, self.s); term.SESSIONS['run1'] = self.t
 
-    def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions); ws.HELD.clear()
+    def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions)
 
 
 class HeldAskIsAsking(Base):
@@ -125,35 +125,6 @@ class APermissionIsAPickToo(Base):
         with mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)):
             self.assertTrue(ws.answer(self.s, self.tid, 'p1', 'yes')['delivered'])
         self.assertEqual(typed, ['yes'])
-
-
-class WordsUnderButtonsAreALine(Base):
-    "A held request with buttons (a stranger's permit door, the owner's Allow / Reject): words that name none of them never answer it."
-    def held(self):
-        g = ws.group_key('permit:x'); rid = ws.question_id(g, 1)
-        ws.hold(self.tid, 'run1', g, [rid])
-        ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id=rid, text='The agent wants to use Bash: git push', choices=['Allow', 'Deny'], source='hook')
-        return g, rid
-
-    def test_words_leave_the_hold_waiting_and_are_handed_back_as_a_line(self):
-        g, rid = self.held()
-        self.assertEqual(ws.answer(self.s, self.tid, rid, 'what does it push?')['state'], 'line')
-        self.assertIn(g, ws.HELD, 'the hold still waits on its buttons'); self.assertEqual(len(ws.status(self.s, self.tid)['requests']), 1)
-        out = waitroom.add(self.s, self.tid, 'what does it push?', 'owner')
-        self.assertEqual((out['delivered'], out['state']), (0, 'held_ask')); self.assertNotIn('why', out)
-        self.assertEqual(len(self.s.waiting_notes(self.tid)), 1, 'kept as his line, waiting for the agent')
-
-    def test_a_button_named_in_words_still_presses_it(self):
-        g, rid = self.held()
-        self.assertTrue(ws.answer(self.s, self.tid, rid, 'allow')['delivered'])
-        self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
-
-    def test_the_answer_door_sends_such_words_down_the_line_road(self):
-        from taskuary import general
-        g, rid = self.held(); took = []
-        with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'take_line', side_effect=lambda st, tid, text, *a, **k: took.append((tid, text))):
-            out = server.worker_answer(self.tid, server.WorkerAnswerBody(request_id=rid, text='what does it push?'))
-        self.assertEqual((out, took), ({'delivered': True, 'state': 'line'}, [(self.tid, 'what does it push?')]))
 
 
 class NeverDefaultsToYes(Base):

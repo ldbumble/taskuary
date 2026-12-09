@@ -480,60 +480,16 @@ def question_group(store, t) -> list:
     return [_public_request(e) for e in group_requests(evs, g) if e['RequestId'] in ids]
 
 
-# HELD: an ask a PreToolUse hook is holding open while the owner answers outside the terminal (reasonnet ask_user). The hook
-# waits on the event; answers land in `answers` as they come, and the event is set when every question has one - or
-# when the owner lets the terminal have it (release), when the hook returns nothing and Claude draws its own form.
-HELD = {}
-_HELD_LOCK = threading.Lock()
-
-
-def hold(tid: int, sid: str, group: str, rids: list) -> dict:
-    with _HELD_LOCK:
-        h = HELD[group] = {'tid': tid, 'sid': str(sid), 'rids': list(rids), 'answers': {}, 'released': False, 'event': threading.Event()}
-    return h
-
-
-# SET WHEN TASKUARY STOPS (desktop.Server). uvicorn waits for open requests BEFORE the lifespan shutdown that releases the
-# holds (release_all), so a permit held for the owner held the process open with it (R26, the task 10 live check). Every wait
-# watches this as well as its own event, and lets go the moment the server is told to exit.
+# SET WHEN TASKUARY STOPS (desktop.Server). uvicorn waits for open requests BEFORE the lifespan shutdown, so a permit held for the
+# owner held the process open with it (R26, the task 10 live check). Every wait at a card watches this (presswait.hold), and lets go
+# the moment the server is told to exit.
 STOP = threading.Event()
+def held_for(tid: int) -> list: return []          # general.idle_why's last caller: goes with that line
 # ...and the server itself, so Quit in the browser (POST /api/quit) can tell it to exit. Here and not on desktop.Server: the exe runs
 # desktop.py as __main__, a second copy of that module, and this one is shared by both (2026-10-25)
 SERVER = [None]
 # ...and the desktop window's "come to the front", so Taskuary started again shows this one instead of opening a second (POST /api/window)
 SHOW = [None]
-
-
-def wait_held(group: str, seconds: float, step: float = 1.0) -> dict | None:
-    """Block until the owner answers every question of the group; None on release, timeout or Taskuary stopping."""
-    h = HELD.get(group)
-    if not h: return None
-    end = None if seconds is None else time.monotonic() + seconds
-    while not h['event'].wait(step if end is None else max(0.0, min(step, end - time.monotonic()))):
-        if STOP.is_set() or end is not None and time.monotonic() >= end: break
-    with _HELD_LOCK: HELD.pop(group, None)
-    return None if h['released'] or len(h['answers']) < len(h['rids']) else dict(h['answers'])
-
-
-def held_for(tid: int) -> list:
-    return [g for g, h in list(HELD.items()) if h['tid'] == tid]
-
-
-def release(tid: int) -> bool:
-    """The owner answers in the terminal instead: every ask held for this task lets go, and Claude shows its form."""
-    got = False
-    with _HELD_LOCK:
-        for h in HELD.values():
-            if h['tid'] == tid: h['released'] = True; h['event'].set(); got = True
-    return got
-
-
-def release_all() -> bool:
-    """The app is closing: every held ask and permit lets go - a permit released is a refusal - so the threads holding
-    them return and the process can exit."""
-    with _HELD_LOCK:
-        for h in HELD.values(): h['released'] = True; h['event'].set()
-        return bool(HELD)
 
 
 # WHOSE WORDS AN ANSWER IS (the agent walk, 2026-11-09). The waiting room's own notes - a press that went, a branch that landed - reach an
@@ -551,27 +507,11 @@ def _brief(sess, text):
     threading.Thread(target=go, daemon=True, name='brief').start()
 
 
-def _answer_held(store, tid, h, answers: dict, actor) -> dict:
-    """Answers for a held ask: kept until every question has one, then the hook is let go with all of them."""
-    with _HELD_LOCK:
-        for rid, text in answers.items():
-            if rid in h['rids']: h['answers'][rid] = text
-        done = len(h['answers']) >= len(h['rids'])
-    for rid, text in answers.items():
-        if rid in h['rids']: record(store, tid, h['sid'], 'answered', request_id=rid, text=text, source=said_by(actor))
-    if done:
-        h['event'].set()
-        store.add_comment(tid, actor, 'human', 'Answered the agent: ' + '; '.join(h['answers'][r] for r in h['rids']) + ' - delivered with its question.')
-        store.audit('task', tid, 'worker_answer', actor, detail={'request_ids': h['rids'], 'sid': h['sid'], 'path': 'hook'})
-    return {'delivered': True, 'state': 'delivered' if done else 'noted', 'sid': h['sid'], 'path': 'hook',
-            'left': 0 if done else len(h['rids']) - len(h['answers'])}
-
-
 def _stranger_held(store, tid, rids=()) -> dict:
-    """An answer refused because the task turned a stranger's under a full session (terminal.stranger_now) - a hook's held ask included:
-    letting it go is the agent's next step with full tools. {} when the answer may go.
-    A PERMIT is no relay: Allow/Deny is the owner's own ruling on the one tool call its card shows and puts no words in the session,
-    so answers to permits only always go - held, a stranger's pane sat on its permit with no way left to refuse it."""
+    """An answer refused because the task turned a stranger's under a full session (terminal.stranger_now): letting it go is the agent's
+    next step with full tools. {} when the answer may go.
+    A PERMISSION is no relay: Allow/Deny is the owner's own ruling on the one tool call it shows and puts no words in the session,
+    so answers to permissions only always go - held, a stranger's pane sat on its prompt with no way left to refuse it."""
     from . import terminal as term
     if rids:
         kinds = {e['RequestId']: e['Kind'] for e in events(store, tid) if e['Kind'] in REQUESTS}
@@ -581,15 +521,11 @@ def _stranger_held(store, tid, rids=()) -> dict:
 
 
 def answer_group(store, tid: int, answers: dict, actor: str = 'owner') -> dict:
-    """ALL the answers to one ask, together (request_id -> words). Held by a hook: handed to it. A general agent: one
-    message naming each question. Anything else: each answer on its own road."""
+    """ALL the answers to one ask, together (request_id -> words). A general agent: one message naming each question. Anything else:
+    each answer on its own road."""
     answers = {str(k): ' '.join(str(v or '').split()) for k, v in (answers or {}).items() if str(v or '').strip()}
     if not answers: raise ValueError('say something')
     if (held := _stranger_held(store, tid, list(answers))): return held
-    groups = {group_of(r) for r in answers}
-    for g in groups:
-        h = HELD.get(g) if g else None
-        if h and h['tid'] == tid: return _answer_held(store, tid, h, answers, actor)
     sess = _live(tid)
     evs = events(store, tid)
     open_ids = {e['RequestId'] for e in open_requests(evs)}
@@ -621,7 +557,6 @@ def answer_group(store, tid: int, answers: dict, actor: str = 'owner') -> dict:
     return {'delivered': True, 'state': 'delivered', 'sid': sess.sid}
 
 
-LINE = {'delivered': False, 'state': 'line', 'why': 'those words are your next line to the agent, not an answer to its buttons'}
 PUT_DOWN = .6            # a TUI's chooser closing on Esc, before a line is typed into the box under it
 
 
@@ -655,13 +590,6 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     asked = next((_public_request(e) for e in reversed(evs) if e['Kind'] in REQUESTS and e['RequestId'] == request_id), None)
     if not asked or request_id in answered: return {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'}
     req = asked
-    h = HELD.get(group_of(request_id) or '')
-    # WORDS THAT NAME NONE OF A HELD REQUEST'S BUTTONS ARE NO ANSWER TO IT (the owner, 2026-11-11): typed under an Allow / Deny they were
-    # handed to the hold, which read anything but Allow as a refusal. They are his next line to the agent (LINE: the caller's line road
-    # takes them) and the request stays lit with its buttons
-    if h and h['tid'] == tid:
-        if req['kind'] == 'approval_needed' and req.get('choices') and not pick_of(req['choices'], text): return dict(LINE)
-        return _answer_held(store, tid, h, {request_id: text}, actor)
     sess = _live(tid)
     from . import signin
     # THE STEP'S OWN HAND-BACK - the view's Done, a sign-in's Signed in - closes it and Taskuary tells the agent: the one that asked, or none

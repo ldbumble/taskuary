@@ -769,6 +769,20 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     came = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'message' and not e.get('own') and e['id'] > began]
     try: return _came_of(store, tid, rids, land, said_, gone, came)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
+def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:
+    """A QUESTION PUT TO HIM BY A CALL THAT IS NO TOOL OF OURS (a CLI's own question form or permission ask, a teammate's agent's) IS ask_owner'S
+    ONE QUESTIONS CARD, WAITED AT AS EVERY CARD IS (wait_for): (what he answered - the card's result, {} while unanswered -, what came of it in
+    words or why no card was raised, its review id or None). `over`: the call cannot be answered once its wait ends (`gone()`), so a card he has
+    not answered by then is taken back with this note - else it stands, and the same questions asked again wait on it."""
+    from . import proposals
+    p, why = proposals.asks_card(title, qs)
+    if not p: return {}, why, None
+    if not (got := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))): return {}, miss[0] if miss else 'the questions card could not be raised', None
+    said = wait_for(store, tid, [rid := got['reviewId']], gone=gone)
+    if over: store.decide_review(rid, 'superseded', None, 'taskuary', note=over)
+    try: res = (json.loads((store.get_review(rid) or {}).get('FinalText') or '{}') or {}).get('result') or {}
+    except (TypeError, ValueError, AttributeError): res = {}
+    return (res if isinstance(res, dict) else {}), said, rid
 # HIS ANSWER IS NEVER DROPPED, WHATEVER GOES WRONG WITH THE CALL THAT WAITED FOR IT (the owner, 2026-12-02: "doesn't matter what error we get it
 # can't drop users ever"): his press or line, taken as a held call's answer (verdicts: nobody woken; general.take_line: his line taken), reaches
 # the agent through that call - or, where the call can no longer carry it (its turn ended, its session or CLI died, the app is stopping, the

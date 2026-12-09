@@ -2369,10 +2369,6 @@ def worker_answer(task_id: int, body: WorkerAnswerBody):
     from . import general
     try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press)
     except ValueError as e: raise HTTPException(422, str(e))
-    # ...words that are no answer to its buttons are his next line, on the one road a line takes (general.take_line)
-    if out['state'] == 'line':
-        general.to_agent(store, task_id, body.text, ACTOR, frm='owner', wait=False)
-        return {'delivered': True, 'state': 'line'}
     if not out['delivered']:
         raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
     return out
@@ -2381,7 +2377,7 @@ def worker_answer(task_id: int, body: WorkerAnswerBody):
 @app.post('/api/tasks/{task_id}/worker/answers')
 def worker_answers(task_id: int, body: WorkerAnswersBody):
     """ALL the answers to one ask, together (request_id -> words) - a coding agent's three questions go back as one, the
-    way its form takes them (workerstate.answer_group). "noted" while a held ask still waits on the rest."""
+    way its form takes them (workerstate.answer_group)."""
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     from . import workerstate as ws
     try: out = ws.answer_group(store, task_id, body.answers, ACTOR)
@@ -2389,13 +2385,6 @@ def worker_answers(task_id: int, body: WorkerAnswersBody):
     if not out['delivered']:
         raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
     return out
-
-
-@app.post('/api/tasks/{task_id}/worker/release')
-def worker_release(task_id: int):
-    """Answer in the terminal instead: a held ask lets go, and Claude draws its own form in the pane."""
-    from . import workerstate as ws
-    return {'released': ws.release(task_id)}
 
 
 @app.post('/api/tasks/{task_id}/trust')
@@ -5948,10 +5937,8 @@ PARK_MAX = 8
 _PARKED, _PARKED_LOCK = {}, threading.Lock()
 
 def _close_permits():
-    "Shutdown: every held permit is refused, and a fresh pool takes its place (one process may start the app again - tests do)."
+    "Shutdown: a fresh pool takes the permits' place (one process may start the app again - tests do); each held one lets go at STOP (presswait.hold)."
     global _PERMIT_POOL
-    from . import workerstate as ws
-    ws.release_all()
     _PERMIT_POOL.shutdown(wait=False, cancel_futures=True)
     _PERMIT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix='permit')
     with _PARKED_LOCK: _PARKED.clear()

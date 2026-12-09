@@ -883,22 +883,16 @@ def ask(payload: dict) -> dict:
     waits at it (agenttools.wait_for) as at every card; his answer, pressed on the card or typed in his box, is the tool's answer, once. No form
     is drawn in the terminal and no second ask is recorded, on his own task or a stranger's (the owner, 2026-12-01: "yes one question card ...
     there should never be 2 cards of the same thing"). Not a pane of ours: {} - his own Claude draws its form as ever."""
-    from . import agenttools, proposals
+    from . import agenttools
     if str(payload.get('tool_name') or '') != 'AskUserQuestion': return {}
     t = _pane(payload, 'claude')            # AskUserQuestion is Claude's own tool, asked through Claude's hook
     st = getattr(t, 'store', None) if t else None
     if not t or not st: return {}
     qs = _questions(payload)
     no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
-    p, why = proposals.asks_card('', [{'question': q, 'choices': c} for q, c in qs])
-    if not p: return no(why)
     # ...the same questions asked again (a call retried after a restart) wait on the card that stands (proposals.queue: one card per ask)
-    if not (got := proposals.queue(st, int(t.task_id), p, 'agent', refused=(miss := []))): return no(miss[0] if miss else 'the questions card could not be raised')
-    said = agenttools.wait_for(st, t.task_id, [got['reviewId']], gone=lambda: not getattr(t, 'alive', False))
-    r = st._one('SELECT FinalText FROM review WHERE ReviewId=?', (got['reviewId'],)) or {}
-    try: res = (json.loads(r.get('FinalText') or '{}') or {}).get('result') or {}
-    except (TypeError, ValueError, AttributeError): res = {}
-    if not (rows := res.get('answers') if isinstance(res, dict) else None): return no(said or 'He has not answered; his questions card still stands.')
+    res, said, _ = agenttools.asked(st, t.task_id, [{'question': q, 'choices': c} for q, c in qs], gone=lambda: not getattr(t, 'alive', False))
+    if not (rows := res.get('answers')): return no(said or 'He has not answered; his questions card still stands.')
     ans = {q: str(a.get('answer') or '') for (q, _c), a in zip(qs, rows)}
     if res.get('files'): ans[qs[-1][0]] += f" (he attached: {', '.join(map(str, res['files']))})"
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow', 'permissionDecisionReason': said or 'answered on his questions card',
@@ -914,7 +908,7 @@ def reason(payload: dict, wait: float = None) -> dict:
     t = _pane(payload, 'claude')            # Reason's hook is only installed for Claude (reasonnet: Claude takes its MCP, no hooks)
     st = getattr(t, 'store', None) if t else None
     if not t or not st: return {}
-    return reasonnet.pre_tool(st, t.task_id, run_sid(payload, t.task_id), tool[len(reasonnet.TOOL):], payload.get('tool_input') or {}, wait)
+    return reasonnet.pre_tool(st, t.task_id, tool[len(reasonnet.TOOL):], payload.get('tool_input') or {}, wait)
 
 
 def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
@@ -1014,38 +1008,30 @@ def run_sid(payload: dict, tid: int) -> str:
 
 
 def permit(payload: dict, tid: int, wait: float = None, store=None) -> dict:
-    """A stranger's session whose reviewer will not decide: the request is the owner's, and the agent HOLDS until they
-    answer Allow or Deny - no timeout here, the hook's own 7 days is the outer edge. Released (the session ended) is a
-    refusal, and so is any answer but Allow. Allow is this ONE call; it grants nothing further."""
-    from . import workerstate as ws, redact
-    sid, inp = run_sid(payload, tid), payload.get('tool_input')
+    """A stranger's session whose reviewer will not decide: the request is the owner's - one question on his questions card, Allow or Deny
+    (agenttools.asked) - and the agent HOLDS at it until he answers: no timeout here, the hook's own 7 days is the outer edge. Any answer but
+    Allow is a refusal, and so is a wait that ended first (the session ended, Taskuary closing): its card is taken back, so a late answer
+    allows nothing. Allow is this ONE call; it grants nothing further."""
+    from . import agenttools, proposals, redact, workerstate as ws
+    inp = payload.get('tool_input')
     inp = inp if isinstance(inp, dict) else {}
     from .sessionrecord import DRAFT_SHOWN, drafting
     # a draft by what it is, never its body (sessionrecord.hide_draft)
-    what = redact.secrets(str(inp.get('command') or inp.get('url') or inp.get('file_path') or inp))[:600]
-    if drafting(payload.get('tool_name'), inp): what = DRAFT_SHOWN
-    g = ws.group_key(f'permit:{tid}:{sid}:{time.time_ns()}')        # a new group per call, so one Allow can never cover the next
-    rid = ws.question_id(g, 1)
-    # the hold BEFORE the card: an answer that lands between the two would find nothing to release and the wait would never end
-    ws.hold(tid, sid, g, [rid])
-    try: shown = ws.record(store, tid, sid, 'approval_needed', request_id=rid, text=f"The agent wants to use {payload.get('tool_name') or 'a tool'}: {what}",
-                           choices=['Allow', 'Deny'], source='hook')
-    except Exception:
-        with ws._HELD_LOCK: ws.HELD.pop(g, None)          # a failed card must not leak a hold nobody can release
-        raise
-    if not shown:
-        # a card refused (another run owns the task) is a hold nobody can see or answer: the agent waited out the hook's
-        # seven days on "running hook" with nothing on the page. Refused now, and the agent is told why.
-        with ws._HELD_LOCK: ws.HELD.pop(g, None)
-        return {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {
-            'behavior': 'deny', 'message': "Taskuary could not put this request in front of the owner (another run holds the task), so it is refused"}}}
-    got = ws.wait_held(g, wait)
-    # released: the card must not stay open, and a late answer must not be typed into whatever pane has the task now
-    if got is None: ws.record(store, tid, sid, 'answered', request_id=rid, text='the session ended before you answered', source='hook')
-    ok = bool(got) and str(got.get(rid) or '').strip().lower() == 'allow'
-    dec = {'behavior': 'allow'} if ok else {'behavior': 'deny', 'message': 'the owner did not allow it' if got else
-           'Taskuary closed before the owner answered' if ws.STOP.is_set() else 'the session ended before the owner answered'}
-    return {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': dec}}
+    what = DRAFT_SHOWN if drafting(payload.get('tool_name'), inp) else redact.secrets(str(inp.get('command') or inp.get('url') or inp.get('file_path') or inp))
+    q = f"The agent wants to use {payload.get('tool_name') or 'a tool'}: {' '.join(what.split())}"
+    if len(q) > proposals.QUESTION_MAX: q = q[:proposals.QUESTION_MAX - 1] + '…'
+    # ...the permit hook is Claude's (origin.session_settings): the pane this payload is bound to, else the task's live session - none for a headless run
+    t, end = next((x for x in (_pane(payload, 'claude'), ws._live(tid)) if x and x.task_id == tid), None), None if wait is None else time.monotonic() + wait
+    res, said, rid = agenttools.asked(store, tid, [{'question': q, 'choices': ['Allow', 'Deny']}], over=CALL_OVER,
+                                      gone=lambda: t is not None and not getattr(t, 'alive', False) or end is not None and time.monotonic() > end)
+    no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}}
+    # a card that could not be raised is a hold nobody can see or answer: refused now, and the agent is told why
+    if not rid: return no(f'Taskuary could not put this request in front of the owner ({said}), so it is refused')
+    if (ans := ' '.join(str(a.get('answer') or '') for a in res.get('answers') or ()).strip()).lower() == 'allow':
+        return {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'}}}
+    if ans or (store.get_review(rid) or {}).get('DecideNote') != CALL_OVER: return no('the owner did not allow it' + (f': "{ans}"' if ans and ans.lower() != 'deny' else ''))
+    return no('Taskuary closed before the owner answered' if ws.STOP.is_set() else 'the session ended before the owner answered')
+CALL_OVER = 'its call ended before he answered'          # ...the note a question's card is taken back with, its hook's wait over (agenttools.asked)
 
 
 # ── Codex's spool: the hook appends, we tail ─────────────────────────────────────────────────────

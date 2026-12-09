@@ -171,10 +171,6 @@ class ACPCoding:
         "What a read-only snapshot shows (terminal.screen): the agent's last words, then what it is doing."
         lines = [l for kind, text in self.history[-12:] for l in str(text).splitlines() if kind != 'you' and l.strip()]
         return lines[-n:]
-    def release_asks(self):
-        from . import workerstate as ws
-        ws.release(self.task_id)
-
     def files(self) -> list:
         """What THIS session changed: dirty at the last look (look_files: git, as a pty's) and every file a call of its edited - by the call's
         own word, so a peer sees it the moment it lands. A read: the Board polls it."""
@@ -199,7 +195,7 @@ class ACPCoding:
         base = {'sid': self.sid, 'label': self.label, 'cwd': self.cwd, 'taskId': self.task_id, 'agent': self.agent, 'cli': self.cli,
                 'mode': self.mode, 'transport': 'acp', 'alive': self.alive, 'busy': self.busy, 'started': self.started, 'idle': self.idle(),
                 'phase': self.phase(), 'waiting': word['waiting'], 'request': word['request'], 'state': word.get('state'),
-                'line': word.get('line'), 'questions': word.get('questions') or [], 'held': bool(word.get('held')), 'accepted': self.accepted,
+                'line': word.get('line'), 'questions': word.get('questions') or [], 'accepted': self.accepted,
                 'promptPending': False, 'cmd': ' '.join(map(str, self.argv)), **({'tail': self.tail(tail)} if tail else {})}
         if not details: return base
         from . import browserview as bv
@@ -674,7 +670,6 @@ class ACPCoding:
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()
         if self.client: self.client.close()
-        self.release_asks()
         self._emit_end()
 
     def _gone(self):
@@ -683,7 +678,7 @@ class ACPCoding:
         general.answered(self.task_id, every=True)          # ...no turn will take the lines it was opened for: never "working" over nothing
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()
-        self.keep(); self.release_asks(); self._emit_end()
+        self.keep(); self._emit_end()
         from . import blackboard, browserview as bv, handraise, terminal as term, waitroom
         bv.close(self.sid, self.task_id)
         if self.store and self.task_id:
@@ -702,7 +697,7 @@ class ACPCoding:
         if not self.ext_id: return 'it has no conversation to resume'
         from . import workerstate as ws
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
-        if ws.held_for(self.task_id) or self.held: return 'a question is held for the owner'
+        if self.held: return 'a question is held for the owner'
         if ws.asking_of(self.store, self): return 'it asked the owner something'
         return ''
 

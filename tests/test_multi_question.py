@@ -33,10 +33,9 @@ class Base(unittest.TestCase):
         self._sessions = dict(term.SESSIONS); term.SESSIONS.clear()
         self.t = pane(self.tid, self.s); self.t.write = self.t.written.append
         term.SESSIONS['run1'] = self.t
-        ws.HELD.clear()
 
     def tearDown(self):
-        term.SESSIONS.clear(); term.SESSIONS.update(self._sessions); ws.HELD.clear()
+        term.SESSIONS.clear(); term.SESSIONS.update(self._sessions)
 
 class ChatAnswerTests(Base):
     def test_one_line_answers_the_numbered_questions(self):
@@ -133,7 +132,7 @@ class InstallAndGuardTests(unittest.TestCase):
             self.assertNotIn('-o ', pre[0]['hooks'][0]['command'], 'its answer is printed - Claude reads it as the decision')
 
     def test_an_agent_cannot_answer_its_own_question(self):
-        for path in ('/api/tasks/7/worker/answer', '/api/tasks/7/worker/answers', '/api/tasks/7/worker/release'):
+        for path in ('/api/tasks/7/worker/answer', '/api/tasks/7/worker/answers'):
             self.assertTrue(guard.denied('POST', path), path)
         self.assertEqual(guard.denied('POST', '/api/hooks/claude/ask'), '')
 

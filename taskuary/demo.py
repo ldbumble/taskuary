@@ -1682,7 +1682,7 @@ class Replay:
                 'agent': self.agent, 'cli': self.cli, 'mode': self.mode, 'alive': self.alive,
                 'started': self.started, 'idle': self.idle(), 'phase': self.phase(),
                 'waiting': word['waiting'], 'request': word['request'], 'state': word.get('state'), 'line': word.get('line'),
-                'questions': word.get('questions') or [], 'held': bool(word.get('held')),
+                'questions': word.get('questions') or [],
                 'cmd': 'claude (demo replay)', 'files': self.files(),
                 'browser': {'open': False, 'url': '', 'port': 0}, 'work': None,
                 **({'tail': self.tail(tail)} if tail else {})}

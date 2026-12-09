@@ -87,14 +87,6 @@ def test_the_owners_answer_to_a_question_is_refused(w):
         assert out['state'] == 'held_stranger'
     nothing_went_in(w); assert t.written == [] and w.lines() == 1
 
-def test_a_hooks_held_ask_is_not_let_go(w):
-    live(w)
-    ev = mock.Mock()
-    with mock.patch.dict(ws.HELD, {'g1': {'tid': w.tid, 'sid': 'run1', 'rids': ['g1:q1'], 'answers': {}, 'event': ev}}), \
-         mock.patch.object(ws, 'group_of', return_value='g1'), mock.patch.object(ws, 'events', return_value=[]):
-        assert ws.answer(w.s, w.tid, 'g1:q1', 'main')['state'] == 'held_stranger'
-    ev.set.assert_not_called()
-
 def test_the_assistants_and_the_phones_answer_open_is_refused(w):
     live(w)
     with mock.patch.object(ws, 'asking_of', return_value={'request_id': 'q1', 'kind': 'input_needed'}), \

@@ -20,33 +20,25 @@ def pane(tid, store, sid='run1', ext='sess-1', mode='auto'):
 class Base(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = Factory(self.s).task(title='Fix the export', kind='coding')
-        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear(); ws.HELD.clear()
+        self._sessions = dict(term.SESSIONS); term.SESSIONS.clear()
         self.t = pane(self.tid, self.s); term.SESSIONS['run1'] = self.t
 
-    def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions); ws.HELD.clear()
-
-    def another_run_owns_the_task(self):
-        "the task's live run (the first live session on it) is not the one whose hook is asking"
-        term.SESSIONS.clear(); term.SESSIONS['run0'] = pane(self.tid, self.s, sid='run0', ext='sess-0'); term.SESSIONS['run1'] = self.t
-
+    def tearDown(self): term.SESSIONS.clear(); term.SESSIONS.update(self._sessions)
 
 class ThePermit(Base):
     def test_a_permit_whose_card_cannot_be_shown_is_refused_at_once_with_the_reason(self):
-        self.another_run_owns_the_task()
+        from taskuary import presswait, proposals
         out = {}
-        th = threading.Thread(target=lambda: out.update(r=hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'session_id': 'x'},
-                                                                       self.tid, store=self.s)), daemon=True)
-        # the hook asks for run1 while run0 owns the task
-        orig = hooks.run_sid
-        hooks.run_sid = lambda p, tid: 'run1'
-        try:
+        from unittest import mock
+        with mock.patch.object(proposals, "queue", side_effect=lambda *a, refused=None, **k: refused.append("the card could not be filed")):
+            th = threading.Thread(target=lambda: out.update(r=hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'session_id': 'x'},
+                                                                           self.tid, store=self.s)), daemon=True)
             th.start(); th.join(3)
-        finally: hooks.run_sid = orig
         self.assertFalse(th.is_alive(), 'never held out of sight')
         dec = out['r']['hookSpecificOutput']['decision']
         self.assertEqual(dec['behavior'], 'deny')
-        self.assertIn('could not put this request in front of the owner', dec['message'])
-        self.assertEqual(ws.HELD, {})
+        self.assertIn('could not put this request in front of the owner (the card could not be filed)', dec['message'])
+        self.assertIsNone(presswait.task_held(self.s, self.tid))
 
 
 class TheGateThatCannotAnswer(Base):

@@ -155,13 +155,6 @@ def state(store, tid: int) -> tuple:
     if t is None:
         return ('working', None) if any(r.get('TaskId') == tid for r in store.running_runs()) else ('no_session', None)
     if term.typing_into(t): return 'working', t         # its last delivery is still going in: nothing is typed over it, a held ask's answer included
-    # A HELD ASK IS ASKING, WHATEVER THE SCREEN SAYS (B11, the owner, 2026-10-11): while a hook holds an ask (reasonnet ask_user)
-    # Claude keeps its spinner up, so the screen read `working` and the owner's typed answer queued until the 540 s
-    # hold ran out - then went in as keystrokes on a form. The hold is waiting on exactly these words.
-    if ws.held_for(tid):
-        try: req = ws.asking_of(store, t)
-        except Exception: req = None
-        if req and ws.group_of(req['request_id']) in ws.held_for(tid): return 'asking', t
     parked = t.waiting() if hasattr(t, 'waiting') else term.waiting_of(t)
     if not parked: return 'working', t
     try: req = ws.asking_of(store, t)
@@ -214,7 +207,7 @@ def full_on_stranger(store, tid: int, t) -> bool:
 
 
 _DELIVERING, _DLOCK = {}, threading.Lock()
-HELD = {'full', 'closed', 'no_provider', 'held_stranger', 'held_ask', 'held_teammate'}      # nothing will take the notes now (_deliver)
+HELD = {'full', 'closed', 'no_provider', 'held_stranger', 'held_teammate'}      # nothing will take the notes now (_deliver)
 
 
 def deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
@@ -337,9 +330,6 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
         text = told(notes[0], extra or own) if len(notes) == 1 else batch(notes, remaining=left)
         who = _by(notes[0])
         out = ws.answer_open(store, tid, text, who, owner=own if extra else None)
-        # ...words that name none of a held request's buttons are no answer to it (workerstate.LINE): the line keeps its place, waiting for
-        # the agent as any line does, and goes in once the buttons were pressed - nothing is refused and nothing is said
-        if out.get('state') == 'line': return {'delivered': 0, 'state': 'held_ask', 'left': len(pending)}
         if not out.get('delivered'):
             term.type_into(t, text, **ws._as(who))
             store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')

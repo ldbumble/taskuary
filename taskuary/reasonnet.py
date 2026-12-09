@@ -502,7 +502,7 @@ def on_hook(store, tid: int, payload: dict) -> int:
     return sum(note_message(store, tid, m, cfg['trusted'], name) for m in msgs)
 
 
-def pre_tool(store, tid: int, sid: str, tool: str, inp: dict, wait: float = None) -> dict:
+def pre_tool(store, tid: int, tool: str, inp: dict, wait: float = None) -> dict:
     """Before one of our Claude sessions uses a Reason tool. {} leaves the call to Claude and Reason as they are."""
     cfg = active(store)
     if not cfg: return {}
@@ -525,22 +525,18 @@ def pre_tool(store, tid: int, sid: str, tool: str, inp: dict, wait: float = None
                           + ('\nWith files: ' + '; '.join(str(f)[:200] for f in inp['files'][:10]) if isinstance(inp.get('files'), list) and inp['files'] else ''))
         return {}
     if tool == 'ask_user':
-        from . import workerstate as ws
+        from . import agenttools, proposals, workerstate as ws
+        from .hooks import ASK_WAIT, CALL_OVER
         q = str(inp.get('question') or '').strip()
         if not q: return {}
         about = state()['seen'].get(str(inp.get('about') or '')) if inp.get('about') else None
-        g = ws.group_key(f'reason-ask:{tid}:{sid}:{time.time_ns()}'); rid = ws.question_id(g, 1)
-        ws.hold(tid, sid, g, [rid])
-        try: ws.record(store, tid, sid, 'approval_needed', request_id=rid, choices=['Approve', 'Deny'], source='hook',
-                       text=f"A teammate's agent wants something only you can OK (Reason Network): {_words(q, 1500)}"
-                            + (' - about the message noted on this task' if about else ''))
-        except Exception:
-            with ws._HELD_LOCK: ws.HELD.pop(g, None)
-            raise
-        from .hooks import ASK_WAIT
-        got = ws.wait_held(g, ASK_WAIT if wait is None else wait)
-        if not got: return {}                               # nobody answered here: Reason's own pop-up asks
-        ans = str(got.get(rid) or '').strip()
+        # ...his ONE questions card, as every question to him is (agenttools.asked), waited at until Reason's own hook would give up
+        t, end = ws._live(tid), time.monotonic() + (ASK_WAIT if wait is None else wait)
+        res, _said, rid = agenttools.asked(store, tid, [{'question': _words(q, proposals.QUESTION_MAX - 20), 'choices': ['Approve', 'Deny']}], over=CALL_OVER,
+                                           title="A teammate's agent wants something only you can OK (Reason Network)" + (' - about the message noted on this task' if about else ''),
+                                           gone=lambda: time.monotonic() > end or t is not None and not getattr(t, 'alive', False))
+        if not rid or not res.get('answers') and (store.get_review(rid) or {}).get('DecideNote') == CALL_OVER: return {}     # nobody answered here: Reason's own pop-up asks
+        ans = ' '.join(str(a.get('answer') or '') for a in res.get('answers') or ()).strip() or 'Deny'          # ...his Dismiss is his no
         ok = ans.lower() in ('approve', 'approved', 'allow', 'yes')
         store.add_comment(tid, ACTOR, 'agent', f"You {'approved' if ok else 'did not approve'} the request in Taskuary: {_words(q, 600)}")
         return deny(f"The owner answered in Taskuary instead of the pop-up: {'APPROVED' if ok else 'DENIED'}"

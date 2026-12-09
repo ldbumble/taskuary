@@ -327,26 +327,10 @@ def test_an_auto_start_that_is_refused_is_held_never_failed(monkeypatch, tmp_pat
     idle = funnel.idle_state(s, t)                   # ...the task's one sentence, with the Trust presses its held box draws (senders.trust_offer)
     assert idle['kind'] == 'held' and idle['line'].startswith('Waiting for you.') and 'Trust them' in idle['line'] and idle.get('trust')
 
-def test_release_all_wakes_a_held_permit_with_a_deny():
-    s = MemoryStore(); t = _stranger(s); out = []
-    th = threading.Thread(target=lambda: out.append(hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'session_id': 's1'}, t, store=s)))
-    th.daemon = True; th.start()
-    try:
-        for _ in range(200):
-            if ws.held_for(t): break
-            threading.Event().wait(0.01)
-        assert ws.release_all() and (th.join(5) or not th.is_alive())
-    finally: ws.release(t)      # a failing assertion must not leave the run waiting on the hold
-    assert out[0]['hookSpecificOutput']['decision']['behavior'] == 'deny'
-
-def test_closing_the_app_releases_its_permits_and_leaves_a_fresh_pool():
+def test_closing_the_app_leaves_a_fresh_pool_for_its_permits():
     from taskuary import server
-    old = server._PERMIT_POOL; ws.hold(5, 's', 'grp-close', ['grp-close:1'])
-    try:
-        server._close_permits()
-        assert ws.HELD['grp-close']['released'] and ws.HELD['grp-close']['event'].is_set()
-        assert server._PERMIT_POOL is not old and old._shutdown and server._PERMIT_POOL.submit(lambda: 1).result(5) == 1
-    finally: ws.HELD.pop('grp-close', None)
+    old = server._PERMIT_POOL; server._close_permits()
+    assert server._PERMIT_POOL is not old and old._shutdown and server._PERMIT_POOL.submit(lambda: 1).result(5) == 1
 
 @pytest.mark.skipif(os.name != 'nt', reason='8.3 names')
 def test_the_folder_passes_in_its_long_name_when_temp_is_a_short_one(monkeypatch, tmp_path):

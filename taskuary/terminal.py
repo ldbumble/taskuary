@@ -668,13 +668,7 @@ class Term:
         self.keep()                                       # before the bytes go, not after
         self.alive, self.ended = False, time.time()
         self.pty.kill()
-        self.release_asks()
         self._emit(None)
-    def release_asks(self):
-        """Asks held for this task (a stranger's permit, a Reason Network ask) let go once the process is gone: a dead session is refused, not waited on."""
-        if self.task_id:
-            from . import workerstate as ws
-            ws.release(self.task_id)
     def idle(self) -> float:
         """Seconds since this session last printed anything. An agent that has gone quiet is
         not working - it is waiting at its own prompt, which means it is waiting on YOU."""
@@ -735,7 +729,7 @@ class Term:
         base = {'sid': self.sid, 'label': self.label, 'cwd': self.cwd, 'taskId': self.task_id,
                 'agent': self.agent, 'cli': getattr(self, 'cli', '') or cli_of(self.argv), 'alive': self.alive, 'started': self.started,
                 'idle': self.idle(), 'phase': phase, 'waiting': word['waiting'], 'request': word['request'], 'state': word.get('state'), 'line': word.get('line'),
-                'questions': word.get('questions') or [], 'held': bool(word.get('held')),
+                'questions': word.get('questions') or [],
                 'accepted': getattr(self, 'accepted', None),
                 'promptPending': prompt_pending(self),
                 'cmd': ' '.join(self.argv), **({'tail': self.tail(tail)} if tail else {})}
@@ -786,12 +780,10 @@ def worker_fields(store, t) -> dict:
     try: ask = bool(w) and not req and bool(screen_asking(t))
     except Exception: ask = False
     sub = ws.sub_state(bool(w), ask, req)
-    # ...and EVERY question of the ask, in order - one card answers them together (2026-09-28); `held` while a hook
-    # holds the ask open (reasonnet ask_user), so the card can offer to let the terminal have it instead
+    # ...and EVERY question of the ask, in order - one card answers them together (2026-09-28)
     try: qs = ws.question_group(store, t) if (w and req and store is not None) else []
     except Exception: qs = []
     return {'waiting': bool(w), 'request': req, 'state': sub, 'questions': qs if len(qs) > 1 else [],
-            'held': bool(ws.held_for(getattr(t, 'task_id', None))) if req else False,
             'line': ws.says(sub, ws.shown_agent({'cli': getattr(t, 'cli', '') or cli_of(getattr(t, 'argv', None) or []), 'mode': getattr(t, 'mode', '')}), (req or {}).get('text')) if sub else None}
 
 
@@ -847,7 +839,7 @@ def prompt_pending(t) -> bool:
 
 
 _LIGHT_INFO = {'sid', 'label', 'cwd', 'taskId', 'agent', 'cli', 'mode', 'alive', 'busy',
-               'started', 'idle', 'phase', 'waiting', 'request', 'state', 'line', 'questions', 'held', 'accepted', 'promptPending', 'cmd', 'provider', 'pick',
+               'started', 'idle', 'phase', 'waiting', 'request', 'state', 'line', 'questions', 'accepted', 'promptPending', 'cmd', 'provider', 'pick',
                'connector_id', 'model', 'tail'}
 
 def _info(t, tail=0, details=True) -> dict:

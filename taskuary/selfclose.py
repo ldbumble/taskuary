@@ -94,15 +94,12 @@ def blocked(store, tid: int, term=None) -> str:
         # is a whole answer, and a short one is still an answer - a W-9 reply drafted in 188 characters was refused its own
         # [[TASKUARY-DONE]], silently, while a longer answer to the same kind of job closed (walk 2026-10-21)
         if getattr(term, 'started_ts', 0) and getattr(term, 'n', 0) < MIN_CHARS: return 'the session has barely printed anything'
-        # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one a hook holds (reasonnet ask_user), or one the agent asked
-        # through its CLI's question tool or a [[TASKUARY-ASK]] marker (both recorded as requests by hooks/general). Not
-        # the words on its screen - a line ending in "?" read as a question and refused an agent's own --done (2026-10-11:
-        # "everything should be ai").
-        # ...but a question a HOOK holds blocks the CLI that asked it: an agent running `taskuary --done` is past it - answered in the
-        # terminal, or its CLI gave up waiting - and the hold is a leftover nobody can release, which refused every close after it (the owner,
-        # 2026-10-30: "it should be able to close task" - two --done refused by a hold the agent had already moved on from). It lets go
-        # here, and the close goes on; a question asked in an API agent's own answer can ride the same turn as its close, and still refuses
-        if ws.held_for(tid): ws.release(tid)
+        # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one the agent asked through its CLI's question tool or a
+        # [[TASKUARY-ASK]] marker (both recorded as requests by hooks/general). Not the words on its screen - a line ending in "?" read
+        # as a question and refused an agent's own --done (2026-10-11: "everything should be ai").
+        # ...but a question a HOOK recorded blocks the CLI that asked it: an agent running `taskuary --done` is past it - answered in the
+        # terminal, or its CLI gave up waiting - so it never refuses the close (the owner, 2026-10-30: "it should be able to close task");
+        # a question asked in an API agent's own answer can ride the same turn as its close, and still refuses
         if req and req['kind'] == 'input_needed' and req.get('source') in ('api', ws.RESUMED):
             return f'a question to you is still open: {req["text"][:160]}'
     return ''

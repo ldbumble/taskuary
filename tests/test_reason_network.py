@@ -57,9 +57,9 @@ def world(tmp_path, monkeypatch):
 def pane(world):
     t = SimpleNamespace(sid='run1', alive=True, task_id=world.tid, cwd=CWD, agent='coding', label='coding', argv=['claude'], last=1.0,
                         ext_id='sess-1', resumed_from='', store=world.s, witness=SimpleNamespace(note=lambda n: None))
-    saved = dict(term.SESSIONS); term.SESSIONS.clear(); ws.HELD.clear(); term.SESSIONS['run1'] = t
+    saved = dict(term.SESSIONS); term.SESSIONS.clear(); term.SESSIONS['run1'] = t
     yield t
-    term.SESSIONS.clear(); term.SESSIONS.update(saved); ws.HELD.clear()
+    term.SESSIONS.clear(); term.SESSIONS.update(saved)
 
 
 def frame(frm, body, mid, files=()):
@@ -273,28 +273,46 @@ def test_the_hook_is_installed_beside_the_ask_hook():
 
 
 # ── approvals ────────────────────────────────────────────────────────────────────────────────────
-def test_ask_user_is_the_owners_approval_card_on_the_task(world, pane):
+def _asking(world, wait=10):
+    "Reason's ask_user as its hook fires it, on its own thread: (thread, {'out': its decision}) once its card stands and the call waits at it."
+    from taskuary import presswait, proposals
     got = {}
     th = threading.Thread(target=lambda: got.update(out=hooks.reason({'hook_event_name': 'PreToolUse', 'session_id': 'sess-1', 'cwd': CWD,
                                                                       'tool_name': 'mcp__reason-network__ask_user',
-                                                                      'tool_input': {'question': 'Erin asks to deploy api to staging - OK?'}}, wait=10)))
+                                                                      'tool_input': {'question': 'Erin asks to deploy api to staging - OK?'}}, wait=wait)), daemon=True)
     th.start()
-    # wait for the request itself, not only the hold: on a slow CI runner the hold was up before the card was filed (2026-10-22)
-    card = lambda: next((r for r in ws.status(world.s, world.tid)['requests'] if r['kind'] == 'approval_needed'), None)
-    until(lambda: card() or not th.is_alive(), 20)
-    req = card()
-    assert req, 'no approval card was filed'
-    assert 'Erin asks to deploy api to staging' in req['text'] and req['choices'] == ['Approve', 'Deny']
-    ws.answer(world.s, world.tid, req['request_id'], 'Approve')
+    until(lambda: proposals.asks_waiting(world.s, world.tid) and presswait.task_held(world.s, world.tid) or not th.is_alive(), 20)
+    return th, got
+
+
+def test_ask_user_is_his_one_questions_card_and_his_answer_is_the_calls_answer(world, pane):
+    from taskuary import proposals
+    th, got = _asking(world)
+    rows = world.s._rows("SELECT * FROM review WHERE TaskId=?", (world.tid,))
+    assert len(rows) == 1 and proposals.asks_waiting(world.s, world.tid) and th.is_alive(), 'one questions card, and the call waits at it'
+    [q] = proposals.asks_of(json.loads(rows[0]['DraftText']))
+    assert 'Erin asks to deploy api to staging' in q['question'] and q['choices'] == ['Approve', 'Deny']
+    assert ws.status(world.s, world.tid)['requests'] == [], 'no second ask on the worker record'
+    assert proposals.by_line(world.s, world.tid, 'Approve')
     th.join(5)
     spec = got['out']['hookSpecificOutput']
     assert spec['permissionDecision'] == 'deny' and 'APPROVED' in spec['permissionDecisionReason'], "the answer, not Reason's pop-up"
     assert 'You approved the request in Taskuary' in world.notes()[-1]
+    assert not th.is_alive() and proposals.by_line(world.s, world.tid, 'Deny') == [], 'answered once: nothing is left to answer'
+
+
+def test_his_dismiss_is_his_no(world, pane):
+    from taskuary import proposals
+    th, got = _asking(world)
+    world.s.decide_review(proposals.asks_waiting(world.s, world.tid)[0]['ReviewId'], 'dismissed', None, 'owner'); th.join(5)
+    assert 'DENIED' in got['out']['hookSpecificOutput']['permissionDecisionReason']
 
 
 def test_unanswered_falls_back_to_reasons_own_popup(world, pane):
+    from taskuary import proposals
     assert hooks.reason({'hook_event_name': 'PreToolUse', 'session_id': 'sess-1', 'cwd': CWD, 'tool_name': 'mcp__reason-network__ask_user',
                          'tool_input': {'question': 'ok?'}}, wait=0.2) == {}
+    assert not proposals.asks_waiting(world.s, world.tid), 'its card is taken back: the pop-up is where it is asked now'
 
 
 # ── folders, and the Assistant ───────────────────────────────────────────────────────────────────

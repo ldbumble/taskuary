@@ -102,7 +102,7 @@ def test_a_stranger_headless_run_adds_its_folder():
     assert Path(_after(a, '--add-dir')) == origin.stranger_dir(t) and a[a.index('--add-dir') + 2].startswith('--')
 
 
-# ── L3: the permit card is recorded under Taskuary's run, so it shows and the owner can answer it ─────────────────
+# ── L3: the permit is his questions card on the task, whichever run asked, so it shows and the owner can answer it ─────────────────
 class _Live:
     def __init__(s, t, cwd, ext='claude-conv-1'):
         s.task_id, s.cwd, s.sid, s.ext_id, s.resumed_from, s.alive, s.argv, s.last = t, cwd, 'run-p1', ext, '', True, ['claude.exe'], 0
@@ -112,34 +112,29 @@ def _permit(s, t, cwd, out, sid='claude-conv-1'):
                              'session_id': sid, 'cwd': cwd}, t, store=s))
 
 def _card(s, t):
-    return until(lambda: next((e for e in ws.status(s, t)['requests'] if e['kind'] == 'approval_needed'), None), 3)
+    from taskuary import presswait, proposals
+    return until(lambda: presswait.task_held(s, t) and next(iter(proposals.asks_waiting(s, t)), None), 3)
 
-@pytest.mark.parametrize('ext', ['claude-conv-1', 'someone-else'])   # bound to the pane, or only the task's live run
-def test_a_pane_s_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, ext):
+@pytest.mark.parametrize('live', [{'run-p1': 'claude-conv-1'}, {'run-p1': 'someone-else'}, {}], ids=['bound to the pane', "the task's live run", 'headless'])
+def test_a_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, live):
+    from taskuary import proposals
     s = MemoryStore(); t = _stranger(s); out = []
-    with mock.patch.dict(terminal.SESSIONS, {'run-p1': _Live(t, str(tmp_path), ext)}, clear=True):
+    with mock.patch.dict(terminal.SESSIONS, {k: _Live(t, str(tmp_path), v) for k, v in live.items()}, clear=True):
         th = threading.Thread(target=_permit, args=(s, t, str(tmp_path), out), daemon=True); th.start()
         r = _card(s, t)
-        assert r and r['choices'] == ['Allow', 'Deny'] and r['sid'] == 'run-p1' and ws.status(s, t)['state'] == 'approval_needed'
-        assert ws.answer(s, t, r['request_id'], 'Deny', 'owner')['delivered']; th.join(5)
+        assert r and proposals.asks_of(json.loads(r['DraftText']))[0]['choices'] == ['Allow', 'Deny'] and ws.status(s, t)['requests'] == []
+        assert proposals.by_line(s, t, 'Deny'); th.join(5)
     assert not th.is_alive() and out[0]['hookSpecificOutput']['decision'] == {'behavior': 'deny', 'message': 'the owner did not allow it'}
-
-def test_a_headless_permit_with_no_pane_keeps_the_run_s_own_id(tmp_path):
-    s = MemoryStore(); t = _stranger(s); out = []
-    with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-        th = threading.Thread(target=_permit, args=(s, t, str(tmp_path), out, 'headless-9'), daemon=True); th.start()
-        r = _card(s, t); assert r and r['sid'] == 'headless-9'
-        ws.answer_group(s, t, {r['request_id']: 'Allow'}, 'owner'); th.join(5)
-    assert out[0]['hookSpecificOutput']['decision'] == {'behavior': 'allow'}
 
 
 # ── L4 (R26): a held permit never holds the process open ───────────────────────────────────────────────────────
-def test_a_held_wait_ends_when_taskuary_stops():
-    g = ws.group_key(f'stop-{time.time_ns()}'); ws.hold(1, 's', g, [ws.question_id(g, 1)]); out = []
-    th = threading.Thread(target=lambda: out.append(ws.wait_held(g, None, step=0.05)), daemon=True); th.start()
-    assert stays(th.is_alive, 0.2)
-    ws.STOP.set(); th.join(2)
-    assert not th.is_alive() and out == [None]
+def test_a_held_permit_ends_when_taskuary_stops(tmp_path):
+    s = MemoryStore(); t = _stranger(s); out = []
+    with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
+        th = threading.Thread(target=_permit, args=(s, t, str(tmp_path), out), daemon=True); th.start()
+        assert _card(s, t) and stays(th.is_alive, 0.2)
+        ws.STOP.set(); th.join(5)
+    assert not th.is_alive() and out[0]['hookSpecificOutput']['decision'] == {'behavior': 'deny', 'message': 'Taskuary closed before the owner answered'}
 
 def test_a_permit_asked_while_stopping_is_refused(tmp_path):
     s = MemoryStore(); t = _stranger(s); ws.STOP.set(); out = []

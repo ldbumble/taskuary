@@ -42,7 +42,9 @@ def own_groups() -> tuple:
     return tuple(_raw().get('own_systems', {}).get('groups') or ())
 
 
-def by_type(t: str) -> dict | None: return next((c for c in cards() if c['type'] == t), None)
+@lru_cache(maxsize=1)
+def _types() -> dict: return {c['type']: c for c in reversed(cards())}         # ...an index: every find and listing asks it hundreds of times
+def by_type(t: str) -> dict | None: return _types().get(t)
 
 
 # WHAT A CARD'S SIGN-IN IS TO THE CLI A WALLED AGENT RUNS FOR IT (the owner, 2026-12-08: "fix all connected cards get through sandbox"): a card

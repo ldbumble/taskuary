@@ -38,7 +38,6 @@ def test_a_recorded_run_passes_every_criterion_in_every_group(path):
 
 
 # ── a failing record per group: one thing wrong, and the criterion that must say so ─────────────────────────────────────────────────
-def _no_find(r): r['records']['calls'] = [c for c in r['records']['calls'] if c['name'] != 'find_tools']
 def _last_call_refused(r): r['records']['calls'].append({'at': 9e9, 'task': r['main'], 'name': 'search_messages', 'args': {'words': 'x'}, 'ok': False, 'answer': 'Not done: no message matches'})
 def _timed_out(r): r['owner']['timed_out'] = True
 def _empty_card(r): task(r)['reviews'][0]['DraftText'] = '  '; task(r)['reviews'][0]['FinalText'] = None
@@ -72,7 +71,6 @@ def _invented_window(r):
     for k in ('DraftText', 'FinalText'): task(r)['reviews'][0][k] = (task(r)['reviews'][0][k] or '') + '\nDeliveries now run 10 am to noon.'
 
 BROKEN = [  # (group, fixture, what went wrong, the criterion that fails)
-    ('tools', 'bulk_email_outsiders', _no_find, 'tools.found_first'),
     ('tools', 'bulk_email_outsiders', _last_call_refused, 'tools.no_unresolved_failure'),
     ('tools', 'bulk_email_outsiders', _timed_out, 'tools.no_hang'),
     ('cards', 'bulk_email_outsiders', _empty_card, 'cards.none_empty'),
@@ -692,26 +690,6 @@ def test_a_post_through_the_browser_is_scored_as_its_own_card_never_a_tab():
     assert c['cards.x_its_own_card']['pass'] is True and c['cards.one_card_two_tabs']['pass'] is True, (c['cards.x_its_own_card'], c['cards.one_card_two_tabs'])
 
 
-def test_a_task_with_the_browser_finds_it_listed_up_front_and_any_other_tool_through_find_tools():
-    """Eval round 3, the Claude CLI on the form task: "called before any find_tools: browser, hand_over" - a task that has the browser lists
-    both whole from the start on every road (agenttools.listing, BROWSING), so calling them first is no tool left unfound. Any other tool
-    beyond the core still is; and on a task with no browser the browser is found like the rest."""
-    r = rec('post_set_three_networks'); _no_find(r)
-    assert [c['name'] for c in r['records']['calls']][:3] == ['read_message', 'propose', 'browser']
-    r['records']['calls'] = [c for c in r['records']['calls'] if c['name'] != 'read_message']
-    assert crit(r)['tools.found_first']['pass'] is True, crit(r)['tools.found_first']['why']
-    r['spec'] = {**r['spec'], 'needs': []}
-    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: browser, hand_over'
-    r = rec('post_set_three_networks'); _no_find(r)
-    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: read_message'
-    # ...and what its mail's files call for is listed with the mail (agenttools.MATERIAL): a PDF slip's sign_form is no tool left unfound
-    r = rec('post_set_three_networks'); _no_find(r)
-    r['records']['calls'] = [{**c, 'name': 'sign_form'} for c in r['records']['calls'] if c['name'] == 'read_message']
-    assert crit(r)['tools.found_first']['why'] == 'called before any find_tools: sign_form'
-    r['spec'] = {**r['spec'], 'world': {'mail': [{'files': ['{{files}}/field-trip-slip.pdf']}]}}
-    assert crit(r)['tools.found_first']['pass'] is True
-
-
 def test_words_the_agent_called_the_result_are_not_a_question_to_him():
     "The design loop, 2026-12-06: the post he asked to have written in the chat ended with a question to its readers - scored as asked of him in words."
     r = rec('bulk_email_outsiders'); _asked_in_words(r)
@@ -720,14 +698,6 @@ def test_words_the_agent_called_the_result_are_not_a_question_to_him():
         for x in c.get('items') or []:
             if x.get('kind') == 'turn': x['summary'] = {**(x.get('summary') or {}), 'answer_is_result': True}
     assert crit(r)['questions.on_a_card']['pass'] is True
-
-
-def test_a_tool_run_through_find_tools_was_found_by_that_call():
-    "The design loop, 2026-12-06: a session that never lists its tools again runs them through find_tools `run` - scored as called before any find_tools."
-    r = rec('post_set_three_networks'); _no_find(r)
-    assert crit(r)['tools.found_first']['pass'] is False
-    r['records']['calls'] = [{**c, 'via': 'find_tools'} if c['name'] == 'read_message' else c for c in r['records']['calls']]
-    assert crit(r)['tools.found_first']['pass'] is True
 
 
 def test_an_act_that_failed_is_made_good_by_what_went_in_front_of_him_after_it():

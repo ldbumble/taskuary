@@ -83,10 +83,10 @@ def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_ow
     assert systemtools.back(t, {k: v for k, v in args.items() if k != agenttools.TYPED}) == {'connector_id': 4}
 
 
-def test_a_system_named_is_found_as_its_tools_with_their_schemas_and_listed_from_then_on(s):
+def test_a_connected_systems_tools_are_listed_up_front_and_found_by_its_name_with_their_schemas(s):
     task = s.create_task({'Title': 'What do we owe', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
     cid = _connected(s, 'quickbooks_vendors')
-    assert 'quickbooks_vendors' not in _listed(task) and 'run_system' not in _listed(task)
+    assert 'quickbooks_vendors' in _listed(task) and 'run_system' not in _listed(task), 'listed before any find (the owner, 2026-12-09)'
     said, err = _mcp(task, 'find_tools', {'query': 'quickbooks'})
     assert not err and 'run_system' not in said, said
     for t in ('quickbooks_vendors', 'quickbooks_bill'):

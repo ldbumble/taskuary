@@ -679,8 +679,8 @@ def test_every_run_leaves_a_line_and_three_with_nothing_say_so_once_on_the_rail(
 
 def test_a_task_agent_has_a_note_lead_tool_whose_door_is_its_own_and_it_reaches_the_advisor():
     from taskuary import agenttools, guard
-    # ...reachable: the core is listed, every other tool is found by its name through the one door (find_tools, docs/AGENT-DESIGN.md pillar 3)
-    assert 'note_lead' in agenttools.TOOLS and 'find_tools' in {t['name'] for t in agenttools.listing()} and agenttools.TOOLS['note_lead'][0] == 'own'
+    # ...reachable: every tool is listed up front, typed (docs/AGENT-DESIGN.md pillar 3)
+    assert 'note_lead' in {t['name'] for t in agenttools.listing()} and agenttools.TOOLS['note_lead'][0] == 'own'
     assert guard.classify(*agenttools.TOOLS['note_lead'][3])[0] == 'agent', 'an agent may call it'
     s, ids = world()
     t = Factory(s).task(title='Pay the Vendor billing invoice')

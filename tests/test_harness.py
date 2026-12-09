@@ -433,8 +433,8 @@ def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(he
 def test_a_card_session_is_served_tool_schemas_its_model_takes():
     "Gemini behind the gateway refused the whole turn: propose's parameters were a top-level anyOf, not an OBJECT (the gateway walk, 2026-11-20)."
     from taskuary import agenttools, systemtools, webtools
-    agenttools.FOUND['1'] = {*agenttools.TOOLS, *systemtools.types()}      # ...every tool, his systems' generated ones too, as find_tools would list it
-    fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
+    agenttools.FOUND['1'] = set(systemtools.types())                     # ...every tool, his systems' generated ones too
+    with mock.patch.object(agenttools, 'browsing', return_value=True): fit = {t['name']: t['inputSchema'] for t in agenttools.listing(tid=1)}
     # ...but the old catch-all, which no session is listed
     assert set(fit) == {*agenttools.TOOLS, *systemtools.types()} - {'run_system'} and webtools.portable(agenttools.TOOLS['propose'][2]) == fit['propose']
     assert all(s['type'] == 'object' and 'anyOf' not in s for s in fit.values())
@@ -442,17 +442,16 @@ def test_a_card_session_is_served_tool_schemas_its_model_takes():
 
 def test_a_card_session_is_listed_the_core_and_calls_what_find_tools_names_by_its_own_name():
     """The review, 2026-11-23: an AI card's Codex was sent all ~40 Taskuary schemas (~14k) on every call - no tool search through a gateway -
-    so it was listed a core and ran the rest through a `use_tool` wrapper. The owner, 2026-11-29 (Pillar 3): every road gets the same core,
-    and what find_tools names is listed from then on - Codex lists the server's tools again on its list_changed - and called by its name."""
+    so it was listed a core and ran the rest through a `use_tool` wrapper. The owner, 2026-12-09 ("why is it searching tools?"): every road
+    is listed every tool whole, each called by its name - a find changes no list."""
     import json
     from taskuary import agents, agenttools
     card = agenttools.listing(agenttools.CODING_TOOLS, tid=5)
-    assert {t['name'] for t in card} == set(agenttools.CORE)
+    assert set(agenttools.CORE) | {'remind', 'calendar'} <= {t['name'] for t in card}
     ran, told = [], []
     call = lambda name, a: agenttools.rpc({'id': 7, 'method': 'tools/call', 'params': {'name': name, 'arguments': a}},
                                           lambda n, x: agenttools.find(None, 5, x['query']) if n == 'find_tools' else ran.append((n, x)) or 'set', (), 5, told)
-    assert call('find_tools', {'query': 'remind'})['result']['isError'] is False and told
-    assert 'remind' in {t['name'] for t in agenttools.listing(agenttools.CODING_TOOLS, tid=5)}
+    assert call('find_tools', {'query': 'remind'})['result']['isError'] is False and not told
     assert call('remind', {'when': 'tomorrow 9am'})['result']['isError'] is False and ran == [('remind', {'when': 'tomorrow 9am'})]
     no = call('use_tool', {'name': 'remind', 'arguments': '{"when": "tomorrow 9am"}'})['result']        # ...no wrapper, said with the way on
     assert no['isError'] and 'find_tools' in no['content'][0]['text'] and ran == [('remind', {'when': 'tomorrow 9am'})]
@@ -523,12 +522,12 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
-    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
+    2026-12-09: every tool listed whole, the hand-off and the browser with them on a task that has the browser."""
     from taskuary import agenttools
     acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
-    assert acts <= set(agenttools.CORE) and lines <= set(agenttools.ROSTER)
-    for road in ({t['name']: t['inputSchema'] for t in agenttools.listing()},):
-        assert acts <= set(road) and all(f'- {n}: ' in road['find_tools']['properties']['query']['description'] for n in lines)
+    assert acts <= set(agenttools.CORE)
+    monkeypatch.setattr(agenttools, 'browsing', lambda store, tid: True)
+    assert acts | lines <= {t['name'] for t in agenttools.listing()}
 
 
 def test_the_cards_models_are_in_codexs_own_catalogue_so_no_metadata_warning_fires(here, monkeypatch):

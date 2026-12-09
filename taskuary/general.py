@@ -2210,8 +2210,6 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     said_subject = None
     def wrote(m):
         files = store.list_attachments(m['MessageId'])
-        from .agenttools import material
-        material(tid, [a.get('Name') for a in files])          # ...and the tools they call for, listed on the task (a PDF: sign_form)
         # ...each BY THE ID ITS TOOLS TAKE (the stress run, 2026-11-10): "ATTACHMENTS: contract-draft.pdf" named a file read_attachment and
         # sign_form could only reach after a read_message to learn its number
         tag = lambda a: ', '.join(str(x) for x in (f"attachment {a['AttachmentId']}" if a.get('AttachmentId') else '', a.get('Path')) if x)

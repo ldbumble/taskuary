@@ -177,7 +177,7 @@ def agent_systems(store, tooled: bool = True, tid=None) -> str:
              + (f"; its mail itself, any folder and dates: {TOOL}" if c['ConnectorId'] in reads else '') for c, k in tools]
     # ...BY THE ONE ROAD THE SESSION HAS (the recorded walk, 2026-11-12: a session with Taskuary's tools read "Call one: curl ..." too, ran the
     # curl, and the shell gate held it as data sent to a web address - an Approve card for a read of the owner's own database)
-    call = ('Each is a tool by that name (find_tools with a system\'s name lists them, each with its fields)' if tooled else
+    call = ('Each is a tool by that name, with its fields' if tooled else
             'Call one: curl -s -X POST "$TASKUARY_URL/api/tools/run" -H "X-Taskuary-Token: $TASKUARY_TOKEN" '
             '-H "X-Taskuary-Task-Token: $TASKUARY_TASK_TOKEN" -H "Content-Type: application/json" '
             '-d \'{"type": "<one of its tools>", "connector_id": <id>, "task_id": \'"$TASKUARY_TASK"\', ...}\'')

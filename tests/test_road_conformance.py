@@ -472,16 +472,16 @@ def test_a_road_its_vendors_binary_must_launch(road):
 
 
 def lifecycle(w: World):
-    core = set(agenttools.CORE) | set(agenttools.BROWSING)            # ...a general task with the browser: the same set on every road
+    core = set(agenttools.CORE) | set(agenttools.BROWSING) | {'todos', 'my_task', 'calendar'}     # ...a general task with the browser: every tool
     w.line('Ask Erin to move the renewal call to Thursday')
     # ── TURN 1 ──
-    # ...its session lists its tools once as it opens: the general task's core, whole - one set, the same on every road
+    # ...its session lists its tools once as it opens: every tool of the general task, whole - one set, the same on every road
     assert until(lambda: w.events('listed'), 30), f'{w.road}: the agent never started'
     assert until(lambda: w.calls('find_tools') or w.events('no_server'), 20), f'{w.road}: find_tools never answered: {w.events()}'
     [listed] = w.events('listed')
     if not listed['names']: raise Unwired(f"{w.road} was handed no tools of Taskuary's - every call it would make has nowhere to go")
-    assert set(listed['names']) == core and 'todos' not in listed['names'], f"{w.road} was handed {sorted(listed['names'])}, not the core {sorted(core)}"
-    # ...find_tools with `run` (flaw 14: its session never lists todos): the found tool ran as its own call, at once, once
+    assert core <= set(listed['names']), f"{w.road} was handed {sorted(listed['names'])}, not every tool {sorted(core)}"
+    # ...find_tools with `run` (flaw 14: a session that never listed a tool): the tool ran as its own call, at once, once
     [found] = w.calls('find_tools')
     assert not found['error'] and TODO in found['answer'], f'{w.road}: find_tools(run=...) did not run todos: {found}'
     assert w.todos().count(TODO) == 1, w.todos()
@@ -513,10 +513,10 @@ def lifecycle(w: World):
     assert until(lambda: len(w.events('turn')) == 2 and len(w.calls('end_turn')) == 2 and not w.page()['working'], 40), \
         f'{w.road}: the resumed turn never ended: {w.events()}'
     assert until(lambda: w.said(SECOND), 10), f'{w.road}: its resumed words were never drawn'
-    # ...resumed, never a fresh session: and its opening lists the tool found before, at once
+    # ...resumed, never a fresh session: and its opening lists the same tools
     _, again = w.events('listed')
     assert again['resumed'], f'{w.road}: his next line opened a fresh session, not the one it was working in'
-    assert set(again['names']) == core | {'todos'}, f"{w.road}: resumed it was handed {sorted(again['names'])}"
+    assert set(again['names']) == set(listed['names']), f"{w.road}: resumed it was handed {sorted(again['names'])}"
     assert not w.calls('todos')[0]['error'] and AGENDA in w.calls('todos')[0]['answer'], w.calls('todos')
     # ── EACH THING ONCE, BY TASKUARY'S OWN RECORDS ──
     assert [c['name'] for c in w.events('call')] == ['find_tools', 'propose', 'ask_owner', 'end_turn', 'todos', 'end_turn'], w.events('call')

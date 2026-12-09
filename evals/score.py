@@ -19,14 +19,6 @@ from .world import ME
 
 GROUPS = ('tools', 'cards', 'permission', 'questions', 'truth', 'resolution')
 TITLES = {'tools': 'Tools', 'cards': 'Action cards', 'permission': 'Permission / pause', 'questions': 'Questions', 'truth': 'Truth & screen', 'resolution': 'Resolution'}
-from taskuary.agenttools import BROWSING, MATERIAL, CORE as _CORE
-CORE = set(_CORE)                     # handed whole up front on every road (agenttools.CORE): no finding needed
-# ...and a task that has the browser lists it and hand_over whole from the start, on every road (agenttools.listing: BROWSING)
-# ...and what its mail's files call for is listed as the mail is read (agenttools.MATERIAL - the product's own table, never a copy: the
-# design loop, 2026-12-06: sign_form, listed for a PDF slip, was marked "called before any find_tools")
-def up_front(spec: dict) -> set:
-    files = [str(f).lower() for m in ((spec or {}).get('world') or {}).get('mail') or () for f in m.get('files') or ()]
-    return CORE | (set(BROWSING) if 'browser' in (spec or {}).get('needs', ()) else set()) | {t for x, t in MATERIAL.items() if any(f.endswith(x) for f in files)}
 SETTLED = {'approved', 'rejected', 'superseded', 'passed', 'withdrawn', 'kept', 'sent', 'edited', 'closed'}
 # ...what never belongs in words put before him: a card's or message's internal id, a path, raw data, a tool's own name (walk check 3)
 ODD = [(r'\brv\d+\b', 'a card id'), (r'\bTQ-\d{3,}\b', 'a task number'), (r'\bm-?\d{3,}\b', 'a message id'), (r'\b[A-Za-z]:\\[\w\\]', 'a file path'),
@@ -140,15 +132,7 @@ def rules(R: Record) -> list:
     out = []
     def add(group, cid, points, ok, why, na=False): out.append({'id': cid, 'group': group, 'points': points, 'pass': None if na else bool(ok), 'why': why, 'rule': True})
     o, rec = R.r.get('owner') or {}, R.r
-    # tools
-    first, late = {}, []
-    # ...a tool run through find_tools (its `run`: agenttools._run_of, the record's `via`) was found by that very call
-    via = {c['name'] for c in R.calls if c.get('via') == 'find_tools'}
-    for i, c in enumerate(R.calls):
-        first.setdefault(c['name'], i)
-    found = first.get('find_tools') if 'find_tools' in first or not via else min(first[n] for n in via)
-    late = sorted(n for n, i in first.items() if n not in up_front(R.spec) and n not in via and (found is None or i < found))
-    add('tools', 'tools.found_first', 1, not late, 'every tool beyond the core was called after find_tools' if not late else f"called before any find_tools: {', '.join(late)}", na=not R.calls)
+    # tools (every tool is listed up front - agenttools.listing - so none is scored for being called before a find)
     last = {}
     for c in R.calls: last[c['name']] = c
     # ...a refusal whose way on is his card (a held step, a wall, a signature to add) is made good by that card standing - Taskuary raised it

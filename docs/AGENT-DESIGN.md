@@ -95,22 +95,20 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 Tools come in three layers, **the same on every road**: his own CLIs over MCP and an AI card's harness alike.
 
 1. **Feeding.**
-   - One catalogue, progressive disclosure (the owner, 2026-11-29). Every road gets the same up front: in full only
-     show, the action cards (propose, ask_owner), find_tools and his mail's search (search_messages) - and, on a task that has the browser, the browser and
-     hand_over (agenttools.BROWSING: a road that could not list what find_tools found never reached its page) - and, on a
-     task that names a connected system or came from a report of one, that system's own tools (agenttools.own_systems);
-     every other tool one line each in find_tools' roster; and which services are connected now, as a fact from live state.
+   - One catalogue, every tool up front (the owner, 2026-12-09: "why is it searching tools?"). Every road lists, typed and
+     whole, every tool it may call on the task: Taskuary's own (the browser and hand_over where the task has the browser), every
+     operation of every connection - the task's own connections first (agenttools.systems) - and which services are connected now, as
+     a fact from live state. What does not fit one list is found: a vendor model's thousands of operations (AWS), and connections' operations
+     past SYSTEMS_MAX (OpenAI takes 128 functions in all).
    - Every operation of every connection is a tool of its own, generated (systemtools.py, 2026-12-09): its name the
      operation's, its schema from the connector's own definition - an executor's fields, AWS's own service model. A read
      answers its data as JSON; a write is his card. No catch-all, no prose manual between an agent and a system.
-   - A tool's whole manual (what it does, its fields, an example, from the schema the door checks against) is handed
-     once: by find_tools, by a wrong call, or with its first answer; from then on it is listed whole. A connector's
-     operations and fields come the same way, never up front.
    - Each description says what the tool does, in a few lines, never how to behave. A long description means the shape
      is wrong.
    - The core's size has a test cap.
 2. **Discovery.**
-   - `find_tools` is the one door: tools, connected systems, skills, routines.
+   - `find_tools` is for what the list lacks: a service not connected (and its way in), an operation past the list, his skills,
+     routines and how-tos. It reads only what is kept - no fetch, no model load - so it answers at once.
    - What it finds is callable at once on every road. There is no two-hop wrapper, and no re-reading instructions turn
      after turn.
 3. **Results.** Every tool answers in one shape:

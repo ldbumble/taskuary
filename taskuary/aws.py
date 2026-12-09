@@ -257,13 +257,21 @@ SQL_OPS = {'start_query_execution': 'QueryString', 'execute_statement': ('Sql', 
 # EVERY OPERATION OF AWS'S OWN MODEL IS A TOOL (systemtools.MODELLED; the owner, 2026-12-09): botocore ships each service's operations and
 # their input shapes on disk, so what a call takes is read from AWS's own definition - never guessed from a shell, never written here
 from functools import lru_cache
+# ...read from its index, kept on disk for the botocore it was built from: built from every model, ~2 s that a find_tools waited on in each process
 @lru_cache(maxsize=1)
 def operations() -> dict:
     "{'<service>_<operation>': (service, operation)} for every operation botocore's models hold - local metadata, no credentials, no request."
-    import botocore.session
+    import botocore, botocore.session
     from botocore import xform_name
+    from . import config
+    f = config.home() / 'agent-tools' / f'aws-operations-{botocore.__version__}.json'
+    try: return {k: tuple(v) for k, v in json.loads(f.read_text(encoding='utf-8')).items()}
+    except (OSError, ValueError, AttributeError): pass
     load = botocore.session.get_session().get_component('data_loader').load_service_model
-    return {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in botocore.session.get_session().get_available_services() for o in load(s, 'service-2')['operations']}
+    got = {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in botocore.session.get_session().get_available_services() for o in load(s, 'service-2')['operations']}
+    try: f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(got), encoding='utf-8')
+    except OSError as e: logger.debug(f'aws: the index of its operations was not kept - {e}')
+    return got
 _SCALAR = {'integer': 'integer', 'long': 'integer', 'float': 'number', 'double': 'number', 'boolean': 'boolean'}
 def _schema(shape, deep: int = 3) -> dict:
     "botocore `shape` as a JSON schema, `deep` levels of its structures - below that an object is an object."

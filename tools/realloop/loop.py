@@ -469,11 +469,15 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
            '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
     env = {**os.environ}
     Path(rd, '.curlrc').write_text(''.join(f'connect-to = "127.0.0.1:{p}:127.0.0.1:9"\n' for p in (7787, 7796, 7797))); env['CURL_HOME'] = str(rd)
-    r = sp(subprocess.run, cmd, input=ASK + f'\n\nThe folder: {rd.resolve()}', capture_output=True, text=True, encoding='utf-8', cwd=rd, env=env, timeout=1800)
-    try: res = json.loads(r.stdout); text, cost = res.get('result') or '', res.get('total_cost_usd') or 0
-    except ValueError: text, cost = '', 0
-    m = re.search(r'\{.*\}', text, re.S)
-    got = rw._j(m.group(0)) if m else {}
+    # ...a judge whose last word was not its verdict (r009: "verdict above stands") is asked again; twice so is the harness's failure, never a 0
+    cost = 0
+    for _ in range(2):
+        r = sp(subprocess.run, cmd, input=ASK + '\n\nThe folder: ' + str(rd.resolve()), capture_output=True, text=True, encoding='utf-8', cwd=rd, env=env, timeout=1800)
+        try: res = json.loads(r.stdout); text, cost = res.get('result') or '', cost + (res.get('total_cost_usd') or 0)
+        except ValueError: text = ''
+        m = re.search(r'\{.*\}', text, re.S)
+        if (got := rw._j(m.group(0)) if m else {}).get('scores'): break
+    else: raise Harness(f'the judge gave no verdict twice: {(r.stderr or text or r.stdout)[-200:]}')
     sc_ = {a: (got.get('scores') or {}).get(a) for a in AXES}
     fs = [{**x, 'by': 'judge'} for x in got.get('findings') or []] + [{'axis': 'cards' if c['part'] == 'CARDS' else 'visuals' if c['part'] == 'SCREEN' else 'speed' if c['part'] == 'SPEED' else 'done',
           'pillar': {'CARDS': 'ACTION CARDS', 'SCREEN': 'VISUAL CARDS', 'SPEED': 'TOOLS'}.get(c['part'], c['part']), 'severity': c.get('severity'), 'said': c.get('said'),
@@ -557,7 +561,7 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
     def one(s, r, probe):
         try:
             row = run(out, rnd, s, r, probe, code)
-            if row.get('harness'): say(f"run {row['run']}: the harness failed - once more"); row = run(out, rnd, s, r, probe, code)
+            if row.get('harness') and 'judge' not in row.get('error', ''): say(f"run {row['run']}: the harness failed - once more"); row = run(out, rnd, s, r, probe, code)
             return row
         finally: give_slot()
     try:

@@ -360,6 +360,8 @@ class AForwardIsNotTheAnswer(unittest.TestCase):
         from taskuary import chatlog, conversation, ingest
         with mock.patch.object(chatlog, 'advance_soon', lambda *a, **k: None), mock.patch.object(ingest, '_spawn'):
             s, tid, rid = self._world(['gail@northwind.example'])
+        # ...the log's worker comes a beat late, after the forward: the pass those writes queued (a read of the chat writes nothing)
+        chatlog.advance_soon(s, tid, whole=True); chatlog.settled()
         got = conversation.items(s, tid)
         self.assertEqual([(x['kind'], x.get('status')) for x in got['items']], [('arrival', None), ('card', 'passed')])
         self.assertEqual(got['items'][1]['review'], rid)

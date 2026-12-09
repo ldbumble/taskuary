@@ -881,6 +881,23 @@ class ApiTests(unittest.TestCase):
         back = c.post('/api/policies', json={'PolicyId': r['policyId'], 'Active': False}).json()
         self.assertEqual((back['affected'], len(seen())), (2, 2))   # switching it off restores them
 
+    def test_a_pushed_arrival_carries_its_files_to_triage_and_onto_its_row(self):
+        """A chat line that is only a picture, pushed in: the push road took no files, so it landed as "see the attachment" with none
+        there, triage read nothing to do and it was put on no task. One road now (channels.arrive): triage sees it, the row keeps it."""
+        png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        seen = []
+        def brain(s_, u_, images=None, **kw):
+            seen.append(images)
+            return json.dumps({'intent': 'task' if images else 'fyi', 'why': 'the picture shows the export failing' if images else 'no words, no file'})
+        with mock.patch('taskuary.server._llm', return_value=brain):
+            out = c.post('/api/ingest/push', json={'external_id': 'pic-only-1', 'channel': 'whatsapp', 'subject': '', 'body': '(no text - see the attachment)',
+                                                   'from_name': 'Gail Moreno', 'from_email': 'whatsapp:15550100', 'conversation_id': 'whatsapp:room-pic',
+                                                   'attachments': [{'name': 'export.png', 'contentType': 'image/png', 'contentBytes': png, 'isInline': True}]}).json()
+        self.assertTrue(any(i and i[0][0] == 'image/png' for i in seen), seen)            # triage was handed the picture
+        self.assertTrue(out['task_id'], out)                                              # ...so the arrival is on a task
+        atts = server.store.list_attachments(out['message_id'])
+        self.assertEqual([(a['Name'], a['ContentType'], bool(a['Path'])) for a in atts], [('export.png', 'image/png', True)])
+
     def test_the_notes_page_api_is_gone(self):
         """The notes were a second memory read only on a matching word (the owner, 2026-10-27: "probably garbage, remove it"):
         every row is a LEARNED.md line now, and nothing lists, adds or switches notes any more."""

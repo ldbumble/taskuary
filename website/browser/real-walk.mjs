@@ -174,7 +174,16 @@ async function settle(tid, ev, ms = TURN_MS) {
 // each thing he did, in his order, at the next point the agent stops: his line typed, his press (with his edit) on the card that waits, a later
 // arrival, his answer from outside the app, a restart. Where the replay has no card for his press, or a card he never pressed, that is said.
 const pickArgs = () => (opt("--pick") ? { pick: opt("--pick"), model: opt("--model") || undefined } : {});
-const push = (m, tag) => api("/api/ingest/push", { ...m, external_id: `replay:${tag}:${Date.now()}:${m.external_id || ""}`, sent_at: undefined });
+// ...with the files that rode on it (the scenario names where each is kept): one that is gone is left out, and the walk's log says so
+async function filesOf(m) {
+  const got = [];
+  for (const f of m.files || []) {
+    try { got.push({ name: f.name, contentType: f.contentType, isInline: !!f.isInline, contentBytes: (await readFile(f.path)).toString("base64") }); }
+    catch (e) { console.log(`replay: a file of this arrival could not be read (${f.name}): ${e.message}`); }
+  }
+  return got;
+}
+const push = async (m, tag) => api("/api/ingest/push", { ...m, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}:${m.external_id || ""}`, sent_at: undefined });
 async function startOf(o) {
   if (o.kind === "line") { const s = await api("/api/start", { text: o.text, ...pickArgs() }); return { tid: s.taskId, said: s.taskId ? "" : `New did not start a task: ${JSON.stringify(s).slice(0, 300)}` }; }
   const r = await push(o.message, "origin");

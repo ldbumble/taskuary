@@ -78,6 +78,6 @@ goes out.
 
 - A replay starts from his first arrival or his first words. A task that began from a report item, a dashboard or a
   routine run is listed in `scenarios/skipped.json`, not replayed.
-- An arrival's attachments are not re-attached yet.
+- An arrival's files ride with it where they are still kept on disk; one that is gone is left out and named in the walk's log.
 - His presses outside a card, such as Mark done or Hand to, are not replayed.
 - Moves are applied at the next point the agent stops, not mid-turn.

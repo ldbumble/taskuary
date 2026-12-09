@@ -697,7 +697,10 @@ class TaskBody(BaseModel):
     Assignee: str | None = None; DoneWhen: str | None = None; DueAt: str | None = None; ParentId: int | None = None
     Files: list[str] | None = None   # ...what he attached to the ask (New), beside his words: saved uploads only (prompt_images)
 class ReadAskBody(BaseModel): goal: bool = False
+class FileBody(BaseModel):          # a file that rode on a pushed arrival, in the shape every connector hands one over (channels.arrive)
+    name: str; contentType: str = 'application/octet-stream'; contentBytes: str; isInline: bool = False; size: int | None = None
 class MsgBody(BaseModel):
+    attachments: list[FileBody] = []
     external_id: str | None = None; channel: str = 'api'; subject: str | None = None
     body: str | None = None; from_name: str | None = None; from_email: str | None = None
     conversation_id: str | None = None; sent_at: str | None = None
@@ -8221,7 +8224,9 @@ def push(body: MsgBody):
     m = body.model_dump()
     m['external_id'] = m.get('external_id') or f'api:{datetime.now().isoformat()}'
     m['sent_at'] = m.get('sent_at') or datetime.now().isoformat(sep=' ', timespec='seconds')
-    out = ingest_message(store, m, llm=_llm())
+    atts = [{**a, 'id': i, 'size': a['size'] or len(a['contentBytes']) * 3 // 4} for i, a in enumerate(m.pop('attachments'))]
+    from .channels import arrive, att_marks
+    out = arrive(store, {**m, **({'mail_meta': att_marks(atts)} if atts else {})}, atts, llm=_llm())
     return {**out, 'ref': task_ref(out['task_id']) if out.get('task_id') else None}
 
 @app.post('/api/messages/retriage-failed')

@@ -760,6 +760,19 @@ def files_for_triage(items: list) -> dict:
     return {'file_text': got} if got else {}
 
 
+def arrive(store, msg: dict, atts: list, llm=None, file_only=False, ext=None) -> dict:
+    """ONE ROAD for an arrival and the files that rode on it, whatever brought it (a poll, a bridge, the push API): triage sees its
+    pictures and reads its documents before the row exists, then they are kept on that row. Each connector did these three steps
+    for itself and the push road did none - so an arrival pushed in with nothing typed said "see the attachment" with none there,
+    and was read as nothing to do. ingest_message's own answer."""
+    from . import ingest
+    out = ingest.ingest_message(store, {**msg, 'images': images_for_triage(store, atts), **files_for_triage(atts)}, llm=llm, file_only=file_only)
+    if atts and out.get('message_id') and out['status'] != 'duplicate':
+        try: save_attachments(store, out['message_id'], atts, ext or msg['external_id'])
+        except Exception as e: logger.warning(f"saving attachments for {msg.get('external_id')} failed: {e}")
+    return out
+
+
 def _local(iso):
     try: return datetime.fromisoformat(iso.replace('Z', '+00:00')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
     except ValueError: return iso
@@ -1763,7 +1776,7 @@ def ingest_teams_chats(store, upn: str, tok: str, since, llm=None, file_only=Fal
                   'subject': topic or (f'Teams chat with {name}' if kind == 'oneOnOne' else f'Teams {kind}'),
                   'body': body[:20000], 'conversation_id': f'teams:{cid}',
                   'sent_at': _local(m.get('createdDateTime') or ''), 'source_link': m.get('webUrl'),
-                  'source_name': upn, 'images': images_for_triage(store, atts)}
+                  'source_name': upn}
         # Graph's own chat type, not who has spoken; and whether the sender is staff of the owner's own organisation
         # (senders._chat_known): the directory's own word first - the message's from.user often carries only id and name -
         # then the message's tenant. Recorded only when told, so a line nobody could judge is re-resolved on read (teams_org).
@@ -1781,12 +1794,9 @@ def ingest_teams_chats(store, upn: str, tok: str, since, llm=None, file_only=Fal
                                     'your message in this chat - kept for context', keep_unmatched=True)
             continue
         # no address (the lookup failed): the Graph id, never the shared 'Teams user' every failed lookup wears
-        out = ingest_message(store, {**common, 'from_name': name, 'from_email': addr or f"teams:{user['id']}",
-                                     **({'reply_to': q} if (q := teams_quote(tok, cid, m)) else {})}, llm=llm, file_only=file_only)
+        out = arrive(store, {**common, 'from_name': name, 'from_email': addr or f"teams:{user['id']}",
+                             **({'reply_to': q} if (q := teams_quote(tok, cid, m)) else {})}, atts, llm=llm, file_only=file_only, ext=f'teams:{m["id"]}')
         n += out['status'] != 'duplicate'
-        if atts and out.get('message_id') and out['status'] != 'duplicate':
-            try: save_attachments(store, out['message_id'], atts, f'teams:{m["id"]}')
-            except Exception as e: logger.warning(f'saving teams images for {m["id"]} failed: {e}')
         if cid: touched.add(cid)
     for cid in touched if read_it else ():
         mark_chat_read(tok, upn, cid, me)
@@ -2470,23 +2480,20 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                         if inv and not store.message_exists(f"graph:{m['id']}"):
                             from . import calwrite
                             cal_ = calwrite.graph_invite(store, tok, s['Address'], m)
-                        out = ingest_message(store, file_only=file_only, msg={
+                        out = arrive(store, file_only=file_only, atts=atts, msg={
                             'external_id': f"graph:{m['id']}", 'channel': 'email',
                             'subject': m.get('subject'), 'body': _body(m), 'own_text': _own(m),
                             'from_name': frm.get('name'), 'from_email': frm.get('address'),
                             'to': _addrs(m.get('toRecipients')), 'cc': _addrs(m.get('ccRecipients')),
                             'conversation_id': m.get('conversationId'), 'sent_at': _local(m.get('receivedDateTime') or ''),
                             'source_link': m.get('webLink'), 'source_name': s['Address'],
-                            'images': images_for_triage(store, atts), **files_for_triage(atts), 'invite': inv, **({'cal': cal_} if cal_ else {}),
+                            'invite': inv, **({'cal': cal_} if cal_ else {}),
                             **_header_marks(m),
                             'mail_meta': {'folder': folder, 'focus': m.get('inferenceClassification'),
                                           **({'reply_to': rt} if (rt := _addrs(m.get('replyTo'))) else {}),
                                           'flag': (m.get('flag') or {}).get('flagStatus'),
                                           'invite': inv, **({'cal': cal_} if cal_ else {}), **att_marks(atts), **_mail_ids(m),
                                           **links_meta((m.get('body') or {}).get('content'))}}, llm=llm)
-                        if atts and out.get('message_id') and out['status'] != 'duplicate':
-                            try: save_attachments(store, out['message_id'], atts, f"graph:{m['id']}")
-                            except Exception as e: logger.warning(f"saving attachments for {m['id']} failed: {e}")
                         # a duplicate is still mail the hub has read - the flag may just be
                         # older than the switch, and skipping it would strand those bold rows
                         if read_it and not m.get('isRead'):
@@ -2634,11 +2641,8 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                     atts, missed = slack_files(tok, m) if m.get('files') and not store.message_exists(msg['external_id']) else ([], [])
                     from .messengers import unread_note
                     msg['body'] = '\n\n'.join(x for x in (msg['body'], unread_note(missed, 'Slack')) if x) or ('(no text - see the attachment)' if atts else '')
-                    out = ingest_message(store, file_only=file_only, msg={**msg, 'images': images_for_triage(store, atts), **files_for_triage(atts)}, llm=llm)
+                    out = arrive(store, msg, atts, llm=llm, file_only=file_only)
                     n += out['status'] != 'duplicate'
-                    if atts and out.get('message_id') and out['status'] != 'duplicate':
-                        try: save_attachments(store, out['message_id'], atts, msg['external_id'])
-                        except Exception as e: logger.warning(f'slack attachments failed: {e}')
             store.touch_source(s['SourceId'])
         store.touch_connector(c['ConnectorId'], '; '.join(errors) if errors else None)
         _watch(store, full, '; '.join(errors) if errors else None)

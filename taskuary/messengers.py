@@ -155,8 +155,7 @@ def poll_telegram(store, c, sources: list, llm=None, file_only=False) -> int:
     it on admits it from the next message onward. That registration is also how you FIND a
     chat id - message the bot once and read it off the card."""
     from datetime import datetime
-    from .channels import files_for_triage, images_for_triage, save_attachments
-    from .ingest import ingest_message
+    from .channels import arrive
     tok, cfg = c['Secret'], _cfg(c)
     if not tok: return 0
     # every telegram source ever seen, on or off - a report source in the same list (the
@@ -247,7 +246,7 @@ def poll_telegram(store, c, sources: list, llm=None, file_only=False) -> int:
         if not text and not atts and not missed: continue
         text = '\n\n'.join(x for x in (text, unread_note(missed, 'Telegram')) if x)
         who = ' '.join(x for x in (frm.get('first_name'), frm.get('last_name')) if x) or frm.get('username') or 'someone'
-        out = ingest_message(store, file_only=file_only or not transcribed, msg={
+        out = arrive(store, file_only=file_only or not transcribed, atts=atts, msg={
             'external_id': f"telegram:{cid}:{m.get('message_id')}", 'channel': 'telegram',
             'subject': None, 'body': text or '(no text - see the attachment)',
             # a display name anyone can copy is not who they are: no username, the numeric id is the key (senders.chat_key)
@@ -257,12 +256,8 @@ def poll_telegram(store, c, sources: list, llm=None, file_only=False) -> int:
             'source_name': chat.get('title') or who,
             # the platform's word that this chat is one-to-one: what senders.known needs, never guessed from who has spoken
             **({'mail_meta': {'dm': True}} if chat.get('type') == 'private' else {}),
-            'images': images_for_triage(store, atts), **files_for_triage(atts),
             **({'file_reason': f'voice note - not transcribed: {why[:160]}'} if not transcribed else {})}, llm=llm)
         n += out['status'] != 'duplicate'
-        if atts and out.get('message_id') and out['status'] != 'duplicate':
-            try: save_attachments(store, out['message_id'], atts, f"telegram:{cid}:{m.get('message_id')}")
-            except Exception as e: logger.warning(f'telegram attachments failed: {e}')
     if ups:
         store.merge_connector_config(c['ConnectorId'], {'tg_offset': ups[-1]['update_id'] + 1})
     return n
@@ -610,8 +605,7 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
     read twice and a bridge restart just resets both to live traffic."""
     import os
     from datetime import datetime
-    from .ingest import ingest_message
-    from .channels import files_for_triage, images_for_triage, ingest_own_message, save_attachments
+    from .channels import arrive, ingest_own_message, save_attachments
     from . import voice, wabridge, wanames
     # the launch grace lives HERE, in front of the one call that files "bridge not running": the catch-up, the chat clock,
     # the doorway and Sync now all come through, and none of them - nor the mail beside them - waits when no bridge was started
@@ -771,7 +765,7 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
         # a person's JID, not a group's, is the one-to-one mark; `alias` is the same person's other id (phone vs LID), so
         # the group member the owner answers is the one they talk with directly (senders.chat_aliases)
         meta = {**({} if m.get('group') or jid.endswith('@g.us') else {'dm': True}), **({'alias': a} if (a := _wa_alias(m)) else {})}
-        r = ingest_message(store, file_only=file_only or not transcribed, msg={
+        r = arrive(store, file_only=file_only or not transcribed, atts=atts, msg={
             'external_id': ext_id, 'channel': 'whatsapp',
             'subject': None, 'body': body or '(no text - see the attachment)',
             'from_name': m.get('name') or jid.split('@')[0],
@@ -786,12 +780,8 @@ def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:
             # ...and the line it quotes (ingest.with_parent): the stored one by its id, else the words the bridge carried
             **({'reply_to': {**({'ext': f"whatsapp:{jid}:{m['quotedId']}"} if m.get('quotedId') else {}), 'text': m.get('quoted') or ''}}
                if m.get('quoted') or m.get('quotedId') else {}),
-            'images': images_for_triage(store, atts), **files_for_triage(atts),
             **({'file_reason': f'voice note - not transcribed: {why[:160]}'} if not transcribed else {})}, llm=llm)
         n += r['status'] != 'duplicate'
-        if atts and r.get('message_id') and r['status'] != 'duplicate':
-            try: save_attachments(store, r['message_id'], atts, ext_id)
-            except Exception as e: logger.warning(f'whatsapp attachment failed: {e}')
         took.append(m.get('id'))
     # blue ticks on what the funnel took, when the owner asked for it - best effort, and
     # never at the cost of the poll: an unpaired or restarted bridge just does not mark

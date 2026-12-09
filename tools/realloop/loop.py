@@ -135,8 +135,12 @@ def message(cx, mid) -> dict:
     r = cx.execute('SELECT ExternalId, Channel, Subject, BodyText, FromName, FromEmail, ConversationId, SourceName, SourceLink, Direction, RecipientsJson '
                    'FROM message WHERE MessageId=?', (mid,)).fetchone()
     if not r: return {}
+    # ...with the files that rode on it, named by where they are kept: the walk sends their bytes on the arrival road (channels.arrive)
+    files = [{'name': n, 'contentType': ct or 'application/octet-stream', 'isInline': bool(inl), 'path': p_}
+             for n, ct, inl, p_ in cx.execute('SELECT Name, ContentType, Inline, Path FROM attachment WHERE MessageId=? ORDER BY AttachmentId', (mid,)) if p_]
     return {'external_id': r[0], 'channel': r[1] or 'email', 'subject': r[2] or '', 'body': r[3] or '', 'from_name': r[4] or '', 'from_email': r[5] or '',
-            'conversation_id': r[6] or '', 'source_name': r[7] or '', 'source_link': r[8] or '', '_out': r[9] == 'out', '_to': rw._j(r[10]) if r[10] else []}
+            'conversation_id': r[6] or '', 'source_name': r[7] or '', 'source_link': r[8] or '', **({'files': files} if files else {}),
+            '_out': r[9] == 'out', '_to': rw._j(r[10]) if r[10] else []}
 
 def must_pass(cx, tid, rows) -> list:
     "What went wrong for him on this task, read off its records: each one a check the replay must pass."

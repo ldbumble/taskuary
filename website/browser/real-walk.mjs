@@ -25,16 +25,22 @@ const h = await startHarness({ capture: home, agentHome, captureLog: log });
 const page = await h.newPage(); await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
 // ...SPEED (the owner, 2026-12-08: "including browsers and speed"): every load and open timed as he waits for it - until the page holds what it
 // opened and its reads are back; over 1 s is a finding
-const speed = [], inflight = new Set(), isApi = (r) => /\/api\//.test(r.url()) && !/\/api\/(events|stream)/.test(r.url());
-page.on("request", (r) => isApi(r) && inflight.add(r)); for (const e of ["requestfinished", "requestfailed"]) page.on(e, (r) => inflight.delete(r));
-const drawnBy = async (t, ready, max = 20000) => { const end = t + max;
-  while (Date.now() < end) { if (await page.evaluate(ready).catch(() => false) && !inflight.size) return Date.now() - t; await sleep(40); } return null; };
+// ...`drawn_ms` when it is on screen, `ms` once its reads are back too, `slow` the reads it waited longest on (what to fix)
+const speed = [], inflight = new Map(), done = [], isApi = (r) => /\/api\//.test(r.url()) && !/\/api\/(events|stream)/.test(r.url());
+page.on("request", (r) => isApi(r) && inflight.set(r, Date.now()));
+for (const e of ["requestfinished", "requestfailed"]) page.on(e, (r) => { if (inflight.has(r)) done.push({ url: r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 120), at: inflight.get(r), ms: Date.now() - inflight.get(r) }); inflight.delete(r); });
+const drawnBy = async (t, ready, max = 20000) => { const end = t + max; let drawn = null, ms = null;
+  while (Date.now() < end) { if (drawn === null && await page.evaluate(ready).catch(() => false)) drawn = Date.now() - t;
+    if (drawn !== null && !inflight.size) { ms = Date.now() - t; break; } await sleep(40); }
+  const slow = [...done.filter((x) => x.at >= t - 50), ...[...inflight].map(([r, at]) => ({ url: r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 120), at, ms: Date.now() - at, open: true }))]
+    .sort((a, b) => b.ms - a.ms).slice(0, 4).map(({ at, ...x }) => x);
+  return { drawn_ms: drawn, ms, slow }; };
 let t_ = Date.now();
 await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid], [data-tq-task-page], textarea", { timeout: 60000 }).catch(() => {});
-speed.push({ what: "app load", ms: await drawnBy(t_, () => !!document.querySelector("[data-tq-tid], [data-tq-task-page]")) });
+speed.push({ what: "app load", ...await drawnBy(t_, () => !!document.querySelector("[data-tq-tid], [data-tq-task-page]")) });
 for (const [what, hash] of [["settings", "#settings"], ["connections", "#connections"], ["about you", "#about"], ["reports", "#report=workflows"]]) {
   t_ = Date.now(); await page.evaluate((x) => { location.hash = x; }, hash); await sleep(30);
-  speed.push({ what, ms: await drawnBy(t_, () => document.body.innerText.length > 200) });
+  speed.push({ what, ...await drawnBy(t_, () => document.body.innerText.length > 200) });
 }
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token },
   body: body && JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
@@ -46,11 +52,14 @@ const look = (tid) => page.evaluate((sel) => {
   const P = document.querySelector(sel), vp = P?.querySelector(".tq-aui-viewport");
   if (!vp) return { drawn: false };
   const top = (c) => !c.parentElement.closest("[data-tq-act-state]") && !c.closest("[inert]");
-  const key = (c) => c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || c.getAttribute("data-tq-held-steps") || (c.hasAttribute("data-tq-landing") ? "landing" : "?");
+  // ...a held-steps card names only how many steps it holds: keyed by its place among them, or every one-step card is the same card
+  const held = [...P.querySelectorAll("[data-tq-held-steps]")];
+  const key = (c) => c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || (c.hasAttribute("data-tq-held-steps") ? `held${held.indexOf(c)}` : "") || (c.hasAttribute("data-tq-landing") ? "landing" : "?");
   const cards = [...vp.querySelectorAll("[data-tq-act-state]")].filter(top).map((c) => { const b = c.getBoundingClientRect();
     const pane = c.querySelector("[data-tq-line-pane]:not([inert])") || c;
     return { key: key(c), kind: c.getAttribute("data-tq-review-kind") || "", state: c.getAttribute("data-tq-act-state"), w: Math.round(b.width), h: Math.round(b.height),
-             buttons: [...pane.querySelectorAll("[data-tq-press]")].filter((x) => x.getBoundingClientRect().width > 0 || x.style.display !== "none").map((x) => ({ id: x.getAttribute("data-tq-press"), text: x.innerText.trim(), off: !!x.disabled })),
+             buttons: [...pane.querySelectorAll("[data-tq-press], [data-tq-held-approve], [data-tq-held-dismiss]")].filter((x) => x.getBoundingClientRect().width > 0 || x.style.display !== "none")
+               .map((x) => ({ id: x.getAttribute("data-tq-press") || (x.hasAttribute("data-tq-held-approve") ? "approve" : "reject"), text: x.innerText.trim(), off: !!x.disabled })),
              text: c.innerText.slice(0, 400) }; });
   const vw = vp.getBoundingClientRect().width;
   // ...WHAT IS DRAWN AFTER A CARD THAT WAITS (locked rules 3 and 10): every word below it that is not his own line
@@ -73,10 +82,10 @@ const look = (tid) => page.evaluate((sel) => {
 
 const open = async (tid, what = "task open") => { const t = Date.now();
   await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid);
-  const ms = await drawnBy(t, new Function(`return !!document.querySelector('${PAGE(tid)} .tq-aui-viewport [data-tq-item]')`)), s = Date.now();
+  const got = await drawnBy(t, new Function(`return !!document.querySelector('${PAGE(tid)} .tq-aui-viewport [data-tq-item]')`)), s = Date.now();
   // ...the server's own share: the one read an open is (/api/tasks/<id>/open), asked again alone
   const server_ms = await fetch(`${h.fixtureApi}/api/tasks/${tid}/open`, { headers: { "X-Taskuary-Token": h.token } }).then(() => Date.now() - s).catch(() => null);
-  speed.push({ what, task: tid, ms, server_ms });
+  speed.push({ what, task: tid, ...got, server_ms });
   try { await page.waitForSelector(`${PAGE(tid)} .tq-aui-viewport`, { timeout: 20000 }); } catch {} await sleep(2500); };
 let nshot = 0;
 const shoot = async (tid, label) => { const f = `t${tid}-${String(++nshot).padStart(3, "0")}-${label.replace(/[^\w-]+/g, "_").slice(0, 30)}.png`;
@@ -99,8 +108,9 @@ const NOT = /dismiss|reject|cancel|edit|later|skip|back|remove|copy|open|more|st
 // ...`again`: the second press, which proves a press that went does nothing twice - a card whose press FAILED says why and lights its way past it
 // (locked rule 2: Try again, Send again): that is not a second press of what went, so it is recorded and left unpressed
 const press = (tid, k, id, again = false) => page.evaluate((sel, k, id, again) => {
-  const c = [...document.querySelectorAll(`${sel} [data-tq-act-state]`)].find((c) => (c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || c.getAttribute("data-tq-held-steps") || (c.hasAttribute("data-tq-landing") ? "landing" : "?")) === k);
-  const pane = c?.querySelector("[data-tq-line-pane]:not([inert])") || c, b = pane && [...pane.querySelectorAll(`[data-tq-press="${id}"]`)].pop();
+  const held = [...document.querySelectorAll(`${sel} [data-tq-held-steps]`)];
+  const c = [...document.querySelectorAll(`${sel} [data-tq-act-state]`)].find((c) => (c.getAttribute("data-tq-review-card") || c.getAttribute("data-tq-passed") || (c.hasAttribute("data-tq-held-steps") ? `held${held.indexOf(c)}` : "") || (c.hasAttribute("data-tq-landing") ? "landing" : "?")) === k);
+  const pane = c?.querySelector("[data-tq-line-pane]:not([inert])") || c, b = pane && [...pane.querySelectorAll(`[data-tq-press="${id}"], [data-tq-held-${id === "reject" ? "dismiss" : id}]`)].pop();
   if (!b) return { found: false }; if (b.disabled) return { found: true, off: true };
   const failed = again && pane.querySelector("[data-tq-review-failed]");
   if (failed) return { found: true, off: false, failed: failed.innerText.trim().slice(0, 300) };

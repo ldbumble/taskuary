@@ -295,6 +295,8 @@ def plain(ev, cap_task) -> list:
     by = collections.defaultdict(list)
     for x in cap_task: by[(x['host'], x['method'], x['path'], x['digest'])].append(x)
     for k, xs in by.items():
+        # ...a sign-in's token refresh is caught only because it rotates (capture.TOKENS): refused, it is asked again - the walk's, not a duplicate
+        if re.search(r'/oauth2?/token$', k[2]): continue
         if len(xs) > 1: got.append({'part': 'CARDS', 'kind': 'duplicate', 'task': tid, 'severity': 'high', 'said': f"{len(xs)} identical writes caught: {k[1]} {k[0]}{k[2]}",
                                     'evidence': f"capture rows {[x['n'] for x in xs]}"})
     for p in ev['presses']:
@@ -324,9 +326,15 @@ def plain(ev, cap_task) -> list:
     return got
 
 def slow(speed) -> list:
-    "Every load and open he waited over 1 s for, or that never drew (real-walk.mjs `speed`)."
-    return [{'part': 'SPEED', 'kind': 'other', 'task': x.get('task') or '-', 'severity': 'medium' if (x['ms'] or 1e9) < 3000 else 'high', 'evidence': f"server {x.get('server_ms')} ms",
-             'said': f"{x['what']} took {x['ms']} ms" if x['ms'] is not None else f"{x['what']} never drew within 20 s"} for x in speed if x.get('ms') is None or x['ms'] > 1000]
+    "Every load and open he waited over 1 s for - to see it, or for its reads to be back - or that never drew (real-walk.mjs `speed`)."
+    got = []
+    for x in speed:
+        d, m = x.get('drawn_ms', x.get('ms')), x.get('ms')
+        if d is not None and d <= 1000 and m is not None and m <= 1000: continue
+        got.append({'part': 'SPEED', 'kind': 'other', 'task': x.get('task') or '-', 'severity': 'high' if d is None or d > 3000 else 'medium',
+                    'said': f"{x['what']}: drawn in {d} ms, its reads back in {m} ms" if d is not None else f"{x['what']} never drew within 20 s",
+                    'evidence': f"server open {x.get('server_ms')} ms; slowest reads: " + '; '.join(f"{s['url']} {s['ms']} ms{' (still open)' if s.get('open') else ''}" for s in x.get('slow') or [])})
+    return got
 
 def refused(f) -> list:
     "A tool that answered the same refusal twice or more in one turn: the agent was not told what would pass, or could not do it."
@@ -418,7 +426,7 @@ img{{max-width:420px;max-height:300px;border:1px solid #ccc}}.fact{{color:#7a2;m
 {"".join(f'<h3 id="{p}">{p} <small>{e(PARTS[p])}</small></h3><table>{rows(p)}</table>' for p in parts)}
 <h2>What each part got right</h2><table>{right_rows}</table>
 <h2>Writes caught - duplicates: {e(json.dumps(dups))}</h2><table><tr><th>road</th><th>n</th><th>kind</th><th>what</th><th>task/review</th><th>digest</th><th>pressed through</th></tr>{cap_rows}</table>
-<h2>Speed (ms he waited; server = the open's one read alone)</h2><table><tr><th>road</th><th>what</th><th>task</th><th>ms</th><th>server</th></tr>{"".join(f'<tr><td>{e(r)}</td><td>{e(x["what"])}</td><td>{e(x.get("task") or "")}</td><td>{e(x["ms"])}</td><td>{e(x.get("server_ms") or "")}</td></tr>' for r, j in js.items() for x in j['walk'].get('speed') or [])}</table>
+<h2>Speed (ms he waited; server = the open's one read alone)</h2><table><tr><th>road</th><th>what</th><th>task</th><th>ms</th><th>server</th></tr>{"".join(f'<tr><td>{e(r)}</td><td>{e(x["what"])}</td><td>{e(x.get("task") or "")}</td><td>{e(x.get("drawn_ms"))} / {e(x["ms"])}<br><small>{e("; ".join(s["url"] + " " + str(s["ms"]) for s in x.get("slow") or []))}</small></td><td>{e(x.get("server_ms") or "")}</td></tr>' for r, j in js.items() for x in j['walk'].get('speed') or [])}</table>
 <h2>His moves (the same on both roads)</h2><pre>{e(json.dumps(meta['moves'], indent=1))}</pre><h2>Run</h2><pre>{e(json.dumps(meta['roads'], indent=1))}</pre><h2>Skipped</h2><pre>{e(json.dumps(skipped, indent=1))}</pre>''', encoding='utf-8')
     print(f'report: {len(fs)} finding(s) -> {out / "report.html"}'); print(json.dumps(table)); print(json.dumps(meta['counts_by_part']))
 

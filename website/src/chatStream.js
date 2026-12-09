@@ -382,10 +382,13 @@ export const OPEN_HOLD = 1000;
 // ...AND A CHAT WITH A CARD WAITING ON HIM OPENS ON THAT CARD (round-3 walk, F4: reloaded, it opened on the reply's top, the waiting question a
 // screen under it): its foot at the view's foot, its top where it is taller - every time, whatever reply stands above it (revealAt). A settled card
 // whose next step is his (ReviewDecision: a page step of putting a post up) is that card
+// ...the newest card that waits on his press, as he can see it: never a tab not shown (inert) nor a row inside another card
+const waitingCard = (root) => [...(root?.querySelectorAll?.('[data-tq-act-state="waiting"], [data-tq-step-waits]') || [])]
+  .filter((c) => !c.closest("[inert]") && !c.parentElement?.closest("[data-tq-act-state]")).pop();
 export const openAt = (view, root) => {
   const end = view.scrollHeight - view.clientHeight;
   if (end <= 0 || !root) return Math.max(0, end);
-  const wait = [...root.querySelectorAll('[data-tq-act-state="waiting"], [data-tq-step-waits]')].filter((c) => !c.closest("[inert]") && !c.parentElement?.closest("[data-tq-act-state]")).pop();
+  const wait = waitingCard(root);
   if (wait) return revealAt({ scrollTop: 0, scrollHeight: view.scrollHeight, clientHeight: view.clientHeight,
     getBoundingClientRect: () => ({ top: view.getBoundingClientRect().top - view.scrollTop }) }, wait);
   const rows = [...root.querySelectorAll("[data-tq-item]")].filter((r) => !r.parentElement?.closest("[data-tq-item]"));
@@ -399,11 +402,14 @@ export const openAt = (view, root) => {
    its chat opened, carried its title off the top; 2026-12-03: a card drawn under a short reply at rest was left half under the fold - the chat
    held the reply's top). One rule for every kind of thing drawn at the foot: the chat goes to its new end, but never so far that the top of what
    came since he stood at the end (`from`: the chat's height then) leaves the view - what fits is seen whole, what is taller from its top.
-   A turn at work is followed to its last word, as it was. -> the scrollTop to stand at */
+   A turn at work is followed to its last word, as it was. And a card that waits on him is in view as a chat opened on it is (openAt): drawn under
+   a run of steps taller than the view (the real-data replay, 2026-12-09), the chat held their top and left the card it raised under the fold.
+   -> the scrollTop to stand at */
 export const endAt = (view, root, from = Infinity) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight);
   if (root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]')) return end;
-  return Math.round(Math.min(end, Math.max(view.scrollTop, from - 8)));
+  const wait = waitingCard(root);
+  return Math.round(Math.min(end, Math.max(view.scrollTop, from - 8, wait ? revealAt(view, wait) : 0)));
 };
 // ...AND A CHAT MADE NARROWER OR WIDER IS NO NEW CONTENT (the owner, 2026-12-07: the browser opened beside the chat for a sign-in "and the chat
 // scrolled up"): the same words wrap taller, and held where the new began, the view stood on lines above what he was reading. A change of

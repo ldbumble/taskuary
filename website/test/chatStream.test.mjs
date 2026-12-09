@@ -442,6 +442,21 @@ test("held at the foot, what is drawn under it is seen whole, a thing taller tha
   assert.equal(endAt(view, working, 1300), 1900, "a turn at work is followed to its last word");
 });
 
+// THE REAL-DATA REPLAY, 2026-12-09: held at the foot, a card raised under a run of steps taller than the view stood under the fold - the chat
+// held the steps' top and never moved to the card. A card that waits on him is in view as a chat opened on it is (openAt)
+test("held at the foot, a card raised under more than the view holds is brought into view", async () => {
+  const { endAt, footOf } = await import("../src/chatStream.js");
+  const view = { scrollTop: 400, clientHeight: 600, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 60 }) };
+  const from = footOf(view, Infinity);                          // he stands at the end
+  const card = { closest: () => null, parentElement: { closest: () => null }, getBoundingClientRect: () => ({ top: 60 + 2200 - view.scrollTop, bottom: 60 + 2500 - view.scrollTop }) };
+  const root = (cards) => ({ querySelector: () => null, querySelectorAll: (q) => (q.includes("act-state") ? cards : []) });
+  view.scrollHeight = 2500;                                     // 1200 of steps, then the card 300 tall under them
+  assert.equal(endAt(view, root([card]), from), 1900, "the card whole, its foot at the view's foot");
+  assert.equal(endAt(view, root([]), from), 992, "with no card waiting, what is new is shown from its top, as before");
+  const inert = { ...card, closest: () => ({}) };
+  assert.equal(endAt(view, root([inert]), from), 992, "a tab not shown is not brought forward");
+});
+
 // A FINISHED TURN'S LONG DIFF IS FETCHED WHEN HE OPENS IT (chatlog._edit_cut, 2026-12-04: a turn of an AI card's agent rode with the whole file
 // before and after each edit): its row carries the counts the server worked out - the same row and words as its whole diff draws, before and after
 test("an edit row cut to its counts reads as its whole diff does, and says where its diff comes from", async () => {

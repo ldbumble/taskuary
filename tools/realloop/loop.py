@@ -821,12 +821,18 @@ def tagged(out, seen: set) -> list:
 
 def rechecks(out, fx, roads, jobs):
     "The minute a fix lands: the runs its root showed in, on master as it is then, in a round of their own beside whatever else runs."
-    seen = set(tagged(out, set()))          # ...commits already on master when the loop starts are not this loop's to recheck
+    seen = set()
     while not stopped(out):
         landed = fx.drain()
         q = {e['id']: e for e in (jr(Path(out, 'cloud-queue.json'), {}) or {}).get('roots') or []}
         for sha, i in tagged(out, seen) if q else []:
-            if i in q: landed.append({'commit': sha, 'runs': [f'runs/{s_}-{r}' for s_, r in q[i]['runs']]}); say(f'cloud fix {sha[:9]} names root {i}')
+            # ...a commit is rechecked once, across restarts: the queue keeps which it was
+            if i not in q or sha in q[i].get('rechecked', []): continue
+            landed.append({'commit': sha, 'runs': [f'runs/{s_}-{r}' for s_, r in q[i]['runs']]}); say(f'cloud fix {sha[:9]} names root {i}')
+            p = Path(out, 'cloud-queue.json'); d = jr(p, {}) or {}
+            for e in d.get('roots') or []:
+                if e['id'] == i: e['rechecked'] = [*e.get('rechecked', []), sha]
+            jw(p, d)
         if not landed: time.sleep(60); continue
         pairs = {pair_of(x) for r in landed for x in r.get('runs') or []}
         sha = '-'.join(str(r.get('commit') or '')[:7] for r in landed)[:40]

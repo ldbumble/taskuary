@@ -313,6 +313,34 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     assert 'heard: and keep it short' in [x for k, x in t.history if k == 'said'][-1]
 
 
+@pytest.mark.parametrize('road', ['steering', 'joins'])
+def test_his_line_typed_mid_turn_reaches_the_agent_at_its_next_step_and_cancels_nothing(world, monkeypatch, road):
+    """The owner, 2026-12-09: "How does any chat work with taking in pending input, it picks it up when it has a minute no?" - his line typed while
+    the agent works waits, and is read at its next step, between two tool calls: never a cancel, never held to the turn's end. A turn of three
+    calls, his line after the first: it is in what the agent holds before the second, the first's work stands, it goes in once and is drawn
+    once. On each ACP road: one that steers (claude-agent-acp, codex-acp) and one whose prompt joins the turn at work (OpenCode: clis `joins`) -
+    the second held his line in the waiting room until the whole turn ended."""
+    from taskuary import clis
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEPS', '3')
+    if road == 'steering': monkeypatch.setenv('FAKE_ACP_STEER', '1')
+    else: monkeypatch.setenv('FAKE_ACP_JOIN', '1'); monkeypatch.setitem(clis.ADAPTERS, 'claude', {**clis.ADAPTERS['claude'], 'joins': True})
+    t = open_(s, tid, repo, seed='total the March ledger')
+    calls = lambda: {u['toolCallId']: u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'tool_call'}
+    done = lambda i: any(u['sessionUpdate'] == 'tool_call_update' and u.get('toolCallId') == f'step_{i}' and u.get('status') == 'completed'
+                         for u in codingchat.acp_updates(tid, t.sid))
+    assert until(lambda: done(1)) and t.in_turn
+    general.take_line(s, tid, 'leave the refunds out', line_id='l-mid')
+    assert until(lambda: 'step_2' in calls()) and idle(t)
+    assert 'leave the refunds out' in calls()['step_2']['rawInput']['heard'][-1], calls()['step_2']
+    assert 'step_3' in calls() and all(done(i) for i in (1, 2, 3)), 'every call ran to its end: nothing cancelled'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert '[cancelled]' not in said and said.count('leave the refunds out') == 1 and t.turns == 1, said
+    mine = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and (u.get('_meta') or {}).get('taskuary') == 'owner']
+    assert [u['content']['text'] for u in mine].count('leave the refunds out') == 1
+    assert general.waiting_lines(s, tid) == [] and s.waiting_notes(tid) == []
+
+
 def test_taskuarys_note_steered_into_a_running_turn_opens_no_turn_of_its_own(world, monkeypatch):
     """His live task, 2026-12-02: his own reply came in while the agent worked, Taskuary's note of it was steered into the running turn - and
     its hand-over was written as a turn beginning: the running turn was set done and a new one stood "starting" that nothing ran. What a steer

@@ -436,6 +436,40 @@ class SteerGeneralTests(unittest.TestCase):
         self.assertEqual(said[-1][0], general.ASSISTANT_TYPE)
         self.assertEqual(general.waiting_lines(s, tid), [])
 
+    def test_his_note_from_any_door_goes_into_the_turn_at_work_once(self):
+        """The owner, 2026-12-09: his line typed while the agent works is read at its next step ("it picks it up when it has a minute"). From the
+        phone or the box's note door (waitroom.add, his) it waited for the chat's whole turn to end - only lines kept by take_line steered -
+        and the agent finished the work he had told it to leave. It goes into the turn at work, once, and stands once as his."""
+        import json, os, sys, tempfile
+        from pathlib import Path
+        from taskuary import agents, clipool, clis, general, session_artifacts
+        fake = os.path.join(os.path.dirname(__file__), 'fake_stream_cli.py')
+        s = MemoryStore(); tid = Factory(s).task(title='Vendor totals', kind='general', status='in_progress')
+        conn = {'cmd': 'claude', 'args': ['-p', '--output-format', 'stream-json', '--verbose']}
+        s.upsert_agent('claude', 'general', 'cli', json.dumps(conn)); s.set_setting('assistant_ai', 'cli:claude', 'owner')
+        tmp = tempfile.mkdtemp()
+        with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(clis, 'ADAPTERS', {}), \
+             mock.patch.object(agents, 'connection_brains', lambda store, cfg=None: [('claude', conn)]), \
+             mock.patch.object(agents, '_resolve_cmd', lambda name: [sys.executable, fake]), \
+             mock.patch.object(session_artifacts, 'root', lambda: Path(tmp)), mock.patch.object(general, 'idle_for', lambda: 3600):
+            try:
+                general.take_line(s, tid, 'absorb:1 add up the vendor totals', wait=False)
+                assert until(lambda: (t := general._live_of(tid)) is not None and t.can_steer() and clipool.is_live(f'general:{tid}')
+                             and not general.waiting_lines(s, tid), 20), 'the first turn is at work'
+                out = waitroom.add(s, tid, 'leave Payworth out', 'owner')
+                assert until(lambda: not general.at_work(s, tid) and any(c['ActorType'] == general.ASSISTANT_TYPE for c in s.list_comments(tid, internal=True)), 30)
+                said = [(c['ActorType'], c['Body']) for c in s.list_comments(tid, internal=True) if c['ActorType'] in (general.USER_TYPE, general.ASSISTANT_TYPE)]
+            finally:
+                for t in list(terminal.SESSIONS.values()):
+                    try: t.close()
+                    except Exception: pass
+                general.answered(tid, every=True); clipool.close('')
+        self.assertEqual(out['state'], 'steered', out)
+        [reply] = [b for k, b in said if k == general.ASSISTANT_TYPE]
+        self.assertEqual(reply.count('leave Payworth out'), 1, reply)
+        self.assertEqual([b for k, b in said if k == general.USER_TYPE].count('leave Payworth out'), 1)
+        self.assertEqual(s.waiting_notes(tid), [])
+
 
 class DripTests(unittest.TestCase):
     def test_a_pasted_list_becomes_notes_in_order_and_drips_one_per_stop(self):

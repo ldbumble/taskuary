@@ -100,6 +100,7 @@ def _why(err) -> str:
 
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
+    joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
@@ -107,6 +108,7 @@ class ACPClient:
         # each caller the other's reply to drop
         self._id, self._waiters, self._idlock, self._alive = 0, {}, threading.Lock(), True
         self._caps, self._meta, self._write_lock, self.options, self.last_turn = {}, {}, threading.Lock(), [], {}
+        self._joined = []                # prompts that joined the turn at work (steer), answered with it
         self.unnamed_own = False         # a chunk with no message id is the adapter's own line, not the model's (clis.ADAPTERS `unnamed_own`)
         self.state = {}                  # the session's own state as it says it: commands, mode, usage (SESSION_STATE)
         self.cancels = 0                 # turns cancelled - a permission waiting for his press ends with its turn (Later)
@@ -248,16 +250,25 @@ class ACPClient:
     def _said(self) -> str: return f': {"".join(self._err)[:300]}' if self._err else ''
     def can(self, capability) -> bool: return bool(self._caps.get(capability))
     def can_resume(self) -> bool: return 'resume' in (self._caps.get('sessionCapabilities') or {})
-    def can_steer(self) -> bool: return bool(((self._meta or {}).get('steering') or {}).get('supported'))
+    def can_steer(self) -> bool: return self.joins or bool(((self._meta or {}).get('steering') or {}).get('supported'))
 
     # MID-TURN INPUT (the steering extension both coding adapters advertise at initialize as _meta.steering.supported - claude-agent-acp
     # 0.101.0 and codex-acp 2.5.0, read from their code 2026-11-06): `_session/steering` puts words INTO the running turn instead of
     # queueing a session/prompt behind it. With idleBehavior promptRequired an idle session takes nothing and says so - the words stay ours
     # to send as the next session/prompt, never a turn the adapter starts on its own that nobody is waiting on.
+    # ...AND AN AGENT WHOSE PROMPT JOINS THE TURN AT WORK (`joins`, clis: OpenCode 1.19.6, read from its binary 2026-12-09 - no steering advertised,
+    # but its session/prompt mid-run adds the message to the running loop, which reads the session's messages at each step, and answers it when
+    # that loop ends) is steered by that prompt: sent beside the turn's own, its answer waited for by the turn (prompt), never a turn of its own
     STEER = '_session/steering'
     def steer(self, text, timeout: float = 60) -> str:
         "'injected' when the words joined the running turn; else what the adapter said ('promptRequired': no turn runs; 'failed'), or ''."
         from .redact import scrub
+        if self.joins and not ((self._meta or {}).get('steering') or {}).get('supported'):
+            with self._idlock:
+                if not self._turn or not self._alive: return 'promptRequired'
+                self._id += 1; mine = self._id; self._waiters[mine] = q = queue.Queue(); self._joined.append((mine, q))
+            self._send({'jsonrpc': '2.0', 'id': mine, 'method': 'session/prompt', 'params': {'sessionId': self.session_id, 'prompt': blocks(scrub(text), self._caps)}})
+            return 'injected'
         r = self.request(self.STEER, {'sessionId': self.session_id, 'prompt': [{'type': 'text', 'text': scrub(text)}],
                                       '_meta': {'steering': {'idleBehavior': 'promptRequired'}}}, timeout=timeout) or {}
         return str(r.get('outcome') or '')
@@ -347,10 +358,18 @@ class ACPClient:
             elif kind in ('tool_call', 'tool_call_update', 'plan') and said and said[-1] is not None: said.append(None)
             if outer: outer(u)
         self.on_update = collect
+        self._turn = True
         try:
             r = self.request('session/prompt', {'sessionId': self.session_id, 'prompt': blocks(text, getattr(self, '_caps', None))}, sent=sent) or {}
+            while self.joins:               # ...the words that joined it (steer) are this turn's: answered when it ends, read to their end
+                with self._idlock:
+                    if not self._joined: self._turn = False; break
+                    mine, q = self._joined.pop(0)
+                try: q.get(timeout=self.timeout)
+                except queue.Empty: pass
+                finally: self._waiters.pop(mine, None)
         finally:
-            self.on_update = outer
+            self._turn, self.on_update = False, outer
         self.last_turn = r              # ...the whole PromptResponse: its `usage` and _meta are what the turn used (aiusage.acp)
         if own and r.get('stopReason') != 'cancelled' and (tail or not ''.join(x for x in said if x).strip()): raise ACPAgentError(''.join(tail or own).strip())
         last = ''.join(x for x in said[cut[0]:] if x).strip()

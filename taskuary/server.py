@@ -2414,7 +2414,7 @@ def worker_status(task_id: int):
 def task_run(task_id: int, run: str):
     from . import serve
     st = serve.state(run)
-    if not st.get('gone') and str(task_id) not in (str(st.get('tid')), str(st.get('task'))): raise HTTPException(404, 'not a run of this task')
+    if not st.get('gone') and str(st.get('tid')) != str(task_id): raise HTTPException(404, 'not a run of this task')
     return st
 
 @app.post('/api/tasks/{task_id}/runs/{run}/stop')
@@ -2422,7 +2422,7 @@ def task_run_stop(task_id: int, run: str, request: Request):
     from . import serve
     _owner_only(request, "stopping what runs is the owner's")
     st = serve.state(run)
-    if not st.get('gone') and str(task_id) not in (str(st.get('tid')), str(st.get('task'))): raise HTTPException(404, 'not a run of this task')
+    if not st.get('gone') and str(st.get('tid')) != str(task_id): raise HTTPException(404, 'not a run of this task')
     stopped = serve.stop(run)
     if stopped: store.audit('task', task_id, 'run_stopped', ACTOR, 'human', {'run': run})
     return {**serve.state(run), 'stopped_now': stopped}
@@ -2744,11 +2744,7 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
     # table carries (_pile_payload), so the task page and the canvas light one button and neither asks the Advisor
     from . import rulebook, watch
     known = {'task': d['task'], 'story': story, 'judged': judged, 'ended': ran, 'messages': msgs}       # ...and asks nothing this read knows
-    # ...A RUN'S OWN TASK CARRIES ITS RUN (serve.make_task): its page is the run's view, read off its one record
-    from . import serve
-    run = serve.of_task_run(task_id)
     return _revisioned({**d,'task': {**d['task'], 'Skill': _skill_brief(d['task'])}, 'recommended': rulebook.recommended_task(store, task_id, known),
-            **({'run': {**run, 'from': task_ref(run['tid']) if run.get('tid') else '', 'logName': Path(str(run.get('log') or '')).name}} if run else {}),
             'origin': {**o,                                                                  # who's words are on it (origin.py)
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
                        **({'trust': _trust_offer(task_id, msgs)} if o['origin'] == 'stranger' else {}),

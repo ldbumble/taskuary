@@ -59,3 +59,29 @@ export const tabsOf = (rows, run, step = null) => {
 };
 // the bar: what of this run is over, of its total
 export const progress = (run) => (run?.total ? Math.round((100 * ((run.done || 0) + (run.failed || 0) + (run.left || 0))) / run.total) : 0);
+
+// ── ANY PROCESS IS THIS ONE CARD (the owner, 2026-12-09: "the card should be a bulk card for any purpose and it can display the process"): its bar
+// is {shown, value - null while nothing counts it, a moving bar - and said}, a bulk run's or a command's his press started (ProcessCard)
+export const bulkBar = (run, { total, waiting = 0, past = false } = {}) => {
+  const ran = running(run) || ["finished", "stopped"].includes(run?.state);
+  if (!ran) return { shown: false, value: 0, said: `0 of ${total}` };
+  const end = run.state === "stopped" ? ` · stopped${waiting && !past ? " - the rest still waits" : ""}` : run.state === "cancelling" ? " · stopping after this one"
+    : run.state === "finished" ? " · finished" : "";
+  return { shown: true, value: progress(run), said: `${(run.done || 0) + (run.failed || 0) + (run.left || 0)} of ${run.total} · ${run.done || 0} done`
+    + `${run.failed ? ` · ${run.failed} failed` : ""}${run.left ? ` · ${run.left} left out` : ""}${end}` };
+};
+// ...A COMMAND IN ONE LINE, AS THE SERVER SAYS IT (serve.said): "Running · batch 3/5 · 12 min", "Finished · exit 0 · 47 min", "Failed · exit 1 · 3 min" -
+// `more` seconds since it was read, so a running one's time moves between reads
+const took = (secs) => { if (secs == null) return ""; const s = Math.floor(secs);
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ` ${Math.floor((s % 3600) / 60)} min` : ""}`; };
+const PHASES = { running: "Running", finished: "Finished", failed: "Failed", stopped: "Stopped", gone: "Not running now" };
+export const runPhase = (st) => st?.phase || (st?.running ? "running" : st?.stopped ? "stopped" : st?.gone ? "gone" : st?.exit === 0 ? "finished" : st?.exit != null ? "failed" : "gone");
+export const runSaid = (st, more = 0) => { const ph = runPhase(st);
+  return [PHASES[ph], ph === "running" ? st.progress?.text || "" : "", ["finished", "failed"].includes(ph) && st.exit != null ? `exit ${st.exit}` : "",
+    ph !== "gone" && st.secs != null ? took(st.secs + (ph === "running" ? Math.max(0, more) : 0)) : ""].filter(Boolean).join(" · "); };
+// ...and its bar: how far its output counts it (serve.progress), a moving bar while it counts nothing; ended, full in how it ended
+export const commandBar = (st, more = 0) => {
+  const ph = runPhase(st), p = st?.progress;
+  return { shown: true, value: ph === "running" ? p?.pct ?? null : ph === "finished" ? 100 : p?.pct ?? 100, said: st ? runSaid(st, more) : "Reading the command…" };
+};
+

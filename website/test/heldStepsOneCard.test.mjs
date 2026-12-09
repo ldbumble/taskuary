@@ -59,22 +59,65 @@ test("a held step that failed says the line of what went wrong, never a tracebac
 });
 
 
-// HIS LIVE TASK, 2026-12-08: an hour-long job pressed from a chat read "approved" and nothing else - "not sure what it's doing??". A long run is
-// a task of its own; its card says where and how far, its time moving between reads, then how it ended; its page's bar is its output's counter
-test("a long run's card says where it runs and how far, then how it ended", async () => {
-  const { barOf, runSaid } = await import("../src/reviewProposal.js");
-  const run = { run: "7-a", phase: "running", running: true, secs: 715, task: 12, progress: { done: 3, of: 5, pct: 60, text: "batch 3/5" } };
-  assert.equal(runSaid(run, 5, true), "Running in TQ-0012 · batch 3/5 · 12 min");
-  assert.equal(runSaid(run, 3600, true), "Running in TQ-0012 · batch 3/5 · 1 h 11 min", "its time moves on between reads");
-  assert.equal(runSaid({ ...run, phase: "finished", running: false, exit: 0, secs: 2820 }, 99, true), "Finished · exit 0 · 47 min");
-  assert.equal(runSaid({ ...run, phase: "failed", running: false, exit: 1, secs: 30 }), "Failed · exit 1 · 30 s");
-  assert.deepEqual(barOf(run), { variant: "determinate", value: 60, label: "batch 3/5 · 60%" });
-  assert.equal(barOf({ ...run, progress: null }).variant, "indeterminate", "nothing countable: a moving bar, the same row");
-  assert.equal(barOf({ ...run, phase: "finished", running: false }).value, 100);
-  // ...and the card knows its run's task from its press, before its first read
-  const done = { ReviewId: 4, TaskId: 7, Kind: "action", Status: "approved", DecidedAt: "2026-12-08 23:03:00",
-    DraftText: JSON.stringify({ action: "shell_act", turn: 1, command: "py full_once.py" }),
-    FinalText: JSON.stringify({ action: "shell_act", command: "py full_once.py", result: { run: "7-a", task: 12, said: "Started at 23:03" } }), view: { state: "done", mark: "approved", run } };
-  const c = heldCard([done]);
-  assert.equal(c.run, "7-a"); assert.equal(c.runTask, 12); assert.equal(c.runAt.progress.text, "batch 3/5"); assert.equal(c.said, "", "its run line says it, nothing beside");
+// HIS LIVE TASK, 2026-12-08: an hour-long job pressed from a chat read "approved" and nothing else - "not sure what it's doing??". The owner,
+// 2026-12-09: never a task of its own - "a new card not on the approval card of course showing what's happening", "a bulk card for any purpose",
+// "never take up the whole screen.. all cards are the same left side". The card he pressed stays as he pressed it; under it, the run is the
+// one process card (BulkCard.jsx ProcessCard, the bulk card's), the card's width, the same rows running and ended. Rendered, no browser.
+const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a }; export default a;" })); } };
+const drawHeld = async () => {
+  const { build } = await import("esbuild"), { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
+  const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
+    import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser"; import HeldSteps from "./src/HeldSteps.jsx";
+    export const held = (rs) => renderToStaticMarkup(<HeldSteps reviews={rs} />);` },
+    bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+  const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-runcard-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+  return (await import(pathToFileURL(f).href)).held;
+};
+test("a long run his press started is its own process card under the card he pressed - never a task, the same box running and ended", async () => {
+  const { JSDOM } = await import("jsdom"), held = await drawHeld();
+  const tail = Array.from({ length: 30 }, (_, i) => `FULL: batch ${Math.min(5, 1 + (i >> 3))}/5 row ${i}`).join("\n");
+  const running = { run: "7-a", phase: "running", running: true, secs: 720, command: "py full_once.py", log: "C:/out/TQ-0007/run-7-a.log", tail,
+    progress: { done: 3, of: 5, pct: 60, text: "batch 3/5" } };
+  const ended = { ...running, phase: "finished", running: false, exit: 0, secs: 2820, tail: `${tail}\nupload: done` };
+  const pressed = (run) => ({ ReviewId: 4, TaskId: 7, Kind: "action", Status: "approved", DecidedAt: "2026-12-08 23:03:00",
+    DraftText: JSON.stringify({ action: "shell_act", turn: 1, command: "py full_once.py", about: "Run the full backup once" }),
+    FinalText: JSON.stringify({ action: "shell_act", command: "py full_once.py", result: { run: "7-a", said: "Started at 23:03" } }), view: { state: "done", mark: "approved", run } });
+  const c = heldCard([pressed(running)]);
+  assert.equal(c.run, "7-a"); assert.equal(c.runAt.progress.text, "batch 3/5"); assert.equal("runTask" in c, false, "no task of its own");
+  const look = (run) => {
+    const d = new JSDOM(`<body>${held([pressed(run)])}</body>`).window.document;
+    const cards = [...d.querySelectorAll(".tq-turn-frame")].filter((e) => !e.parentElement.closest(".tq-turn-frame"));
+    const [mine, proc] = cards, body = proc?.querySelector("[data-tq-card-body]");
+    return { n: cards.length, mine: mine.outerHTML, proc, rows: body ? [...body.children].map((e) => [...e.attributes].map((a) => a.name).find((x) => x.startsWith("data-tq-")) || e.tagName) : [],
+      said: proc?.querySelector("[data-tq-bulk-progress] > :last-child")?.textContent || "", tail: proc?.querySelector("[data-tq-run-tail]") };
+  };
+  const a = look(running), b = look(ended);
+  assert.equal(a.n, 2, "the card he pressed, and the run's own card under it");
+  assert.equal(a.mine, b.mine, "the card he pressed stays as he pressed it, however the run goes");
+  assert.doesNotMatch(a.mine, /data-tq-kept-run|batch 3\/5|Running/, "nothing of the run on the card he pressed");
+  assert.equal(a.proc.getAttribute("data-tq-review-kind"), "bulk", "the run is the bulk card, made general");
+  assert.match(a.said, /^Running · batch 3\/5 · 12 min$/); assert.match(b.said, /^Finished · exit 0 · 47 min$/);
+  assert.doesNotMatch(a.proc.outerHTML + b.proc.outerHTML, /TQ-\d|#task=/, "it never names or links a task of its own");
+  assert.deepEqual(a.rows, b.rows, "the same rows running and ended: its box never changes size");
+  // ...the card's width, the left side, like every card: no width of its own, and its output a few lines in a box of their height - never a scroller
+  for (const x of [a, b]) {
+    assert.doesNotMatch(x.proc.getAttribute("class"), /tq-turn-wide/); assert.doesNotMatch(x.proc.getAttribute("style") || "", /width/);
+    assert.ok(x.tail.textContent.split("\n").length <= 4, x.tail.textContent);
+    assert.doesNotMatch(x.proc.innerHTML, /overflow(-y)?:\s*(auto|scroll)/, "no scroller inside the card");
+  }
+  assert.match(b.tail.textContent, /upload: done$/);
+  assert.ok(a.proc.querySelector("[data-tq-run-stop]") && b.proc.querySelector("[data-tq-kept-press]"), "Stop while it runs, greyed once it ended");
+  assert.ok(a.proc.querySelector("[data-tq-run-log]") && b.proc.querySelector("[data-tq-run-log]"), "its whole log a click away");
+});
+
+test("a process's one line: a bulk run's count, a command's own counter - one bar for both", async () => {
+  const { bulkBar, commandBar } = await import("../src/bulkCard.js");
+  assert.deepEqual(bulkBar({ state: "running", total: 4, done: 1, failed: 1, left: 0 }, { total: 4 }), { shown: true, value: 50, said: "2 of 4 · 1 done · 1 failed" });
+  assert.equal(bulkBar(null, { total: 4 }).shown, false);
+  const run = { phase: "running", running: true, secs: 715, progress: { pct: 60, text: "batch 3/5" } };
+  assert.deepEqual(commandBar(run, 3600), { shown: true, value: 60, said: "Running · batch 3/5 · 1 h 11 min" });
+  assert.equal(commandBar({ ...run, progress: null }).value, null, "nothing countable: a moving bar");
+  assert.deepEqual(commandBar({ ...run, phase: "failed", running: false, exit: 1, secs: 30 }), { shown: true, value: 60, said: "Failed · exit 1 · 30 s" });
 });

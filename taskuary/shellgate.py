@@ -721,7 +721,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         return walled(store, tid, cmd, cwd)
     if how == 'dismissed': return _deny(said)
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
-    if hold: what, why = what or serve.HELD_AS_HIM, why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
+    if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
     # same command in the same millisecond, and the card read "2 steps" and ran it twice): the look and the filing are one step
@@ -1102,13 +1102,9 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # settles the card and is what its agent hears (ran_out) - the call that waits for it, or one wake
     if kept and kept.get('running'):
         serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review')}})
-        # ...ITS OWN TASK, whose page is the run (serve.make_task): this task's card links to it, and it back here
-        own = serve.make_task(store, kept['run'])
-        store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log'],
-                                                                          **({'task': own} if own else {})})
-        from .store import task_ref
-        return {'performed': p.get('what') or cmd[:200], 'said': f"Started at {kept['since'][11:16]}, as you{f', running in {task_ref(own)}' if own else ''}"
-                f" - its output goes to {os.path.basename(kept['log'])}", 'run': kept['run'], **({'task': own} if own else {})}
+        store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log']})
+        return {'performed': p.get('what') or cmd[:200], 'said': f"Started at {kept['since'][11:16]}, as you - its output goes to {os.path.basename(kept['log'])}",
+                'run': kept['run']}
     return _ended(store, tid, p, rc, said, kept, walled)
 
 
@@ -1130,9 +1126,7 @@ def ran_out(store, m: dict, st: dict) -> None:
     from . import general, presswait, proposals
     p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
     cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
-    from .store import task_ref
-    own = f" (it ran as {task_ref(m['task'])}, {serve.said(st)})" if m.get('task') else ''
-    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}{own}; its whole output is in {log} in this task's files. "
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}; its whole output is in {log} in this task's files. "
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended
     nxt = m.get('next') or {}
     if nxt.get('rids') and rc == 0 and not st.get('stopped') and not _FAILED_LINE.search(said):

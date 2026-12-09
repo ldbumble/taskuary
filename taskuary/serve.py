@@ -180,19 +180,7 @@ def state(rid: str) -> dict:
     phase = 'running' if running else 'stopped' if m.get('stopped') else 'gone' if rc is None and not end else 'finished' if rc == 0 else 'failed'
     return {'run': m['run'], 'running': running, 'url': m.get('url') if running else '', 'tail': tail[-TAIL:], 'exit': rc,
             'stopped': bool(m.get('stopped')), 'tid': m.get('tid'), 'since': m.get('since'), 'log': m.get('log'), 'command': m.get('command') or '',
-            'cwd': m.get('cwd') or '', 'what': named(m), 'task': m.get('task'),
-            'phase': phase, 'secs': secs, 'ended': end and end.isoformat(timespec='seconds'), 'progress': progress(tail)}
-_FILE = re.compile(r'^[^-].*\.[A-Za-z0-9]{1,6}$')
-def named(m: dict) -> str:
-    """What a run IS, by name: the agent's own words for it, else the script it runs ("full_once.py" - the first argument after the program that
-    names a file, a pattern of the command's grammar), else its card's step - '' where none says more than the command (the owner's live
-    run read "Run: Run this command as you", its card's words for any held command)."""
-    p = (m.get('job') or {}).get('p') or {}
-    if (about := ' '.join(str(p.get('about') or '').split())): return about
-    from .shellparse import words
-    if (f := next((a for a in words(str(m.get('command') or ''))[1:] if _FILE.match(a)), '')): return re.split(r'[\\/]', f)[-1]
-    return '' if str(p.get('what') or '').startswith(HELD_AS_HIM) else str(p.get('what') or '')
-HELD_AS_HIM = 'Run this command as you'
+            'cwd': m.get('cwd') or '', 'phase': phase, 'secs': secs, 'ended': end and end.isoformat(timespec='seconds'), 'progress': progress(tail)}
 def _ended_at(m: dict):
     "When it ended: its exit file's time - None where it wrote none (ended from outside)."
     try: return datetime.fromtimestamp((_dir() / f"{m['run']}.exit").stat().st_mtime)
@@ -219,48 +207,17 @@ def took(secs) -> str:
     s = int(secs)
     return f'{s} s' if s < 60 else f'{s // 60} min' if s < 3600 else f"{s // 3600} h{f' {s % 3600 // 60} min' if s % 3600 >= 60 else ''}"
 PHASES = {'running': 'Running', 'finished': 'Finished', 'failed': 'Failed', 'stopped': 'Stopped', 'gone': 'Not running now'}
-def said(st: dict, where: bool = False) -> str:
-    """A run in one line - 'Running · batch 3/5 · 12 min', 'Finished · exit 0 · 47 min', 'Failed · exit 1 · 3 min': the card's, the pills' hover
-    and its agent's. `where`: said from the task that raised it - 'Running in TQ-0012 · ...'."""
-    from .store import task_ref
+def said(st: dict) -> str:
+    "A run in one line - 'Running · batch 3/5 · 12 min', 'Finished · exit 0 · 47 min', 'Failed · exit 1 · 3 min': its card's, its task's pill and its agent's."
     ph = st.get('phase') or 'gone'
-    head = PHASES[ph] + (f" in {task_ref(st['task'])}" if where and st.get('task') and ph == 'running' else '')
-    return ' · '.join(x for x in (head, (st.get('progress') or {}).get('text', '') if ph == 'running' else '',
+    return ' · '.join(x for x in (PHASES[ph], (st.get('progress') or {}).get('text', '') if ph == 'running' else '',
                                    f"exit {st['exit']}" if ph in ('finished', 'failed') and st.get('exit') is not None else '',
                                    took(st.get('secs')) if ph != 'gone' else '') if x)
 
 
-# ── A LONG RUN IS A TASK OF ITS OWN (the owner, 2026-12-08, over an hour-long job pressed from a chat: "the feedback loop for long running task
-# we need better ui, probably should be its own task"): every command his press started that runs past GRACE gets a task whose page is the run
-# - its command, its time, how far it is, its output, Stop, how it ended. Linked both ways on the run's record (`tid` raised it, `task` is it),
-# the one store of what the run is: its card, both tasks' status and what the agent hears all read state() of it
-def make_task(store, rid: str) -> int | None:
-    "Run `rid`'s own task, made once (its record keeps it) - its id, or None where it could not be made."
-    if not (m := _meta(rid)): return None
-    if m.get('task'): return int(m['task'])
-    from .store import task_ref
-    what = named(m) or m.get('command') or 'a command'
-    try:
-        new = store.create_task({'Title': f'Run: {str(what)[:120]}', 'Summary': f"Started from {task_ref(m['tid'])} on your press: {m.get('command') or ''}"[:2000],
-                                 'Kind': 'general', 'AskedVia': 'desktop', 'OriginBase': 'owner'}, 'taskuary')
-    except Exception as e: logger.warning(f'serve: run {rid} - its own task was not made - {e}'); return None
-    try: _save({**_meta(rid), 'task': new})
-    except OSError as e: logger.warning(f'serve: run {rid} - its task {new} was not kept on its record - {e}')
-    try: store.audit('task', new, 'create', 'taskuary', detail={'from_task': m.get('tid'), 'run': rid})
-    except Exception: pass
-    return int(new)
-
-
-def of_task_run(tid) -> dict | None:
-    "The run that task `tid` IS (make_task), as state() says it - None for a task that is no run's."
-    m = max((m for m in _all() if str(m.get('task')) == str(tid)), key=lambda m: str(m.get('since') or ''), default=None)
-    return state(m['run']) if m else None
-
-
 def moment(tid) -> str:
-    "Where the runs task `tid` raised or is stand now - what no table holds and its status reads (taskstate._moment)."
-    return '|'.join(f"{m['run']}:{state(m['run'])['phase']}" for m in _all() if not m.get('url') and tid is not None
-                    and (str(m.get('tid')) == str(tid) or str(m.get('task')) == str(tid)) and (not m.get('done') or str(m.get('task')) == str(tid)))
+    "Where the runs task `tid` raised stand now - what no table holds and its status reads (taskstate._moment)."
+    return '|'.join(f"{m['run']}:{state(m['run'])['phase']}" for m in _all() if not m.get('url') and tid is not None and str(m.get('tid')) == str(tid) and not m.get('done'))
 
 
 def running(tid) -> dict | None:
@@ -336,7 +293,7 @@ def ended(store, rid: str) -> bool:
     if m.get('job'):
         from . import shellgate
         shellgate.ran_out(store, m, state(rid))
-    # ...its card settles now with how it ended (card.final waits for it), and its task's status moves off "running a command"
+    # ...its cards are drawn again with how it ended, and its task's status moves off "running a command"
     if m.get('tid') and store is not None:
         from . import chatlog
         try: chatlog.advance_soon(store, int(m['tid'])); store._poke('task-changed', task_id=int(m['tid']))
@@ -363,10 +320,7 @@ def resume(store) -> int:
     "On start: every kept run its press handed on and not yet ended is followed again - running still, or ended while the app was down."
     n = 0
     for m in _all():
-        if not (m.get('job') and not m.get('done')): continue
-        # ...one started before runs had tasks of their own, still running, gets its own now: every long run reads the same way
-        if not m.get('task') and not m.get('url') and state(m['run'])['running']: make_task(store, m['run'])
-        watch(store, m['run']); n += 1
+        if m.get('job') and not m.get('done'): watch(store, m['run']); n += 1
     return n
 
 

@@ -3,7 +3,6 @@
 // Tasks tab; it is its own component now so the assistant canvas can show the very same view for the item on its table.
 // The list around it (TasksView) owns selection, filters and what comes next; this owns everything about one task.
 // Tasks: dense two-pane - list rows on the left, the selected task's full story right.
-import RunView from "./RunView.jsx";
 import { subState } from "./laneSays.js";
 import { outputRefs } from "./taskOutputs.js";
 import { usePromptImages } from "./promptImages.jsx";
@@ -2715,8 +2714,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                       {/* ONE CHAT FOR EVERY KIND (the owner, 2026-11-06: "one shared chat object for coding and regular"): the component reads its own
                           source (chatStream.chatSource) - a coding task's sessions, or the general agent's conversation - and the branch's landing
                           card joins it wherever the task works in a checkout */}
-                      {/* ...A RUN'S OWN TASK IS ITS RUN (serve.make_task): its page is the run's view, not a chat */}
-                      {detail?.run ? <RunView key={`run:${t.TaskId}`} tid={t.TaskId} run={detail.run} /> :
                       <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching} switchAi={openAi}
                         queued={!liveSession && queuedRow && !queuedRow.retryTurn ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         setupWait={!!queuedRow?.retryTurn && !!queuedRow.setup}
@@ -2732,7 +2729,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         drawCard={made ? (c) => (c.review === MADE_RUN ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : []) : drawCard} made={made}
                         landing={detail?.checkout && <LandingCard key={`land-${t.TaskId}`} taskId={t.TaskId} inChat
                           onChanged={() => { loadDetail(selected); onChanged?.(); }} />}
-                        onChanged={() => { findTerm(selected); loadDetail(selected); onChanged?.(); }} />}
+                        onChanged={() => { findTerm(selected); loadDetail(selected); onChanged?.(); }} />
                     </React.Suspense>
                   </Box>
                 )}

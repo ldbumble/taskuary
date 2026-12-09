@@ -6,14 +6,17 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
-import { heldCard, runPhase, runSaid, taskRef } from "./reviewProposal.js";
+import { heldCard } from "./reviewProposal.js";
+import { processBar } from "./BulkCard.jsx";
+import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
 import { failLine, landed, pressSteps } from "./press.js";
 import { KeptPresses, MovedPast, PressedButton, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
-import Artifact, { FailLine } from "./Artifact.jsx";
+import Artifact, { FailLine, ReviewCard } from "./Artifact.jsx";
 import { safeHref } from "./shownPages.js";
+import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
@@ -43,7 +46,7 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
   useVerbs(`held:${c.steps[0]?.id}`, live && !past ? [
     { id: id("approve"), group: "decide", tone: "p", label: btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
-  return (<MovedPast on={past}>
+  return (<><MovedPast on={past}>
     <Artifact data-tq-held-steps={n} data-tq-act-state={cardState({ past, gone: pressed === "approved", live, going })} sx={{ px: 1.5, py: 1.25 }}>
       <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: INK, lineHeight: 1.3, overflowWrap: "anywhere" }}>{c.title}</Typography>
       <Typography noWrap title={c.place || c.folder} sx={{ fontSize: 11.5, color: FAINT }}>{live ? `${c.why.replace(/\.$/, "")} · in ` : "In "}
@@ -75,17 +78,17 @@ export default function HeldSteps({ reviews, onChanged, toRow = false, past = fa
         {/* ...THE STEP THAT FAILED SAYS SO IN THIS ROW, after a reload too (heldCard's error), in the card's own sentence - its box kept (FailLine) */}
         <FailLine text={says} />
       </Box>
-      {!!c.run && <KeptRun tid={c.tid} run={c.run} at={c.runAt} task={c.runTask} />}
     </Artifact></MovedPast>
+    {!!c.run && <CommandRun tid={c.tid} run={c.run} at={c.runAt} />}</>
   );
 }
 
-// WHAT HIS PRESS KEPT RUNNING (serve.py: a server, or a long job that runs on - serve.watch): how it stands in one line, read off its one record
-// (runSaid, the server's serve.said) - a long job runs as a task of its own, and its line links there: "Running in TQ-0012 · batch 3/5 · 12 min
-// →", then "Finished · exit 0 · 47 min" or "Failed · exit 1"; a server says its link, Stop, and its last lines. The card's own view carries
-// it (card.run_of), so it is drawn whole at once, and it is read again every beat while it runs.
-// ...THE SAME BOX FOR ITS WHOLE LIFE (the owner, 2026-12-03: cards never change size): one row - and a server's tail of TAIL_LINES lines
-export const useRun = (tid, run, at) => {
+// A COMMAND HIS PRESS STARTED THAT RUNS ON (serve.py: a long job - serve.watch - or a server) IS A CARD OF ITS OWN under the card he pressed, in
+// its task (the owner, 2026-12-09: "a new card not on the approval card of course showing what's happening") - the bulk card with its bar
+// (BulkCard.jsx processBar): what runs, how far and how long, its last lines, its link if it listens, Stop - then how it ended. Read off its one
+// record (serve.state): the pressed card's view carries it (card.run_of), so it is drawn whole at once, and read again every beat while it runs
+const EVERY = 2000;
+const useRun = (tid, run, at) => {
   const [st, setSt] = useState(at && at.run === run ? at : null), [read, setRead] = useState(() => Date.now()), [now, setNow] = useState(() => Date.now());
   const on = !st || st.running;
   useEffect(() => {
@@ -102,28 +105,23 @@ export const useRun = (tid, run, at) => {
   const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(r.data); setRead(Date.now()); };
   return { st, more: (now - read) / 1000, stop };
 };
-const EVERY = 2000, TAIL_LINES = 5, LINE = 15;
-export const RUN_INK = { running: "var(--tq-success, #47654a)", finished: "var(--tq-success, #47654a)", failed: ALERT_INK };
-export const RUN_DOT = { running: "●", finished: "✓", failed: "✗" };
-function KeptRun({ tid, run, at, task }) {
-  const { st, more, stop } = useRun(tid, run, at), [stopping, setStopping] = useState(false);
-  const ph = st ? runPhase(st) : "", own = task || st?.task;
-  const said = st ? runSaid(st, more, true) : "Reading the command…";
-  const press = async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } };
-  const tail = String(st?.tail || "").replace(/\s+$/, "").split("\n").slice(-TAIL_LINES).join("\n");
-  return (<Box data-tq-kept-run={run} data-tq-run-state={ph || "reading"} sx={{ mt: 0.6 }}>
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "nowrap", height: 26, fontSize: 12, color: DIM, minWidth: 0 }}>
-      <span data-tq-run-said="" style={{ color: RUN_INK[ph] || FAINT, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-        {RUN_DOT[ph] || "○"} {said}</span>
-      {!!own && <a href={`#task=${own}`} data-tq-run-task={own} style={{ whiteSpace: "nowrap", fontWeight: 600 }} title={`Open ${taskRef(own)} - the run's own page`}>
-        {ph === "running" ? "→" : `${taskRef(own)} →`}</a>}
-      {st?.running && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {st.url.replace(/^https?:\/\//, "")}</a>}
+// ...ITS OUTPUT A FEW LINES, THE SAME BOX FOR LIFE (the owner, 2026-12-09: "that card should never take up the whole screen.. all cards are the same
+// left side"): the last TAIL lines in a box of their height - never a scroller - and the whole log, in the task's files, a click away
+const TAIL = 4, LINE = 15;
+export function CommandRun({ tid, run, at }) {
+  const { st, more, stop } = useRun(tid, run, at), [stopping, setStopping] = useState(false), live = !!st?.running, log = baseName(st?.log || "");
+  const tail = String(st?.tail || "").replace(/\s+$/, "").split("\n").slice(-TAIL).join("\n");
+  const whole = async () => { const r = await api.get(outputUrl(tid, log), { responseType: "blob" }); window.open(URL.createObjectURL(r.data), "_blank", "noopener"); };
+  return <ReviewCard kind="bulk" id={`run:${run}`} state={live ? "going" : "done"} data-tq-kept-run={run} data-tq-run-state={st ? runPhase(st) : "reading"}
+    label={String(st?.command || "…").slice(0, 200)} before={processBar(commandBar(st, more))} settled={!!st && !live}
+    press={[{ id: "stop", label: stopping ? "Stopping…" : "Stop", tone: "s", disabled: stopping, attrs: { "data-tq-run-stop": "" },
+      run: async () => { setStopping(true); try { await stop(); } finally { setStopping(false); } } }]}>
+    <Box component="pre" data-tq-run-tail="" sx={{ m: 0, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM, lineHeight: `${LINE}px`,
+      height: TAIL * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: "hidden", textOverflow: "ellipsis" }}>{tail || (st ? "Nothing printed yet." : "")}</Box>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1, height: 24, fontSize: 12 }}>
+      {live && st.url && <a href={safeHref(st.url)} target="_blank" rel="noreferrer" data-tq-run-link="">{st.url.replace(/^https?:\/\//, "")}</a>}
       <Box sx={{ flex: 1 }} />
-      {st?.running && <Button size="small" disabled={stopping} data-tq-run-stop="" onClick={press} sx={{ color: ALERT_INK, minWidth: 0, py: 0, lineHeight: 1.6 }}>Stop</Button>}
+      {!!log && <Button size="small" data-tq-run-log="" onClick={() => whole().catch(() => {})} sx={{ minWidth: 0, py: 0 }}>Whole log</Button>}
     </Box>
-    {!own && <Box component="pre" data-tq-run-tail="" sx={{ m: 0, mt: 0.4, px: 0.75, py: 0.5, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 11, color: DIM,
-      lineHeight: `${LINE}px`, height: TAIL_LINES * LINE + 8, boxSizing: "border-box", whiteSpace: "pre", overflow: "hidden",
-      display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>{tail || (st ? "Nothing printed yet." : "")}</Box>}
-  </Box>);
+  </ReviewCard>;
 }

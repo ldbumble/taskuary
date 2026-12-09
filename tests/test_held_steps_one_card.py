@@ -416,9 +416,10 @@ def test_steps_approved_together_go_on_after_a_long_one_with_no_second_press(tmp
             assert card.failed(s.get_review(rids[0])) and 'NOT run after it' in t and 'two.py' in t, t
 
 
-# ── A LONG RUN IS A TASK OF ITS OWN, AND ITS RECORD IS WHAT IT IS (his live task, 2026-12-08: pressed at 23:03, his job ran an hour, its card
-# read "approved" and the task's pill "waiting for your input" - "not sure what it's doing??"; the owner: "probably should be its own task").
-# One record says what the run is; its card, both tasks' status and what its agent hears read it - running with how far, then how it ended ──
+# ── A LONG RUN IS NEVER A TASK OF ITS OWN: IT IS A CARD OF ITS OWN UNDER THE CARD HE PRESSED (his live task, 2026-12-08: pressed at 23:03, his
+# job ran an hour, its card read "approved" and the task's pill "waiting for your input"; the owner, 2026-12-09: "dont' create new tasks for bulk
+# process", "a new card not on the approval card of course showing what's happening"). One record says what the run is: the pressed card stays
+# as he pressed it, its view carries the run for the run's card - running with how far, then how it ended - and the task's pill reads it too ──
 LONG_COUNTED = """import pathlib, sys, time
 for n in (1, 2, 3): print(f"FULL: batch {n}/5", flush=True)
 flag = pathlib.Path(__file__).with_name("go")
@@ -429,50 +430,48 @@ sys.exit(int(flag.read_text() or 0))
 
 
 @pytest.mark.timeout(90)
-def test_a_long_run_is_its_own_task_and_its_record_is_its_card_its_pills_and_its_end(tmp_path):
+def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_card_reads_its_progress_then_its_end(tmp_path):
     from taskuary import taskstate
-    from taskuary.store import task_ref
     for code in (0, 2):
         s, tid, rv, flag = _long_card(tmp_path / str(code))
         (tmp_path / str(code) / 'full_once.py').write_text(LONG_COUNTED)
-        told = []
+        told, tasks = [], [t['TaskId'] for t in s.list_tasks()]
         try:
             with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(general, 'failed', lambda *a, **k: told.append('failed')):
                 _, _, res = _press(s, rv)
-                own = res['task']
-                assert own and own != tid and task_ref(own) in res['said'] and serve.of_task_run(own)['run'] == res['run'], res
+                assert 'task' not in res and 'TQ-' not in res['said'], res
                 _until(lambda: (serve.state(res['run'])['progress'] or {}).get('done') == 3)
+                assert [t['TaskId'] for t in s.list_tasks()] == tasks, 'no task is made for a run'
+                assert 'task' not in serve._meta(res['run']) and 'task' not in serve.state(res['run']), 'its record links no task'
                 r_ = s.get_review(rv['ReviewId'])
                 v = card.view(s, r_, set())
-                assert v['run']['phase'] == 'running' and v['run']['task'] == own and v['run']['progress']['text'] == 'batch 3/5', v
-                assert v['run']['said'].startswith(f'Running in {task_ref(own)} · batch 3/5 · ') and v['words'].startswith('Approved') and 'Running in' in v['words'], v
-                assert card.final(s, [r_]) is None, 'not over while its command runs'
-                st, mine = taskstate.status(s, s.get_task(tid)), taskstate.status(s, s.get_task(own))
-                assert (st['key'], st['word'], st['working']) == ('working', taskstate.RUNNING, True) and task_ref(own) in st['hint'], st
-                assert (mine['key'], mine['word'], mine['spins']) == ('working', 'Running', True), mine
-                # ...named by what it runs, and its rail line is how far it is - never the generic words of its card, never its command's path
-                assert s.get_task(own)['Title'] == 'Run: full_once.py', s.get_task(own)['Title']
-                assert mine['hint'].startswith('Running · batch 3/5 · ') and st['hint'].startswith(f'Running in {task_ref(own)} · batch 3/5 · '), (mine, st)
-                assert not any(str(tmp_path) in x['hint'] or 'python' in x['hint'].lower() for x in (st, mine)), (st, mine)
+                # ...the card he pressed: approved, settled at his press, its words his press's - the run is its own card's
+                assert v['state'] == 'done' and v['mark'] == 'approved' and 'Running' not in v['words'] and card.final(s, [r_]), v
+                assert v['run']['phase'] == 'running' and v['run']['progress']['text'] == 'batch 3/5' and v['run']['said'].startswith('Running · batch 3/5 · '), v
+                assert v['run']['command'] and 'TQ-' not in v['run']['said'], v['run']
+                st = taskstate.status(s, s.get_task(tid))
+                assert (st['key'], st['word'], st['working']) == ('working', taskstate.RUNNING, True) and st['hint'].startswith('Running · batch 3/5 · '), st
+                assert str(tmp_path) not in st['hint'] and 'python' not in st['hint'].lower(), st
                 assert not told, 'nothing is told while it runs'
-                flag.write_text(str(code)); _over(res['run'], flag)
+                words = v['words']
+                flag.write_text(str(code)); _over(res['run'], flag); _until(lambda: told)
                 r_ = s.get_review(rv['ReviewId'])
-                run = card.run_of(r_)
-                assert (run['phase'], run['exit']) == (('finished', 0) if code == 0 else ('failed', 2)), run
-                assert run['said'].startswith('Finished · exit 0 · ' if code == 0 else 'Failed · exit 2 · ') and 'upload: done' in run['tail'], run
-                assert taskstate.status(s, s.get_task(tid))['word'] != taskstate.RUNNING, 'the task that raised it no longer reads running'
-                mine = taskstate.status(s, s.get_task(own))
-                assert (mine['key'], mine['word']) == (('agentdone', 'Finished') if code == 0 else ('broken', 'Failed')), mine
-                assert len(told) == 1, ('its end told once, to the task that raised it', told)
-                if code == 0: assert (f := card.final(s, [r_])) and f[str(rv['ReviewId'])]['run']['phase'] == 'finished', 'settled with how it ended'
+                v = card.view(s, r_, set())
+                # ...the card he pressed is not redrawn by the run - only a press that failed says so on it (locked rule 2)
+                assert (v['words'] == words and v['mark'] == 'approved') if code == 0 else card.failed(r_), v
+                assert (v['run']['phase'], v['run']['exit']) == (('finished', 0) if code == 0 else ('failed', 2)), v['run']
+                assert v['run']['said'].startswith('Finished · exit 0 · ' if code == 0 else 'Failed · exit 2 · ') and 'upload: done' in v['run']['tail'], v['run']
+                assert taskstate.status(s, s.get_task(tid))['word'] != taskstate.RUNNING, 'the task no longer reads running'
+                assert len(told) == 1 and 'TQ-' not in told[0], ('its end told once, to the task that raised it', told)
+                assert [t['TaskId'] for t in s.list_tasks()] == tasks
         finally: flag.exists() or flag.write_text('0')
 
 
 def test_how_far_a_run_is_is_read_off_its_outputs_counter_or_percent():
-    assert serve.progress('SAIVA FULL: batch 3/5') == {'done': 3, 'of': 5, 'pct': 60, 'text': 'batch 3/5'}
+    assert serve.progress('NIGHTLY: batch 3/5') == {'done': 3, 'of': 5, 'pct': 60, 'text': 'batch 3/5'}
     assert serve.progress('rows 2 of 8\ncopied 42% so far')['text'] == '42%', 'the newest line counts'
     assert serve.progress('report for 31/12') is None and serve.progress('nothing countable') is None
     assert [serve.took(x) for x in (None, 7, 61, 720, 3600, 7500)] == ['', '7 s', '1 min', '12 min', '1 h', '2 h 5 min']
-    assert serve.said({'phase': 'running', 'secs': 720, 'task': 12, 'progress': {'text': 'batch 3/5'}}, where=True) == 'Running in TQ-0012 · batch 3/5 · 12 min'
+    assert serve.said({'phase': 'running', 'secs': 720, 'task': 12, 'progress': {'text': 'batch 3/5'}}) == 'Running · batch 3/5 · 12 min'
     assert serve.said({'phase': 'finished', 'exit': 0, 'secs': 2820}) == 'Finished · exit 0 · 47 min'
     assert serve.said({'phase': 'failed', 'exit': 1, 'secs': 30}) == 'Failed · exit 1 · 30 s'

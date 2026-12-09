@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { countOf, drawnRow, pressOf, progress, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
+import { bulkBar, countOf, drawnRow, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, InBulk, ReviewCard } from "./Artifact.jsx";
@@ -55,19 +55,11 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
       body: <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
   const tabs = tabsOf(rows, run, step);
   if (tabs) return <MovedPast on={past}><CardLine tabs={tabs}>{rows.map((r) => <div key={r.ReviewId}>{own(r)}</div>)}</CardLine></MovedPast>;
-  const ran = live || ["finished", "stopped"].includes(run?.state);
   // ...and the call's why, said once on its face where every row shares it (agenttools._many: the call's own fields ride on every item)
   const why = rows.every((r) => cardWhy(r) === cardWhy(rows[0])) ? cardWhy(rows[0]) : "";
   return (<MovedPast on={past}>
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
-      // ...ITS BAR HAS ITS ROOM FROM THE FIRST FRAME (the owner, 2026-11-26: nothing on a card moves at his press - the rows dropped 37 px as the
-      // bar came in over them): kept empty and unseen until the run begins
-      why={why} before={<><Box {...(ran ? { "data-tq-bulk-progress": "" } : { "aria-hidden": true, "data-tq-bulk-room": "" })} sx={{ mb: 1, visibility: ran ? "visible" : "hidden" }}>
-        <LinearProgress variant="determinate" value={ran ? progress(run) : 0} sx={{ height: 6, borderRadius: 3 }} />
-        <Typography variant="caption" sx={{ color: DIM }}>{!ran ? `0 of ${rows.length}`
-          : <>{`${(run.done || 0) + (run.failed || 0) + (run.left || 0)} of ${run.total} · ${run.done || 0} done`}{run.failed ? ` · ${run.failed} failed` : ""}{run.left ? ` · ${run.left} left out` : ""}
-          {run.state === "stopped" ? ` · stopped${waiting.length && !past ? " - the rest still waits" : ""}` : run.state === "cancelling" ? " · stopping after this one" : run.state === "finished" ? " · finished" : ""}</>}</Typography>
-      </Box></>} items={items}
+      why={why} before={processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))} items={items}
       press={live ? [{ id: "stop", label: "Stop the rest", tone: "s", disabled: run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
         : [{ id: "run", label: pressOf(rows, waiting.length ? n : rows.length), tone: "p", disabled: busy || !n, run: go, attrs: { "data-tq-bulk-press": "" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : true)}
@@ -75,3 +67,13 @@ export default function BulkReview({ rows = [], tid, onChanged, past: given = fa
         {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
   </MovedPast>);
 }
+
+// THE ONE CARD OF A PROCESS IS THIS BULK CARD (the owner, 2026-12-09: "the card should be a bulk card for any purpose and it can display the
+// process"): its bar and one line of how far it is (bulkCard.js bulkBar, commandBar) over its rows - a bulk run's, or a command his press started
+// (HeldSteps.jsx CommandRun), each a ReviewCard of kind "bulk" with this bar
+// ...ITS BAR HAS ITS ROOM FROM THE FIRST FRAME (the owner, 2026-11-26: nothing on a card moves at his press - the rows dropped 37 px as the bar came
+// in over them): kept empty and unseen until the run begins
+export const processBar = (bar) => <Box {...(bar.shown ? { "data-tq-bulk-progress": "" } : { "aria-hidden": true, "data-tq-bulk-room": "" })}
+  sx={{ mb: 1, visibility: bar.shown ? "visible" : "hidden" }}>
+  <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={{ height: 6, borderRadius: 3 }} />
+  <Typography variant="caption" sx={{ color: DIM }}>{bar.said}</Typography></Box>;

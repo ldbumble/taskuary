@@ -63,6 +63,15 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual((again['current']['key'], len(again['messages'])), (key, 1))
         self.assertEqual(concierge.current_key(self.s, general.dock_task(self.s)[0]['TaskId']), key)
 
+    def test_a_poll_reads_the_row_on_the_table_off_the_known_rail_never_a_build(self):
+        """Every chat poll restored the row on the table through a build of the rail for its key - 3-12 s a poll on a big home, behind
+        every open. The walk's rail already holds that row: the poll reads it there, as the walk's own open does."""
+        t, m = asked(self.s, 'Payroll file', 'Erin')
+        key = self.c.post('/api/concierge/next', json={}).json()['item']['key']
+        self.c.get('/api/funnel/pile')
+        with mock.patch.object(funnel, 'build', side_effect=AssertionError('the rail was built for one row')):
+            for _ in range(2): self.assertEqual(self.c.get('/api/concierge').json()['current']['key'], key)
+
     def test_a_row_closed_under_the_table_stays_on_it_drawn_as_it_is_now(self):
         """PW-162 cleared Current when its row was settled or closed, and the table emptied under the owner. The row on screen now
         stays on screen as it is now; Next and Back measure from its place (spec 2.1, the closed-Current ruling; 3.5 closes elsewhere)."""

@@ -380,8 +380,10 @@ def restore_current(store, tid: int = None) -> dict | None:
     if not key.startswith('fyis:') and funnel.cold(store):
         quick = funnel.item_for_key(store, key)
         if quick: return card_for(quick) | {'presentation_revision': quick.get('presentation_revision')}
-    try: item = funnel.batch_item(store, key) if key.startswith('fyis:') else (funnel.next_item(store, key, include_surfaced=True)
-                                                                               or funnel.item_for_key(store, key))
+    from . import railwalk
+    # ...off the rail the walk knows, as the walk's own open reads it; built for its key only where that rail lacks it or a press moved it
+    try: item = railwalk.known_item(store, key) or (funnel.batch_item(store, key) if key.startswith('fyis:') else
+                                                    funnel.next_item(store, key, include_surfaced=True) or funnel.item_for_key(store, key))
     except Exception as e:
         logger.warning(f'concierge: could not read the current item {key} - {e}'); item = None
     # ...a mail row whose task closed elsewhere is no row any build draws: it stays on the table as its task, under the key it was put up by

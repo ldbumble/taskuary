@@ -104,6 +104,16 @@ def _known(store) -> list:
     return list(last['items']) if last else _rows(store)
 
 
+def known_item(store, key: str) -> dict | None:
+    """The item a key names, off the rail this process knows (_known) - where it has every row of it and no press changed one since
+    (_moved); None otherwise, and never a build. The row on the table read back by every chat poll (concierge.restore_current) built
+    the rail for its one key each time: 3-12 s a poll on a big home, behind every open (2026-12-09)."""
+    if funnel.known(store) is None and not (_HAND.get('store') is store and time.time() - _HAND['at'] < KNOWN_FOR): return None
+    rows = _known(store)
+    got = [find(rows, k) for k in members_of(key)]
+    return as_item(store, got) if got and all(got) and not any(_moved(store, r) for r in got) else None
+
+
 def _mark(store):
     """Everything that moves the rail: a write anywhere (the store's dirty-row top) and the live workers (funnel.pile's own two checks)."""
     try: workers = funnel.workers_signature(funnel.observe())

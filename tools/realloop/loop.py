@@ -367,14 +367,22 @@ def judge(rd: Path, sc, road, budget=6.0) -> dict:
     cap = rw.caught(rd)
     ev = next(iter(w.get('tasks') or []), None)
     if not ev or not ev.get('task'):
-        return {'overall': 0, 'scores': {a: 0 for a in AXES}, 'summary': (ev or {}).get('note') or w.get('stopped') or w.get('error') or 'the replay did not run',
-                'findings': [{'axis': 'done', 'pillar': 'TOOLS', 'severity': 'high', 'said': (ev or {}).get('note') or w.get('error', '')[:400], 'root': 'replay did not start',
-                              'source': '', 'by': 'records'}]}
+        # ...his arrival put on no task: what the arrival road itself recorded of why (its route's error, the server's warning) is the finding
+        note = (ev or {}).get('note') or w.get('stopped') or (w.get('error') or '')[:400] or 'the replay did not run'
+        why, root, src = '', 'the replay did not start', ''
+        if (m := re.search(r'"message_id":\s*(\d+)', note)):
+            cx = rw.db(rd); r = cx.execute('SELECT Decision, ParseError, substr(RawOutput,1,300) FROM route WHERE MessageId=? ORDER BY RouteId DESC', (int(m[1]),)).fetchone(); cx.close()
+            if r: why, root, src = f'triage decided "{r[0]}": {r[1] or "no error kept"} - it answered {r[2]}', 'an arrival that needs work put on no task', 'taskuary/ingest.py'
+        warn = [l for l in re.sub(r'\x1b\[[0-9;]*m', '', (rd / 'server.log').read_text(encoding='utf-8', errors='replace')).splitlines() if '| WARNING' in l or '| ERROR' in l][-6:] \
+            if (rd / 'server.log').exists() else []
+        return {'overall': 0, 'scores': {a: 0 for a in AXES}, 'summary': note, 'task': None,
+                'findings': [{'axis': 'done', 'pillar': 'TOOLS', 'severity': 'high', 'said': note, 'evidence': why + (' | server: ' + ' / '.join(warn) if warn else ''),
+                              'root': root, 'source': src, 'by': 'records'}]}
     f = rw.facts(rd, road, ev, marks, cap)
     checks = rw.plain(ev, f['writes_caught']) + rw.refused(f) + rw.recorded(f, road) + rw.slow(w.get('speed') or [])
     slow_log = [l for l in (rd / 'server.log').read_text(encoding='utf-8', errors='replace').splitlines() if re.search(r'slow|took \d', l)][-80:] if (rd / 'server.log').exists() else []
-    unpressed = [x for x in cap if not re.search(r'/api/reviews/\d+|/decide|/press|/approve|/steps', str(x.get('via') or '')) and x.get('kind') != 'http' or
-                 (x.get('kind') == 'http' and not x.get('via'))]
+    # ...his press reaches the server on a review's own route: a write that came any other way had no press behind it
+    unpressed = [x for x in cap if not re.match(r'(POST )?/api/reviews/\d+/', str(x.get('via') or '').split('?')[0].replace('POST ', ''))]
     jw(rd / 'judge_in.json', {'repo': str(REPO), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was')}, 'road': road,
                               'facts': f, 'checks': checks, 'diverged': ev.get('diverged'), 'must_pass': sc.get('must_pass'), 'then': sc.get('then'),
                               'speed': w.get('speed'), 'slow_log': slow_log, 'unpressed_writes': unpressed, 'sent': [x for x in cap if x.get('sent')]})

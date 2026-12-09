@@ -35,7 +35,7 @@ from . import reshape
 from . import terminal as hub_term
 from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end_task
 from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, responder, signatures, waitroom
-from . import live as live_bus
+from . import live as live_bus, pressroad
 from . import processing_all
 from . import shipped
 from . import capture, frozen
@@ -441,11 +441,65 @@ class _EncodedRoute(APIRoute):
         # ...a route that names its own answer (an HTML page, a status) keeps it as FastAPI makes it
         if not asyncio.iscoroutinefunction(endpoint) and isinstance(kw.get('response_class'), DefaultPlaceholder) and kw.get('status_code') is None:
             f = endpoint
-            @functools.wraps(f)
-            def endpoint(*a, **k):
+            def answer(*a, **k):
                 with request_reads(): out = f(*a, **k)          # ...each fact read once while the answer writes nothing (store._REQ)
                 return out if isinstance(out, Response) else _encoded(out)
+            endpoint = functools.wraps(f)(answer)
+            # ...AND A PRESS NEVER HOLDS ITS REQUEST (pressroad): every route that is not a read takes the one press road, where his page asked
+            if not {'GET', 'HEAD'} & set(kw.get('methods') or ['GET']):
+                @functools.wraps(f)
+                async def endpoint(**k):
+                    if not (request := pressroad.ASKED.get()): return await run_in_threadpool(answer, **k)
+                    return await _pressed(request, answer, k)
         super().__init__(path, endpoint, **kw)
+
+
+async def _pressed(request, answer, k: dict):
+    "His press on the press road: its own answer where that is ready at once, else `working` with the press's id - its result follows by push."
+    bg = next((n for n, v in k.items() if isinstance(v, BackgroundTasks)), None)
+    after = BackgroundTasks()          # what the act leaves for after its answer runs after it, whenever that is
+    key = (request.method, request.url.path, repr(sorted((n, repr(v)) for n, v in k.items() if n != bg)))
+    p, ended = await pressroad.take(key, lambda: answer(**{**k, **({bg: after} if bg else {})}), lambda p: _press_ended(p, request, after))
+    if not ended: return JSONResponse({'working': True, 'press': p.id}, status_code=202, headers={'Preference-Applied': 'respond-async'})
+    if p.error is not None: raise p.error
+    if bg: k[bg].tasks.extend(after.tasks)
+    return p.out
+
+
+PRESS_PUSHED = 256 * 1024      # bytes: a press's answer up to this rides its push; a bigger one is read (GET /api/presses/<id>)
+
+def _press_ended(p, request, after):
+    "A press answered `working` has ended (on its worker): its answer as its request would have given it, kept and told once by push."
+    if p.error is not None:
+        try: p.out = asyncio.run(_refusal(request, p.error))
+        except Exception as e: p.out = _crashed(request, e)
+    status, body = p.out.status_code, getattr(p.out, 'body', None)
+    said = {'body': json.loads(body)} if body is not None and len(body) <= PRESS_PUSHED and 'json' in str(p.out.headers.get('content-type')) else {}
+    live_bus.tell({'type': live_bus.PRESS, 'id': p.id, 'status': status, **said})
+    try:
+        for t in after.tasks: asyncio.run(t())
+        if status < 400 and (m := WATCH_ENDS.match(request.url.path)): _end_watch(m)
+    except Exception as e: logger.warning(f'{request.method} {request.url.path}: what follows the press did not finish - {e}')
+
+
+async def _refusal(request, e):
+    "An act's exception as the answer its request gives: the app's own handler for it, else it is raised."
+    for cls in type(e).__mro__:
+        if (h := app.exception_handlers.get(cls)): return await h(request, e)
+    raise e
+
+
+def _crashed(request, e) -> JSONResponse:
+    # WHAT BROKE, IN THE PAGE. The trace goes to taskuary.log as it always has, but the browser
+    # got a bare 500 with no body - so the Timeline sat on "Loading timeline" for ever and the
+    # assistant said "Request failed with status code 500" and nothing else, on a machine whose
+    # owner had no reason to know a log file existed (the owner, 2026-09-22: "it's not showing
+    # the error anywhere"). One line of it here, and where the rest of it is.
+    logger.opt(exception=e).error(f'{request.method} {request.url.path} crashed')
+    from . import logs
+    return JSONResponse({'detail': f'{type(e).__name__}: {str(e)[:300] or "no message"}',
+                         'where': f'{request.method} {request.url.path}',
+                         'log': logs.where(), 'code': 'crashed'}, status_code=500)
 
 
 app = FastAPI(title='Taskuary', docs_url='/api/docs', lifespan=_lifespan)
@@ -500,7 +554,8 @@ def _end_watch(m) -> None:
 @app.middleware('http')
 async def watch_ends(request: Request, call_next):
     resp = await call_next(request)
-    if request.method != 'GET' and resp.status_code < 400 and (m := WATCH_ENDS.match(request.url.path)) \
+    # ...once the move has ended: a press still working ends it as it ends (_press_ended)
+    if request.method != 'GET' and resp.status_code < 400 and 'preference-applied' not in resp.headers and (m := WATCH_ENDS.match(request.url.path)) \
             and guard.scope_of(cfg['server'], request.headers) == guard.OWNER:
         # ...on anyio's own workers: asyncio.to_thread makes a threading.Thread, which a test patching it would hold forever
         try: await run_in_threadpool(_end_watch, m)
@@ -516,18 +571,9 @@ async def request_log(request: Request, call_next):
         # what this request spent queued on store.lock, as against running - the context rides into the thread pool with it
         with store_mod.lock_wait_meter() as waited: resp = await call_next(request)
     except Exception as e:
-        # WHAT BROKE, IN THE PAGE. The trace goes to taskuary.log as it always has, but the browser
-        # got a bare 500 with no body - so the Timeline sat on "Loading timeline" for ever and the
-        # assistant said "Request failed with status code 500" and nothing else, on a machine whose
-        # owner had no reason to know a log file existed (the owner, 2026-09-22: "it's not showing
-        # the error anywhere"). One line of it here, and where the rest of it is.
-        logger.exception(f'{request.method} {request.url.path} crashed')
         slowwhere.end(watch)
-        if not request.url.path.startswith('/api'): raise
-        from . import logs
-        return JSONResponse({'detail': f'{type(e).__name__}: {str(e)[:300] or "no message"}',
-                             'where': f'{request.method} {request.url.path}',
-                             'log': logs.where(), 'code': 'crashed'}, status_code=500)
+        if not request.url.path.startswith('/api'): logger.exception(f'{request.method} {request.url.path} crashed'); raise
+        return _crashed(request, e)
     # ...except a status poll that answered: the page asks every second or so, and those lines were three
     # quarters of taskuary.log - the 5 MB rotation then kept a day and a half of anything else (P13)
     sat = slowwhere.end(watch)
@@ -660,7 +706,10 @@ async def token_gate(request: Request, call_next):
         if why:
             logger.warning(f'stranger session on task {tid} refused {request.method} {request.url.path} - {why}')
             return JSONResponse({'detail': f'agents cannot do this: {why}.'}, status_code=403)
-    resp = await call_next(request)
+    # ...and his page's press, where it hears results by push, takes the press road (pressroad): answered at once, its act behind it
+    press = scope == guard.OWNER and request.method not in ('GET', 'HEAD') and pressroad.asks(request.headers) and pressroad.ASKED.set(request)
+    try: resp = await call_next(request)
+    finally: press and pressroad.ASKED.reset(press)
     # ...AND WHAT A SESSION READS IS SCRUBBED (redact.scrub): an agent's `taskuary --message`, its curl of its own task or a document goes
     # on to its provider - his store and his own page keep every number
     if scope in (guard.AGENT, guard.STRANGER): resp = await _scrubbed(resp)
@@ -12220,6 +12269,13 @@ def ingest_status():
             # ...and the same thing in the assistant's voice, while held mail keeps it true (problems.thinking)
             'thinking': _thinking_line(),
             'timelineFade': store.get_setting('timeline_fade') or 'normal'}  # how old rows dim (FeedView)
+
+@app.get('/api/presses/{key}')
+def press_result(key: str, request: Request):
+    "What came of a press answered `working` (pressroad), for a page that missed its push: its own answer, or that it still runs."
+    p = pressroad.get(key) if guard.scope_of(cfg['server'], request.headers) == guard.OWNER else None
+    if not p: return JSONResponse({'detail': "What came of this press is no longer held here - its card or task shows it.", 'code': 'lost'}, status_code=410)
+    return p.out if p.out is not None else JSONResponse({'working': True, 'press': key}, status_code=202)
 
 # ── interactive terminals (real pty + websocket; the headless runs live on /api/runs) ──
 # And one socket for the rest of the UI: Timeline/Board/Studio subscribe instead of polling.

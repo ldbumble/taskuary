@@ -661,8 +661,8 @@ def runs_here(profile: dict) -> bool:
     if not cmd: return False
     from . import demo
     if demo.enabled(): return demo.here(cmd)                  # the demo's invented machine, never the visitor's PATH
-    try: return bool(_resolve_cmd(cmd))
-    except (FileNotFoundError, OSError): return False
+    try: return bool(pathcache.kept(_resolve_cmd, cmd))       # a read: from memory, never the disk again per profile per request
+    except OSError: return False
 
 
 # WHICH CONNECTED CLI PASSED ITS TEST: {key: true|false}, written by the owner's own Test and by setup's pick (firstrun.choose_cli).

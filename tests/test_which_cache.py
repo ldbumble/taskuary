@@ -91,6 +91,31 @@ class WhichCacheTests(unittest.TestCase):
         self.assertEqual(self.n[0], 2, 'looked again once, behind the answer')
         f.unlink(); self.assertIsNone(pathcache.which('nwtool'), 'a found file gone is scanned before it answers')
 
+    def test_whether_a_profile_starts_here_is_read_from_memory_not_the_disk_again(self):
+        """The real-data replay, 2026-12-09: the agents read took 3-8 s and a task's open and the rail sat behind the same looks - every
+        read stat'ed each connected CLI and read its .cmd shim again, per profile, per request."""
+        from taskuary import agents
+        f = self.put(self.b, 'nwtool.cmd' if os.name == 'nt' else 'nwtool')
+        self.assertTrue(agents.runs_here({'cmd': 'nwtool'})); self.assertFalse(agents.runs_here({'cmd': 'nwmissing'}))
+        def disk(*a, **k): raise AssertionError(f'a read looked at the disk: {a[:1]}')
+        with mock.patch('os.stat', disk), mock.patch('os.access', disk), mock.patch('builtins.open', disk), mock.patch.object(agents, '_fresh_path', disk):
+            for _ in range(3): self.assertTrue(agents.runs_here({'cmd': 'nwtool'})); self.assertFalse(agents.runs_here({'cmd': 'nwmissing'}))
+        self.assertEqual(agents._resolve_cmd('nwtool')[-1].lower(), str(f).lower(), 'what starts it still asks the disk')
+        f.unlink(); pathcache.forget()
+        self.assertFalse(agents.runs_here({'cmd': 'nwtool'}), 'forgotten with the which answers')
+
+    def test_a_kept_read_aged_is_given_at_once_and_made_again_behind_it(self):
+        n = [0]
+        def slow(x): n[0] += 1; time.sleep(0.3 if n[0] > 1 else 0); return [x, n[0]]
+        self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1]); self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1])
+        with mock.patch.object(pathcache, 'MAX_AGE', 0):
+            t = time.monotonic(); self.assertEqual(pathcache.kept(slow, 'a'), ['a', 1]); self.assertLess(time.monotonic() - t, 0.2)
+        for _ in range(100):
+            if pathcache.kept(slow, 'a') == ['a', 2]: break
+            time.sleep(0.05)
+        self.assertEqual((pathcache.kept(slow, 'a'), n[0]), (['a', 2], 2), 'made again once, behind the answer')
+        with mock.patch.object(shutil, 'which', return_value=None): self.assertEqual(pathcache.kept(slow, 'a'), ['a', 3], 'a double is never answered from memory')
+
     def test_a_mode_or_explicit_path_is_its_own_question(self):
         self.put(self.b); pathcache.which('nwtool'); pathcache.which('nwtool', path=self.b); pathcache.which('nwtool', mode=os.F_OK)
         self.assertEqual(self.n[0], 3)

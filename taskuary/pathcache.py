@@ -10,7 +10,11 @@ So an answer is scanned once and kept. Once it is MAX_AGE old the next look stil
 on a thread of its own behind that look. Taskuary's own installs, updates, connection changes and Test call `forget()`:
 the next look scans at once, so what the owner just did through Taskuary is seen at once; a CLI he installs outside it is
 seen within MAX_AGE. The key carries the PATH string, PATHEXT and cwd, so a changed PATH is a new question. While
-shutil.which is patched (a test's double) every call goes to the patch: a stand-in is never answered from memory."""
+shutil.which is patched (a test's double) every call goes to the patch: a stand-in is never answered from memory.
+
+What is worked out FROM a found CLI - whether a profile's command starts here, and through which shim - is kept the same way
+(`kept`): the real-data replay's every page read sat in stat-ing each connected CLI and reading its .cmd shim again, per
+profile, per request (2026-12-09: the agents read 3-8 s, a task's open and the rail behind the same looks)."""
 import os, shutil, threading, time
 
 _F = os.F_OK | os.X_OK
@@ -37,7 +41,7 @@ def which(cmd, mode=_F, path=None):
     k = (cmd, mode, p, os.environ.get('PATHEXT') or '', os.getcwd())
     # ...a found file is checked on reuse - one stat of that file, never its folders: a CLI removed is never answered as there
     if (hit := _hits.get(k)) is not None and (hit[1] is None or _ok(hit[1], mode)):
-        if time.monotonic() - hit[0] >= MAX_AGE: _again(k, cmd, kw)
+        if time.monotonic() - hit[0] >= MAX_AGE: _again(k, lambda: _scan(cmd, **kw))
         return hit[1]
     with _miss:                          # single flight: the 4-6 requests of one page load scan once, not 4-6 times
         if (hit := _hits.get(k)) is not None and (hit[1] is None or _ok(hit[1], mode)): return hit[1]
@@ -45,14 +49,36 @@ def which(cmd, mode=_F, path=None):
     return r
 
 
-def _again(k, cmd, kw) -> None:
-    """Scan `cmd` again on a thread of its own, once however many ask - its new answer serves the next look (a forget meanwhile wins)."""
+_WHICH = which      # is this module's which still the real one? (kept)
+
+
+def kept(f, *a):
+    """f(*a) - its answer or its OSError - from memory once made, like a which answer: forgotten with them, and made again behind
+    the look that finds it aged. For a READ (is it installed?); what starts a CLI asks f itself, and sees the disk as it is."""
+    if shutil.which is not _ORIG or which is not _WHICH: return f(*a)            # patched: the double decides
+    k = (f, a, os.environ.get('PATH'), os.environ.get('PATHEXT') or '', os.getcwd())
+    if (hit := _hits.get(k)) is None:
+        gen = _gen[0]; hit = (time.monotonic(), _made(f, a))
+        with _miss:
+            if _gen[0] == gen: _hits[k] = hit
+    elif time.monotonic() - hit[0] >= MAX_AGE: _again(k, lambda: _made(f, a))
+    if isinstance(hit[1], OSError): raise hit[1]
+    return hit[1]
+
+
+def _made(f, a):
+    try: return f(*a)
+    except OSError as e: return e
+
+
+def _again(k, make) -> None:
+    """Make `k`'s answer again on a thread of its own, once however many ask - it serves the next look (a forget meanwhile wins)."""
     with _miss:
         if k in _due: return
         _due.add(k); gen = _gen[0]
     def run():
         try:
-            t, r = time.monotonic(), _scan(cmd, **kw)
+            t, r = time.monotonic(), make()
             with _miss:
                 if _gen[0] == gen: _hits[k] = (t, r)
         finally: _due.discard(k)

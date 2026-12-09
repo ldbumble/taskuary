@@ -4,7 +4,7 @@ its slow line then names the places in Taskuary's code it sat in, most first. No
 ...ON THE EVENT LOOP, NEVER A THREAD OF ITS OWN (CI, 2026-12-08: a sampler thread of its own, left running by one test, was counted by the
 tests that count threads and spun on the one that stood a list in for time.sleep): each request's look is a timer on the loop its middleware
 runs on, gone when the request ends."""
-import asyncio, collections, inspect, os, sys, time
+import asyncio, collections, contextlib, inspect, os, sys, threading, time
 
 EVERY, AFTER = 0.1, 1.0
 _RUN = {}
@@ -21,10 +21,23 @@ def begin(scope) -> int:
 
 
 def end(k, top: int = 3) -> str:
-    "The request ended: '' if it was never sampled, else 'it sat in A (60%), B (25%)'."
-    r = _RUN.pop(k, None)
-    if not r or not r['n']: return ''
-    return 'it sat in ' + ', '.join(f'{w} ({round(100 * c / r["n"])}%)' for w, c in r['hits'].most_common(top))
+    "The request ended: '' if nothing was learnt, else 'ran X; waited 6.0s for a thread; it sat in A (60%), B (25%)'."
+    r = _RUN.pop(k, None) or {}
+    said = [f'ran {r["what"]}' if r.get('what') else '', f'waited {r["queued"]:.1f}s for a thread' if r.get('queued', 0) >= QUEUED else '',
+            'it sat in ' + ', '.join(f'{w} ({round(100 * c / r["n"])}%)' for w, c in r['hits'].most_common(top)) if r.get('n') else '']
+    return '; '.join(x for x in said if x)
+QUEUED = 0.5                 # seconds a request's work may wait for a thread before its slow line says so
+
+
+@contextlib.contextmanager
+def here(scope, what: str = ''):
+    """The work of the request on `scope` runs on THIS thread while the block does: sampled here, and its slow line says what it ran and how
+    long it waited for a thread (an async route handing its work to a pool - /api/mcp - has no endpoint frame on any thread to find)."""
+    r = _RUN.get(id(scope))
+    if r is not None: r.update(thread=threading.get_ident(), queued=time.monotonic() - r['start'], what=what)
+    try: yield
+    finally:
+        if r is not None: r['thread'] = None       # ...the thread goes back to its pool: what it runs next is not this request's
 
 
 def where(frame, depth: int = 3) -> str:
@@ -49,10 +62,10 @@ def sample(r: dict):
     # ...the route's own function, under what wraps it: every plain route is run by one wrapper (server._EncodedRoute), whose code is on
     # every request's thread - sampled by it, a slow line named whichever request came first, and three took the blame for one (2026-12-09)
     code = getattr(inspect.unwrap(r['scope'].get('endpoint')), '__code__', None)
-    if code is None: return
+    if code is None and 'thread' not in r: return
     frames = sys._current_frames()
     try:
-        f = next((f for f in frames.values() if _runs(f, code)), None)
+        f = frames.get(r['thread']) if 'thread' in r else next((f for f in frames.values() if _runs(f, code)), None)
         if f is not None: r['hits'][where(f)] += 1; r['n'] += 1
     finally: del frames                              # ...no other thread's frame is held past this look
 

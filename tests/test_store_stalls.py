@@ -214,6 +214,35 @@ class TheLoopStaysFree(unittest.TestCase):
         self.assertFalse(slowwhere._RUN, 'a request ended is no longer watched')
         self.assertEqual(mine, [], 'no thread of its own')
 
+    def test_an_agents_tool_call_never_queues_behind_the_pages_reads(self):
+        """Real loop r004: an agent's tool calls answered in 6-15 s while the page's polls held the shared threads, one long
+        enough that the CLI's transport gave up - and the slow line named no tool and no place. Every shared thread held by a read here, the
+        call answers at once, and a slow one says which tool it ran and where it sat."""
+        import anyio
+        from taskuary import agenttools, slowwhere
+        busy, free = threading.Event(), threading.Event()
+        def stuck(*a, **k): busy.set(); free.wait(5); return {}          # a page read holding its thread
+        def tool(*a, **k): time.sleep(0.4); return 'Renew the vendor contract'   # the sleep is the point: the tool's own work
+        rpc = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'my_task', 'arguments': {}}}
+        async def main():
+            lim = anyio.to_thread.current_default_thread_limiter(); was, lim.total_tokens = lim.total_tokens, 1
+            try:
+                read = asyncio.create_task(self.send('GET', f'/api/tasks/{self.tid}'))
+                await asyncio.to_thread(busy.wait, 5)
+                t0 = time.monotonic(); r = await asyncio.wait_for(self.send('POST', f'/api/mcp?task={self.tid}', json=rpc), 10)
+                took, held = time.monotonic() - t0, not read.done()
+                free.set(); await asyncio.wait_for(read, 10); await r.aread()
+                return r, took, held
+            finally: free.set(); lim.total_tokens = was
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(server, '_task_detail', stuck), \
+             mock.patch.object(agenttools, 'call', tool), mock.patch.object(server, 'SLOW_REQUEST', 0.1), \
+             mock.patch.object(slowwhere, 'AFTER', 0.05), Logs() as log:
+            r, took, held = asyncio.run(main())
+        self.assertEqual(r.status_code, 200); self.assertIn('Renew the vendor contract', r.content.decode())
+        self.assertTrue(held, 'the read still held the shared thread'); self.assertLess(took, 2.0)
+        line = next((l for l in log.having('POST /api/mcp -> 200')), '')
+        self.assertIn('ran my_task', line); self.assertRegex(line, r'it sat in (.* < )?server\.py:\d+ _run < ')
+
     def test_a_slow_request_is_sampled_on_its_own_thread_never_another_requests(self):
         """Every plain route is run by one wrapper, so its code is on every request's thread: looked for by it, a slow request was sampled
         on whichever request's thread came first, and its line named work that was never its own (three slow lines, one cause)."""

@@ -5950,6 +5950,9 @@ _PERMIT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix='permit')
 # behind them until the hook's curl gave up - and the command ran). A wait parks on the permits' threads, at most PARK_MAX to a task; a
 # judging runs on the gate's, and one with no answer in time is a refusal, never a let-through (_judged)
 _GATE_POOL = ThreadPoolExecutor(max_workers=32, thread_name_prefix='gate')
+# ...AND AN AGENT'S TOOL CALL RUNS ON THREADS THE PAGE'S POLLS NEVER TAKE (real loop r004: its calls answered in 6-15 s while anyio's
+# shared 40 ran the rail's and the chat's reads, one so late the CLI's transport gave up on it) - the agent is the work in hand
+_TOOL_POOL = ThreadPoolExecutor(max_workers=32, thread_name_prefix='tool')
 PARK_MAX = 8
 _PARKED, _PARKED_LOCK = {}, threading.Lock()
 
@@ -7020,12 +7023,16 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
             return JSONResponse({'jsonrpc': '2.0', 'id': (msg or {}).get('id') if isinstance(msg, dict) else None,
                                  'error': {'code': -32001, 'message': guard.STRANGER_WHY}}, status_code=403)
         def one(m): return remotemcp.rpc(store, task, via, m, doors['tool_run'])
-    go = lambda: [r for r in map(one, msg if isinstance(msg, list) else [msg]) if r is not None]       # the doors are sync
-    # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
+    ms = msg if isinstance(msg, list) else [msg]
+    what = ', '.join(str(named(m) or m.get('method')) for m in ms if isinstance(m, dict))     # ...named on its slow line (slowwhere.here)
+    def go():                                                                                   # the doors are sync
+        from . import slowwhere
+        with slowwhere.here(request.scope, what): return [r for r in map(one, ms) if r is not None]
+    # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
     holds = any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
-                for m in (msg if isinstance(msg, list) else [msg]) if (n := named(m)))
+                for m in ms if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
@@ -7036,7 +7043,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     # hand-off card at 90 s, its turn failing under the card - a silent call reads as lost to its MCP client, 300 s idle or 90 s after any
     # transport error, whatever MCP_TOOL_TIMEOUT says): a progress notification every HELD_BEAT seconds, then its answer
     if work is not None and streams:
-        token = next(((m.get('params') or {}).get('_meta') or {}).get('progressToken') for m in (msg if isinstance(msg, list) else [msg]) if named(m))
+        token = next(((m.get('params') or {}).get('_meta') or {}).get('progressToken') for m in ms if named(m))
         async def beats():
             n = 0
             while not work.done():
@@ -7048,7 +7055,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
             yield events([*told, *work.result()])
         resp = StreamingResponse(beats(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache'})
         return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, not ok))
-    out = await (work if work is not None else run_in_threadpool(go))
+    out = await (work if work is not None else asyncio.get_running_loop().run_in_executor(_TOOL_POOL, contextvars.copy_context().run, go))
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     resp = Response(status_code=202) if not out else Response(events([*told, *out]), media_type='text/event-stream') \
         if told and streams else JSONResponse(out if isinstance(msg, list) else out[0])

@@ -22,7 +22,7 @@ import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
-import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
+import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, showsBrowser, isBlankPage,
   viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
@@ -733,8 +733,7 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // server (agent-browser's own state files), polled - nothing here asks the agent. A slot too
 // narrow for two panes (a Wall tile three across) gets a chip instead, which opens the browser
 // OVER the terminal until dismissed. Every slot is laid out by the one rule (paneLayout): beside the chat, a chip only at a phone's width.
-// `stack` (an agent's conversation, GeneralWorkspace): once seen the view stays on its last frame when it closes; with no browser showing,
-// the task's kept last view (LastView). `held`, `turn`,
+// `stack` (an agent's conversation, GeneralWorkspace): with no browser open, the task's kept last view (LastView) above it, never a pane. `held`, `turn`,
 // `onDecided`: what waits on the owner, drawn on the view (BrowserPane). The conversation draws their cards whether the view is open or
 // folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
 // `quiet` (a chat task's conversation): the browser is drawn BESIDE the chat, as every pane is (paneLayout), while the server's fact says it is
@@ -814,10 +813,8 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     ro.observe(slot.current);
     return () => ro.disconnect();
   }, []);
-  // ...and the agent's canvas keeps the view once seen, on its last frame, while the session lives (`ended`)
-  // ...and an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
-  const showingBrowser = !!sid && pageShown({ quiet, kept: stack && seen, open: browser.open, url: browser.url });
-  const ended = !quiet && stack && seen && !browser.open;
+  // ...an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
+  const showingBrowser = !!sid && showsBrowser(browser.open, browser.url);
   // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
   // or the agent's own file until he opens it - never a page a new step of his is on)
   const hidden = hide ?? (browser.open && browser.shown === false);
@@ -871,7 +868,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         bgcolor: browser.open ? CATPPUCCIN.green : CATPPUCCIN.yellow }} />
       {/* ...and when the agent waits on the owner, the chip says so: at 1024px the agent's "open in the browser beside you" pointed at a
           chip that named only an address (2026-10-25) */}
-      {ended ? `browser · closed${lastPage.current ? ` · last on ${shortUrl(lastPage.current, 28)}` : ""}` : !browser.open ? "browser · starting…"
+      {!browser.open ? "browser · starting…"
         : held.length ? "browser · waits for your Approve - open it" : yourTurn ? "browser · your turn - open it"
         : `browser · ${shortUrl(browser.url, 36) || "open"}`}
     </Box>
@@ -880,7 +877,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
      looked the same (2026-10-25). Words only - it comes back by itself when the agent opens a page again. */
   // ...but A CHAT'S PAGE THAT GOES SAYS NOTHING (the owner, 2026-12-01): a line saying nothing waited on him in the browser was a banner over the chat,
   // on a card - when nothing waits, nothing is drawn; when the browser needs him, that is a card in the chat
-  const closedLine = !!sid && !quiet && seen && !browser.open && !ended && (
+  const closedLine = !!sid && !quiet && seen && !browser.open && (
     <Typography data-tq-browser-closed="" sx={{ flex: "0 0 auto", fontSize: 12, color: "#a8a196", m: "5px 0 0 10px" }}>
       {/* ...in his words, never a terminal's (the roads audit, 2026-11-19: a mono "put away" banner read as a log line) */}
       {`The browser closed${lastPage.current ? ` (last on ${shortUrl(lastPage.current, 36)})` : ""}. It reopens when the agent next needs it.`}
@@ -918,9 +915,9 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
-            <BrowserPane sid={sid} taskId={taskId} url={browser.url || (ended ? lastPage.current : "")} open={browser.open} filling={!!browser.filling}
+            <BrowserPane sid={sid} taskId={taskId} url={browser.url} open={browser.open} filling={!!browser.filling}
               yourTurn={yourTurn} onFold={() => fold(true)} clearRight={canFull} waiting={held} turn={turn} onDecided={onDecided}
-              ended={ended} />
+              />
           </Box>
         </Box>
       )}

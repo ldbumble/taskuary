@@ -11,7 +11,7 @@ import {
   parseMessage,
   ratioFromPointer,
   shortUrl,
-  showsBrowser, pageShown, paneRead,
+  showsBrowser, paneRead,
   toPage,
   viewportFor,
   viewportMoved,
@@ -274,12 +274,11 @@ test("an untitled page's address-as-title from before a move never names the tab
 
 // The owner, 2026-12-09 ("leave open if doing something (with hide button of course)"): whether a page is on his screen is the server's one fact
 // (browserview.pane), the same one its agent is answered - the view lays out any browser open on a page, a chat's too, with no step of his on it
-test("a browser open on a page has its pane, in a chat as on a canvas; a canvas keeps its last view", () => {
-  const at = { quiet: true, kept: false, open: true, url: "https://pay.example/device" };
-  assert.equal(pageShown(at), true, "the agent browses: the page has its pane, no step of his needed");
-  assert.equal(pageShown({ ...at, url: "about:blank" }), false, "an empty tab is no page");
-  assert.equal(pageShown({ ...at, open: false, kept: true }), false, "a chat keeps no last view");
-  assert.equal(pageShown({ ...at, quiet: false, open: false, kept: true }), true, "the canvas keeps its last view");
+test("the pane's one decider: a browser open on a page has its pane, in a chat as on a canvas; a closed one has none anywhere", async () => {
+  assert.equal(showsBrowser(true, "https://pay.example/device"), true, "the agent browses: the page has its pane, no step of his needed");
+  assert.equal(showsBrowser(true, "about:blank"), false, "an empty tab is no page");
+  assert.equal(showsBrowser(false, "https://pay.example/device"), false, "closed: no pane, a canvas's neither (it stood on its last frame, squeezing the chat)");
+  assert.equal("pageShown" in (await import("../src/browserSplit.js")), false, "no second decider keeps a canvas's pane once its browser closed");
 });
 
 // Walk 6 (the third round of it): after a reload the chat drew at 811 px and narrowed to 361 a beat later, when the view's own read of the
@@ -288,7 +287,7 @@ test("the browser's fact stands from the first paint, read from the payload unti
   const page = { open: true, url: "https://portal.vendor.example/login", sid: "s1", shown: true }, closed = { open: false, url: "" };
   const first = paneRead({ sid: "s1", read: closed, page, readFor: -1, handed: 1 });
   assert.deepEqual(first, { browser: page, fresh: true });
-  assert.equal(pageShown({ quiet: true, kept: false, open: first.browser.open, url: first.browser.url }), true, "shown at once");
+  assert.equal(showsBrowser(first.browser.open, first.browser.url), true, "shown at once");
   const own = { open: true, url: "https://portal.vendor.example/code", sid: "s1", shown: true };
   assert.deepEqual(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 1 }), { browser: own, fresh: true }, "its own read, once it answered, is the read");
   assert.equal(paneRead({ sid: "s1", read: own, page, readFor: 1, handed: 2 }).fresh, false, "a step handed since waits for its read");

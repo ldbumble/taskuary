@@ -12,7 +12,7 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
-import { liveUp, onLive, touches } from "./live.js";
+import { liveUp, onLive, onTask, touches } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
 import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
@@ -429,7 +429,7 @@ export function useConversation(tid, on) {
     const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
     return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);
-  useEffect(() => (on ? onLive("task-changed", (ev) => { if (touches(ev, tid)) load(); }) : undefined), [on, tid, load]);
+  useEffect(() => (on ? onTask(tid, "task-changed", load) : undefined), [on, tid, load]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);
     return () => window.removeEventListener("tq-chat-detail", f); }, [tid, load]);
@@ -1076,17 +1076,14 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     const [wake, stop] = looking(read, 1000, drawn ? 2500 : 1000, 5000, liveUp);
     // ...AND WHEN THE TASK MOVES UNDER THE TURN (eval round 3: an X card he pressed from his phone while its agent's turn stood at work read
     // "waiting" 6 s - its read woke only on the turn's own steps): a press, a card settled or raised is read as it lands, at work or at rest
-    const off = onLive(["run-tail", "task-changed"], (ev) => { if (touches(ev, task.TaskId)) wake(); });
+    const off = onTask(task.TaskId, ["run-tail", "task-changed"], wake);
     return () => { live = false; off(); stop(); };
   }, [busy, drawn, task.TaskId, onSession]);
   // ...and what a read brings is handed to the standing thread (a revision bump), as the poll does: taken into `data` alone, the owner's
   // Continue note waited for the next poll to show (the owner, 0.3.9.51: "I did Continue, filled it out and nothing happened")
-  const refresh = useCallback(() => {
-    conv.load();
-    if (made) return;
-    const asked = Date.now();
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data, asked)).catch(() => {});
-  }, [accept, task.TaskId, conv.load, made]);
+  const readState = useCallback(() => { if (made) return; const asked = Date.now();
+    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data, asked)).catch(() => {}); }, [accept, task.TaskId, made]);
+  const refresh = useCallback(() => { conv.load(); readState(); }, [conv.load, readState]);
   // A SESSION ANOTHER DOOR STARTED (`liveSid`, the page's live one): the canvas's Continue card, the Assistant, the phone. The page
   // adopted it, but this conversation had loaded before it existed and polls only while it knows of a turn, so a Continue with a note
   // showed the old turns under an agent that had already asked its question (the agents walk, 2026-10-26). Read again when they differ.
@@ -1108,9 +1105,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ...and when the task itself moves (`task-changed`: a mail joined, a turn began - workerstate.record): a turn the SERVER woke on a live,
   // idle session - new mail, a check-back - was never read, as nothing polls an idle pane, and the open chat sat on its first answer while
   // three more turns ran under it (the scenario run, 2026-11-06). Read once then; a turn found at work is the poll's from there. Never over
-  // a turn this pane streams itself, whose own copy is the one on screen
+  // a turn this pane streams itself, whose own copy is the one on screen. Its list is the chat's own read (useConversation): one read of each
   const quietRef = useRef(false); quietRef.current = loaded && !busy;
-  useEffect(() => onLive("task-changed", (ev) => { if (quietRef.current && touches(ev, task.TaskId)) refresh(); }), [task.TaskId, refresh]);
+  useEffect(() => onTask(task.TaskId, "task-changed", () => { if (quietRef.current) readState(); }), [task.TaskId, readState]);
   // ...and when an AI card or setting moves (wrote.movesSetup): "No AI is connected yet" read the AIs once, and stood after the card came back on
   useEffect(() => { const f = () => { if (quietRef.current) refresh(); }; window.addEventListener(SETUP_CHANGED, f); return () => window.removeEventListener(SETUP_CHANGED, f); }, [refresh]);
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;

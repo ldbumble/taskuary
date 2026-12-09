@@ -124,6 +124,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // a grey Send alone - no mark, no reason): its options greyed as they stood, and its reason (`aside`: the view's) as its one mark
   const passed = state === "passed" && !given ? { mark: "aside", label: aside || ASIDE_SAID } : null;
   const over = passed || (settled ?? !!given), bulk = useContext(InBulk), after = given || passed;
+  // ...AND ITS FIELDS THE SAME, NONE HIS TO CHANGE OR FOCUS (the owner, 2026-12-09: an Accepted invite drew its empty note box with a caret in
+  // it, "some weird box"): greyed like its buttons, holding what went - whatever its caller said of them
+  if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin)) PRESSES.set(String(id), keptRow(press));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
@@ -448,7 +451,7 @@ function Field({ f, onView }) {
         ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.value}</Typography>{press}</>;
   return <Box ref={f.boxRef} data-tq-draft-box="" data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
-    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open}
+    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={!!f.over}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
     {press}
     {f.over && <Typography sx={{ fontSize: 11.5, color: ALERT_INK, mt: 0.25 }}>{f.over}</Typography>}

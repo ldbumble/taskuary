@@ -96,6 +96,7 @@ export function holdLive() {
 // ...and `wait` may be a function of the event: the rail waits out a burst of the page's OWN presses (their answers bring the rows) and
 // reads anything else at once - an event that waits for nothing sends the burst it joins straight through.
 // ...`hidden`: heard behind another tab too - the hand-raise watch rings BECAUSE he is elsewhere (handraise.js)
+// ...`only`: the events that are this listener's at all (a task's chat: those that touch its task) - another's never joins or flushes its burst
 export function onLive(kinds, fn, opts) {
   const want = new Set(!kinds ? [] : (typeof kinds === "string" ? [kinds] : kinds));
   const waitOf = typeof opts?.wait === "function" ? opts.wait : () => Number(opts?.wait) || 0, max = Number(opts?.max) || 0;
@@ -116,6 +117,7 @@ export function onLive(kinds, fn, opts) {
   const trails = typeof opts?.wait !== "function";
   let dueAt = 0;
   const got = (ev) => {
+    if (opts?.only && ev.type !== "hello" && !opts.only(ev)) return;
     if (!visible() && !opts?.hidden) { dirty = true; return; }
     dirty = false;
     lastAt = Date.now();
@@ -142,6 +144,12 @@ export function onLive(kinds, fn, opts) {
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
   };
 }
+
+// A TASK'S OWN READS (its chat's list, its agent's state) hear only the events that touch it, and A BURST OF THIS TAB'S OWN WRITES - its
+// press's, and the turn that press woke - is read ONCE, after it (the owner, 2026-12-09: an invite's Accept read /conversation and /assistant
+// ten times in five seconds, the chat drawn again at each): the press's answer already drew its card. Anything else is read at once
+export const OWN_BURST_MS = 1500;
+export const onTask = (tid, kinds, fn) => onLive(kinds, () => fn(), { only: (ev) => touches(ev, tid), wait: (ev) => (mine(ev) ? OWN_BURST_MS : 0), max: 5000 });
 
 // Tests poke the dirty/visible gate without standing up a socket.
 export function __testFanout(ev) {

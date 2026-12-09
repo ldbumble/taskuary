@@ -1789,6 +1789,19 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(proposals.answers_of(p, {'answers': ['Change something first - spread wages by working days']}),
                          ['Change something first - spread wages by working days'])
 
+    def test_a_choice_is_said_to_be_the_whole_answer_his_click_sends(self):
+        """The replay, 2026-12-09: one question asked for two things (which account, and which regions), its choices named regions only, and
+        the account was left to its own-words choice. His click on a choice is the press (questionsCard.pickSends): it closed the question
+        with half an answer, and a second card asked for the rest. `choices` said only "one press each" - nothing told its agent that a
+        click sends the answer at once, with no words beside it. The tool says what a pick does, on every road its schema is read from."""
+        from taskuary import proposals
+        c = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['choices']['description']
+        self.assertIn('whole answer', c); self.assertIn('sent at once', c)
+        # ...as the card does it: a pick is the answer alone - nothing of the own-words choice rides with it
+        self.assertFalse(tool(self.tid, 'ask_owner', questions=[{'question': 'Which account and regions?', 'choices': ['North only', 'North + South'], 'other': 'Give the account'}])[1])
+        [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual(proposals.answers_of(json.loads(rv['DraftText']), {'answers': ['North only']}), ['North only'])
+
     def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
         # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])

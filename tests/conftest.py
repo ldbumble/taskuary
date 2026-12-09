@@ -116,6 +116,20 @@ def _kept_runs_end_with_their_test():
     if (serve := _sys.modules.get('taskuary.serve')) is not None: serve.reset()
 
 
+@pytest.fixture(autouse=True, scope='module')
+def _the_home_config_ends_with_its_file(request):
+    """The test home's config.toml is the whole run's: a file that saved into it (aidefaults.apply -> config.save) left its CLI connection
+    there for every later file (CI, 2026-12-09: `[cli_connections.claude]` with no ACP command, written by test_ai_defaults, became the
+    claude-acp road's launch in test_road_conformance, and its stand-in waited on stdin for good - "the agent never started")."""
+    had = _cfg.read_bytes() if _cfg.exists() else None
+    yield
+    now = _cfg.read_bytes() if _cfg.exists() else None
+    if now != had:
+        print(f'LEAK: {request.node.nodeid} left the test home config.toml changed - put back')
+        if had is None: _cfg.unlink(missing_ok=True)
+        else: _cfg.write_bytes(had)
+
+
 @pytest.fixture(autouse=True)
 def _sessions_and_browser_watchers_end_with_their_test():
     """A session a test put in terminal.SESSIONS, and a browser's window follower or clock it started (browserview.start, ended by close()),

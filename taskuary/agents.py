@@ -1806,7 +1806,9 @@ def in_mode(client, launch: dict, name: str) -> None:
     """A STRANGER'S SESSION RUNS IN ITS REVIEWER'S MODE OR NOT AT ALL (launch `must`): ACPStartError where the session is in any other - the
     adapter offers none by that name, or took it back (claude-agent-acp falls from auto to acceptEdits on a model with no reviewer). Asked as
     it opens and after its model is set, before a word of the turn is sent."""
-    if launch.get('must') and (now := client.option('mode').get('currentValue')) != launch['mode']:
+    if not launch.get('must'): return
+    client.must_mode = launch['mode']            # ...and held to it from here on: a fall its adapter only tells of ends it (acp._notified)
+    if (now := client.option('mode').get('currentValue')) != launch['mode']:
         raise acp_mod.ACPStartError(f"{name} is in its {now or 'own'} mode, not '{launch['mode']}' - the one a stranger's task runs in")
 
 

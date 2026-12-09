@@ -156,6 +156,16 @@ class ACPClient:
             key, val = SESSION_STATE[kind]; got = u.get(val) if val else {k: v for k, v in u.items() if k != 'sessionUpdate'}
             if got is not None: self.state[key] = got
             if kind == 'config_option_update' and isinstance(got, list): self.options = got
+            # ...ITS MODE IS ONE FACT (the real claude-agent-acp, 2026-12-09: switched to a model with no reviewer it fell from auto to
+            # acceptEdits and said so only here - the option every reader asks still read auto): the option says what the session says
+            if kind == 'current_mode_update' and got:
+                for o in self.options:
+                    if 'mode' in (o.get('id'), o.get('category')): o['currentValue'] = got
+            # ...AND A SESSION THAT MUST RUN IN ONE MODE ENDS WHERE IT LEAVES IT (agents.in_mode `must`: a stranger's, in its reviewer's): its
+            # turn is over there, part-way, and nothing more of it runs - never on in a mode nobody chose for it
+            if (must := getattr(self, 'must_mode', '')) and self.option('mode').get('currentValue') not in ('', None, must):
+                logger.warning(f"acp: the session left its '{must}' mode for '{self.option('mode').get('currentValue')}' - ended")
+                threading.Thread(target=self.close, daemon=True, name='acp-left-its-mode').start()
         if not self.on_update: return
         try: self.on_update(u)
         except Exception as e: logger.debug(f'acp: update handler raised - {e}')

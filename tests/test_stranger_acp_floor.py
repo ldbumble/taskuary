@@ -307,3 +307,33 @@ def test_a_cli_with_no_reviewer_keeps_a_strangers_task_on_its_command_line_read_
 def test_a_strangers_task_takes_the_acp_road_in_its_reviewers_mode_and_in_no_other(w, mode):
     assert acpcoding.wanted(w.s, {'cmd': 'claude'}, 'auto', w.t) and not acpcoding.wanted(w.s, {'cmd': 'claude'}, mode, w.t)
     assert acpcoding.wanted(w.s, {'cmd': 'claude'}, 'full', w.mine) and not acpcoding.wanted(w.s, {'cmd': 'claude'}, 'auto', w.mine)
+
+
+# ── ITS MODE IS HELD FOR THE WHOLE SESSION (the real claude-agent-acp, 2026-12-09: a model with no reviewer drops the session from auto to
+# acceptEdits and says so only in a `current_mode_update` - the option in_mode reads still said auto, and the session ran on) ──────────────
+def _session(mode='auto', must=True):
+    "An open ACP session as its client holds it, with no adapter behind it: its options as session/new gave them, its close counted."
+    c = acp.ACPClient.__new__(acp.ACPClient)
+    c.state, c.on_update, c.closed = {}, None, []
+    c.options = [{'id': 'mode', 'category': 'mode', 'currentValue': mode}, {'id': 'model', 'category': 'model', 'currentValue': 'opus'}]
+    c.close = lambda: c.closed.append(1)
+    agents.in_mode(c, {'must': must, 'mode': 'auto'}, 'claude')
+    return c
+def _says(c, mode): c._notified({'method': 'session/update', 'params': {'update': {'sessionUpdate': 'current_mode_update', 'currentModeId': mode}}})
+
+
+def test_a_strangers_session_that_falls_out_of_its_reviewers_mode_mid_session_ends_there():
+    c = _session()
+    _says(c, 'auto')
+    assert not c.closed and c.option('mode')['currentValue'] == 'auto', 'told the mode it is in, it runs on'
+    _says(c, 'acceptEdits')
+    assert c.option('mode')['currentValue'] == 'acceptEdits', 'its mode is one fact: the option says what the session said'
+    assert until(lambda: c.closed, 5), "out of its reviewer's mode, the session went on"
+    with pytest.raises(acp.ACPStartError): agents.in_mode(c, {'must': True, 'mode': 'auto'}, 'claude')
+
+
+def test_the_owners_own_session_changes_its_mode_freely():
+    c = _session(must=False)
+    _says(c, 'acceptEdits')
+    assert c.option('mode')['currentValue'] == 'acceptEdits' and not c.closed
+

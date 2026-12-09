@@ -1061,9 +1061,9 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             'amazon_invoice_pdf': _lazy('amazon_sp', 'run_amazon_invoice_pdf'),
             # Stripe (stripe.py): payments, payouts, disputes, subscriptions. READ-ONLY - GETs to api.stripe.com and nothing else
             **{t: _lazy('stripe', f'run_{t}') for t in STRIPE_TYPES},
-            # A stateful report: the scheduler opens a batch, the page confirms amounts, and
-            # Review sends. The special run path below owns the state transitions.
-            'zoho_monthly_invoices': lambda cfg: ('monthly invoice workflow', 'A monthly batch will be opened; no invoice is created or sent by Preview.'),
+            # A stateful report: the scheduler opens a batch, the page confirms amounts, and Review sends. An agent's call and a card's
+            # press open that same batch (invoice_workflow.open_batch) and answer what is in it - never a sentence about a preview
+            'zoho_monthly_invoices': _lazy('invoice_workflow', 'run'),
             # the bank and card feed (teller.py): where a transaction comes from before it becomes a bill
             'teller_accounts': _lazy('teller', 'run_teller_accounts'), 'teller_transactions': _lazy('teller', 'run_teller_transactions'),
             'teller_balances': _lazy('teller', 'run_teller_balances'),
@@ -1408,7 +1408,12 @@ def alpaca_connection(store, connector_id=None) -> dict:
     return _card(store, 'alpaca', 'secret_key', connector_id)
 
 
-CONNECTION_OF = {'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
+def _zoho_connection(store, connector_id=None) -> dict:
+    from .zoho import connection
+    return connection(store, connector_id)
+
+
+CONNECTION_OF = {'zoho_monthly_invoices': _zoho_connection, 'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
                  'exa': _apikey_card('exa'), 'tavily': _apikey_card('tavily'),
                  'firecrawl': _apikey_card('firecrawl'), 'reader': _apikey_card('reader'),
                  'brave_search': _apikey_card('brave_search'), 'serpapi': _apikey_card('serpapi'),

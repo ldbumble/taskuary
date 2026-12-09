@@ -98,3 +98,28 @@ def test_last_month_email_keeps_wording_but_advances_period_and_invoice_number()
     text = 'August 2026 services — invoice INV-800 (2026-08). Thank you.'
     assert invoice_workflow._roll_email(text, previous, 'INV-900', '2026-09') == \
         'September 2026 services — invoice INV-900 (2026-09). Thank you.'
+
+
+def test_an_agents_call_and_a_cards_press_open_the_real_batch_and_answer_what_is_in_it(store, monkeypatch):
+    """The replay, 2026-12-09: asked what the connection shows, the agent's run_system answered one fixed sentence about a preview; the card
+    it raised for the month's batch, pressed, ran that same sentence and read Done with nothing opened. Both run the registry's executor."""
+    from taskuary import reports
+    monkeypatch.setattr(zoho, 'latest_invoice', lambda *_: {'invoice_id': 'old-1', 'total': 125.5})
+    monkeypatch.setattr(zoho, 'create_draft_from', lambda *_: pytest.fail('opening a batch made a draft in Zoho'))
+    src, cid = source(store), store.get_connector_by_type('zoho_invoice')['ConnectorId']
+    call = lambda: reports.pair(reports.ran('zoho_monthly_invoices', reports.resolve_cfg(store, {'type': 'zoho_monthly_invoices', 'connector_id': cid})))
+    head, body = call()
+    batch = store.invoice_batch_for(src['SourceId'], invoice_workflow.period_now())
+    assert batch and 'opened now' in head and 'Preview' not in head + body
+    row = json.loads(body)
+    assert (row['customer'], row['amount'], row['status'], row['recipient']) == ('Acme', 125.5, 'ready', 'ap@acme.test')
+    assert not row['invoice_number'] and 'No draft is made in Zoho' in head
+    again, _ = call()                                    # ...his press after it: the same batch, said as the one already open
+    assert 'open since' in again and len(store.list_invoice_batches(src['SourceId'])) == 1
+
+
+def test_a_connection_with_no_saved_workflow_says_so(store):
+    from taskuary import reports
+    cid = store.get_connector_by_type('zoho_invoice')['ConnectorId']
+    with pytest.raises(Exception, match='no monthly invoice workflow is saved'):
+        reports.ran('zoho_monthly_invoices', reports.resolve_cfg(store, {'type': 'zoho_monthly_invoices', 'connector_id': cid}))

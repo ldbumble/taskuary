@@ -214,3 +214,35 @@ def run_report(store, source, cfg):
     body = f"{len(batch['items'])} customer invoice(s) staged for {batch['Period']}. Confirm amounts, then prepare drafts. Nothing has been sent."
     return {'message_id': batch.get('MessageId'), 'subject': f"{cfg.get('title') or source.get('Address')} — {batch['Period']} batch open",
             'files': 0, 'summary': body, 'batch_id': batch['BatchId']}
+
+
+def _saved(store, connector_id):
+    "The monthly invoice workflows he saved on connection `connector_id`."
+    on = lambda s: int(_cfg(s).get('connector_id') or s.get('ConnectorId') or 0) == int(connector_id or 0)
+    return [s for s in store.list_sources() if s.get('Channel') == 'report' and _cfg(s).get('type') == 'zoho_monthly_invoices' and on(s)]
+
+
+def run(cfg):
+    """Zoho Invoice: this month's batch of the monthly invoice workflow saved on this connection, opened once (the schedule's own run, and
+    the same batch every call after) - each customer it bills, the amount copied from their last invoice, and where each stands: its amount
+    to confirm, its Zoho draft with its email waiting for his press, sent. Opening makes no draft in Zoho and sends nothing."""
+    store, cid = cfg['_store'], cfg.get('connector_id') or cfg.get('_cid')
+    if not (srcs := _saved(store, cid)):
+        raise RuntimeError('no monthly invoice workflow is saved on this connection, so there is no batch to open - one is set up under Reports, '
+                           'with the customers it bills')
+    heads, rows = [], []
+    for src in srcs:
+        was = store.invoice_batch_for(src['SourceId'], period_now())
+        batch = open_batch(store, src)
+        title, items = _cfg(src).get('title') or src.get('Address') or 'Monthly invoices', batch['items']
+        n = {k: sum(x.get('Status') == k for x in items) for k in dict.fromkeys(x.get('Status') for x in items)}
+        heads.append(f"{title} — {batch['Period']} batch {'open since ' + str(was.get('CreatedAt')) if was else 'opened now'}: {len(items)} "
+                     f"customer(s) - {', '.join(f'{v} {k}' for k, v in n.items()) or 'none staged'}")
+        rows += [{'workflow': title, 'period': batch['Period'], 'customer': x.get('CustomerName'), 'status': x.get('Status'),
+                  'amount': x.get('Amount'), 'previous_amount': x.get('PreviousAmount'), 'currency': x.get('Currency'),
+                  'recipient': x.get('Recipient'), 'invoice_number': x.get('InvoiceNumber'), 'email_review': x.get('ReviewId'),
+                  'error': x.get('Error')} for x in items]
+    # what this call did not do, and whose press does it: the amounts are his to confirm, a draft in Zoho and a send are writes
+    way = ('No draft is made in Zoho until "Prepare Zoho drafts" is pressed on the batch under Reports, where he confirms the amounts; '
+           'no invoice is sent until its own email is approved.')
+    return f"{' | '.join(heads)}. {way}", '\n'.join(json.dumps(r, default=str) for r in rows)

@@ -520,9 +520,10 @@ CODE_LOCK, CODE_USE = threading.Lock(), collections.Counter()
 # RUNS GO IN PARALLEL: `jobs` slots shared by every round and recheck. A run takes a free slot when the laptop is under RUN_CPU - or at once
 # while fewer than RUN_MIN are going, so a busy laptop slows the loop, never stops it (r006: three samples in a row under 85% never came - its runs went one by one)
 RUN_CPU, RUN_MIN, SLOTS, LIVE = 90.0, 2, [None], [0]       # ...under RUN_MIN runs going, one starts whatever the CPU
-def take_slot(log=None):
+def take_slot(log=None, urgent=False):
+    "A slot for one run; a fix's recheck (`urgent`) does not wait on the CPU - the push is scored first."
     SLOTS[0].acquire()
-    while LIVE[0] >= RUN_MIN and not stopped(OUT_[0]):
+    while not urgent and LIVE[0] >= RUN_MIN and not stopped(OUT_[0]):
         s_ = monitor.sample(2.0)
         if log:
             with open(log, 'a', encoding='utf-8') as f: f.write(json.dumps(s_) + '\n')
@@ -569,7 +570,7 @@ def round_(out, roads, jobs=3, scs=None, pairs=None, name='', full=True) -> Path
             futs, probed = [], set()
             for s, r in plan:
                 if stopped(out): say('stop file found: no more runs start'); break
-                take_slot(rnd / 'monitor.jsonl'); futs.append(pool.submit(one, s, r, r not in probed)); probed.add(r)
+                take_slot(rnd / 'monitor.jsonl', urgent=not full); futs.append(pool.submit(one, s, r, r not in probed)); probed.add(r)
                 time.sleep(20)           # ...a start is the heaviest minute: the next one waits for it to pass before it measures
             rows = [f.result() for f in futs]
     finally: code_done(code)

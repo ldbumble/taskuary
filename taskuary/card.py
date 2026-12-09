@@ -770,10 +770,10 @@ def raising(store, tid, then, todo=None, found: str = '', sources=None):
         now, found = _standing(store, tid), str(found or '').strip()[:FOUND_MAX]
         if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
         elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
+        for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))
     then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
-        if sources: store.set_review_found(rid, sources=json.dumps(sources))
         # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way
         # (workstreams.move_card) - and keeps it: cleared here, his Approve moved the task and woke nobody, the email owed (walk 25)
         if rid not in was[0] and then_of(store.get_review(rid)): continue

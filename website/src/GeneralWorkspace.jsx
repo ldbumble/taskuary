@@ -623,8 +623,11 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   };
   // ...WITH WHAT ITS AGENT FOUND ABOVE IT, AS ITS OWN WORDS (the owner, 2026-12-09: "yes do both"): the card holds the agent at that call, so what
   // it found rides on the card's own record (`found`, card.raising) and stands over it wherever the card does - nothing is written under it
+  // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
   const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
-    return c.found && got.length ? [<div key={`found:${c.id}`} className="tq-aui-said" data-tq-found=""><Md text={c.found} /></div>, ...got] : got; });
+    return got.length ? [...(c.found ? [<div key={`found:${c.id}`} className="tq-aui-said" data-tq-found=""><Md text={c.found} /></div>] : []),
+      ...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
+      ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
   const runs = runFold(items);

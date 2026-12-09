@@ -1485,6 +1485,9 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         rv, = self.cards()
         self.assertEqual(card.view(self.s, rv)['unbacked'], ['I run IT', 'the renewal uplift'])     # ...that mail is on no task of his here
         self.assertNotIn('sources', json.loads(rv['DraftText']), 'what the claims rest on is no part of what his press runs')
+        from taskuary import chatlog
+        cards = lambda x: [x] if isinstance(x, dict) and x.get('kind') == 'card' else [c for v in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()) for c in cards(v)]
+        self.assertEqual([c.get('unbacked') for c in cards(chatlog.read(self.s, self.tid))], [['I run IT', 'the renewal uplift']], 'his chat draws it on the card')
         self.s._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (self.tid, self.mid))
         self.assertEqual([x['backed'] for x in card.sources_of(self.s, self.tid, [{'claim': 'the uplift', 'on': f'm{self.mid}'}])], [True])
         video = {'claim': 'the launch video shows the new ledger', 'on': 'launch/launch-video.mp4'}

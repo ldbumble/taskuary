@@ -374,12 +374,6 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
 def is_tab(store, rv: dict) -> bool:
     "Is review `rv` a tab of a set (is_set)?"
     return bool(rv and rv.get('Batch')) and is_set(store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],)))
-def tabs_wait(store, rv: dict) -> bool:
-    """Is review `rv` a tab of a set (is_set) another tab of which still waits for his press, or is handed to its agent, told, and not done?
-    A tab he pressed for the browser while another waited is settled by his press - its hand-over is held for the set's one wake (held_hands)."""
-    if not is_tab(store, rv): return False
-    rs = store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (rv['Batch'],))
-    return any(r['ReviewId'] != rv['ReviewId'] and (r['Status'] == 'pending' or handed(r) and _told(store, r)) for r in rs)
 
 
 def _told(store, r: dict) -> bool:
@@ -392,11 +386,16 @@ def _told(store, r: dict) -> bool:
 
 
 def unheard_failures(store, tid: int) -> list:
-    """The tabs of task `tid`'s sets whose press failed - or that he pressed for the browser (handed) - while another tab still waited, its agent
-    not yet told (general.TOLD): each owed to the set's one wake, oldest first. (walk 36: X's Post via the browser woke the agent with Reddit's
-    tab still waiting - it told him Reddit waited, and Reddit's press then failed unheard)"""
+    """Task `tid`'s cards whose press failed while another card still waited - and the tabs of its sets he pressed for the browser (handed) while
+    another tab did - since its agent last answered, the agent not yet told (general.TOLD): each owed to the one wake once nothing waits, oldest
+    first. (walk 36: X's Post via the browser woke the agent with Reddit's tab still waiting; the real-data walk, 2026-12-08: a failed post woke
+    it with two separate cards still waiting, and it wrote under them)"""
     from .card import failed
-    return [r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed(r) or handed(r)) and not _told(store, r)]
+    from .general import _last_answer
+    tabs = {r['ReviewId']: r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed(r) or handed(r)) and not _told(store, r)}
+    more = {r['ReviewId']: r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='superseded' AND DecidedAt>=?", (int(tid), _last_answer(store, int(tid)) or ''))
+            if r['ReviewId'] not in tabs and failed(r) and not _told(store, r)}
+    return [x for _, x in sorted({**tabs, **more}.items())]
 
 
 def tab(store, r: dict) -> str:

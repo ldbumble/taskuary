@@ -1208,7 +1208,7 @@ def approved(store, tid: int, press: str, what: str, actor: str = 'owner', revie
 AGENT_TOLD = 'The agent was told and goes on from there.'
 def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
     """Hand task `tid`'s agent the press on `review` that failed: 'told', 'woke' or '' - said once, as `approved` marks it. `also`: the other
-    failed tabs of a set, held while a tab still waited (cardqueue.tabs_wait) - told in the same one wake."""
+    failed cards held while another card still waited (cardqueue.unheard_failures) - told in the same one wake."""
     from . import card
     r = store.get_review(int(review))
     if not r or not card.press_failed(r): return ''

@@ -775,9 +775,10 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # ran (stale, a blank, already answered), and never a held turn's steps, whose card tells its agent once for all (shellgate.approve_steps)
     elif verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and rv.get('TaskId') and (out.get('act_failed') or out.get('delivery') in ('failed', 'unknown')):
         from . import cardqueue, demo, general, shellgate
-        # ...a failed tab stays on its card, with the way past it, and the set is one action card for waking (locked rule 3): while another of
-        # its tabs waits nobody is woken - the press that settles the set owes the failure its one wake (_row_ended: unheard_failures)
-        if not demo.enabled() and shellgate._batch.get() is None and not cardqueue.tabs_wait(store, rv):
+        # ...a failed card stays where it stood, with the way past it, and nothing wakes its agent while a card of the task waits (locked rule 3):
+        # another tab of its set, or the next card in line - the press that settles the last owes the failure its one wake (_row_ended:
+        # unheard_failures)
+        if not demo.enabled() and shellgate._batch.get() is None and cardqueue.row_over(store, rv['TaskId']):
             try:
                 if general.failed(store, rv['TaskId'], rv['ReviewId'], a[2] if len(a) > 2 else kw.get('actor', 'owner'),
                                   also=cardqueue.unheard_failures(store, rv['TaskId'])): out['told'] = True
@@ -800,7 +801,7 @@ def _row_ended(store, tid: int, actor: str) -> str:
     waits, and where no such yes went unheard."""
     from . import card, cardqueue, general
     if not cardqueue.row_over(store, tid): return ''
-    # ...and the tabs of a set that failed while another still waited are owed theirs, all in the one wake (cardqueue.tabs_wait)
+    # ...and the cards that failed while another still waited are owed theirs, all in the one wake (cardqueue.unheard_failures)
     # ...and so are its tabs he pressed for the browser meanwhile (proposals.via_browser): the agent posts them now, in the same one wake
     if (bad := cardqueue.unheard_failures(store, tid)):
         f = next((r for r in bad if card.failed(r)), None)

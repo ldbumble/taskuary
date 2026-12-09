@@ -109,6 +109,19 @@ def test_separate_cards_each_stand_in_view_after_each_outcome(w):
     assert [r[2] == 'pending' for r in drawn(w.read())][1:] == [False, True] and not cardqueue.row_over(w.s, w.tid)
 
 
+def test_a_failed_press_with_separate_cards_still_waiting_wakes_nobody_until_the_last_is_settled_then_once(w):
+    """THE REAL-DATA WALK (2026-12-08): three posts, separate cards one after another - the first one's press failed and woke its agent with the
+    other two still waiting, and it wrote under them that it could not go on until they were settled. Nothing wakes it while a card waits
+    (locked rule 3): the failure is owed to the one wake once the last card is settled, as a set's failed tab is."""
+    a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
+    fail(w); press(w, a)
+    assert w.woken == [], f'woken with two cards still waiting: {w.woken}'
+    w.net.fail = False; press(w, b, 'reject')
+    assert w.woken == [], 'one still waits'
+    press(w, d, 'reject')
+    assert len(w.woken) == 1, f'the failure is heard once, when nothing waits: {w.woken}'
+
+
 def test_a_list_card_stays_with_every_row_and_its_run_is_heard_once(w):
     "One act to many: a run that failed stays the one card with every row, and wakes its agent once for the run, never a row each."
     ids = w.one_call([{'text': f'Ledger portal tip {i}.'} for i in (1, 2, 3)], network='linkedin'); w.says('Three tips.')

@@ -95,6 +95,8 @@ class NothingIsAssumedTests(FreshMachine):
         f = self.fake()
         self.assertTrue(clis.which('claude'), 'the lookup is remembered')
         f.unlink()
+        from taskuary import pathcache      # ...the found file is looked at again once its check is due (pathcache.CHECK), not on every look
+        for k, h in list(pathcache._hits.items()): pathcache._hits[k] = (h[0], h[1], h[2] - pathcache.CHECK)
         self.says_nothing_assumed(self.state())
 
     def test_the_api_the_page_reads_claims_nothing(self):

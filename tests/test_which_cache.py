@@ -22,6 +22,10 @@ class WhichCacheTests(unittest.TestCase):
         p = mock.patch.object(pathcache, '_scan', counting); p.start(); self.addCleanup(p.stop)
         pathcache.forget()
 
+    def aged(self):
+        "Every kept answer's check is due, as it is CHECK after the last one."
+        for k, h in list(pathcache._hits.items()): pathcache._hits[k] = (h[0], h[1], h[2] - pathcache.CHECK)
+
     def put(self, d, name=EXE):
         f = Path(d) / name; f.write_text('#!/bin/sh\ntrue\n'); f.chmod(0o755); return f
 
@@ -40,7 +44,7 @@ class WhichCacheTests(unittest.TestCase):
         def stat(p, *a, **k):     # the found file itself may be stat'ed; no folder is
             if os.path.normcase(os.fspath(p)) != os.path.normcase(first): raise AssertionError(f'a look read {p}')
             return st(p, *a, **k)
-        with mock.patch.object(pathcache, 'SIG_TTL', 0, create=True), mock.patch('os.listdir', disk), mock.patch('os.scandir', disk),              mock.patch('os.stat', stat):
+        with mock.patch.object(pathcache, 'CHECK', 0), mock.patch('os.listdir', disk), mock.patch('os.scandir', disk), mock.patch('os.stat', stat):
             time.sleep(0.01)
             for _ in range(3): self.assertEqual(pathcache.which('nwtool'), first)
 
@@ -56,8 +60,20 @@ class WhichCacheTests(unittest.TestCase):
 
     def test_a_removed_cli_is_gone(self):
         f = self.put(self.b); self.assertTrue(pathcache.which('nwtool'))
-        f.unlink()
+        f.unlink(); self.aged()
         self.assertIsNone(pathcache.which('nwtool'))
+
+    def test_one_page_loads_looks_check_the_found_file_once_not_once_each(self):
+        """The real-data replay, 2026-12-09: an agents read asked where the same six CLIs are 83 times and stat'ed the found file three
+        times for each - every stat a turn given away to the app's other threads, 40% of a 7.8 s read."""
+        self.put(self.b); first = pathcache.which('nwtool')
+        n, ok = [0], pathcache._ok
+        with mock.patch.object(pathcache, '_ok', lambda *a: (n.__setitem__(0, n[0] + 1), ok(*a))[1]):
+            for _ in range(80): self.assertEqual(pathcache.which('nwtool'), first)
+            self.assertEqual(n[0], 0, 'a look this close to the last read the disk')
+            self.aged()
+            for _ in range(80): self.assertEqual(pathcache.which('nwtool'), first)
+        self.assertEqual(n[0], 1, 'the found file is looked at once when its check is due, for every look after it')
 
     def test_a_changed_path_is_its_own_question(self):
         self.put(self.b); self.assertTrue(pathcache.which('nwtool'))
@@ -89,7 +105,7 @@ class WhichCacheTests(unittest.TestCase):
                     if self.n[0] == 2: break
                     time.sleep(0.05)
         self.assertEqual(self.n[0], 2, 'looked again once, behind the answer')
-        f.unlink(); self.assertIsNone(pathcache.which('nwtool'), 'a found file gone is scanned before it answers')
+        f.unlink(); self.aged(); self.assertIsNone(pathcache.which('nwtool'), 'a found file gone is scanned before it answers')
 
     def test_whether_a_profile_starts_here_is_read_from_memory_not_the_disk_again(self):
         """The real-data replay, 2026-12-09: the agents read took 3-8 s and a task's open and the rail sat behind the same looks - every

@@ -101,9 +101,10 @@ def triggers(setting_names):
     for table, pairs in DIRTY_ROWS.items():
         for action, rows in (('INSERT', ('NEW',)), ('UPDATE', ('NEW', 'OLD')), ('DELETE', ('OLD',))):
             # an UPDATE names its old key only when the key moved: a plain edit is one dirty row, not two
-            body = ''.join(f"INSERT INTO processing_dirty_row(Kind, LocalId, Tbl) SELECT {_ref(k, r)}, CAST({r}.{i} AS TEXT), '{table}' WHERE {r}.{i} IS NOT NULL"
-                           + (f" AND OLD.{i} IS NOT NEW.{i}" if action == 'UPDATE' and r == 'OLD' else '') + ";\n"
-                           for r in rows for k, i in pairs)
+            # ...in ONE statement a row: an insert per pair made a card set aside on his line cost six statements a row (2026-12-09)
+            body = 'INSERT INTO processing_dirty_row(Kind, LocalId, Tbl)\n' + '\nUNION ALL '.join(
+                f"SELECT {_ref(k, r)}, CAST({r}.{i} AS TEXT), '{table}' WHERE {r}.{i} IS NOT NULL"
+                + (f" AND OLD.{i} IS NOT NEW.{i}" if action == 'UPDATE' and r == 'OLD' else '') for r in rows for k, i in pairs) + ';\n'
             conds = [ROW_WHEN.get(table, '').format(r=rows[0]), UPDATE_WHEN.get(table) if action == 'UPDATE' else '']
             when = ' WHEN ' + ' AND '.join(f'({c})' for c in conds if c) if any(conds) else ''
             out.append(f'CREATE TRIGGER IF NOT EXISTS rail_dirty_{table}_{action.lower()} AFTER {action} ON {table}{when} BEGIN\n{body}END')

@@ -990,7 +990,7 @@ def late(name: str, a: dict, secs: float) -> str:
     "The answer of a call that had none within `secs`, by what kind of call it is."
     what = f"{name}{f' ' + str(a.get('act')) if isinstance(a, dict) and a.get('act') else ''}"
     logger.warning(f'tools: {what} had no answer in {secs:.0f}s')
-    if TOOLS.get(name, ('',))[0] == 'read':
+    if reads(name, a):
         return answer(not_done=f'{what} did not answer after {secs:.0f} s, so its answer was dropped - it changed nothing',
                       next='call it again asking for less, or get what you need another way')
     return answer(not_done=f'{what} has not answered after {secs:.0f} s - it is still running and was not stopped, since what it does may still land',
@@ -1519,9 +1519,9 @@ def _off(k: str, v, p: dict) -> str:
 
 
 def _searched(one, q: str) -> str:
-    "One of several searches run together - its failure said under its own query, never the others' end."
+    "One of several searches run together - its failure said under its own query in the one shape (failed), never the others' end."
     try: r = one(q); return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
-    except Exception as e: return f'(this search failed: {e})'
+    except Exception as e: return failed('web_search', e, {'query': q})
 
 
 def _end_check(store, tid: int, cb, doors: dict, skip=()) -> str:
@@ -2729,6 +2729,12 @@ def no_message(mid) -> str:
     return refusal(f'Taskuary has no saved message m{mid}', see=('search_messages', 'finds a message and its id'))
 
 
+def reads(name: str, a=None) -> bool:
+    """Does call `a` of `name` only read? THE ONE DECIDER every answer of a failed or late call says what it left by (late, failed): a system's
+    call by its executor's line (scopes.ACTIONS, through systemtools.writes - fail closed), Taskuary's own by its declared class (ANNOTATIONS)."""
+    t = (a.get(TYPED) or a.get('type')) if name == 'run_system' and isinstance(a, dict) else None if name in TOOLS else name
+    if t is not None: return not __import__('taskuary.systemtools', fromlist=['writes']).writes(str(t))
+    return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
     return set(re.findall(r'"(\w+)": \{', json.dumps(spec(name)[1]))) - {'properties', 'items', 'additionalProperties'}
@@ -2736,7 +2742,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
     inside = lambda what: refusal(f'{_came_as(name, a) or name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
-                                  'not be read' if TOOLS.get(name, ('',))[0] == 'read' else 'my_task shows what came of it; do not call it again')
+                                  'not be read' if reads(name, a) else 'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
         k = e.args[0] if e.args else '?'
@@ -2755,7 +2761,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     # ...AND NEVER THE CALL IT REFUSED AS THE WAY ON (walk 2b, 2026-12-07: read_message refused, "Next: call read_message {"id": ...}" - a loop):
     # a door's FORBIDDEN (403: who or what it is, never how it was asked) is not made right by sending it again, so its step is the way past it
     if not step and known and getattr(e, 'status_code', None) == 403:
-        step = ('go on without it, and tell the owner what could not be read' if TOOLS.get(name, ('',))[0] == 'read'
+        step = ('go on without it, and tell the owner what could not be read' if reads(name, a)
                 else 'go on with what does not hang on it - the same call is answered the same')
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
                  step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}

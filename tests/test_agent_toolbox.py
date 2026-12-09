@@ -2205,6 +2205,33 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
         self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
 
+    def test_a_web_search_past_its_deadline_is_a_dropped_read_never_a_write_still_running(self):
+        "The live shape: a web search that timed out was told \"still running ... don't call it again; my_task shows the task's cards\"."
+        import time
+        from taskuary import harness, webtools
+        slow = lambda *a, **k: time.sleep(4) or ''      # the sleep is the point: a search slower than its deadline
+        with mock.patch.object(webtools, 'search', slow), mock.patch.object(harness, 'on_card', lambda *a: True), \
+                mock.patch.dict(agenttools.DEADLINE, {'web_search': 1.0}):
+            said, _ = tool(self.tid, 'web_search', query='copper price per pound')
+        self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}web_search did not answer after 1 s, so its answer was dropped - it changed nothing'), said)
+        self.assertNotIn('still running', said); self.assertNotIn('my_task', said)
+
+
+def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
+    """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
+    Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""
+    from taskuary import systemtools
+    types = sorted(systemtools.types())
+    calls = [(n, {}) for n in agenttools.TOOLS] + [('run_system', {'type': t}) for t in types] + [(t, {}) for t in types]
+    READ, WRITE = ('could not be read', 'changed nothing'), ('do not call it again', 'still running')
+    for n, a in calls:
+        want = not systemtools.writes(a.get('type') or n) if a or n not in agenttools.TOOLS else n in (
+            'web_search', 'run_system') or agenttools.TOOLS[n][0] == 'read'
+        assert agenttools.reads(n, a) is want, (n, a)
+        said = agenttools.failed(n, RuntimeError('the service went away'), a) + '\n' + agenttools.late(n, a, 1)
+        yes, no = (READ, WRITE) if want else (WRITE, READ)
+        assert all(w not in said for w in no) and any(w in said for w in yes), (n, a, said)
+
 
 @pytest.mark.timeout(300)      # ...a find for every catalogue card, twice: minutes on a laptop
 def test_no_tool_and_no_connector_is_stuck_every_one_found_by_its_names_with_its_manual_and_a_call_the_door_takes():

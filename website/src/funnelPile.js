@@ -452,6 +452,11 @@ export const rowOfTask = (items, n) => (items || []).find((i) => Number(i.tid) =
 // ...`closed`: a hit on a task closed or let go, drawn as the closed card it is - with no row on the rail (pulledRow), never one drawn at the
 // press and taken off a beat later when its card came back closed (the owner, live 2026-11-20)
 export const madeRow = (tid, title, closed = false) => ({ key: `task:${tid}`, kind: "task", tid: Number(tid), title: String(title || "").slice(0, 300), ...(closed ? { closed: true } : {}) });
+// ...AND A TASK'S ROW FROM ITS OWN READ (taskDetail prefetchTask; a real-data replay, 2026-12-09: the server answered the task in 64 ms and the page
+// drew it at 1783 ms, held on the walk's move - a write behind the store's others): a first-ever open draws it from that, the move filling it in place
+export const readRow = (tid, d) => (d?.task && Number(d.task.TaskId) === Number(tid) ? madeRow(tid, d.task.Title, d.task.Status === "done") : null);
+// ...and a cold link (#task=N) holds the page only until its task stands on the table - drawn from its read - never for the move behind it
+export const linkLets = (hold, { answered, moving, request, onTable }) => !!hold && answered && (!moving || (request?.kind === "task" && Number(onTable?.tid) === Number(request.tid)));
 // ...AND A ROUTINE'S RUN IS ITS NEW TASK AT THE PRESS, as New's is (the owner, live 2026-11-25: "I hit Run on the routine for posting, it first opened
 // one I closed, then created a new one"): opened by its #task= link alone, no rail row held the run yet, so the routine's page went down at the press
 // and the task under it - the run before, closed - stood there until the new one's read came. `openTask`: the canvas's (TaskHubPage.openTask); a page

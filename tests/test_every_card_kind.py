@@ -839,3 +839,32 @@ def test_a_card_his_line_greyed_stays_greyed_for_good_and_what_still_applies_is_
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='Shorter now.', source='api')
     assert all(proposals.passed(w.s.get_review(r)) for r in rids) and all(w.s.get_review(r)['Status'] == 'pending' for r in new) and not set(new) & set(rids)
 
+
+
+# ── ONE CREATOR (the owner's "centralize everything", 2026-12-02, group D): every road that raises a card writes it through store.add_review, so
+# its row is placed in the chat and queued behind a card that waits exactly as an agent's proposal is - never a road of its own. Invented people.
+def _roads(w):
+    from taskuary import calwrite, slots
+    env = {'kind': 'calendar', 'channel': 'calendar', 'act': 'schedule', 'subject': 'Budget sync', 'to': ['erin@northwind.example'], 'clash': '', 'when': 'Wed 10:00'}
+    return {'proposal': lambda: proposals.queue(w.s, w.tid, {'action': 'start_task', 'title': 'Chase the W-9', 'ask': 'Ask Omar for the W-9'})['reviewId'],
+            'calendar': lambda: calwrite._card(w.s, {'TaskId': w.tid, 'DraftText': 'See you then.'}, env, 'Invite Erin to Budget sync', 'owner', {}),
+            'letter': lambda: slots.draft(w.s, w.tid, 'The numbers are in.', to='gail@northwind.example', subject='Month end', agent='owner')['review_id']}
+
+
+@pytest.mark.parametrize('road', ['proposal', 'calendar', 'letter'])
+def test_a_card_raised_while_another_waits_is_queued_and_drawn_at_the_foot_the_same_from_every_road(w, road):
+    first = w.act({'action': 'start_task', 'title': 'Pay the vendor.example invoice'})
+    assert w.cards()[first]['status'] == 'pending'
+    rid = _roads(w)[road]()
+    assert rid in cardqueue.queued(w.s, w.tid), f'the {road} card stood beside the one that waits'
+    assert rid not in w.cards(), f'the {road} card was drawn while another waited'
+    w.press(first, 'reject')
+    got = w.cards()
+    assert got[rid]['status'] == 'pending' and list(got)[-1] == rid, f'the {road} card is not at the foot once the first was settled: {list(got)}'
+
+
+def test_only_the_one_creator_writes_a_card_row():
+    import pathlib, re
+    writes = [(f.name, m.group(0)) for f in pathlib.Path(proposals.__file__).parent.glob('*.py')
+              for m in re.finditer(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+review\b|_insert\(\s*'review'", f.read_text())]
+    assert writes == [('store.py', "_insert('review'")], writes

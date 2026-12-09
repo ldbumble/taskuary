@@ -6239,10 +6239,8 @@ class SQLiteStore:
         # demo". A task-less review is not stranded either way - the funnel gives it the `approve`
         # lane and the assistant decides it by rid, with no tid needed (2026-09-22).
         fields = dict(fields)
-        title, kind = fields.pop('_task_title', None), fields.pop('_task_kind', None)
-        if title and not fields.get('TaskId'):
-            fields['TaskId'] = self.create_task(
-                {'Title': str(title)[:140], 'Kind': kind or 'task', 'Status': 'open', 'Source': 'review'}, 'system')
+        if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
+            fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
         with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import presswait, turnend
         # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is open before it is logged

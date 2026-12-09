@@ -508,10 +508,8 @@ def draft(store, mid: int, act: str, start: str = None, end: str = None, actor: 
     if old: store.decide_review(old['ReviewId'], 'superseded', old.get('DraftText'), actor, 'replaced by another calendar answer')
     text = NOTE[act].format(when=when(start, end) if start else '') if note is None else str(note).strip()[:4000]
     # ...his own press's card is his (Origin 'owner'): never set in a turn of the agent's as if it had raised it (chatlog._own_turn)
-    rid = store.add_review({'TaskId': msg.get('TaskId'), 'MessageId': int(mid), 'Kind': 'outbound', 'Status': 'pending', 'DraftText': text, 'Deliver': json.dumps(env),
-                            **({'Origin': 'owner'} if actor == 'owner' else {}),
-                            'Reason': f"{head}{' · ' + clash if clash else ''} - press {send_word()} and the calendar is told"})
-    store.audit('review', rid, 'calendar_drafted', actor, detail={'act': act, 'provider': acct['provider']})
+    rid = _card(store, {'TaskId': msg.get('TaskId'), 'MessageId': int(mid), 'DraftText': text, **({'Origin': 'owner'} if actor == 'owner' else {})},
+                env, head, actor, {'act': act, 'provider': acct['provider']})
     return {'reviewId': rid, 'taskId': msg.get('TaskId'), 'say': head + (f' ({clash})' if clash else '') + f'. It waits for your {send_word()}.'}
 
 
@@ -782,6 +780,14 @@ def name_of(store, addr: str) -> str:
 def _and(xs: list) -> str: return ' and '.join(xs) if len(xs) < 3 else f"{', '.join(xs[:-1])} and {xs[-1]}"
 
 
+def _card(store, fields: dict, env: dict, head: str, actor: str, detail: dict) -> int:
+    "A calendar act's card, waiting on his Send (store.add_review, the one card creator): its envelope `env` and its line from `head`. Its id."
+    rid = store.add_review({**fields, 'Kind': 'outbound', 'Status': 'pending', 'Deliver': json.dumps(env),
+                            'Reason': f"{head}{' · ' + env['clash'] if env.get('clash') else ''} - press {send_word()} and the calendar is told"})
+    store.audit('review', rid, 'calendar_drafted', actor, detail=detail)
+    return rid
+
+
 def _checked(store, people, subject: str, start: str, end: str, tid=None) -> tuple:
     """(addresses, subject, account) for a new meeting, or ValueError for what is missing, NoAccess for a card that may not write."""
     to, subject = _addrs(people), ' '.join(str(subject or '').split())[:200]
@@ -807,9 +813,7 @@ def _invite(store, tid: int, to: list, subject: str, start: str, end: str, note:
            'mailbox': acct['mailbox'], 'subject': subject, 'to': to, 'clash': clash, 'start': start, 'end': end, 'when': line,
            **({'link': LINK.get(acct['provider'], 'Teams')} if online else {}), **({'grid': grid} if grid else {})}
     head = f'Invite {", ".join(to)} to {subject} - {line}'
-    rid = store.add_review({'TaskId': tid, 'Kind': 'outbound', 'Status': 'pending', 'DraftText': str(note or '').strip()[:4000],
-                            'Deliver': json.dumps(env), 'Reason': f"{head}{' · ' + clash if clash else ''} - press {send_word()} and the calendar is told"})
-    store.audit('review', rid, 'calendar_drafted', actor, detail={'act': 'schedule', 'provider': acct['provider'], 'task': tid})
+    rid = _card(store, {'TaskId': tid, 'DraftText': str(note or '').strip()[:4000]}, env, head, actor, {'act': 'schedule', 'provider': acct['provider'], 'task': tid})
     return {'reviewId': rid, 'head': head, 'clash': clash}
 
 

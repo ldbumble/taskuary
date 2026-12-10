@@ -604,7 +604,7 @@ def _status(store, t: dict, k: str, queued) -> dict:
     if k == 'working' and (run := ran_on(t['TaskId'])):
         from . import serve
         return {**out, 'word': RUNNING, 'hint': serve.said(run), 'run': run['run']}
-    # ...and a model answering slower than its usual says so while it works (aiusage.pace): the hover, the rail's row and the chat's working line
+    # ...and another model taking its step says so while it works (aiusage.pace): the hover, the rail's row and the chat's working line
     if k == 'working':
         from .aiusage import pace
         if (slow := pace(store, t['TaskId'])): out = {**out, 'hint': slow, 'slow': slow}

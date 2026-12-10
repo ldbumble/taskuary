@@ -716,9 +716,13 @@ export function OpenPage({ tid }) {
     style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2, fontWeight: 600 }}>{going ? "Opening the page…" : "Open the page"}</a>
     {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> ({err})</span>}</>;
 }
+// ...AND THE LINE HOLDS THE ROOM OF BOTH THINGS IT CAN SAY (the rule check, 2026-12-10, 1000 px: at his Hide "open beside this card" became the
+// longer "not open on your screen", wrapped onto a row more, and the card grew 156 -> 174 px): the other one lies unseen in the same cell
 export function PageLine({ fill, tid }) {
-  const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open);
-  return <span data-tq-page-line={open ? "open" : "closed"}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>;
+  const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
+  return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
+    <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
+    <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
 }
 
 // THE WAY TO THE FILL PAGE, ON THE SIGN-IN'S OWN CARD (pagestep `fill`; the card gallery, 2026-11-25: it was a chat line over the card, the step

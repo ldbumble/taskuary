@@ -175,7 +175,6 @@ CODE_HOST = {
 # agent by itself (ingest.auto_start_ok) - but that gate reads the From header and trusts chat channels, so it is not a
 # perimeter: these permissions also reach a spoofed sender's work (audit 2026-10-14).
 FULL = 'admin'
-DEFAULT_SCOPE = {}                     # no per-type exceptions; kept as the /api/scopes shape
 
 _TRACKERS = {'jira': 'Jira', 'monday': 'Monday', 'linear': 'Linear'}
 # WHAT REACHES A PERSON (the owner, 2026-10-25: "never send without approval, for now"). Each executor here puts words in front of
@@ -293,7 +292,7 @@ def rank(scope) -> int: return _RANK.get((scope or '').strip().lower(), 0)
 
 def needs(action) -> str: return ACTIONS.get((action or '').strip().lower(), UNKNOWN_NEEDS)
 
-def default_scope(ctype) -> str: return DEFAULT_SCOPE.get((ctype or '').strip().lower(), FULL)
+def default_scope(ctype) -> str: return FULL
 
 def scope_of(c) -> str:
     """The ceiling on a connector row - the owner's setting, or the type's default."""

@@ -10,6 +10,9 @@ from fastapi.testclient import TestClient
 from taskuary import general, server
 from taskuary.store import MemoryStore
 
+def earlier(s, tid): return general._as_messages(general._split(s, tid)[0])      # the turns of the agents run before this one
+
+
 ASKED, ANSWERED = 'Find who signs the snag list on Thursday.', 'The handover sheet names Ray Colton for Thursday.'
 
 
@@ -37,7 +40,7 @@ class RunAnotherTests(unittest.TestCase):
         out, session = self.dispatch(fresh=True)
         self.assertEqual(out['dispatch'], 'assistant')
         self.assertEqual(general.history(self.s, self.tid), [], 'the new agent opens on a conversation of its own')
-        self.assertEqual([m['content'][0]['text'] for m in general.earlier(self.s, self.tid)],
+        self.assertEqual([m['content'][0]['text'] for m in earlier(self.s, self.tid)],
                          [ASKED, ANSWERED], 'the earlier agent\'s turns stay on the task')
         self.assertEqual(self.s.saved_session(self.tid)['NativeId'], '', 'the earlier CLI conversation is never resumed')
         session.send_prompt.assert_called_once_with('Find out who signs the snag list', attachments=None, brief=True)
@@ -59,13 +62,13 @@ class RunAnotherTests(unittest.TestCase):
             data = self.c.get(f'/api/tasks/{self.tid}/assistant').json()
         said = [m['content'][0]['text'] for m in data['messages']]
         self.assertEqual([x for x in said if x in (ASKED, ANSWERED, 'Starting fresh on the snag list.')], [ASKED, ANSWERED, 'Starting fresh on the snag list.'])
-        self.assertEqual(data['earlier'], [])
+        self.assertNotIn('earlier', data, 'no fold of its own: the payload names none')
         self.assertEqual([m['content'][0]['text'] for m in general.history(self.s, self.tid)][-1:], ['Starting fresh on the snag list.'])   # the next turn: this run
 
     def test_continue_still_picks_the_same_conversation_up(self):
         out, session = self.dispatch()
         self.assertEqual(len(general.history(self.s, self.tid)), 2)
-        self.assertEqual(general.earlier(self.s, self.tid), [])
+        self.assertEqual(earlier(self.s, self.tid), [])
         self.assertEqual(self.s.saved_session(self.tid)['NativeId'], 'cli-conversation-1')
         session.send_prompt.assert_not_called()
 
@@ -79,7 +82,7 @@ class RunAnotherTests(unittest.TestCase):
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'Second agent answer.')
         self.dispatch(fresh=True)
         self.assertEqual(general.history(self.s, self.tid), [])
-        self.assertEqual(len(general.earlier(self.s, self.tid)), 3)
+        self.assertEqual(len(earlier(self.s, self.tid)), 3)
         self.assertEqual(len(general.chat_rows(self.s, self.tid)), 3, 'every turn is still on the task')
 
 

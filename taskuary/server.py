@@ -2996,8 +2996,6 @@ def _assistant_payload(task_id: int, session=None):
             # ...and whether a turn works is the chat's one answer (/conversation `working`, `started`; the task's State), never said again here
             'waiting': kept,
             'demo': demo.enabled(),          # the demo's turns are written in advance: no AI to connect, so no banner asking for one
-            # the conversations of the agents run before this one: drawn IN the chat now (shown_history: every run), never a fold of their own
-            'earlier': [],
             # the files the agent made for this task (outputs.py): listed on the canvas, and a chip where an answer names one
             # ...by the turn that wrote it where that turn kept it (outputs.made_by), else by when it was made
             # ...never a file a card carries: it is drawn on that card (outputs.on_cards); nor one he attached, until a turn writes it (outputs.made)
@@ -8660,8 +8658,7 @@ def scope_catalog():
     from . import scopes
     return {'data': [{'value': s, 'actions': scopes.actions_at(s),
                       'gains': sorted(a for a, need in scopes.ACTIONS.items() if need == s)}
-                     for s in scopes.SCOPES],
-            'defaults': scopes.DEFAULT_SCOPE}
+                     for s in scopes.SCOPES]}
 
 @app.get('/api/brains')
 def brains():

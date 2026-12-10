@@ -39,7 +39,7 @@ rest are speed and layout (neutral to his complaint). No model call was added. O
 ## Job 2 - what still stands between the agent's loop and him
 
 A plain CLI agent gets his line, whole, and its own prompt. A task agent here gets about 450-500 standing words a turn, his line
-under a heading and cut, a model on every click, and its prose edited before he reads it. B = backbone he named; L = locked, his word.
+under a heading and cut, a model on every click, and its prose edited before he reads it. B = backbone he named; L = locked, his word. Sound, left alone: `presspolicy.py`, `scopes.ACTIONS`, the stranger hold, the sandbox, the send filter.
 
 | # | Layer | Where | B? | The deletion, and what it costs |
 |---|---|---|---|---|
@@ -55,8 +55,6 @@ under a heading and cut, a model on every click, and its prose edited before he 
 | 10 | Tool rows reworded: paths to base names, commands paraphrased; thoughts dropped | `agentSteps.js:62, 208-277`, `chatStream.js:74` | no | Draw the command as run; fold thoughts, never drop. `54759ef57` fixed prose only |
 | 11 | Coaching in answers and seeds: SHELLS, "Pick up where you left off", "try once more ... Taskuary starts you again", MCP instructions, "Another AI could do this" | `agenttools.py:587, :2382`, `ingest.py:2923`, `hooks.py:189`, `capabilities.py:127` | no | Pure deletions. `next` itself is **L** (rule 4 + two contract tests); cut the fillers only |
 | 12 | Limits: 4 agent slots, 1500 AI calls a day, 120 s tool deadline that drops a read's answer, 45 s / 400 chars before the agent's own "done" counts, 8 refusals then Cancelled | `ingest.py:3541`, `brainroute.py:812`, `agenttools.py:1083`, `selfclose.py:75`, `agents.py:1840` | no | Slots only for unattended new starts; cap default 0; never drop a read. Deadline touches one contract test |
-
-Sound, left alone: `presspolicy.py`, `scopes.ACTIONS` (no read is carded), the stranger hold, the sandbox, the send filter, the events block.
 
 ## Job 3 - the verdict
 

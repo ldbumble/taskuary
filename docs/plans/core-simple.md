@@ -1,5 +1,4 @@
 # core-simple: the agent's own loop runs the turn
-
 The owner's ruling, 2026-12-09: "It says things but doesn't do them. It says duplicate things. It says it can't do something but it can.
 For approval to delete something it asks 20 times." - "we should never ever have that ... that's bad design." - "yes remove all of it."
 

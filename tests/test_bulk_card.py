@@ -946,24 +946,3 @@ def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_
         with mock.patch.object(shellgate.serve, 'run', run): st, told = press(s, out['batch'])
     assert ran == [f'git push origin --delete old-{i}' for i in range(5)], 'each line, once, in order'
     assert (st['done'], st['failed'], st['left']) == (4, 1, 0) and len(told) == 1 and '4 done, 1 failed' in told[0], (st, told)
-
-
-def test_a_line_typed_before_a_list_was_raised_never_sets_its_rows_aside_when_it_is_heard_after_a_restart():
-    """The invariants' seed 40 (line > bulk > dismiss > restart): his line was typed BEFORE the list card was raised, so it greys nothing
-    newer than itself (proposals.written_past) - but the hear, at the restart, set aside every card pending at the hear, by the hear's time:
-    the 99 rows still lit went dark. A line passes what stood when he typed it, at the hear as on the screen."""
-    s, tid = world()
-    with mock.patch.object(server, "store", s):
-        general.wait_line(s, tid, "and copy Paula on the last one", line_id="l-before")
-        s._exec("UPDATE comment SET CreatedAt='2026-11-16 09:00:00' WHERE LineId='l-before'")        # ...typed a while before the card
-        out = call(tid, "propose_email", items=emails(100))
-        rids = [r["ReviewId"] for r in bulkcard.rows(s, out["batch"])]
-        assert verdicts.decide(s, s.get_review(rids[0]), "reject")["ok"]
-        assert not proposals.written_past(s, tid), "typed before the card: it greys nothing on his screen"
-        chatlog.settled(10); cardrow.reboot(s); bulkcard.cut(s)
-        conversation.hear(s, tid, ["l-before"], turn=True)                                             # ...the turn the restart begins hears his line
-        chatlog.advance(s, tid); chatlog.settled(10)
-    assert [s.get_review(r)["Status"] for r in rids[1:]] == ["pending"] * 99, "none of the rest was set aside"
-    views = card.view_set(s, bulkcard.rows(s, out["batch"]))["rows"]
-    assert {views[r]["state"] for r in rids[1:]} == {"pending"}, "each still lit"
-    assert (cardrow.waiting(s, tid) or {}).get("Key") == f"r:{rids[0]}", "and it is the card that waits on him"

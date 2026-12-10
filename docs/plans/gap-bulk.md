@@ -1,5 +1,4 @@
 # gap-bulk: a bulk run on its card's row (design-gaps 6, 2026-12-10)
-
 Base `origin/card-row` 7eb5b19 (rebased once). Branch `gap-bulk`.
 
 ## Fixed
@@ -18,23 +17,25 @@ Base `origin/card-row` 7eb5b19 (rebased once). Branch `gap-bulk`.
   what its card row serves (`chatlog.serve`: `run`). The 1 s interval, its GET and the task re-read per tick are gone.
 - **Membership**: `cardrow.members` (the store) and `cardrow.mates` (rows in hand) answer "which rows are this card's" for
   `chatlog._advance` (settle, waits-while-any, first-row), `_card_of`, `filing`, `serve` and `card.tie`.
-- **Seed 40** (line > bulk > dismiss > restart; card-row.md): `conversation.hear` set aside every card pending at the HEAR; a line now
-  passes only what stood when he typed it (its own time and comment), the rule `written_past` already drew. Not bulk-specific.
 
 ## Deleted
 The `batch:<key>` setting, `bulkcard.BOOT` / `KEY` / `_save` / `running`, `cardqueue.is_set` / `is_tab` and their per-call
 `SELECT ... WHERE Batch=?`, six in-memory `Batch ==` filters, the GET route's `views`, the page's poll and `run.rows`.
-Net lines: **the goal was missed** - source is up about a hundred lines (the cut event, the run's id guard, the migration, cardrow's
-functions cost more than the blob freed); the measured figure is in the final report.
+Net lines: **the goal was missed** - source is up about a hundred lines (the cut event, the run's id guard, the migration and cardrow's
+functions cost more than the blob freed).
 
-## Tests (each red on card-row unless said)
+## Tests (red on card-row)
 - `tests/test_bulk_card.py`: 5 letters, the app down in the third -> stopped, one event naming the 2 that went and the 3 that did not, the
-  next press sends the 3, "5 of 5", the answer names all 5; what the run writes for one item is the same for 10 and 200 (statements and
-  bytes); a line typed before a 100-row list was raised sets none of its rows aside when heard after a restart (seed 40's shape).
-- `website/test/bulkCard.test.mjs`: the bar follows pushes with 0 reads and 0 task re-reads; `newest` (served vs pushed).
-- `tests/test_card_invariants.py` (not locked): its bulk hooks follow the stored run (`cardrow.run`, `bulkcard._push`, `bulkcard.cut`).
+  next press sends the 3, "5 of 5", the answer names all 5; what the run writes for an item is the same for 10 and 200 (count and bytes).
+- `website/test/bulkCard.test.mjs`: the bar follows pushes with 0 reads and 0 task re-reads; `newest`. `tests/test_card_invariants.py`
+  (not locked): its bulk hooks follow the stored run.
 
 ## Left
+- **Seed 40 is not fixed; it needs the owner's word.** Its cause (card-row.md): `line > bulk > dismiss > restart` - `conversation.hear`
+  sets aside every card pending at the hear, so the list raised after his unheard line goes dark at the restart. Hearing by the line's own
+  time fixes it but breaks the locked `test_his_line_over_a_step_handed_to_him_on_a_page...` and the owner-ruled Hillside case (2026-11-16:
+  a draft written by a turn that never read his line IS set aside at the hear). Tried, reverted. A list with its first row dismissed and
+  no unheard line stays lit through a restart on card-row already (checked at 100 rows).
 - **A second O(N^2) outside the run**: each sent letter rewrites the task's whole `Checklist` (a to-do a letter): 83 KB an item at 100.
 - `cardqueue._turn` still keys a card by its `Batch` (a key, not a filter). `GET /api/reviews/batch/{key}` stays for three locked tests.
 - The run is still carried by a thread of the app; its truth no longer lives there. Unticked rows still live only in the page (a column

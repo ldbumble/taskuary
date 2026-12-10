@@ -2,7 +2,6 @@
 
 Branch `integrate`, from `origin/card-row` at `ccc30883d` (it did not move again). Each branch is one `git merge --no-ff`, so one `git revert -m 1`
 takes it out. `master` not pushed, nothing tagged.
-
 ## Merged and standing
 | branch | merge | conflicts, and how resolved |
 |---|---|---|
@@ -12,7 +11,6 @@ takes it out. `master` not pushed, nothing tagged.
 | gap-speed | `76759aa5a` | `store.decide_review`: speed's `_no_went` around small's `post` column; `server.decide`: both; bundle rebuilt |
 | gap-done | `c06d58408` | bundle only, rebuilt |
 | gap-core | `af85bc5d0` | `server.decide`, `press.js`: three branches each built "a press answers at its claim". ONE road kept: core's (`Prefer: respond-async`, nothing in memory), answering page's row (`chatlog.pressed_row`, what `chatStore.settle` reads). Deleted: speed's `_press_behind`, `_BEHIND`, `DecideBody.behind`, `store.LEFT`; core's second row shape and `rev`. Speed's two tests re-pointed at the header; `test_pressroad` reads the one row. LOCK taken as core rehashed it (its commit states the owner's OK) |
-
 ## Merged, then reverted: left out
 | branch | merge / revert | why |
 |---|---|---|
@@ -22,7 +20,6 @@ takes it out. `master` not pushed, nothing tagged.
 | gap-goal | never merged | built on gap-mail: it cannot come in without it |
 
 The reviews landed minutes after these three merges were pushed; each was reverted as read. To bring one back: revert its revert, then merge its new head.
-
 ## What each review asked, and whether done (each its own commit)
 - **gap-bulk** (5, 8): invariant seeds off `_save`/`BOOT` -> `36b6e9f38`; tab tests seed `Form` -> `3d5da49e1`; the bar finished during a retry -> `7b66ae205`. Not done: `Went` beside Status, tabs re-read from `kind == 'post'`.
 - **gap-small** (6): already card-row's side after its rebase (no diff). "Read once" twice -> `2d23efd6f`; dead `plural`/`textOf`/`BriefLine` -> `3dfbc5f53`.
@@ -31,21 +28,17 @@ The reviews landed minutes after these three merges were pushed; each was revert
 - **gap-done** (1, 2): the stale stop -> `592407621`; a failed stop owed, retried, said once true -> `57859ee32`; `dac5b5a77` a test. Not done: 3 in full (the owed stop is in memory, retried on session reads and at Quit, no timer; `stops_settled` has no product caller); 4 (the 150 ms bound fails on a loaded box).
 - **gap-core**: no review on the remote yet.
 - Merge-caused test fixes: `3b78f6576` (the core world compared an answer's own count), `e39445e1d`, `0896d8458`.
-
 ## Tests
 - Website `npm test`: 2150 pass, 0 fail (at `986e26f1e`; the later page change ran its own file).
 - Python, full, `-n 8`, at `986e26f1e` (parity still in): 17,996 passed, 125 failed. After the fixes above the files that failed were run again: see the last section.
 - NOT re-run in full after the last ten commits: the box ran out of time.
-
 ## Red and left
 - **gap-done's own, not fixed:** `test_walk_open_answers_at_once.py` x2 (a heading's open and the heavy Next no longer carry the rail: red on `origin/gap-done` itself, green on gap-speed). The phone and an older page read that rail - his call or a fix on the branch.
 - **Also red on card-row and master, untouched:** `test_shell_gate` x10 (red in the full run, green in the last), `test_realloop_presses` x2, `test_load_reads_once`, `test_agent_lights`, `test_conversation_list`, `test_ideas_triage`, `test_latest_wins`.
 - **Under load only:** `test_moves_instant` (150 ms), `test_wabridge` x1, invariant seed 3 (card-row's too).
 - Found, not fixed: `chatlog._unjoin` fails every read of a task whose kept log holds both a `j:` row and its `m:` arrival.
-
 ## Net lines vs origin/master
 `taskuary/` without `web`: +1301 -982 (net +319). `website/src`: +281 -486 (net -205).
-
 ## Last run
 At `0896d8458`, the 28 files that had a failure + `tests/contract` + the lock, `-n 8`: 2,046 passed, 14 failed, 1 error. Contract and lock: green.
 Invariant seeds: 59 of 60 (seed 3). The 14: the two rail tests above; `test_moves_instant` x2, `test_wabridge`, seed 3 (load);

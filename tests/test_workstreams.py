@@ -321,6 +321,10 @@ def test_the_wall_says_what_is_connected_under_the_other_profile_and_nothing_of_
     free = f.task(title='Payroll form for the accountant')                             # under no profile: both are another's, and it is told so
     assert 'this task is under no profile' in docsync.agent_systems(two, tid=free) and NW_BOX in docsync.agent_systems(two, tid=free)
     assert 'CONNECTED UNDER' in agenttools.find(two, hb, 'northwind')                 # ...and a search for it finds where it is
+    # ...AND A SEARCH THAT FINDS NOTHING SAYS IT TOO (the owner, 2026-12-09: "It says it can't do something but it can"): find_tools for a service of his
+    # other profile answered "Nothing fits ... Any other service is not connected" over one that was connected there
+    said = agenttools.find(two, hb, 'zebra grooming')
+    assert 'Nothing fits' in said and 'CONNECTED UNDER HIS OTHER PROFILES' in said and NW_BOX in said, said
 
 
 def test_an_agents_memory_lookup_reads_no_other_profiles_people(two):

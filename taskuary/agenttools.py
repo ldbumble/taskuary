@@ -585,7 +585,8 @@ def find(store, tid, query, skip=()) -> str:
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
     return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
             "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder."
-            + (f' {connected_now(store, tid)}' if store is not None else ''))
+            # ...and what is connected under his other profile is said with it (workstreams.elsewhere), never left as "not connected"
+            + (f" {connected_now(store, tid)} {__import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)}".rstrip() if store is not None else ''))
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
     if store is None or not q: return []
@@ -2753,10 +2754,13 @@ def no_message(mid) -> str:
 
 def reads(name: str, a=None) -> bool:
     """Does call `a` of `name` only read? THE ONE DECIDER every answer of a failed or late call says what it left by (late, failed): a system's
-    call by its executor's line (scopes.ACTIONS, through systemtools.writes - fail closed), Taskuary's own by its declared class (ANNOTATIONS)."""
-    t = (a.get(TYPED) or a.get('type')) if name == 'run_system' and isinstance(a, dict) else None if name in TOOLS else name
-    if t is not None: return not __import__('taskuary.systemtools', fromlist=['writes']).writes(str(t))
-    return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
+    call by what that call does (scopes.kind_of, the decider of its press - fail closed), Taskuary's own by its declared class (ANNOTATIONS)."""
+    a = a if isinstance(a, dict) else {}
+    if name in TOOLS and not (name == 'run_system' and (a.get(TYPED) or a.get('type'))): return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
+    from . import scopes, systemtools
+    try: call = a if name == 'run_system' else systemtools.taken(name, a)
+    except Exception: return False
+    return scopes.kind_of(call.get('type'), call) in ('read', 'own_store')
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
     return set(re.findall(r'"(\w+)": \{', json.dumps(spec(name)[1]))) - {'properties', 'items', 'additionalProperties'}

@@ -2305,18 +2305,31 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
 
 def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
     """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
-    Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""
-    from taskuary import systemtools
+    Taskuary's own by its declared class, a system's by what the call does (scopes.kind_of) - never guessed per tool."""
+    from taskuary import scopes, systemtools
     types = sorted(systemtools.types())
     calls = [(n, {}) for n in agenttools.TOOLS] + [('run_system', {'type': t}) for t in types] + [(t, {}) for t in types]
     READ, WRITE = ('could not be read', 'changed nothing'), ('do not call it again', 'still running')
     for n, a in calls:
-        want = not systemtools.writes(a.get('type') or n) if a or n not in agenttools.TOOLS else n in (
+        call = a if a else systemtools.taken(n, {})
+        want = scopes.kind_of(call['type'], call) in ('read', 'own_store') if a or n not in agenttools.TOOLS else n in (
             'web_search', 'run_system') or agenttools.TOOLS[n][0] == 'read'
         assert agenttools.reads(n, a) is want, (n, a)
         said = agenttools.failed(n, RuntimeError('the service went away'), a) + '\n' + agenttools.late(n, a, 1)
         yes, no = (READ, WRITE) if want else (WRITE, READ)
         assert all(w not in said for w in no) and any(w in said for w in yes), (n, a, said)
+
+
+def test_a_failed_call_is_a_read_or_a_write_by_what_that_call_does_as_its_press_is_decided():
+    """The owner, 2026-12-09: "It says it can't do something but it can." A GraphQL query that failed was answered "do not call it again" - the
+    words of a write that may have landed - and a delete through a connection whose executor reads by its call (AWS, SQL) as "it changed
+    nothing": what a failed or late call left was read off its executor's line, while the press is decided by the call (scopes.kind_of).
+    One decider: the call itself."""
+    for a, read in (({'type': 'graphql', 'query': 'query { viewer { login } }'}, True), ({'type': 'graphql', 'query': 'mutation { close(id: 4) { id } }'}, False),
+                    ({'type': 'postgresql', 'query': 'SELECT 1'}, True), ({'type': 'postgresql', 'query': 'DROP TABLE invoice'}, False)):
+        assert agenttools.reads('run_system', a) is read, a
+        said = agenttools.failed('run_system', RuntimeError('the service went away'), a) + agenttools.late('run_system', a, 1)
+        assert ('do not call it again' in said) is not read and ('changed nothing' in said) is read, (a, said)
 
 
 @pytest.mark.timeout(300)      # ...a find for every catalogue card, twice: minutes on a laptop

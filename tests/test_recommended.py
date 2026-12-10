@@ -23,11 +23,17 @@ def s(monkeypatch):
     funnel.invalidate()
 
 
-def agent_task(s, kind='general', summary=None, title='Post the safety numbers'):
+def agent_task(s, kind='general', title='Post the safety numbers'):
     tid = s.create_task({'Title': title, 'Kind': kind, 'Status': 'in_progress'}, 't')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Wrote the post.')
-    if summary is not None: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
     return tid
+
+
+FINISHED = {'state': 'agent_done', 'line': 'Finished at 10:02; nothing since.'}     # an agent's own finished word (rulebook.state)
+def finished(*tids):
+    "The facts of tasks `tids` read as their agent finished - every other row's as they are."
+    real = rulebook.facts
+    return mock.patch.object(rulebook, 'facts', lambda st, it, vs: dict(FINISHED) if (it or {}).get('tid') in tids else real(st, it, vs))
 
 
 def rec(s, tid): return (rulebook.recommended_task(s, tid) or {}).get('verb')
@@ -36,22 +42,12 @@ def item(tid, **kw): return {'key': f'task:{tid}', 'kind': 'todo', 'lane': 'mine
 
 
 # ── each fact, its move ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def test_the_agents_own_word_is_the_move_whatever_brain_wrote_it(s):
-    """A general agent and an API-card agent both close their turn on a summary: nothing left fills Mark done, a turn that says neither
-    fills nothing, and a step it left on the owner fills nothing."""
-    done = agent_task(s, summary={'about': 'Erin asked', 'did': 'Erin answered herself', 'nothing_left': True})
-    r = rulebook.recommended_task(s, done)
-    assert (r['verb'], r['label'], r['why']) == ('close', 'Mark done', rulebook.NOTHING_LEFT)
-    assert rec(s, agent_task(s, summary={'about': 'Erin asked', 'did': 'Looked it up', 'on_you': []})) is None
-    assert rulebook.agent_word(s, agent_task(s)) is None, 'a run that wrote no summary said nothing'
-
-
 def test_a_draft_that_waits_fills_its_send_whoever_wrote_it(s):
     """Triage's draft on a task no agent touched, and an agent's draft, are one fact: a reply waiting on the owner. Its Send is the move -
     over the agent's "nothing left" too - and never while its channel is not connected."""
     f = Factory(s)
     plain = f.task(title='Q3 accruals', kind='reply'); f.review(plain, f.message(plain), draft='Here are the Q3 accruals.')
-    agent = agent_task(s, summary={'about': 'Gail asked', 'did': 'Drafted the answer', 'nothing_left': True}); f.review(agent, f.message(agent), draft='Friday.')
+    agent = agent_task(s); f.review(agent, f.message(agent), draft='Friday.')
     with mock.patch('taskuary.outbound.review_connect', return_value=None):
         assert rec(s, plain) == rec(s, agent) == 'send_close'
     with mock.patch.object(rulebook, 'unconnected', return_value=True):
@@ -59,7 +55,7 @@ def test_a_draft_that_waits_fills_its_send_whoever_wrote_it(s):
 
 
 def test_an_agent_at_work_or_asking_fills_nothing(s):
-    tid = agent_task(s, kind='coding', summary=None)
+    tid = agent_task(s, kind='coding')
     for st in ('working', 'agent_asking', 'closed'):
         with mock.patch.object(rulebook, 'facts', return_value={'state': st, 'line': ''}):
             assert rulebook.recommended(s, item(tid), verbs('close', 'continue', 'stop_agent')) is None, st
@@ -113,8 +109,8 @@ def test_a_held_action_fills_its_approve(s):
 # ── nothing of the Advisor's reads a task ───────────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_assistants_turn_reads_the_tasks_own_move_not_an_advisors_pick(s):
-    tid = agent_task(s, summary={'about': 'x', 'did': 'y', 'nothing_left': True})
-    block = rulebook.block(s, {'key': f'task:{tid}', 'tid': tid})
+    tid = agent_task(s)
+    with finished(tid): block = rulebook.block(s, {'key': f'task:{tid}', 'tid': tid})
     assert 'Mark done' in block and 'ADVISOR' not in block.upper().replace("THE TASK'S", '')
 
 
@@ -123,25 +119,26 @@ def test_the_task_page_and_the_rails_item_on_the_table_carry_the_same_field(s, m
     # ...from a colleague: a stranger's mail would hold Trust in front, and nothing is closed over his Trust still to press (taskstate.standing)
     s.set_setting('owner_email', 'alex@northwind.example', 't')
     f = Factory(s); tid = f.task(title='Q3 accruals', kind='reply'); f.message(tid, from_email='gail.moreno@northwind.example', from_name='Gail Moreno')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'about': 'Gail asked', 'did': 'Gail has the file', 'nothing_left': True}))
-    quiet = agent_task(s, summary={'about': 'x', 'did': 'y'}, title='Look up the pay date')
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Gail has the file.')
+    quiet = agent_task(s, title='Look up the pay date')
     funnel.invalidate(); monkeypatch.setattr(server, 'store', s)
     c = TestClient(server.app)
-    assert c.get(f'/api/tasks/{tid}').json()['recommended']['verb'] == 'close'
-    assert c.get(f'/api/tasks/{quiet}').json()['recommended'] is None, 'present and empty: the page fills nothing and asks nobody'
-    key = rulebook._item(s, 'task', tid)['key']
-    cur = c.get('/api/funnel/pile', params={'current': key}).json()['current']
-    assert cur['key'] == key and cur['recommended']['verb'] == 'close'
+    with finished(tid):
+        assert c.get(f'/api/tasks/{tid}').json()['recommended']['verb'] == 'close'
+        assert c.get(f'/api/tasks/{quiet}').json()['recommended'] is None, 'present and empty: the page fills nothing and asks nobody'
+        key = rulebook._item(s, 'task', tid)['key']
+        cur = c.get('/api/funnel/pile', params={'current': key}).json()['current']
+        assert cur['key'] == key and cur['recommended']['verb'] == 'close'
     assert all('recommended' not in i for i in funnel.pile(s)['items']), 'a copy carries it - never the cached card'
 
 
 # ── the walk onto a row whose task has an agent ──────────────────────────────────────────────────────────────────────────────────────
 def test_the_walk_asks_the_assistant_for_no_line_about_a_task_with_an_agent(s):
-    tid = agent_task(s, summary={'about': 'x', 'did': 'y', 'nothing_left': True})
+    tid = agent_task(s)
     it = rulebook._item(s, 'task', tid)
     assert concierge.agent_row(s, it), 'an agent took a turn on it'
     asked = []
-    out = concierge.present_turn(s, it, llm=lambda *a, **k: asked.append(a) or 'The agent finished the post.', record=True)
+    with finished(tid): out = concierge.present_turn(s, it, llm=lambda *a, **k: asked.append(a) or 'The agent finished the post.', record=True)
     assert not asked and out['say'] == concierge.brought_up(it) and out['options'] == [], 'the few words that name any row; no model'
     assert [c['verb'] for c in out['chips']] == [c['verb'] for c in concierge.chips_for(s, it)], "the row's own buttons, in their own order"
     assert out['item']['recommended']['verb'] == 'close'

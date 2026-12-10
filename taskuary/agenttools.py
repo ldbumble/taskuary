@@ -708,7 +708,8 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             return answer(done=f'{me} - {usage(me)}', next=f'call {me} with what you need')
         from . import presswait
-        back = n == 'withdraw_draft' or isinstance(a, dict) and a.get('withdraw') is True       # ...a take-back runs at once
+        # ...a take-back runs at once - and so does the card that `replaces` the one in front: it waits on nothing but the card it takes back
+        back = n == 'withdraw_draft' or isinstance(a, dict) and (a.get('withdraw') is True or bool(a.get('replaces')) and takes_front(store, tid, a['replaces']))
         holds, tok, was, mine = holder(store, tid, n), presswait.RAISED.set(raised := []), {}, []
         gone = (lambda: not holds.alive) if holds else None
         call_ = presswait.CALL.set(gone)
@@ -749,6 +750,10 @@ def front(store, tid):
     if not str(tid or '').isdigit(): return None
     from . import card
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
+def takes_front(store, tid, old) -> bool:
+    "Does `old` (a call's `replaces`) name the card in front of task `tid`'s line?"
+    from . import verdicts
+    return bool((c := front(store, tid)) and any(_names(old, r) and r['rid'] in c['rids'] for r in verdicts.unsent(store, int(tid))))
 def wait_turn(store, tid, gone=None) -> None:
     """THE ONE WAIT EVERY ROAD MAKES BEFORE A CALL OF THE AGENT'S IS DECIDED (call, gate.answerer, remotemcp.rpc): blocks while a card or question
     of task `tid` waits for his press (front) - until none does, `gone()` is true (the call's turn or session is over) or the app is stopping;
@@ -929,8 +934,13 @@ def held(store, tid, out, raised: list, s):
     # ...ONE ANSWER, ON EVERY RELEASE (the walk, 2026-12-07: a routine's next run greyed the card, the held propose was let go with what it
     # said as it raised it, and its agent raised the post again): a call that raised a card answers from that card's record, settled or not -
     # his press may land before the wait begins
+    waits = lambda: [r for r in cand if isinstance(r, int) and (store.get_review(r) or {}).get('Status') in ('pending', 'held')]
+    waited = waits()
     said = wait_for(store, tid, cand, lambda: not getattr(s, "alive", False)) if s else None
-    if said is None and per is None and not any(isinstance(r, int) and store.get_review(r) for r in cand): return out
+    if said is None and not any(isinstance(r, int) and store.get_review(r) for r in cand): return out
+    # ...HIS ANSWER REACHES THE AGENT ONCE (locked rule 4): what the wait could not give this call went on as the agent's next turn (handed_on)
+    if said is None and waited and not waits():
+        return _j({'not_done': f"what came of {', '.join(f'rv{r}' for r in waited)} could not be given to this call", 'next': 'it reaches you as your next turn'})
     return came(store, cand, said, {k: v for k, v in got.items() if k in ('batch', 'replaced', 'sent')}, per)
 ONE_FACT, A_VALUE = 400, 80     # ...characters: what `done`, `not_done` and `next` each hold at most; and a value beside them - data, never a sentence
 def _fact(v) -> str:
@@ -971,7 +981,7 @@ def came(store, rids, said: str = None, base: dict = None, per: list = None) -> 
         one = card_came(store, next(iter(rows.values()))) if rows else {'done': _fact(said) or 'settled'}
         k = 'done' if 'done' in one else 'not_done'
         return _j({**one, k: _fact(f'{one[k]} {more}'), **data})
-    res = [card_came(store, rows[x]) if x in rows else x for x in (per if per is not None else rows)]
+    res = [x if isinstance(x, dict) else card_came(store, rows[x]) if x in rows else x for x in (per if per is not None else rows)]
     res = [x if isinstance(x, dict) else {'not_done': f'rv{x} is not on the record', 'next': 'my_task shows the cards of the task'} for x in res]
     went = sum(1 for x in res if x.get('done'))
     return _j({**({'done': _fact(f'{went} of {len(res)} done {more}')} if went or not res else {}),
@@ -2359,7 +2369,7 @@ def answered(out, card: bool = False) -> str:
             got = {'not_done': one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
                    'next': one_line(got.get('fix') or '') or 'go on with what does not hang on it', **got}
         # ...what it says it did is its done; a held call's carries its own, from the record (came)
-        else: got = {'done': one_line(got['says']) if got.get('says') else holds(got), **got}
+        else: got = {**got, 'done': one_line(got['says']) if got.get('says') else holds(got)}
     if not card: return answer(**{k: got[k] for k in ('done', 'not_done', 'next') if isinstance(got.get(k), str)}, data=got)
     said = {k: _fact(got[k]) for k in ('done', 'not_done', 'next') if isinstance(got.get(k), str) and got[k]}
     if said.get('not_done') and not said.get('next'): said['next'] = 'go on with what does not hang on it'

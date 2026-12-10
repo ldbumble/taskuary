@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import general, server, terminal, workerstate as ws, turnend
 from taskuary.store import MemoryStore
-from tests.test_general_turn_ends_short import a_claude, researcher, turn
+from tests.general_turn import a_claude, researcher, turn
 
 REPLY = 'Hi Paula,\n\nThe announcement reads well. Two fixes before Monday: the date, and the link.\n\nBest,\nAlex'
 

@@ -25,7 +25,7 @@ class OwnerSaysNoReply(unittest.TestCase):
         self.assertEqual(pending(), [rid])
         doors = {'withdraw': lambda t, why, which='', keep=0: verdicts.withdraw(s, t, why, 'coding', which, keep=keep)}
         got = json.loads(agenttools.call(s, tid, 'withdraw_draft', {'why': 'Alex said no reply is needed'}, doors))
-        self.assertTrue(got['ok'])
+        self.assertEqual(got['review'], rid)
         rv = s.get_review(rid)
         self.assertEqual(rv['Status'], 'closed_unsent'); self.assertEqual(rv['NotNeeded'], 'Alex said no reply is needed')
         self.assertEqual(pending(), [])                       # no card left to draw, on any turn

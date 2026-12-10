@@ -38,7 +38,6 @@ class IdleOut(unittest.TestCase):
                   mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli', 'label': 'Claude Code', 'model': ''}]),
                   mock.patch('taskuary.agents.ready_brains', return_value=['claude']),
                   mock.patch.object(continuity, 'can_resume', return_value=True),
-                  mock.patch('taskuary.hooks.judge_ended', lambda *a, **k: None),
                   mock.patch.object(clipool, 'IDLE_SECONDS', 60)]:
             p.start(); self.addCleanup(p.stop)
         self.s = s = store()

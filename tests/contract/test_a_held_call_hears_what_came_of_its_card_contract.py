@@ -116,6 +116,7 @@ def _replaced_by_a_run(w, rid, words): workflows.land(w.s, w.s.get_task(w.tid), 
 def _restart(w, rid, words): presswait._HELD.clear()             # ...the app started again: no call waits, the card stands as it stood
 ENDINGS = {f.__name__[1:]: f for f in (_approved, _edited, _dismissed, _failed, _passed_by_his_line, _replaced_by_a_run, _restart)}
 WENT = ('approved', 'edited')
+SETTLED_BY_HIM = (*WENT, 'dismissed', 'failed')
 # ...a question has no words of his to change and no far side to fail, and his line under it is its answer (locked rule 4), never a passing by
 NOT_A_CASE = {('question', 'edited'), ('question', 'failed'), ('question', 'passed_by_his_line')}
 ANSWER = {'answers': [{'question': 'Which day suits you?', 'answer': 'Friday'}]}
@@ -126,7 +127,7 @@ def _answer(w, rids) -> tuple:
     settled card's event) - and, where the wait ends with a card not settled, as its record stands."""
     heard = [e for e in events.pending(w.s, w.tid) if e['kind'] == 'card' and e.get('rid') in rids and e.get('status') not in ('pending', 'held')]
     said = events.render(heard, fresh=True).removeprefix(events.HEAD).strip() if {e['rid'] for e in heard} >= set(rids) else None
-    got = json.loads(agenttools.came(w.s, rids, said, {'ok': True, 'review': rids[0]}))
+    got = json.loads(agenttools.came(w.s, rids, said))
     return got, ' '.join(str(v) for k, v in got.items() if k != 'review')
 
 
@@ -139,8 +140,11 @@ def test_every_kind_of_card_at_every_ending_answers_its_held_call_with_its_cards
         else: went = [ENDINGS[ending](w, rid, words) for rid in (rids if ending not in ('passed_by_his_line', 'replaced_by_a_run') else rids[:1])]
         got, said = _answer(w, rids)
         rows = [w.s.get_review(r) for r in rids]
-        # 1. its card's own sentence - the one his screen, his phone and the Assistant say (card.view) - for every row of the card
-        for r in rows: assert card.view(w.s, r, off=())['words'] in said, (r['ReviewId'], said)
+        # 1. where his press settled it - sent, changed, turned down, failed - its card's own sentence, the one his screen, his phone and the
+        #    Assistant say (card.view), for every row of the card; a card he never pressed is named, with why nothing of it went
+        for r in rows:
+            if ending in SETTLED_BY_HIM: assert card.view(w.s, r, off=())['words'] in said, (r['ReviewId'], said)
+            else: assert f"rv{r['ReviewId']} {'waits for his press' if ending == 'restart' else 'never answered'}" in said, (r['ReviewId'], said)
         # 2. never the sentence the call said as it raised the card
         assert not any(x in said for x in RAISED), said
         # 3. exactly what went, changed by him or not, a version by its label - and nothing said to have gone or been done where nothing was
@@ -150,15 +154,15 @@ def test_every_kind_of_card_at_every_ending_answers_its_held_call_with_its_cards
             for x in went:
                 if x: assert f'What went{PICKED.get(x) if kind == "versions" else ""}: "{x}"' in said, said
         else:
-            assert 'What went' not in said, said
-            if ending != 'dismissed': assert 'done' not in got and got.get('not_done'), got
+            assert 'What went' not in said and 'done' not in got and got['not_done'] and got['next'], got
+            assert not [x for x in got.get('results') or () if x.get('done') or not x.get('next')], got
         # 4. his no is told as his (locked rule 2); a card nobody answered says why from its record - his line only where he wrote one; and
         #    whatever did not go says the way on
-        if ending == 'dismissed': assert 'rejected' in got['done'] and 'he turned it down' in said, got
-        if ending == 'replaced_by_a_run': assert "routine's next run" in got['not_done'] and 'his line' not in said and 'next' not in got, got
-        if ending == 'passed_by_his_line': assert 'never answered (set aside as he wrote his line)' in got['not_done'], got
-        if ending == 'failed': assert REFUSED[:24] in said and got.get('next'), got
-        if ending == 'restart': assert 'next turn' in got['next'], got
+        if ending == 'dismissed': assert 'he turned it down' in said, got
+        if ending == 'replaced_by_a_run': assert "routine's next run" in said and 'his line' not in said and 'he wrote' not in said, got
+        if ending == 'passed_by_his_line': assert 'he wrote instead: why did you say Thursday?' in said, got
+        if ending == 'failed': assert REFUSED[:24] in said, got
+        if ending == 'restart': assert 'next turn' in said, got
         # 5. ONE WRITER: each card as its record stands now is, word for word, the sentence its event told - what a wake hands its agent
         told = events.render(events.pending(w.s, w.tid), fresh=True)
         for line in events.stands(w.s, rids).splitlines(): assert line in told, (line, told)
@@ -220,7 +224,7 @@ def test_a_call_held_at_a_card_a_routines_next_run_replaced_is_answered_that_the
 
 def test_a_call_whose_session_the_run_closed_is_never_answered_with_what_it_said_as_it_raised_the_card():
     """The run closes the last run's session as it greys its card (workflows.anew): what came of the card goes to its agent once, by a turn
-    of its own (handed_on) - and the call that can no longer carry it says where the record is, never that the card waits."""
+    of its own (handed_on) - and the call that can no longer carry it says where that comes, never that the card waits."""
     w = World()
     try:
         _linkedin(w)
@@ -228,8 +232,8 @@ def test_a_call_whose_session_the_run_closed_is_never_answered_with_what_it_said
         h.live.alive = False
         assert workflows.land(w.s, w.s.get_task(w.tid), 'schedule') == [h.rid]
         got = json.loads(h.answer())
-        assert not any(x in str(got) for x in RAISED) and 'your_cards' not in got and 'says' not in got, got
-        assert got['review'] == h.rid and 'my_task' in got['next'], got
+        assert not any(x in str(got) for x in RAISED) and 'done' not in got, got
+        assert f'rv{h.rid}' in got['not_done'] and 'next turn' in got['next'], got
     finally: w.close()
 
 
@@ -240,6 +244,6 @@ def test_a_call_whose_wait_ends_with_its_card_still_standing_is_answered_that_it
         h = Held(w, kind='post', network='linkedin', text='The ledger portal is live Monday.')
         h.live.alive = False                                       # ...its turn over before his press
         got = json.loads(h.answer())
-        assert 'done' not in got and 'your_cards' not in got and got['review'] == h.rid, got
-        assert card.view(w.s, w.s.get_review(h.rid), off=())['words'] in got['stands'] and 'next turn' in got['next'], got
+        assert 'done' not in got and got['review'] == h.rid, got
+        assert f'rv{h.rid} waits for his press' in got['not_done'] and 'next turn' in got['next'], got
     finally: w.close()

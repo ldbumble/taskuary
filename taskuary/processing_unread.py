@@ -450,6 +450,7 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     # a run that failed or was stopped read "on you" here and one that finished "waiting to start", whatever the worker had said (G7)
     if tid and active and not workers and not persisted_working and not news and not review and card['lane'] in ('yours', 'queued') and not card.get('hold'):
         from . import workerstate as ws
+        from .general import handles
         end = st(tid).end
         if end in ws.TERMINAL:
             last = st(tid).last(ws.TERMINAL) or {}
@@ -458,10 +459,10 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
             said = said[:160]
             card.update(lane='saved' if st(tid).saved else 'stopped',
                         why=f"{agent_word(task.get('Kind'))} {'failed' if end == 'failed' else 'stopped'}" + (f': {said}' if said else ''))
-        elif (over := end == 'finished' or st(tid).finished) and (waits := waiting_row(store, tid)):
+        # ...a chat at rest over its saved transcript (a restart) is not over: its row is the one it had live (funnel.paused_conversation)
+        elif (over := end == 'finished' or st(tid).finished and not (handles(task) and ws.at_rest(store, tid, st(tid).events))) and (waits := waiting_row(store, tid)):
             # ...but a run that finished with a post, an email or another act waiting for the owner's press is that press, not "finished - read
             # what it found" (the owner's render check, 2026-11-08: a LinkedIn post waiting for Post read "agent done") - card.waiting_row
-            from .general import handles
             card.update(lane='approve', why=' '.join(str(waits.get('Reason') or 'a step waits for your yes').split())[:160], **({'chat': True} if handles(task) else {}))
         elif over:
             last = st(tid).last(('finished',)) or {}

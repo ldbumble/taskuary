@@ -1,38 +1,27 @@
-"""THE AGENT PICKS THE LIT BUTTON (the owner, 2026-11-08). On a task an agent works the light is read off the agent's own latest turn - the
-Send of a card it set up (never one whose channel is not connected), Mark done where it said nothing is left, else nothing - and no model
-reads it. The bar has no Reply or Hand it to a person while an AI is connected: the agent does those from the chat. A wake starts one turn per answer. Invented Northwind people only (CLAUDE.md)."""
+"""THE AGENT PICKS THE LIT BUTTON (the owner, 2026-11-08). On a task an agent works the light is the Send of a card it set up (never one
+whose channel is not connected), else nothing - and no model reads it. The bar has no Reply or Hand it to a person while an AI is connected: the agent does those from the chat. A wake starts one turn per answer. Invented Northwind people only (CLAUDE.md)."""
 import json
 from unittest import mock
 
-from taskuary import capabilities, concierge, general, selfclose, rulebook
+from taskuary import capabilities, concierge, general, rulebook
 from taskuary.store import MemoryStore
 
 
-def agent_task(s, summary=None):
+def agent_task(s):
     tid = s.create_task({'Title': 'Post the safety numbers', 'Kind': 'general', 'Status': 'in_progress'}, 't')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Wrote the post.')
-    if summary is not None: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
     return tid
 
 
-def lit(s, tid):
-    def no_model(*a, **kw): raise AssertionError('no model reads an agent task')
-    return rulebook.decide(s, f'task:{tid}')
+def lit(s, tid): return rulebook.decide(s, f'task:{tid}')
 
 
-def test_the_agents_nothing_left_lights_mark_done_and_no_model_reads_it():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'Erin asked', 'did': 'Erin answered herself', 'nothing_left': True})
-    d = lit(s, tid)
-    assert (d['verb'], d['by'], d['line']) == ('close', 'agent', ''), d
 
 
-def test_a_turn_that_leaves_nothing_said_lights_nothing():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'Erin asked', 'did': 'Looked it up', 'on_you': []})
-    assert lit(s, tid)['verb'] is None
 
 
 def test_a_post_whose_network_is_not_connected_lights_nothing():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'a post', 'did': 'Wrote the post'})
+    s = MemoryStore(); tid = agent_task(s)
     s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'a LinkedIn post',
                   'DraftText': json.dumps({'action': 'run_tool', 'type': 'linkedin_post', 'text': 'A year without a lost-time injury.'})})
     assert lit(s, tid)['verb'] is None
@@ -51,14 +40,10 @@ def test_with_an_ai_the_row_has_no_reply_or_hand_off_and_without_one_it_does():
     with mock.patch.object(capabilities, 'has_ai', return_value=True): assert not {'reply', 'forward'} & verbs()
 
 
-def test_the_summary_keeps_no_press_to_wait_on_its_card_does():
-    """Whether his press wakes the agent is the card's `then` (card.carries_on): a summary's after_press is read by nothing, and kept by nothing."""
-    b = f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', 'after_press': 'send'})}{selfclose.SUMMARY_CLOSE}"
-    assert 'after_press' not in selfclose.summary_marker(b)[1]
 
 
 def test_a_wake_starts_one_turn_per_answer():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'a', 'did': 'Drafted the forward to Ray'})
+    s = MemoryStore(); tid = agent_task(s)
     with mock.patch.object(general, 'start_session') as go, mock.patch.object(general.threading, 'Thread') as th:
         th.side_effect = lambda target, **kw: mock.Mock(start=target)
         assert general.follow_up(s, tid) and go.return_value.send_prompt.call_args.kwargs['as_owner'] is False
@@ -67,17 +52,8 @@ def test_a_wake_starts_one_turn_per_answer():
 
 def test_an_agents_email_draft_with_no_mailbox_lights_nothing():
     """A bare review row has no Channel: the mail it answers says it is email, and no mailbox is connected - the card says Connect email."""
-    s = MemoryStore(); tid = agent_task(s, {'about': 'Erin asked', 'did': 'Drafted the answer'})
+    s = MemoryStore(); tid = agent_task(s)
     mid = s.add_message({'ExternalId': 'e2', 'Channel': 'email', 'Subject': 'Overtime', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
                          'BodyText': 'September overtime?', 'Status': 'routed', 'TaskId': tid})
     s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Erin, 2,140 hours.'})
     assert lit(s, tid)['verb'] is None
-
-
-def test_a_turn_worth_another_try_says_so_in_its_summary_and_never_asks_for_a_message():
-    """The 2026-11-18 walks: "For you to do: Send any message on this task when you want the portal tried again." A turn that could not finish
-    and may on another go says `retry` in its summary - the page draws Try again under it (GeneralWorkspace) - and is told never to ask."""
-    from taskuary import selfclose
-    _, summ = selfclose.summary_marker('The portal never loaded. [[TASKUARY-SUMMARY]]{"did": "Tried the portal", "retry": true}[[/TASKUARY-SUMMARY]]')
-    assert summ['retry'] is True
-    assert 'retry' not in selfclose.summary_marker('[[TASKUARY-SUMMARY]]{"did": "x", "retry": "maybe"}[[/TASKUARY-SUMMARY]]')[1]

@@ -33,9 +33,9 @@ def _handed_then_written_past():
 def test_the_held_call_hears_his_line_though_no_event_of_it_came():
     s, rid = _handed_then_written_past()
     got = json.loads(agenttools.came(s, [rid], f'Card rv{rid}: greyed - the chat moved past it; nothing went.'))
-    assert got['ok'] is False and got['he_wrote'] == HIS, got
+    assert 'done' not in got and HIS in got['not_done'] and got['next'], got
 
 
 def test_his_line_is_said_once():
     s, rid = _handed_then_written_past()
-    assert 'he_wrote' not in json.loads(agenttools.came(s, [rid], f'He wrote: {HIS}'))
+    assert agenttools.came(s, [rid], f'He wrote: {HIS}').count(HIS) == 1

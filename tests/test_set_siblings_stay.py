@@ -4,7 +4,7 @@ One invariant over every card that has siblings - a set under tabs, separate cal
 after the press every sibling that waits is still in the page's read with its tab, still drawn (the set's one card, or the next card in view),
 and the task reads as waiting on him while any does. And a set is ONE action card for waking (the owner's written OK, 2026-11-29: "it should
 not wake agent when you hit post on one card ... you do not move on until all 3 are either posted or errored or dismissed"): no press on one
-tab wakes its agent; once every tab is settled it is woken once, where one failed or a step of its own follows. A post through the browser is
+tab wakes its agent; once every tab is settled it is woken once, where a press went or failed and its call is gone. A post through the browser is
 never a tab (the owner's written OK, 2026-12-04): it is its own card, so no tab here is handed to the agent.
 
 Through the real tools and routes (the contract world: stand-ins for LinkedIn, X and Bluesky, all connected). Invented people only."""
@@ -41,8 +41,8 @@ def press(w, rid, verb='approve', text=None):
 
 def restart(w):
     "A restart between his edit and his press: nothing in memory carries over."
-    from taskuary import browsergate, general, selfclose
-    cardqueue._SEEN.clear(); general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
+    from taskuary import browsergate, general
+    cardqueue._SEEN.clear(); general._WOKEN.clear(); browsergate.HANDS.clear()
 
 
 def fail(w): w.net.fail = True
@@ -88,20 +88,20 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
 
 
 @pytest.mark.parametrize('shape', ['a post that fails', 'post'])
-def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_one_failed(w, shape):
+def test_the_set_whose_call_is_gone_wakes_its_agent_once_when_its_last_tab_settles(w, shape):
     ids = a_set(w); w.says('Three posts are set up below.')
     press(w, ids[1], 'reject'); press(w, ids[2], 'reject')
     assert w.woken == [], 'nothing wakes while a tab still waits'
     SHAPES[shape][0](w, ids)
-    assert len(w.woken) == (1 if 'fails' in shape else 0), w.woken
+    assert len(w.woken) == 1, w.woken
     cardqueue._SEEN.clear()
     assert cardqueue.row_over(w.s, w.tid) and [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
 
 
 def test_separate_cards_each_stand_in_view_after_each_outcome(w):
-    """Separate calls: one after another (the owner, 2026-12-02: "never 2 cards waiting"), and each outcome - failed or dismissed - settles its
-    own and brings the next, the rest still waiting."""
-    a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
+    """Separate cards - the agent's, then two another road filed behind it: one after another (the owner, 2026-12-02: "never 2 cards waiting"),
+    and each outcome - failed or dismissed - settles its own and brings the next, the rest still waiting."""
+    a, b, d = w.post(text='Post 1.'), w.filed('Post 2.'), w.filed('Post 3.'); w.says('Three posts.')
     fail(w); press(w, a)
     cardqueue._SEEN.clear()
     assert [r[:2] for r in drawn(w.read())] == [('card', a), ('card', b)] and not cardqueue.row_over(w.s, w.tid)
@@ -110,10 +110,10 @@ def test_separate_cards_each_stand_in_view_after_each_outcome(w):
 
 
 def test_a_failed_press_with_separate_cards_still_waiting_wakes_nobody_until_the_last_is_settled_then_once(w):
-    """THE REAL-DATA WALK (2026-12-08): three posts, separate cards one after another - the first one's press failed and woke its agent with the
+    """THE REAL-DATA WALK (2026-12-08): three posts, separate cards one after another (two filed by another road) - the first one's press failed and woke its agent with the
     other two still waiting, and it wrote under them that it could not go on until they were settled. Nothing wakes it while a card waits
     (locked rule 3): the failure is owed to the one wake once the last card is settled, as a set's failed tab is."""
-    a, b, d = (w.post(text=f'Post {i}.') for i in (1, 2, 3)); w.says('Three posts.')
+    a, b, d = w.post(text='Post 1.'), w.filed('Post 2.'), w.filed('Post 3.'); w.says('Three posts.')
     fail(w); press(w, a)
     assert w.woken == [], f'woken with two cards still waiting: {w.woken}'
     w.net.fail = False; press(w, b, 'reject')

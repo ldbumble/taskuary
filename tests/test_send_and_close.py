@@ -96,7 +96,7 @@ class Server(unittest.TestCase):
         woke = []
         def wake(store, tid, *a, **k): woke.append(tid); ses.busy = True; return 'told'
         def job(store, tid, **k): ses.alive = False; concierge.close_task(store, tid, k['actor'])       # ...the write-up's own close
-        with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch.object(general, 'approved', wake), mock.patch('taskuary.writeup.start', job):
+        with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch.object(general, 'wake_on_press', wake), mock.patch('taskuary.writeup.start', job):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
             self.assertTrue(out['shut']['closed']); self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
             self.assertEqual(woke, [], 'an agent the close stops is not woken to be stopped')
@@ -115,7 +115,7 @@ class Server(unittest.TestCase):
         term.SESSIONS['g1'] = SimpleNamespace(sid='g1', task_id=self.tid, alive=True, mode='assistant', busy=True, started=1)
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch('taskuary.writeup.start'), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(general, 'wake_on_press', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
         self.assertEqual((out['shut']['closed'], out['shut']['kept_open'], woke), (True, [], []), 'a press that closes the task wakes nobody')
 
@@ -126,7 +126,7 @@ class Server(unittest.TestCase):
         self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'DraftText': 'Hello Gail', 'Status': 'pending', 'Deliver': '{"to": ["gail@northwind.example"]}'})
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(general, 'wake_on_press', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
             again = concierge.close_after_send(self.s, self.tid, 'owner')
         why = 'an email this task owes still waits for your Send'
@@ -139,7 +139,7 @@ class Server(unittest.TestCase):
         from taskuary import general, verdicts
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(general, 'wake_on_press', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner')
         self.assertNotIn('shut', out); self.assertEqual((self.s.get_task(self.tid)['Status'], woke), ('open', [self.tid]))
 

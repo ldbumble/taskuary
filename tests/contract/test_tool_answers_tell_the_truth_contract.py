@@ -5,7 +5,7 @@ Pinned through the real tools, from tonight's walks:
 - one rule at the door for a field under another name: a tool whose one text field is missing takes the one unknown text field given, and
   any other unknown field is refused naming the fields it takes - never dropped unread;
 - an answer that read nothing says so, with the way on: no calendar connected is not "looked at your calendar";
-- a how-to that is not there is a lookup that found nothing, never a refusal listed at the turn's end;
+- a how-to that is not there is a lookup that found nothing, with the way on;
 - a long page read `from` 1 starts at its first character.
 No browser, no model. The people and the company are invented.
 
@@ -51,7 +51,6 @@ def test_a_lookup_that_found_nothing_is_no_refusal():
     s, tid = _task()
     said = agenttools.call(s, tid, 'guide', {'topic': 'post'}, {})
     assert said.startswith(agenttools.NOT_DONE) and agenttools.NEXT_STEP in said, said
-    assert 'guide' not in agenttools.refused_now(s, tid)
 
 
 def test_a_page_read_from_one_starts_at_its_first_character():

@@ -210,7 +210,7 @@ def turn_outcome(store, tid: int) -> str | None:
 
 class TaskState:
     """ONE RECORD OF A TASK'S AGENT WORK (the spine audit, 2026-11-09). "Did its agent start, leave, finish or fail" was worked out by a
-    dozen functions - funnel.idle_state, agent_story, agent_left, session_saved, news_since_agent, run_failed, `state` below, the rail's
+    dozen functions - funnel.idle_state, agent_story, session_saved, news_since_agent, run_failed, `state` below, the rail's
     card - each reading the tags, the runs, the transcript and the worker's events for itself, in its own order: one rail row read its
     task four times to say one lane, and a rule mended in one reader stayed wrong in the next. The FACTS are read here, once each and
     only when a rule asks for them; the RULES are written here once, and the old names read them off the record.
@@ -319,8 +319,8 @@ class TaskState:
     def base(self) -> str:
         """Its state key from the agent's facts, before where it stands has its say (key).
         ...and where it still reads less than `left` does, it reads what it always read - the owner's to settle, not this record's
-        (the spine audit, 2026-11-09): only the LATEST run's status where the rail takes any run that stopped, a bare transcript only
-        under an `agent:` assignee, and no word about mail that came after the agent."""
+        (the spine audit, 2026-11-09): only the LATEST run's status where the rail takes any run that stopped, and no word about mail
+        that came after the agent."""
         store, t, session, tid = self.store, self.t, self.live, self.tid
         live = bool(session and session.get('alive', True))
         # a live session is the fact happening now - a done task continued is work in progress again (T8). A session that
@@ -387,7 +387,7 @@ class TaskState:
         end = None if left else self.end
         if end in workerstate.TERMINAL: left = 'stopped'
         if left: return left
-        if end or str(t.get('Assignee') or '').startswith('agent:') and self.transcript:
+        if end or self.transcript:
             return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
         # waits on you, and a turn that asked nothing is done for now. Read off the task's saved record, never the in-memory IDLED

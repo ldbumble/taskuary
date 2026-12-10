@@ -44,8 +44,10 @@ class World:
         for m in self._on: m.stop()
 
     def act(self, p: dict) -> int:
-        return self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': json.dumps(p),
-                                  'Reason': f"the agent proposes to {proposals.ACTIONS[p['action']][0]}"})
+        "An act's card as its agent's call filed it (proposals.queue: the row, and who proposed it), in a turn since over - no call waits on it."
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': json.dumps(p),
+                                 'Reason': f"the agent proposes to {proposals.ACTIONS[p['action']][0]}"})
+        self.s.audit('review', rid, 'proposed', 'agent', detail={'action': p['action']}); return rid
     def letter(self, to='erin@northwind.example') -> int:
         return self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': FILED, 'Reason': 'assistant wrote this email',
                                   'Deliver': json.dumps({'channel': 'email', 'to': [to], 'subject': 'The scheduler'})})

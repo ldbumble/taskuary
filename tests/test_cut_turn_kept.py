@@ -85,7 +85,7 @@ def test_a_turn_whose_cli_died_part_way_keeps_its_steps_and_its_failure_where_it
     the next turn's clock counted from the dead one's start ("working 12s" the moment he pressed Enter). Invented world."""
     from unittest import mock
     from taskuary import clipool, conversation, terminal
-    from test_general_turn_ends_short import a_claude, researcher
+    from tests.general_turn import a_claude, researcher
     import unittest
     # ...its patches stopped when it ends: thrown away, they stayed on for every later test in the run (CI, 2026-11-18: "No AI is connected"
     # across a shard), and its turn's steps kept in its own folder, never a folder another test's task 1 wrote into
@@ -101,7 +101,7 @@ def _died_part_way(case):
     from unittest import mock
     from taskuary import clipool, conversation, terminal
     from taskuary.chatlog import turn_words
-    from test_general_turn_ends_short import researcher
+    from tests.general_turn import researcher
     s = MemoryStore(); tid = researcher(s)
     def dies(profile, prompt, trace, resume=None, **kw):
         trace('tool_call', 'Read', {'tool_call_id': 'tu1', 'args': {'file_path': 'gail.txt'}}); trace('tool_result', 'tu1', {'result': 'Hi Alex'})
@@ -180,7 +180,7 @@ def test_a_turn_that_dies_while_its_card_waits_draws_nothing_under_the_card_and_
     from taskuary import session_artifacts
     stack = ExitStack(); case = unittest.TestCase(); case.addCleanup = stack.callback
     from unittest import mock
-    from test_general_turn_ends_short import a_claude
+    from tests.general_turn import a_claude
     stack.enter_context(mock.patch.object(session_artifacts, 'root', lambda: tmp_path))
     a_claude(case)
     with stack: _died_under_its_card(case)
@@ -190,7 +190,7 @@ def _died_under_its_card(case):
     from unittest import mock
     from taskuary import conversation, events, terminal
     from taskuary.testing import Factory
-    from test_general_turn_ends_short import researcher
+    from tests.general_turn import researcher
     s = MemoryStore(); tid = researcher(s)
     def dies(profile, prompt, trace, resume=None, **kw):
         trace('progress', 'text', 'The portal needs you signed in first.')

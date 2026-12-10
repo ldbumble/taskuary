@@ -7,7 +7,7 @@ press, a second press, the sender writing again, a restart, a reload - and after
 What is new comes only at its foot. The one change allowed to a thing already drawn is the state of a card, where it stands (waiting, then
 pressed, dismissed, set aside or what came of it). Nothing is removed, reordered, merged or written again, and while a card waits nothing is written at all. No browser, no model; invented
 people (Alex Doyle, Erin Blake, northwind.example)."""
-import json
+import json, threading, time
 from unittest import mock
 
 import pytest
@@ -90,16 +90,21 @@ def test_the_chat_is_one_transcript_that_only_grows_at_its_foot_through_a_whole_
     assert ('card', rid) in [r[:2] for r in first], 'the card is drawn'
     look('a poll while the card waits', working=True)
     # ...WHILE THE CARD WAITS THE AGENT WAITS AND NOTHING HAPPENS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-    # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): its calls are answered that the card waits and do
-    # nothing - a read, a file shown, a note kept - and what its road reports of its own command is written nowhere
+    # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): its calls wait at the call (the owner, 2026-12-09) and
+    # do nothing until he settles it - a read, a file shown, a note kept - and what its road reports of its own command is written nowhere
     before = transcript(w, True)
-    for name, args in (('my_task', {}), ('show', {'text': 'The preview.'}), ('remember', {'fact': 'Alex posts on LinkedIn.'})):
-        said = said_to(w, name, **args)
-        assert 'waits for his press' in said, f'{name} while the card waits: {said}'
+    said = {}
+    calls = [threading.Thread(target=lambda n=name, a=args: said.update({n: said_to(w, n, **a)}), daemon=True)
+             for name, args in (('my_task', {}), ('show', {'text': 'The preview.'}), ('remember', {'fact': 'Alex posts on LinkedIn.'}))]
+    for th in calls: th.start()
+    time.sleep(1.0)
+    assert all(th.is_alive() for th in calls) and not said, f'a call made while the card waits was answered: {said}'
     chatlog.step(w.s, w.tid, 'run1', 'c-2', {'k': 'tool', 'name': 'shell', 'what': 'Checked the post preview'}, state='completed')
     assert look('the agent tried work while the card waits', working=True) == before, 'nothing was written above or below the waiting card'
 
     assert w.press(rid).get('ok') is not False
+    for th in calls: th.join(10)
+    assert len(said) == 3 and not [n for n, x in said.items() if 'not run' in x], f'each waited at its call, then was decided on its own: {said}'
     look('his press', working=True)
     chatlog.step(w.s, w.tid, 'run1', 'm-2', {'k': 'said', 'text': 'It is posted.'})
     look('the turn goes on under the pressed card', working=True)

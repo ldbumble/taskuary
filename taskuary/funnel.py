@@ -903,12 +903,6 @@ def session_saved(store, tid) -> bool:
     return taskstate.task_state(store, tid=tid).saved
 
 
-def agent_left(store, tid) -> bool:
-    "An agent HAD this and was stopped - a session saved, cut off, stopped or failed (taskstate.TaskState.left)."
-    from . import taskstate
-    return bool(taskstate.task_state(store, tid=tid).left)
-
-
 def session_finished(store, tid, evs=None) -> bool:
     """Did the LAST session end by finishing - it said it was done (its `finished` event), or its report was written
     after it began? Then nothing was left half-done: a task open again after it is open for what arrived since.

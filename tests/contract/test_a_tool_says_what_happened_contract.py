@@ -36,8 +36,8 @@ def test_his_answers_come_back_as_answered_with_what_he_answered():
     [r] = proposals.asks_waiting(s, tid)
     s.decide_review(r['ReviewId'], 'approved', proposals.receipt(r, None, {'answers': [{'question': 'Which loaf leads the post?', 'answer': 'Rye'}]}), 'owner')
     got = json.loads(agenttools.came(s, [r['ReviewId']], events.render(events.pending(s, tid), fresh=True)))
-    assert got['done'] == f"rv{r['ReviewId']} answered", got
-    assert 'Approved' not in got['came_of_it'] and 'Which loaf leads the post? - Rye' in got['came_of_it'], got
+    assert got['done'].startswith('Answered') and got['review'] == r['ReviewId'], got
+    assert 'Approved' not in got['done'] and 'Which loaf leads the post? - Rye' in got['done'], got
 
 
 def _mcp(tid, name, args):

@@ -128,16 +128,16 @@ SAYS = {
     'closed_by_owner': (closed_by_owner, 'fyi', 'fyi', 'closed', 'done'),
     'closed_by_agent': (closed_by_agent, 'fyi', 'fyi', 'closed', 'done'),
     'dropped': (dropped, 'fyi', 'fyi', 'dropped', 'done'),
-    'transcript_unassigned': (transcript_unassigned, 'yours', 'asked', 'yours', 'to_start'),
     # ── where they part today (ASK below) ──
     'said_failed': (said_failed, 'stopped', 'queued', 'stopped', 'agent_result'),
     'said_failed_unassigned': (said_failed_unassigned, 'stopped', 'asked', 'stopped', 'agent_result'),
     'said_stopped': (said_stopped, 'stopped', 'queued', 'stopped', 'agent_result'),
     'said_finished': (said_finished, 'yours/done', 'queued', 'agentdone', 'agent_result'),
     'said_finished_unassigned': (said_finished_unassigned, 'yours/done', 'asked', 'agentdone', 'agent_result'),
-    'transcript_only': (transcript_only, 'stopped', 'queued', 'stopped', 'agent_result'),
+    'transcript_unassigned': (transcript_unassigned, 'yours/done', 'asked', 'agentdone', 'agent_result'),
+    'transcript_only': (transcript_only, 'yours/done', 'queued', 'agentdone', 'agent_result'),
     'timed_out': (timed_out, 'stopped', 'queued', 'stopped', 'agent_result'),
-    'held_after_a_run': (held_after_a_run, 'stopped', 'queued', 'stopped', 'agent_result'),
+    'held_after_a_run': (held_after_a_run, 'yours/done', 'queued', 'agentdone', 'agent_result'),
     'finished_with_a_draft': (finished_with_a_draft, 'approve', 'queued', 'approve', 'to_send'),
     'chat_failed': (chat_failed, 'stopped', 'asked', 'stopped', 'agent_result'),
     'mail_after_finished': (mail_after_finished, 'asked', 'queued', 'agentdone', 'agent_result'),
@@ -145,7 +145,7 @@ SAYS = {
     'mail_after_failed': (mail_after_failed, 'asked', 'queued', 'stopped', 'agent_result'),
     'mail_after_saved': (mail_after_saved, 'asked', 'saved', 'saved', 'agent_result'),
     'failed_then_ran_fine': (failed_then_ran_fine, 'stopped', 'stopped', 'queued', 'to_start'),
-    'finished_by_its_report': (finished_by_its_report, 'queued', 'queued', 'stopped', 'agent_result'),
+    'finished_by_its_report': (finished_by_its_report, 'yours/done', 'queued', 'agentdone', 'agent_result'),
     'saved_tag_alone': (saved_tag_alone, 'yours', 'saved', 'saved', 'agent_result'),
     'interrupted_unassigned': (interrupted_unassigned, 'yours', 'stopped', 'stopped', 'agent_result'),
     'chat_parked': (chat_parked, 'yours/done', 'blocked', 'agentdone', 'agent_result'),
@@ -165,14 +165,12 @@ STAGE = {'to_reply': {'yours'}, 'to_start': {'yours', 'queued'}, 'agent_working'
 ASK = {n: f'ASK OWNER ({q}' for q, names in {
     "a): All reads only the tags and the run rows - a run that ended by the worker's own word (failed, stopped, finished, timed out) or left "
     "only a transcript is `agent stopped` / `agent done` on the rail and the list, and still `queued` (unassigned: `asked`) on All":
-        'said_failed said_failed_unassigned said_stopped said_finished said_finished_unassigned transcript_only timed_out held_after_a_run '
-        'finished_with_a_draft chat_failed',
+        'said_failed said_failed_unassigned said_stopped said_finished said_finished_unassigned transcript_unassigned transcript_only timed_out '
+        'held_after_a_run finished_by_its_report finished_with_a_draft chat_failed',
     "b): mail after the agent's last session - the rail says `asked you` (the message is what is open), the list and the stage still say "
     "how the old session ended, All `queued` or `saved`": 'mail_after_finished mail_after_stopped mail_after_failed mail_after_saved',
     "c): an older run failed and the latest ended fine - the rail and All say `agent stopped` (any run that stopped), the list `queued` "
     "and the stage `to start` (the latest run only)": 'failed_then_ran_fine',
-    "d): a session that finished by its report, with no `finished` word from the worker - the rail and All say `waiting to start`, "
-    "the list `agent stopped`": 'finished_by_its_report',
     "e): a saved / interrupted tag on a task no agent holds and no worker wrote on - the rail says `on you`, All and the list "
     "`saved` / `agent stopped`": 'saved_tag_alone interrupted_unassigned',
     "f): a chat agent done for now - the list says `agent done` always; the rail says it only while the chat is live or remembered as "
@@ -227,7 +225,7 @@ def test_the_old_names_read_the_record(name, tmp_path):
     s = SQLiteStore(str(tmp_path / 'one.db')); tid, _ = SAYS[name][0](s); t = s.get_task(tid)
     with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
         st = taskstate.task_state(s, tid=tid)
-        assert funnel.idle_state(s, tid) == st.idle and funnel.agent_left(s, tid) == bool(st.left) and funnel.session_saved(s, tid) == st.saved
+        assert funnel.idle_state(s, tid) == st.idle and funnel.session_saved(s, tid) == st.saved
         assert funnel.news_since_agent(s, tid) == st.news and funnel.run_failed(s, tid) == st.failed
         assert taskstate.state(s, t) == taskstate.task_state(s, t).key == stages.state_of(s, t)
     s.close()

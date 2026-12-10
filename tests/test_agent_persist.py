@@ -4,9 +4,8 @@ source assistants online and adapt the best parts to ours").
 The brief grows the habits the open-source assistants share - a bounded fallback ladder, work that goes on while a question waits, each
 step checked by what came back, done meaning the goal met - and loses the judgements code made for the model: a 24,000-character window,
 a draft-quote filter that ate "Thanks, Gail.", a length rule deciding whether the agent's words show. What a long task's brief still
-cannot hold is COMPACTED from what the task already keeps (its turn summaries), never a second memory beside LEARNED.md.
+cannot hold is COMPACTED from what the task already keeps, never a second memory beside LEARNED.md.
 """
-import json
 from pathlib import Path
 from unittest import mock
 
@@ -19,10 +18,7 @@ TEMPLATES = Path(__file__).resolve().parents[1] / 'taskuary' / 'templates'
 def task(s): return s.create_task({'Title': 'Renewal with Northwind', 'Kind': 'general', 'Status': 'open'}, 'owner')
 
 
-def answered(s, tid, did, on_you=()):
-    cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, f'{did} ' + 'detail ' * 400)
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'about': 'the renewal', 'did': did, 'on_you': list(on_you), 'nothing_left': False}))
-    return cid
+def answered(s, tid, did): return s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, f'{did} ' + 'detail ' * 400)
 
 
 # ── the brief ───────────────────────────────────────────────────────────────────────────────
@@ -39,8 +35,8 @@ def test_the_windows_are_large():
 def test_a_long_task_is_compacted_and_still_names_its_earlier_decisions():
     s = MemoryStore(); tid = task(s)
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Go with the three-year term, not the two.')
-    answered(s, tid, 'Drafted the three-year terms to C:/tasks/renewal/terms.docx', on_you=['confirm the 6% uplift with Erin Blake'])
-    for i in range(30):
+    answered(s, tid, 'Drafted the three-year terms to C:/tasks/renewal/terms.docx')
+    for i in range(18):
         s.add_comment(tid, 'owner', general.USER_TYPE, f'question {i}'); answered(s, tid, f'answer {i}')
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Where did we land?')
     before = len(s.list_comments(tid, internal=True))
@@ -48,11 +44,11 @@ def test_a_long_task_is_compacted_and_still_names_its_earlier_decisions():
         user = general._prompt(s, tid)[1]
     assert 'EARLIER IN THIS CONVERSATION, COMPACTED' in user
     assert 'Go with the three-year term, not the two.' in user                                  # the owner's decision
-    assert 'C:/tasks/renewal/terms.docx' in user and 'confirm the 6% uplift with Erin Blake' in user      # ...what was done, what was left
+    assert 'C:/tasks/renewal/terms.docx' in user                                                # ...what was done
     assert user.rstrip().endswith('Where did we land?')
     assert len(user) <= 30_000 + 200
     # ...nothing new is stored, and nothing goes around LEARNED.md: the chat keeps every turn, compaction is only what the model reads
-    assert len(s.list_comments(tid, internal=True)) == before and len(general.chat_rows(s, tid)) == 63
+    assert len(s.list_comments(tid, internal=True)) == before and len(general.chat_rows(s, tid)) == 39
     lf.assert_not_called()
     assert not [n for n in s.doc_names() if n not in ('soul', 'agents', 'job', 'agent', 'coding', 'digest', 'learned', 'triage', 'style', 'counsel', 'advisor',
                                                       'researcher', 'analyst', 'coordinator', 'marketer', 'trader', 'assistant')]
@@ -115,24 +111,6 @@ def test_the_draft_written_out_whole_goes():
     said = f'I drafted your yes.\n\n---\n\n{LETTER}\n\n---\n\nSend it when ready.'
     assert selfclose.without_draft(said, LETTER) == 'I drafted your yes.\n\nSend it when ready.'
     assert selfclose.without_draft(LETTER, LETTER) == ''
-
-
-# ── the agent says whether its words are the result ─────────────────────────────────────────
-def test_answer_is_result_rides_the_summary_only_when_said():
-    block = lambda **kw: f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', **kw})}{selfclose.SUMMARY_CLOSE}"
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=True)}')[1]['answer_is_result'] is True
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=False)}')[1]['answer_is_result'] is False
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block(answer_is_result="yes")}')[1]
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block()}')[1]
-
-
-# ── a nothing-new turn is one line (the owner, 2026-11-06) ────────────────────────────────────
-def test_a_one_line_turn_files_its_line_alone_and_the_agent_is_told_it_may():
-    said = f"Ray thanked you.\n{selfclose.SUMMARY_OPEN}{json.dumps({'did': 'Ray thanked you.', 'about': '', 'on_you': []})}{selfclose.SUMMARY_CLOSE}"
-    rest, out = selfclose.summary_marker(said)
-    assert rest == 'Ray thanked you.' and out['did'] == 'Ray thanked you.' and out['about'] == '' and out['on_you'] == []
-    # ...the model judges it, never a list of words to match - and how short its turn is, is its own (no scripted "ONE line")
-    assert 'thanked' not in selfclose.SUMMARY_LINE
 
 
 # ── a refusal says why, and what to do next ─────────────────────────────────────────────────

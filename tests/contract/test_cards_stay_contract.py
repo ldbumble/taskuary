@@ -13,7 +13,8 @@ read (/api/tasks/<id>/conversation - the one list every page draws, in its one o
 people and the company are invented (Alex Doyle, northwind.example).
 
 The shapes a card has, decided by HOW THE AGENT CALLED, never by a count or by what the cards are about:
-- separate calls are separate cards, one after another - never tabs of one another;
+- separate calls are separate cards, one after another - never tabs of one another; an agent's call made while a card waits holds at the
+  call (tests/contract/test_the_agents_own_loop_contract.py), and a card another road files meanwhile is kept behind the one that waits;
 - one call carrying a set of DIFFERENT acts (the same post for LinkedIn, for X, for Bluesky) is one card with a tab each;
 - one call carrying ONE act to many (three posts to one network, a letter to three people) is one list card, one press doing them all;
 - an act whose press needs the agent to carry on after it (a post through the browser) is always its own card, never a tab or an item: one
@@ -27,7 +28,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import (browsergate, cardqueue, checkback, config, events, general, guard, linkedin, outputs, proposals, selfclose, server,
+from taskuary import (browsergate, cardqueue, checkback, config, events, general, guard, linkedin, outputs, proposals, server,
                       terminal as term, workerstate as ws)
 from taskuary.store import SQLiteStore
 
@@ -58,7 +59,7 @@ class World:
     def __init__(self, path):
         self.s = SQLiteStore(str(path)); self._on = mock.patch.object(server, 'store', self.s); self._on.start()
         self.s.set_setting('chatlog_backup', 'a new database: nothing from before the log to copy', 'owner')      # ...so its chat is the log's from its first read
-        general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
+        general._WOKEN.clear(); browsergate.HANDS.clear()
         self.tid = self.s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Posts about the ledger portal', 'FromName': 'You', 'BodyText': ASK, 'Status': 'routed'})
         for k in ('linkedin', 'x', 'bluesky'):
@@ -69,7 +70,7 @@ class World:
         self.woken, self.net, self.seen = [], LinkedIn(), set()
 
     def close(self):
-        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); selfclose._MARKS.clear(); general._WOKEN.clear(); browsergate.HANDS.clear()
+        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); general._WOKEN.clear(); browsergate.HANDS.clear()
 
     # ── the agent ──
     def agent(self, name, **args):
@@ -87,8 +88,13 @@ class World:
     def one_call(self, items, **more):
         "ONE call carrying a set (`items`). -> the review ids it filed, in the order given."
         out = self.agent('propose', kind='post', items=items, **more)
-        assert out['ok'] and out.get('batch'), out
+        assert out.get('batch'), out
         return [r['ReviewId'] for r in self.s._rows('SELECT ReviewId FROM review WHERE Batch=? ORDER BY ReviewId', (out['batch'],))]
+
+    def filed(self, text):
+        "A card another road files while one waits - a routine's step, a card a restart left: no call of the agent's holds at it. -> its review id."
+        li = self.s.get_connector_by_type('linkedin')['ConnectorId']
+        return proposals.queue(self.s, self.tid, {'action': 'run_tool', 'type': 'linkedin_post', 'text': text, 'connector_id': li}, 'agent')['reviewId']
 
     def says(self, words):
         "Its answer, filed as a turn's is - and the turn's end."
@@ -167,7 +173,7 @@ def w(tmp_path):
 def alone(w): return [w.post()]
 def a_set(w): return w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in NETS])
 def a_list(w): return w.one_call([{'text': f'Ledger portal tip {i}.'} for i in (1, 2, 3)], network='linkedin')
-def separate(w): return [w.post(text='The ledger portal is live.'), w.post(text='A second post about the portal.')]
+def separate(w): return [w.post(text='The ledger portal is live.'), w.filed('A second post about the portal.')]
 SHAPES = {'a card alone': alone, 'a set under tabs': a_set, 'a list card': a_list, 'separate cards': separate}
 
 
@@ -181,7 +187,8 @@ def cards(request, w):
 # ── THE SHAPES: decided by how the agent called ──────────────────────────────────────────────────────────────────────────────────────────
 
 def test_separate_calls_are_separate_cards_one_after_another_never_tabs_and_never_two_waiting(w):
-    """Two unrelated things - a call each - are two cards, each with its own press, never tabs of one. Never two waiting on his screen (the
+    """Two unrelated things - the agent's call, and a card another road filed while it waited - are two cards, each with its own press, never
+    tabs of one. Never two waiting on his screen (the
     owner's written OK, 2026-12-02: "there should never be 2 cards (you can have tabs in one card) but never 2 cards waiting" - "Only one action
     card waits on screen. The second is kept (never lost) and appears at the bottom the moment the first is pressed or dismissed"; "everything
     should queue"): the first is drawn, the second kept behind it, and his press on the first brings the second at the foot of his chat."""
@@ -214,7 +221,7 @@ def test_one_call_of_one_act_to_many_is_one_list_card_never_tabs_and_one_press_d
     assert not any(named.get(i) for i in ids), 'a list card has no tabs'
     st = w.run(w.s.get_review(ids[0])['Batch'], skip=[ids[1]])
     assert (st['state'], st['total'], st['done'], st['left'], st['failed']) == ('finished', 3, 2, 1, 0), st
-    assert w.net.posted == ['Ledger portal tip 1.', 'Ledger portal tip 3.'] and w.woken == [], 'each as shown; all went, so nobody is woken'
+    assert w.net.posted == ['Ledger portal tip 1.', 'Ledger portal tip 3.'] and len(w.woken) == 1, 'each as shown; no call waits on the card, so its agent hears the run once'
     assert [r[:2] for r in drawn(w.read())] == [('card', ids[0])] and not w.waiting(), 'the card stays where it stood, done'
 
 
@@ -335,21 +342,6 @@ def test_a_no_never_wakes_the_agent_and_is_told_as_his_own_with_its_next_turn(w,
     assert w.told().count('he turned it down') == len(cards)
 
 
-def test_a_yes_with_no_next_step_wakes_nobody_and_one_with_a_next_step_wakes_it_once_nothing_waits(w):
-    """Locked rule 3, through cards one after another: no `then`, no wake; a `then` wakes it once - when no card of the task still waits, the
-    one queued behind it among them (the owner's written OK, 2026-12-02: "Only one action card waits on screen. The second is kept (never lost)
-    and appears at the bottom the moment the first is pressed or dismissed")."""
-    quiet = w.post(); w.says('The post is set up.')
-    assert w.press(quiet)['ok'] and w.woken == []
-    step, last = w.post(text='A second post.', then='reply to Gail that it is posted'), w.post(text='A third post.')
-    w.says('Two more.')
-    assert last in cardqueue.queued(w.s, w.tid), 'the third is kept behind the second, not on his screen'
-    assert w.press(step)['ok'] and w.woken == [], 'a card still waits behind it: nothing of the agent comes after a waiting card'
-    assert cardqueue.queued(w.s, w.tid) == set() and w.waiting() == [last], 'his press brings the one kept behind it'
-    assert w.press(last, 'reject')['ok'] and len(w.woken) == 1, 'nothing waits now: the step its card named is owed, once'
-    assert w.net.posted == ['The ledger portal is live.', 'A second post.']
-
-
 def test_a_press_that_fails_wakes_the_agent_once(w):
     a = w.post(); w.says('The post is set up.')
     w.net.fail = True
@@ -359,7 +351,8 @@ def test_a_press_that_fails_wakes_the_agent_once(w):
 def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_settled(w):
     """The owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's the same as the regular rule that
     it's one action card that you do not move on until all 3 are either posted or errored or dismissed." A tab posted on the card or dismissed
-    wakes nobody while another waits; once the last is settled the agent is woken once where one failed - and a set that all went wakes nobody."""
+    wakes nobody while another waits; once the last is settled the agent - no call of its own waiting at the card - is woken once, with what came
+    of each: for the one that failed, or the one that went; never for his no alone (test_a_no_never_wakes_the_agent...)."""
     ids = a_set(w); w.says('Three posts are set up.')
     assert w.press(ids[1], 'reject')['ok'] and w.press(ids[2], 'reject')['ok'] and w.woken == [], 'his no on a tab wakes nobody'
     w.net.fail = True
@@ -368,18 +361,8 @@ def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_se
     told = w.told()
     assert 'failed' in told and told.count('he turned it down') == 2, told
     more = w.one_call([{'network': n, 'text': f'The ledger portal has a new export ({n}).'} for n in NETS]); w.says('Three more.'); w.woken.clear()
-    assert w.press(more[0])['ok'] and w.press(more[1], 'reject')['ok'] and w.press(more[2], 'reject')['ok']
-    assert w.woken == [], 'a set settled with nothing failed and nothing to follow wakes nobody'
-
-
-def test_a_card_with_tabs_and_its_job_unmet_wakes_the_agent_once_when_every_tab_is_settled(w):
-    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is". A post of a set, its turn ended with the job unmet:
-    no tab's press wakes it while another waits; the last settled - a Dismiss - wakes it once, for the job."""
-    ids = a_set(w); w.says('Three posts are set up.')
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Three posts are set up.', 'on_you': [], 'nothing_left': False}))
-    assert w.press(ids[0])['ok'] and w.woken == [], 'a tab posted while two wait'
-    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
-    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled, the job unmet: woken once'
+    assert w.press(more[0])['ok'] and w.press(more[1], 'reject')['ok'] and w.woken == [], 'a tab still waits: nobody is woken'
+    assert w.press(more[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled: woken once, with what came of the one that went'
 
 
 def test_an_act_that_needs_the_agent_after_his_press_is_its_own_card_queued_behind_the_set_never_a_tab(w):
@@ -389,10 +372,10 @@ def test_an_act_that_needs_the_agent_after_his_press_is_its_own_card_queued_behi
     are ONE card with a tab each; Reddit is its own card, kept behind it, the agent told exactly that. Settled, the set never comes back; his
     press on Reddit's card hands it to the agent at once, once."""
     out = w.agent('propose', kind='post', items=[{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'reddit', 'bluesky')])
-    assert out['ok'] and out['own_cards'] == ['reddit'] and 'reddit' in out['shown'] and 'its own card' in out['shown'], out
     tabs_of = lambda got: [[t['name'] for t in ts] for ts in got['queue']['sets'].values()]
     s = [r['ReviewId'] for r in w.s._rows('SELECT ReviewId FROM review WHERE Batch=? ORDER BY ReviewId', (out['batch'],))]
     rd = next(r for r in w.waiting() if r not in s)
+    assert [x['review'] for x in out['results']] == [s[0], rd, s[1]], f'each act answered by its own card, in the order given: {out}'
     assert rd > max(s) and w.s.get_review(rd)['Batch'] is None, 'its own card, filed after the set'
     w.says('Three posts are set up.')
     got = w.read()

@@ -26,10 +26,7 @@ class AskMarker(unittest.TestCase):
         """The agent walk, 2026-11-10: one line said a draft's Send card IS the confirmation, the ask line offered the marker for anything
         the agent "cannot continue without", and a third called the marker the way to "offer choices" - so an ask for leave to send stood
         over the card that already asked it."""
-        ask, summary = selfclose.ASK_LINE, selfclose.SUMMARY_LINE
-        self.assertNotIn('offer choices', summary)
-        # ...said ONCE, by the ask line (the design round, 2026-11-18): the summary line said it a second time in other words
-        self.assertIn('Send, Post or Approve is already its own question', ask); self.assertNotIn('IS the confirmation', summary); self.assertNotIn('shall I send', summary)
+        self.assertIn('Send, Post or Approve is already its own question', selfclose.ASK_LINE)
 
 
 class ApiWorkerSignals(unittest.TestCase):
@@ -75,17 +72,15 @@ class ApiWorkerSignals(unittest.TestCase):
 
     def test_a_question_stands_past_a_turn_that_did_not_ask_it_again_until_the_agent_takes_it_back(self):
         """Recorded on the real CLI, 2026-11-15: the agent asked which vendor; a later turn said nothing was left on the owner, and the box still
-        asked. The question was then retired by that turn's nothing_left - and walk 16 had questions vanish by the same kind of rule. The owner's
-        rule (2026-11-24): it stands until he answers it, the task closes, or the agent withdraws it - with the tool it asked with."""
-        import json
+        asked. Walk 16 had questions vanish by the same kind of rule. The owner's rule (2026-11-24): it stands until he answers it, the task
+        closes, or the agent withdraws it - with the tool it asked with."""
         from taskuary import agenttools
         sess, _ = self.turn('Two options.\n[[TASKUARY-ASK]] Which vendor?')
         self.assertEqual(ws.status(self.s, self.tid)['state'], 'input_needed')
-        summ = lambda left: selfclose.SUMMARY_OPEN + json.dumps({'about': 'the vendors', 'did': 'Noted your answer to Gail', 'on_you': [], 'nothing_left': left}) + selfclose.SUMMARY_CLOSE
         say = lambda words: (mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: words), sess)
-        with say('Still comparing.' + summ(False))[0]: sess.send_prompt('Gail wrote again', as_owner=False)
+        with say('Still comparing.')[0]: sess.send_prompt('Gail wrote again', as_owner=False)
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which vendor?'], 'a turn with work left still asks it')
-        with say('Gail settled it - nothing more is needed here.' + summ(True))[0]: sess.send_prompt('Gail wrote: Acme', as_owner=False)
+        with say('Gail settled it - nothing more is needed here.')[0]: sess.send_prompt('Gail wrote: Acme', as_owner=False)
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which vendor?'], 'not asked again is not answered')
         self.assertIn('Withdrawn: Which vendor?', agenttools.call(self.s, self.tid, 'ask_owner', {'withdraw': True}, {}))
         st = ws.status(self.s, self.tid)

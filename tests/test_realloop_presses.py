@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import config, general, guard, server
+from taskuary import config, guard, server
 from taskuary.store import SQLiteStore
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'realloop'))
@@ -36,30 +36,26 @@ class Net:
         for p in self._p: p.stop()
 
 
-def _world(s, met=True):
-    "One task its agent worked: an email card and a post card raised by separate calls, its turn ended saying whether its job is met (`met`)."
-    tid = s.create_task({'Title': 'Tell Erin the portal is live', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-    s.add_message({'TaskId': tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Portal', 'FromName': 'You', 'BodyText': 'Tell Erin and post it.', 'Status': 'routed'})
+def _world(s):
+    "Two tasks their agent worked, each with the one card its call raised - an email, a post - and that call gone (its turn over)."
     s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 'owner')
     li = s.get_connector_by_type('linkedin')
     s.save_connector({'ConnectorId': li['ConnectorId'], 'Active': 1, 'Secret': 'stand-in', 'ConfigJson': json.dumps({'member_name': 'Alex Doyle', 'author': 'urn:li:person:ALEX1'})}, 'owner')
-    hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, tid)}
-    def agent(name, **args):
-        r = c.post(f'/api/mcp?task={tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': args}}).json()['result']
+    def agent(title, **args):
+        tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        s.add_message({'TaskId': tid, 'ExternalId': f'own-{tid}', 'Channel': 'own', 'Subject': 'Portal', 'FromName': 'You', 'BodyText': title, 'Status': 'routed'})
+        hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, tid)}
+        r = c.post(f'/api/mcp?task={tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': args}}).json()['result']
         assert not r['isError'], r
-        return json.loads(r['content'][0]['text'])
-    a = agent('propose', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - the portal is live Monday. Alex')
-    b = agent('propose', kind='post', network='linkedin', text='The ledger portal is live.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Set up for your press.', 'on_you': [], 'nothing_left': met}))
-    return tid, [a.get('review_id') or a.get('review'), b.get('review_id') or b.get('review')]
-
-
+        return json.loads(r['content'][0]['text'])['review']
+    return [agent('Tell Erin the portal is live', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - the portal is live Monday. Alex'),
+            agent('Post that the portal is live', kind='post', network='linkedin', text='The ledger portal is live.')]
 
 
 def test_a_replay_presses_each_card_with_each_answer_and_the_chat_is_read_once_per_press(tmp_path):
     db = tmp_path / 'moment.db'
     s = SQLiteStore(str(db))
-    with mock.patch.object(server, 'store', s): tid, ids = _world(s)
+    with mock.patch.object(server, 'store', s): ids = _world(s)
     with Net() as net:
         got = presses.Round(db, tmp_path / 'work').run()
     pressed = [(p['card'], p['answer']) for p in got['presses'] if not p.get('skipped')]
@@ -69,14 +65,14 @@ def test_a_replay_presses_each_card_with_each_answer_and_the_chat_is_read_once_p
     assert not got['findings'], json.dumps(got['findings'], indent=1)
 
 
-def test_a_job_left_unmet_is_woken_once_by_the_press_that_settles_its_last_card_and_never_by_his_no(tmp_path):
-    "Locked rule 3, as the round reads it: no wake while another card of the task waits; the last card's yes wakes once; his no never."
+def test_a_press_whose_call_is_gone_wakes_its_agent_once_and_his_no_never(tmp_path):
+    "Locked rule 3, as the round reads it: a press that went or failed on a card the agent's own call raised wakes it once; his no never."
     db = tmp_path / 'moment.db'
     s = SQLiteStore(str(db))
-    with mock.patch.object(server, 'store', s): tid, (a, b) = _world(s, met=False)
+    with mock.patch.object(server, 'store', s): a, b = _world(s)
     got = presses.Round(db, tmp_path / 'work', ('approve', 'dismiss', 'fails')).run()
     woke = {(p['card'], p['answer']): len(p['woken']) for p in got['presses']}
-    assert woke == {(a, 'approve'): 0, (a, 'dismiss'): 0, (a, 'fails'): 0, (b, 'approve'): 1, (b, 'dismiss'): 0, (b, 'fails'): 1}, woke
+    assert woke == {(a, 'approve'): 1, (a, 'dismiss'): 0, (a, 'fails'): 1, (b, 'approve'): 1, (b, 'dismiss'): 0, (b, 'fails'): 1}, woke
     assert not got['findings'], json.dumps(got['findings'], indent=1)
 
 

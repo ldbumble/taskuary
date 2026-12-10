@@ -5,8 +5,8 @@ Whatever a card carries - an act Taskuary knows (every proposals.ACTIONS entry),
 that scopes.ACTIONS does not call a read), a letter, a bulk card, the landing question, a post put up through the browser, a step handed to
 him on a page - it goes the same way:
 
-    raised -> drawn as ONE card with its press -> his press executes it once -> its outcome stands on the card -> the agent is woken only
-    where the card carries its own next step (`then`); a press whose execution FAILS stays on its card with why, and wakes its agent once.
+    raised -> drawn as ONE card with its press -> his press executes it once -> its outcome stands on the card -> the agent whose call
+    is gone is woken once, with what came of it; a press whose execution FAILS stays on its card with why, and wakes it once too.
 
 THE KINDS ARE READ OFF THE CODE, NEVER LISTED: a new action or executor added later is a new case here by itself. Each kind's far side is
 stood in at the one seam its press runs through (proposals._run for an act, reports.REGISTRY for an executor, outbound.send_out for a
@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from taskuary import (bulkcard, card, cardqueue, chatlog, conversation, general, handsign, landing, outbound, pagestep, proposals, reports, scopes, server,
-                      signin, workerstate as ws)
+                      workerstate as ws, wrapup)
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -46,10 +46,12 @@ class World:
     def close(self):
         for m in self._on: m.stop()
 
-    def act(self, p: dict, then: str = '') -> int:
-        "An act's card as the store keeps it (proposals.queue's own row)."
-        return self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': json.dumps(p),
-                                  'Reason': f"the agent proposes to {proposals.ACTIONS[p['action']][0]}", 'NextStep': then or None})
+    def act(self, p: dict) -> int:
+        "An act's card as the store keeps it (proposals.queue's own row, raised by a call of the agent's that is gone by his press)."
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'DraftText': json.dumps(p),
+                                 'Reason': f"the agent proposes to {proposals.ACTIONS[p['action']][0]}"})
+        self.s.audit('review', rid, 'proposed', 'agent', detail={'action': p['action']})
+        return rid
 
     def cards(self) -> dict:
         cardqueue._SEEN.clear()
@@ -60,7 +62,7 @@ class World:
         until(lambda: self.woken, .4)
         return out.json()
 
-    def lifecycle(self, rid: int, ran: list, wakes: int):
+    def lifecycle(self, rid: int, ran: list, wakes: int = 1):
         "Drawn with its press -> pressed once -> its outcome on the card -> `wakes` wakes; a second press runs nothing."
         drawn = self.cards().get(rid)
         assert drawn and drawn['status'] == 'pending', f'not drawn as a card to press: {drawn}'
@@ -100,15 +102,12 @@ def _filled(a: str) -> dict:
 
 
 @pytest.mark.parametrize('a', ACTS)
-@pytest.mark.parametrize('then', ['', 'tell Erin it is done'])
-def test_every_act_is_drawn_pressed_once_says_what_it_did_and_wakes_only_for_its_then(w, a, then):
+def test_every_act_is_drawn_pressed_once_says_what_it_did_and_wakes_its_agent_once(w, a):
     ran = []
     with mock.patch.object(proposals, 'validate', return_value=(True, '')), mock.patch.object(pagestep, 'sync'), \
          mock.patch.object(proposals, '_run', side_effect=lambda *x, **k: ran.append(1) or {'done': True}):
-        rid = w.act(_filled(a), then)
         # ...a held step's own gate tells its agent what it ran (perform), so its press goes through no wake of its own here
-        # ...and his answers to its questions are always its agent's to go on with (card.carries_on)
-        w.lifecycle(rid, ran, wakes=1 if (then or a == proposals.ASKS) and a not in proposals.HELD_ACTS else 0)
+        w.lifecycle(w.act(_filled(a)), ran, wakes=0 if a in proposals.HELD_ACTS else 1)
 
 
 @pytest.mark.parametrize('a', ACTS)
@@ -151,7 +150,7 @@ def test_every_write_on_a_connector_waits_as_one_card_and_its_press_runs_it_once
          mock.patch.object(reports, 'resolve_cfg', side_effect=lambda store, cfg: dict(cfg)), mock.patch.object(reports, 'checked', side_effect=lambda store, p: p):
         rid = w.act(_write(w, t))
         assert not ran, 'it ran before his press'
-        w.lifecycle(rid, ran, wakes=0)
+        w.lifecycle(rid, ran)
 
 
 @pytest.mark.parametrize('t', WRITES)
@@ -162,24 +161,26 @@ def test_every_write_that_its_system_refuses_stays_on_its_card_and_wakes_its_age
 
 
 # ── the kinds that are no act of a catalogue: a letter, many of one, the work's own question, the browser's road, his step on a page ──────
-def _letter(w, to='erin@northwind.example', then='') -> int:
-    return w.s.add_review({'TaskId': w.tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin - the October close is done. Alex', 'NextStep': then or None,
-                           'Reason': 'assistant wrote this email', 'Deliver': json.dumps({'channel': 'email', 'to': [to], 'subject': 'October close'})})
+def _letter(w, to='erin@northwind.example') -> int:
+    "A letter its agent drafted (wrapup.agent_drafted), the call that raised it gone."
+    rid = w.s.add_review({'TaskId': w.tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin - the October close is done. Alex',
+                          'Reason': 'assistant wrote this email', 'Deliver': json.dumps({'channel': 'email', 'to': [to], 'subject': 'October close'})})
+    w.s._exec('UPDATE review SET DraftBy=? WHERE ReviewId=?', (wrapup.AGENT_DRAFT + 'general', rid))
+    return rid
 
 
-@pytest.mark.parametrize('then', ['', 'file her answer'])
-def test_a_letter_is_drawn_sent_once_and_wakes_only_for_its_then(w, then):
+def test_a_letter_is_drawn_sent_once_and_wakes_its_agent_once(w):
     sent = []
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(k.get('to')) or {'channel': 'email', 'to': k.get('to') or []}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
-        rid = _letter(w, then=then)
+        rid = _letter(w)
         drawn = w.cards().get(rid)
         assert drawn and drawn['status'] == 'pending', drawn
         out = w.press(rid, text='Hi Erin - the October close is done. Alex')
         assert out.get('ok') and len(sent) == 1, out
         assert w.cards()[rid]['status'] in ('approved', 'edited', 'sent')
         w.press(rid, text='Hi Erin - the October close is done. Alex')
-        assert len(sent) == 1 and len(w.woken) == (1 if then else 0), w.woken
+        assert len(sent) == 1 and len(w.woken) == 1, w.woken
 
 
 def test_a_letter_that_does_not_go_stays_on_its_card_and_wakes_its_agent_once(w):
@@ -204,7 +205,7 @@ def test_a_bulk_card_is_one_card_whose_one_press_does_every_row_once(w):
         assert (st['done'], st['failed']) == (3, 0) and len(sent) == 3, st
         try: bulkcard.run(w.s, key, wait=True)
         except ValueError: pass
-        assert len(sent) == 3 and not w.woken, 'pressed again, nothing more went; all went, nobody woken'
+        assert len(sent) == 3 and len(w.woken) == 1, 'pressed again, nothing more went; its call gone, the run wakes its agent once'
 
 
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
@@ -331,7 +332,7 @@ def _tool(w, name, **args):
 def test_several_questions_are_one_card_and_one_press_tells_its_agent_every_answer_once(w):
     from taskuary import events
     said, err = _tool(w, 'ask_owner', question='Before I build the site', questions=ASKED)
-    assert not err and 'one card' in said, said
+    assert not err, said
     [rv] = proposals.asks_waiting(w.s, w.tid); rid = rv['ReviewId']
     assert [q['question'] for q in proposals.asks_of(json.loads(rv['DraftText']))] == [q['question'] for q in ASKED]
     drawn = w.cards()
@@ -412,7 +413,7 @@ def test_the_agents_one_question_is_the_one_questions_card_drawn_in_his_chat_the
     question was a worker's event drawn by a component of its own while several were a card (the design review, 2026-12-01: four roads, three
     components). One question or six is the one questions card, drawn at once, its suggested answer first among his picks."""
     said, err = _tool(w, 'ask_owner', question=IDEA, choices=['Skip today'])
-    assert not err and 'in his chat' in said and 'on the task' not in said, said
+    assert not err, said
     [rv] = proposals.asks_waiting(w.s, w.tid)
     assert proposals.asks_of(json.loads(rv['DraftText'])) == [{'question': IDEA, 'choices': ['Skip today']}]
     assert w.cards()[rv['ReviewId']]['status'] == 'pending' and not ws.left_asking(w.s, w.tid), 'a card, never a worker event beside it'
@@ -532,8 +533,7 @@ def test_his_typed_answer_to_a_held_question_reaches_the_agent_once(w):
         th.join(10)
     said, err = box['out']
     assert not err and said.count('Approvals that wait for a press') == 1 and 'wrote in this chat' not in said, said
-    got = json.loads(said)          # ...the reply the agent reads: his words once, in what came of the card; `done` names the act
-    assert 'Approvals that wait for a press' in got['came_of_it'] and 'Approvals' not in got['done'], got
+    assert 'Approvals that wait for a press' in json.loads(said)['done'], said          # ...the reply the agent reads: his words once, as what was done
     from taskuary import events
     assert 'Approvals that wait for a press' not in (events.take(w.s, w.tid)[0] or ''), 'nor told again at its next turn'
 
@@ -745,14 +745,12 @@ def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gon
 
 
 
-def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):
-    for then, woken in (('', 0), ('check the deploy is live', 1)):
-        w.woken.clear()
-        landing._save(w.s, w.tid, {'proposal': {'how': 'merge', **({'then': then} if then else {})}})
-        with mock.patch('taskuary.waitroom.deliver', return_value={}), mock.patch.object(general, 'at_work', return_value=False), \
-             mock.patch.object(landing, '_hand_back', side_effect=lambda st, t, text: w.woken.append(text)):
-            landing._landed(w.s, w.tid, 'merge', 'Merged fix-export into main.', 'owner')
-        assert len(w.woken) == woken, (then, w.woken)
+def test_the_landing_question_whose_call_is_gone_wakes_its_agent_once_at_his_press(w):
+    landing._save(w.s, w.tid, {'proposal': {'how': 'merge'}})
+    with mock.patch('taskuary.waitroom.deliver', return_value={}), mock.patch.object(general, 'at_work', return_value=False), \
+         mock.patch.object(landing, '_hand_back', side_effect=lambda st, t, text: w.woken.append(text)):
+        landing._landed(w.s, w.tid, 'merge', 'Merged fix-export into main.', 'owner')
+    assert len(w.woken) == 1, w.woken
 
 
 # ── HIS NEXT LINE AND THE CARDS THAT WAIT (walk 23) ───────────────────────────────────────────────────────────────────────────────────

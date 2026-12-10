@@ -49,7 +49,9 @@ class Acts(unittest.TestCase):
 
     def action(self, p):
         rid = Factory(self.s).review(self.tid, kind='action', reason='The agent asks', draft=json.dumps(p))
-        return self.s.get_review(rid if isinstance(rid, int) else rid['ReviewId'])
+        rid = rid if isinstance(rid, int) else rid['ReviewId']
+        self.s.audit('review', rid, 'proposed', 'agent', detail={'action': p.get('action')})      # ...raised by a call of its agent's, as proposals.queue records it
+        return self.s.get_review(rid)
 
     def answered(self):
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The comment is ready - press Approve.')
@@ -98,7 +100,7 @@ class EveryPressOfTheOwnersIsSaidInWords(Acts):
         f = Factory(self.s); f.message(self.tid, from_name='Erin Blake', body='Where is the Payworth invoice?')
         mid = f.message(self.tid, from_name='Erin Blake', body='Also, can we renew the Trainly seats?')
         q = proposals.queue(self.s, self.tid, {'action': 'break_out', 'title': 'Renew the Trainly seats', 'messages': [f'm{mid}'], 'why': 'another matter'}, 'agent')
-        with mock.patch.object(general, 'approved'): out = verdicts.decide(self.s, self.s.get_review(q['reviewId']), 'approve')
+        with mock.patch.object(general, 'wake_on_press'): out = verdicts.decide(self.s, self.s.get_review(q['reviewId']), 'approve')
         self.assertEqual(self.lines(out['result']['task']), [f'You made this task from part of {task_ref(self.tid)}.'])
         # ...ONE PRESS, SAID ONCE (the stress round, 2026-11-10): on the task it was pressed on, the split the card ran wrote its own row in the
         # owner's name - a second line beside the pressed card, and told twice in the agent's next turn ("split part of it off" and "pressed
@@ -460,12 +462,13 @@ def test_a_yes_its_agent_was_handed_is_said_once_not_again_under_what_the_owner_
     s = MemoryStore()
     tid = s.create_task({'Title': 'Post the Payworth notice', 'Kind': 'general', 'Status': 'open'}, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Set up the post - press Approve, then I share its link with Erin.')
-    told, kept = [], s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'post it',
-                                   'NextStep': 'share its link with Erin'})
+    told, kept = [], s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'post it'})
+    s.audit('review', kept, 'proposed', 'agent', detail={'action': 'post'})      # ...raised by a call of its agent's, which is gone
     time.sleep(1.1)                                         # the sleep is the point: the press is stamped a whole second after its card
     s.decide_review(kept, 'approved', '{}', 'owner')
     with mock.patch.object(general, 'to_agent', side_effect=lambda st, t, said, actor='owner', heard=None, **kw: told.append(said) or (heard and heard('told')) or 'told'):
-        assert general.approved(s, tid, 'Approve', 'post - {"url": "https://social.example/p/1"}', review=kept) == 'told'
+        assert general.wake_on_press(s, tid, kept) == 'told'
+        assert general.wake_on_press(s, tid, kept) == '', 'once'
     assert told == [''], 'the wake carries no words of its own'
     assert events.take(s, tid)[0].count(card.view(s, s.get_review(kept))['words']) == 1, 'said once, by its card'
 
@@ -492,18 +495,16 @@ class AFileOnACardIsAPress(Acts):
         self.assertEqual(general.press_lines(self.s, self.tid), [])
 
 
-def test_a_press_with_nothing_after_it_never_wakes_its_agent_and_is_said_once_in_its_next_turn():
-    """The owner, 2026-11-22: "only wake agent where there is next steps" - woken by every Send, the agent said "I've sent the email to Gail"
-    under the card that already read Sent. An agent at rest that said nothing comes after the press is not handed it; its next turn's
-    WHAT THE OWNER DID says it, once."""
+def test_a_press_on_a_card_no_call_of_its_agents_raised_wakes_nobody_and_is_said_once_in_its_next_turn():
+    """The owner, 2026-11-22: woken by every Send, the agent said "I've sent the email to Gail" under the card that already read Sent. A card
+    Taskuary raised itself never had a call: its press wakes nobody; its agent's next turn's WHAT THE OWNER DID says it, once."""
     s = MemoryStore()
     tid = s.create_task({'Title': 'Reply to Gail', 'Kind': 'general', 'Status': 'open'}, 'owner')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Drafted the reply to Gail.')
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Drafted the reply to Gail.'}))
     kept = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'reply'})
     time.sleep(1.1); s.decide_review(kept, 'approved', '{}', 'owner')   # the sleep is the point: the press is stamped a whole second after its card
     with mock.patch.object(general, 'to_agent') as to:
-        assert general.approved(s, tid, 'Send', 'reply to gail@northwind.example', review=kept) == ''
+        assert general.wake_on_press(s, tid, kept) == ''
     to.assert_not_called()
     assert events.take(s, tid)[0].count(card.view(s, s.get_review(kept))['words']) == 1, 'said once, in what its next turn is told'
 

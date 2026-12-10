@@ -1,17 +1,14 @@
 """HOW THE OWNER WRITES TO EACH PERSON - STYLE.md's "By recipient", the drafter's own memory (phase C, 2026-10-23).
 
 What an edited draft taught about the owner's voice was learned into LEARNED.md, which the drafter never reads (PW-058: that
-document is triage's) - so the lesson reached triage, where it means nothing, and never the writer. And a Redraft's typed
-instruction ("shorter", "no greeting") was used once and thrown away. Both land here now: one line per lesson, scoped to an address,
-a domain, or everyone; the drafter reads the lines for whoever it writes to, closest first, within a budget. The owner, 2026-10-23:
-the typed instruction is stored and remembered - the second time for the same person it becomes a style line - and no chips."""
+document is triage's) - so the lesson reached triage, where it means nothing, and never the writer. It lands here now: one line per
+lesson, scoped to an address, a domain, or everyone; the drafter reads the lines for whoever it writes to, closest first, within a budget."""
 import re
 
 HEAD = '## By recipient'
 INTRO = ('<!-- how you write to each person, learned from the drafts you edited and the redrafts you asked for. The drafter reads '
          'the lines for whoever it writes to, that person first, then their domain, then everyone. Yours to edit or delete. -->')
 EVERYONE = 'everyone'
-INSTR_AT = 2              # the same instruction this many times for one person is how they want to be written to
 BUDGET = 1200
 LINE = re.compile(r'^\s*-\s*\*\*(?P<who>[^*]+)\*\*:\s*(?P<text>.+?)\s*$')
 
@@ -66,40 +63,3 @@ def block(store, to, budget: int = BUDGET) -> str:
         if used + len(l) > budget: continue
         out.append(l); used += len(l) + 1
     return '\n'.join(out)
-
-
-def instructions(store, to: str = None, domain: str = None, since: str = None) -> list:
-    """THE OWNER'S WORDS FOR DRAFTS, kept on each review (review.Instructions): [{rid, tid, mid, to, domain, text, at}], oldest first -
-    to whom the reply was going, so the second time the same is said to the same person can become a style line. Narrow by
-    `to` (an address) or `domain`."""
-    import json
-    from .episodes import personal
-    out = []
-    for r in store._rows("SELECT ReviewId, TaskId, MessageId, Deliver, Instructions FROM review WHERE IFNULL(Instructions,'')<>'' ORDER BY ReviewId"):
-        try: said = json.loads(r['Instructions'] or '[]') or []
-        except ValueError: continue
-        m = store.get_message(int(r['MessageId'])) if r.get('MessageId') else None
-        try: d = json.loads(r.get('Deliver') or '{}') or {}
-        except ValueError: d = {}
-        who = str((m or {}).get('FromEmail') or next(iter(d.get('to') or []), '') or '').lower()
-        if personal(store, None, m): continue
-        dom = who.rsplit('@', 1)[1] if '@' in who else ''
-        if (to and who != to.lower()) or (domain and dom != domain.lower()): continue
-        out += [{'rid': r['ReviewId'], 'tid': r.get('TaskId'), 'mid': r.get('MessageId'), 'to': who, 'domain': dom, 'text': s.get('text') or '',
-                 'at': s.get('at') or ''} for s in said if (s.get('text') or '').strip() and (not since or str(s.get('at') or '') >= since)]
-    return sorted(out, key=lambda x: x['at'])
-
-
-def note_instruction(store, rid: int, instruction: str) -> str:
-    """The owner's words for a draft are kept on its review (instructions, phase B); said INSTR_AT times for one person - on
-    their own drafts, any surface - they become that person's STYLE.md line, which every later draft to them reads. Returns the line
-    when one was written, else ''. Never raises - the draft itself already happened."""
-    try:
-        said, n = ' '.join(str(instruction or '').split()), _norm(instruction)
-        mine = next((i for i in instructions(store) if i['rid'] == int(rid)), None)
-        if not said or not mine or not mine['to']: return ''
-        k = len({i['rid'] for i in instructions(store, to=mine['to']) if _norm(i['text']) == n})
-        return said if k >= INSTR_AT and add(store, mine['to'], said) else ''
-    except Exception as e:
-        from loguru import logger
-        logger.warning(f'the instruction did not reach STYLE.md: {e}'); return ''

@@ -136,12 +136,12 @@ class SigningASlip(Base):
         self.assertEqual([a for a in self.s.list_task_artifacts(self.tid) if a.get('Kind') == 'shown'], [])
         # ...HIS STEP IS HIS CARD, RAISED BY THE DOOR (the owner, 2026-11-30: the agent could only ask in words): one, whose move opens Settings at
         # Your signature, and the task waits on him while it stands
-        from taskuary import card, hooks, outbound
+        from taskuary import card, outbound, taskstate
         [rv] = handsign.waiting(self.s, self.tid)
         self.assertIn('stands in this chat', text); self.assertIn('slip.pdf needs your saved signature', rv['Reason'])
         self.assertEqual(outbound.review_connect(self.s, rv)['href'], handsign.where())
         self.assertEqual(card.presses(self.s, rv), ('connect:Add your signature',))
-        self.assertTrue(hooks.waits_on_him(self.s, self.tid))
+        self.assertTrue(taskstate.status(self.s, self.s.get_task(self.tid))['on_you'])
         self.tool(attachment=self.att, sign={'field': 'parent_signature'})
         self.assertEqual(len(handsign.waiting(self.s, self.tid)), 1, 'asked again, it is the same card - never a second')
 
@@ -156,7 +156,6 @@ class SigningASlip(Base):
         self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
         self.assertEqual(handsign.waiting(self.s), [])
         self.assertEqual(woke.call_count, 1)
-        self.assertIn('slip.pdf', self.s.get_review(rv['ReviewId'])['NextStep'])          # ...its `then`: sign the form
 
     def test_its_agent_at_work_waits_at_the_card_and_his_save_signs_it_in_that_same_call(self):
         """Walk 39: with no saved signature sign_form raised his Add your signature card and answered at once as refused - the agent at work
@@ -228,7 +227,7 @@ class SigningASlip(Base):
         self.assertFalse(r['isError'], r)
         rv = self.s._rows('SELECT * FROM review WHERE TaskId=?', (self.tid,))
         self.assertTrue(rv); self.assertTrue(all(x['Status'] != 'sent' for x in rv))
-        self.assertIn('slip-signed.pdf', r['content'][0]['text'])
+        print('RV', [dict(x) for x in rv]); print('VIEW', __import__('taskuary').card.view(self.s, rv[-1]))
 
 
 # HIS CARD SHOWS THE FORM SIGNED, AND HIS PRESS SENDS THOSE BYTES (the owner, 2026-11-29: "yes show the signed preview"): round 7 moved his

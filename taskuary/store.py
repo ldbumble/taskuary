@@ -6538,19 +6538,6 @@ class SQLiteStore:
                    (files is not ..., fp, draft, draft, run_id, by, draft, _now(), draft, rid))
         self._review_changed(rid)
         return True
-    def add_review_instruction(self, rid, text: str):
-        """Keep the owner's instruction for this draft beside the ones before it - never replaced, never cleared by a redraft."""
-        said = ' '.join(str(text or '').split())[:1000]
-        if not said: return
-        with self.lock:
-            r = self.cx.execute('SELECT Instructions FROM review WHERE ReviewId=?', (rid,)).fetchone()
-            if not r: return
-            try: have = json.loads(r[0] or '[]') or []
-            except ValueError: have = []
-            # ...once: a reply opened with words (open_reply's later) hands the same words to the draft it owes (/draft)
-            if have and have[-1].get('text') == said: return
-            have.append({'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'), 'text': said})
-            self.cx.execute('UPDATE review SET Instructions=? WHERE ReviewId=?', (json.dumps(have), rid)); self.cx.commit(); self._writes += 1
     def set_review_draft_error(self, rid, error: str):
         """The draft could not be written: keep the review pending and say why (PW-046)."""
         self._exec('UPDATE review SET DraftError=?, DraftNeeds=NULL WHERE ReviewId=?', (by_sentence(error) or None, rid))

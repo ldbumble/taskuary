@@ -72,7 +72,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
             self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])
             th.join(10)
         self.assertFalse(th.is_alive()); j = got['r'].json()
-        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['came_of_it'])
+        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['not_done'], j)
         self.assertEqual(self.ran, [])
 
     def test_the_owner_still_runs_it_directly(self):
@@ -663,7 +663,7 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
     li, x = post('linkedin_post', 'A good week at Northwind.'), post('x_post', 'A good week.')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, li, '')
     said = cardqueue.screen(s, tid)
-    assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Approved') for l in said.splitlines()), said
+    assert any('not done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Approved') for l in said.splitlines()), said
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li], [x]], 'each post stands with its own press'
     assert any(i['rid'] == li and 'not done yet' in i['line'] for i in card.lines(s, tid))
     # ...its own final press ran on the site: done, and the line moves on
@@ -671,7 +671,7 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
     assert not cardqueue.handed(s.get_review(li)) and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x]]
     # ...in its card's own sentence (card.did - the one wording every screen says)
     said = cardqueue.screen(s, tid)
-    assert any(l.startswith('- Approved') and 'linkedin' in l and 'NOT done' not in l for l in said.splitlines()), said
+    assert any(l.startswith('- Approved') and 'linkedin' in l and 'not done' not in l for l in said.splitlines()), said
 
 
 def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
@@ -701,7 +701,6 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     chatlog.advance(s, tid)                                                              # ...Reddit on his screen once X was handed
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [x, held], [li]], 'the held step is a row of the X card, behind Reddit'
-    assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
     s.decide_review(rd, 'rejected', None, 'owner')
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
     assert browserview.pane(s, tid, 's1', None)['waits'], 'the browser shows the press that waits on him'
@@ -724,6 +723,7 @@ def test_a_tab_that_failed_while_another_waits_stays_on_its_card_and_is_heard_on
     def tab(t, **more):
         r = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': f'the agent proposes to post on {t}',
                           'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'We are hiring a weekend baker.', **more})})
+        s.audit('review', r, 'proposed', 'agent', detail={'action': 'run_tool'})      # ...raised by a call of its agent's, which is gone
         s._exec("UPDATE review SET Batch='set-1' WHERE ReviewId=?", (r,)); return r
     li, rd = tab('linkedin_post'), tab('reddit_post', title='Hiring a weekend baker', subreddit='smallbusiness')
     woken = []
@@ -939,7 +939,6 @@ class ACallOnAnotherProfilesAccountIsTheMoveCard(unittest.TestCase):
         rv = s.get_review(j['review'])
         p = json.loads(rv['DraftText'])
         self.assertEqual((rv['TaskId'], rv['Status'], p['action'], p['profile']), (self.tid, 'pending', 'move_profile', 'harbor-bakery'))
-        self.assertTrue(card.then_of(rv))                                # his press wakes the agent to make its call
         # ...a second call, and a write through the propose door, stand behind the same card: never a pile, never the account's own card
         self.assertEqual(self.read(self.tid).json()['review'], j['review'])
         w = c.post('/api/tools/run', headers=agent(self.tid), json={'task_id': self.tid, 'type': 'linkedin_post', 'text': 'Fresh loaves.'})

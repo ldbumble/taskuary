@@ -5,7 +5,7 @@ import json, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import agentdesktop as ad, clis, hooks, proposals, verdicts
+from taskuary import agentdesktop as ad, clis, proposals, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
 from tests.waiting import stays, until
@@ -158,7 +158,7 @@ class Holding(unittest.TestCase):
 
     def test_with_the_owner_there_it_is_ready_in_the_app_not_a_card(self):
         # the owner, 2026-11-05: the app is on their screen - one line, they press it there, and their next typed line goes on
-        from taskuary import hooks, workerstate as ws
+        from taskuary import workerstate as ws
         live = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, send_prompt=lambda *a, **k: None)
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': live}, clear=True):
             out = self.check(v={'irreversible': True, 'sure': True, 'what': 'sends the reply', 'app': 'Northwind Mail'})
@@ -166,9 +166,6 @@ class Holding(unittest.TestCase):
             self.assertEqual(self.pending(), [])
             [req] = [r for r in ws.open_requests(ws.events(self.s, self.tid, 'run1')) if r['RequestId'].startswith(ad.READY)]
             self.assertEqual(req['Text'], "It's ready in Northwind Mail; press it there.")
-            self.assertTrue(hooks.held_for(self.s, self.tid, 'run1'))               # waiting on the owner, not a turn that ended short
-            ws.record(self.s, self.tid, 'run1', 'working', source='api')           # the owner's next typed line
-            self.assertFalse(hooks.held_for(self.s, self.tid, 'run1'))
 
     def test_the_apps_own_flag_names_it(self):
         self.assertEqual(ad._app({'args': ['click', '@s1:e2', '--app', 'Ledger']}, {'app': 'Other'}), 'Ledger')

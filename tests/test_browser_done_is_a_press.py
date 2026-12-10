@@ -67,10 +67,6 @@ class DoneIsAPress(unittest.TestCase):
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'forget the portal - just send me the invoice')
         self.assertIn(card, proposals.set_aside_drafts(self.s, self.tid, before=time.time() + 1))
         self.assertFalse(browserview.pane(self.s, self.tid)['shown'], 'his line moved past the step: his hide stands again')
-        self.assertIn('NOT on his screen', json.loads(agenttools.came(self.s, [card], '')).get('page', ''), 'and the call held at its card says so')
-        try: ended = agenttools.call(self.s, self.tid, 'end_turn', {'did': 'Opened the portal.', 'nothing_left': False}, {})
-        except ValueError as e: ended = str(e)                          # ...refused over what it owes or kept, its answer says the same facts
-        self.assertIn('NOT on his screen', ended, 'the turn\'s end says it too')
         with mock.patch.object(server, 'store', self.s): self.assertTrue(c.post('/api/terminals/run1/browser/hide', json={'hidden': False}).json()['shown'], 'his press on the chip')
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'file:///tmp/receipt.html'}):
             browserview._folds().clear()
@@ -285,8 +281,8 @@ class DoneIsAPress(unittest.TestCase):
         self.assertTrue(t.is_alive() and not got, 'the call waits at its card'); self.assertEqual(self.told, [], 'nobody is woken')
         ws.answer(self.s, self.tid, rid[0], '', press=True)
         t.join(10)
-        self.assertFalse(t.is_alive()); self.assertTrue(got['ok'], got)
-        self.assertIn("I'm done", got['came_of_it']); self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
+        self.assertFalse(t.is_alive()); self.assertIn("I'm done", got['done'], got)
+        self.assertEqual(self.told, [], 'his I am done is the call answer, never a wake')
         # ...a sign-in Taskuary can do itself is done with no card; one it cannot is his card
         with mock.patch.object(signin, 'saved', return_value={'Secret': 'x', 'Origin': signin.origin_of(PAY)}), mock.patch.object(signin, '_auto'), \
                 mock.patch.object(signin, 'shows_signin', return_value=True):
@@ -332,7 +328,7 @@ class DoneIsAPress(unittest.TestCase):
             self.assertFalse(general.at_work(self.s, self.tid), 'the chat: no turn at work drawn over his step')
             ws.answer(self.s, self.tid, self.open()[0], '', press=True); pagestep.sync(self.s, self.tid)
             th.join(10)
-            self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn('came_of_it', got['out'])
+            self.assertFalse(th.is_alive(), 'his I am done is the call\'s answer'); self.assertIn("I'm done", json.loads(got['out'])['done'])
             self.assertTrue(general.working(self.s, self.tid), 'his I am done hands the move back')
 
     def test_a_payment_on_a_page_that_reads_as_a_sign_in_is_told_as_the_step_he_pressed_im_done_on(self):

@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import acpcoding, agenttools, chatlog, general, hooks, outputs, proposals, selfclose, terminal as term, turnend, workerstate as ws
+from taskuary import acpcoding, agenttools, chatlog, general, hooks, outputs, proposals, terminal as term, turnend, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 
@@ -15,28 +15,26 @@ CWD = r'C:\code\ledger'
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 
 
-def _api(s, tid, said, woken):
+def _api(s, tid, said):
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    sess.owned, sess.wake = True, lambda why, said='', back='': woken.append(said or why) or True
-    try:
-        with mock.patch.object(hooks, 'judge_ended'): sess._file(said, [], time.time())
+    sess.owned = True
+    try: sess._file(said, [], time.time())
     finally: sess.close()
     return sess.sid
 
 
 def _acp(cli):
-    def go(s, tid, said, woken):
+    def go(s, tid, said):
         a = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
         a.__dict__.update(store=s, task_id=tid, sid=f'acp-{cli}', cli=cli, argv=[cli], mode='full', agent='coding', alive=True, busy=True, seeding=False,
-                          last=0., owned=True, woke=False, silent=False, bg={}, witness=SimpleNamespace(source='acp', note=lambda n: None),
-                          wake=lambda why, said='': woken.append(said or why) or True)
+                          last=0., owned=True, bg={}, witness=SimpleNamespace(source='acp', note=lambda n: None))
         with mock.patch.dict(term.SESSIONS, {a.sid: a}), mock.patch('taskuary.waitroom.later'), mock.patch('taskuary.handraise.moved'): a._idle(said)
         return a.sid
     return go
 
 
-def _pane(s, tid, said, woken):
-    "A CLI in a pane: its Stop hook. It has no wake of its own - its turns are typed, never owned by a press (terminal.Term)."
+def _pane(s, tid, said):
+    "A CLI in a pane: its Stop hook."
     t = SimpleNamespace(sid='pane1', alive=True, task_id=tid, cwd=CWD, agent='coding', label='coding', argv=['claude'], cli='claude', mode='full',
                         last=1., ext_id='c-sess', started='2026-12-02 09:00:00', typed=[], files=lambda: [], tail=lambda n=3: [], idle=lambda: 0.,
                         witness=SimpleNamespace(note=lambda n: None), store=s, bg={})
@@ -62,7 +60,7 @@ SHAPES = [
     ('question', _question, 'I need one thing from you.', 'needs_him'),
     ('card raised', _card, 'The reply to Erin is ready for your Send.', 'needs_him'),
     ('files shown', _shown, 'The spend chart is above.', 'done'),
-    ('silent turn', _nothing, '', 'working'),
+    ('silent turn', _nothing, '', 'done'),
     ('tool error', _nothing, 'The export failed: the folder is read-only, so nothing was written.', 'done'),
     ('held step, then his line', _held, 'The deploy waits for your Approve.', 'needs_him'),
 ]
@@ -72,30 +70,23 @@ def _run(road, shape):
     _name, before, said, _end = shape
     s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor review for Erin', kind='general', status='in_progress')
     outputs.folder(tid).mkdir(parents=True, exist_ok=True)
-    selfclose._MARKS.clear()
     before(s, tid, fx)
-    if said: selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'}))
-    woken, got = [], {}
+    got = {}
     real = turnend.file
     def spy(*a, **k): got.update(real(*a, **k)); return got
     with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
-        sid = ROADS[road](s, tid, said, woken)
+        sid = ROADS[road](s, tid, said)
     evs = [(e['Kind'], e.get('Text') or '') for e in ws.events(s, tid, sid) if e['Kind'] in ('turn_end', 'input_needed')]
-    summ = [json.loads(c['Body']).get('did') for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    return {'end': got.get('end'), 'events': evs, 'summary': summ, 'cards': len(got.get('cards') or []), 'woken': len(woken), 'filed': got.get('filed')}
+    return {'end': got.get('end'), 'events': evs, 'cards': len(got.get('cards') or []), 'filed': got.get('filed')}
 
 
 @pytest.mark.parametrize('shape', SHAPES, ids=[x[0] for x in SHAPES])
 def test_every_road_files_a_turns_end_the_same(shape):
     runs = {r: _run(r, shape) for r in ROADS}
-    # ...a pane's CLI has no wake (its turns are typed, never owned by his press): a silent one there is over, never woken
-    want = {r: ('done' if r == 'pane' and shape[3] == 'working' else shape[3]) for r in ROADS}
-    assert {r: x['end'] for r, x in runs.items()} == want, runs
-    same = lambda x: {k: v for k, v in x.items() if k not in ('filed', 'end', 'woken')}
+    assert {r: x['end'] for r, x in runs.items()} == {r: shape[3] for r in ROADS}, runs
+    same = lambda x: {k: v for k, v in x.items() if k != 'filed'}
     assert all(same(x) == same(runs['api']) for x in runs.values()), runs
-    assert all(x['summary'] == (['Read her calendar.'] if shape[2] else []) for x in runs.values()), 'end_turn is filed on every road'
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
-    assert all(x['woken'] == (1 if want[r] == 'working' else 0) for r, x in runs.items()), runs
 
 
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])
@@ -106,49 +97,15 @@ def test_a_turns_end_never_closes_its_browser(road, waits):
     A turn that ends - done, or over a step handed to him - leaves its browser and the page it is on as they are."""
     from taskuary import browserview
     s = MemoryStore(); tid = Factory(s).task(title='Read the vendor portal for Erin', kind='general', status='in_progress')
-    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
     with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.vendor.example/signin'}), \
          mock.patch.object(browserview, 'left_on_signin', return_value=False), mock.patch.object(browserview, 'close') as close, \
-         mock.patch.object(browserview, '_devtools') as chrome, mock.patch.object(general, 'is_dock', return_value=False), mock.patch.object(hooks, 'judge_ended'), \
+         mock.patch.object(browserview, '_devtools') as chrome, mock.patch.object(general, 'is_dock', return_value=False), \
          mock.patch.object(general.GeneralSession, 'close'):                   # ...the harness's own end of its session is not the turn's
         if waits: browserview.your_turn(s, tid, 'run0', 'Sign in to the vendor portal', watch=None)
-        ROADS[road](s, tid, 'I opened the vendor portal - it is waiting for you to sign in.', [])
+        ROADS[road](s, tid, 'I opened the vendor portal - it is waiting for you to sign in.')
         time.sleep(.3)                                                   # ...the old close ran on a thread of its own, a beat after the end
     assert not close.call_args_list and not [c for c in chrome.call_args_list if '/json/close/' in str(c)], (road, close.call_args_list, chrome.call_args_list)
-
-
-@pytest.mark.parametrize('road', list(ROADS))
-def test_a_turn_that_ends_over_a_card_he_wrote_past_wakes_its_agent_once_with_it_on_every_road(road):
-    """Walk 2, 2026-12-07: his line "why did you say Friday?" set the reply aside; the agent answered him, its end_turn failed with the fact, and
-    it stopped - nothing moved. Every road's turn end wakes it once with what it owes, as a press does; the same owed again wakes nobody."""
-    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor review for Erin', kind='general', status='in_progress')
-    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
-    rid = fx.review(tid, status='pending', kind='draft', draft='Hi Erin - Friday works.')
-    s.add_comment(tid, 'owner', general.USER_TYPE, 'why did you say Friday?')
-    proposals.set_aside_drafts(s, tid, before=time.time() + 1)
-    told = []
-    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'),          mock.patch.object(general, 'is_dock', return_value=False):
-        for said in ('Friday was her own pick. The card closed when you wrote back.', 'The card closed when you wrote back.'):
-            ROADS[road](s, tid, said, [])
-    assert told == [tid], f'woken once on {road}, with what it owes (rv{rid})'
-
-
-@pytest.mark.parametrize('road', list(ROADS))
-def test_a_turn_that_ends_its_job_unmet_with_nothing_lit_is_never_done_on_every_road(road):
-    """The replay of real tasks, 2026-12-09: end_turn said nothing_left false and left its steps on him only as words (a form only the sender
-    had) - no card, no question, no check-back - and its turn ended "done": nothing lit and nothing running. Every road's end wakes it once
-    with that fact; the same end again wakes nobody, and the task reads waiting on him."""
-    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor form for Erin', kind='general', status='in_progress')
-    outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
-    told, ends, real = [], [], turnend.file
-    def spy(*a, **k): ends.append((r := real(*a, **k))['end']); return r
-    with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'), \
-         mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
-        for _ in range(2):
-            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Read her mail.', 'nothing_left': False,
-                                                                        'on_you': ['the signed form - only Erin has it']}))
-            ROADS[road](s, tid, 'The form is still with Erin.', [])
-    assert ends[0] == 'working' and told == [tid], (road, ends, told)
 
 
 def test_a_cut_turn_is_one_record_on_every_road():
@@ -198,104 +155,6 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
     with mock.patch.object(general, 'session_for', return_value=None), mock.patch.object(term, 'session_for', return_value=None):
         turnend.STOPPED_AT.clear()
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
-
-
-def _codex_turn(said: str, after: str = '', retry: bool = False):
-    """A Codex chat turn as codex-acp sends it: its words (if any), its end_turn call, then (`after`) a second message of its own two seconds
-    later -> (the lines the page draws for the turn, the call's answer)."""
-    from taskuary import conversation
-    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
-    conversation.hear(s, tid, turn=True)
-    if said: chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': said}})
-    end = {'did': 'Your reply to Erin went out; the scope waits on her answer.', 'nothing_left': False, **({'retry': True} if retry else {})}
-    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call', 'toolCallId': 'e1', 'kind': 'execute', 'title': 'mcp.taskuary.end_turn',
-                                        'status': 'in_progress', 'rawInput': {'server': 'taskuary', 'tool': 'end_turn', 'arguments': end}})
-    told = agenttools.call(s, tid, 'end_turn', end, {})
-    chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'tool_call_update', 'toolCallId': 'e1', 'status': 'completed'})
-    if after:
-        with mock.patch('time.time', lambda t0=time.time(): t0 + 2):
-            chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm2', 'content': {'type': 'text', 'text': after}})
-    turnend.file(s, tid, 'cx1', 'acp', after or said, answer=True)       # ...acp.prompt hands over what it said after its last call
-    # ...its own turn: its job unmet with nothing that moves it, its end wakes its agent once (turnend.owes) - that next turn is not this one
-    t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][0]
-    _codex_turn.turn = t
-    return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told
-
-
-SAID, AGAIN = 'I see you sent the reply to Erin. The next step depends on her answer about the scope.', 'Erin has the reply; her answer on the scope is next.'
-@pytest.mark.parametrize('said,after,drawn', [
-    (SAID, AGAIN, [SAID, AGAIN]),               # ...the live shape on Codex: words, end_turn, its final message - both, in order
-    (SAID, '', [SAID]),
-    ('', AGAIN, [AGAIN]),                       # ...silent until its end_turn: its last words are its one line
-    ('', '', ['Your reply to Erin went out; the scope waits on her answer.'])])     # ...silent: the summary, once
-def test_what_the_agent_says_around_its_end_turn_is_drawn_and_its_summary_only_where_it_said_nothing(said, after, drawn):
-    """Walk 4 (real Codex, 2026-12-03): on Codex the message after end_turn IS the answer, and the chat hid it - no closing line, even after a
-    reload. The chat draws what the agent says, in order, wherever its end_turn came; where it said nothing, its summary, once."""
-    lines, told = _codex_turn(said, after)
-    assert lines == drawn, lines
-    assert told.removeprefix(agenttools.DONE).startswith('Kept.'), told
-    # ...and what this turn drew before it, from the transcript (agenttools.on_screen): its words by their first line, or nothing
-    assert (said[:40] in told) if said else 'Nothing of this turn is on his screen' in told, told
-
-
-def test_end_turn_called_before_its_words_with_every_field_it_offers_is_never_refused():
-    """The real-AI walk, 2026-12-08: on both roads 4 of 10 runs called end_turn, then wrote their words - a turn's words come after its last call,
-    and on the API road they are its end - with `answer_is_result` set, and were refused 2-3 times ("Nothing of this turn is on his screen"); one
-    showed a words-only view to get past it. The call its schema invites, every field it lists given, succeeds before the words; and it says
-    plainly that nothing closed (an agent told him "I've closed it" over "Kept.")."""
-    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
-    s.add_comment(tid, 'owner', general.USER_TYPE, 'Where does the renewal stand?'); chatlog.logged(s, tid)
-    props = agenttools.TOOLS['end_turn'][2]['properties']
-    end = {k: True if p.get('type') == 'boolean' else ['Pick a vendor'] if p.get('type') == 'array' and k == 'on_you' else [] if p.get('type') == 'array'
-           else 'Erin has the renewal terms.' for k, p in props.items()}
-    told = agenttools.call(s, tid, 'end_turn', end, {})
-    assert 'Nothing of this turn is on his screen' in told and 'closes nothing' in told, told
-
-
-def test_a_turn_that_asks_to_be_tried_again_ends_on_its_own_words_never_a_bare_try_again():
-    """Walk 4's posting walk: one network refused the post; the agent ended its turn asking for a retry and then said what went and what did not.
-    Its words were hidden, and the chat ended on a bare "Try again" under the card. They are its last line now, and Try again stands under them."""
-    lines, _ = _codex_turn(SAID, AGAIN, retry=True)
-    assert lines[-1] == AGAIN, lines
-    assert (_codex_turn.turn.get('summary') or {}).get('retry'), 'its Try again stands under its words'
-
-
-def test_a_turns_answer_and_its_summary_are_one_step_no_read_sees_one_without_the_other():
-    """Windows CI, 2026-12-04: the chat read twice drew a finished turn with no summary, then with it - its answer and its summary were filed
-    as two writes, the turn's files kept between them. A read begun the moment the answer lands waits for its summary. People invented."""
-    import threading
-    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
-    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
-    selfclose._MARKS.clear()
-    selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'about': 'Erin asked which day suits.', 'did': 'Read her calendar.'}))
-    seen, readers, real = [], [], chatlog.answered
-    def read():
-        t = next((json.loads(r['Body'] or '{}') for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))), {})
-        seen.append((bool(t.get('answer')), bool(t.get('summary'))))
-    def answered(*a, **k):
-        real(*a, **k)
-        readers.append(r := threading.Thread(target=read, daemon=True)); r.start(); r.join(.3)     # ...a read on another thread, as the page's
-    with mock.patch.object(chatlog, 'answered', answered), mock.patch.object(general, 'is_dock', return_value=False):
-        _api(s, tid, 'Friday suits Erin.', [])
-    for r in readers: r.join(5)
-    assert seen and all(x == (True, True) for x in seen), seen
-
-
-def test_a_turn_that_ends_owing_goes_straight_on_to_the_wakes_turn_never_a_beat_at_rest():
-    """CI (macOS, 2026-12-09): a turn ended over a message owed an answer; the chat at rest was read after its end and before the wake's start -
-    the message last, nothing at work, while a wake was owed. The wake is filed with the end: the turn's row goes straight on to the next
-    turn's, starting, before anything can read it at rest - forced here with a wake whose start has not run yet."""
-    from taskuary import conversation
-    s = MemoryStore(); tid = Factory(s).task(title='Room for the vendor day', kind='general', status='in_progress')
-    conversation.hear(s, tid, turn=True)
-    seen = []
-    def to_agent(store, t, *a, **k):
-        seen.append([(r['State'], chatlog._ENDING.get((id(s), tid))) for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))][-1])
-        return 'told'
-    with mock.patch.object(agenttools, 'owed', return_value=[{'fact': 'Erin asked whether the Harbour Room is free.'}]), mock.patch.object(general, 'to_agent', to_agent):
-        assert turnend.file(s, tid, 'cx1', 'acp', 'Booked the Lakeside Room.', answer=True)['end'] == 'working'
-    assert seen == [('starting', 1)], f'the wake begins its turn inside the end it was filed with: {seen}'
-    assert [r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))] == ['done', 'starting']
 
 
 @pytest.mark.parametrize('road', ['press', 'mail', 'coding mail'])

@@ -444,16 +444,6 @@ def test_a_card_his_line_moved_past_while_queued_is_never_drawn_and_its_agent_is
     assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
 
 
-def test_the_agent_is_told_its_card_is_queued_never_shown(w):
-    from taskuary import cardqueue
-    w.post(text='The ledger portal is live.')
-    said = w.agent('propose', kind='post', network='linkedin', text='A second post about the portal.')
-    b = said['review']
-    assert b in cardqueue.queued(w.s, w.tid)
-    assert 'Not on his screen yet' in json.dumps(said) and f'rv{b}' in json.dumps(said), said
-    assert 'Queued, NOT on his screen yet' in cardqueue.screen(w.s, w.tid)
-
-
 def test_a_queued_card_its_agent_took_back_is_never_drawn(w):
     a, b = separate(w); w.says('Two posts are set up.'); w.read()
     w.s.decide_review(b, 'superseded', None, 'agent', note='the agent took it back')
@@ -462,12 +452,10 @@ def test_a_queued_card_its_agent_took_back_is_never_drawn(w):
 
 
 def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the_last(w):
-    from taskuary import general
     a, b = separate(w); w.says('Two posts are set up.'); w.read()
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Two posts are set up.', 'on_you': [], 'nothing_left': False}))
     assert w.press(a, 'reject')['ok'] and w.woken == []
     assert drawn(w.read())[-1] == ('card', b, 'pending'), 'his no on the first never drops the second'
-    assert w.press(b)['ok'] and len(w.woken) == 1, 'the last settled, the job unmet: one wake'
+    assert w.press(b)['ok'] and len(w.woken) == 1, 'the last settled, no call waiting on it: one wake'
     assert w.net.posted == ['A second post about the portal.'], 'its press ran what it showed'
 
 
@@ -494,20 +482,3 @@ def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path)
     with mock.patch.object(server, 'store', s2):
         assert [u['rids'] for u in cardqueue.state(s2, w.tid)['units']] == [[a], [b]] and cardqueue.queued(s2, w.tid) == {b}
         assert drawn(w.read()) == [('card', a, 'pending')]
-
-
-@pytest.mark.parametrize('met,woken', [(True, 0), (False, 1)])
-def test_a_codex_turn_that_ends_under_a_card_that_waits_keeps_its_facts_draws_nothing_and_its_press_wakes_by_them(w, met, woken):
-    """The owner's ruling, 2026-12-02: a card that waits is never pushed down. Codex's calls do not block, so its turn ends while its card still
-    waits: its end_turn is kept - whether its job is met still decides who his press wakes - and nothing of it is drawn under the card."""
-    from taskuary import agenttools, general, workerstate as ws
-    a = w.post(text='The ledger portal is live.')
-    said = agenttools.call(w.s, w.tid, 'end_turn', {'did': 'The portal post is set up.', 'on_you': [], 'nothing_left': met}, {})
-    assert 'Kept; card' in said and f'rv{a}' in said and 'nothing drawn' in said, said
-    reply, summ = general.read_summary(w.s, w.tid, general.with_marks(w.tid, ''))           # ...its turn's end, filed as every road files it
-    assert reply == '' and summ['held'] and summ['nothing_left'] is met, (reply, summ)
-    general.file_summary(w.s, w.tid, summ); ws.record(w.s, w.tid, 'run1', 'turn_end', text='', source='api')
-    assert 'The portal post is set up.' not in json.dumps(w.read()), 'nothing of its end is drawn'
-    assert w.press(a)['ok'] and len(w.woken) == woken, ('job met: nobody woken' if met else 'job unmet: woken once', w.woken)
-
-

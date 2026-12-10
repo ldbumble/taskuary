@@ -113,7 +113,6 @@ class AShownLineCarriesNoPasswordTests(unittest.TestCase):
         tid = s.create_task({'Title': general.title_of(self.LINE), 'Summary': self.LINE, 'Kind': 'task', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         t = s.get_task(tid)
         self.assertNotIn('Hunter2', t['Title']); self.assertIn('Hunter2', t['Summary'])
-        self.assertTrue(general.own_title(s, tid, self.LINE), 'still his words as made, so the agent may name it')
         s.update_task(tid, {'Title': 'Chirp: password is Hunter2!x9'}, 'agent')
         self.assertNotIn('Hunter2', s.get_task(tid)['Title'])
         s._exec('UPDATE task SET Title=? WHERE TaskId=?', (self.LINE, tid))          # a title kept from before

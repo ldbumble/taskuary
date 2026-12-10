@@ -29,7 +29,6 @@ class SessionSavedTests(unittest.TestCase):
         wrapup._ended(s, tid, False, 'owner')
         self.assertEqual(s.get_task(tid)['Status'], 'open')
         self.assertTrue(funnel.session_saved(s, tid))
-        self.assertTrue(funnel.agent_left(s, tid))
         self.assertIn('You stopped it', funnel.not_started_why(s, tid))
         self.assertNotIn('left without finishing', funnel.not_started_why(s, tid))
 

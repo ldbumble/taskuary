@@ -165,7 +165,7 @@ def _came(e) -> str:
     if e.get('back'): said += ' (up for his press again)'
     if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
     if st in ('set_aside', 'withdrawn') and note: said += f' ({note})'
-    if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
+    if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.' + (e.get('off') or '')
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
@@ -315,12 +315,15 @@ def _picked(r: dict, final: str) -> str:
 
 
 def _went(store, r: dict, v: dict) -> dict:
-    "Whom a sent letter went to, as its envelope says it after the send - {to, cc} - else nothing."
+    """Whom a sent letter went to, as its envelope says it after the send - {to, cc} - less whom its mail server refused, said as `off`
+    (outbound.not_reached: an address it never reached is never told as one it went to) - else nothing."""
     if v['mark'] != 'approved' or r.get('Kind') == 'action': return {}
-    try: d = json.loads(r.get('Deliver') or '{}') or {}
+    try: d, got = json.loads(r.get('Deliver') or '{}') or {}, json.loads(r.get('DeliveryReceipt') or '{}') or {}
     except (TypeError, ValueError): return {}
-    ls = lambda x: [str(a) for a in (x if isinstance(x, list) else [x] if x else [])]
-    return {'to': ls(d.get('to')), 'cc': ls(d.get('cc'))} if isinstance(d, dict) else {}
+    from .outbound import not_reached
+    off = got.get('refused') or {} if isinstance(got, dict) else {}
+    ls = lambda x: [str(a) for a in (x if isinstance(x, list) else [x] if x else []) if a not in off]
+    return {'to': ls(d.get('to')), 'cc': ls(d.get('cc')), 'off': not_reached(got)} if isinstance(d, dict) else {}
 
 
 @_safe

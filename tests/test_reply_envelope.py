@@ -12,7 +12,7 @@ import json, unittest
 from unittest import mock
 from fastapi.testclient import TestClient
 
-from taskuary import outbound, responder, server, verdicts
+from taskuary import events, outbound, responder, server, verdicts
 from taskuary.store import MemoryStore
 
 STYLE = '## Reply style\n\n- Two sentences, answer first.\n- Sign off: "Best,\nAlex Doyle\nNorthwind Trading"\n'
@@ -161,7 +161,7 @@ class PerConnectorEnvelopeTests(unittest.TestCase):
         self.assertTrue(out['ok'])
         self.assertNotIn('sam@vendor.example', out['sent']['to'])
         self.assertEqual(outbound.review_envelope(s, s.get_review(rv['ReviewId']))['to'], ['dana@vendor.example'])
-        said = verdicts.pressed(s, s.get_review(rv['ReviewId']), out)[1]
+        said = events.fact(s, s.get_review(rv['ReviewId']))           # what its agent is told came of the press (agenttools.card_came)
         self.assertIn('refused sam@vendor.example (550 5.1.1 no such user) - it did not reach that address', said)
         self.assertNotIn('sam@vendor.example,', said)
 

@@ -119,14 +119,14 @@ class NextLeavesAStoppedAgentInTasksTests(unittest.TestCase):
         t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'open', 'Assignee': 'agent:coding'}, 'o')
         mid = mail(s, 'export', who='Omar Keller', email='omar@northwind.example', hours=3, tid=t)
         s.add_route(mid, t, 'route', 1.0, 'triage: coding', [], 'triage')
-        s.add_transcript(t, 's1', 'I looked at the export.', agent='coding')         # its agent ran, and nothing is live behind it: it left
+        s.add_transcript(t, 's1', 'I looked at the export.', agent='coding')         # its agent ran, and nothing is live behind it: its turn is over
         settle(); s.activate_processing_reads(fixed_now=ago(0), live_state=[]); settle()
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             first = concierge.surface(s, llm=lambda *a, **k: 'never')
-            self.assertEqual((first['item']['lane'], first['item']['tid']), ('stopped', t))
+            self.assertEqual((first['item']['lane'], first['item']['tid']), ('yours', t))
             railwalk.next(s, first['item']['key'])
             now = [(i['lane'], bool(i.get('surfaced')), i['actionable']) for i in rail(s) if i.get('tid') == t]
-            self.assertEqual(now, [('stopped', False, True)], 'in its place, no Passed band')
+            self.assertEqual(now, [('yours', False, True)], 'in its place, no Passed band')
             self.assertEqual(railwalk.start(s)['item']['tid'], t)
 
 
@@ -140,7 +140,7 @@ class AStopAfterNextIsYoursTests(unittest.TestCase):
         t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'open', 'Assignee': 'agent:coding'}, 'o')
         mid = mail(s, 'export', who='Omar Keller', email='omar@northwind.example', hours=3, tid=t)
         s.add_route(mid, t, 'route', 1.0, 'triage: coding', [], 'triage')
-        s.add_transcript(t, 's1', 'I looked at the export.', agent='coding')         # its agent ran, and nothing is live behind it: it left
+        s.add_transcript(t, 's1', 'I looked at the export.', agent='coding')         # its agent ran, and nothing is live behind it: its turn is over
         settle(); s.activate_processing_reads(fixed_now=ago(0), live_state=[]); settle()
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             first = concierge.surface(s, llm=lambda *a, **k: 'never')
@@ -150,7 +150,7 @@ class AStopAfterNextIsYoursTests(unittest.TestCase):
                 s.add_worker_event({'TaskId': t, 'Sid': 's1', 'Kind': 'turn_end', 'Text': 'Done - one question for you.'})
             funnel.invalidate()
             now = [(i['lane'], bool(i.get('surfaced')), i['actionable']) for i in rail(s) if i.get('tid') == t]
-            self.assertEqual(now, [('stopped', False, True)], 'in Your task')
+            self.assertEqual(now, [('yours', False, True)], 'in Your task')
 
 
 class UrgentStaysInPlaceTests(unittest.TestCase):

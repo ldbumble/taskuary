@@ -216,14 +216,13 @@ def body(rv: dict, answer: str) -> dict:
 
 
 def expect_wakes(st, rv: dict, answer: str) -> int:
-    """How many times locked rule 3 wakes the agent for `answer` on a card no call waits on, read off the stored facts: his no - never; an act
-    that failed - once; else once where the card carries its `then` (NextStep), it is a questions card, or the agent's last turn said its job is
-    not met (end_turn's nothing_left false) - else never. A card of the task still waiting after it holds every wake (Round.one)."""
+    """How many times locked rule 3 wakes the agent for `answer` on a card no call waits on, read off the stored facts: his no - never; a press
+    that went or failed on a card the agent's own call raised - once; a card Taskuary raised itself - never. A card of the task still waiting
+    after it holds every wake (Round.one)."""
     if answer == 'dismiss': return 0
-    if answer == 'fails': return 1
-    if _act(rv) == 'questions' or str(rv.get('NextStep') or '').strip(): return 1
-    from taskuary import card
-    return int(card.met(st, rv['TaskId']) is False)
+    from taskuary import wrapup
+    by = st._one("SELECT Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action='proposed' ORDER BY Id LIMIT 1", (rv['ReviewId'],))
+    return int(bool(wrapup.agent_drafted(rv) or by and by['Actor'] not in ('taskuary', 'workflow')))
 
 
 def drawn(conv: dict, rid: int) -> dict | None:
@@ -268,7 +267,7 @@ def judge(rec: dict, rv: dict) -> list:
     n, want = len(rec['woken']), rec['expect_wakes']
     if n > 1: f('high', 'wake', f'the agent was woken {n} times for one press (locked rule 3: once)', json.dumps(rec['woken'])[:600])
     elif n != want: f('high', 'wake', f"the agent was {'woken' if n else 'not woken'}; locked rule 3 says {'once' if want else 'nobody'}"
-                       f" (then={bool(str(rv.get('NextStep') or '').strip())}, answer={a})", json.dumps(rec['woken'])[:600])
+                       f" (answer={a})", json.dumps(rec['woken'])[:600])
     return out
 
 

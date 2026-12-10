@@ -2,8 +2,9 @@
 hold risky steps on the existing proposal card). A push, a merge, a public post, a publish or a mail an agent runs from its shell is read by
 each tool's own grammar, refused to the agent and put on the task with Approve and Dismiss; Approve runs that exact command in the folder it
 was held in and tells the agent; Dismiss tells it no. Everything else passes at once. Invented Northwind repositories only (CLAUDE.md)."""
-import json, os, unittest
+import json, os, subprocess, unittest
 import pytest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1837,8 +1838,17 @@ def test_a_walled_clone_of_a_connected_private_repo_runs_with_its_sign_in_and_no
     [(argv, env)] = ran
     assert argv[-2:] == ['clone', 'https://github.com/northwind/ledger.git'], argv
     cfg = {env[f'GIT_CONFIG_KEY_{i}']: env[f'GIT_CONFIG_VALUE_{i}'] for i in range(int(env['GIT_CONFIG_COUNT']))}
-    assert cfg['http.https://github.com/.extraHeader'].startswith('Authorization: Basic ') and cfg['protocol.file.allow'] == 'never', cfg
+    assert cfg['protocol.file.allow'] == 'never', cfg
+    # ...FOR THAT REPOSITORY AND NO OTHER, as git itself matches it (the owner, 2026-12-10: "scoped to the task's repo"; the header was the whole
+    # host's, so a redirect or a second remote in that run was sent his sign-in for a repo he never named)
+    sent = lambda url: subprocess.run(['git', 'config', '--get-urlmatch', 'http.extraHeader', url], env=env, cwd=work, capture_output=True, text=True).stdout
+    for mine in ('https://github.com/northwind/ledger.git', 'https://github.com/northwind/ledger.git/info/refs?service=git-upload-pack'):
+        assert sent(mine).startswith('Authorization: Basic '), mine
+    for other in ('https://github.com/northwind/portal.git', 'https://github.com/northwind/ledger-archive.git', 'https://github.com/someone/ledger.git',
+                  'https://github.com/', 'https://vendor.example/northwind/ledger.git', 'http://github.com/northwind/ledger.git'):
+        assert sent(other) == '', f'{other} is not the repository this run reaches: no sign-in is sent there'
     assert KEY not in ' '.join(argv) and KEY not in r, 'never on its command line, never in its answer'
+    assert not [str(f) for f in Path(work).rglob('*') if f.is_file() and KEY.encode() in f.read_bytes()], 'and in no file under its folder'
     assert not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,)), 'a read is no card'
     # ...a fetch in a checkout of it the same; one of a host nobody connected runs in the wall, as before
     ran.clear()

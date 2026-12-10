@@ -1000,14 +1000,17 @@ def hosts(store, tid) -> list:
 def sign_in(store, tid, url: str, card: dict = None) -> dict:
     """THE ONE DOOR HIS CODE HOST'S SIGN-IN GOES TO GIT BY: {git config key: value} for one run that reaches `url` over https, from the connected
     code-host card the task may use that reaches its host (its repo's own card first) - handed in the run's env, never in a repo's config, a file
-    or anything said. {} where none reaches it. `card`: that card's, whichever host it reaches."""
+    or anything said. {} where none reaches it. `card`: that card's, whichever host it reaches.
+    ...FOR THAT ONE REPOSITORY, NEVER ITS WHOLE HOST (the owner, 2026-12-10: "scoped to the task's repo"): the key is the run's own URL, which git
+    matches on host and whole path - a redirect, a submodule or a second remote on the same host in that run is sent nothing."""
     import base64
     host, repo = host_repo(url)
     if not str(url).lower().startswith('https://') or not host: return {}
     own = (repo_card(store, repo, host) or {}).get('ConnectorId')
     got = [card] if card else sorted((c for c in hosts(store, tid) if card_host(c) == host), key=lambda c: c['ConnectorId'] != own)
     c = next((x for x in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got) if x and x.get('Secret')), None)
-    return {f'http.https://{host}/.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
+    at = re.split(r'[?#]', str(url).strip())[0].rstrip('/')
+    return {f'http.{at}.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
             'credential.helper': ''} if c else {}
 
 

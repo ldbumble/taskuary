@@ -846,7 +846,7 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
                     assert rv, (road, kind)
                     if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
-                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.holding(at=(s, tid)), 'held by another process'
+                    else: assert not presswait.holding(at=(s, tid)), 'no call of this process waits at it: its row reads gone'
                     with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
                         d = chatlog.serve(s, tid)
                         turns = [x.get('state') for x in d['items'] if x['kind'] == 'turn']

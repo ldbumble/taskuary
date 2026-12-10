@@ -430,7 +430,7 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     # ...NOR UNDER A CALL OF IT HELD AT HIS CARD (agenttools.held, the owner 2026-12-01): his press may come days later, and is that call's answer
     from taskuary import presswait
     rid, done = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'}), threading.Event()
-    th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
+    th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set, at=(s, tid)), daemon=True); th.start()
     assert until(lambda: presswait.holding(rid), 5)
     try: assert t.idle_why() == 'a call of it waits for his press' and general.idle_sweep() == [] and t.alive
     finally: done.set(); presswait.moved(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')

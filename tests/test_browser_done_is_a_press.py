@@ -277,7 +277,7 @@ class DoneIsAPress(unittest.TestCase):
         t, got = self.held_hand_over('tick the "I\'m not a robot" box')
         rid = self.open()
         self.assertEqual(len(rid), 1)
-        self.assertTrue(until(lambda: __import__('taskuary.presswait', fromlist=['x']).task_held(self.s, self.tid), 5), 'held at its card')
+        self.assertTrue(until(lambda: __import__('taskuary.presswait', fromlist=['x']).holding(at=(self.s, self.tid)), 5), 'held at its card')
         self.assertTrue(t.is_alive() and not got, 'the call waits at its card'); self.assertEqual(self.told, [], 'nobody is woken')
         ws.answer(self.s, self.tid, rid[0], '', press=True)
         t.join(10)
@@ -403,7 +403,7 @@ class DoneIsAPress(unittest.TestCase):
         chat = general.GeneralSession.__new__(general.GeneralSession)
         chat.store, chat.task_id, chat.sid, chat.alive, chat.busy = self.s, self.tid, 'run1', True, True
         rid, done = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'}), threading.Event()
-        th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
+        th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set, at=(self.s, self.tid)), daemon=True); th.start()
         try:
             until(lambda: presswait.holding(rid), 5)
             with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': chat}, clear=True), \

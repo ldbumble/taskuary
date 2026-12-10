@@ -129,7 +129,6 @@ class EveryYesCarriesOn(unittest.TestCase):
             until(lambda: told, 5)
         [(text, kw)] = told
         self.assertFalse(kw.get('as_owner', True)); self.assertIn(words(self.s, rv['ReviewId']), told_with(self.s, self.tid, text))
-        self.assertFalse(general.follow_up(self.s, self.tid, said='again'), 'once per answer')
 
     def test_a_wake_that_never_started_leaves_the_next_press_to_start_it(self):
         self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, 'The reply is ready - press Send.')

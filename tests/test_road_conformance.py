@@ -350,7 +350,7 @@ def test_a_card_logged_before_the_turn_its_held_call_opens_stands_in_that_turn()
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'git push', 'wait': 'tok-first'})})
     chatlog.advance(s, tid)
     assert s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')), 'the card is logged before the hold begins'
-    assert turnend.hold(s, tid, rid) and turnend.held(s, tid) == rid
+    assert turnend.held(s, tid) == rid, 'the raise wrote what its turn is held at, with the card'
     turns = [x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn']
     assert turns and turns[-1]['state'] == 'working', 'the turn holding at the card is drawn'
     assert [c.get('review') for c in turns[-1].get('cards') or []] == [rid], 'and the card stands in it'

@@ -2,6 +2,7 @@
 never 2 agents"). A warm agent used to take every quick or normal task first, wrote to the owner ("that takes many steps, so it can't be
 done here") and handed on to a full agent that restarted half a minute later: two voices, the first often untrue, the work late. Now
 every general task starts its own agent at once, and triage's class picks the gear it runs on (brainroute) - nothing else."""
+from taskuary.card import waiting_row
 import json, threading, time
 from unittest import mock
 from taskuary import brainroute, general, ingest, llm, selfclose, senders, terminal, workerstate as ws, turnend
@@ -278,7 +279,7 @@ def test_a_turn_writes_its_hand_over_down_so_a_draft_the_owner_answered_past_is_
         finally: turnend.unstart(s, tid)
     assert seen == [('superseded', True)], seen
     assert not general.working(s, tid)
-    assert proposals.passed(s.get_review(rv['ReviewId'])) and conversation.heard(s, tid, 'mail', [own]) and not s.waiting_on_owner(tid)
+    assert proposals.passed(s.get_review(rv['ReviewId'])) and conversation.heard(s, tid, 'mail', [own]) and not waiting_row(s, tid)
 
 @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
 def test_a_turn_that_ends_with_the_reply_owed_and_unwritten_draws_no_card_and_the_task_says_a_reply_is_owed():

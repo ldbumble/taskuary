@@ -252,7 +252,7 @@ def front_review(store, tid) -> dict:
     """The review row of the card in front that waits for HIS press now - {} where none does: nothing waits, the front is no review (the
     landing question, a stranger's Trust), or his press already handed it to the agent."""
     c = front(store, tid, asks=False)
-    return dict(c['row']) if c and c.get('row') and c['state'] == 'pending' else {}
+    return dict(c['row']) if c and c.get('row') and c['state'] == 'pending' and on_row(store, tid) & set(c['rids']) else {}     # ...and waits in its chat
 
 
 def pending(store, tid, sort: str) -> dict | None:
@@ -614,9 +614,8 @@ def _aside(store, r: dict, mark: str) -> str:
 
 
 def on_row(store, tid) -> set:
-    """WHAT WAITS ON HIS PRESS IN TASK `tid`'S CHAT, as the ids its card row stands for (cardrow.waiting - THE ONE STATE: the reviews of the
-    pending card row, or cardqueue.LAND for the landing question's) - empty where no card waits. The header, the rail, the phone and every
-    road that lights a press read whether a card waits here, as the chat draws it; a review's own Status says what the card says, never that."""
+    """WHAT WAITS ON HIS PRESS IN TASK `tid`'S CHAT: the review ids of its pending card row (cardrow.waiting - THE ONE STATE), cardqueue.LAND for the
+    landing question's, empty where none waits. The header, the rail and the phone read WHETHER a card waits here; a review says only what it says."""
     from . import cardrow
     if not tid or not (c := cardrow.waiting(store, int(tid))): return set()
     if c['Key'].startswith('land:'): return {cq.LAND}
@@ -624,9 +623,8 @@ def on_row(store, tid) -> set:
 
 
 def waiting_row(store, tid, kinds=()) -> dict | None:
-    """THE NEWEST CARD THAT STANDS FOR HIS PRESS ON TASK `tid` - the review row (its words, its kind) of the card that waits in its chat
-    (on_row), or None: never one kept behind another, never one the chat moved past - their rows do not read pending. `kinds` narrows it
-    (('draft', 'draft_reply'): the reply)."""
+    """THE NEWEST CARD THAT STANDS FOR HIS PRESS ON TASK `tid` - the review row (its words, its kind) of the card that waits in its chat (on_row),
+    or None: one kept behind another or passed by the chat has no pending row. `kinds` narrows it (('draft', 'draft_reply'): the reply)."""
     rs = [r for i in sorted(on_row(store, tid) - {cq.LAND}, reverse=True) if (r := store.get_review(i)) and r['Status'] == 'pending']
     return next((r for r in rs if not kinds or r['Kind'] in kinds), None)
 

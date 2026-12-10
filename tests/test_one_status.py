@@ -3,6 +3,7 @@ anything runs for it now (`working`), whether it is his move (`on_you`) and the 
 the rail's row, the header, the phone, the Assistant's list and the Advisor. Each case below is a state the surfaces once said their own way.
 The owner's task 1536 (2026-12-02) is pinned twice: "agent working 11m · Thinking..." over a turn that only waited on a card the chat had
 moved past, and "An agent is working on this" with no hand over a push held for his press while the agent's other steps ran. Invented people."""
+from taskuary.card import waiting_row
 import json, threading, time
 from unittest import mock
 
@@ -319,7 +320,7 @@ def test_whether_a_card_waits_is_its_chats_card_row_on_the_header_the_rail_and_t
         # ...the chat moved past its card: the row reads passed, its review still pending until an agent hears the line
         s._exec("UPDATE chatlog SET State='passed' WHERE TaskId=? AND Key=?", (tid, f'r:{rid}')); taskstate._KEPT.pop(s, None)
         assert s.get_review(rid)['Status'] == 'pending' and cardrow.waiting(s, tid) is None
-        assert card.waiting_row(s, tid) is None and s.waiting_on_owner(tid) is None
+        assert card.waiting_row(s, tid) is None and waiting_row(s, tid) is None
         got = keys()
         assert len(set(got.values())) == 1 and 'approve' not in got.values(), got
         assert taskstate.standing(s, tid)['rids'] == [], 'where it stands names no card the chat does not light'

@@ -41,9 +41,8 @@ def _general_waiting(store, t) -> bool:
 
 
 def his_press(store, tid) -> dict | None:
-    """THE CARD THAT WAITS FOR HIS PRESS ON TASK `tid`, FOR ITS STATE - its review row, read off the card row its chat draws (card.waiting_row:
-    whether one waits is that row's, never a review's Status). The one stated exception: a reply owed that holds no words is no card and has no
-    row, by his rule (conversation.unwritten) - that it is owed is the task's own fact (`owed`), read off its record here and nowhere else."""
+    """THE CARD THAT WAITS FOR HIS PRESS ON TASK `tid`, FOR ITS STATE: the review of the card row its chat draws (card.waiting_row). The one exception:
+    a reply owed that holds no words is no card and has no row, by his rule (conversation.unwritten) - the task's own fact (`owed`), read here only."""
     from .conversation import unwritten
     return card.waiting_row(store, tid) or (r if tid and (r := store.pending_review(int(tid))) and unwritten(r) else None)
 
@@ -142,8 +141,7 @@ def _standing(store, tid, key: str = None) -> dict:
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
     if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
-    # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
-    # ...and WHETHER a card of the line waits is its chat's card row (card.on_row - the one state the chat draws): the line says what it says
+    # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
     on = card.on_row(store, tid)
     mine = [c for c in card.waiting(store, tid) if c['state'] == 'failed' or c['state'] == 'pending' and
             (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]

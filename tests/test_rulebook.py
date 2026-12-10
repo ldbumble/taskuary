@@ -8,7 +8,7 @@ from taskuary import card
 from datetime import date, datetime, timedelta
 from unittest import mock
 import pytest
-from taskuary import assistant, calwrite, concierge, faults, funnel, lanes, remote_assistant, rulebook, terminal, words
+from taskuary import assistant, calwrite, chatlog, concierge, faults, funnel, lanes, remote_assistant, rulebook, terminal, words
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 from tests import state_world as C
@@ -318,7 +318,7 @@ def test_a_draft_says_what_leaves_with_it(s):
     said - no dialog, nothing held. A plain reply to the thread's own people says nothing. Addresses and files, never words."""
     t, m, it = _asked(s, 'Q3 accruals')
     f, V = Factory(s), _verbs('approve', 'redraft')
-    rv = f.review(t, m, draft='Here are the Q3 accruals.')
+    rv = f.review(t, m, draft='Here are the Q3 accruals.'); chatlog.settled()
     set_env = lambda env: s._exec('UPDATE review SET Deliver=? WHERE ReviewId=?', (json.dumps(env), rv))
     assert rulebook.facts(s, it, V) == {'state': 'draft_ready', 'line': ''}, 'a reply to whom wrote: nothing to say'
     set_env({'kind': 'reply', 'to': ['erin@northwind.example'], 'cc': ['dana@vendor.example']})

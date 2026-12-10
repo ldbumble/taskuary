@@ -2,6 +2,7 @@
 hold risky steps on the existing proposal card). A push, a merge, a public post, a publish or a mail an agent runs from its shell is read by
 each tool's own grammar, refused to the agent and put on the task with Approve and Dismiss; Approve runs that exact command in the folder it
 was held in and tells the agent; Dismiss tells it no. Everything else passes at once. Invented Northwind repositories only (CLAUDE.md)."""
+from taskuary.card import waiting_row
 import json, os, unittest
 import pytest
 from types import SimpleNamespace
@@ -927,7 +928,7 @@ class ReadingOutside(unittest.TestCase):
             queue = cardqueue.state(self.s, self.tid)
             self.assertNotIn(gone2, [x for u in queue['units'] for x in u['rids']])
             self.assertNotIn(gone2, [r['ReviewId'] for r in self.s.waiting_reviews()])
-            self.assertIsNone(self.s.waiting_on_owner(self.tid))
+            self.assertIsNone(waiting_row(self.s, self.tid))
             self.assertIsNone(taskstate.his_press(self.s, self.tid))
         self.assertNotIn(gone, cards); self.assertNotIn(gone2, cards)
         self.assertIn(kept, cards); self.assertIn(both, cards); self.assertIn(allowed, cards)

@@ -36,7 +36,7 @@ CAP = 12000                                         # one result; past it the ag
 
 _S = lambda props, need=(): {'type': 'object', 'properties': props, 'required': list(need)}
 _STR, _INT = {'type': 'string'}, {'type': 'integer'}
-_ATTACH = {'type': 'array', 'items': _STR, 'description': 'files in your task folder, or "attachment 12" of this task\'s mail'}
+_ATTACH = {'type': 'array', 'items': _STR, 'description': 'files by path, wherever you may read them, or "attachment 12" of this task\'s mail'}
 
 # name -> (cls, description, input schema, door). Descriptions say what the tool reads, where from, and what it never does.
 # the `show` tool's worked example, read through the guide tool (guides.py) instead of riding in every tools/list (2026-11-09)
@@ -266,7 +266,7 @@ TOOLS = {
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
     'sign_form': ('own', "Fill and sign a PDF form with the owner's saved signature: `attachment` (an id on this task) or `file` (a "
-                         "PDF in your folder). `fields`: {name: value} (a box: \"yes\"); `sign`: {\"field\": name}, {\"near\": \"Parent "
+                         "PDF by path). `fields`: {name: value} (a box: \"yes\"); `sign`: {\"field\": name}, {\"near\": \"Parent "
                          "signature\"} (the words by a flat form's line) or {\"page\": 1, \"box\": [x, y, width, height]} (points from the"
                          " bottom left); `date`: true writes today's date beside it, or a field name. The signed copy lands in your "
                          "folder and shows in the chat; the reply carries it in `attach`. With no signature saved, nothing is signed"
@@ -319,7 +319,7 @@ TOOLS = {
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'post: a tab a network, each its own press: {network}, or with its own text, media, subreddit, title'},
-                    'media': {'type': 'string', 'description': 'post: a picture or video in your task folder'}, 'link': _STR,
+                    'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
                     'title': _STR, 'skill': _STR, 'routine': _STR, 'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),

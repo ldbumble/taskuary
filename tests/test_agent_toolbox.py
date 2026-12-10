@@ -1234,6 +1234,21 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             p = json.loads(self.cards()[-1]['DraftText'])
             self.assertEqual((p.get('image'), 'media' in p), ('tools-compared.png', False), name)
 
+    def test_a_video_found_outside_the_task_folder_rides_on_the_post_card_and_the_tool_says_it_may(self):
+        """A real walk, 2026-12-10: asked for a post around a video whose attached path was gone, a Codex agent found the same clip in one of his
+        repositories, reviewed it - and asked him to attach it, because propose's `media` and `attach` read "in your task folder". The card takes
+        a file from anywhere its agent may read (outputs.take); the tool says so, and a full path outside the folder rides on the card."""
+        import tempfile
+        from pathlib import Path
+        from taskuary import outputs
+        with tempfile.TemporaryDirectory() as repo:
+            clip = Path(repo) / 'docs' / 'demo' / 'scheduling-tour.png'; clip.parent.mkdir(parents=True); clip.write_bytes(self.PNG + b'repo')
+            said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='Finding a time, by email.', media=str(clip))
+            self.assertFalse(err, said)
+            self.assertEqual((self.d / json.loads(self.cards()[-1]['DraftText'])['image']).read_bytes(), self.PNG + b'repo')
+        p = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}['propose']['inputSchema']['properties']
+        for f in (p['media'], p['attach']): self.assertNotIn('task folder', f['description'], 'a file it may read anywhere is never told to be moved first')
+
     def test_a_post_with_no_words_is_never_a_card_and_its_agent_is_told_what_it_lacks(self):
         """Walk 25, 2026-11-26: a LinkedIn card went up with a video and an empty box, its Post off - he had to write the post himself before
         he could press. A card that cannot be pressed is never shown (the locked rule 1): the agent is answered with the exact fix."""

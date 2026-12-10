@@ -1407,7 +1407,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X', 'Reddit'])
             self.assertIn('one card with a tab each, 3 of them', said)
             # ...and says the one wake as it is (locked rule 3): a failed tab is heard once all are settled, never at once
-            self.assertIn('no press on one tab wakes you', said); self.assertNotIn('at once', said)
+            self.assertIn('one card with a tab each', said); self.assertNotIn('at once', said); self.assertNotIn('wake', said)
             out = verdicts.decide(self.s, rvs[0], 'approve', 'We compared three tools - his words.')
         self.assertTrue(out['ok'], out); self.assertEqual(ran, [('linkedin_post', 'We compared three tools - his words.')], 'that tab alone')
         self.assertEqual([self.s.get_review(r['ReviewId'])['Status'] for r in rvs[1:]], ['pending', 'pending'])

@@ -903,6 +903,9 @@ def held(store, tid, out, raised: list, s):
     # has waited at a card, what it said before is over, settled or not
     waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
     if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None and not waited: return out
+    # ...and a call of many (`items`) is answered once, each item's own result in it, from its card's record (bulkcard.answer)
+    from . import bulkcard
+    if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)
     return came(store, cand, said, {k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got})
 def came(store, rids, said: str = None, base: dict = None) -> str:
     """A HELD CALL'S ONE ANSWER: `done`, each card's state as its record holds it (card.state_of) - a card his press settled read by its verdict,
@@ -1188,7 +1191,8 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         with (card.raising(store, tid, then, todo, found, sources) if cards else contextlib.nullcontext()):
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
-                with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
+                # ...and its rows land together (store.one_write): no read meets one of five, or a row before it carries its card (its Batch)
+                with chatlog.filing(store, tid), store.one_write(): out = _many(store, tid, name, args, doors)
             else: out = _call(store, tid, name, args, doors, skip)
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
@@ -1238,6 +1242,7 @@ for _t in TOOLS.values():
         # ...NAMED FOR WHEN IT RUNS (the design audit, 2026-11-27: `then` read as "then, once they reply"): `then` is still read, for a saved session
         _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press (a wait: check_back)'}
         _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does; his press ticks it"}
+        _t[2]['properties'].setdefault('items', ITEMS)           # ...and one act for many, on every tool that raises a card (_card_call)
 # ...AND WHAT THE AGENT FOUND RIDES ON THE CARD THAT HOLDS IT (the owner's written OK, 2026-12-09: "yes do both"; the replays: an agent read
 # the prices, the connection's state and that no wallet was set, asked for the address - and, held at that question, he never heard any of it):
 # every call that raises a card or a question takes `found`, kept on the card's record (card.raising) and drawn as the agent's words above it
@@ -1340,12 +1345,12 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
     bulk = len(mine) > 1 and not cardqueue.is_set(bulkcard.rows(store, key))
     n = len(stand) - len(alone)
-    card = ('They stand as ONE card: the owner does them all with one press; you hear the whole run once.' if bulk
+    card = ('They stand as ONE card: the owner does them all with one press.' if bulk
             else f'ONE card stands of the {k} items given: each wrote that same card, and its words are those of the last item - versions of one '
                  'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused) - len(alone)) > 1
             else 'It stands as one card; the rest were refused.' if n == 1 and refused
             else 'It stands as one card.' if n == 1
-            else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order; no press on one tab wakes you; once every tab is settled - posted, failed or dismissed - you are woken once, if one failed or you gave after_press.')
+            else f'They stand as one card with a tab each, {n} of them: the owner sees and presses each, in any order.')
     if alone:
         own = ', then '.join(tags[r] for r in alone)
         card = ((f"{', '.join(tags[r] for r in mine)}: {card} " if n else '')

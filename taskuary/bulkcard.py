@@ -163,6 +163,30 @@ def _said(v: dict | None, why: str) -> str:
     return v['words'] if v['error'] or v['state'] != 'pending' else f"{v['words'].rstrip('.')} - {why}."
 
 
+HIS_NO, AGAIN, WAITS = 'his no stands - call again with this item only if he asks', 'fix what it says and call again with this item', 'it waits on its card for his press'
+def answer(store, rids) -> dict | None:
+    """ONE CALL OF MANY, ONE ANSWER (the owner, 2026-12-09: "For approval to delete something it asks 20 times"): what the call that raised the
+    cards `rids` in one go is answered once they are settled - how many went, and under `results` each item in the order given, named (its
+    command, whom it goes to, what it does) with what came of it as its own card's record has it (card.view): done, or not done with why
+    and the way on. None for a call that raised one card."""
+    from . import card, cardqueue
+    from .proposals import cut
+    rs = [r for r in map(store.get_review, sorted(x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
+    if len(rs) < 2 or not any(r.get('Batch') for r in rs): return None
+    def name(r):
+        p = cardqueue._p(r) if r.get('Kind') == 'action' else {}
+        return f"`{str(p['command'])[:200]}`" if p.get('action') == 'shell_act' and p.get('command') else cardqueue.what(store, {'rids': [r['ReviewId']], 'rows': [{**r, 'Batch': None}]}, True)
+    res, bad = [], []
+    for r in rs:
+        v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
+        if v['state'] == 'done' and v['verb'] != 'no': res.append({'done': said}); continue
+        bad.append(name(r)); res.append({'not_done': said, 'next': WAITS if v['state'] in ('pending', 'pressed') else HIS_NO if v['state'] == 'done' else AGAIN})
+    n, k = len(rs), len(rs) - len(bad)
+    return {**({'done': f'{k} of {n} done'} if k else {}),
+            **({'not_done': cut(f"{len(bad)} of {n} not done: {'; '.join(bad)}", 400), 'next': 'each one\'s own result says why, and its way on'} if bad else {}),
+            'review': rs[0]['ReviewId'], 'results': res}
+
+
 def told(store, key: str, st: dict, actor: str = 'owner') -> str:
     "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line."
     from . import general

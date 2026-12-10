@@ -2784,6 +2784,9 @@ def _task_detail(task_id: int, rev: str = '', whole: bool = False):
             # The detail page only needs lifecycle here; its terminal pane loads its own rich data.
             # Do not block selecting a task on git status.
             'session': session,
+            # ...and THE SESSION ITS PAGE HOLDS, live or ended (hub_term.for_task `ended`): the page asked the list of every session beside
+            # each task it opened, to find this one row (the walk of 2026-12-10)
+            'term': session or hub_term.for_task(task_id, details=False, ended=True),
             # ...and a start UNDER WAY before it has a session (turnend.starting: a Continue, a carried-on turn), or one waiting
             # on a free agent slot: the Agent section says "Starting…" or "Waiting its turn" at once, not when the session first speaks (2026-11-04)
             'starting': turnend.starting(store, task_id),
@@ -3088,8 +3091,7 @@ def task_open(task_id: int, ahead: bool = False):
     what a task's words make it (origin.judge) are the pass every write queues (advance_soon); what it writes reaches the page as every write
     does (task-changed)."""
     out = _open_read(task_id)
-    if ahead: return out        # ...the rail's read of a row nobody has opened (taskDetail.warmTasks): the same answer, and no touch
-    if demo.enabled(): demo.scene_opened(store, task_id)
+    if ahead: return out        # ...a row nobody has opened - the rail's own read, the pointer over it (taskDetail): the same answer, and no touch
     assistant_seen(task_id)
     return out
 
@@ -3285,8 +3287,10 @@ def desktop_status():
 
 @app.post('/api/tasks/{task_id}/assistant/seen')
 def assistant_seen(task_id: int):
-    """The task is on screen (the page posts every 60 s while it is open): its agent's CLI stays open - nothing here starts one."""
+    """The task is on screen - its open read, the walk's move that put it on the table (_walk_answer), then the page's post every 60 s while it
+    is open: its agent's CLI stays open - nothing here starts one."""
     from . import clipool, general
+    if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene: it starts once its task is on screen
     if (s := general.session_for(task_id)): s.seen = time.time()       # ...and its session is not idled out from under the owner (idle_out)
     return {'warm': clipool.touch(f'general:{task_id}') > 0}
 
@@ -7716,6 +7720,9 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     if (body.light or not pile) and isinstance(out.get('walk'), dict):
         try: out = {**out, 'walk': {**out['walk'], **railwalk.peek(store, ACTOR)}}
         except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
+    # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
+    # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
+    if str(tid := (out.get('item') or {}).get('tid') or '').isdigit(): assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
     # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
     return _encoded({**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})})
 

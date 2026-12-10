@@ -3,7 +3,7 @@ it rechecks it but is no longer applicable. since if anything changes it comes i
 all that"). A change reaches a task through its own write - an arrival, an agent's turn, his press - and is pushed to the page. Opening, viewing
 and polling a task of every kind on the cold rail's filled home therefore writes nothing: no hold judged again, no card rebuilt, no CLI log caught
 up, no browser step re-checked. Invented people only."""
-import re
+import json, re, time
 import pytest
 from fastapi.testclient import TestClient
 
@@ -63,3 +63,40 @@ def test_opening_a_task_is_a_small_constant_read(desk, monkeypatch):
     n = _count(s, monkeypatch, lambda: c.get(f'/api/tasks/{tid}/open').raise_for_status())
     print(f'open: {n} statements')
     assert n < 200, f'opening a 60-line task ran {n} statements'
+
+
+class _Ses:
+    "A session of the terminal hub's, as its list reads one: live, or ended and still listed."
+    subs = ()
+    def __init__(self, sid, tid, alive): self.sid, self.task_id, self.alive, self.started, self.ended = sid, tid, alive, time.time(), 0 if alive else time.time()
+    def info(self, tail=0, details=True): return {'sid': self.sid, 'taskId': self.task_id, 'alive': self.alive, 'mode': 'pty'}
+
+
+def test_the_open_brings_the_tasks_session_so_its_page_asks_for_no_list(desk, monkeypatch):
+    """A COLD OPEN WAS 5-8 REQUESTS (the walk of 2026-12-10): beside the open the page asked the list of EVERY session, to find the one of the task
+    it had just read - the live one, else one that ended and still holds what Done and Pause need. It is a fact of the task: its read says it."""
+    from taskuary import terminal
+    s, tid, *_ = desk
+    other = s.create_task({'Title': 'Another task', 'Kind': 'coding', 'Status': 'open'}, 'owner')
+    monkeypatch.setattr(terminal, 'SESSIONS', {'o1': _Ses('o1', other, True)})
+    assert c.get(f'/api/tasks/{tid}/open').json()['task']['term'] is None, 'no session: said, never left unknown'
+    terminal.SESSIONS['e1'] = _Ses('e1', tid, False)
+    assert c.get(f'/api/tasks/{tid}/open').json()['task']['term']['sid'] == 'e1', 'the one that ended, still listed'
+    terminal.SESSIONS['l1'] = _Ses('l1', tid, True)
+    got = c.get(f'/api/tasks/{tid}/open').json()['task']
+    assert got['term']['sid'] == 'l1' and got['session']['sid'] == 'l1', 'the live one first, as the list picked it'
+    assert c.get(f'/api/tasks/{tid}').json()['term']['sid'] == 'l1', "the same fact on the task's own read"
+
+
+def test_a_walk_move_onto_a_task_is_the_touch_that_keeps_its_agent_open(desk, monkeypatch):
+    """...AND THE TOUCH RIDES THE PRESS: a rail row read ahead is opened by the walk's move alone, so the move itself says the task is on screen
+    (assistant_seen) and answers that it did - the page posted it as a request of its own beside every open."""
+    s, tid, *_ = desk
+    seen = []
+    monkeypatch.setattr(server, 'assistant_seen', lambda t: seen.append(t) or {'warm': False})
+    out = json.loads(server._walk_answer({'item': {'tid': tid, 'key': f'task:{tid}'}}, server.RailWalkBody(light=True), along=False).body)
+    assert seen == [tid] and out['seen'] == tid
+    out = json.loads(server._walk_answer({'item': {'key': 'msg:9'}}, server.RailWalkBody(light=True), along=False).body)
+    assert seen == [tid] and 'seen' not in out, 'a row that is no task touches nothing'
+    seen.clear(); c.get(f'/api/tasks/{tid}/open', params={'ahead': 1}); assert seen == [], 'a read ahead touches nothing'
+    c.get(f'/api/tasks/{tid}/open'); assert seen == [tid], 'the open itself does'

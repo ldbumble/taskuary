@@ -105,8 +105,11 @@ const ROW = (tid) => `[data-tq-rail] .tq-pile-row[data-tq-tid="${tid}"] .card`;
 async function railOpen(tid, e) {
   const row = await page.$(ROW(tid));
   if (!row) { e.diverged.push({ at: now(), said: `task ${tid} had no row on the rail to click: opened by its address` }); return open(tid, "task open (no rail row)"); }
-  await row.evaluate((r) => r.scrollIntoView({ block: "center" })); const t = Date.now();
-  await cut(row.click(), 30000, "rail click").catch(() => row.evaluate((r) => r.click()));
+  await row.evaluate((r) => r.scrollIntoView({ block: "center" })); await sleep(300);
+  // ...a row the rail drew again after the scroll is a new element: a click on the old one goes nowhere - said, so a lost click is the rail's
+  if (!(await row.evaluate((r) => r.isConnected))) e.diverged.push({ at: now(), said: `task ${tid}'s rail row was drawn again under the click (its element replaced within 300 ms of a scroll)` });
+  const t = Date.now();
+  await cut(page.click(ROW(tid), { timeout: 15000 }), 30000, "rail click").catch((x) => e.diverged.push({ at: now(), said: `rail click on ${tid} failed: ${String(x.message || x).slice(0, 200)}` }));
   speed.push({ what: "rail open", task: tid, at: t / 1000, ...await drawnBy(t, drawnIn(tid)) });
   try { await page.waitForSelector(`${PAGE(tid)} .tq-aui-viewport`, { timeout: 20000 }); } catch {} await sleep(1500); }
 let nshot = 0;

@@ -499,7 +499,7 @@ def drain(store):
             from . import general
             # ...A TURN OWED TO AN AGENT AT WORK IS ITS OWN TURN'S END'S TO RUN (general.to_agent): it holds the session already, so it waits
             # for no room and is passed by while that turn works - the turn's end drains again (freed)
-            if q.get('Turn') and general.at_work(store, q['TaskId']): continue
+            if q.get('Turn') == general.TURN_OWED and general.at_work(store, q['TaskId']): continue
             if not (q.get('Turn') and general.session_for(q['TaskId'])) and not has_room(store): return      # a capacity wait is not an attempt (PW-086)
             # ...a queued TURN is a stopped agent's next one (general.to_agent): a task waiting on someone still hears it, and an
             # assistant the owner opened meanwhile takes it next - only a coding session already open makes it moot

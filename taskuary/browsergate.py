@@ -1332,14 +1332,15 @@ def held(store, tid, sid: str) -> list:
 # ── WHOSE TAB IT IS: ONE RECORD (walk 9, 2026-11-23: the agent handed him a robot check on one tab, an Approve on another card was taken as the
 # hand-over's answer and closed it, and the browser went with the turn - his page was gone while the agent's last words still promised it).
 # A tab is the agent's unless a step on it waits on the owner: a step held for his press (its card names the tab) or one handed to him
-# (hand_over - HANDS names the tab). Until his press or his I'm done that tab is his: the gate refuses every command that would move, reload
+# (hand_over - its step card names the tab: pagestep.hand). Until his press or his I'm done that tab is his: the gate refuses every command that would move, reload
 # or close it (_check) and the agent works in a new tab; the session is not idled out from under it (general.page_needs_owner). ────────────
 def owner_tabs(store, tid, sid: str) -> dict:
     "{tab id: the site whose step waits on the owner there} for session `sid` on task `tid` - '' keys a held step whose card named no tab."
     out = {str(p.get('tab') or ''): str(p.get('name') or p.get('site') or 'its page') for p in held(store, tid, sid)}
-    with _HANDS_LOCK: hands = [(rid, h) for rid, h in HANDS.items() if str(h.get('sid')) == str(sid) and str(h.get('tid')) == str(tid)]
-    for rid, h in hands:
-        if _waits(store, int(tid), sid, rid): out.setdefault(str(h.get('tab') or ''), str(h.get('site') or 'its page'))
+    from . import pagestep
+    for rid in pagestep.requests(store, tid) if store and tid else ():
+        if (h := hand(store, tid, rid)).get('at') and h['sid'] == str(sid) and _waits(store, int(tid), sid, rid):
+            out.setdefault(str(h.get('tab') or ''), str(h.get('site') or 'its page'))
     return out
 
 
@@ -1661,8 +1662,11 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
 # what only he can do there; Taskuary watches it move on and tells the agent.
 PRESS_FOR, PRESS_EVERY = 30 * 60, 1.5
 PRESS_STEADY = 2                # readings in a row past the step: a page mid-navigation reads as anything for a moment
-HANDS = {}                      # request id -> {tid, sid, what, site, tab}: what the agent is told when it closes - memory only
-_HANDS_LOCK = threading.Lock()
+HANDS: dict = {}                # holds nothing: the locked contract tests' setup clears it by name (gone with the owner's OK to touch them)
+def hand(store, tid, rid: str) -> dict:
+    "The hand-over `rid` as its step card keeps it - the one stored record (pagestep.hand)."
+    from . import pagestep
+    return pagestep.hand(store, tid, rid)
 # what the watch reads of the page: where it is, its title, whether the control the agent named is still on it (by its own name), and the
 # boxes and frames it shows - a form or a challenge gone from it is the step done, wherever the page stays
 LOOK = r"""((name) => { %s
@@ -1701,8 +1705,9 @@ def watch_turn(store, tid: int, sid: str, rid: str, what: str, site: str, watch=
     """A step only the owner can do on the page - a captcha, a card number (browserview.your_turn) - watched as a press is (the owner,
     2026-11-05: "if we need the user we should wait for them to do it"): when the page moves on, the agent hears it and goes on. Done stays."""
     if watch is ...: watch = globals()['watch']
-    from . import browserview
-    with _HANDS_LOCK: HANDS[rid] = {'tid': tid, 'sid': str(sid), 'what': what, 'site': site, 'tab': browserview.active_tab(sid), 'at': time.time()}
+    from . import browserview, pagestep
+    pagestep.sync(store, tid)                               # ...its card stands (the one raise), and takes what this hand-over is
+    pagestep.handed(store, tid, rid, sid=str(sid), what=what, site=site, tab=browserview.active_tab(sid), at=time.time())
     if watch: threading.Thread(target=watch, args=(store, tid, sid, rid), daemon=True, name=f'turn-watch-{tid}').start()
 
 
@@ -1724,27 +1729,29 @@ def watch(store, tid: int, sid: str, rid: str, conn=None, every: float = PRESS_E
                 # ...A BROWSER THAT CLOSED SETTLES NOTHING (walk 32, locked rule 7: a restart shuts the app's own browser, and the step he was asked
                 # to review was answered "not done" and greyed): his card stands, says its page is gone, and Open the page brings it back (shown_ask)
                 if not browserview.state(sid, fresh=True).get('open'): return False
-                if gone(sid, rid): return tab_gone(store, tid, rid)
+                if gone(sid, rid, of=(store, tid)): return tab_gone(store, tid, rid)
                 continue
             steady = steady + 1 if past(start, now) else 0
             # ...WHO MOVED IT (the owner's rule: tell the truth): the agent's own browser command since the hand-over is the agent's move, never his.
             # Moved any other way, his step stands until his I'm done (locked rule 5; the walk, 2026-12-02: a sign-in page that moved on to its code
             # page closed his step as done) - what the page shows then is the fact his press tells the agent (done)
-            if steady >= PRESS_STEADY and agent_moved(sid, rid): return left_by_agent(store, tid, rid)
+            if steady >= PRESS_STEADY and agent_moved(store, tid, sid, rid): return left_by_agent(store, tid, rid)
         return False
     finally:
         if conn is None: c.close()
 
 
 def _close(store, tid: int, rid: str, said: str, by: str = 'owner', tell=None) -> dict | None:
-    """Close the hand-over ONCE - the watch and the owner's words may race - and record its answer. What it was, or None if it was closed already.
+    """Close the hand-over ONCE - the watch and the owner's words may race: the once is its step card's (pagestep.once 'closed'), kept across a
+    restart - and record its answer. What it was, or None if it was closed already.
     `tell(h)`: what its agent is told of it. Where a call of it is held at the step's card that is the call's answer, so it is noted BEFORE
     the ask closes (as signin._continue): the close lets the call go at once, and it has it (`told` on what is returned)."""
-    from . import events, presswait, workerstate as ws
+    from . import events, pagestep, presswait, workerstate as ws
     req = next((r for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
-    with _HANDS_LOCK: h = HANDS.pop(rid, None)
-    if not h and not req: return None
-    h = h or {'sid': str(req['Sid']), 'site': 'the page'}
+    h = hand(store, tid, rid)
+    if not req and not h.get('at'): return None             # ...nothing open under it, and never handed on a page
+    if h and pagestep.once(store, tid, rid, 'closed') is False: return None
+    h = {'sid': str(req['Sid']) if req else '', 'site': 'the page', **{k: v for k, v in h.items() if v not in ('', None)}}
     from . import browserview
     browserview.keep_soon(h['sid'])                         # a step through on the page - a code, a check: what it set is kept now
     if req and tell and presswait.holding(at=(store, tid)): events.note(store, tid, tell(h)); h = {**h, 'told': True}
@@ -1752,10 +1759,10 @@ def _close(store, tid: int, rid: str, said: str, by: str = 'owner', tell=None) -
     return h
 
 
-def agent_moved(sid: str, rid: str) -> bool:
+def agent_moved(store, tid, sid: str, rid: str) -> bool:
     "Whether a browser command of the agent's that can move the page began since hand-over `rid` was handed (browserview.began)."
     from . import browserview
-    with _HANDS_LOCK: at = (HANDS.get(rid) or {}).get('at') or 0
+    at = hand(store, tid, rid).get('at') or 0
     return bool(at) and browserview._BEGAN.get(str(sid), 0) > at
 
 
@@ -1775,21 +1782,21 @@ def left_by_agent(store, tid: int, rid: str) -> bool:
 def tab_gone(store, tid: int, rid: str) -> bool:
     """The tab handed to him closed under the step: it stays on his card as gone, with Try again (shown_ask), and the agent is told the fact -
     nothing was done there. False when nothing is open under `rid` any more."""
-    with _HANDS_LOCK: h = dict(HANDS.get(rid) or {})
-    if not h or not _waits(store, tid, h['sid'], rid): return False
+    h = hand(store, tid, rid)
+    if not h.get('at') or h.get('closed') or not _waits(store, tid, h['sid'], rid): return False
     _tell(store, tid, f"The tab you handed the owner ({h.get('what') or 'a step on ' + str(h.get('site') or 'the page')}) closed before they did "
                       "the step - nothing was done there. Their card says so, with a way to open it again.", news=True)
     return True
 
 
-def gone(sid: str, rid: str = '', live: bool = True) -> bool:
+def gone(sid: str, rid: str = '', live: bool = True, of: tuple = None) -> bool:
     """Is the page a step was handed over on gone: no live session of ours under its id (idled, stopped, a restart), its browser closed - or
-    the tab it was handed on (`rid`'s, HANDS) no longer among the browser's tabs? `live`: asked of its Chrome now (a press); else from what was
-    last seen of it (what his screen draws: browserview.seen_pages), never waiting on it"""
+    the tab it was handed on (`rid`'s, on its step card: hand, read with `of` = (store, tid)) no longer among the browser's tabs? `live`:
+    asked of its Chrome now (a press); else from what was last seen of it (what his screen draws: browserview.seen_pages), never waiting on it"""
     from . import browserview, terminal as term
     s = term.SESSIONS.get(str(sid))
     if not (s is not None and getattr(s, 'alive', False)) or not browserview.state(str(sid), fresh=live).get('open'): return True
-    with _HANDS_LOCK: h = HANDS.get(rid) or {}
+    h = hand(*of, rid) if of and rid else {}
     tab = str(h.get('tab') or '')
     return bool(tab) and bool(ts := browserview.pages(sid) if live else browserview.seen_pages(sid, h.get('at') or 0)) and not any(t.get('id') == tab for t in ts)
 
@@ -1799,18 +1806,17 @@ def gone(sid: str, rid: str = '', live: bool = True) -> bool:
 # Done told the agent the owner had finished. Its press now has the agent open the page again and put the step back in front of them.
 GONE_LINE = ('The page for this step has closed, so it cannot be done there now - nothing was pressed. {again} has the agent open it again '
              'and put the step back in front of you.')
-def shown_ask(req: dict | None) -> dict | None:
+def shown_ask(req: dict | None, of: tuple = None) -> dict | None:
     """An open ask as the task draws it: a step handed over on a page that is gone, said so (`gone`), with Try again for its press. A sign-in's
     is `gone` too (the owner's live app, 2026-11-29: "Sign in to the camp site ... The page is open beside this card" over no page at all): its
     card says so and opens it again (pagestep.open_page) - its words and press stay the sign-in's."""
     from . import browserview, buttons, workerstate as ws
-    if not ws.page_step(req) or not gone(req.get('sid'), req['request_id'], live=False): return req
+    if not ws.page_step(req) or not gone(req.get('sid'), req['request_id'], live=False, of=of): return req
     if not str(req['request_id']).startswith(browserview.TURN_PREFIX): return {**req, 'gone': True}
     again = buttons.label('try_again')
     return {**req, 'text': GONE_LINE.format(again=again), 'choices': [again], 'gone': True}
 
 
-_DONE_AT = {}
 def done(store, tid: int, rid: str) -> bool:
     """THE VIEW'S DONE IS THE OWNER'S PRESS (the spine audit, 2026-11-09). It went to a chat as words typed in their name - a bubble they
     never wrote, a turn of its own, known here only by matching those words. It closes the hand-over as the page moving on does, and the
@@ -1819,7 +1825,7 @@ def done(store, tid: int, rid: str) -> bool:
     is its Try again: the agent opens the page again and hands the step back."""
     from . import browserview, buttons, pagestep, workerstate as ws
     req = next((r for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
-    lost = bool(req) and gone(req['Sid'], rid)
+    lost = bool(req) and gone(req['Sid'], rid, of=(store, tid))
     # ...HIS PRESS IS SAID BY ITS CARD (the owner's rules, part 4; 2026-11-27: "if you write something it's not the card, not below it"): the step's
     # card reads Done, and "You pressed I'm done on <site>" stood under it - the row names the card, as a card's own act does (proposals.execute)
     card = {'review': c} if (c := pagestep.card_id(store, tid, rid)) else {}
@@ -1833,16 +1839,16 @@ def done(store, tid: int, rid: str) -> bool:
     h = _close(store, tid, rid, 'Try again' if lost else browserview.TURN_DONE, tell=say)
     # ...A PRESS ON A HAND-OVER ALREADY CLOSED IS STILL HIS PRESS (walk 5, 2026-11-19: "I'm done" left no line and nothing moved for a minute -
     # the watch had closed the hand-over a beat before): a line in his voice, and the agent told to look and go on - never a press into nothing
+    # ...SAID ONCE, BY ITS STEP CARD (pagestep.once 'pressed') - it was a clock of ten seconds in this process's memory: a second press an
+    # eleventh second on, or after a restart, told the agent again
+    first = lost or pagestep.once(store, tid, rid, 'pressed') is not False
     if not h:
-        if time.time() - _DONE_AT.get(int(tid), 0) < 10: return True          # ...a second press of the same Done: said once
-        _DONE_AT[int(tid)] = time.time()
+        if not first: return True                         # ...a second press of the same Done: said once
         store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': 'the page', 'btn': '', 'by': 'done', **card})
         _tell(store, tid, f"The owner pressed {browserview.TURN_DONE} on the page.", wake=True)
         return True
     if lost: store.audit('task', tid, 'browser_act_not_pressed', 'owner', 'human', {'site': h['site'], 'why': 'the page had closed'})
-    else:
-        _DONE_AT[int(tid)] = time.time()
-        store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
+    else: store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
     if not h.get('told'): _tell(store, tid, say(h), wake=True)
     return True
 

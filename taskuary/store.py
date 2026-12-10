@@ -1614,6 +1614,9 @@ class SQLiteStore:
             # ...and WHERE A POST HE PRESSED FOR THE BROWSER STANDS (cardqueue.post_state): handing | posting | handed | unconfirmed | posted |
             # done - the one store of it. It was keys of its FinalText's result (browser, posting, told, acted), found by LIKE: read out of
             # the rows of a build before this once, and taken out of them
+            # ...and A STEP HANDED TO HIM ON A PAGE, on its step card (pagestep.hand): the tab it is on, when it was handed, which process
+            # watches it, and its onces (closed, pressed) - they lived in the memory of the process that handed it over
+            if 'Hand' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Hand TEXT')
             if 'Post' not in rvcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN Post TEXT')
                 had = "Kind='action' AND json_valid(FinalText) AND json_extract(FinalText, '$.result.browser')"

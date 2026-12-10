@@ -648,7 +648,7 @@ class HeldInTheChat(unittest.TestCase):
         self.told = []
         self.sess = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, send_prompt=lambda text, as_owner=True: self.told.append(turn_told(self.s, self.tid, text)))
         self.live = mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': self.sess}, clear=True); self.live.start()
-        self.addCleanup(self.live.stop); self.addCleanup(bg.HANDS.clear)
+        self.addCleanup(self.live.stop)
 
     def hand(self, url=PAY):
         with on(url, PAY_SNAP), verdict({'irreversible': True, 'sure': True, 'what': 'pays $42.00 on the course page'}),                 mock.patch.object(bg, 'watch', None), mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')):
@@ -675,7 +675,7 @@ class HeldInTheChat(unittest.TestCase):
         # the walk, 2026-12-02: the page moving on closed a step he had not finished)
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': PAY}):
             rid = browserview.your_turn(self.s, self.tid, 'run1', 'tick the "I am not a robot" box', watch=None)
-        self.assertIn(rid, bg.HANDS)
+        self.assertTrue(bg.hand(self.s, self.tid, rid).get('at'), 'handed on the page: kept on its step card row')
         self.assertEqual(json.loads(self.ws.events(self.s, self.tid)[-1]['ChoicesJson']), [browserview.TURN_DONE])
         here = {'href': PAY, 'title': 'Check', 'marks': ['f:https://challenge.example/box', 'i:card']}
         gone = {'href': PAY, 'title': 'Check', 'marks': ['i:notes']}                  # same address, the challenge and the box gone

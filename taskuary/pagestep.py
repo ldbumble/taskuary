@@ -25,6 +25,42 @@ def _cards(store, tid: int) -> list:
     return [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (int(tid),)) if _action(r) == ACT]
 
 
+# ── THE HAND-OVER IS ITS STEP CARD, ONE STORED RECORD (design-gaps 9: it was four, two of them in the memory of the process that handed it
+# over - what the agent is told when it closes, its tab and when it was handed were lost with a restart, and "said once" was a clock of ten
+# seconds). Its card's own row keeps them (review.Hand), beside what the card says ─────────────────────────────────────────────────────────
+def hand(store, tid: int, request_id) -> dict:
+    """The hand-over `request_id` of task `tid` as its step card keeps it: {card, sid, what, site} of the card, and what its row keeps of the
+    page (Hand: its tab, when it was handed `at`, the process that watches it `boot`, its onces) - {} where it has no card."""
+    if not (store and tid and (c := card_id(store, int(tid), request_id))): return {}
+    r = store.get_review(c) or {}
+    p = json.loads(r.get('DraftText') or '{}')
+    return {'card': c, 'sid': str(p.get('sid') or ''), 'what': p.get('what') or '', 'site': p.get('site') or 'the page', **json.loads(r.get('Hand') or '{}')}
+
+
+def handed(store, tid: int, request_id, **facts) -> bool:
+    "The step `request_id` is handed to him on a page now: those facts on its card, watched by this process - a hand-back begins again. -> was it written."
+    from .cardrow import BOOT
+    if not (c := card_id(store, int(tid), request_id)): return False
+    store._exec('UPDATE review SET Hand=? WHERE ReviewId=?', (json.dumps({**facts, 'boot': BOOT[0]}, default=str), c))
+    return True
+
+
+def once(store, tid: int, request_id, mark: str) -> bool | None:
+    """THE ONCE OF A STEP HANDED TO HIM, ON ITS CARD: `mark` (closed: its hand-over ended; pressed: his I'm done on one already ended was
+    told) is written if it was not - True to the one writer that wrote it, False to every later one, across a restart. None: it has no card."""
+    if not (c := card_id(store, int(tid), request_id)): return None
+    with store.lock:
+        h = json.loads((store.cx.execute('SELECT Hand FROM review WHERE ReviewId=?', (c,)).fetchone() or {'Hand': None})['Hand'] or '{}')
+        if h.get(mark): return False
+        store.cx.execute('UPDATE review SET Hand=? WHERE ReviewId=?', (json.dumps({**h, mark: True}, default=str), c)); store.cx.commit()
+    return True
+
+
+def requests(store, tid: int) -> list:
+    "The page steps of task `tid` whose cards wait, by request id."
+    return [json.loads(c['DraftText']).get('request') for c in _cards(store, tid)]
+
+
 def card_of(store, tid: int, request_id) -> dict | None:
     "The waiting card of the page step `request_id` on task `tid`, or None."
     return next((r for r in _cards(store, tid) if json.loads(r['DraftText']).get('request') == str(request_id)), None)
@@ -105,14 +141,15 @@ def front(store, tid: int) -> dict | None:
 # so the step and his I'm done stay that run's - and its browser on the page the step was on, by the launch road; or says why it cannot.
 def open_page(store, tid: int, watch=...) -> dict:
     "His Open the page on the card of the step that waits on task `tid`: its page up beside the card. -> {ok, url} or {ok: False, why}."
-    from . import browsergate, browserview, general, signin, workerstate as ws
+    from . import browsergate, browserview, cardrow, general, signin, workerstate as ws
     tid = int(tid)
     if not (h := browserview.handing(store, tid)): return {'ok': False, 'why': 'no step of yours waits on a page on this task'}
     sid, rid = str(h.get('Sid') or ''), h['RequestId']
     if (s := ws._live(tid)) is not None and str(s.sid) != sid:
         return {'ok': False, 'why': 'the run that handed this step over is no longer the one on the task - Dismiss it, and the agent hands it over again'}
     site = ws.ask_of(rid)['site'] or (json.loads((card_of(store, tid, rid) or {}).get('DraftText') or '{}').get('site') or '')
-    if not browserview.state(sid, fresh=True).get('open') or not browsergate.HANDS.get(rid) and ws.ask_of(rid)['ask'] == 'turn':
+    # ...or nothing of this process watches it (its row's boot: the one that handed it over is gone)
+    if not browserview.state(sid, fresh=True).get('open') or hand(store, tid, rid).get('boot') != cardrow.BOOT[0] and ws.ask_of(rid)['ask'] == 'turn':
         if not (url := browserview.last_page(tid) or (f'https://{signin.clean_claim(site)}' if site else '')):
             return {'ok': False, 'why': "no address of the step's page is kept - Dismiss it, and the agent opens the page and hands it over again"}
         if s is None:

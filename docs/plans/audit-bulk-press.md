@@ -67,7 +67,8 @@ target'". Proposed text, an addition to locked rule 9:
 > same tool and verb in the same folder, repository or site - only what it names differing - runs without a new card,
 > and is written on that card as a row, with what came of it. It never covers what the rulebook walls (a payment, his
 > secrets), what ships or speaks for him, or a step whose target cannot be read. His next line ends it.
-> Asked: yes or no; and which kinds - only deletes (`delete_outside`, `destroy_repo`), or more.
+
+Asked: yes or no; and which kinds - only deletes (`delete_outside`, `destroy_repo`), or more.
 
 **B. One multi-step card, not two.** The held-steps card (`shellgate.approve_steps`, the page's `heldGroups`) and the list
 card (`bulkcard.py`) both draw "several steps, one press" with different rules (stop at the first failure / run every

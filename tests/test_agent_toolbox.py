@@ -2828,3 +2828,17 @@ def test_a_reply_to_a_mail_triage_is_still_reading_waits_until_it_is_placed():
     with mock.patch.object(server, 'store', s), mock.patch.object(wrapup, 'PLACE_MAX', .3):
         said, err = tool(tid, 'propose', kind='reply', answers=late, text='Hi Erin, Monday works.')
     assert err and 'not placed yet' in said, said
+
+
+def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
+    """The walk of 2026-12-10: "Not done: propose() got an unexpected keyword argument 'deploy'" - a choice the schema offered (kind git, `how`
+    rebase) reached a door that passed its handler a keyword it no longer takes. Every tool, every choice its schema lists, through the real
+    doors: whatever it answers, it is never a handler refusing its own door's call."""
+    s, tid, _ = world()
+    with mock.patch.object(server, 'store', s):
+        for name, (_, _, schema, _) in agenttools.TOOLS.items():
+            for field, p in schema['properties'].items():
+                for choice in p.get('enum') or ():
+                    said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
+                    assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
+                    for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')

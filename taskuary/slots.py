@@ -352,19 +352,22 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         his, stands = '' if same else his_words(rv), mine and same
         if (mine and not same) or wrapup._turn_after(store, tid, rv):
             store.decide_review(rv['ReviewId'], 'closed_unsent', his or None, agent, note=wrapup.REPLACED); rv = stands = None
-    if rv and rv.get('Status') == 'pending':
-        rid = rv['ReviewId']
-        if not stands and not store.set_review_deliver(rid, deliver): return {'ok': False, 'why': 'that email is already being sent'}
-    else:
-        rid = store.add_review({'TaskId': tid, 'Kind': KIND, 'Status': 'pending', 'Deliver': deliver,
-                                'Reason': 'your email - approve to send' if agent == 'owner' else f"{agent} wrote this email - approve to send"})       # who it goes to is on the card once
-        mark(store, tid, hit['id'], rid=rid, actor=f'agent:{agent}')
-    was = str((store.get_review(rid) or {}).get('Reason') or '')
-    if (agent != 'owner' and guessed) or found or missing or GUESSED in was or NEEDS in was: store.update_review_reason(rid, with_guess(was, guessed, missing))
-    if agent != 'owner':                          # the agent's sign-off off, the saved block on once (signatures.agent_signed)
-        from .signatures import agent_signed
-        text = agent_signed(store, store.get_review(rid), text) or text
-    store.update_review_draft(rid, text, None, by=f'agent:{agent}')
+    # ...ITS ROW AND ITS WORDS ARE ONE WRITE TO EVERY READER (the simple core's spec, 2026-12-10: the row stood pending a beat before its words
+    # were written; his press in that beat was refused as an empty letter, and the call that waited at the card was never answered)
+    with store.lock:
+        if rv and rv.get('Status') == 'pending':
+            rid = rv['ReviewId']
+            if not stands and not store.set_review_deliver(rid, deliver): return {'ok': False, 'why': 'that email is already being sent'}
+        else:
+            rid = store.add_review({'TaskId': tid, 'Kind': KIND, 'Status': 'pending', 'Deliver': deliver,
+                                    'Reason': 'your email - approve to send' if agent == 'owner' else f"{agent} wrote this email - approve to send"})       # who it goes to is on the card once
+            mark(store, tid, hit['id'], rid=rid, actor=f'agent:{agent}')
+        was = str((store.get_review(rid) or {}).get('Reason') or '')
+        if (agent != 'owner' and guessed) or found or missing or GUESSED in was or NEEDS in was: store.update_review_reason(rid, with_guess(was, guessed, missing))
+        if agent != 'owner':                          # the agent's sign-off off, the saved block on once (signatures.agent_signed)
+            from .signatures import agent_signed
+            text = agent_signed(store, store.get_review(rid), text) or text
+        store.update_review_draft(rid, text, None, by=f'agent:{agent}')
     from .outbound import leaves_from
     return {'ok': True, 'review_id': rid, 'slot': hit['id'], 'added': added, **(routine_sends(store, tid, rid, agent, missing) if sends else {}),
             **({'from': sent_from} if (sent_from := leaves_from(store, store.get_review(rid) or {})) else {}),

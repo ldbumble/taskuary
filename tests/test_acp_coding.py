@@ -807,30 +807,6 @@ def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_
     assert agents.GONE_LINE in notes and not any('No conversation found' in n or 'did not start over ACP' in n for n in notes)
 
 
-@pytest.mark.parametrize('end, then', [({'nothing_left': False}, 'tell Ray the totals are in'), ({'nothing_left': True}, None)])
-def test_a_coding_turns_end_turn_is_filed_as_a_chats_and_its_send_wakes_it_only_where_it_said_a_step_follows(world, monkeypatch, end, then):
-    """A coding agent's end_turn answered "Kept - it shows on the task" and only a chat's answer filed it (general._file): over ACP it sat in
-    selfclose's marks, read by nothing, so every Send woke it - the owner, 2026-11-25, a coding task: "You sent ..." under the card that read
-    Sent. Its turn's end files it as a chat's does (general.file_summary); a Send wakes it only where its card names a step of its own after it
-    (`then`), and where it said nothing is left the Send wakes nobody and Mark done is lit."""
-    from taskuary import agenttools, rulebook
-    from test_approve_carries_on import sent_card
-    s, tid, repo = world
-    monkeypatch.setenv('FAKE_ACP_THINK', '0.8')
-    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
-    general.take_line(s, tid, 'Comment the totals function, then draft Ray the reply.', line_id='l-end')
-    assert until(lambda: t.in_turn)                  # ...its prompt is at the agent: the call is made in its turn
-    assert agenttools.call(s, tid, 'end_turn', {'did': 'The reply to Ray waits for your Send.', **end}, {}).removeprefix(agenttools.DONE).startswith('Kept')
-    # ...its turn's end is filed by its Stop, a beat after the session reads idle (acpcoding._idle: at rest first, so a wake there queues): wait on it
-    summaries = lambda: [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    assert idle(t, 1) and until(summaries, 5)
-    filed = summaries()
-    assert filed and filed[-1]['did'] == 'The reply to Ray waits for your Send.', 'its end_turn is the task\'s summary'
-    assert filed[-1]['nothing_left'] is end['nothing_left']
-    assert bool(general.approved(s, tid, 'Send', 'the reply was sent', review=sent_card(s, tid, then))) is bool(then)
-    if not then: assert rulebook.recommended_task(s, tid)['verb'] == 'close', 'its own "nothing left" lights Mark done'
-
-
 def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):
     """The owner's live app, 2026-12-07: his line started a turn on Claude, whose adapter answered "session/new: Internal error" - the agents' own
     Claude had no sign-in inside the wall. The failure was a comment the chat never draws: his line stood under "waiting to start", nothing said.

@@ -2,9 +2,9 @@
 
 The shape: two tasks for one job, each worked by an agent. The owner folds A into B. A's mail moved and its ask was appended, but B's
 agent was never told - it kept answering as if A did not exist. Now B's agent gets one turn naming the folded task, with A's mail and A's
-agent result (its summary, its draft) as plain text - never A's transcript - and A's draft is dropped, so no Send stands on a dropped task.
+agent result (its last answer, its draft) as plain text - never A's transcript - and A's draft is dropped, so no Send stands on a dropped task.
 """
-import json, os, tempfile, unittest
+import os, tempfile, unittest
 from unittest import mock
 
 os.environ.setdefault('TASKUARY_HOME', tempfile.mkdtemp())
@@ -12,12 +12,12 @@ from taskuary import general, ingest, reshape, turnend
 from taskuary.store import MemoryStore, task_ref
 
 
-def worked(s, title, said, summary=None):
-    "A general task its assistant worked and stopped: the owner's line, its answer, and the turn summary filed after it."
+def worked(s, title, said, answer='I opened the export and walked through it step by step.'):
+    "A general task its assistant worked and stopped: the owner's line, its answer, and the transcript its session left."
     tid = s.create_task({'Title': title, 'Kind': 'general', 'Summary': title}, 'owner')
     s.add_comment(tid, 'owner', general.USER_TYPE, said)
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, f'TRANSCRIPT-OF-{title}: I opened the export and walked through it step by step.')
-    if summary: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, answer)
+    s.add_transcript(tid, f'sess-{tid}', f'TRANSCRIPT-OF-{title}: opened the export, read every row', agent='assistant')
     return tid
 
 
@@ -26,8 +26,7 @@ class FoldTellsAgentTests(unittest.TestCase):
         self.s = s = MemoryStore()
         s.set_setting('owner_email', 'alex@northwind.example', 't')
         self.b = worked(s, 'Payworth export for Erin', 'Find why the Payworth export is short.')
-        self.a = worked(s, 'Payworth export, again', 'Look at the export Erin sent.',
-                        {'did': 'Found the export drops rows with a blank cost center.', 'on_you': ['say whether to backfill'], 'about': 'export'})
+        self.a = worked(s, 'Payworth export, again', 'Look at the export Erin sent.', 'Found the export drops rows with a blank cost center.')
         self.mid = s.add_message({'TaskId': self.a, 'Channel': 'email', 'Subject': 'export short', 'FromName': 'Erin Blake',
                                   'FromEmail': 'erin@northwind.example', 'BodyText': 'The March export is missing 14 rows.', 'SentAt': '2026-11-08 09:00'})
         self.rid = s.add_review({'TaskId': self.a, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - the blank cost centers drop out.'})
@@ -47,7 +46,6 @@ class FoldTellsAgentTests(unittest.TestCase):
         self.assertTrue(turn.startswith(f'{general.FOLD_HEAD}{task_ref(self.a)}: Payworth export, again'))
         self.assertIn('The March export is missing 14 rows.', turn)                                    # the moved mail, in its sender's words
         self.assertIn(f'From {task_ref(self.a)} (folded in): its agent last said - Found the export drops rows', turn)
-        self.assertIn('Now waiting for your input', turn)          # ...where it stood, as every surface says it (taskstate.standing)
         self.assertIn('Hi Erin - the blank cost centers drop out.', turn)                              # its draft, as text
         self.assertNotIn('TRANSCRIPT-OF-Payworth export, again', turn)                                                     # never A's transcript
         self.assertNotIn('TRANSCRIPT-OF-Payworth export, again', ' '.join(c['Body'] for c in self.s.list_comments(self.b, internal=True)))

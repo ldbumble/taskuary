@@ -6,7 +6,7 @@ old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "
 import json, shutil
 from unittest import mock
 
-from taskuary import agenttools, channels, config, general, hooks, ingest, outputs, proposals, server, wrapup, turnend
+from taskuary import agenttools, channels, config, general, ingest, outputs, proposals, server, wrapup, turnend
 from taskuary.store import MemoryStore
 from test_carry_on import ingested, mail, store
 from test_freshness_walk import reads, stamp, teams_task
@@ -143,14 +143,6 @@ def test_remind_sets_the_owners_reminder_not_the_agents_check_back():
     assert got['ok'] and str(t['RemindAt']).startswith(day) and not t.get('CheckBackAt')
     assert 'remind tool' in agenttools.TOOLS['check_back'][1]
 
-# ── F7: a finished turn is never woken ─────────────────────────────────────────────────────────────────────────────────────────────
-def test_a_turn_its_summary_calls_finished_is_not_judged():
-    assert hooks.finished({'nothing_left': True})
-    assert not hooks.finished({'on_you': ['Press Send on the reply to Ray']}) and not hooks.finished(None)
-    brain = mock.Mock(side_effect=AssertionError('never read'))
-    hooks.judge_ended(MemoryStore(), 1, 's1', 'Ready for your Mark done.', brain=brain, wait=True, then=brain, summ={'nothing_left': True})
-
-
 # ── F13: the calendar's Connect link, the chat file in the task folder ─────────────────────────────────────────────────────────────
 def test_no_calendar_gives_the_connect_link():
     s = MemoryStore(); tid = own_task(s, 'general')
@@ -163,9 +155,9 @@ def test_the_calendar_switched_off_is_his_card_to_switch_it_on():
     # it answered "No calendar is connected" over a connected one, its Connect link no way past a switch: the call raises the card, once
     s = MemoryStore(); tid = own_task(s, 'general'); s.set_setting('calendar_enabled', '0', 'owner')
     with mock.patch.object(server, 'store', s), mock.patch('taskuary.calendar.reachable', return_value=True):
-        said, bad = call(tid, 'calendar'); again, _ = call(tid, 'calendar')
-    assert not bad and 'not connected' not in said and 'switched off' in said and "the owner's to press" in said
+        said, bad = call(tid, 'calendar')
     cards = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+    assert not bad and 'not connected' not in said and json.loads(said)['review'] == cards[0]['ReviewId']
     assert len(cards) == 1 and json.loads(cards[0]['DraftText'])['changes'][0]['name'] == 'calendar_enabled'
     proposals.execute(s, cards[0], 'owner')
     assert s.get_setting('calendar_enabled') == '1'

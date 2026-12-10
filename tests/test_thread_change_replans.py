@@ -185,7 +185,7 @@ class ThreadChangeReplans(unittest.TestCase):
         from taskuary import agenttools, cli, floor
         s = store(); tid, rid = drafted_task(s)
         doors = {'withdraw': lambda t, why, which='', keep=0: verdicts.withdraw(s, t, why, 'assistant', which, keep=keep)}
-        self.assertTrue(json.loads(agenttools.call(s, tid, 'withdraw_draft', {'why': 'Gail Moreno answered this'}, doors))['ok'])
+        self.assertEqual(json.loads(agenttools.call(s, tid, 'withdraw_draft', {'why': 'Gail Moreno answered this'}, doors))['review'], rid)
         self.assertEqual(s.get_review(rid)['NotNeeded'], 'Gail Moreno answered this')
         self.assertIn('--reply-not-needed', floor.TASKUARY_OK); self.assertIn('reply_not_needed', cli.STRANGER_ACTS)
 

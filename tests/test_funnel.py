@@ -1043,11 +1043,11 @@ class MemoryTests(unittest.TestCase):
         s = store()
         tid = s.create_task({'Title': 'Run the August audit', 'Kind': 'coding', 'Assignee': 'agent:coding'}, 'o')
         before = funnel.not_started_why(s, tid)
-        self.assertNotIn('ran on this', before)                    # nothing has run yet, whatever the reason
+        self.assertNotIn('finished its work', before)              # nothing has run yet, whatever the reason
         s.add_transcript(tid, 'sess-1', 'the agent said things', agent='coding')
         # ...and a transcript outranks every softer reason below it: "auto-start is off" is not why
         # this one is sitting there, because it plainly did start
-        self.assertIn('ran on this and left without finishing it', funnel.not_started_why(s, tid))
+        self.assertIn('finished its work - its record is below', funnel.not_started_why(s, tid))
 
     def test_answering_the_thread_does_not_finish_the_work(self):
         """NeedsYou is zeroed once the owner has answered or the ball is in the sender's court, which

@@ -181,9 +181,9 @@ def test_a_coding_line_waiting_is_named_by_the_page_s_own_id_wherever_it_waits(w
     assert seen and all(p['id'] == 'held-7' for p in seen), {p['id'] for p in seen}
 
 
-def test_a_card_his_question_set_aside_gives_one_way_on_his_answer_first():
-    # live shape: he asked "did you use the key in Downloads?" under the waiting reply; the call's answer said both "propose puts it in front of
-    # him again" and "answer his line in your words" - the agent re-raised the reply with its answer only in the card's note
+def test_a_card_his_question_set_aside_answers_its_call_with_his_line():
+    # live shape: he asked "did you use the key in Downloads?" under the waiting reply; the call that waited at it is answered with the fact -
+    # the card was never answered, and his line itself, from the transcript - and the way on
     import json, time
     from taskuary import agenttools, chatlog, general, proposals
     from taskuary.store import MemoryStore
@@ -195,7 +195,4 @@ def test_a_card_his_question_set_aside_gives_one_way_on_his_answer_first():
     chatlog.logged(s, tid)
     [r] = s._rows('SELECT * FROM review WHERE TaskId=?', (tid,))
     got = json.loads(agenttools.came(s, [r['ReviewId']], 'He wrote: did you use the key in Downloads?'))
-    nd = got['not_done']
-    assert 'answer it first' in nd and nd.index('answer it first') < nd.index('Next: propose'), got
-    chatlog.step(s, tid, 'run1', 'm-1', {'k': 'said', 'text': 'Yes - that key, and its public half matches.'})
-    assert 'answer it first' not in json.loads(agenttools.came(s, [r['ReviewId']], 'x'))['not_done']
+    assert 'never answered - he wrote instead: did you use the key in Downloads?' in got['not_done'] and got['next'] and not got.get('done'), got

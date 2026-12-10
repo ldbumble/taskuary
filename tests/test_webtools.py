@@ -270,7 +270,7 @@ class TheBrowserTool(unittest.TestCase):
         [rv] = s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (tid,))
         p = json.loads(rv['DraftText'])
         self.assertEqual((p['what'], p['args']), ('click the "Submit registration" button on vendor.example', ['click', '@e8']))
-        self.assertIn(agenttools.NOT_DONE, said)
+        self.assertIn('not_done', json.loads(said))
 
     def test_a_key_held_for_his_press_is_worded_by_the_control_it_lands_in_never_the_drivers_command(self):
         # walk 29, C: a card read "Agent-browser press Enter - Taskuary couldn't tell in time what it does"

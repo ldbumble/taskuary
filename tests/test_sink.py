@@ -62,7 +62,7 @@ def test_a_letters_press_goes_to_the_sink_not_the_mailbox(replay, tmp_path):
     s = SQLiteStore(str(tmp_path / 'one.db'))
     with mock.patch.object(server, 'store', s), Net() as net, mock.patch.object(outbound, 'send_block', return_value=''), \
          mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'):
-        tid, (rid, _) = _world(s)
+        rid, _ = _world(s)
         got = c.post(f'/api/reviews/{rid}/decide', headers={'X-Taskuary-Token': SRV['token']}, json={'verb': 'approve', 'final_text': 'Hi Erin - live Monday. Alex'}).json()
     assert got['ok'], got
     assert [r['act'] for r in sink.caught()] == ['letter'] and 'live Monday' in json.dumps(sink.caught()[0]['what'])

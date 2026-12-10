@@ -159,7 +159,7 @@ class AnAgentsActWaitsForThePress(unittest.TestCase):
         with upstream(jira=jira):
             out = agenttools.call(self.s, self.tid, 'propose', {'action': 'run_tool', 'type': 'jira_move', 'status': 'In Progress', 'why': 'reopened'},
                                   {'propose': lambda tid, a: server.agent_propose(server.AgentProposeBody(**{**a, 'task_id': tid}), _Req(self.agent))})
-            self.assertIn('queued', out); self.assertEqual(jira.writes, [])
+            self.assertTrue(json.loads(out)['review']); self.assertEqual(jira.writes, [])
             # ...its close-out it may ask, never mark: Taskuary reads the item and marks it (proposals.closing)
             self.assertNotIn('closeout', agenttools.proposal_of({'action': 'close_item', 'tracker': 'jira', 'item': 'NW-12', 'closeout': True}))
             self.assertNotIn('closeout', proposals.parse('TASKUARY-PROPOSE {"action": "close_item", "tracker": "jira", "item": "NW-12", "closeout": true}')[0])

@@ -1191,7 +1191,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             said, err = tool(self.tid, 'propose', kind='act', action='run_tool', type='linkedin_post', text=f'Three tools, compared ({name}).', **{name: 'tools-compared.png'})
             self.assertFalse(err, said)
             p = json.loads(self.cards()[-1]['DraftText'])
-            self.assertEqual((p.get('image'), 'media' in p), ('tools-compared.png', False), name)
+            self.assertEqual((p.get('image'), 'media' in p), ('tools-compared.png', False), name); settle(self.s, self.tid)
 
     def test_a_post_with_no_words_is_never_a_card_and_its_agent_is_told_what_it_lacks(self):
         """Walk 25, 2026-11-26: a LinkedIn card went up with a video and an empty box, its Post off - he had to write the post himself before
@@ -1652,45 +1652,20 @@ class TheCardIsNamedOneWay(unittest.TestCase):
     def done(self, i): return next(x['done'] for x in self.s.task_checklist(self.tid) if x['id'] == i)
     def email(self, to, text, **more):
         said, err = tool(self.tid, 'propose', kind='email', to=to, subject='Offsite', text=text, **more); self.assertFalse(err, said)
-        return json.loads(said)['review_id']
+        return json.loads(said)['review']
 
-    def test_a_tick_beside_a_waiting_card_waits_for_his_press_and_his_no_leaves_it_open(self):
-        "Walks 25 and 26: `tick` right after raising the card read the task as done while nothing had gone."
+    def test_the_todo_a_card_does_is_ticked_by_his_press_and_his_no_leaves_it_open(self):
+        "Walks 25 and 26: a to-do read done while nothing had gone. The to-do a card does (`todo`) is ticked by the press that goes, never before."
         from taskuary import outbound, verdicts
         a, b = self.todo('Email Gail the agenda'), self.todo('Email Erin the agenda')
-        ga = self.email('gail@northwind.example', 'Hi Gail - the agenda is below. Alex')
-        said, err = tool(self.tid, 'tick', item=a, done=True)
-        self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(a))
+        ga = self.email('gail@northwind.example', 'Hi Gail - the agenda is below. Alex', todo=a)
+        self.assertFalse(self.done(a))
         with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['gail@northwind.example'], 'cc': []}):
             self.assertTrue(verdicts.decide(self.s, self.s.get_review(ga), 'approve')['ok'])
         self.assertTrue(self.done(a), 'it ticks when his press goes')
-        er = self.email('erin@northwind.example', 'Hi Erin - the agenda is below. Alex')
-        tool(self.tid, 'tick', item=b, done=True)
+        er = self.email('erin@northwind.example', 'Hi Erin - the agenda is below. Alex', todo=b)
         verdicts.decide(self.s, self.s.get_review(er), 'reject')
         self.assertFalse(self.done(b), 'his no leaves it open')
-
-    def test_a_tick_beside_several_cards_waits_on_the_one_it_is_tied_to(self):
-        """One turn raised two letters, then ticked a to-do: the tick waited on BOTH, so his no on one and Send on the other ticked it. It is
-        the card whose `todo` names it, else the newest card raised beside it - only that card's press ticks it. Invented people."""
-        from taskuary import outbound, verdicts
-        sent = mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['gail@northwind.example'], 'cc': []})
-        a = self.todo('Email Erin the venue')
-        gail, erin = self.email('gail@northwind.example', 'Hi Gail - the menu. Alex'), self.email('erin@northwind.example', 'Hi Erin - the venue. Alex')
-        said, err = tool(self.tid, 'tick', item=a, done=True)
-        self.assertFalse(err, said); self.assertIn('erin@northwind.example', said); self.assertNotIn('gail@', said); self.assertNotIn('rv', said)
-        verdicts.decide(self.s, self.s.get_review(erin), 'reject')
-        with sent: self.assertTrue(verdicts.decide(self.s, self.s.get_review(gail), 'approve')['ok'])
-        self.assertFalse(self.done(a), 'his no on the card it was tied to leaves it open, whatever else went')
-        # ...and the card whose `todo` names it is that card, wherever it stands among the turn's cards
-        b = self.todo('Email Paula the dates')
-        paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
-        ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
-        said, err = tool(self.tid, 'tick', item=b, done=True)
-        self.assertFalse(err, said); self.assertIn('paula@northwind.example', said); self.assertNotIn('ray@', said)
-        with sent: self.assertTrue(verdicts.decide(self.s, self.s.get_review(paula), 'approve')['ok'])
-        self.assertTrue(self.done(b), 'its own card went: ticked, whatever the other card waits on')
-        verdicts.decide(self.s, self.s.get_review(ray), 'reject')
-        self.assertTrue(self.done(b))
 
     def test_the_todo_a_card_does_names_the_email_it_is(self):
         "`slot` folds into `todo`: the to-do an email does is the email triage listed, filled - never a second one beside it."
@@ -1702,14 +1677,14 @@ class TheCardIsNamedOneWay(unittest.TestCase):
 
     def test_a_card_is_named_card_on_every_tool_and_the_old_names_still_work(self):
         one = self.email('gail@northwind.example', 'Hi Gail - Friday. Alex')
-        two = self.email('gail@northwind.example', 'Hi Gail - and bring the slides. Alex')
-        self.assertNotEqual(one, two, 'a second letter to one person is its own card')
         three = self.email('gail@northwind.example', 'Hi Gail - Friday at noon. Alex', replaces=f'rv{one}')
         self.assertEqual(three, one, 'replaces rewrites the card it names')
-        said, err = tool(self.tid, 'withdraw_draft', card=f'rv{two}', why='the slides are not ready'); self.assertFalse(err, said)
-        self.assertEqual(self.s.get_review(two)['Status'], 'closed_unsent')
         said, err = tool(self.tid, 'withdraw_draft', which=f'rv{one}', why='Gail cancelled'); self.assertFalse(err, said)
         self.assertEqual(self.s.get_review(one)['Status'], 'closed_unsent')
+        two = self.email('gail@northwind.example', 'Hi Gail - and bring the slides. Alex')
+        self.assertNotEqual(one, two, 'a second letter to one person is its own card')
+        said, err = tool(self.tid, 'withdraw_draft', card=f'rv{two}', why='the slides are not ready'); self.assertFalse(err, said)
+        self.assertEqual(self.s.get_review(two)['Status'], 'closed_unsent')
         listed = {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
         self.assertNotIn('reply_not_needed', listed)
         self.assertNotIn('which', json.dumps(agenttools.TOOLS['withdraw_draft'][2])); self.assertIn('card', agenttools.TOOLS['withdraw_draft'][2]['properties'])
@@ -1719,10 +1694,11 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         from taskuary import verdicts
         ask = self.email('gail@northwind.example', 'Hi Gail - which times suit you? Alex')
         inv = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
-        doors = {'meeting': lambda tid, a: {'ok': True, 'review_id': inv, 'got': sorted(a)},
+        got = []
+        doors = {'meeting': lambda tid, a: got.append(sorted(a)) or {'ok': True, 'review_id': inv},
                  'withdraw': lambda tid, why, which='', keep=0: verdicts.withdraw(self.s, tid, why, 'agent', which, keep=keep)}
         out = json.loads(agenttools.call(self.s, self.tid, 'set_up_meeting', {'with': ['gail@northwind.example'], 'title': 'Offsite', 'replaces': f'rv{ask}'}, doors))
-        self.assertEqual(out['replaced'], ask); self.assertNotIn('replaces', out['got'])
+        self.assertEqual(out['replaced'], ask); self.assertNotIn('replaces', got[0])
         self.assertEqual(self.s.get_review(ask)['Status'], 'closed_unsent'); self.assertIn('replaces', agenttools.TOOLS['set_up_meeting'][2]['properties'])
 
     def test_withdraw_with_no_card_puts_the_reply_down_and_the_old_tool_name_still_does(self):
@@ -1750,9 +1726,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
 
-    def tearDown(self):
-        from taskuary import selfclose
-        selfclose.take_marks(self.tid); self.p.stop()
+    def tearDown(self): self.p.stop()
     def cards(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (self.tid,))
     def listed(self): return {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
 
@@ -1760,9 +1734,9 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
         self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out'})
         self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
-        for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
+        for f in ('routine', 'skill', 'media'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
-        for gone in ('action', 'then'): self.assertNotIn(gone, p)
+        for gone in ('action', 'then', 'after_press'): self.assertNotIn(gone, p)
         # ...and what is read but never listed (the tool budget, 2026-11-28): a default Taskuary fills, an alias of a listed field, a kind's own shape
         for read in ('cwd', 'repo', 'prompt', 'changes'): self.assertNotIn(read, p)
         self.assertNotIn('propose_land', tools)
@@ -1771,31 +1745,30 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_an_old_act_call_is_still_accepted_and_an_unknown_one_names_the_kinds(self):
         said, err = tool(self.tid, 'propose', kind='act', action='settings', changes=[{'name': 'calendar_enabled', 'value': '0'}])
-        self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[0]['DraftText'])['action'], 'settings')
+        self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[0]['DraftText'])['action'], 'settings'); settle(self.s, self.tid)
         said, err = tool(self.tid, 'propose', kind='act', action='git push')
         self.assertTrue(err); self.assertIn('`kind`', said); self.assertIn('git', said)
         for never in ('merge_pr', 'close_item', 'repair_workflow', 'questions'): self.assertNotIn(never, said)
 
     def test_what_the_listing_leaves_out_is_still_read_by_its_card(self):
         """The tool budget (2026-11-28): fields that alias a listed one or are Taskuary's own default are read, never listed. A routine's
-        instructions are its card's `text`; a setting card takes its `changes`; a turn's end still sets its check-back."""
+        instructions are its card's `text`; a setting card takes its `changes`."""
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
         self.s.save_source({'Channel': 'report', 'Address': 'Social posts', 'Owner': 'owner', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
         said, err = tool(self.tid, 'propose', kind='routine', routine='Weekly vendor check', text='List the vendors whose invoices are late.', daily_at='07:00')
         self.assertFalse(err, said); self.assertNotIn('not used', said)
         p = json.loads(self.cards()[-1]['DraftText'])
         self.assertEqual((p['action'], p['title']), ('save_routine', 'Weekly vendor check')); self.assertIn('invoices are late', json.dumps(p))
+        settle(self.s, self.tid)
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}])
         self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[-1]['DraftText'])['action'], 'settings')
-        said, err = tool(self.tid, 'end_turn', did='Set up.', nothing_left=False, check_back={'when': 'tomorrow 9am', 'what': 'see if the vendors answered'})
-        self.assertFalse(err, said); self.assertNotIn('could not', said.lower())
 
     def test_a_routine_is_changed_or_made_by_one_call_naming_it(self):
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
         self.s.save_source({'Channel': 'report', 'Address': 'Social posts', 'Owner': 'owner', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
         said, err = tool(self.tid, 'propose', kind='routine', routine='Social posts', prompt='Write punchier posts, one line each.')
         self.assertFalse(err, said); [rv] = self.cards()
-        self.assertEqual(json.loads(rv['DraftText'])['action'], 'repair_workflow')
+        self.assertEqual(json.loads(rv['DraftText'])['action'], 'repair_workflow'); settle(self.s, self.tid)
         said, err = tool(self.tid, 'propose', kind='routine', routine='Weekly vendor check', prompt='List the vendors whose invoices are late.', daily_at='07:00')
         self.assertFalse(err, said)
         p = json.loads(self.cards()[-1]['DraftText'])
@@ -1805,9 +1778,8 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         card = self.s.get_connector_by_type('linkedin')
         self.s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '')}):
-            said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.', after_press='reply to Gail that it is up')
-        self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
-        self.assertIn('woken when he presses it', said)
+            said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.')
+        self.assertFalse(err, said); [rv] = self.cards(); self.assertEqual(json.loads(said)['review'], rv['ReviewId'])
 
     def test_a_system_cards_words_are_said_once_never_as_text_beside_the_query_they_repeat(self):
         """The visual check, 2026-12-01 (Claude): a DELETE's SQL came as `text` and as `query` - drawn in the card's box, as a Query row and in
@@ -1856,7 +1828,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
         self.assertTrue(o.get('description'))
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
-        self.assertFalse(err, said); self.assertIn('your question stands as one card', said)
+        self.assertFalse(err, said)
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
         self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
@@ -1889,10 +1861,11 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         [rv] = proposals.asks_waiting(self.s, self.tid)
         self.assertEqual(proposals.answers_of(json.loads(rv['DraftText']), {'answers': ['North only']}), ['North only'])
 
-    def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
-        # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
+    def test_many_questions_are_one_card(self):
+        from taskuary import proposals
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])
-        self.assertFalse(err, said); self.assertIn('stand as one card', said); self.assertNotRegex(said, r'\brv\d')
+        self.assertFalse(err, said); [rv] = proposals.asks_waiting(self.s, self.tid)
+        self.assertEqual((json.loads(said)['review'], len(proposals.asks_of(json.loads(rv['DraftText'])))), (rv['ReviewId'], 2))
 
     def test_guide_find_tools_and_routines_take_the_obvious_name(self):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])
@@ -1903,26 +1876,17 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(set(ls['find_tools']['properties']), {'query', 'run'})
         self.assertEqual(set(ls['routines']['properties']), {'routine', 'run'})
 
-    def test_a_field_the_card_does_not_use_is_named_in_its_answer(self):
-        said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], subject='Calendar off')
-        self.assertFalse(err, said); self.assertIn('`subject`', said); self.assertIn('not used', said); self.assertEqual(len(self.cards()), 1)
-
-    def test_a_card_with_a_step_after_his_press_says_when_it_wakes(self):
-        said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], after_press='tell Gail the calendar is off')
-        self.assertFalse(err, said); self.assertIn('woken when he presses it', said)
-
-
 # THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";
 # Pillar 3): his own CLIs over MCP and an AI card's harness share one listing, the card's own loop adds its hands beside it. A long
 # description means the shape is wrong - its detail belongs in the fields' own words. ...AND EVERYTHING ELSE BY NAME (the owner, 2026-12-09:
 # "anything already connected the agent should know in really short list"): each connection one line, Taskuary's other tools by name
-CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under the old 9,500 - with what each kind of card needs (task 1381)
+CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole, under the old 9,500 - with what each kind of card needs (task 1381)
 # ...and the view's two general types, a plot (a Vega-Lite spec) and a flow (the owner, 2026-12-04: "all sorts of JSON visuals"): +120
 # ...and his mail's search, the read most turns start with (the walks, 2026-12-07: three find_tools before the first search): +400
 CORE_CHARS = 9_550
 # ...and what a card's claims about him rest on (`sources`; the replays, 2026-12-09: a role and a video nothing backed): +200
 CORE_CHARS = 9_750
-WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
+WHOLE = {'show', 'propose', 'ask_owner', 'find_tools', 'search_messages'}
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 
@@ -2167,7 +2131,7 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
     BAD = [('browser', {}, '`act` was not given'), ('browser', {'act': 'jump', 'url': 'https://video.example'}, "`act` 'jump' is not one of open, read"),
            ('browser', {'act': 'fill', 'fields': [{'ref': 'e1'}]}, 'entry 1 of `fields` has no `text`'), ('tick', {}, '`item` was not given'),
            ('mcp__taskuary__tick', {}, '`item` was not given'), ('hand_over', {}, '`what` was not given'), ('find_tools', {}, '`query` was not given'),
-           ('end_turn', {'did': 'Read it', 'nothing_left': {'yes': 1}}, '`nothing_left` is a yes/no'), ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
+           ('tick', {'item': 'a1', 'done': {'yes': 1}}, '`done` is a yes/no'), ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
            ('ask_owner', {'questions': ['What is the plate number?']}, 'each of `questions` is an object')]
 
     def test_every_bad_shape_is_answered_at_once_with_what_is_wrong_and_all_the_tool_takes(self):
@@ -2454,7 +2418,7 @@ class OneRoadForEveryRead(TheServer):
                             'ConfigJson': json.dumps({'title': 'Chase vendors', 'type': 'agent', 'prompt': 'chase them'})}, 'owner')
         with mock.patch('taskuary.server._rerun_report', side_effect=AssertionError('it ran')):
             said, err = tool(self.tid, 'routines', routine='Chase vendors', run=True)
-        self.assertIn('Not run yet', said)
+        self.assertFalse(err, said); self.assertIn('waits for his press', json.loads(said)['not_done'])
 
     def test_a_dashboard_is_walled_down_its_whole_tree(self):
         "What an agent may touch is checked on every source a saved dashboard reads - a dashboard inside it too - before any of it runs."
@@ -2469,7 +2433,7 @@ class OneRoadForEveryRead(TheServer):
             said, err = tool(self.tid, 'routines', routine='Books', run=True)
             self.assertTrue(err, said); self.assertIn('switched off for agents', said)
             said, err = tool(self.tid, 'routines', routine='Filing', run=True)
-            self.assertIn('Not run yet', said)
+            self.assertFalse(err, said); self.assertIn('waits for his press', json.loads(said)['not_done'])
         ran.assert_not_called()
 
     def test_a_tracker_item_is_read(self):
@@ -2533,7 +2497,7 @@ class EveryToolAnswersInOneShape(TheServer):
             ex = json.loads(re.search(r'call propose (\{.*\})', _parts(said)['next'])[1])
             self.assertEqual((ex['kind'], set(need) <= set(ex)), (k, True), said)
             # ...and the call it hands is one the kind's own check takes: a setting card is raised, no kind is refused for what it needs
-            said, err = tool(self.tid, 'propose', **ex)
+            said, err = tool(self.tid, 'propose', **ex); settle(self.s, self.tid)
             self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
             if k == 'setting': self.assertFalse(err, said)
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
@@ -2742,20 +2706,3 @@ class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
         said, err = tool(self.tid, 'propose', kind='break_out', title='Disable an old login', todos=['t-none'])
         self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)
 
-
-def test_a_thank_you_that_came_in_mid_turn_is_told_and_the_agents_end_stands():
-    "A sender's acknowledgement arrives while the agent works; it reads it as needing no answer and ends: kept, told once, no new turn woken."
-    from taskuary import general, turnend, workerstate
-    s = MemoryStore()
-    tid = s.create_task({'Title': 'Upload the files', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
-    s.add_comment(tid, 'owner', general.USER_TYPE, 'tell Ray the files go up tonight')
-    workerstate.record(s, tid, 'r1', 'working')
-    for t in ('comment', 'worker_event'): s._exec(f'UPDATE {t} SET CreatedAt=? WHERE TaskId=?', ('2026-12-08 09:00:00', tid))
-    mid = s.add_message({'TaskId': tid, 'ExternalId': 'ack-1', 'ConversationId': 'c-r', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                         'Subject': 'Re: Files', 'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SentAt': '2026-12-08 09:05:00',
-                         'BodyText': 'Great, thanks - will wait to hear from you.', 'Status': 'routed'})
-    summ = {'did': 'Told Ray; his thank-you needs no answer.', 'nothing_left': True}
-    said = agenttools.call(s, tid, 'end_turn', summ, {}).removeprefix(agenttools.DONE)
-    assert said.startswith('Kept') and said.count(f"Ray Colton's mail m{mid}") == 1, said
-    with mock.patch.object(general, 'to_agent') as wake: assert turnend.owes(s, tid, summ) is False
-    wake.assert_not_called()

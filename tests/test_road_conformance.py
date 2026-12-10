@@ -8,7 +8,7 @@ the road handed it, lists its tools once as its session opens and never again (C
   find_tools with `run`  ->  the found tool runs at once, as its own call, once
   propose                ->  exactly one card; the call holds until his press, and answers once with what came of it
   ask_owner              ->  exactly one question card, held until his answer
-  end_turn               ->  the turn ends once - never made again from the trace (agenttools.made_late)
+  its last words         ->  the turn ends once, on them: nothing of Taskuary's ends it or starts another
   a restart, then his next line  ->  the session resumed keeps all of it: nothing raised again, the found tool still callable
 
 Every count is read off Taskuary's own records - the review rows, the to-do list, what was sent, the chat transcript - never off what
@@ -41,7 +41,7 @@ ROADS = {'claude': {'cli': 'claude', 'acp': False},
          'card-opencode': {'cli': 'opencode', 'acp': True, 'card': True}}
 
 # ...the roads that hand their agent no tool server of Taskuary's: what each agent does is read off marker lines in its answer
-# (general.marker_lines), so find_tools, propose, ask_owner and end_turn are never offered to it. Every ACP road is handed ours - in its
+# (general.marker_lines), so find_tools, propose and ask_owner are never offered to it. Every ACP road is handed ours - in its
 # session/new (agenttools.acp_servers), or the file of its own a CLI that starts none of those reads (agenttools.own_file); this is a CLI
 # with no ACP to hand it on (muse)
 UNWIRED = ("handed no Taskuary tool server: it has no ACP mode (clis.KNOWN `acp`) - its acts are marker lines in its answer "
@@ -100,10 +100,8 @@ FIRST, SECOND = 'Erin is asked to move the renewal call to Thursday.', 'The agen
 TURNS = [[{'call': 'find_tools', 'args': {'query': 'todos', 'run': {'add': [TODO]}}},           # ...a tool its session never listed, run at once
           {'call': 'propose', 'args': {'kind': 'email', 'to': ERIN, 'subject': 'Renewal call', 'text': LETTER}},
           {'call': 'ask_owner', 'args': {'questions': [{'question': ASKED, 'choices': ['Thursday', 'Friday']}]}},
-          {'call': 'end_turn', 'args': {'did': 'Asked Erin to move the renewal call to Thursday.', 'nothing_left': True}},
           {'say': FIRST}],
          [{'call': 'todos', 'args': {'add': [AGENDA]}},                                              # ...the found tool, by its own name, resumed
-          {'call': 'end_turn', 'args': {'did': 'Put the agenda on your to-dos.', 'nothing_left': True}},
           {'say': SECOND}]]
 # ...a CLI whose own wire the stand-in does not speak (opencode's JSON events, kimi's stream-json, muse's plain text) and that has no ACP:
 # no session of it can be driven - and it is handed no tools to drive (UNWIRED), so there is nothing of Taskuary's on it to drive yet
@@ -494,7 +492,7 @@ def lifecycle(w: World):
     w.press(letter['ReviewId'])
     assert until(lambda: w.calls('propose'), 20), f'{w.road}: the held propose never answered after his press'
     [went] = w.calls('propose')
-    assert not went['error'] and f"rv{letter['ReviewId']} approved" in went['answer'], f'{w.road}: its answer is not what came of his press: {went}'
+    assert not went['error'] and (got := json.loads(went['answer'])).get('done') and got['review'] == letter['ReviewId'], f'{w.road}: its answer is not what came of his press: {went}'
     # ...ask_owner: exactly one question card, held until his answer, which is the call's answer
     assert until(lambda: len(w.cards()) == 2 and w.cards()[1]['Status'] == 'pending', 20), f'{w.road}: no question card: {w.cards()}'
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it
@@ -504,30 +502,27 @@ def lifecycle(w: World):
     w.press(asked['ReviewId'], shown=json.loads(asked['DraftText']), fields={'answers': ['Thursday']})
     assert until(lambda: w.calls('ask_owner'), 20), f'{w.road}: the held ask_owner never answered after his answer'
     assert 'Thursday' in w.calls('ask_owner')[0]['answer'], w.calls('ask_owner')
-    # ...end_turn: the turn ends, once
-    assert until(lambda: w.calls('end_turn') and not w.page()['working'], 30), f'{w.road}: the turn never ended: {w.events()}'
-    assert until(lambda: w.said(FIRST), 10), f'{w.road}: its words were never drawn: {json.dumps(w.page()["items"], default=str)[:2000]}'
+    # ...its last words: the turn ends, once
+    assert until(lambda: w.said(FIRST) and not w.page()['working'], 30), f'{w.road}: the turn never ended on its words: {w.events()} {json.dumps(w.page()["items"], default=str)[:2000]}'
     # ── A RESTART, THEN HIS NEXT LINE: TURN 2, ON THE CONVERSATION RESUMED ──
     w.restart()
     w.line('Also put the agenda on my list')
-    assert until(lambda: len(w.events('turn')) == 2 and len(w.calls('end_turn')) == 2 and not w.page()['working'], 40), \
-        f'{w.road}: the resumed turn never ended: {w.events()}'
-    assert until(lambda: w.said(SECOND), 10), f'{w.road}: its resumed words were never drawn'
+    assert until(lambda: len(w.events('turn')) == 2 and w.said(SECOND) and not w.page()['working'], 40), f'{w.road}: the resumed turn never ended on its words: {w.events()}'
     # ...resumed, never a fresh session: and its opening lists the tool found before, at once
     _, again = w.events('listed')
     assert again['resumed'], f'{w.road}: his next line opened a fresh session, not the one it was working in'
     assert set(again['names']) == core | {'todos'}, f"{w.road}: resumed it was handed {sorted(again['names'])}"
     assert not w.calls('todos')[0]['error'] and AGENDA in w.calls('todos')[0]['answer'], w.calls('todos')
     # ── EACH THING ONCE, BY TASKUARY'S OWN RECORDS ──
-    assert [c['name'] for c in w.events('call')] == ['find_tools', 'propose', 'ask_owner', 'end_turn', 'todos', 'end_turn'], w.events('call')
+    assert [c['name'] for c in w.events('call')] == ['find_tools', 'propose', 'ask_owner', 'todos'], w.events('call')
     assert [(r['ReviewId'], r['Status']) for r in w.cards()] == [(letter['ReviewId'], 'approved'), (asked['ReviewId'], 'approved')], \
         f'{w.road}: cards raised or settled other than once each: {[(r["ReviewId"], r["Kind"], r["Status"]) for r in w.cards()]}'
     assert len(w.sent) == 1 and w.sent[0]['body'].startswith(LETTER), f'{w.road}: sent {len(w.sent)} times: {w.sent}'
     assert (w.todos().count(TODO), w.todos().count(AGENDA)) == (1, 1), f'{w.road}: to-dos {w.todos()}'
     # ...the transcript: two turns, each call drawn once as the tool it ran (find_tools' run as todos), each card once, each answer once
     assert len(w.log_rows('turn')) == 2, [(r['Key'], r['State'], r['Body'][:400]) for r in w.log_rows('turn')]
-    assert {t: len(w.steps(t)) for t in ('find_tools', 'todos', 'propose', 'ask_owner', 'end_turn')} == \
-        {'find_tools': 0, 'todos': 2, 'propose': 1, 'ask_owner': 1, 'end_turn': 2}, f'{w.road}: steps {[json.loads(r["Body"]).get("name") for r in w.log_rows("step")]}'
+    assert {t: len(w.steps(t)) for t in ('find_tools', 'todos', 'propose', 'ask_owner')} == \
+        {'find_tools': 0, 'todos': 2, 'propose': 1, 'ask_owner': 1}, f'{w.road}: steps {[json.loads(r["Body"]).get("name") for r in w.log_rows("step")]}'
     assert sorted(r['Key'] for r in w.log_rows('card')) == sorted(f"r:{r['ReviewId']}" for r in w.cards()), w.log_rows('card')
     assert (w.said(FIRST), w.said(SECOND)) == (1, 1), f'{w.road}: its words drawn {(w.said(FIRST), w.said(SECOND))} times'
     # ...and each turn's row is the turn's record: its State written by turnend alone, the wire it ran on kept on it
@@ -536,9 +531,6 @@ def lifecycle(w: World):
     assert [json.loads(r['Body']).get('road') for r in w.log_rows('turn')] == [wire, wire], f"{w.road}: {[r['Body'][:300] for r in w.log_rows('turn')]}"
     # ...and nothing of a turn outlives it: the thread that stands by for his Stop ends with its turn (agents.run_acp - one stayed per turn)
     assert until(lambda: not [t for t in threading.enumerate() if t.name == 'acp-stop-backstop'], 5), f'{w.road}: a turn that ended left its stop standing by'
-    # ...and no call Taskuary had already answered was made again off the turn's trace (agenttools.made_late)
-    made = w.s._rows("SELECT Body FROM comment WHERE TaskId=? AND Body LIKE ?", (w.tid, "Taskuary made the agent's call%"))
-    assert not made, f'{w.road}: a call it had made was made again late: {made}'
     # ...and what its session put in place for it is gone with it: the CLI's own file is as it was found (agenttools.own_file)
     w.restart()
     if (own := clis.row(ROADS[w.road]['cli']).get('mcp_file')):

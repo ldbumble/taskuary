@@ -393,14 +393,13 @@ def test_his_press_on_the_agent_s_card_wakes_it_though_a_stranger_wrote_on_his_t
     s = MemoryStore(); t = _renewal(s); general._WOKEN.clear()
     _line(s, t, 'routed', FromEmail='jordan@seatsaver.example', FromName='Jordan Pike')
     assert origin.hold(s, t) and origin.his_own(s, t)
-    rid = s.add_review({'TaskId': t, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Please send the order form.',
-                        'NextStep': 'file the order form when it comes'})         # ...a step of its own follows the Send
+    rid = s.add_review({'TaskId': t, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Please send the order form.', 'DraftBy': 'agent:claude'})
     s.decide_review(rid, 'approved', 'Please send the order form.', 'owner')
     told = []
     sess = SimpleNamespace(sid='run1', task_id=t, alive=True, waiting=lambda: False,
                            send_prompt=lambda text, **kw: told.append(origin.OWNER_SPEAKS.get()))
     with mock.patch('taskuary.workerstate._live', return_value=sess):
-        assert general.approved(s, t, 'Send', 'the reply was sent', review=rid) == 'told'
+        assert general.wake_on_press(s, t, rid) == 'told'
         until(lambda: told, 5)
     assert told == [True], 'the wake is his press, a turn of his'
     with pytest.raises(origin.RefusedForStranger): general.GeneralSession(s, t).send_prompt('The thread moved.', as_owner=False)

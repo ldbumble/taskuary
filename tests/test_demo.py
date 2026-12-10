@@ -664,14 +664,13 @@ class TheGeneralAgentsDayTests(unittest.TestCase):
         # ...the mail it worked: the bakery chat is his own ask, opened by his line (test_the_bakery_chat_draws_its_views_and_its_figures_add_up)
         return s, {t['Title']: t['TaskId'] for t in s.list_tasks() if t.get('Assignee') == 'agent:general' and t['Title'] != demo.BAKERY}
 
-    def test_every_chat_opens_on_what_came_in_and_every_answer_has_its_summary(self):
+    def test_every_chat_opens_on_what_came_in(self):
         from taskuary import general
         s, tids = self.seeded()
         self.assertEqual(len(tids), len(demo.AGENT_DAY) + 2, 'and the invite the agent answered (seed_calendar), and the scripts (seed_scripts)')
         for title, tid in tids.items():
             h = general.shown_history(s, tid)
             self.assertTrue(h[0].get('brief') and h[0].get('mail'), title)
-            self.assertTrue(all(m.get('summary') for m in h if m['role'] == 'assistant'), title)
             self.assertEqual(s.get_task(tid)['Status'], 'in_progress', 'the agent never closes a task')
 
     def test_the_post_carries_its_chart_and_the_overtime_reply_its_workbook(self):
@@ -686,12 +685,6 @@ class TheGeneralAgentsDayTests(unittest.TestCase):
         self.assertEqual(len(s.draft_snapshots(ot)), 2, 'each turn keeps the draft it wrote')
         # ...and the redraft answers that second mail, so it is the one to press: it read "set aside when you moved on" over "waiting to start"
         self.assertEqual(proposals.written_past(s, ot), set(), 'the draft written after her second mail is not one the thread moved past')
-
-    def test_the_owners_own_answer_ends_in_a_recommendation_never_a_close(self):
-        from taskuary import general
-        s, tids = self.seeded()
-        tid = next(t for n, t in tids.items() if 'Trainly' in n)
-        self.assertIn('recommend closing', general.shown_history(s, tid)[-1]['summary']['did'])
 
 
 class DemoChatTurnTests(unittest.TestCase):

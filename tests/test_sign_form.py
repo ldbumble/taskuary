@@ -5,7 +5,7 @@ The slip here is made in the test - a text field for the child's name, a box to 
 through the agent's own door (the sign_form tool on /api/mcp). The signature picture is the owner's alone: no agent or stranger reads
 it back, and with none saved the tool says so instead of signing.
 """
-import base64, io, struct, tempfile, unittest, zlib
+import base64, io, json, struct, tempfile, unittest, zlib
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -142,7 +142,7 @@ class SigningASlip(Base):
         self.assertEqual(outbound.review_connect(self.s, rv)['href'], handsign.where())
         self.assertEqual(card.presses(self.s, rv), ('connect:Add your signature',))
         self.assertTrue(taskstate.status(self.s, self.s.get_task(self.tid))['on_you'])
-        self.tool(attachment=self.att, sign={'field': 'parent_signature'})
+        handsign.asked(self.s, self.tid, 'slip.pdf')
         self.assertEqual(len(handsign.waiting(self.s, self.tid)), 1, 'asked again, it is the same card - never a second')
 
     def test_his_save_settles_the_card_and_wakes_its_agent_once_to_sign(self):
@@ -227,7 +227,7 @@ class SigningASlip(Base):
         self.assertFalse(r['isError'], r)
         rv = self.s._rows('SELECT * FROM review WHERE TaskId=?', (self.tid,))
         self.assertTrue(rv); self.assertTrue(all(x['Status'] != 'sent' for x in rv))
-        print('RV', [dict(x) for x in rv]); print('VIEW', __import__('taskuary').card.view(self.s, rv[-1]))
+        self.assertEqual([a['name'] for a in json.loads(rv[-1]['Deliver'])['attachments']], ['slip-signed.pdf'])
 
 
 # HIS CARD SHOWS THE FORM SIGNED, AND HIS PRESS SENDS THOSE BYTES (the owner, 2026-11-29: "yes show the signed preview"): round 7 moved his

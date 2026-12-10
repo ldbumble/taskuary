@@ -16,10 +16,10 @@ def test_the_card_says_which_address_is_guessed_until_the_owner_types_one():
     s = MemoryStore(); tid = own_task(s, 'general')
     with mock.patch.object(server, 'store', s):
         out = json.loads(call(tid, 'propose_email', to=ERIN, subject='Q4 review', text='Hi Erin', guessed=[ERIN])[0])
-    rv = s.get_review(out['review_id'])
-    assert out['ok'] and 'guessed, check before Send: ' + ERIN in rv['Reason'] and json.loads(rv['Deliver'])['guessed'] == [ERIN]
+    rv = s.get_review(out['review'])
+    assert 'guessed, check before Send: ' + ERIN in rv['Reason'] and json.loads(rv['Deliver'])['guessed'] == [ERIN]
     slots.readdress(s, rv, ['erin.blake@northwind.example'])
-    assert 'guessed' not in s.get_review(out['review_id'])['Reason']
+    assert 'guessed' not in s.get_review(out['review'])['Reason']
 
 
 def test_a_rewrite_with_the_address_known_clears_the_mark():
@@ -32,12 +32,12 @@ def test_a_rewrite_with_the_address_known_clears_the_mark():
 
 
 # ...AND AN ADDRESS IN NONE OF HIS RECORDS IS MARKED, WHATEVER THE AGENT CALLED IT (walk 34): refused for want of an address, the agent put a
-# made-up sales@ address at a company his mail never saw on the card, unmarked - one Send would have mailed it. The refusal names the way to an
-# address; the card marks the address a guess and the agent is told it is in none of his mail or contacts
+# made-up sales@ address at a company his mail never saw on the card, unmarked - one Send would have mailed it. The refusal says what the email
+# lacks; the card marks the address a guess and the agent is told it is in none of his mail or contacts
 def test_an_address_found_nowhere_is_marked_on_the_card_and_said_to_the_agent():
     s = MemoryStore(); tid = own_task(s, 'general')
     no = slots.draft(s, tid, 'Hi, could you quote 40 sacks?', subject='Flour order')
-    assert no['ok'] is False and 'person' in no['why'] and 'ask_owner' in no['why']
+    assert no['ok'] is False and 'names nobody it goes to' in no['why'] and '`to`' in no['fix']
     out = slots.draft(s, tid, 'Hi, could you quote 40 sacks?', to='sales@millstone.example', subject='Flour order')
     rv = s.get_review(out['review_id'])
     assert out['ok'] and 'guessed, check before Send: sales@millstone.example' in rv['Reason']

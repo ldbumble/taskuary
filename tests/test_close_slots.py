@@ -808,26 +808,32 @@ def test_a_routine_runs_email_to_an_address_its_agent_chose_is_a_card_and_nothin
 # THE AGENT HEARS WHICH EMAIL WENT (the stress round, 2026-11-18): with two emails out, a Send told it "the message was sent" - no card, no
 # person - while a No names the card and whom it was to. One sentence says a card, for the yes as for the no
 def test_the_agent_is_told_which_of_its_emails_went(s):
+    from taskuary import events
     tid = typed(s, FOUR[:2]); a, b = draft(s, tid, 0), draft(s, tid, 1)
+    for r in (a, b): s.audit('review', r, 'proposed', 'agent', detail={'action': 'email'})      # ...raised by calls of its agent's, which are gone
     told = []
-    with mock.patch('taskuary.general.approved', lambda st, t, press, what, *x, **k: told.append(what)):
+    with mock.patch('taskuary.general.to_agent', lambda st, t, said='', *x, heard=None, **k: (told.append(said), heard and heard('woke'), 'woke')[-1]):
         assert approve(s, a)['ok'] and told == [], 'a card still stands behind it: the row is not over (cardqueue.row_over)'
         assert approve(s, b)['ok']
-    assert len(told) == 1 and told[0].startswith(f'rv{b} (the email to ray@northwind.example) was sent'), told
+    assert told == [''], 'one wake, once the row is over - with no words of its own'
+    said = events.take(s, tid)[0]
+    for r, who in ((a, 'paula'), (b, 'ray')): assert f'Card rv{r} (the email to {who}@northwind.example): Sent the email to {who}@northwind.example' in said, said
 
 def test_the_agent_on_a_routine_run_is_told_its_email_went_not_that_it_waits(s):
     # a routine run's agent drafted to Ray: the email went at once, and its tool still answered that the card "waits and nothing went" -
     # so the agent told the owner a sent email was waiting for his Send
-    from taskuary import agenttools
-    from taskuary.selfclose import CARD_SAID
+    from taskuary import server
+    from test_withdraw_any_unsent import call
     run = routine_run(s, 'Ask ray@northwind.example and erin@northwind.example where the quote and the schedule stand.')
-    with mock.patch('taskuary.outbound.send_out', return_value=SENT), mock.patch.object(outbound, 'send_block', return_value=''), \
-            mock.patch('taskuary.learning.learn_from'):
-        went = agenttools.said_once(slots.draft(s, run, 'Hi Ray, any update on the quote? Alex', 'ray@northwind.example', 'Quote'))
-    assert went['shown'] != CARD_SAID and went['shown'].startswith('Sent to ray@northwind.example'), went
-    with mock.patch('taskuary.outbound.send_out', side_effect=RuntimeError('SMTP 535')), mock.patch.object(outbound, 'send_block', return_value=''):
-        held = agenttools.said_once(slots.draft(s, run, 'Hi Erin, the schedule is attached. Alex', 'erin@northwind.example', 'Schedule'))
-    assert held['shown'].startswith('Not sent to erin@northwind.example') and "owner's Send" in held['shown'], held
+    ask = lambda who, about, text: json.loads(call(run, 'propose', kind='email', to=f'{who}@northwind.example', subject=about, text=text)[0])
+    with mock.patch.object(server, 'store', s):
+        with mock.patch('taskuary.outbound.send_out', return_value=SENT), mock.patch.object(outbound, 'send_block', return_value=''), \
+                mock.patch('taskuary.learning.learn_from'):
+            went = ask('ray', 'Quote', 'Hi Ray, any update on the quote? Alex')
+        assert went['done'].startswith('Sent the email to ray@northwind.example') and 'not_done' not in went, went
+        with mock.patch('taskuary.outbound.send_out', side_effect=RuntimeError('SMTP 535')), mock.patch.object(outbound, 'send_block', return_value=''):
+            held = ask('erin', 'Schedule', 'Hi Erin, the schedule is attached. Alex')
+    assert held['not_done'].startswith('Not sent - SMTP 535') and 'done' not in held and f"rv{held['review']}" in held['next'], held
 
 
 def test_a_sent_email_is_named_by_whom_it_went_to_not_by_its_cards_reason(s):

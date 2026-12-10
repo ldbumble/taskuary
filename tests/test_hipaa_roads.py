@@ -201,14 +201,12 @@ class DraftRoad(unittest.TestCase):
             self.assertEqual(g.said()['model'], model)
 
 
-SUMMARY = ('I compared the two vendors: Payworth is cheaper.\n[[TASKUARY-SUMMARY]]{"about": "Erin asked which payroll vendor to keep.", '
-           '"did": "Payworth is 2 dollars a head cheaper than Trainly.", "on_you": ["Pick one"], "nothing_left": false, "answer_is_result": true}'
-           '[[/TASKUARY-SUMMARY]]')
+ANSWER = 'I compared the two vendors: Payworth is 2 dollars a head cheaper than Trainly.'
 
 
 class GeneralAgentRoad(unittest.TestCase):
-    "(d) A general agent on the card: no shell, no web search on this provider, the summary block parsed off its answer."
-    def turn(self, model, answer=SUMMARY, mode='fixed', **conf):
+    "(d) A general agent on the card: no shell, no web search on this provider, its last words its answer."
+    def turn(self, model, answer=ANSWER, mode='fixed', **conf):
         from taskuary import general
         s = MemoryStore(); fx = Factory(s); cid = card(s, model, **conf); jobs_on(s, cid, mode=mode)
         tid = fx.task(title='Compare payroll vendors', kind='general')
@@ -222,9 +220,9 @@ class GeneralAgentRoad(unittest.TestCase):
         from taskuary import general
         for model in (SONNET, FLASH, OPUS, PRO):
             s, tid, g, reply = self.turn(model)
-            self.assertIn('Payworth is cheaper', reply); self.assertNotIn('TASKUARY-SUMMARY', reply)
-            summ = [c['Body'] for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.SUMMARY_TYPE]
-            self.assertTrue(summ and 'a head cheaper' in summ[-1], model)
+            self.assertEqual(reply, ANSWER)
+            said = [c['Body'] for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE]
+            self.assertEqual(said, [ANSWER], model)
             b = g.said()
             self.assertEqual(b['model'], model)
             self.assertFalse({'tools', 'tool_choice', 'functions', 'stream', 'web_search_options'} & set(b), 'nothing a gateway model may refuse')
@@ -241,7 +239,7 @@ class DefaultsRoad(unittest.TestCase):
     def agent(self, s, cid, difficulty):
         from taskuary import general
         fx = Factory(s); tid = fx.task(title='Compare payroll vendors', kind='general'); s.judge_task(tid, {'difficulty': difficulty}, 'owner')
-        with Gateway(lambda b: SUMMARY) as g, mock.patch('taskuary.browserview.installed', return_value=False):
+        with Gateway(lambda b: ANSWER) as g, mock.patch('taskuary.browserview.installed', return_value=False):
             general.GeneralSession(s, tid).send_prompt('Compare Payworth and Trainly')
         return g.said()['model']
 
@@ -410,10 +408,10 @@ class AgentStartsByItselfRoad(unittest.TestCase):
         s = MemoryStore(); fx = Factory(s); cid = card(s, SONNET); jobs_on(s, cid)
         tid = fx.task(title='Compare payroll vendors', kind='general', summary='Erin wants Payworth and Trainly compared.')
         # the router's start is a process boundary the test suite guards (conftest): the session it opens is the one an owner opens
-        with Gateway(lambda b: SUMMARY) as g, mock.patch.object(general, 'start_session', lambda st, t, **kw: general.GeneralSession(st, t)):
+        with Gateway(lambda b: ANSWER) as g, mock.patch.object(general, 'start_session', lambda st, t, **kw: general.GeneralSession(st, t)):
             self.assertTrue(ingest._start_general(s, tid))
         self.assertEqual(g.said()['model'], SONNET)
-        self.assertTrue([c for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.SUMMARY_TYPE])
+        self.assertEqual([c['Body'] for c in s.list_comments(tid, internal=True) if c['ActorType'] == general.ASSISTANT_TYPE], [ANSWER])
 
 
 class SmokeTool(unittest.TestCase):
@@ -429,7 +427,7 @@ class SmokeTool(unittest.TestCase):
 
     def test_every_model_answers_both_shapes(self):
         def answer(b):
-            return json.dumps(VERDICT) if b.get('response_format') or 'intent' in b['messages'][0]['content'] else SUMMARY
+            return json.dumps(VERDICT) if b.get('response_format') or 'intent' in b['messages'][0]['content'] else ANSWER
         rows, said = self.smoke(answer)
         self.assertEqual({(r['model'], r['kind']) for r in rows}, {(m, k) for m in MODELS for k in ('triage', 'agent')})
         self.assertTrue(all(r['ok'] for r in rows), said)
@@ -438,7 +436,7 @@ class SmokeTool(unittest.TestCase):
 
     def test_an_answer_from_the_gateways_fallback_says_which_model_gave_it(self):
         def answer(b):
-            return json.dumps(VERDICT) if b.get('response_format') or 'intent' in b['messages'][0]['content'] else SUMMARY
+            return json.dumps(VERDICT) if b.get('response_format') or 'intent' in b['messages'][0]['content'] else ANSWER
         rows, said = self.smoke(answer, served={SONNET: PRO, OPUS: PRO})
         self.assertEqual({r['ran'] for r in rows if r['model'] in (SONNET, OPUS)}, {PRO})
         self.assertIn(f'ANSWERED BY {PRO}', said)
@@ -478,11 +476,6 @@ class FencedJsonRoad(unittest.TestCase):
     def test_triage_reads_a_fenced_verdict(self):
         s = MemoryStore(); s.set_setting('triage_ai', f'connector:{card(s)}', 'owner')
         with Gateway(lambda b: FENCED): self.assertEqual(s.get_task(TriageRoad().mail(s)['task_id'])['Title'], VERDICT['title'])
-
-    def test_the_agents_summary_block_is_read_inside_a_fence(self):
-        from taskuary import selfclose
-        text, summ = selfclose.summary_marker('Done.\n[[TASKUARY-SUMMARY]]\n```json\n{"about": "a", "did": "compared them", "on_you": []}\n```\n[[/TASKUARY-SUMMARY]]')
-        self.assertEqual((text, summ and summ['did']), ('Done.', 'compared them'))
 
     def test_the_ranker_and_the_overlap_check_read_a_fenced_order(self):
         self.assertEqual(llm.json_of('The order:\n```json\n{"order": [{"ref": "TQ-0001"}]}\n```'), {'order': [{'ref': 'TQ-0001'}]})

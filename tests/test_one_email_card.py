@@ -152,8 +152,7 @@ def test_an_email_to_two_people_is_one_email_with_both_on_its_to():
     with mock.patch.object(outbound, 'from_box', return_value=None):
         out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'email', 'to': ['erin@northwind.example', 'Gail Moreno <gail@northwind.example>'],
                                                              'subject': 'Agenda', 'text': 'Hi both - the agenda is below.'}, {'draft': door}))
-    assert out['ok'], out
-    env = json.loads(s.get_review(out['review_id'])['Deliver'])
+    env = json.loads(s.get_review(out['review'])['Deliver'])
     assert env['to'] == ['erin@northwind.example', 'gail@northwind.example'], env
     assert len(s._rows("SELECT 1 FROM review WHERE TaskId=?", (tid,))) == 1
 

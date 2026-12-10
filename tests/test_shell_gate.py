@@ -958,18 +958,6 @@ class ReadingOutside(unittest.TestCase):
             self.assertEqual(gate.tool_call(self.read(os.path.join(ledger, 'totals.py')), self.ctx)[0], gate.ALLOWED, 'a checkout a coding task ran in')
         self.assertTrue(rg_every(self.s, self.tid, [os.path.join(self.docs, 'conftest.py')], self.work)[0], 'the folder above them is outside')
 
-    def test_a_step_held_in_a_turn_that_finished_the_job_greys_with_the_true_line(self):
-        """The same walk: the PDF read was held, the turn finished the report another way and said its goal was met (nothing_left) - and the
-        Approve stood live under the complete answer. Steps held in a turn that finished are over: greyed in place, with what happened."""
-        from taskuary import gate, proposals
-        gate.tool_call(self.over(os.path.join(self.docs, 'conftest.py')), self.ctx); [rv] = self.pending()
-        self.assertEqual(proposals.finished_without(self.s, self.tid), [rv['ReviewId']])
-        r = self.s.get_review(rv['ReviewId'])
-        self.assertTrue(proposals.passed(r), 'nothing presses it')
-        self.assertEqual(proposals.passed_why(self.s, r), 'Not needed - the agent finished without it')
-        from taskuary import cardqueue
-        self.assertIn('(Not needed - the agent finished without it)', cardqueue.screen(self.s, self.tid), 'told as what it is, never as a card he moved past')
-
     def test_approve_lets_the_task_write_over_that_file_from_then_on_and_tells_the_agent(self):
         from taskuary import gate
         call = self.over(os.path.join(self.docs, 'conftest.py'))
@@ -1076,13 +1064,16 @@ class ReadingOutside(unittest.TestCase):
         os.makedirs(os.path.join(self.work, '.git', 'hooks'))
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
+        held = []
         with mock.patch.object(hooks, '_pane', return_value=t):
             for p in ('.git/hooks/pre-commit', '.git/config', '.claude/settings.json', '.mcp.json'):
                 self.assertIn('held this for the owner', gate.reason(call('Write', os.path.join(self.work, p))), p)
+                [r] = self.pending(); held.append(r)
+                self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')        # ...his no: the next call is decided with no card waiting
             for p in ('src/app.py', 'CLAUDE.md', 'README.md'): self.assertEqual(call('Write', os.path.join(self.work, p)), {}, p)
-        self.assertTrue(all(json.loads(r['DraftText'])['why'] == pp.why('dangerous_system') for r in self.pending()))
+        self.assertTrue(all(json.loads(r['DraftText'])['why'] == pp.why('dangerous_system') for r in held))
         hook = readgate._n(os.path.join(self.work, '.git', 'hooks', 'pre-commit'))
-        self.assertTrue(any(hook in json.loads(r['DraftText']).get('reads', []) for r in self.pending()), 'no card names the hook')
+        self.assertTrue(any(hook in json.loads(r['DraftText']).get('reads', []) for r in held), 'no card names the hook')
         readgate.grant(self.s, [hook], write=True)                                     # ...his yes: that one file, kept
         self.assertEqual(readgate.judge(self.s, self.tid, [hook], self.work, write=True), ([], ''))
         # ...the shell road: a write into them, and git's own config that runs a program, held - an ordinary git command runs
@@ -1575,8 +1566,8 @@ def test_a_walled_propose_command_is_his_card_and_his_press_runs_it_as_him(tmp_p
     line = 'echo extract-ran'
     with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('taskuary.spawn.agent', side_effect=AssertionError('never inside the wall')):
         got = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': line, 'cwd': str(tmp_path), 'why': 'it signs in as you'}, {}))
-        assert got['ok'] and 'held this for the owner' in got['says'], got
         [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
+        assert got['review'] == rv['ReviewId'] and 'waits for his press' in got['not_done'] and not got.get('done'), got
         p = json.loads(rv['DraftText'])
         assert (p['action'], p['command'], p['cwd']) == ('shell_act', line, str(tmp_path)) and p['what'] == 'Run this command as you'
         ran = []

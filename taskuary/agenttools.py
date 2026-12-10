@@ -714,7 +714,10 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         gone = (lambda: not holds.alive) if holds else None
         call_ = presswait.CALL.set(gone)
         go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
+        made, sig = _MADE.setdefault(store, {}), (n, _j(a))
         def first():
+            # ...THE SAME CALL MADE AGAIN while the card it raised waits - a client's retry, its twin in one response - is that card (as gate's `own`)
+            if (m := made.get(str(tid))) and m[0] == sig and (c := front(store, tid)) and set(c['rids']) & set(m[1]): raised.extend(m[1]); return m[2]
             with contextlib.nullcontext() if back else deciding(store, tid, gone, not reads(n, a)):
                 # ...a wait that ended with the card still there (its turn over, the app stopping) decides nothing: no card is filed behind one
                 if not back and (c := front(store, tid)): return (c,)
@@ -731,6 +734,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                     raise ValueError(f'{failed(n, e, a)} {said}') from e
                 mine += raised; raised.clear(); out = go()
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
+            if raised and not isinstance(out, tuple): made[str(tid)] = (sig, list(raised), out)
             if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it', data={})
             # ...what came of the cards it raised, and only that; one that raised none answers as its door did, in the one shape
             if (said := held(store, tid, out, raised, holds)) is out: said = answered(out, carded(n, a))
@@ -767,6 +771,7 @@ def wait_turn(store, tid, gone=None) -> None:
 # ...AND ONE CALL OF A TASK AT A TIME IS DECIDED WHERE IT MAY RAISE A CARD: two writes of one response each found no card waiting and raised
 # theirs side by side - the second takes its turn behind the first's deciding, and so waits at the card that raised
 _LINE = {}                       # (store, task) -> the lock its card-raising calls are decided under
+_MADE = __import__('weakref').WeakKeyDictionary()      # store -> {task: (the call that last raised cards, those cards, what its door answered)}
 def line(store, tid): return _LINE.setdefault((id(store), str(tid)), __import__('threading').Lock())
 @contextlib.contextmanager
 def deciding(store, tid, gone=None, cards: bool = True):

@@ -46,18 +46,6 @@ def test_the_trace_of_a_run_has_each_call_once_with_the_input_it_ended_on():
                    ('tool_result', 't1'), ('progress', 'All 212 pass.')]
 
 
-def test_a_streamed_row_never_shows_taskuarys_own_marks_whole_or_arriving():
-    # 2026-11-17 / ACP rows 2026-11-23: words stream into their own row, and an agent with no end_turn tool writes the summary mark into its
-    # message - it must never reach his screen, whole or cut off mid-arrival
-    from taskuary import conversation
-    prose = 'Checked the ledger against the invoice and the totals agree.'
-    whole = conversation.acp_steps([say(prose + '\n[[TASKUARY-SUMMARY]]{"did": "checked it", "nothing_left": false}')])
-    arriving = conversation.acp_steps([say(prose + '\n[[TASKUARY-SUMM')])
-    for got in (whole, arriving):
-        said = [s['text'] for s in got if s['k'] == 'said']
-        assert said == [prose], said
-
-
 def test_a_message_cut_by_a_line_he_typed_mid_turn_is_its_own_step():
     # design round 6, D2 (the Claude CLI walk, 2026-11-19): his line came in while the agent wrote, the adapter cut its message at "The Q" and
     # began another - one step held both, run together ("The QPaula's address is..."), while the answer (acp.prompt) kept them two paragraphs

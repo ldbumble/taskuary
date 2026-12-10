@@ -1049,7 +1049,7 @@ ACT_CUT = 'Cut short when Taskuary restarted while this ran - it may have been d
 # WHAT A PRESS DID IS ITS CARD'S EVENT (events.card), said by its card (the owner's rules, part 4: "a card says what it did, never repeated as a
 # chat line"): a wake carries no words of its own
 FOLLOW_UP = ''
-_WOKEN: set = set()
+_WOKEN = __import__('weakref').WeakKeyDictionary()      # store -> the answers (comment ids) a wake was started after: two stores number theirs alike
 # ...AND WHAT IS SAID WHILE THAT WAKE IS STILL STARTING RIDES IN IT (the held-steps round, 2026-11-18): two cards pressed a few seconds apart on a
 # resting agent - the second press found its answer already woken, no session up yet to queue for, and its words went nowhere: the task said
 # "No agent is running on this task to tell" while one was starting, and the turn that started answered past the press, so it was never said
@@ -1069,9 +1069,10 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
     ever answered (a restart under its card) is started too - its caller's own mark keeps that once (wake_on_press: TOLD)."""
     if not (last := (_last_said(store, tid) or {}).get('CommentId')) and not cut: return False
     with _WAKE_LOCK:
-        if int(tid) in _STARTING and (not last or last in _WOKEN): _STARTING[int(tid)].append((said, heard)); return True
-        if last and last in _WOKEN: return False
-        _WOKEN.add(last); _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
+        woken = _WOKEN.setdefault(store, set())
+        if int(tid) in _STARTING and (not last or last in woken): _STARTING[int(tid)].append((said, heard)); return True
+        if last and last in woken: return False
+        woken.add(last); _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
     @_own_context
     def go():
         from . import origin
@@ -1084,7 +1085,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
             with _WAKE_LOCK: _STARTING.pop(int(tid), None)
-            _WOKEN.discard(last); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
+            woken.discard(last); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
         for _w, h in got:
             try: h and h()
             except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')

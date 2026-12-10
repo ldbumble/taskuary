@@ -264,11 +264,13 @@ def test_the_card_tool_raises_one_card_and_nothing_else_runs_until_his_press(w):
     assert not r.get('isError'), r
     rows = w.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (w.t,))
     assert len(rows) == 1 and 'line 3' in rows[0]['DraftText'], 'one card, and nothing has been sent'
-    assert call({'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'})['isError'], 'no other card is its to raise'
-    answer, why = ask(w, CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')))
-    assert answer == gate.REFUSED and 'waits for his press' in why, 'while it waits not even its own folder is written'
+    # ...while it waits not even its own folder is written: the call waits at its call, off the reader thread (gate.answerer: an acp.Later)
+    permit = gate.answerer({'store': w.s, 'task_id': w.t, 'cli': 'claude', 'cwd': w.sd, 'sid': 'sess-1'})
+    write = {'toolCall': CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')), 'options': [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]}
+    assert isinstance(permit(write), acp.Later)
     verdicts.decide(w.s, rows[0], 'reject')
-    assert ask(w, CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')))[0] == gate.ALLOWED
+    assert call({'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'})['isError'], 'no other card is its to raise'
+    assert permit(write) == {'outcome': 'selected', 'optionId': 'y'}
 
 
 def test_a_conversation_that_is_not_its_own_is_never_resumed(w):

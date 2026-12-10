@@ -30,9 +30,9 @@ def test_words_written_while_a_card_waits_are_kept_and_drawn_under_it_once_it_is
     chatlog.put(w.s, w.tid, 'turn', 't:9', {'started': 2e9}, state='working')
     chatlog.step(w.s, w.tid, 'run1', 'm-1', {'k': 'said', 'text': 'Setting the posts up.'})
     a = w.post(); w.read()                     # ...drawn waiting on his screen
-    if queued:                          # ...his first card waits, the agent's next is kept behind it and drawn at the foot once it is settled
-        b = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'x')]); w.read(); w.press(a); w.read()
-        a = b[0]
+    if queued:                          # ...his first card waits, one another road files is kept behind it and drawn at the foot once it is settled
+        b = w.filed('The ledger portal is live, again.'); w.read(); w.press(a); w.read()
+        a = b
     pushed = []
     n = chatlog.step(w.s, w.tid, 'run1', 'm-2', {'k': 'said', 'text': WORDS})
     pushed.append(chatlog.pushed(w.s, w.tid, n))

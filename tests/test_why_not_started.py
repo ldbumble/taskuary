@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import funnel, terminal, wrapup
+from taskuary import funnel, terminal
 from taskuary.store import MemoryStore
 
 
@@ -295,20 +295,9 @@ class FinishedIsNotLeftTests(unittest.TestCase):
 
     def test_a_session_that_finished_did_not_leave(self):
         s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t)
-        self.assertFalse(funnel.agent_left(s, t))
         why = funnel.not_started_why(s, t)
         self.assertIn('finished its work', why)
         self.assertNotIn('left without finishing', why)
-
-    def test_a_report_written_after_it_began_is_a_finish_too(self):
-        s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t, finish=False)
-        s.add_comment(t, 'agent', 'agent', f'{wrapup.REPORT}\nDetermination: done.')
-        self.assertFalse(funnel.agent_left(s, t))
-
-    def test_a_session_that_walked_away_still_left(self):
-        s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t, finish=False)
-        self.assertTrue(funnel.agent_left(s, t))
-        self.assertIn('left without finishing', funnel.not_started_why(s, t))
 
 
 class NewsAfterTheAgentTests(unittest.TestCase):
@@ -330,7 +319,6 @@ class NewsAfterTheAgentTests(unittest.TestCase):
         why = funnel.not_started_why(self.s, self.t)
         self.assertIn('Erin Blake wrote again today', why)
         self.assertNotIn('You stopped it', why)
-        self.assertFalse(funnel.agent_left(self.s, self.t), 'not "stopped" or "saved" on the rail')
         self.assertEqual(funnel.agent_story(self.s, self.t)['kind'], 'news')
 
     def test_the_message_that_started_the_work_is_not_news(self):

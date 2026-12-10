@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import browsergate as bg, browserview, gate, hooks, proposals, sitepost, verdicts
+from taskuary import browsergate as bg, browserview, gate, proposals, sitepost, verdicts
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, turn_told
 from tests.waiting import next_second
@@ -1168,10 +1168,10 @@ def test_his_yes_to_a_press_held_on_a_page_whose_call_is_gone_wakes_its_agent_on
         card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
         s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')
         return s, tid, card
-    def press(s, tid, p, bad=''):
+    def press(s, tid, p):
         woken = []
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://x.example/home'}), mock.patch.object(bg, 'held_tab', return_value=''), \
-             mock.patch.object(signin, 'form_state', return_value={}), mock.patch.object(signin, 'acting'), mock.patch.object(bg, 'outcome', return_value=bad), \
+             mock.patch.object(signin, 'form_state', return_value={}), mock.patch.object(signin, 'acting'), \
              mock.patch.object(bg, 'page', return_value={'url': 'https://x.example/home', 'elements': ''}), \
              mock.patch.object(general, 'to_agent', lambda st, t, said='', *a, **k: woken.append(said) or 'woke'), \
              mock.patch.object(verdicts, 'pressing', lambda rid: True):                # ...run under his press of its step (verdicts._claim_act)
@@ -1184,9 +1184,6 @@ def test_his_yes_to_a_press_held_on_a_page_whose_call_is_gone_wakes_its_agent_on
     assert out['performed'] and len(woken) == 1 and 'Taskuary ran `agent-browser click @e6`' in woken[0], woken
     # ...a post is posted only once its page shows it (the code judge, 2026-12-02): pressed, its card reads sent, and its agent's check settles it
     assert cardqueue.handed(s.get_review(card)) and json.loads(s.get_review(card)['FinalText'])['result']['acted'], 'its card reads sent, not yet seen'
-    s, tid, card = world()
-    out, woken = press(s, tid, step(s, tid), bad='TASKUARY: https://x.example/home answered with a server error (HTTP 500).')
-    assert len(woken) == 1 and 'HTTP 500' in woken[0], 'the page it left broke: its agent is woken with what the page said'
     s = MemoryStore(); tid = Factory(s).task('Renew the listing')                     # ...no card of his behind it: a step of the agent's own work
     assert len(press(s, tid, step(s, tid))[1]) == 1
 

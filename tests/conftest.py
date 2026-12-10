@@ -279,6 +279,9 @@ def isolated_runtime_boundaries():
     """Deny real integration side effects unless a test supplies a fake or registered port."""
     import httpx, imaplib, requests, smtplib, urllib.request
     from taskuary import asks, blackboard, browserview, general, hooks, keptlists, reasonnet, server, spawn, terminal, waitroom, wabridge
+    # ...and the wall's own process class built on the real Popen before Popen is stood in for below (Windows CI, 2026-12-10: imported first
+    # under the stand-in, `class Walled(subprocess.Popen)` could not subclass a function, and every connector started ahead failed)
+    if sys.platform == 'win32': from taskuary import sandbox_win  # noqa: F401
 
     # Auto-dispatch ships on.  In a suite, both coding and general execution stop at the process
     # boundaries below; switching this off also prevents routine ingest tests from trying at all.

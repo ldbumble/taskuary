@@ -374,7 +374,7 @@ def catch_up(store, tid: int, ending: bool = None) -> None:
     with request_reads():                   # ...one pass: each fact read once while it writes nothing (store._REQ), as an answer's
         reconcile(store, tid)
         if not (getattr(general._live_of(int(tid)), 'busy', False) if ending is None else ending): came_in(store, tid)
-        with store.one_write(): advance(store, tid)
+        advance(store, tid)
 
 
 def reconcile(store, tid: int) -> None:
@@ -1545,36 +1545,37 @@ def _advance(store, tid: int) -> None:
     bare = _bare
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):
-        if k.count(':') > 1 or not (rv := by.get(r['b'].get('review'))): continue     # ...an earlier version (r:<rid>:v<n>) is settled as made
-        # ...A REPLY BOX WITH NO WORDS IS NO CARD (conversation.unwritten): one an older build drew goes, and its card is put where its words are written
-        if unwritten(rv):
-            with store.lock: store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],)); store.cx.commit()
-            rows.pop(k); continue
-        st = _card(rv)['status']
-        # ...A CARD OF MANY WAITS WHILE ANY OF ITS ROWS DOES (a set's tab or a list's row pressed by itself, 2026-11-26: its row read as its first
-        # item did - dismissed - with the rest still his to press)
-        if rv.get('Batch') and st != 'pending' and any(y.get('Batch') == rv['Batch'] and y['Status'] == 'pending' for y in by.values()): st = 'pending'
-        # ...A CARD A LATER TURN REWROTE IN PLACE IS THE CARD OF THE TURN THAT WROTE IT (the owner's live app, 2026-11-25: "why is there text after
-        # the card?"): what it said before stays where it stood, greyed - an earlier version is a row of its own, its words as he saw them (`was`) -
-        # and the card is put again where the words were written. His own edit (wrapup.OWNER_SID) is not a turn's: it stays where he edited it.
-        # (A bulk card's row has no words of its own - its rows' are each theirs: never "rewritten", and never greyed for it)
-        b = r['b']
-        if (st == 'pending' and b.get('what') != 'batch' and _card(rv).get('was') and _words(b) != _words(_card(rv)) and rv.get('DraftSid') != OWNER_SID
-                and (o := open_turn(store, tid)) and o['Id'] != r.get('Parent')):
-            with store.lock:
-                # ...over as it stands: it holds no review, so its View holds none
-                store.cx.execute("UPDATE chatlog SET Key=?, State='passed', Body=?, View='{}', Rev=Rev+1 WHERE Id=?", (f"{k}:v{r['Id']}", json.dumps(bare(b), default=str), r['Id']))
-                store.cx.commit()
-            rows.pop(k); continue
-        # ...AND ONE WRITTEN IN THE TURN THAT RAISED IT READS ITS WORDS (walk 33, 2026-11-30: an email raised blank, written a beat later in the
-        # same turn - its row kept the blank for good): a card that waits carries what its review says now, his own edit included
-        if st == 'pending' and b.get('what') != 'batch' and (w := _card(rv).get('was')) and _words(b) != _words(_card(rv)): update(store, tid, k, was=w)
-        if st == 'pending' and rv['ReviewId'] in q['past']: st = 'passed'
-        if rv['ReviewId'] in steps: st = 'pending'                  # ...its step handed to him on a page is the card's next press
-        # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
-        # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
-        if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))
-        if st != 'pending': settle(k, r, rv)
+        with store.one_write():       # ...a card pressed or moved past is written as it now stands, and settled, at once - one card, one short hold
+            if k.count(':') > 1 or not (rv := by.get(r['b'].get('review'))): continue     # ...an earlier version (r:<rid>:v<n>) is settled as made
+            # ...A REPLY BOX WITH NO WORDS IS NO CARD (conversation.unwritten): one an older build drew goes, and its card is put where its words are written
+            if unwritten(rv):
+                with store.lock: store.cx.execute('DELETE FROM chatlog WHERE Id=?', (r['Id'],)); store.cx.commit()
+                rows.pop(k); continue
+            st = _card(rv)['status']
+            # ...A CARD OF MANY WAITS WHILE ANY OF ITS ROWS DOES (a set's tab or a list's row pressed by itself, 2026-11-26: its row read as its first
+            # item did - dismissed - with the rest still his to press)
+            if rv.get('Batch') and st != 'pending' and any(y.get('Batch') == rv['Batch'] and y['Status'] == 'pending' for y in by.values()): st = 'pending'
+            # ...A CARD A LATER TURN REWROTE IN PLACE IS THE CARD OF THE TURN THAT WROTE IT (the owner's live app, 2026-11-25: "why is there text after
+            # the card?"): what it said before stays where it stood, greyed - an earlier version is a row of its own, its words as he saw them (`was`) -
+            # and the card is put again where the words were written. His own edit (wrapup.OWNER_SID) is not a turn's: it stays where he edited it.
+            # (A bulk card's row has no words of its own - its rows' are each theirs: never "rewritten", and never greyed for it)
+            b = r['b']
+            if (st == 'pending' and b.get('what') != 'batch' and _card(rv).get('was') and _words(b) != _words(_card(rv)) and rv.get('DraftSid') != OWNER_SID
+                    and (o := open_turn(store, tid)) and o['Id'] != r.get('Parent')):
+                with store.lock:
+                    # ...over as it stands: it holds no review, so its View holds none
+                    store.cx.execute("UPDATE chatlog SET Key=?, State='passed', Body=?, View='{}', Rev=Rev+1 WHERE Id=?", (f"{k}:v{r['Id']}", json.dumps(bare(b), default=str), r['Id']))
+                    store.cx.commit()
+                rows.pop(k); continue
+            # ...AND ONE WRITTEN IN THE TURN THAT RAISED IT READS ITS WORDS (walk 33, 2026-11-30: an email raised blank, written a beat later in the
+            # same turn - its row kept the blank for good): a card that waits carries what its review says now, his own edit included
+            if st == 'pending' and b.get('what') != 'batch' and (w := _card(rv).get('was')) and _words(b) != _words(_card(rv)): update(store, tid, k, was=w)
+            if st == 'pending' and rv['ReviewId'] in q['past']: st = 'passed'
+            if rv['ReviewId'] in steps: st = 'pending'                  # ...its step handed to him on a page is the card's next press
+            # ...and its words as its review now says them: the text a card kept while it waited is not the dismissed card's (a tracker comment
+            # dismissed kept its waiting `was`, and the page swapped its own card for "Not sent" - macOS CI, whichever beat wrote it first)
+            if st != r['State']: update(store, tid, k, state=st, **({'was': _card(rv).get('was')} if st == 'rejected' and b.get('what') != 'batch' else {}), **({'decided': rv['DecidedAt']} if rv.get('DecidedAt') else {}))
+            if st != 'pending': settle(k, r, rv)
     # ...THE THREAD IT WAS RAISED ON ABOVE IT (cards-stay A8, 2026-12-06: a task first opened with its card waiting had the mail it answers
     # written under the card): what came in before a card is written as its row is put, never after - once it stands, nothing goes under it
     if any(f"r:{rid}" not in keys and rid in by for rid in first): came_in(store, tid)
@@ -1609,8 +1610,9 @@ def _advance(store, tid: int) -> None:
         c = _card(rv) if rv['Status'] != 'pending' else {**_card(rv), 'status': 'passed'}       # ...moved past, as a row that stood reads (above)
         # ...pressed, failed, set aside because he wrote past it, or replaced by its agent (card.drawn: greyed where it stood)
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
-        with store.lock: put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _foot_turn(store, tid, live=False), state=c['status'], src=f'review:{rid}')
-        if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
+        with store.one_write():
+            put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _foot_turn(store, tid, live=False), state=c['status'], src=f'review:{rid}')
+            if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
 
 
 def _bare(c: dict) -> dict: return {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body
@@ -1898,17 +1900,14 @@ class ending:
 
 def _job(store, tid: int, whole: int) -> None:
     """One pass of the worker on task `tid` (advance_soon): what its words make it (origin.judge), its cards; with `whole` the log caught up;
-    with REST the chat at rest written after. A pass over its cards is one transaction (store.one_write): a card pressed or moved past is
-    written as it now stands, and settled, at once."""
+    with REST the chat at rest written after. NO PASS HOLDS THE STORE'S LOCK (plan-check F3: one_write around the pass made every task's
+    read wait its whole length - 8 s measured): it reads, then each card it settles is one short transaction (_advance)."""
     from . import origin
     # ...its thread moved - judged once a write's burst is through: a pass with another queued behind it (a press writes its card twice) leaves
     # the judging to that one
     with _SOON_LOCK: later = (id(store), int(tid)) in _SOON
     if not later: origin.judge(store, tid)
-    if whole:
-        catch_up(store, tid)
-    else:
-        with store.one_write(): advance(store, tid)
+    catch_up(store, tid) if whole else advance(store, tid)
     if whole == REST: rest(store, tid)
 
 

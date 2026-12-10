@@ -374,7 +374,7 @@ def catch_up(store, tid: int, ending: bool = None) -> None:
     with request_reads():                   # ...one pass: each fact read once while it writes nothing (store._REQ), as an answer's
         reconcile(store, tid)
         if not (getattr(general._live_of(int(tid)), 'busy', False) if ending is None else ending): came_in(store, tid)
-        advance(store, tid)
+        (_pass if threading.current_thread() is _SOON_T[0] else advance)(store, tid)
 
 
 def reconcile(store, tid: int) -> None:
@@ -1473,8 +1473,7 @@ def came_in(store, tid: int) -> None:
 
 # ── THE CARDS (stage 5, D): advance is the only writer of card rows ───────────────────────────────────────────────────────────────────
 _ADVANCING, _ADV_LOCK = {}, threading.Condition()        # (store, task) -> [its pass to go once more, the thread at it]
-@_safe
-def advance(store, tid: int) -> None:
+def _pass(store, tid: int) -> None:
     """One pass at a time per task (_advance): a read's and the worker's, side by side, wrote the same card from two snapshots - one settled it
     under the other. A caller that finds a pass at work never runs one beside it: it marks that pass to go once more, and waits for it - but
     never on the pass's own thread, nor holding the store's lock the pass needs."""
@@ -1496,6 +1495,7 @@ def advance(store, tid: int) -> None:
             if (gone := _ADVANCING.get(k) is at): del _ADVANCING[k]; _ADV_LOCK.notify_all()
         # ...a pass that failed still owes the one it was asked for (the judge, round 3: the write that asked it was never put): the worker runs it
         if gone and at[0]: advance_soon(store, tid)
+advance = _safe(_pass); advance.__name__ = 'advance'      # ...a producer's door never raises; the worker runs the pass itself (_job) and keeps what failed
 def _advance(store, tid: int) -> None:
     """The cards on task `tid` (cardqueue.state) into the log: each card that waits is put as a pending card at the chat's foot (_foot_turn)
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
@@ -1786,6 +1786,7 @@ def _queue(ref, k: tuple, whole: int) -> None:
 _SOON_RUN = threading.Condition()
 _SOON_ON = [None]                                 # id() of the store the worker is advancing right now
 _SOON_LEFT = set()                                # (store id, task) of the jobs taken off _SOON and not yet done
+TRIES, _TRIES = 3, {}                             # how many passes a job that fails gets; (store id, task) -> how many failed so far
 _WANT: dict = {}                                  # (store id, task) -> how many reads wait on its pass (written)
 def _take():
     """The next job: one a read waits on first (written - his open of a task waited behind every other task's pass the agents at work had
@@ -1807,7 +1808,16 @@ def _soon_loop() -> None:
                 with _SOON_RUN:
                     if getattr(st, '_closed', False) or getattr(st, '_closing', False): continue
                     _SOON_ON[0] = id(st)
-                try: _job(st, tid, whole)
+                try: _job(st, tid, whole); _TRIES.pop(k, None)
+                # ...ONE ERROR NEVER KILLS IT, AND NEVER LOSES ITS JOB (plan-check F1: the job was taken off the queue before it ran, and a pass
+                # that raised left a review with no card for good): logged, and queued again at the back - TRIES times, a beat apart, then dropped
+                except Exception as e:
+                    n = _TRIES[k] = _TRIES.get(k, 0) + 1
+                    if n >= TRIES: _TRIES.pop(k); logger.error(f'chatlog: the cards of task {tid} were not written after {n} passes, given up - {e!r}')
+                    else:
+                        logger.exception(f'chatlog: a pass over the cards of task {tid} failed (try {n}), queued again')
+                        time.sleep(.02 * n)
+                        with _SOON_LOCK: _SOON[k] = (ref, tid, max(int(whole), int(_SOON[k][2]) if k in _SOON else 0))
                 finally:
                     with _SOON_RUN: _SOON_ON[0] = None
             finally:
@@ -1907,7 +1917,7 @@ def _job(store, tid: int, whole: int) -> None:
     # the judging to that one
     with _SOON_LOCK: later = (id(store), int(tid)) in _SOON
     if not later: origin.judge(store, tid)
-    catch_up(store, tid) if whole else advance(store, tid)
+    catch_up(store, tid) if whole else _pass(store, tid)
     if whole == REST: rest(store, tid)
 
 

@@ -2218,3 +2218,25 @@ def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
         print('read during a stalled pass, ms:', took)
         assert max(took.values()) < 250, f'a read waited on the worker pass: {took} ms'
     assert chatlog.settled(5)
+
+
+# F1 (docs/plans/plan-check.md): THE WORKER SURVIVES AN ERROR AND KEEPS ITS JOB - a pass that raised was a log line (_safe) and its job, already
+# taken off the queue, was gone: the review stood pending, the header said "approve", and no card was ever drawn
+@pytest.mark.timeout(60)
+def test_a_pass_that_fails_is_run_again_and_the_worker_lives(monkeypatch):
+    s, tid = world()
+    assert chatlog.settled()
+    real, calls = chatlog._advance, []
+    def once(store, t):
+        calls.append(t)
+        if len(calls) == 1: raise RuntimeError('the pass broke under its first card')
+        return real(store, t)
+    monkeypatch.setattr(chatlog, '_advance', once)
+    rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Paula - the numbers are attached.',
+                        'Reason': 'your email - send it when you are ready', 'Deliver': json.dumps({'channel': 'email', 'to': ['paula@northwind.example'], 'cc': []})})
+    assert chatlog.settled(5) and len(calls) >= 2, f'the pass that failed was never run again: {len(calls)} pass(es)'
+    assert chatlog._SOON_T[0].is_alive(), 'the worker died of one error'
+    assert chatlog.get(s, tid, f'r:{rid}'), 'the card of the review has no row'
+    # ...and a job that fails every time is given up, never spun: the worker is there for the next task
+    monkeypatch.setattr(chatlog, '_advance', lambda *a: (_ for _ in ()).throw(RuntimeError('poison')))
+    del calls[:]; chatlog.advance_soon(s, tid); assert chatlog.settled(5) and chatlog._SOON_T[0].is_alive() and not chatlog._TRIES

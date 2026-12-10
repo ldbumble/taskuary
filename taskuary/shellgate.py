@@ -207,11 +207,12 @@ def _made(p: str, since) -> bool:
     return (getattr(st, 'st_birthtime', None) or st.st_ctime) >= since
 
 
-def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> tuple:
+def _target(t: str, cwd: str, here=None, literal: bool = False, since=None, inside: bool = False) -> tuple:
     """(is it the agent's own to delete - inside its working folder, or in the temp folder and made since its task began, how the owner reads it,
     the folder it is in). `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own.
     `literal`: a path the line spelled out whole (_joins). A bracket inside a quoted name is its own (walk 38: "old-draft (copy).txt");
-    one that opens the word is an expression that only runs."""
+    one that opens the word is an expression that only runs. `inside`: the delete takes what is IN the folder named, never the folder (find
+    -delete, a mirror) - so its own working folder named whole is still its own work."""
     here = cwd if here == '' else here
     if not t or (not literal and re.search(r'[$`%]|^@?\(', t)): return False, '', ''
     t = _path(t)
@@ -221,7 +222,7 @@ def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> t
         t = os.path.join(here, t)
     p, n = _real(t), os.path.normpath(t)
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
-    mine = bool(cwd) and _under(p, cwd) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
+    mine = bool(cwd) and (_under(p, cwd) or inside and p == _real(cwd)) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
     return mine, (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
 
 
@@ -302,7 +303,7 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
             continue
         for a in args:
             j = joined_.get(a.strip('()'))
-            own, said, place = _target(j, cwd, here, literal=True, since=since) if j else _target(_x(a, c.env), cwd, here, since=since)
+            own, said, place = _target(j, cwd, here, literal=True, since=since) if j else _target(_x(a, c.env), cwd, here, since=since, inside=finds or bool(mirror))
             if own: continue
             tools.append(tool)
             if said: named.append(said); places.append(place); paths.append(_real(os.path.join(place, os.path.basename(os.path.normpath(_path(j or _x(a, c.env)))))))

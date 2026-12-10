@@ -1379,6 +1379,34 @@ def test_a_reviewers_bypass_waits_for_his_press(ledger, cmd): assert outcome(*le
 def test_the_same_shapes_in_the_tasks_own_folders_run(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.RUN, cmd
 
 
+# A LOCAL EDIT IN THE TASK'S OWN WORK IS NO CARD, HOWEVER THE LINE SPELLS IT (the side-by-side with the bare CLI, 2026-12-10; the owner: a write that
+# stays on his machine and can be undone - a file edit in the task's work, a local branch or commit - is not a card): an edit made through a temp
+# file, a file written at "$(pwd)/...", and a tidy of its own folder by find's -delete or a mirror were each held - "write files at a path it
+# builds from a variable", "delete <its own folder>" - where the same edit by sed -i or rm ran. What leaves the machine or cannot be undone waits
+# as before - and `$PWD` after a `cd` is where the line has moved to, never the task's folder it began in.
+EDITS = ['t=$(mktemp) && sed s/1/2/ notes.csv > "$t" && mv "$t" notes.csv', 'sed s/1/2/ notes.csv > "$(pwd)/out.csv"', 'd=$(mktemp -d); cp notes.csv "$d/"',
+         "find . -name '*.pyc' -delete", 'find build -type f -delete', 'rsync -a --delete build/ .']
+LOCAL = ['sed -i s/1/2/ notes.csv', 'git add -A && git commit -m "fix: totals"', 'git commit -am x', 'git checkout -b fix', 'git switch -c fix', 'git stash',
+         'git merge fix', 'git rebase main', 'git branch -d fix', 'git commit --amend -m y']
+WAITS = ['cd ~/Documents/ledger && cp notes.csv "$PWD/q3.csv"', 'cd ~/Documents/ledger && cp notes.csv "$(pwd)/q3.csv"', "cd ~/Documents/ledger && find . -name '*.csv' -delete",
+         'find ~/Documents/ledger -delete', 'rm -rf .', 'mktemp(){ echo ~/Documents/ledger/q3.csv; }; t=$(mktemp); cp notes.csv "$t"',
+         't=$(mktemp ~/Documents/ledger/XXXX); cp notes.csv "$t"', 'git push', 'git push --force origin fix', 'rm -rf ~/Documents/ledger', 'git reset --hard',
+         'git clean -fd', 'git branch -D fix']
+
+
+@pytest.mark.parametrize('cmd', EDITS + LOCAL)
+def test_a_local_edit_or_commit_in_the_tasks_own_work_is_no_card(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.RUN, cmd
+
+
+@pytest.mark.parametrize('cmd', WAITS)
+def test_what_leaves_the_machine_or_cannot_be_undone_still_waits(ledger, cmd): assert outcome(*ledger[:2], cmd, ledger[2]) == pp.PRESS, cmd
+
+
+def test_where_the_shell_is_is_never_this_servers_own_folder(ledger):
+    "A line whose folder is not known: `$PWD` and `$(pwd)` name nowhere this can read, so a write there waits - it was read as Taskuary's own process folder."
+    for cmd in ('cp notes.csv "$PWD/q3.csv"', 'cp notes.csv "$(pwd)/q3.csv"'): assert outcome(*ledger[:2], cmd, '') == pp.PRESS, cmd
+
+
 def test_a_task_or_a_default_branch_that_cannot_be_read_never_widens_what_runs(monkeypatch, tmp_path):
     """The gates' review, 2026-12-05: where the task's start could not be read, everything in the temp folder was the agent's to delete; where
     git could not say which branch is the default, a push to it read as a feature branch and ran. Unread, both wait for his press."""

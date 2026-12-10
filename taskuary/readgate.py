@@ -449,6 +449,14 @@ def _printed(m) -> str:
     # ...a heredoc under a QUOTED mark: its body is text as written - under a bare one the shell runs the `$(...)` in it, which no one read here
     if tool == 'cat' and len(args) >= 2 and args[0] in ('<<', '<<-') and len(set(args[1:])) == 1 and re.search(r'<<-?\s*[\'"]', m[2]): said = ''
     elif '<' in m[2]: return m[0]
+    # ...AND WHERE THE SHELL IS, OR A FILE IT MAKES IN THE TEMP FOLDER, IS A PLACE THE LINE NAMES (the side-by-side, 2026-12-10: an edit of the task's
+    # own file through a temp file - `t=$(mktemp) && sed ... > "$t" && mv "$t" f` - and one written at "$(pwd)/f" were held as "write files at a
+    # path it builds from a variable", where the bare CLI just made the edit): `pwd` / Get-Location is $PWD, kept as the line moves (command_paths);
+    # a bare `mktemp` is a new file in the temp folder. One the line itself redefines is a value only a run can give
+    elif tool in ('pwd', 'get-location', 'mktemp') and not re.search(rf'(?:\b{tool}\s*\(\)|\b(?:function|alias)\s+{tool}\b)', m.string):
+        if tool != 'mktemp' and not args: return '$PWD'
+        if tool == 'mktemp' and all(x in ('-d', '-q', '-u', '--directory', '--quiet', '--dry-run') for x in args): said = os.path.join(tempfile.gettempdir(), 'tmp.made')
+        else: return m[0]
     # ...and words the program DECODES are not the words written (red team round 5: `cat "$(printf '\056\056/\056\056/config\056toml')"` named no
     # path here and the owner's token to the shell): a backslash escape is a value only a run can give - but for printf's own closing `\n`
     elif '\\' in m[2].replace('%s\\n', '%s', 1): return m[0]
@@ -526,6 +534,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
     # read (the HIPAA walk, 2026-11-21)
     if (inner := unwrap(cmd))[0]: return command_paths(inner[1], cwd, env, made, writes, unread)
     out, here, env, reads = [], cwd, dict(env or {}), False
+    if not env.get('pwd'): env['pwd'] = cwd or UNREAD                  # ...the shell's own folder - never this server's, where none is known
     line = _literal(shell_text(str(cmd or '')))                        # ...a heredoc's or a here-string's body is data, never a path read
     qs = sp.quoted(line)
     line = _ARRAY.sub(lambda m: m[0] if any(a < m.start() < b for a, b in qs) else f'{m[1]}[]={m[2]} ;', line)
@@ -615,12 +624,12 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # ...and in an inline script's text (`python -c "..."`) a word is a path only where one is there: its words are mostly data (the HIPAA
             # walk, 2026-11-22: "~\$5.46", a price a PDF's script drew, held as a read in his home folder)
             if code and not _WILD.search(e) and not os.path.lexists(e): continue
-            if cd: here = _cut(e); break
+            if cd: here = env['pwd'] = _cut(e); break         # ...and $PWD is where the line is by now, never where it began
             if shot and made is not None: made.append(e)
             elif to and writes is not None: writes.append(Ran(e) if ran else Whole(e) if whole else e)
             else: out.append(Ran(e) if ran else Listed(e) if lists else e)
         else:
-            if cd and len(w) == 1: here = os.path.expanduser('~')          # a bare `cd` goes home
+            if cd and len(w) == 1: here = env['pwd'] = os.path.expanduser('~')          # a bare `cd` goes home
         # ...a step that names no path reads where the line has moved to: `cd ~/Documents && ls`
         if not cd and len(out) == named and here != cwd: out.append(Listed(here) if lists else here)
     return [str(o) if reads and isinstance(o, Listed) else o for o in out]     # ...names piped on to a reader (`| xargs cat`) are read

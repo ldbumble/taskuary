@@ -36,7 +36,7 @@ ASK_WAIT, ASK_TIMEOUT = 540, 600
 REASON_MARK, REASON_MATCH = '/api/hooks/claude/reason', 'mcp__reason-network__.*'
 # THE BROWSER HOOK (browsergate.py, 2026-10-25): every shell command a session of ours runs is read before it runs, and a browser
 # act that can't be undone is held for the owner's press. Its own mark and command, its stdout the decision like the ask hook's.
-# ...and its file tools: a read outside the task's own folders asks first (readgate.py)
+# ...and its file tools: a secret's place is never read, a write outside the task's own folders is the rulebook's (readgate.py)
 # ...and every MCP tool not Taskuary's own (the owner, 2026-11-30: "yes always cards"): one that sends is his outside_tool card (gate._mcp),
 # never a tool taken out of the session at launch, where the agent could not even try and no card ever came
 BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead|mcp__.*'

@@ -104,11 +104,12 @@ looks passes. Any other goes to your AI with the control it names, and one that 
 delete or submit is held for your **Approve** the same way. Approving runs that exact command, and
 does nothing if that control is gone.
 
-**An agent asks before it reads outside its task.** Its working folder (a coding agent's checkout), the
-task's outputs, the files that came on the task's mail and the temp folder are its own. A read or a
-listing anywhere else - by a file tool or a path in a command - is held for your **Approve** the same
-way, and once approved that folder is the task's to read until it ends. Taskuary's own folder and the
-places sign-ins are kept are never read by an agent, not even on a yes.
+**An agent reads your files as you would, and never your secrets.** A read or a listing of a file
+of yours - in the task's folders or anywhere else on this computer, by a file tool or a path in a
+command - runs with no card. Taskuary's own folder and the places sign-ins are kept are never read
+by an agent, not even on a yes. A write outside the task's folders runs while **This computer**
+(Connections) is on and is held for your **Approve** while it is off; writing over a file of yours
+there waits either way.
 
 **The agent never holds a sign-in.** The agent asks; Taskuary types the user name, password and
 authenticator code into the browser itself, over Chrome's own DevTools connection, only into the

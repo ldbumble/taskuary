@@ -702,10 +702,13 @@ class ReadingOutside(unittest.TestCase):
         top = '/' if os.name != 'nt' else f'/{os.path.splitdrive(str(home))[0][0].lower()}/'
         for cmd in (f'grep -rhs token {top} --include=config.toml', f'find {top} -name config.toml -exec cat {{}} +', f'dd if="{home}/config.toml"',
                     'tar czf - ~', f'tar czf "{self.work}/a.tgz" "{home.parent}"', 'grep -r token ~', f'cd "{home.parent}" && grep -r token .',
-                    'find ~ -name config.toml | xargs cat', 'ls ~ && cat ~/notes.txt ~'):
+                    'find ~ -name config.toml | xargs cat', 'ls ~ && cat ~/notes.txt ~', 'rg token ~', 'rg --files ~ | xargs cat', 'fd toml ~ -x cat'):
             self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], rg.NEVER), cmd)
         # ...but a line that only LISTS names there reads no file: his card, as before - never a flat no he could not say yes to
-        for cmd in ('ls ~', "find ~ -name '*.pdf'", 'find ~ -name "*.pdf" | head -20', 'cd ~ && ls', 'Get-ChildItem ~ | Select-Object Name'):
+        # ...by a searcher's own way of listing too (the side-by-side, 2026-12-10: the plain CLI found his file with `rg --files ~ | rg -i budget`,
+        # and here that line was refused as a read of his sign-ins)
+        for cmd in ('ls ~', "find ~ -name '*.pdf'", 'find ~ -name "*.pdf" | head -20', 'cd ~ && ls', 'Get-ChildItem ~ | Select-Object Name',
+                    'rg --files ~', 'rg --files ~ | rg -i budget', 'fd budget ~', 'fd -e xlsx budget ~ | head -5'):
             held, never = rg.of_command(self.s, self.tid, cmd, self.work, every=True)
             self.assertEqual((bool(held), never), (True, ''), cmd)
         self.assertEqual((bool(rg.judge(self.s, self.tid, rg.listed([str(Path.home())]), self.work, every=True)[0])), True, 'the LS tool on the home folder')

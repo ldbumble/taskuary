@@ -46,5 +46,4 @@ At his Hide in a narrow chat the box under the chat goes back to one row, the vi
    beside the view, as on the real run, and keeps its box. A card first drawn beside the view keeps that narrower width after Hide.
 2. **At 1000 px the chat beside the view is 235 px** (the rail takes 424). Nothing is covered and Hide gives it back, but it is tight.
    A wider share for the chat, or the view folded by default under some slot width, changes what he sees - not done here.
-3. **`rule-checks` was already red on `merge-1209`** in this run, unchanged by this branch: the `press` scene does not play (no chat
-   offers a Send), so `cards.result_on_its_card` is judged nowhere, and the demo's live scene scrolls up 73 px at 1000 px.
+3. **`rule-checks` was already red on `merge-1209`** here, unchanged by this branch: `press` does not play, and a 73 px scroll-up at 1000 px.

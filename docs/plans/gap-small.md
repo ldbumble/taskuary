@@ -1,40 +1,39 @@
 # gap-small: gap 9's small ones and the dead-code list (2026-12-10)
 
-Base `origin/card-row` at `b4d28ce8e`. Net without the built page: 20 files, +166 -211. Three of five items done; (a) and (b) are NOT built.
+Base `origin/card-row` at `7eb5b19ce`. Product code (taskuary, website/src): 18 files, +242 -232. Tests: +446 -262. All five items built.
 ## Fixed
-- **(c) Trust starts the agent or says why, by one road.** `server._trust_start` is the one answer for the task pressed and for every
-  other task the trust released: how it started, or one line of what the press changed and what still holds the task. A press that left
-  someone untrusted on the task (they wrote between his press and its start) answered `started: ''` with no word; it now says who still
-  holds it, in the hold's own words. The route's try/except, the released tasks' copy of it and `_trust_said` are folded into it.
-  Test: `tests/test_trust_buttons.py::test_a_trust_that_leaves_another_stranger_on_the_task_says_who_still_holds_it`.
-- **(d) The gate's sequence written once.** `gate.judged` is the one read of a call (debugging door, read wall, outside the sandbox, the
-  shell's grammar); the ACP answer read every held call, then `gate.check` read it all again. Test: `tests/test_acp_road.py::
-  test_a_held_call_is_read_by_the_gates_sequence_once`.
-- **(d) A rule's kind is its key's line.** `scopes.CODE_HOST` rows are (words, Authority, kind); shellgate's `_SHIP`, `_GONE` and
-  `_kind_of` (the kind matched back from display words) are gone. Test: `tests/test_shellgate_trusted.py::
-  test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown`.
-- **(e) Deleted, each after a grep:** `general.earlier`, `turnend.held`, `scopes.DEFAULT_SCOPE` (and `/api/scopes`' `defaults`),
-  `'earlier': []` in the chat payload and the fold that read it (`GeneralWorkspace.jsx`), `completionLine`, `completionFact`,
-  `closesItself`, `timelinePhases`, `replyEnvelope`, `sendBlockLine`, `FALLBACK_BLOCK`, and the tests that pinned only them.
+- **(a) A hand-off is one stored record, its step card.** What it was, its tab, when it was handed and which process watches it are on
+  the step card's own row (`review.Hand`; `pagestep.hand / handed / once`). `browsergate.HANDS`, its lock and `_DONE_AT` (a ten-second
+  clock for "said once") are gone: after a restart his I'm done told the agent a step with no words, on whatever tab was shown, and the
+  tab handed to him was no longer his. Test: `test_browser_done_is_a_press.py::...test_a_restart_keeps_what_the_hand_over_was_its_tab_and_its_once`
+  (fails on the old code); the two `..._after_a_restart_wakes_..._exactly_once` pins stay.
+- **(b) Where a browser post stands is one column, `review.Post`** (handing | posting | handed | unconfirmed | posted | done), the only
+  store: written once per step (`decide_review`, `review_result`, `review_post`), read by `cardqueue` alone. The four JSON keys (`browser`,
+  `posting`, `told`, `acted`) and both LIKE lookups (`sitepost.sweep`, `browsergate.holding`) are gone; old rows are read into the column
+  once and the keys taken out. A late "told" no longer writes a stale result over one that said posted. Test: `test_one_card.py::
+  test_where_a_browser_post_stands_is_its_one_column_and_a_late_told_moves_nothing_back` (the migration included).
+- **(c) Trust starts the agent or says why, by one road** (`server._trust_start`): a press that left someone untrusted on the task said
+  nothing. Test: `test_trust_buttons.py::test_a_trust_that_leaves_another_stranger_on_the_task_says_who_still_holds_it`.
+- **(d) The gate's sequence written once** (`gate.judged`, both roads; `test_acp_road.py::test_a_held_call_is_read_by_the_gates_sequence_once`)
+  and **a rule's kind is its key's line** in `scopes.CODE_HOST` (`_SHIP`, `_GONE`, `_kind_of` gone; `test_shellgate_trusted.py::
+  test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown`). The stranger floor (`gate._floor`) keeps its own order.
+- **(e) Deleted, each after a grep:** `general.earlier`, `scopes.DEFAULT_SCOPE` (and `/api/scopes`' `defaults`), `'earlier': []` in the
+  chat payload and its fold, `completionLine`, `completionFact`, `closesItself`, `timelinePhases`, `replyEnvelope`, `sendBlockLine`,
+  `FALLBACK_BLOCK`, with the tests that pinned only them. (`turnend.held` went on card-row itself.)
+- A chip label quoted in `chatStream.js` and its test names an invented sender.
 
-## Not built
-- **(a) The hand-off as one `page_step` card row.** Still four records (the worker request, the review, `browsergate.HANDS`, the watch).
-  The symptom is pinned and holds on card-row: `tests/test_browser_done_is_a_press.py` `..._after_a_restart_wakes_a_live_agent_exactly_once`
-  and `..._a_resting_agent_exactly_once` (these pass on the old code too - a pin, not a fix).
-- **(b) The browser post's state as one column.** Not started. The state is `FinalText.result`'s keys (`browser`, `posting`, `told`,
-  `acted`, `done`); its writers are `proposals.post_via_browser` / `hand_post`, `sitepost._note`, `cardqueue.went_up` / `_settle` /
-  `done`; its direct readers `cardqueue.handed` / `posting` / `post_state` / `posted`, `card.py:328, 387`, `sitepost.sweep`'s LIKE.
-  A column derived from the JSON would be a second copy, so nothing half-way was added.
-
-## Left of (e), and why
-- `chatlog.missing`: `tests/conftest.py:1080` runs it after every test (the suite-wide compare). Not dead.
-- `presswait.holding`'s `at=None` branch: called by ~12 locked contract tests (`presswait.holding(rid)`); needs the owner's OK.
-- `flowBreaks`, `forgetStatuses`: test-only, in files gap-page rewrites (`chatStream.js`, `basicFlow.test.mjs`); left to that branch.
-- `cardrow.boot`: no longer a duplicate (the store's constructor stopped marking boots in `b4d28ce8e`). `browserview.HINT`: already gone.
-  `bulkcard.BOOT`: gap-bulk's.
+## Left, and why
+- (a) The worker request stays the step's own open/closed record (`workerstate`, shared by every ask), so a hand-off is two stored
+  records, not one; nothing of it is in memory. The row's `Held` is still the raising call's once: the step's own onces are on `Hand`.
+- (a) `browsergate.HANDS` stays as an empty name: two locked contract files clear it in their setup. Removing it needs the owner's OK.
+- (b) `result.done` stays in the JSON as the words of what came of it (the agent and the card say it); no state is read from it.
+- (e) `chatlog.missing` (`tests/conftest.py` runs it after every test); `presswait.holding`'s `at=None` branch (~12 locked contract
+  tests call it); `flowBreaks`, `forgetStatuses` (test-only, in files gap-page rewrites); `bulkcard.BOOT` (gap-bulk's).
+- A hand-over's step card is drawn by the worker, a beat after its review: its facts are on the review row for that reason.
 
 ## Tests
-- Touched modules: trust, stranger, phone, origin, acp road and coding, shell gate, presspolicy, approval corpus, browser gate, api, road
-  conformance, run-another - pass. Website: 2154 pass, built, `taskuary/web` committed.
-- `tests/contract` + lock + invariants: 1091 pass; `test_card_invariants` seed 16 fails (I3, header working over `cardrow.waiting=r:4`)
-  - on `origin/card-row` unchanged too; seed 15 failed once under `-n 4`, passes alone. One Mattermost window test failed once, unchecked.
+- Touched modules pass: trust, stranger, phone, origin, acp road and coding, shell gate, presspolicy, approval corpus, browser gate,
+  browser done, browser workflow, action cards, one card, every card kind, events, agent sends, approve carries on, api, road conformance.
+- `tests/contract` + lock: pass, no contract file or LOCK edited. Website: 2154 pass; built, `taskuary/web` committed.
+- `test_card_invariants` (62): seeds 40 and 50 fail on `origin/card-row` unchanged too (its plan lists both). Under `-n` seeds 3, 15, 43
+  failed once each and pass alone. `test_bulk_card::test_a_card_a_call_waits_at_...` failed on the earlier base; not rechecked on the new.

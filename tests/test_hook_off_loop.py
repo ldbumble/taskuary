@@ -113,6 +113,19 @@ class HookOffLoopTests(unittest.TestCase):
         self.assertTrue(scrubbed and not any(scrubbed), '...and its answer is scrubbed off the loop too')
         self.assertEqual(on, [], 'an agent\'s tool call read the store on the event loop')
 
+    def test_an_agents_own_write_never_takes_a_thread_the_page_reads_by(self):
+        """An agent's call from its shell (POST /api/tools/run) may wait at its card for his press, for days: it ran on the shared threads every
+        page read runs on. It is parked where every held call is; his own press keeps the page's road."""
+        from taskuary import guard, reports
+        cfg, ran = server.cfg['server'], []
+        def taken(b): ran.append(threading.current_thread().name); raise ValueError('not a call')
+        agent = {'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, self.tid)}
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(reports, 'as_taken', taken):
+            c = TestClient(server.app)
+            for hdr in (agent, {'X-Taskuary-Token': cfg.get('token') or ''}):
+                self.assertEqual(c.post('/api/tools/run', headers=hdr, json={'type': 'sql', 'task_id': self.tid}).status_code, 422)
+        self.assertTrue(ran[0].startswith('permit'), ran); self.assertFalse(ran[1].startswith(('permit', 'tool')), ran)
+
     def test_hooks_from_one_session_apply_in_arrival_order(self):
         "Earlier hooks are made SLOWER, so any pool would let a later one overtake; one worker never does."
         seen = []

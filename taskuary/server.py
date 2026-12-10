@@ -449,10 +449,15 @@ class _EncodedRoute(APIRoute):
             if not {'GET', 'HEAD'} & set(kw.get('methods') or ['GET']):
                 @functools.wraps(f)
                 async def endpoint(**k):
+                    # ...AND AN AGENT'S OWN CALL NEVER TAKES A THREAD THE PAGE READS BY (the walk of 2026-12-10: reads slow with no cause logged):
+                    # its write may wait at a card for his press, days (agenttools.in_line, wait_for) - parked where every held call is
+                    if _SESSION_ASKS.get(): return await asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, functools.partial(answer, **k)))
                     if not (request := pressroad.ASKED.get()): return await run_in_threadpool(answer, **k)
                     return await _pressed(request, answer, k)
         super().__init__(path, endpoint, **kw)
 
+
+_SESSION_ASKS = contextvars.ContextVar('taskuary_session_asks', default=False)      # is this request an agent's or a stranger's session's (token_gate)
 
 async def _pressed(request, answer, k: dict):
     "His press on the press road: its own answer where that is ready at once, else `working` with the press's id - its result follows by push."
@@ -709,8 +714,9 @@ async def token_gate(request: Request, call_next):
             return JSONResponse({'detail': f'agents cannot do this: {why}.'}, status_code=403)
     # ...and his page's press, where it hears results by push, takes the press road (pressroad): answered at once, its act behind it
     press = scope == guard.OWNER and request.method not in ('GET', 'HEAD') and pressroad.asks(request.headers) and pressroad.ASKED.set(request)
+    mine = _SESSION_ASKS.set(scope in (guard.AGENT, guard.STRANGER))
     try: resp = await call_next(request)
-    finally: press and pressroad.ASKED.reset(press)
+    finally: press and pressroad.ASKED.reset(press); _SESSION_ASKS.reset(mine)
     # ...AND WHAT A SESSION READS IS SCRUBBED (redact.scrub): an agent's `taskuary --message`, its curl of its own task or a document goes
     # on to its provider - his store and his own page keep every number
     if scope in (guard.AGENT, guard.STRANGER): resp = await _scrubbed(resp)

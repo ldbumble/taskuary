@@ -845,3 +845,33 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     sess.alive = False
                     if t: t.join(10)
                 assert not (t and t.is_alive()), (road, kind)
+
+
+def test_a_connections_own_write_tool_takes_items_and_twenty_closes_are_one_card_and_one_press():
+    """THE NATURAL CALL IS THE BULK CALL ON EVERY TOOL THAT WRITES (his live app, 2026-12-09: "For approval to delete something it asks 20 times"):
+    a connection's own tool - what every road calls since each operation is one - took one target, so twenty closes were twenty calls, each
+    its own card holding its agent. Its schema takes `items` as propose does, and one call with them is the one list card, one press."""
+    from taskuary import systemtools
+    s, tid = world()
+    assert systemtools.writes('github_close') and 'items' in systemtools.entry('github_close')['inputSchema']['properties'], 'a write tool takes items'
+    assert 'items' not in systemtools.entry('github_issues')['inputSchema']['properties'], 'a read raises no card, and takes none'
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'github_close', repo=REPO, reason='not_planned', items=[{'number': n} for n in range(1, 21)])
+    assert out.get('on_the_card') == 20, out
+    assert len({r['Batch'] for r in s._rows("SELECT Batch FROM review WHERE TaskId=? AND Status='pending'", (tid,))}) == 1, 'one card'
+    gh = GitHub()
+    with mock.patch.object(github.requests, 'patch', gh.patch):
+        st, _ = press(s, out['batch'])
+    assert (st['done'], st['failed'], st['left']) == (20, 0, 0) and sorted(gh.closed) == list(range(1, 21))
+
+
+def test_a_refused_item_of_a_connections_own_tool_is_answered_with_that_tools_call_and_nothing_is_raised():
+    "The way on names the tool the agent called, as that tool's one call is answered - never `propose`, a tool it did not call."
+    from test_systemtools import _connected
+    from taskuary import reports
+    s, tid = world(); cid = _connected(s, 'quickbooks_bill')
+    with mock.patch.object(server, 'store', s), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)):
+        out = call(tid, 'quickbooks_bill', connector_id=cid, items=[{'vendor': 'Payworth', 'amount': 120}, {'vendor': 'Trainly'}])
+    assert out['ok'] is False and 'item 2' in out['why'] and '`amount`' in out['why'], out
+    assert 'call quickbooks_bill' in out['why'] and 'call quickbooks_bill again' in out['fix'] and 'call propose' not in json.dumps(out), out
+    assert not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), 'a set is raised whole or not at all'

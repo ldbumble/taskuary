@@ -75,7 +75,8 @@ def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_ow
     assert e['name'] == t and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', t), 'a name every provider takes'
     assert e['description'].strip() and e['inputSchema']['type'] == 'object'
     ps = e['inputSchema']['properties']
-    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id'}, 'its fields are its executor\'s own, and which connection'
+    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id', *(['items'] if systemtools.writes(t) else [])}, \
+        'its fields are its executor\'s own, which connection, and - a write - one act for many'
     assert all(p.get('type') in ('string', 'integer', 'number', 'boolean', 'array', 'object') for p in ps.values()), ps
     assert e['annotations']['readOnlyHint'] is (not systemtools.writes(t)), 'whether it only reads is its executor\'s line (scopes.ACTIONS)'
     name, args = agenttools.aliased(f'mcp__taskuary__{t}', {'connector_id': 4})
@@ -199,3 +200,13 @@ def test_a_write_raises_his_card_and_runs_only_at_his_press(w, t):
     assert r.status_code == 200 and len(ran) == 1, (r.text, out)
     assert t not in MODELLED or (ran[0]['operation'], ran[0]['params']) == ('delete_object', MODELLED[t]), ran
     assert not th.is_alive() and not out['said'][1], out
+
+
+@pytest.mark.skipif(not MODELLED, reason="no vendor model on this computer")
+def test_a_modelled_operations_write_to_many_is_one_card_each_item_its_models_own_call(w):
+    "Twenty objects deleted is one call of the operation's own tool with `items`: one list card, each row that operation's call whole."
+    t = next(iter(MODELLED)); task = w.create_task({'Title': 'Clear old exports', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    said, err = _mcp(task, t, {'connector_id': _connected(w, t), 'Bucket': 'northwind-ledger', 'items': [{'Key': f'exports/{i}.csv'} for i in range(20)]})
+    rows = w._rows("SELECT Batch, DraftText FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (task,))
+    assert not err and json.loads(said)['on_the_card'] == 20 and len(rows) == 20 and len({r['Batch'] for r in rows}) == 1 and rows[0]['Batch'], said
+    assert [json.loads(r['DraftText'])['params'] for r in rows] == [{'Bucket': 'northwind-ledger', 'Key': f'exports/{i}.csv'} for i in range(20)]

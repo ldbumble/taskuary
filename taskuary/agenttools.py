@@ -576,11 +576,14 @@ def find(store, tid, query, skip=()) -> str:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    if (parts := [x for x in parts if x]): return '\n\n'.join(parts)
+    # ...and words are answered with where the rest of the job is done too (the dev walk, 2026-12-10: "create branch commit push" found an issue
+    # tool and a repo list, and nothing said a branch, a commit and a push are its own shell's): one fact, the same with hits or with none
+    if (parts := [x for x in parts if x]): return '\n\n'.join([*parts, *([] if q.lower() in own or q.lower() in named else [SHELLS])])
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
-    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need. Work no tool of Taskuary's does (a file to make, a page "
-            "to read, code to run) is your session's own tools'; a file for the owner is kept in your outputs folder."
+    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need. {SHELLS}"
             + (f' {connected_now(store, tid)}' if store is not None else ''))
+SHELLS = ("Work no tool of Taskuary's does (a file to make, a page to read, code to run, a git branch, commit or push) is your session's own tools'; "
+          "a file for the owner is kept in your outputs folder.")
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
     if store is None or not q: return []
@@ -1982,8 +1985,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
         return _j(doors['propose_land'](tid, how, str(a.get('why') or '')))
     if k == 'command':
-        from . import landing, shellgate
-        return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
+        from . import shellgate
+        return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or ''), str(a.get('why') or '')))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a, tid)

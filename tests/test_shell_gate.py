@@ -1559,9 +1559,11 @@ def test_a_repo_whose_own_config_runs_a_program_is_never_pushed_as_him(walled_re
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert key.lower() in r.lower() and sg.CLEAN in r and not calls, r
     _git(work, 'switch', 'main'); _edit(work, 'three'); was = _git(bare, 'rev-parse', 'main')
-    landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin main'})
-    [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
-    with pytest.raises(RuntimeError) as e: sg.perform(s, tid, json.loads(rv['DraftText']))
+    # ...a push that waits for his press is refused as it is raised, by the press's own check (as_him): no card he could press into a refusal
+    with pytest.raises(ValueError) as e: landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin main'})
+    assert key.lower() in str(e.value).lower() and sg.CLEAN in str(e.value) and not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), e.value
+    # ...and a card filed before the repo's config changed is refused at his press too, nothing pushed
+    with pytest.raises(RuntimeError) as e: sg.perform(s, tid, {'action': 'shell_act', 'command': 'git push origin main', 'cwd': work, 'what': 'push'})
     assert key.lower() in str(e.value).lower() and _git(bare, 'rev-parse', 'main') == was, 'his press refused it too, nothing pushed'
 
 
@@ -1611,3 +1613,68 @@ def test_a_repo_the_walled_agent_owns_is_checked_and_pushed_as_him(walled_repo, 
     _git(work, 'config', '--local', '--unset', 'credential.helper')
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert gate.press_state(r) == 'completed' and _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), r
+
+
+# ── THE DEV WALK, 2026-12-10 (five branches on a test repo, an issue, one press to delete them; HIPAA AI and Codex): a pressed shell card
+# answered with its own title and nothing the command said - a delete whose every call met 422 read done, and the agent told him "deleted in
+# one press"; its clone ran in a folder the agent could not see (three clone cards for one clone); and a line shown, approved, was then
+# refused at the press for its shape. The call that waits at the card, over the door every CLI uses - no browser, no model.
+def _pressed(line, rc, said, cwd=None):
+    "(the held propose {kind: command}'s answer, the card as filed, the folder its press ran in) - his one Approve through his page's route."
+    from tests.contract.test_five_deletes_are_one_card_one_press_contract import Held, OWNER, c, live
+    from test_bulk_card import world
+    s, tid = world('coding'); ran = []
+    def runner(argv, cwd, tid, command='', env=None): ran.append(cwd); return rc, said, None
+    with live(s, tid), mock.patch.object(sg.serve, 'run', runner):
+        call = Held(s, tid, 'propose', {'kind': 'command', 'text': line, **({'cwd': cwd} if cwd else {})})
+        [rv] = call.rows(1)
+        c.post(f"/api/reviews/{rv['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve'})
+        return call.answer(), json.loads(rv['DraftText']), ran, (s, tid)
+
+
+def test_a_pressed_command_card_answers_with_its_exit_code_and_what_it_printed():
+    got, p, ran, _ = _pressed('git clone https://github.com/northwind/ledger', 0, "Cloning into 'ledger'...\nReceiving objects: 100% (42/42), done.")
+    assert 'not_done' not in got and 'exit 0' in got['done'] and 'Receiving objects: 100% (42/42), done.' in got['done'], got
+    assert got['done'].count('Receiving objects') == 1, f'said once, never the card and a note of it: {got}'
+    got, *_ = _pressed('python publish.py', 0, '')
+    assert 'exit 0' in got['done'] and 'printed nothing' in got['done'], f'a line that said nothing is told so, never "done": {got}'
+
+
+def test_a_pressed_command_that_failed_is_not_done_with_its_exit_code_and_the_end_of_what_it_printed():
+    got, *_ = _pressed('python publish.py', 3, 'Traceback (most recent call last):\n  File "publish.py", line 9\nValueError: no token for the registry')
+    assert 'done' not in got and 'exit 3' in got['not_done'] and 'ValueError: no token for the registry' in got['not_done'] and got['next'], got
+
+
+def test_a_loop_whose_every_api_call_was_refused_is_not_done_though_its_shell_exited_zero():
+    "His delete card: PowerShell's pipeline exits 0 whatever `gh` met inside it - gh's own failure line (`gh: ... (HTTP 422)`) is the failure."
+    said = '{"message":"Reference does not exist","status":"422"}\ngh: Reference does not exist (HTTP 422)\n' * 5
+    got, *_ = _pressed('1..5 | ForEach-Object { gh api -X DELETE repos/northwind/ledger/git/refs/heads/cleanup/t$_ }', 0, said)
+    assert 'done' not in got and 'Reference does not exist (HTTP 422)' in got['not_done'] and got['next'], got
+
+
+def test_a_command_card_with_no_folder_runs_in_its_agents_own_folder_and_says_where(tmp_path):
+    from taskuary import general
+    got, p, ran, (s, tid) = _pressed('git clone https://github.com/northwind/ledger', 0, "Cloning into 'ledger'...")
+    work = general.workdir(s, tid)
+    assert p['cwd'] == work and ran == [work], f"the card names the agent's own folder and his press runs there: {p['cwd']!r} {ran}"
+    assert work in got['done'], f'and its answer says the path: {got}'
+    # ...one it names by a folder inside its own is that folder; one that is not there raises no card
+    (sub := os.path.join(work, 'ledger')) and os.makedirs(sub, exist_ok=True)
+    got, p, ran, _ = _pressed('git status', 0, 'On branch main', cwd='ledger')
+    assert p['cwd'] == sub and ran == [sub] and sub in got['done'], (p['cwd'], ran, got)
+
+
+def test_a_line_whose_shape_his_press_would_refuse_is_refused_as_it_is_raised_with_what_to_call_instead(tmp_path):
+    "Locked rule 1: a bad card is never shown - the agent is answered with the exact fix. The check at the raise is the press's own (as_him)."
+    from taskuary import agenttools
+    from test_bulk_card import world
+    s, tid = world('coding')
+    line = 'git clone https://github.com/northwind/ledger ledger; Set-Location ledger; git checkout -b cleanup/t1; git push -u origin cleanup/t1'
+    with mock.patch('taskuary.sandbox.on', return_value=True):
+        with pytest.raises(ValueError) as e: agenttools.call(s, tid, 'propose', {'kind': 'command', 'text': line, 'cwd': str(tmp_path)}, {})
+        assert not s._rows('SELECT 1 AS x FROM review WHERE TaskId=?', (tid,)), 'no card he could press into a refusal'
+        assert sg.MOVED in str(e.value) and "repo's config" not in str(e.value), f'the way on is one the agent can take: {e.value}'
+        # ...and the press reads the same function: a card filed before (a restart, an older build) is refused by it, with the same way on
+        with mock.patch.object(sg, 'as_him', return_value=(None, 'the line moves to another folder before it pushes')) as one:
+            with pytest.raises(RuntimeError): sg.perform(s, tid, {'command': line, 'cwd': str(tmp_path), 'what': 'push'}, run=lambda *a: (0, ''))
+        assert one.called

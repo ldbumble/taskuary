@@ -2136,6 +2136,13 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         self.assertLessEqual(len(said), agenttools.CAP)
         self.assertFalse(set(more.split(': ', 1)[1].split(', ')) & agenttools.found_on(self.tid), 'a name is no listing: the list grows by what was handed whole')
 
+    def test_words_for_work_in_a_repo_are_answered_with_where_it_is_done(self):
+        """The dev walk, 2026-12-10: "create branch commit push" found an issue tool and a repo list - and nothing said a branch, a commit and a
+        push are its own shell's, so its agent said it could not. Words are answered with that fact beside what fits; a tool's name is not."""
+        said = agenttools.find(self.s, self.tid, 'create branch commit push')
+        self.assertIn('propose:', said); self.assertIn("a git branch, commit or push) is your session's own tools'", said)
+        self.assertNotIn("session's own tools", agenttools.find(self.s, self.tid, 'propose'))
+
     def test_a_find_is_an_instant_read(self):
         "The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on - well under 50 ms, a select too."
         for t in ('mssql', 'quickbooks', 'github', 'linkedin', 'aws'):

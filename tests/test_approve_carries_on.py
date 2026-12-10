@@ -96,7 +96,7 @@ class HeldStep(unittest.TestCase):
         # ...the owner wrote again: still the card, in its turn (the owner, 2026-11-09: "compact the land") - never a line in its place
         self.assertEqual(general.press_lines(self.s, self.tid), [])
         kept = json.loads(self.s.get_review(self.rv['ReviewId'])['FinalText'])
-        self.assertEqual(kept['result']['said'], SAID, 'the card keeps what it did, to read as its result')
+        self.assertTrue(kept['result']['said'].startswith('exit 0 in ') and kept['result']['said'].endswith(SAID), 'the card keeps what the run came to, to read as its result')
 
 
 class EveryYesCarriesOn(unittest.TestCase):

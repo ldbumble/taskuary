@@ -159,6 +159,8 @@ def _card(e) -> str:
     if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
     if st in ('set_aside', 'withdrawn') and note: said += f' ({note})'
     if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
+    # ...a command his press ran that failed, as it ended - never "nothing of it was done" over a line that ran (shellgate.came_of)
+    if e.get('ran'): said = f"The press ran its command, which failed: {e['ran']}"
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
@@ -292,7 +294,9 @@ def _state(store, r: dict) -> dict | None:
     signed = signatures.post_said(_pressed(r) or _p(r)) if proposals.is_post(_p(r)) else ''
     return dict(**({'signed': signed} if signed else {}),rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
-                back=False, **_went(store, r, v))
+                back=False, **_went(store, r, v),
+                # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)
+                **({'ran': x} if v['state'] == 'failed' and r.get('Kind') == 'action' and (x := __import__('taskuary.shellgate', fromlist=['x']).failed_as(store, r)) else {}))
 
 
 def _picked(r: dict, final: str) -> str:

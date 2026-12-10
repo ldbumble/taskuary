@@ -13,7 +13,9 @@ then /api/tasks/<id>/conversation as the page reads it) - in this process, no br
 Nothing leaves: the app runs with its replay sink on (taskuary/sink.py, the one seam a press's act leaves through), and this process refuses
 every socket that is not this computer's. After each press it judges, from records: what the card shows (its state and words, no press lit and
 nothing to type in once it is settled), how many reads of the chat the page makes for it (the page's own rule, live.onTask: one), whether the
-agent was woken as locked rule 3 says - once, or not at all - and what the agent is told. Each miss is a finding, beside the judge's.
+agent was woken as locked rule 3 says (no call waits in a round - every press is the restart's: once where a call of its agent raised the card,
+never for his no) and what the agent is told. A press refused because his later line set the card aside is the rule (4, 10): nothing went and
+nobody was woken, or that is the finding. Each miss is a finding, beside the judge's.
 
     python tools/realloop/presses.py snap <taskuary.db> <copy.db>            # one moment kept (real-walk.mjs, after each turn)
     python tools/realloop/presses.py round <run dir> [--answers approve,dismiss] [--json]
@@ -126,7 +128,7 @@ class Round:
     # ── one press ──
     def one(self, tid: int, rid: int, answer: str) -> dict:
         from unittest import mock
-        from taskuary import card, events, general, live, sink, workerstate as ws
+        from taskuary import card, cardqueue, events, general, live, sink, workerstate as ws
         from taskuary.store import SQLiteStore
         home = self.work / f'{rid}-{answer}'; shutil.rmtree(home, ignore_errors=True); home.mkdir(parents=True)
         st = SQLiteStore(str(snap(self.db, home / 'taskuary.db')))
@@ -146,7 +148,7 @@ class Round:
                 ws.record(st, tid, 'replay', 'stopped', text='stopped by the owner', source='owner')
             before = card.view(st, rv)
             rec['kind'], rec['act'], rec['shown'] = rv.get('Kind'), _act(rv), before.get('state')
-            rec['expect_wakes'] = expect_wakes(st, rv, answer)            # ...read before the press: what its turn said, as the press finds it
+            rec['expect_wakes'] = 0 if answer == 'dismiss' else int(cardqueue.own(rv))     # ...his yes on a card its agent's call raised, went or failed
             woken, evs, emit = [], [], live.emit
             def wake(_s, t, said='', actor='owner', heard=None, **k):
                 if k.get('wake', True) or k.get('start'): woken.append({'task': t, 'said': str(said)[:600], 'pressed': bool(k.get('pressed'))})
@@ -171,9 +173,11 @@ class Round:
             view = card.view(st, now)
             conv = self.c.get(f'/api/tasks/{tid}/conversation', headers=self.hdr).json()
             told = events.take(st, tid)[0]
-        rec.update({'answered': {'ok': first.get('ok'), 'said': _said(first)}, 'view': {k: view.get(k) for k in ('state', 'mark', 'words', 'error', 'waits', 'lit', 'presses')},
+        rec.update({'answered': {'ok': first.get('ok'), 'passed': bool(first.get('passed')), 'said': _said(first)}, 'view': {k: view.get(k) for k in ('state', 'mark', 'words', 'error', 'waits', 'lit', 'presses')},
                     'drawn': drawn(conv, rid), 'reads': page_reads(evs, tid), 'events': [(round(at - t, 3), k, {x: p.get(x) for x in ('by', 'task_id', 'task_ids', 'seq')}) for at, k, p in evs if k == 'task-changed'], 'woken': woken, 'told': told[:1200], 'sink': sink.caught()})
-        rec['findings'] = judge(rec, rv)
+        # ...one his line set aside while it was kept behind another was never on his screen (locked rule 10): no press of it exists
+        if rec['answered']['passed'] and rec['drawn'] is None and cardqueue.waited(st, tid, rid): return {**rec, 'skipped': 'set aside while it was kept: never drawn'}
+        rec['findings'] = judge(rec)
         return rec
 
     def _post(self, rid, b) -> dict:
@@ -215,14 +219,6 @@ def body(rv: dict, answer: str) -> dict:
     return {'verb': 'approve', 'final_text': words + (EDIT if answer == 'edit' else '')}
 
 
-def expect_wakes(st, rv: dict, answer: str) -> int:
-    """How many times locked rule 3 wakes the agent for `answer` on a card no call waits on, read off the stored facts: his no - never; his
-    yes, went or failed - once, where a call of its agent raised the card (cardqueue.own) - else never. A card of the task still waiting
-    after it holds every wake (Round.one)."""
-    from taskuary import cardqueue
-    return 0 if answer == 'dismiss' else int(cardqueue.own(rv))
-
-
 def drawn(conv: dict, rid: int) -> dict | None:
     "Card `rid` as the chat's read draws it: its own row, or inside the turn that raised it."
     for x in (conv or {}).get('items') or []:
@@ -232,7 +228,7 @@ def drawn(conv: dict, rid: int) -> dict | None:
 
 
 SETTLED_MARKS = ('approved', 'dismissed', 'failed')
-def judge(rec: dict, rv: dict) -> list:
+def judge(rec: dict) -> list:
     "The findings of one press, each in the judge's shape: what the card shows, what went, the reads, the wake, what the agent is told."
     a, v, out = rec['answer'], rec['view'], []
     def f(sev, root, said, evidence=''):
@@ -242,6 +238,9 @@ def judge(rec: dict, rv: dict) -> list:
     went = [s for s in mine if s['outcome'] == 'went']
     from taskuary import sink
     sunk = rec['act'] in sink.SUNK
+    if rec['answered'].get('passed'):           # ...his later line set it aside before this press: refused is right, and nothing came of it
+        if mine: f('high', 'aside', 'a card the chat had moved past sent something at its press (locked rule 10)', json.dumps(mine)[:600])
+        a, rec = 'aside', {**rec, 'expect_wakes': 0}
     if a in ('approve', 'edit', 'stopped', 'twice'):
         if v['mark'] != 'approved': f('high', 'state', f"the card reads {v['state']!r} ({v['words'] or v['error'] or 'no words'}), not done as pressed", json.dumps(rec['answered']))
         if sunk and len(went) != 1: f('high', 'sink', f'{len(went)} acts went for one press', json.dumps(mine)[:600])
@@ -264,8 +263,7 @@ def judge(rec: dict, rv: dict) -> list:
     if rec['reads'] > 1: f('medium', 'reads', f"the press made the open chat read itself {rec['reads']} times; one is the rule (live.onTask)")
     n, want = len(rec['woken']), rec['expect_wakes']
     if n > 1: f('high', 'wake', f'the agent was woken {n} times for one press (locked rule 3: once)', json.dumps(rec['woken'])[:600])
-    elif n != want: f('high', 'wake', f"the agent was {'woken' if n else 'not woken'}; locked rule 3 says {'once' if want else 'nobody'}"
-                       f" (then={bool(str(rv.get('NextStep') or '').strip())}, answer={a})", json.dumps(rec['woken'])[:600])
+    elif n != want: f('high', 'wake', f"the agent was {'woken' if n else 'not woken'}; locked rule 3 says {'once' if want else 'nobody'}", json.dumps(rec['woken'])[:600])
     return out
 
 

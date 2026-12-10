@@ -283,6 +283,7 @@ def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_star
         # starts no turn - Taskuary never starts one by itself (locked rule 3); his Set up is the press, and starts it once
         assert s.get_dispatch(tid) is None and tid not in sandboxsetup.WAITING and general.setup_waits(s)[tid][0] == general.WALL
         assert json.loads(s.get_setting(general.SETUP_WAITS)) == {str(tid): [general.WALL, sandboxsetup.held(sandbox.WallError("the agents' user cannot sign on"))]}
+        general._WAITS.clear()                 # ...the restart: nothing of the wait is left in memory
         with mock.patch.object(general, 'again') as again:
             sandboxsetup.ready_again(s, pressed=False)
             assert not again.called and tid in general.setup_waits(s), 'a launch pressed nothing: its wait stands, Try again the way on'

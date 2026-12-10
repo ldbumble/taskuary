@@ -5,7 +5,7 @@ owns a small, persistent conversation on the task.  The object implements the sa
 live-session surface as ``terminal.Term`` so assistant-ui and xterm are only renderers: queueing,
 attachments, the Wall, browser association, and session lifetime all point at one session id.
 """
-import base64, contextvars, json, mimetypes, re, threading, time, uuid
+import base64, contextvars, json, mimetypes, re, threading, time, uuid, weakref
 from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from datetime import datetime
@@ -222,10 +222,13 @@ def waits_for_setup(e) -> str:
     from . import harness, sandboxsetup
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
 SETUP_WAITS, WALL = 'setup_waits', 'wall'
+_WAITS = weakref.WeakKeyDictionary()          # store -> its stored waits as read: a turn's start asks here, never the store again (a press's statements are counted)
 def setup_waits(store) -> dict:
     "task -> [what its chat turn waits on - an AI card's id, a CLI of his by name, WALL - and its line]: STORED, so a restart keeps every wait."
-    try: return {int(k): v for k, v in json.loads(store.get_setting(SETUP_WAITS) or '{}').items()}
-    except (TypeError, ValueError): return {}
+    if store not in _WAITS:
+        try: _WAITS[store] = {int(k): v for k, v in json.loads(store.get_setting(SETUP_WAITS) or '{}').items()}
+        except (TypeError, ValueError): _WAITS[store] = {}
+    return _WAITS[store]
 def setup_wait(store, tid: int, on=None, why: str = '') -> bool:
     "Task `tid`'s turn waits on `on` (None: no longer - its turn began, or the press that mended it took it). -> did that change anything?"
     with store.lock:

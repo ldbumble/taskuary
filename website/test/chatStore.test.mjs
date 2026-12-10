@@ -36,7 +36,7 @@ test("approve is one POST and no GET: its card is settled from the answer's own 
   put(7, before);
   const calls = [], done = view({ state: "done", mark: "approved", waits: false, lit: false });
   const api = { get: async (u) => { calls.push(["GET", u]); return { data: {} }; },
-    post: async (u) => { calls.push(["POST", u]); return { data: { ok: true, status: "approved", view: done, row: { task: 7, review: 4, view: done, waits: false, status: "approved", n: [5, 110] } } }; } };
+    post: async (u) => { calls.push(["POST", u]); return { data: { ok: true, status: "approved", view: done, row: { task: 7, review: 4, view: done, waits: false, status: "approved", n: [null, 110] } } }; } };
   const o = await press(api, 4, { verb: "approve" });
   assert.deepEqual(calls, [["POST", "/api/reviews/4/decide"]], "one POST, nothing read");
   assert.equal(o.kind, "ok"); assert.equal(o.settled, true, "the page's one copy says what came of it");
@@ -46,12 +46,13 @@ test("approve is one POST and no GET: its card is settled from the answer's own 
   assert.deepEqual(waiting(7), [], "nothing waits");
   // ...a read asked before the press and landing after it is older in the server's order: the card stays settled
   assert.equal(put(7, read([4, 105], [mail, turn([card()])])), false);
+  assert.equal(put(7, read([5, 106], [mail, turn([card()])])), false, "...whatever Rev it carries: it was counted before the press's answer");
   assert.equal(chatOf(7).items[1].cards[0].view.mark, "approved");
   // ...and the read the press's own write pushes is newer: it replaces the copy
   const after = read([6, 111], [mail, turn([card({ status: "approved", waits: false, view: done })]), { id: "p:1", kind: "press", text: "You approved it" }]);
   assert.equal(put(7, after), true); assert.equal(chatOf(7), after);
   // ...a second answer of the same press (a double click the server answered `already`) settles nothing twice
-  assert.equal(settle({ task: 7, review: 4, view: done, waits: false, status: "approved", n: [5, 110] }), false);
+  assert.equal(settle({ task: 7, review: 4, view: done, waits: false, status: "approved", n: [null, 110] }), false);
 });
 
 test("a press that failed, or one on a chat the page does not hold, settles nothing: its caller reads as before", async () => {

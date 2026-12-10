@@ -7,7 +7,7 @@
 // row (settle), and the rows a turn streams as it writes them (stream). No React, so it runs under bare node.
 import { applySince } from "./funnelPile.js";
 
-const HELD = new Map(), ASKED = new Map(), EARS = new Map(), AHEAD = new Map();
+const HELD = new Map(), ASKED = new Map(), EARS = new Map(), AHEAD = new Map(), FLOOR = new Map();
 const idOf = (tid) => Number(tid) || 0;
 export const newer = (a, b) => !b || (!!a && (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]));
 export const chatOf = (tid) => HELD.get(idOf(tid)) || null;
@@ -55,7 +55,7 @@ export const stream = (tid, pushed) => {
 // ...a chat that has drawn never draws empty: an answer with nothing in it says nothing newer of rows he has read
 export const put = (tid, d, asked = Date.now()) => {
   const id = idOf(tid), cur = HELD.get(id);
-  if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || (!d.items.length && cur?.items?.length)) return false;
+  if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || d.n[1] < (FLOOR.get(id) || 0) || (!d.items.length && cur?.items?.length)) return false;
   ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
   set(id, caughtUp(id, d));
   return true;
@@ -75,17 +75,18 @@ export const land = (tid, data, asked = Date.now()) => {
 // task's `n`): that row is settled in the one copy, where it stands, and the press asks nothing again. -> true where the copy now says it
 export const settle = (row) => {
   const id = idOf(row?.task), cur = HELD.get(id);
-  if (!cur || !row?.view || !row.n || !newer(row.n, cur.n)) return false;
+  if (!cur || !row?.view || !row.n || !(row.n[1] > cur.n[1])) return false;
   let hit = false;
   const one = (c) => { if (c.review !== row.review && !(c.views && String(row.review) in c.views)) return c;
     hit = true;
     return c.review === row.review ? { ...c, view: row.view, waits: row.waits, status: row.status, ...(c.row ? { row: { ...c.row, Status: row.status } } : {}) }
       : { ...c, views: { ...c.views, [row.review]: row.view }, rows: (c.rows || []).map((r) => (r.ReviewId === row.review ? { ...r, view: row.view, Status: row.status } : r)) }; };
   const items = cur.items.map((x) => (cardsIn(x).length ? (x.kind === "card" ? one(x) : { ...x, cards: x.cards.map(one) }) : x));
-  // ...its place in the order moves with it: a read taken before the press no longer replaces what the press said
-  if (hit) set(id, { ...cur, items, n: row.n });
+  // ...its place is its count in the server's answers (the press reads no Rev for it): an answer counted before the press's cannot know the
+  // press, and never replaces what it said - whatever Rev it carries
+  if (hit) { FLOOR.set(id, row.n[1]); set(id, { ...cur, items, n: [cur.n[0], row.n[1]] }); }
   return hit;
 };
 // ...every row of the copy that waits on him: what the page may light a button for (the server's word on each row, `waits`)
 export const waiting = (tid) => (chatOf(tid)?.items || []).flatMap(cardsIn).filter((c) => c.waits);
-export const forget = (tid = null) => { for (const m of [HELD, ASKED, AHEAD]) if (tid == null) m.clear(); else m.delete(idOf(tid)); };
+export const forget = (tid = null) => { for (const m of [HELD, ASKED, AHEAD, FLOOR]) if (tid == null) m.clear(); else m.delete(idOf(tid)); };

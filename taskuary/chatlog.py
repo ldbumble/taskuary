@@ -355,10 +355,11 @@ def nth(store, tid: int, at: int = None) -> list: return [rev(store, tid) if at 
 
 def pressed_row(store, rv: dict, view: dict) -> dict:
     """WHAT A PRESS ANSWERS WITH: ITS CARD'S ROW AS THE CHAT NOW SERVES IT (its view, whether it still waits, where it stands) under the task's
-    `n` - the page settles that one row in its one copy and asks nothing again (the press was guessed, then the task re-read four ways)."""
+    `n` - the page settles that one row in its one copy and asks nothing again (the press was guessed, then the task re-read four ways).
+    Its place is its count alone ([None, count]): the press reads nothing for it - no answer counted before it knows the press."""
     waits = bool(view.get('waits'))
     return {'task': rv['TaskId'], 'review': rv['ReviewId'], 'view': view, 'waits': waits, 'status': 'pending' if waits else rv['Status'],
-            'n': nth(store, rv['TaskId'])}
+            'n': [None, next(_NTH)]}
 
 
 # WHICH COMPONENT DRAWS A CARD ROW, NAMED ONCE WHERE THE ROW IS SERVED (the page worked it out again from the review's fields, in two places):

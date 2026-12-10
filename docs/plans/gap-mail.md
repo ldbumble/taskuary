@@ -21,6 +21,10 @@ Base `origin/card-row`. Branch `gap-mail`.
 `CARRY_ON_PROMPT`, `_continue_general`, `_continue_coding`, `_replan_pass`, `_replan_general`, `queue_turn`, `FIRST_AGENT`, `_spawn`'s pass
 branch, eight reasons nothing gives any more, `terminal.say_to_task(new=)`; the session starts at ingest's old 2817, 2921, 3016, checkback's 96.
 
+## Tests
+New or rewritten onto the one road: `tests/test_carry_on.py` (`OneRoadTests`, `OneGateTests`, `WhatTheOldRoadsPinnedTests`), the fold, quick-work,
+newest-line, turn-end, stranger, danger and Trust tests. tests/contract and the lock untouched. See the final report for what is still red.
+
 ## Needs the owner's word (what he reads changed; all of it is on the branch)
 - The chat lines "Passed X's new message to the agent ...", "X wrote on the thread - the assistant looks again ...", "... carries on its
   conversation here by itself" and the filed line "New messages came in on this task (above)." are gone. The mail stands in the chat and

@@ -50,7 +50,7 @@ class TestTheCliRoadsReachTheSameTools:
         from taskuary import officefiles
         (d / 'Invoice INV-2026-10.docx').write_bytes(officefiles.docx('Invoice INV-2026-10\n| Date | Amount |\n| 2026-10-01 | 60.00 |'))
         env = terminal.session_env('assistant', tid, sid='sid-cli')
-        h = {'X-Taskuary-Token': env[guard.AGENT_ENV], guard.TASK_HDR: env[guard.TASK_ENV]}
+        h = {'X-Taskuary-Token': env[guard.AGENT_ENV]}
         def call(name, a):
             r = CLIENT.post(f'/api/mcp?task={tid}', headers=h, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': a}})
             return r.json()['result']['content'][0]['text']

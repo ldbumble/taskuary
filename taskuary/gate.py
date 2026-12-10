@@ -647,11 +647,9 @@ def ask(name: str, args: list) -> str:
 def post(cmd: str, wait: float = WAIT, mark: str = MARK, **more) -> dict:
     "The server's answer on one line of this session's (/api/agent/gate, or `mark`)."
     from . import config, hooks
-    from .guard import TASK_ENV, TASK_HDR
     env, srv = os.environ, config.load()['server']
     body = json.dumps({'task': env.get('TASKUARY_TASK') or '', 'sid': env.get('TASKUARY_SID') or '', 'cmd': cmd, 'cwd': os.getcwd(), **more}).encode()
-    hdr = {'Content-Type': 'application/json', **({'X-Taskuary-Token': srv['token']} if srv.get('token') else {}),
-           **({TASK_HDR: env[TASK_ENV]} if env.get(TASK_ENV) else {})}
+    hdr = {'Content-Type': 'application/json', **({'X-Taskuary-Token': srv['token']} if srv.get('token') else {})}
     import urllib.request
     req = urllib.request.Request((env.get('TASKUARY_URL') or hooks.base_url()) + mark, body, hdr)
     with urllib.request.urlopen(req, timeout=wait) as r: return json.load(r)

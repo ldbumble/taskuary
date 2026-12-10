@@ -2612,9 +2612,10 @@ def url(task_id) -> str:
 
 
 def headers(env: dict) -> dict:
-    "What a call to our server carries, read off a session's environment (terminal.session_env): its token, and its task's proof where it has one."
+    "What a call to our server carries, read off a session's environment (terminal.session_env): its token, bound to its task."
     from . import guard
-    return {'X-Taskuary-Token': env.get(guard.AGENT_ENV, ''), **({guard.TASK_HDR: env[guard.TASK_ENV]} if env.get(guard.TASK_ENV) else {})}
+    return {'X-Taskuary-Token': env.get(guard.AGENT_ENV, '')}
+HDRS = {'X-Taskuary-Token': '${TASKUARY_TOKEN}'}      # ...named by env var where a CLI expands ${VAR}s, so no secret is written
 
 
 def acp_servers(env: dict) -> list:
@@ -2649,8 +2650,7 @@ def acp_only(cli: str) -> bool:
 # entry: the folder's first session puts it there, its last takes it away, and the file is left as it was found.
 _OWN, _OWN_LOCK = {}, __import__('threading').Lock()          # path -> [sessions open on it, the bytes it held before]
 def own_entry() -> dict:
-    from . import guard
-    return {'type': 'http', 'url': url('${TASKUARY_TASK}'), 'headers': {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}}
+    return {'type': 'http', 'url': url('${TASKUARY_TASK}'), 'headers': HDRS}
 def own_file(cli: str, cwd):
     "Our entry written into `cli`'s own server file in `cwd`; the undo to run as the session closes - None where it reads none."
     from pathlib import Path
@@ -2683,13 +2683,11 @@ def own_file(cli: str, cwd):
 
 
 def claude_config(task_id, via=()) -> str:
-    """The session's --mcp-config file: our server over HTTP, the token and task proof named by env var (Claude expands ${VAR} in an
-    MCP config), so no secret is written - and each vendor server `via` Taskuary, at our door (relayed). In Taskuary's home, one per task,
-    rewritten only when it changes."""
-    from . import config, guard
+    """The session's --mcp-config file: our server over HTTP, the token named by env var (HDRS) - and each vendor server `via` Taskuary,
+    at our door (relayed). In Taskuary's home, one per task, rewritten only when it changes."""
+    from . import config
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
-    f = d / f'TQ-{int(task_id)}.mcp.json'
-    return _config(f, {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV, guard.TASK_HDR: '${%s}' % guard.TASK_ENV}, task_id, via)
+    return _config(d / f'TQ-{int(task_id)}.mcp.json', HDRS, task_id, via)
 def relayed(task_id, t: str) -> str:
     "A vendor's MCP server Taskuary holds the sign-in to, as task `task_id`'s agent reaches it: at our door, never at the vendor's (remotemcp.rpc)."
     return f'{url(task_id)}&via={t}'
@@ -2698,10 +2696,10 @@ def relays(store, task_id) -> list:
     from . import remotemcp
     return [c['Type'] for c in remotemcp.held(store, int(task_id))] if store is not None and str(task_id or '').isdigit() else []
 def stranger_config(task_id) -> str:
-    "A stranger's session's: its token alone, which is bound to this task and is its proof (terminal.stranger_env) - STRANGER_TOOLS only."
-    from . import config, guard
+    "A stranger's session's: its token, bound to this task (terminal.stranger_env) - STRANGER_TOOLS only."
+    from . import config
     d = config.home() / 'agent-tools'; d.mkdir(parents=True, exist_ok=True)
-    return _config(d / f'TQ-{int(task_id)}.stranger.mcp.json', {'X-Taskuary-Token': '${%s}' % guard.AGENT_ENV}, task_id)
+    return _config(d / f'TQ-{int(task_id)}.stranger.mcp.json', HDRS, task_id)
 def _config(f, headers: dict, task_id, via=()) -> str:
     body = json.dumps({'mcpServers': {SERVER: {'type': 'http', 'url': url(task_id), 'headers': headers},
                                       **{t: {'type': 'http', 'url': relayed(task_id, t), 'headers': headers} for t in via}}}, indent=1)
@@ -2743,7 +2741,7 @@ def codex_args(task_id, via=()) -> list:
     post card, was "Access to the path is denied" - Codex writes only its cwd, the task's work folder, so nothing it made could reach the task)."""
     from . import guard, harness, outputs
     from .agents import codex_roots
-    hdrs = '{"X-Taskuary-Token"="%s","%s"="%s"}' % (guard.AGENT_ENV, guard.TASK_HDR, guard.TASK_ENV)
+    hdrs = '{"X-Taskuary-Token"="%s"}' % guard.AGENT_ENV
     # ...and a tool find_tools names is listed at once (FOUND): Codex's tool keys, one table for every Codex (harness.TOOL_KEYS)
     # ...AND NO WINDOWS SANDBOX OF ITS OWN INSIDE TASKUARY'S WALL (the owner, 2026-12-07: "It should work like normal"): its MXC one let a
     # command change only into its writable roots, so git - which changes to its top folder first - failed in his checkout ("this operation

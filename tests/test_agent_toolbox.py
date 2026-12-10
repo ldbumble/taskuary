@@ -312,7 +312,7 @@ class TheServer(unittest.TestCase):
         self.assertEqual(set(a[a.index('--allowedTools') + 1].split(',')), {f'mcp__taskuary__{t}' for t in agenttools.STRANGER_TOOLS})
         x = agenttools.card_argv('codex', self.tid, clis.readonly_args('codex', ['exec', '--full-auto']))
         self.assertEqual(x[x.index('--sandbox') + 1], 'read-only'); self.assertTrue(any(f'/api/mcp?task={self.tid}' in s for s in x))
-        self.assertFalse(any(guard.TASK_ENV in s for s in x))              # ...the task's own token is its proof, never the shared one's
+        self.assertFalse(any(guard.TASK_HDR in s for s in x))              # ...the task's own token is its proof
         self.assertEqual(agenttools.card_argv('gemini', self.tid, ['-p']), ['-p'])
         # ...and a door that cannot come up stops the start, saying so - never a session told of tools it was launched without
         with mock.patch.object(agenttools, 'url', side_effect=OSError('no port')):

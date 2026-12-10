@@ -133,8 +133,8 @@ def test_a_stranger_session_env_carries_the_stranger_token_and_never_the_shared_
     shared = SRV()['agent_token']
     with mock.patch('taskuary.config.load', return_value=server.cfg):
         own, st = terminal.session_env('coding', 7, 'C:/w'), terminal.session_env('coding', 7, 'C:/w', stranger=True)
-    assert own[guard.AGENT_ENV] == shared and own[guard.TASK_ENV] == guard.task_proof(SRV(), 7)     # the owner's: as before
-    assert st[guard.AGENT_ENV] == guard.stranger_token(SRV(), 7) and guard.TASK_ENV not in st
+    assert own[guard.AGENT_ENV] == guard.task_proof(SRV(), 7)                     # the owner's: bound to its task too, the same shape
+    assert st[guard.AGENT_ENV] == guard.stranger_token(SRV(), 7)
     assert shared not in json.dumps(st) and st['TASKUARY_TASK'] == '7' and st['TASKUARY_URL']
 
 class _Pty:
@@ -154,7 +154,7 @@ def test_a_term_in_auto_mode_hands_its_pty_the_stranger_token(tmp_path):
         terminal.Term(argv, str(tmp_path), 't', 7, 'coding', mode='auto'); terminal.Term(argv, str(tmp_path), 't', 7, 'coding')
     (st, strict), (own, full) = _Pty.made
     assert strict and st[guard.AGENT_ENV] == guard.stranger_token(SRV(), 7) and shared not in json.dumps(st)
-    assert not full and own[guard.AGENT_ENV] == shared and own[guard.TASK_ENV] == guard.task_proof(SRV(), 7)
+    assert not full and own[guard.AGENT_ENV] == guard.task_proof(SRV(), 7) and shared not in json.dumps(own)
 
 def _store(cmd='claude'):
     s = MemoryStore(); s.upsert_agent('coding', 'coding', 'cli', json.dumps({'cmd': cmd})); return s
@@ -170,7 +170,7 @@ def test_a_stranger_s_headless_run_gets_the_stranger_token_in_place_of_the_share
     with mock.patch('taskuary.config.load', return_value=server.cfg): passed = terminal.session_env('assistant', t)
     for kw in ({}, {'extra_env': passed}):
         env = _headless(s, t, **kw).kwargs['extra_env']
-        assert env[guard.AGENT_ENV] == guard.stranger_token(SRV(), t) and guard.TASK_ENV not in env and shared not in json.dumps(env), kw
+        assert env[guard.AGENT_ENV] == guard.stranger_token(SRV(), t) and shared not in json.dumps(env), kw
         assert env['TASKUARY_TASK'] == str(t)
 
 def test_an_owner_s_headless_run_keeps_its_env_as_passed():
@@ -191,13 +191,38 @@ def test_taskuary_reply_from_a_stranger_session_authenticates_with_its_token(mon
     t, _ = _task()
     with mock.patch('taskuary.config.load', return_value=server.cfg): env = terminal.session_env('coding', t, stranger=True)
     for k, v in env.items(): monkeypatch.setenv(k, v)
-    monkeypatch.delenv(guard.TASK_ENV, raising=False)
     from taskuary import config
     hdr = cli._session_headers(config.load()['server'])
     assert hdr == {'X-Taskuary-Token': guard.stranger_token(SRV(), t)}
     monkeypatch.setattr(selfclose, 'declare', lambda s, tid, summary, agent, no_reply=False, sid=None: {'closed': True, 'tid': tid})
     assert c.post('/api/agent/done', json={'task_id': t, 'summary': 'done'}, headers=hdr).json() == {'closed': True, 'tid': t}
 
+
+# ── THE APP TOKEN IS IN NO SESSION (the owner, 2026-12-10): refused its task, an agent retried with the shared token from its env ──
+def test_no_session_env_holds_the_shared_or_the_owner_token():
+    from taskuary import sandbox
+    shared, owner = SRV()['agent_token'], SRV()['token']
+    with mock.patch('taskuary.config.load', return_value=server.cfg):
+        envs = [terminal.session_env('coding', 7, 'C:/w'), terminal.session_env('coding', 7, 'C:/w', stranger=True), terminal.session_env('', None, '')]
+        envs += [sandbox.walled_env({**e, guard.AGENT_ENV: e.get(guard.AGENT_ENV) or shared}) for e in envs]
+    for e in envs: assert shared not in json.dumps(e) and owner not in json.dumps(e), e
+
+def test_a_session_s_token_is_its_task_s_alone():
+    with mock.patch('taskuary.config.load', return_value=server.cfg): tok = terminal.session_env('coding', 41, 'C:/w')[guard.AGENT_ENV]
+    hdr = {'X-Taskuary-Token': tok}
+    assert guard.scope_of(SRV(), hdr) == guard.AGENT and guard.session_tid(SRV(), hdr) == 41
+    assert guard.owns_task(SRV(), hdr, 41) and not guard.owns_task(SRV(), hdr, 42)
+    assert guard.scope_of(SRV(), {'X-Taskuary-Token': tok[:-1] + ('0' if tok[-1] != '0' else '1')}) == guard.ANON     # a forged one is nobody's
+
+def test_a_call_with_the_session_s_token_alone_proves_its_task():
+    s = server.store
+    t = s.create_task({'Title': 'x', 'Kind': 'coding', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
+    mid = s.add_message({'TaskId': t, 'Channel': 'assistant', 'FromEmail': 'erin@northwind.example', 'Status': 'routed'})
+    _, mid2 = _task(frm='gail@northwind.example')
+    with mock.patch('taskuary.config.load', return_value=server.cfg): hdr = {'X-Taskuary-Token': terminal.session_env('coding', t)[guard.AGENT_ENV]}
+    assert c.get(f'/api/messages/{mid}', headers=hdr).status_code == 200
+    assert c.get(f'/api/messages/{mid2}', headers=hdr).status_code == 403
+    assert c.post('/api/board/notes', json={'body': 'a line for the others', 'agent': 'coding'}, headers=hdr).status_code == 200
 
 # ── the strict env keeps where Taskuary is ──────────────────────────────────────────────────────────────────────────
 def test_the_strict_env_keeps_taskuary_s_home_and_address(monkeypatch):
@@ -262,10 +287,13 @@ def test_a_live_conversation_restarts_when_its_environment_s_keys_change(monkeyp
         def close(self): pass
         def turn(self, *a, **k): self.turns += 1; return ({}, [])
     monkeypatch.setattr(clipool, 'Live', Live); monkeypatch.setattr(clipool, '_POOL', {})
-    clipool.run('k', ['claude'], 'hi', None, env={'A': '1', guard.TASK_ENV: 'p'}, resume='s')
-    clipool.run('k', ['claude'], 'hi', None, env={'A': '2', guard.TASK_ENV: 'q'}, resume='s')     # same keys: kept
+    own, st = guard.task_proof(SRV(), 7), guard.stranger_token(SRV(), 7)
+    clipool.run('k', ['claude'], 'hi', None, env={'A': '1', guard.AGENT_ENV: own}, resume='s')
+    clipool.run('k', ['claude'], 'hi', None, env={'A': '2', guard.AGENT_ENV: own}, resume='s')      # same keys, same token: kept
     clipool.run('k', ['claude'], 'hi', None, env={'A': '1'}, resume='s')                          # a key gone: a new process
-    assert len(made) == 2 and made[0] != made[1]
+    clipool.run('k', ['claude'], 'hi', None, env={'A': '1', guard.AGENT_ENV: own}, resume='s')
+    clipool.run('k', ['claude'], 'hi', None, env={'A': '1', guard.AGENT_ENV: st}, resume='s')       # a stranger's token now: a new one
+    assert len(made) == 4 and made[0] != made[1]
 
 
 # ── M7 + F46: a task-bound agent session reads its own task, and never another pane's screen ───────────────────────

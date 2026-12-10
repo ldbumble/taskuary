@@ -242,11 +242,17 @@ def broken(r: Core, c: dict) -> list:
         if len([1 for k, _, _, st in f if k == 'card' and st in WAITS]) > 1: say('waiting', 'two cards wait on his screen')
     # (reload) a second read, and a poll's, draw what this one drew
     from taskuary import chatlog
-    again = _plain(r.conv()); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x'))
+    # ...the route's read carries the state the chat stands on beside the log (`chat`, server._chat_read): its session's idle clock runs
+    # between two reads, and the log's own poll (chatlog.serve) is the transcript alone
+    def read(x):
+        if isinstance(ses := (x.get('chat') or {}).get('session'), dict): x = {**x, 'chat': {**x['chat'], 'session': {k: v for k, v in ses.items() if k != 'idle'}}}
+        return x
+    was, again = read(_plain(c)), read(_plain(r.conv())); chatlog.settled(5); poll = _plain(chatlog.serve(r.s, r.tid, None, 'x'))
+    log = {k: v for k, v in again.items() if k != 'chat'}
     # ...a turn at work moves between two reads: held to it once it rests - and one that BEGAN between them (a wake after his press) too
     if c.get('working') or again.get('working') or poll.get('working'): pass
-    elif _plain(c) != again: say('reload', f'a second read differs: {_diff(_plain(c), again)}')
-    elif {k: v for k, v in poll.items() if k in again} != again: say('reload', f"a poll's read differs: {_diff(again, poll)}")
+    elif was != again: say('reload', f'a second read differs: {_diff(was, again)}')
+    elif {k: v for k, v in poll.items() if k in log} != log: say('reload', f"a poll's read differs: {_diff(log, poll)}")
     return out
 
 

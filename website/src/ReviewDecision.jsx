@@ -290,8 +290,8 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     try {
       const out = await press(api, closeout.ReviewId,
         { verb, reply_text: verb !== "reject" && sendable && words.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
-      // no answer in a minute: the review's own delivery state says where it stands (press.js `unknown`) - never a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+      // still going, or no answer in a minute: the card's own row says where it stands (press.js `working`) - never a line of ours
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // refused before anything happened is not "approved, but it did not send"
       if (!data.ok && data.send_error) setCoFail({ text: data.send_error, offers: data.offers || [] });
       else if (data.send_error) setSendErr(replySendFailure(data));
@@ -326,9 +326,9 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
           ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked), ...(askPics.paths.length ? { files: askPics.paths } : {}) } } : {}) }), data = out.data;
-      // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
-      // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
-      if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+      // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent": the card
+      // reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
       // DECIDED ALREADY - answered in the chat itself (channels.retire_draft_answered_elsewhere), or by another window - is not a
       // delivery problem: it read "The reply was not sent ... correct the delivery problem" over a reply the owner had sent in Teams
       if (data.already) { onChanged?.(); setBusy(false); return; }

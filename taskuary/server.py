@@ -2,6 +2,7 @@
 [server].token in config to require an X-Taskuary-Token header (for LAN/self-hosting).
 """
 import asyncio, collections, contextlib, contextvars, copy, functools, json, re, secrets, sys, threading, time, weakref
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from .card import waiting_row
 import requests
 from starlette.concurrency import run_in_threadpool
@@ -35,7 +36,7 @@ from . import reshape
 from . import terminal as hub_term
 from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end_task
 from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, responder, signatures, waitroom
-from . import live as live_bus, pressroad
+from . import live as live_bus
 from . import processing_all
 from . import shipped
 from . import capture, frozen
@@ -447,54 +448,17 @@ class _EncodedRoute(APIRoute):
                 with request_reads(): out = f(*a, **k)          # ...each fact read once while the answer writes nothing (store._REQ)
                 return out if isinstance(out, Response) else _encoded(out)
             endpoint = functools.wraps(f)(answer)
-            # ...AND A PRESS NEVER HOLDS ITS REQUEST (pressroad): every route that is not a read takes the one press road, where his page asked
+            # ...AND AN AGENT'S OWN CALL NEVER TAKES A THREAD THE PAGE READS BY (the walk of 2026-12-10: reads slow with no cause logged):
+            # its write may wait at a card for his press, days (agenttools.in_line, wait_for) - parked where every held call is
             if not {'GET', 'HEAD'} & set(kw.get('methods') or ['GET']):
                 @functools.wraps(f)
                 async def endpoint(**k):
-                    # ...AND AN AGENT'S OWN CALL NEVER TAKES A THREAD THE PAGE READS BY (the walk of 2026-12-10: reads slow with no cause logged):
-                    # its write may wait at a card for his press, days (agenttools.in_line, wait_for) - parked where every held call is
                     if _SESSION_ASKS.get(): return await asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, functools.partial(answer, **k)))
-                    if not (request := pressroad.ASKED.get()): return await run_in_threadpool(answer, **k)
-                    return await _pressed(request, answer, k)
+                    return await run_in_threadpool(answer, **k)
         super().__init__(path, endpoint, **kw)
 
 
 _SESSION_ASKS = contextvars.ContextVar('taskuary_session_asks', default=False)      # is this request an agent's or a stranger's session's (token_gate)
-
-async def _pressed(request, answer, k: dict):
-    "His press on the press road: its own answer where that is ready at once, else `working` with the press's id - its result follows by push."
-    bg = next((n for n, v in k.items() if isinstance(v, BackgroundTasks)), None)
-    after = BackgroundTasks()          # what the act leaves for after its answer runs after it, whenever that is
-    key = (request.method, request.url.path, repr(sorted((n, repr(v)) for n, v in k.items() if n != bg)))
-    p, ended = await pressroad.take(key, lambda: answer(**{**k, **({bg: after} if bg else {})}), lambda p: _press_ended(p, request, after))
-    if not ended: return JSONResponse({'working': True, 'press': p.id}, status_code=202, headers={'Preference-Applied': 'respond-async'})
-    if p.error is not None: raise p.error
-    if bg: k[bg].tasks.extend(after.tasks)
-    return p.out
-
-
-PRESS_PUSHED = 256 * 1024      # bytes: a press's answer up to this rides its push; a bigger one is read (GET /api/presses/<id>)
-
-def _press_ended(p, request, after):
-    "A press answered `working` has ended (on its worker): its answer as its request would have given it, kept and told once by push."
-    if p.error is not None:
-        try: p.out = asyncio.run(_refusal(request, p.error))
-        except Exception as e: p.out = _crashed(request, e)
-    status, body = p.out.status_code, getattr(p.out, 'body', None)
-    said = {'body': json.loads(body)} if body is not None and len(body) <= PRESS_PUSHED and 'json' in str(p.out.headers.get('content-type')) else {}
-    live_bus.tell({'type': live_bus.PRESS, 'id': p.id, 'status': status, **said})
-    try:
-        for t in after.tasks: asyncio.run(t())
-        if status < 400 and (m := WATCH_ENDS.match(request.url.path)): _end_watch(m)
-    except Exception as e: logger.warning(f'{request.method} {request.url.path}: what follows the press did not finish - {e}')
-
-
-async def _refusal(request, e):
-    "An act's exception as the answer its request gives: the app's own handler for it, else it is raised."
-    for cls in type(e).__mro__:
-        if (h := app.exception_handlers.get(cls)): return await h(request, e)
-    raise e
-
 
 def _crashed(request, e) -> JSONResponse:
     # WHAT BROKE, IN THE PAGE. The trace goes to taskuary.log as it always has, but the browser
@@ -561,7 +525,7 @@ def _end_watch(m) -> None:
 @app.middleware('http')
 async def watch_ends(request: Request, call_next):
     resp = await call_next(request)
-    # ...once the move has ended: a press still working ends it as it ends (_press_ended)
+    # ...once the move has ended: a press answered `working` (decide) ends it as its act ends
     if request.method != 'GET' and resp.status_code < 400 and 'preference-applied' not in resp.headers and (m := WATCH_ENDS.match(request.url.path)) \
             and guard.scope_of(cfg['server'], request.headers) == guard.OWNER:
         # ...on anyio's own workers: asyncio.to_thread makes a threading.Thread, which a test patching it would hold forever
@@ -714,11 +678,9 @@ async def token_gate(request: Request, call_next):
         if why:
             logger.warning(f'stranger session on task {tid} refused {request.method} {request.url.path} - {why}')
             return JSONResponse({'detail': f'agents cannot do this: {why}.'}, status_code=403)
-    # ...and his page's press, where it hears results by push, takes the press road (pressroad): answered at once, its act behind it
-    press = scope == guard.OWNER and request.method not in ('GET', 'HEAD') and pressroad.asks(request.headers) and pressroad.ASKED.set(request)
     mine = _SESSION_ASKS.set(scope in (guard.AGENT, guard.STRANGER))
     try: resp = await call_next(request)
-    finally: press and pressroad.ASKED.reset(press); _SESSION_ASKS.reset(mine)
+    finally: _SESSION_ASKS.reset(mine)
     # ...AND WHAT A SESSION READS IS SCRUBBED (redact.scrub): an agent's `taskuary --message`, its curl of its own task or a document goes
     # on to its provider - his store and his own page keep every number
     if scope in (guard.AGENT, guard.STRANGER): resp = await _scrubbed(resp)
@@ -5729,13 +5691,52 @@ def review_detach(rid: int, name: str):
     except ValueError as e: raise HTTPException(422, str(e))
     _owners(rid); return out
 
-@app.post('/api/reviews/{rid}/decide')
-def decide(rid: int, body: DecideBody):
-    "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
-    out = press_review(store, rid, body)
-    from . import card
-    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
+def _card_now(out, rid: int):
+    "A press's answer carries its card as it now IS: its view (card.view), its chat row and its task's rows rev - nothing is read after it to draw it."
+    from . import card, cardrow, chatlog
+    if isinstance(out, dict) and (rv := store.get_review(rid)):
+        out['view'] = card.view(store, rv)
+        if (tid := rv.get('TaskId')):
+            out['row'], out['rev'] = (r := cardrow.row(store, tid, rid)) and chatlog._item(r), chatlog.rev(store, tid)
     return out
+
+
+PRESS_LOOKS = 0.02       # seconds between looks at a card's own row while its press runs
+_PRESSES = ThreadPoolExecutor(max_workers=16, thread_name_prefix='press')
+
+@app.post('/api/reviews/{rid}/decide')
+def decide(rid: int, body: DecideBody, request: Request = None):
+    """The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - answered with the card as it
+    now IS (_card_now).
+
+    A PRESS WHOSE ACT LEAVES THE COMPUTER NEVER HOLDS HIS SCREEN ON IT (the owner's log, 2026-12-09: a Send held its request 4.3 s at the
+    median, 301 s at worst). A page that reads its cards' rows as they change says so (`Prefer: respond-async`, RFC 7240), and is answered
+    the moment the card's own row reads running - the stored claim (card.state_of: a Send's DeliveryClaim, an act's started mark) - with that
+    row. The act goes on on its worker, exactly as it would have on the request; WHAT CAME OF IT IS THE CARD'S ROW, written by the act's own
+    road (verdicts), pushed as every row change is and served by the normal read. Nothing of a press is kept in memory: a restart under one
+    is the claim the next start already tells (verdicts.cut_acts, the delivery's own check). What is refused before the claim - a blank, a
+    card changed since it was shown, a second press - is this request's own answer, as ever."""
+    if request is None or 'respond-async' not in str(request.headers.get('prefer') or '').lower(): return _card_now(press_review(store, rid, body), rid)
+    from . import card
+    st, behind = store, threading.Event()
+    def act():
+        try:
+            out = press_review(st, rid, body)
+            if behind.is_set(): _end_watch(WATCH_ENDS.match(request.url.path))       # ...a move ends a watch as it ends (watch_ends), its answer gone first
+            return out
+        except Exception as e:
+            if not behind.is_set(): raise
+            logger.exception(f'rv{rid}: the press went on behind its answer and broke - {e}')        # ...its card's row says where it stands
+    job = _PRESSES.submit(contextvars.copy_context().run, act)
+    while True:
+        try: return _card_now(job.result(PRESS_LOOKS), rid)
+        except FutureTimeout:
+            if not ((rv := st.get_review(rid)) and card.state_of(rv) == 'pressed'): continue
+            behind.set()
+            if job.done(): continue               # ...it ended as we looked: its own answer
+            out = _encoded(_card_now({'ok': False, 'working': True, 'status': rv.get('Status'), 'sent': None}, rid))
+            out.headers['Preference-Applied'] = 'respond-async'
+            return out
 
 
 def press_review(st, rid: int, body: DecideBody):
@@ -5986,7 +5987,6 @@ def cli_hook_floor(payload: dict, task: int, request: Request):
 # the store's lock (P16, measured: p99 45-60 ms, max 2 s, and a hook past curl's 3 s was dropped). So it runs off the
 # loop - on ONE worker, in arrival order, exactly as the loop used to serialise them: a PermissionRequest and the
 # PostToolUse that closes it, a Stop and the next UserPromptSubmit, must never overtake each other the way a pool can.
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 _HOOK_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cli-hook')
 
@@ -12132,13 +12132,6 @@ def ingest_status():
             # ...and the same thing in the assistant's voice, while held mail keeps it true (problems.thinking)
             'thinking': _thinking_line(),
             'timelineFade': store.get_setting('timeline_fade') or 'normal'}  # how old rows dim (FeedView)
-
-@app.get('/api/presses/{key}')
-def press_result(key: str, request: Request):
-    "What came of a press answered `working` (pressroad), for a page that missed its push: its own answer, or that it still runs."
-    p = pressroad.get(key) if guard.scope_of(cfg['server'], request.headers) == guard.OWNER else None
-    if not p: return JSONResponse({'detail': "What came of this press is no longer held here - its card or task shows it.", 'code': 'lost'}, status_code=410)
-    return p.out if p.out is not None else JSONResponse({'working': True, 'press': key}, status_code=202)
 
 # ── interactive terminals (real pty + websocket; the headless runs live on /api/runs) ──
 # And one socket for the rest of the UI: Timeline/Board/Studio subscribe instead of polling.

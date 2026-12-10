@@ -23,7 +23,6 @@ from datetime import datetime
 from pathlib import Path
 from loguru import logger
 from .store import CHAT_MOVED     # ...what moves a chat's name where its agent heard something (store.CHAT_INPUTS has no trigger for it)
-from .say import paths
 
 INF = float('inf')
 
@@ -41,7 +40,7 @@ def _flat(s) -> str: return ' '.join(str(s or '').split())
 
 # ...each text cleaned once (a long session's every step was cleaned again on every poll - seconds a call): the words decide it alone
 @functools.lru_cache(maxsize=50000)
-def _clean(t: str) -> str: return paths(_cleaned(t))       # ...and never Taskuary's own folders (say.paths): one cleaner, so no road's copy differs
+def _clean(t: str) -> str: return _cleaned(t)       # ...one cleaner for every writer, so no road's copy differs - and it never rewrites his agent's words (a path, a link) (the owner, 2026-12-10)
 def clean(text) -> str: return _clean(str(text or ''))
 
 
@@ -55,7 +54,7 @@ def _cleaned(text) -> str:
     # screen - a coding turn's steps drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its own card - where for_screen took them
     # out): what of an agent's text the owner reads is selfclose.for_screen's - every marker out, a question kept as its words
     # ...the question first made its plain words (asked_inline), so the marker's own line is never wiped with the question on it
-    t = _LOCAL_LINK.sub(lambda m: m.group(1), uncited(text)); out = for_screen(asked_inline(without_summary(t))[0]).strip()
+    t = uncited(text); out = for_screen(asked_inline(without_summary(t))[0]).strip()
     if out or not t.strip(): return out
     try: j = json.loads(t[t.index('{'):t.rindex('}') + 1])
     except ValueError: return ''
@@ -64,10 +63,6 @@ def _cleaned(text) -> str:
 # Codex/OpenAI model writes its sources as \ue200cite\ue202turn1view0\ue201 - private-use brackets round a reference to its own tool results,
 # which no screen draws and which name no address - and an older one as 【3†source】. The marker is the provider's syntax, so it is cut by its
 # structure, wherever it stands, and one not closed yet runs to the end of the text; an entity marker keeps the name it carries. A real link the agent wrote stays its words
-# ...AND A LINK TO A FILE ON THIS COMPUTER IS ITS NAME (walk 3, 2026-12-07: a Codex turn ended "[Monday bakery post.txt](<C:/.../outputs/TQ-0001/
-# Monday bakery post.txt>)" - the task's folder and number on his screen, a link no page can open, beside the file its show had drawn): a markdown
-# link whose target is a path by its grammar (a drive, a root, ~, file:) keeps its label; a web link stays the agent's words
-_LOCAL_LINK = re.compile(r'\[([^\]\n]+)\]\(<?(?:file:/*)?(?:[A-Za-z]:[\\/]|[\\/]|~[\\/])[^)>\n]*>?\)')
 _CITE = re.compile(r'[ \t]*\ue200([a-z_]*)\ue202?(.*?)(?:\ue201|\Z)', re.S)     # ...one still streaming: to the end
 _CITE_BARE = re.compile(r'[ \t]*\b(?:file)?cite(?:turn\d+[a-z_]+\d+)+\b|[ \t]*【\d+(?::\d+)?†[^】\n]*】')
 def _cited(m) -> str:

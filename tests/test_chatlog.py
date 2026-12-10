@@ -1446,11 +1446,11 @@ def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_its_repeated_
     assert [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said'] == [said, 'I marked the reply as no longer needed.']
 
 
-def test_the_answer_draws_only_what_its_words_did_not_say_a_file_by_its_name_or_its_path():
+def test_the_answer_draws_only_what_its_words_did_not_say():
     from taskuary.conversation import unsaid
     path = 'C:\\Users\\alex\\AppData\\Local\\Temp\\home\\scratch\\outputs\\TQ-0003\\Wellness_Flyer.pdf'
     said = [{'k': 'said', 'text': f'Created the one-page flyer at `{path}` and showed it in the chat.'}]
-    assert unsaid('Created the one-page flyer at `Wellness_Flyer.pdf` and showed it in the chat.', said) == ''
+    assert unsaid(said[0]['text'], said) == ''
     report, after, draft = 'My recommendation is to send Erin alone.', "If you'd rather send both, tell me.", 'Hi Erin,\n\nYes, we should go.\n\nAlex Doyle'
     assert unsaid(f'{report}\n\n{draft}\n\n{after}', [{'k': 'said', 'text': f'{report}\n\n{after}'}]) == draft, 'only what the stream left out'
     assert unsaid('Two vendor files.', []) == 'Two vendor files.' and unsaid('Two vendor files.', [{'k': 'tool'}]) == 'Two vendor files.'

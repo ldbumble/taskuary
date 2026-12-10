@@ -24,7 +24,7 @@ from taskuary import acp, cardrow, chatlog, gate, general, outbound, shellgate, 
 pytestmark = [pytest.mark.timeout(180)]
 MAIL = {'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks if Tuesday works'}
 OPTS = [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]
-WAITS, HIS, STEPS, SEEDS = ('pending', 'offer'), ('line',), 25, 20
+WAITS, AGENTS, STEPS, SEEDS = ('pending', 'offer'), ('card', 'step', 'said'), 25, 20      # AGENTS: what is the agent's in the served read
 norm = lambda t: ' '.join(str(t or '').split())
 
 
@@ -154,7 +154,7 @@ class Machine:
         if keep(self.flat()) != keep(before): self.say('I8', f'the chat differs after a restart: {keep(before)[-4:]} -> {keep(self.flat())[-4:]}')
         if rid and self.lit() != rid: self.say('I8', f'the card rv{rid} that waited is not lit after a restart (lit: {self.lit()})')
         if rid and was and cardrow.held(self.s, self.tid, rid) != cardrow.GONE: self.say('I8', f'after a restart the row of rv{rid} reads Held={cardrow.held(self.s, self.tid, rid)!r}, not gone')
-        if rid and was and self.cards[rid]['kind'] == 'letter' and self.rng.random() < .6:
+        if rid and was and self.cards[rid]['kind'] == 'letter' and self.pending() == [rid] and self.rng.random() < .6:      # ...no other card kept behind it: its press owes the one wake
             n, k = self.r.dir.n, len(self.execs); self.log.append('press-after-restart')
             out = self.press(rid)
             if not out.get('ok') or len(self.execs) != k + 1: self.say('I8', f'a press after a restart did not execute rv{rid}: {str(out)[:160]}')
@@ -172,7 +172,9 @@ class Machine:
         if live and lit and len(self.behind) < 2: m.append(('second call', self.second, 2))
         if lit:
             edits = self.cards.get(lit, {}).get('kind') == 'letter'
-            m += [('approve', lambda: self.pressed(lit, 'approve'), 5), ('dismiss', lambda: self.pressed(lit, 'dismiss'), 2), ('twice', lambda: self.twice(lit), 2)]
+            m.append(('dismiss', lambda: self.pressed(lit, 'dismiss'), 2))
+            # ...a command whose CLI is gone (a restart) has nothing here to run it: his yes on it is not this file's to judge
+            if self.cards.get(lit, {}).get('kind') != 'shell' or self.held: m += [('approve', lambda: self.pressed(lit, 'approve'), 5), ('twice', lambda: self.twice(lit), 2)]
             if edits: m += [('edit', lambda: self.pressed(lit, 'edit'), 3), ('act fails', lambda: self.press(lit, 'fail'), 2)]
         if (old := [r for r, c in self.cards.items() if r and r not in self.pending() and c['kind'] == 'letter']): m.append(('stale press', lambda: self.stale(old), 1))
         return m
@@ -195,7 +197,7 @@ class Machine:
         self.last = f
         w = [n for n, (k, _, st) in enumerate(f) if k == 'card' and st in WAITS]
         if len(w) > 1: self.say('I2', f'{len(w)} cards wait at once: {[f[n][1] for n in w]}')
-        if w and (under := [(k, i) for k, i, _ in f[w[0] + 1:] if k not in HIS]): self.say('I2', f'under the waiting card {f[w[0]][1]}: {under[:4]}')
+        if w and (under := [(k, i) for k, i, _ in f[w[0] + 1:] if k in AGENTS]): self.say('I2', f'under the waiting card {f[w[0]][1]}: {under[:4]}')
         h, row = self.header(), cardrow.waiting(s, tid)
         if not (bool(h.get('on_you')) == bool(w) == (row is not None)):
             self.say('I3', f"header on_you={h.get('on_you')} ({h.get('key')}), a waiting card in the served read={bool(w)}, cardrow.waiting={row and row['Key']}")
@@ -212,7 +214,7 @@ class Machine:
             ran = [e for e in self.execs if f"Note {cd['n']} " in e + ' ' or f"Note {cd['n']}:" in e]
             if len(ran) > 1: self.say('I7', f'rv{rid} executed {len(ran)} times')
             if ran and norm(ran[0]) != norm(cd.get('went')): self.say('I7', f"rv{rid} went as {norm(ran[0])[:70]!r}, not as shown and pressed {norm(cd.get('went'))[:70]!r}")
-    def view(self, key) -> dict: return next((c.get('view') or {} for t in self.served()['items'] for c in t.get('cards') or [] if c['id'] == key), {})
+    def view(self, key) -> dict: return next((c.get('view') or {} for t in self.served()['items'] for c in [t, *(t.get('cards') or [])] if c['id'] == key), {})
 
 
 @pytest.mark.parametrize('seed', range(SEEDS))

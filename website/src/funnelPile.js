@@ -434,6 +434,11 @@ export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = 
     : key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null;
   return { onIt, below };
 };
+// HOW A WALK MOVE GOES WHILE ANOTHER IS OUT (`out`: a move, a close or the Assistant's turn in flight). A ROW NAMED - a rail click, a link, a
+// name, Back - WAITS BEHIND NOTHING (the owner: "clicking on rail into other tasks and it's instant"; a real walk, 2026-12-10: every click behind
+// a move that never answered was lost): it goes "beside" what is out, holding nothing. Next, Back and a close are one at a time ("holds"), and
+// wait (null) while one is out or a chat is being swapped
+export const moveGoes = ({ key = null, out = false, resetting = false } = {}) => (resetting || (out && !key) ? null : out ? "beside" : "holds");
 // NEW STAYS UP UNTIL WHAT IT MADE IS ON THE TABLE (the owner, 2026-11-09, said twice: "it closed the new ui, then opened the old task up with
 // dots on bottom"): New's press opens a task made a second ago, which no rail row holds yet, so nothing draws at the press (pressOnto) - put
 // down then, the card took itself away and the task it had been opened over stood under the "…" until the read landed. Held while it is the

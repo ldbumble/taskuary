@@ -11,7 +11,11 @@ export const working = (r) => r?.status === 202 && isPress(r.config) && !!r.data
 
 const waiting = new Map();   // press id -> its promise's resolve
 const early = new Map();     // a result that beat its own 202 to the page: press id -> event
-let read = null, heard = false, poll = 0;
+let read = null, heard = false, poll = 0, ticks = 0;
+// A PUSH CAN BE LOST WITH THE SOCKET UP (a real walk, 2026-12-10: a move answered 202, its push never came, no read was ever asked, and the
+// page waited on it for good - every press behind it with it). So a press still waiting is read: every tick while the socket is down, every
+// fifth (10 s) while it is up - the push stays the fast road, and no press waits on it alone
+export const due = (up, n) => !up || n % 5 === 0;
 
 function settle(id, status, data) {
   const done = waiting.get(id);
@@ -42,7 +46,7 @@ export function pressed(id) {
     waiting.set(id, resolve);
     const ev = early.get(id);
     if (ev) { early.delete(id); return settle(id, ev.status, ev.body); }
-    if (!poll) poll = setInterval(() => { if (!liveUp()) askAll(); }, 2000);
+    if (!poll) { ticks = 0; poll = setInterval(() => { ticks += 1; if (due(liveUp(), ticks)) askAll(); }, 2000); }
   });
 }
 

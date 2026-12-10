@@ -1,9 +1,9 @@
 // A press answered "working" settles with what the push brings (src/pressRoad.js; server pressroad.py) - or, where the push was missed, with
 // what GET /api/presses/<id> holds. Never twice, never left waiting.
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { __testFanout, __testReset as resetLive } from "../src/live.js";
-import { hear, isPress, pressed, working, __testReset } from "../src/pressRoad.js";
+import { __testFanout, __testReset as resetLive, holdLive, liveUp } from "../src/live.js";
+import { due, hear, isPress, pressed, working, __testReset } from "../src/pressRoad.js";
 
 const fresh = (answers = {}) => {
   __testReset();
@@ -48,4 +48,24 @@ test("an answer too big to ride the push, and a push the page missed, are read",
   __testFanout({ type: "press", id: "p5", status: 200, body: { ok: true } });
   assert.deepEqual(await running, { status: 200, data: { ok: true } });
   __testReset(); resetLive();
+});
+
+// a real walk, 2026-12-10: a walk move was answered 202, its push never reached the page, the socket stood up the whole time - so nothing read
+// the press, its move never ended, and every rail click behind it was lost for 17 minutes
+test("a push lost while the socket is up is read all the same: no press waits on its push alone", async () => {
+  assert.equal(due(false, 1), true, "the socket down: read at every tick");
+  assert.equal(due(true, 1), false, "the socket up: the push is the fast road");
+  assert.equal(due(true, 5), true, "...and a press still waiting after ten seconds is read");
+  mock.timers.enable({ apis: ["setInterval"] });
+  const asked = fresh({ p9: { status: 200, data: { ok: true } } });
+  const real = globalThis.WebSocket;
+  globalThis.WebSocket = class { constructor() { this.readyState = 1; } close() {} };
+  try {
+    holdLive();
+    assert.equal(liveUp(), true);
+    const p = pressed("p9");
+    mock.timers.tick(8000); assert.deepEqual(asked, [], "not before its time");
+    mock.timers.tick(2000);
+    assert.deepEqual(await p, { status: 200, data: { ok: true } });
+  } finally { mock.timers.reset(); globalThis.WebSocket = real; __testReset(); resetLive(); }
 });

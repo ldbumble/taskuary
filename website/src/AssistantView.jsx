@@ -100,7 +100,7 @@ import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
-import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
+import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { STAYS, dropHeld, ghostsOf, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
@@ -816,9 +816,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                     <span className="rail"><i style={{ background: imp ? PRIORITY_COLOR.important : LEVEL_COLOR[level] || sourceColor(i) }} /></span>
                     {/* the row already on the table SHOWS it - on a phone that means closing the drawer over it. Any other row is pulled
                         QUIETLY, as a search hit is: a 'Show me "..."' bubble per click was free text saying what the click did (2026-10-22) */}
-                    <div className="card" role="option" aria-selected={isCur} aria-disabled={i.settling ? true : undefined}
+                    <div className="card" role="option" aria-selected={isCur}
                       tabIndex={i.key === tabKey && !twin(i) ? 0 : -1} onFocus={() => setKbdKey(i.key)}
-                      onClick={() => (isCur ? onCurrent?.() : !i.settling && onPull(i.key))}
+                      onClick={() => (isCur ? onCurrent?.() : onPull(i.key))}
                       onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}
                       onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}   /* a touch has no hover: read at the press - ahead too: the open is the walk's move (surface) */
                       aria-label={urgentDot ? `${i.title} - urgent` : imp ? `${i.title} - important` : undefined}
@@ -1382,7 +1382,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const turnFlight = useRef(false);       // React state updates after the event; this closes same-tick double submits
   const arrived = useRef(false);          // the page's first arrive is its opening: the address it opened at is kept (keepsPlace)
   const turnsBegun = useRef(0);           // every turn sent, counted: a read sent before one began is older than its answer (readChat)
-  const openExtra = useRef(null);         // the agent start / act a task opened by name rides in on (openTaskCard -> landed)
   const stopRef = useRef(null);           // the Stop beside the dots: aborts the turn being waited on
   // ...only a turn the model is ANSWERING. Next loading the following item is a fetch, not an answer: it showed "Stop"
   // beside the dots after every let-go (the owner, 2026-10-07: "why is there a button though it should just be ...")
@@ -2106,19 +2105,18 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // THE ANSWER, DRAWN (railwalk, 2026-10-30): every walk move comes back as one Answer - the row, its words and chips, the rail as the
   // move left it - and this is the one place it is drawn. ONE COPY PER ITEM (2026-10-19 UI walk): an item opened again - from search, the
   // Board, the rail - moves its line to the end (placeLine), never a second
-  const belowRef = useRef(null);        // { id, key, tid } of the row a walk press drew before its answer (surface, landed)
   const drawnAhead = useRef(null);      // ...the line pull drew this beat, before the messages hold it (surface's `pre`)
   // `off`: the owner has drawn another row since this move went out (pull) - its answer fills the line it drew where it stands, the rail with it,
   // and never takes the table back from the row the owner is on now
-  const landed = useCallback((data, off = false) => {
+  // `below`: { id, key, tid } of the row its press drew before its answer (surface) - the move's own, so two moves out at once each fill their own
+  // `extra`: the agent start / act a task opened by name rides in on (openTaskCard), on that task's own move
+  const landed = useCallback((data, off = false, below = null, extra = null) => {
     if (data.exhausted && !only.current?.startsWith("view:")) only.current = null;            // the mail ran out: Next continues with the rest of the pipe
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
-    const extra = openExtra.current; openExtra.current = null;
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
     // comes down when the answer brought another
-    const below = belowRef.current; belowRef.current = null;
     // ...the SAME ROW by key, or by its task where one side named it `task:N` (New, Back, a link - pull): New's own row came back under its rail
     // key, and the task view was built twice in its first second - its buttons out, then in, then out again (goal walk, 2026-11-22)
     const same = !!below && !!card && (card.key === below.key || (!!below.tid && card.tid === below.tid));
@@ -2168,11 +2166,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // "leave" with the close `left` names. WHICH row comes is the server's alone: nothing here guesses it - the row a press draws at once is
   // the one the server's walk.below names (rule 7). Returns BUSY when
   // another move is out, else { error, data }: the error a failed move met, or the Answer it drew.
-  const surface = useCallback(async (key = null, asUser = null, leaving = null, blind = false, how = "next", left = null) => {
-    if (busy || resetting || turnFlight.current) return BUSY;
-    turnFlight.current = true;
-    const drawn0 = rowsDrawn.current;
-    setBusy(true); setErr(""); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null });
+  // A ROW NAMED WAITS BEHIND NOTHING (the owner: "clicking on rail into other tasks and it's instant"; a real walk, 2026-12-10: a move whose
+  // answer never came held `busy`, every rail click after it was queued behind it, and for 17 minutes none reached the server): his open goes
+  // `beside` whatever is out - a move, a close, the Assistant's turn - holding no interlock of its own, and every answer still out is `off`
+  // the table from the moment a later move begins (rowsDrawn), so it fills its own line and never takes him back
+  const surface = useCallback(async (key = null, asUser = null, leaving = null, blind = false, how = "next", left = null, extra = null) => {
+    const goes = moveGoes({ key, out: busy || turnFlight.current, resetting }), beside = goes === "beside";
+    if (!goes) return BUSY;
+    const drawn0 = (rowsDrawn.current += 1);
+    setErr("");
+    if (!beside) { turnFlight.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
     pickedRef.current = !!key;
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
@@ -2224,13 +2227,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // task was built twice in its first second, its answer finding no line to fill (goal walk, 2026-11-22)
     const fresh = drawnAhead.current; drawnAhead.current = null;
     const pre = !key ? null : [...msgsRef.current].reverse().find((x) => x.ahead && x.card?.key === key) || (fresh?.card?.key === key ? fresh : null);
-    belowRef.current = pre ? { id: pre.id, key, tid: pre.card?.tid } : null;
+    let drew = pre ? { id: pre.id, key, tid: pre.card?.tid } : null;
     // ...the row drawn ahead taken down, the table back on the row the press left (a failed press, a Back that found the top) - unless the
     // owner has drawn another row since, or drew this one himself (pre: it stays, under the error)
-    const undraw = () => { const a = belowRef.current; belowRef.current = null; if (a && !pre) { setMsgs((m) => m.filter((x) => x.id !== a.id)); if (!off()) putOnTable(was); } };
+    const undraw = () => { const a = drew; drew = null; if (a && !pre) { setMsgs((m) => m.filter((x) => x.id !== a.id)); if (!off()) putOnTable(was); } };
     if (belowItem && !pre) {
       const id = `a${Date.now()}`;
-      belowRef.current = { id, key: belowItem.key, tid: belowItem.tid };
+      drew = { id, key: belowItem.key, tid: belowItem.tid };
       setMsgs((m) => [...m, { id, role: "assistant", text: "", options: [], chips: [], card: belowItem, ahead: true }]);
       putOnTable(belowItem);
       if (how === "back") setFoldedKey((k) => (k === belowItem.key ? null : k));   // ...Back onto a row a close kept folded opens it
@@ -2259,13 +2262,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
       // ...and the task the move puts on the table is on screen: the touch that keeps its agent's CLI open rides the move (server _walk_answer),
       // so the view drawn at this press posts none beside it (taskDetail.touched)
-      if (belowRef.current?.tid) touchTask(belowRef.current.tid);
+      if (drew?.tid) touchTask(drew.tid);
       data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
         ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}) });
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");
       // Back at the top moves nothing: what is on the table stays - and a row Back drew at its press comes down
       if (how === "back" && !data.item && data.top) { undraw(); if (data.pile) holdPile(data.pile); }
-      else landed(data, off());
+      else landed(data, off(), drew, extra);
       // ...the rail the answer brought is the server's word on them; brought later (pileLater), held until that rail lands
       // ...AND NO RAIL BUILT BEFORE THE READ BRINGS A ROW BACK (the owner, 2026-11-02): they stay off until a rail drawn after this answer
       // no longer has them, or the next one does. Only a read the answer says did not happen (`read`, railwalk.next) is given back now
@@ -2287,8 +2290,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       undraw();
       if (epoch === chatEpoch.current) setErr(errText(e));
     }
-    turnFlight.current = false;
-    setBusy(false); setFlight(null); setNextComing(false);
+    if (!beside) { turnFlight.current = false; setBusy(false); setFlight(null); setNextComing(false); }
     return { error: failed, data };
   }, [busy, landed, resetting, turn]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { surfaceRef.current = surface; }, [surface]);
@@ -2355,7 +2357,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // A LINE TYPED WHILE A TASK COMES UP IS HELD, NEVER DROPPED (the owner, 2026-10-26: asked while a task was loading on the canvas,
   // "it ignored it"): opening a row holds `busy` for its whole read - 9-10 s on a live day - and Enter returned below with no line
   // and no word, the words left sitting in the box. The line is drawn at once and goes when the table is free (the effect beside
-  // openLater), about what is then on it - the task that was coming up. A picture still waits in its tray, the words with it.
+  // openTaskCard), about what is then on it - the task that was coming up. A picture still waits in its tray, the words with it.
   const askLater = useRef([]), sending = useRef(null);
   // A LINE THE PAGE SAYS ONCE THE ACT HAPPENED, KEPT (the owner, 2026-11-03: the reply lines vanished on a reload): drawn here, and kept in the
   // conversation as the receipt it is (concierge.keep_line) - a reload draws it again, the next turn's model reads what was done, and the read
@@ -2378,7 +2380,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       setMsgs((m) => [...m, { id: `u${Date.now()}`, role: "user", text: t, shots: [], heldAsk: true }]);
       return;
     }
-    turnFlight.current = answering.current = true; sending.current = t; const drawn0 = rowsDrawn.current;
+    turnFlight.current = answering.current = true; sending.current = t; const drawn0 = rowsDrawn.current, movedOn = () => rowsDrawn.current !== drawn0;
     if (line == null) { micRef.current?.cancel(); setHeard(""); }   // a send ends the dictation: its words went with the line
     setText(""); setLit(null);
     setBusy(true); setErr("");
@@ -2412,7 +2414,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                                open_card: openCardRef.current, images, ...(view ? { view } : {}) });
       const data = await ask().catch(async (e) => { if (!isCoveragePending(e)) throw e; await new Promise((r) => setTimeout(r, 1200)); return ask(); });
       if (data.item) {
-        landed(data, rowsDrawn.current !== drawn0);      // the words pointed at something: it is on the table now (unless a row was drawn since)
+        landed(data, movedOn());      // the words pointed at something: it is on the table now (unless a row was drawn since)
         // ...and the chat window says so: its words ride the card on the canvas, and the owner's line stood alone in the window
         // ...said as done, once it is (the owner, 2026-11-03: "if it opens it, it should say open"), and kept (receipt)
         const it = data.item;
@@ -2458,7 +2460,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         // THE PAGE IT NAMED, OPENED (appLinks.js): "set up Intacct" puts the Sage Intacct card beside the answer, not a sentence
         // about where to find it. Only a fresh reply opens one - a reloaded history draws its links, it does not open them.
         // ...a reply that carries `open` has decided for itself: "" is the app's own words (no AI), whose links are to press
-        const page = "open" in data ? data.open : firstAppLink(data.say);
+        // ...but not once he has opened a row of his own while it answered: its words are its line, and nothing it would open takes him back
+        const page = movedOn() ? "" : "open" in data ? data.open : firstAppLink(data.say);
         // ...A TASK IT OPENS IS A PRESS OF ITS RAIL ROW (the owner, 2026-10-28: "the assistant should be hitting that button like hitting a task
         // on the work rail"), said in the chat window
         const opens = /^#?task=(\d+)$/.exec(page || "");
@@ -2473,8 +2476,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           if (name && !String(data.say || "").trim().startsWith("Opened ")) receipt(`Opened ${name}.`);
         }
         // ...a report, dashboard or routine goes straight into its builder, the setup asked there - the same road New's box takes
-        if (data.new && !goStraight(data.new)) browseRef.current?.("new", data.new);
-        const l = lightOf(data.light);
+        if (data.new && !movedOn() && !goStraight(data.new)) browseRef.current?.("new", data.new);
+        const l = movedOn() ? null : lightOf(data.light);
         if (l) {
           setLit(l);
           continueNote.current = data.light?.note ? { tid: data.light.tid, note: String(data.light.note) } : null;
@@ -3110,39 +3113,26 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // never heard of, so the rail marked nothing, Next served it again and a reload put back the walk's last item. The server answers
   // `task:N` for any task (funnel.item_for_key), through the task's own row when the rail has one. Only a busy walk, which refuses
   // a pull, still lands the bare card - opening must never do nothing.
-  // ...and A TASK ASKED FOR WHILE A TURN IS IN FLIGHT waits for that turn, then goes the rail's road (the dead-end walk's RING, 2026-10-20):
-  // the Assistant's own answer linking it is followed before its turn has closed, and a Board press during a slow Next is too - each landed
-  // the bare card, so the rail ringed nothing and only the address told the server. A walk handed to a phone waits the same way (no lock, 2026-10-23).
-  const openLater = useRef(null);
+  // ...and A TASK ASKED FOR WHILE A TURN IS IN FLIGHT goes at once, beside it (surface `beside`): the start or act it rides in on is its own move's
   const openTaskCard = (req) => {
     setExpanded(false); setFoldedKey(null);
     if (setupOn.current) setOverSetup(true);
-    if (!(busy || resetting || turnFlight.current)) {
-      openExtra.current = req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null;
-      pull(req.row?.key || `task:${req.tid}`, null, req.row, !!req.back); return;
-    }
-    openLater.current = req;
+    pull(req.row?.key || `task:${req.tid}`, null, req.row, !!req.back, req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null);
   };
   browseRef.current = browse; openTaskRef.current = openTaskCard; browseDownRef.current = browseDown;
-  useEffect(() => {
-    if (busy || resetting || !openLater.current) return;
-    const req = openLater.current; openLater.current = null;
-    if (req.kind === "msg") openMsgRef.current?.(req.mid); else if (req.kind === "pull") pullRef.current?.(req.key, req.asUser, req.row, req.back); else openTaskRef.current?.(req);
-  }, [busy, resetting]);
-  // ...and a line typed while it came up (askLater, at send) goes once it is up - after an open queued above, which takes the turn first,
-  // and one at a time: each is its own turn, answered before the next goes
+  // ...and a line typed while it came up (askLater, at send) goes once it is up, one at a time: each is its own turn, answered before the next goes
   useEffect(() => {
     if (busy || resetting || turnFlight.current || !askLater.current.length) return;
     const [t, ...rest] = askLater.current; askLater.current = rest;
     send(t, true);
   }, [busy, resetting]);   // eslint-disable-line react-hooks/exhaustive-deps
   // a pull lands through surface() -> landed() -> putOnTable. ONE ASKED FOR WHILE A MOVE IS IN FLIGHT IS DRAWN AT ONCE from its rail row
-  // (the owner, 2026-11-03), and its move goes once that one is in - whose answer then fills its own line and leaves the table alone (landed
-  // `off`). A rail click mid-pull was refused as busy and did nothing at all. The latest ask wins; one queued before it is dropped.
+  // (the owner, 2026-11-03) AND ITS MOVE GOES AT ONCE, beside that one (surface `beside`, 2026-12-10) - whose answer then fills its own line and
+  // leaves the table alone (landed `off`). Nothing is queued: one road, busy or not.
   const pullRef = useRef(null), pressRowRef = useRef(null);   // ...pressRowRef: a rail row pressed by number (railPress, below)
   // `made`: the row of a task New just made (funnelPile.madeRow), which no rail row holds yet - drawn at the press as a rail row is
   // `back`: a search pick's own open - an item off the rail is brought back onto it (SearchEverything PICK, railwalk.open)
-  const pull = (asked, asUser, made = null, back = false) => {
+  const pull = (asked, asUser, made = null, back = false, extra = null) => {
     // ...ONE ROAD TO A TASK (the owner, 2026-11-20: "Back is really slow"): Back, Forward, a link and search ask for `task:N`, which no rail row
     // is keyed by - so nothing was drawn at the press and the table waited for the server's whole read (~800 ms against ~300 for the same task
     // pressed on the rail). The task's own rail row is the one asked for, drawn at once and filled in place, as a rail press does
@@ -3159,17 +3149,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const key = row?.key || asked;
     const ahead = () => {
       rowsDrawn.current += 1; setRailOpen(false); browseDown(); setExpanded(false);
-      const id = `a${Date.now()}`, was = openLater.current?.key, line = { id, role: "assistant", text: "", options: [], chips: [], card: row, ahead: true };
+      const id = `a${Date.now()}`, line = { id, role: "assistant", text: "", options: [], chips: [], card: row, ahead: true };
       drawnAhead.current = line;
-      setMsgs((m) => [...m.filter((x) => !(x.ahead && x.card?.key === was)), line]);
+      setMsgs((m) => [...m, line]);
       putOnTable(row); setFoldedKey((k) => (k === row.key ? null : k));
     };
     // ...and the task an item on the table just became, under that item's own key (openStarted): the same row, now its task - drawn at once too
     const became = !!made?.tid && key === currentRef.current?.key && Number(made.tid) !== Number(currentRef.current?.tid || 0);
-    if (!resetting && (busy || turnFlight.current)) {
-      if (row && (row.key !== currentRef.current?.key || became)) ahead();
-      openLater.current = { kind: "pull", key, asUser, row: made, back }; return;
-    }
     navHow.current = "push";
     if (setupOn.current) setOverSetup(true);                // during setup it opens over setup, which waits where it was (W2)
     // ...and the row it leaves is off the table at the press (`opening`): New's Send put the new task's pull out and the FYI under New wore
@@ -3183,7 +3169,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const go = () => {
       if ((made || seen || read) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
       setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
-      const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null);
+      const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null, extra);
       if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
     };
     const coming = !row && tidOf ? aheadTask(tidOf) || prefetchTask(api, tidOf) : null;
@@ -3197,12 +3183,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // A MESSAGE ASKED FOR BY ID - a card's "<name>'s message ↗", an idea's "Based on", a #msg= link - is put on the table as ITS card, the
   // one the walk shows for it (funnel.item_for_key answers msg:N for any message, through its task's row when it has one). It opened a
   // second view of the row on the stage - Summary / Message / Triage / Agent, titled "undefined in chat" - which the owner had taken
-  // for gone (2026-10-20: "it should not take you there regardless"). Asked for mid-turn, it waits for the turn as a task does.
-  const openMsgCard = (mid) => {
-    if (!mid) return;
-    if (busy || resetting || turnFlight.current) { openLater.current = { kind: "msg", mid }; return; }
-    pull(`msg:${mid}`);
-  };
+  // for gone (2026-10-20: "it should not take you there regardless"). Asked for mid-turn, it goes beside the turn as a task does.
+  const openMsgCard = (mid) => { if (mid) pull(`msg:${mid}`); };
   openMsgRef.current = openMsgCard;
 
   // THE DAY'S OPENER, one drawing: the empty chat's welcome, and the "Today" card the chat records when the owner sits down

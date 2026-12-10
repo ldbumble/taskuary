@@ -57,12 +57,10 @@ import "./agentStepRows.css";
 import { ModelSelect, TaskuaryMark } from "./ui.jsx";
 import { label as btn, hint as btnHint } from "./buttons.js";
 import { placeName } from "./words.js";
-import { plural } from "./timeWords.js";
 import ConnectAi from "./ConnectAi.jsx";
 import ReviewDecision, { ActReview, AskedCard, PageCtx } from "./ReviewDecision.jsx";
 import { withPicks } from "./questionsCard.js";
 import { heldActsLine, proposalFrom } from "./reviewProposal.js";
-import BriefLine from "./BriefLine.jsx";
 import { OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
@@ -81,7 +79,6 @@ import { ReviewCard, keptWidth, useKeptWidth } from "./Artifact.jsx";
 import { SetupMove } from "./QueuedStart.jsx";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "The assistant could not respond.";
-const textOf = (message) => (message?.content || []).filter((p) => p.type === "text").map((p) => p.text).join("\n").trim();
 
 
 // The speaker of the agent's turns. In the dock this IS Taskuary's assistant; on a work window it

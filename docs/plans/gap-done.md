@@ -27,3 +27,16 @@ Plus 900 ms on the page before Done asked: now 0.
 - Back or Next on a rail one arrival stale answers off it until the page's own read lands (as the page's Next already did).
 - Red on the base, untouched: `test_walk_api::test_the_concierge_routes_are_wrappers_of_the_walk` (on gap-speed); `test_load_reads_once`
   first screen and `test_presses_count_statements` send, approve (on card-row; not re-run on gap-speed).
+## REVIEW-2 FIXED (2026-12-10; `gap-review-2.md`, gap-done 1-4)
+1. **A stale stop no longer ends a new agent**: `concierge._stop_behind` holds the session live at the press; after a write-up's wait it ends
+   that one only, and only while the task still reads closed (`test_moves_instant::test_a_stop_that_waited_on_a_write_up_...`).
+2. **A stop is owed until it is true**: table `owed_stop` (task, that session, who pressed); `concierge.stop_owed` is the one road that
+   finishes it - the close's thread, the clock (`waitroom.tick`), the start - and the only writer of "Stopped the agent", once the session is
+   gone. `terminal.close` keeps a session whose close raised (`UNCLOSED`) for the next try and the app's shutdown (`..::test_a_stop_that_raises_...`).
+3. **Quit inside the window**: `stops_settled` deleted (no product caller); the start calls `concierge.stops_owed`; `serve.resume` ends a kept
+   run whose task is closed (`..::test_a_start_finishes_...`, `test_held_steps_one_card::test_a_restart_follows_a_kept_run_only_while_...`).
+4. **150 ms kept**: alone, `-p no:xdist`, 5 runs in a row green - median / worst ms: Next 39-54 / 52-77, Back 41-55 / 49-75, click 37-54 / 44-70,
+   Done 50-62 / 64-75 - on a box NOT quiet (two other suites, load 1.6-5.2 on 4 cores). CI runs it without xdist; the file's head says so.
+- Not done: the start's call is pinned by reading `server._lifespan`, not by a start; an agent's process that outlived a crashed app is not
+  looked for; no recording. "Stopped the agent" now lands 2-7 s behind Done. `test_closing_the_task_ends_the_server_its_press_kept` waits for
+  the stop behind the press (it read the server gone the instant the close returned).

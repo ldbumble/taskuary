@@ -51,7 +51,7 @@ test("a held step's folder is where it runs, and the agent's work folder is said
   assert.equal(card({ command: 'git -C "C:\\Users\\alex\\repos\\ledger" push --force origin main', cwd, where: "C:\\Users\\alex\\repos\\ledger" }).folder, "ledger");
 });
 // THE WALK, 2026-11-22: a held step whose press failed drew "It failed: Read tq3 in Temp failed: Traceback (most recent call last):" - the card
-// says the one line of what went wrong; its agent hears the whole (general.failed)
+// says the one line of what went wrong; its agent hears the whole (verdicts.told)
 test("a held step that failed says the line of what went wrong, never a traceback", () => {
   const err = "Read tq3 in Temp failed: Traceback (most recent call last):\n  File \"make.py\", line 3, in <module>\n    import pptx\nModuleNotFoundError: No module named 'pptx'";
   const c = heldCard([step(1, 4, "py make.py", "Build the deck", "superseded", { ActError: err })]);

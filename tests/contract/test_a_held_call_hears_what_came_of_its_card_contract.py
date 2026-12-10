@@ -151,14 +151,14 @@ def test_every_kind_of_card_at_every_ending_answers_its_held_call_with_its_cards
                 if x: assert f'What went{PICKED.get(x) if kind == "versions" else ""}: "{x}"' in said, said
         else:
             assert 'What went' not in said, said
-            if ending != 'dismissed': assert 'done' not in got and got.get('not_done'), got
+            assert 'done' not in got and got.get('not_done') and got.get('next'), got
         # 4. his no is told as his (locked rule 2); a card nobody answered says why from its record - his line only where he wrote one; and
         #    whatever did not go says the way on
-        if ending == 'dismissed': assert 'rejected' in got['done'] and 'he turned it down' in said, got
-        if ending == 'replaced_by_a_run': assert "routine's next run" in got['not_done'] and 'his line' not in said and 'next' not in got, got
-        if ending == 'passed_by_his_line': assert 'never answered (set aside as he wrote his line)' in got['not_done'], got
+        if ending == 'dismissed': assert 'he turned it down' in said, got
+        if ending == 'replaced_by_a_run': assert "routine's next run" in got['not_done'] and 'his line' not in said, got
+        if ending == 'passed_by_his_line': assert 'never answered (set aside by his line: "' in got['not_done'], got
         if ending == 'failed': assert REFUSED[:24] in said and got.get('next'), got
-        if ending == 'restart': assert 'next turn' in got['next'], got
+        if ending == 'restart': assert 'my_task' in got['next'], got
         # 5. ONE WRITER: each card as its record stands now is, word for word, the sentence its event told - what a wake hands its agent
         told = events.render(events.pending(w.s, w.tid), fresh=True)
         for line in events.stands(w.s, rids).splitlines(): assert line in told, (line, told)
@@ -241,5 +241,5 @@ def test_a_call_whose_wait_ends_with_its_card_still_standing_is_answered_that_it
         h.live.alive = False                                       # ...its turn over before his press
         got = json.loads(h.answer())
         assert 'done' not in got and 'your_cards' not in got and got['review'] == h.rid, got
-        assert card.view(w.s, w.s.get_review(h.rid), off=())['words'] in got['stands'] and 'next turn' in got['next'], got
+        assert card.view(w.s, w.s.get_review(h.rid), off=())['words'] in got['not_done'] and 'my_task' in got['next'], got
     finally: w.close()

@@ -44,7 +44,7 @@ def test_scenario(name, backend, tmp_path, monkeypatch, request):
 def test_a_line_carried_while_its_opening_turn_begins_still_makes_the_turn_his(tmp_path, monkeypatch):
     """Scenario o on a coding agent, with the order a slow machine gives it (macOS, twice at a release: "coding: turn 1 never started"): the
     session opened for his line begins its opening turn BEFORE the opener hands it the line it carries (waitroom.reopen_coding -> carries).
-    The turn then wrote itself down as nobody's, so when it said nothing it was never asked again - his ask answered by silence, for good."""
+    The turn then wrote itself down as nobody's: the line it was begun on must still read as his, once, and his next line start the next turn."""
     import threading
     from taskuary.acpcoding import ACPCoding
     carried, real_c, real_b = threading.Event(), ACPCoding.carries, ACPCoding._begins

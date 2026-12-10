@@ -74,6 +74,9 @@ def home(tmp_path, monkeypatch):
     from taskuary import deps
     monkeypatch.setattr(deps, '_FETCHING', {}); monkeypatch.setattr(deps, 'installed', lambda p: False)
     monkeypatch.setitem(sys.modules, 'pyodbc', None)
+    # ...and Codex set up with an MCP server of his, as on CI's Mac, 2026-12-10: GET /api/sendfilter parsed its config.toml on every read
+    codex = tmp_path / 'codex'; codex.mkdir(); (codex / 'config.toml').write_text('[mcp_servers.ledger]\ncommand = "ledger-mcp"\n', encoding='utf-8')
+    monkeypatch.setenv('CODEX_HOME', str(codex))
     yield s, ids
     s.close()
 

@@ -38,7 +38,7 @@ def install_processing_changes(app, store):
         '/api/fixture/processing/arrive-during-next', '/api/fixture/processing/rerun',
         '/api/fixture/task/closed-elsewhere', '/api/fixture/task/live-agent',
         '/api/fixture/task/agent-draft', '/api/fixture/task/agent-word',
-        '/api/fixture/task/closeout-in-chat', '/api/fixture/task/on-you-tick',
+        '/api/fixture/task/closeout-in-chat',
         '/api/fixture/intake/arrive',
         '/api/fixture/task/matrix',
         '/api/fixture/task/advisor-raised',
@@ -876,11 +876,10 @@ def install_processing_changes(app, store):
     @app.post('/api/fixture/task/closeout-in-chat')
     def closeout_in_chat(body: dict):
         """A task whose close-out lives in its chat (the closeout-in-chat spec, Task 4.2): Ray Colton and Gail Moreno on one thread, a reply
-        drafted to each, triage's reading on the task and - `on_you` - one step only the owner can take. `kind`: general (an agent turned it
+        drafted to each and triage's reading on the task. `kind`: general (an agent turned it
         into these), reply (the drafter wrote the first draft, its why kept, no agent ran) or coding (unchanged: three sections). Invented."""
-        if set(body) - {'kind', 'drafts', 'on_you'} or body.get('kind') not in ('general', 'reply', 'coding') or body.get('drafts', 2) not in (0, 1, 2) \
-                or not isinstance(body.get('on_you', False), bool):
-            raise HTTPException(422, 'kind is general, reply or coding; drafts 0, 1 or 2; on_you a boolean')
+        if set(body) - {'kind', 'drafts'} or body.get('kind') not in ('general', 'reply', 'coding') or body.get('drafts', 2) not in (0, 1, 2):
+            raise HTTPException(422, 'kind is general, reply or coding; drafts 0, 1 or 2')
         import json
         from taskuary import funnel
         conv, now = f'fixture-chat-{datetime.now():%H%M%S%f}', datetime.now()
@@ -904,19 +903,8 @@ def install_processing_changes(app, store):
         if body['kind'] == 'general':
             store.add_comment(tid, 'owner', 'assistant_user', 'Answer Ray and keep Gail posted.')
             store.add_comment(tid, 'agent', 'assistant_agent', 'Both replies are drafted.')
-        items = store.set_on_you(tid, ['Sign the renewal in your e-signature tool once Ray sends it.'], 'agent') if body.get('on_you') else []
         funnel.invalidate()
-        return {'taskId': tid, 'reviews': rids, 'onYou': [i['id'] for i in items if i.get('on_you')]}
-
-    @app.post('/api/fixture/task/on-you-tick')
-    def on_you_tick(body: dict):
-        """The owner's On you step ticked - as the agent does through `taskuary` when the owner says it is done (Task 4.2) - and the page poked."""
-        if set(body) != {'task_id', 'item'} or type(body['task_id']) is not int or not isinstance(body['item'], str):
-            raise HTTPException(422, 'exact task_id and item are required')
-        from taskuary import funnel, live
-        if not store.tick_checklist_item(body['task_id'], body['item'], True, 'agent'): raise HTTPException(404, 'no such step')
-        funnel.invalidate(); live.emit('task-changed', task_id=body['task_id'])
-        return {'ok': True}
+        return {'taskId': tid, 'reviews': rids}
 
     @app.post('/api/fixture/task/agent-word')
     def agent_word(body: dict):

@@ -21,8 +21,8 @@ def test_a_reply_naming_a_mail_on_his_own_ask_answers_it_on_its_thread():
                          'BodyText': 'Could we hold the tasting on Friday at 10?', 'Status': 'routed'})
     doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **who)}
     out = json.loads(agenttools.call(s, own, 'propose', {'kind': 'reply', 'answers': mid, 'text': 'Hi Gail, yes - Friday at 10 works.'}, doors))
-    assert out['ok'], out
-    rv = s.get_review(out['review_id'])
+    assert out.get('review') and not out.get('done'), out
+    rv = s.get_review(out['review'])
     assert (rv['TaskId'], rv['Kind'], rv['MessageId']) == (own, 'draft_reply', mid), 'the reply to her mail, never a new email'
     assert s.get_message(mid)['TaskId'] == own, 'her mail is on his task, no longer on the rail'
     assert 'gail@northwind.example' in json.dumps(s.review_envelope(rv['ReviewId']))

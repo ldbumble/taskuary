@@ -447,7 +447,7 @@ _NOT_ORPHAN = '(rv.TaskId IS NULL OR t.TaskId IS NOT NULL)'
 # his Send went to both)
 _REVIEW_ROW = f'SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject {_REVIEW_FROM}'
 # ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, a line put back in the
-# owner's box, a turn's summary JSON, and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
+# owner's box, a turn's summary JSON (filed until 2026-12-09; a task from before holds them), and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
 INTERNAL_TYPES = ('assistant_waiting', 'assistant_box', 'assistant_summary')
 def is_internal(c) -> bool: return c.get('ActorType') in INTERNAL_TYPES or (c.get('ActorType') == 'assistant_user' and c.get('Actor') == 'taskuary')
 
@@ -571,8 +571,7 @@ def agent_tick(store, tid, item, done: bool = True, actor: str = 'agent') -> tup
     (None, (status, why)) - 404 for an id not on this task, 422 for a box that ticks itself. Only the box's state, never its words."""
     hit = next((i for i in store.task_checklist(tid) if i['id'] == str(item or '').strip()), None)
     # ...said so the agent does not carry it to the owner (recorded on the real CLI, 2026-11-15: "I could not tick the checklist item:
-    # Taskuary does not recognise the to-do id" in his chat): the steps a turn leaves on him are rewritten from each turn's summary
-    # (set_on_you), so an id from an earlier turn is simply gone with its step
+    # Taskuary does not recognise the to-do id" in his chat): an id from an earlier turn may be gone with its step
     if not hit: return None, (404, f'no to-do {item} on this task now - the ids are in brackets in your checklist as it stands. A step from an '
                                    'earlier turn that is no longer listed needs no tick')
     if not agent_tickable(hit): return None, (422, f"\"{hit['text']}\" ticks itself - when its email goes, or its task closes")
@@ -1623,7 +1622,7 @@ class SQLiteStore:
             if 'Versions' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Versions TEXT')
             # ...and WHY THE CHAT MOVED PAST IT, said once as it is set aside, from the one input that did it (proposals.aside)
             if 'AsideWhy' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN AsideWhy TEXT')
-            # ...and THE AGENT'S OWN STEP AFTER HIS PRESS (`then`, card.raising): his press wakes it only where there is one (general.carries_on).
+            # ...and THE AGENT'S OWN STEP AFTER HIS PRESS (`then`, card.raising), on the card's record.
             # A card left pending under a turn whose summary said `after_press: send` keeps that, once
             if 'NextStep' not in rvcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN NextStep TEXT')
@@ -1739,6 +1738,9 @@ class SQLiteStore:
                             'Sender TEXT, Topic TEXT, Verdict TEXT, VerdictRouteId INTEGER, Change TEXT, ContextJson TEXT, CreatedAt TEXT)')
             self.cx.execute('CREATE TABLE IF NOT EXISTS discussion (Id INTEGER PRIMARY KEY, MessageId INTEGER, TaskId INTEGER, Actor TEXT, '
                             'Body TEXT, OpId TEXT, CreatedAt TEXT)')
+            # ...each read by its row, never a scan (his profile, 2026-12-09: every walk press scanned both whole - operations_for, discussion)
+            for ix, on in (('operation_target', 'operation(TargetKind, TargetId)'), ('discussion_task', 'discussion(TaskId)'), ('discussion_message', 'discussion(MessageId)')):
+                self.cx.execute(f'CREATE INDEX IF NOT EXISTS {ix} ON {on}')
             # THE OUTCOME LEDGER (spec 2026-10-12, build step 2): what the app did, what the owner did next, what came of
             # it - resolved later by outcomes.resolve from facts already here. Evidence for reflection, never a rule.
             self.cx.execute('CREATE TABLE IF NOT EXISTS outcome (Id INTEGER PRIMARY KEY, Kind TEXT, TargetKind TEXT, TargetId INTEGER, '
@@ -2701,6 +2703,13 @@ class SQLiteStore:
             held[key] = (kinds, payload)
             return
         try:
+            # ...and a call of its agent held at a card of that task looks again now (presswait.moved): his press, his no, his line, a card
+            # set aside and its turn's end are each written through here, so nothing held ever looks for them
+            if 'task-changed' in kinds:
+                from . import cardqueue, presswait
+                cardqueue.moved(self); presswait.moved(self, payload.get('task_id'), landed=not self.cx.in_transaction)
+        except Exception as e: logger.warning(f'a held call was not told its task changed - {e}')
+        try:
             # The Assistant pile is expensive to assemble, so its normal reads use a long cache.
             # Any durable feed/task change invalidates that cache before the websocket wakes the
             # views: new provider messages stay immediate without every open tab rebuilding it.
@@ -2958,25 +2967,8 @@ class SQLiteStore:
         else: hit[0].pop('note', None)
         self._write_checklist(task_id, items, actor)
         return True
-    def set_on_you(self, task_id, texts, actor: str) -> list:
-        """The steps left on the owner (`on_you` items) as these words - from an agent's turn summary or, where no agent works, triage's
-        reading (Task 3.5). Every other box stays, and so does an On you step the owner ticked; the unticked ones are replaced - a step
-        said again keeps its place, id, note and source, a new one goes at the end. Returns the list as written.
-        Read and written under the writer's lock, as tick_checklist_item is: an owner's tick landing between the two was lost."""
-        clean = self.clean_checklist(texts)
-        with self.lock:
-            items, want = self.task_checklist(task_id), set(clean)
-            out = [i for i in items if not (i.get('on_you') and not i.get('done') and i['text'] not in want)]
-            have, used_ids = {i['text'] for i in out}, {i.get('id') for i in out}
-            for text in clean:
-                if text in have: continue
-                digest = hashlib.sha1(text.encode()).hexdigest()
-                item_id = next((digest[:n] for n in range(8, len(digest) + 1) if digest[:n] not in used_ids), digest)
-                out.append({'id': item_id, 'text': text, 'done': False, 'on_you': True}); have.add(text); used_ids.add(item_id)
-            if out != items: self._write_checklist(task_id, out, actor)
-        return out
     def tick_checklist_item(self, task_id, item_id: str, done: bool, actor: str) -> bool:
-        with self.lock:          # one read-and-write: a set_on_you between them lost the tick, or the tick its steps
+        with self.lock:          # one read-and-write: a write between them lost the tick
             items = self.task_checklist(task_id)
             hit = [i for i in items if i['id'] == item_id]
             if not hit: return False
@@ -3337,7 +3329,6 @@ class SQLiteStore:
                 events.arrived(self, mid)
             self._poke('feed-changed', message_id=mid)
         return mid
-    def get_message(self, mid): return self._one('SELECT * FROM message WHERE MessageId=?', (mid,))
     def message_by_external(self, external_id):
         return self._one('SELECT * FROM message WHERE ExternalId=? ORDER BY MessageId DESC LIMIT 1', (external_id,))
     def last_version(self, base):
@@ -5925,9 +5916,6 @@ class SQLiteStore:
         if actor_type == 'assistant_agent' and task_id:
             from . import chatlog
             chatlog.answered(self, task_id, cid, actor, body, at)
-        elif actor_type == 'assistant_summary' and task_id:
-            from . import chatlog                    # ...and its summary goes with the turn whose answer it sums up, in place
-            chatlog.summarized(self, task_id, body)
         elif line_id and task_id:
             from . import chatlog
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})
@@ -5958,6 +5946,12 @@ class SQLiteStore:
         machinery (general, sessionrecord, the task's state) does."""
         rows = self._rows('SELECT * FROM comment WHERE TaskId=? ORDER BY CommentId', (task_id,))
         return rows if internal else [c for c in rows if not is_internal(c)]
+    def last_comment_of(self, task_id, heads: tuple):
+        """The task's newest comment (as list_comments shows them) whose words begin with one of `heads` - None for none. Its matching rows
+        only: the rail asked it of every agent row, and read each task's whole conversation to find its last report."""
+        q = ' OR '.join(['substr(Body,1,?)=?'] * len(heads))
+        rows = self._rows(f'SELECT * FROM comment WHERE TaskId=? AND ({q}) ORDER BY CommentId DESC', (task_id, *(x for h in heads for x in (len(h), h))))
+        return next((c for c in rows if not is_internal(c)), None)
     def drop_comment(self, comment_id): self._exec('DELETE FROM comment WHERE CommentId=?', (comment_id,))
     def take_lines(self, task_id, kind, as_kind, words=lambda r: {'text': r['Body'], 'files': files_of(r)}, ids=None) -> list:
         """THE OWNER'S LINES KEPT FOR A TURN, taken by it (general.send_prompt): each `kind` row moved to the END of the conversation as an
@@ -6023,8 +6017,6 @@ class SQLiteStore:
     def audit_since(self, since, limit=400) -> list:
         return self._rows('SELECT EntityType, EntityId, Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE CreatedAt>=? '
                           'ORDER BY Id DESC LIMIT ?', (since, limit))
-    def running_runs(self) -> list:
-        return self._rows("SELECT RunId, TaskId, AgentName, StartedAt FROM run WHERE Status='running' ORDER BY RunId DESC")
     def failures_since(self, since) -> dict:
         """Every place a failure is written down, from `since`: agent runs, report runs, drafts, triage, operations."""
         q = lambda sql: self._rows(sql, (since,))
@@ -6237,15 +6229,13 @@ class SQLiteStore:
         # demo". A task-less review is not stranded either way - the funnel gives it the `approve`
         # lane and the assistant decides it by rid, with no tid needed (2026-09-22).
         fields = dict(fields)
-        title, kind = fields.pop('_task_title', None), fields.pop('_task_kind', None)
-        if title and not fields.get('TaskId'):
-            fields['TaskId'] = self.create_task(
-                {'Title': str(title)[:140], 'Kind': kind or 'task', 'Status': 'open', 'Source': 'review'}, 'system')
+        if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
+            fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
         with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import presswait, turnend
         # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is open before it is logged
         if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'): turnend.raising(self, fields['TaskId'])
-        self._poke_review({**fields, 'ReviewId': rid})
+        self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both
         # directions so thread timing -- rather than worker timing -- decides whether a draft lives.
@@ -6644,9 +6634,9 @@ class SQLiteStore:
     def set_review_next_step(self, rid, then):
         "The agent's own step after his press on review `rid` (card.raising), None for none."
         self._exec('UPDATE review SET NextStep=? WHERE ReviewId=?', (then or None, rid))
-    def set_review_found(self, rid, found=None, sources=None):
-        "What its agent found before it raised review `rid`'s card (card.raising): the agent's words above it - and what its claims rest on."
-        self._exec('UPDATE review SET Found=COALESCE(?, Found), Sources=COALESCE(?, Sources) WHERE ReviewId=?', (found, sources, rid))
+    def set_review_sources(self, rid, sources):
+        "What the claims on review `rid`'s card rest on (card.raising)."
+        self._exec('UPDATE review SET Sources=? WHERE ReviewId=?', (sources, rid))
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""
@@ -6930,23 +6920,27 @@ class SQLiteStore:
         callers edit what they get."""
         return [dict(r) for r in self._cards()]
     def _cards(self): return self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)
-    def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs):
+    def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs, args=()):
         """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE, ONE WAY FOR EVERY KEPT TABLE (the cards, the settings, the sources): by the
         writer's own count of what it wrote to the table (_written - every statement, so no write road is missed) and another process's
         commits by SQLite's count on the writer (data_version moves only with OTHER connections' commits), looked at most once a KEPT_LOOK
         seconds. A read with nothing written is a look at those counts: no connection, no query (the owner's task reopen, 2026-12-09: the
         cards' count was asked of the database on every call, 33-60% of an 11 s read). The kept value itself: a caller copies what it
-        hands on. The writer's own thread reads afresh."""
-        read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql)])
+        hands on. The writer's own thread reads afresh. `args`: `sql`'s arguments - each kept on its own (a task's rows), the newest KEPT_MAX."""
+        read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql, args)])
         if not self._off_writer():
             with self.lock: return read(self.cx)
-        key, got = (self._written((tbl,)), self._others()), self._kept.get(tbl)
+        at = (tbl, *args) if args else tbl
+        key, got = (self._written((tbl,)), self._others()), self._kept.get(at)
         if got is not None and got[0] == key: return got[1]
         # ...the count moves at the statement, the rows at its commit: what is read while the writer's transaction is open is not kept
         open_ = self.cx.in_transaction
         with self._snapshot_read() as cur: got = (key, read(cur))             # ...read after the count: never older than it
-        if not open_: self._kept[tbl] = got
+        if not open_:
+            self._kept.pop(at, None); self._kept[at] = got
+            while len(self._kept) > self.KEPT_MAX: self._kept.pop(next(iter(self._kept)))
         return got[1]
+    KEPT_MAX = 512
     KEPT_LOOK = 1.0
     def _others(self):
         "Another connection's commits, by the writer's data_version - looked at once a KEPT_LOOK, never waiting on a write that holds the writer."
@@ -7143,8 +7137,15 @@ class SQLiteStore:
         # (2026-11-09). str() as SQLite keeps it: a number written as 3 reads back '3' only through the TEXT column's affinity.
         was = self._one('SELECT Value, UpdatedBy FROM setting WHERE Name=?', (name,))
         if was is not None and was['UpdatedBy'] == actor and (was['Value'] == value or (value is not None and was['Value'] == str(value))): return
-        self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
-                   (name, value, actor, value, actor))
+        # ...ONE SETTING WRITTEN IS ONE KEPT ENTRY CHANGED (the walk of 2026-12-10: a sync's progress line, written at every phase of twenty
+        # arrivals, let the whole kept table go each time, and every reader's next setting read all of it again): where what is kept was the
+        # newest word at this write, it is still, with this one in it. Text as the column keeps it; any other value is read back
+        with self.lock:
+            got = self._kept.get('setting')
+            cur = got is not None and not self.cx.in_transaction and (value is None or isinstance(value, str)) and got[0] == (self._written(('setting',)), self._looked[1])
+            self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
+                       (name, value, actor, value, actor))
+            if cur: self._kept['setting'] = ((self._written(('setting',)), self._looked[1]), {**got[1], name: value})
         if name == 'ingest_status':
             # This setting is an ephemeral progress clock. It is intentionally absent from every
             # processing projection, so do not make it invalidate otherwise reusable DB work.
@@ -7195,7 +7196,10 @@ class SQLiteStore:
                             LIMIT 1""", (email, exclude_mid or 0)) is not None
     def add_worker_event(self, fields: dict) -> int:
         return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
-    def worker_events(self, task_id: int) -> list: return self._rows('SELECT * FROM worker_event WHERE TaskId=? ORDER BY Id', (task_id,))
+    def worker_events(self, task_id: int) -> list:
+        """A task's agent events, oldest first - KEPT UNTIL ONE IS WRITTEN (_kept_rows; his profile, 2026-12-09: every rail read read each live
+        agent's whole history again to say its state). A copy each time."""
+        return [dict(r) for r in self._kept_rows('worker_event', 'SELECT * FROM worker_event WHERE TaskId=? ORDER BY Id', args=(int(task_id),))]
     def last_worker_event(self, task_id: int, kinds=None, skip=()):
         """The task's newest worker event - of `kinds` only, none of `skip` - or None. Read newest-first down the task's index, so it
         stops at the first match however long the run's history is (workerstate.ended)."""

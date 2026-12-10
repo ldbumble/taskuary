@@ -219,28 +219,12 @@ class TheTool(unittest.TestCase):
         text, err = tool(self.tid, 'show', **one('marquee', {}))
         self.assertTrue(err); self.assertIn("type 'marquee' is not one of", text)
 
-    def test_a_refused_view_says_nothing_was_shown_and_the_turns_end_is_answered_with_it(self):
-        """Walk 27, 2026-11-28 (R1): a comparison table was refused twice with only the rule it broke, and the agent's end_turn then said it had
-        "displayed a comparison table" - answered "Kept". A refusal says what did not happen; the end of the turn is answered with Taskuary's
-        record of what was refused and has not gone since. Its words stay the agent's own."""
+    def test_a_refused_view_says_nothing_was_shown(self):
+        """Walk 27, 2026-11-28 (R1): a comparison table was refused twice with only the rule it broke, and the agent then said it had
+        "displayed a comparison table". A refusal says what did not happen, in its own answer - the one place the agent is told."""
         bad = {'elements': {'root': 'quotes', 'rows': [['Trainly', '$4,200']]}}
         text, err = tool(self.tid, 'show', **bad)
         self.assertTrue(err); self.assertIn('Nothing was shown in his chat', text)
-        text, err = tool(self.tid, 'end_turn', did='Displayed a comparison table of the three quotes.', nothing_left=True)
-        self.assertFalse(err, text); self.assertIn("By Taskuary's record, refused in this turn and not done since: show (", text)
-        text, err = tool(self.tid, 'show', **one('table', {'columns': ['vendor', 'quote'], 'rows': [['Trainly', '$4,200']]}))
-        self.assertFalse(err, text)
-        text, err = tool(self.tid, 'end_turn', did='Showed the comparison table.', nothing_left=True)
-        self.assertFalse(err, text); self.assertNotIn('refused', text)
-        # ...and an act refused, then made good by what was shown after it, is not "not done since" (a walk, 2026-12-06: a post that named no
-        # network, handed to him as a file instead, its to-do ticked - and the turn's end still answered with the post as refused)
-        text, err = tool(self.tid, 'propose', kind='post', text='Meet our new rye loaf.')
-        self.assertTrue(err, text)
-        text, err = tool(self.tid, 'end_turn', did='Tried the post.', nothing_left=False)
-        self.assertIn('not done since: propose (', text)
-        tool(self.tid, 'show', **one('table', {'columns': ['post'], 'rows': [['Meet our new rye loaf.']]}))
-        text, err = tool(self.tid, 'end_turn', did='Showed the post.', nothing_left=True)
-        self.assertFalse(err, text); self.assertNotIn('refused', text)
 
     def test_it_reads_nothing_of_the_owners_so_a_strangers_task_may_show_one(self):
         theirs = self.s.create_task({'Title': 'Look at this', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')

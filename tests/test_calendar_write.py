@@ -210,7 +210,7 @@ class OnePress(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.object(calwrite, 'busy', return_value=BUSY), mock.patch.object(calwrite, 'requests', g), \
                 mock.patch('taskuary.channels.graph_token', return_value='tok'), mock.patch.object(general, 'to_agent') as woke:
             r = TestClient(server.app).post(f'/api/messages/{mid}/calendar', json={'act': act}).json()
-        self.assertEqual(len(woke.call_args_list), wakes, 'his press wakes nobody - a failure hands it back once')
+        self.assertEqual(len(woke.call_args_list), wakes, 'his own press on his own card wakes nobody - no agent call raised it; its failure stays on it')
         return r
 
     def cards(self, s, tid):
@@ -255,7 +255,7 @@ class OnePress(unittest.TestCase):
 
     def test_a_refused_answer_stays_on_its_card_and_the_next_press_sends_one(self):
         s = outlook_store(); out = arrive(s); tid, mid = out['task_id'], out['message_id']
-        bad = Fake({'/accept': R(403, {'error': 'denied'})}); r = self.press(s, mid, 'accept', bad, wakes=1)
+        bad = Fake({'/accept': R(403, {'error': 'denied'})}); r = self.press(s, mid, 'accept', bad)
         self.assertTrue(r['ok']); self.assertFalse(r['sent']); self.assertTrue(r['say'])
         rv = s.get_review(r['reviewId'])
         self.assertEqual((rv['Status'], rv['DeliveryState']), ('pending', 'failed'))
@@ -323,12 +323,13 @@ class DraftedThenSent(unittest.TestCase):
         self.assertNotIn('turned it down', events.take(self.s, tid)[0], 'replaced, never a no')
 
     def test_its_agent_is_told_the_calendar_answer_went_never_a_reply(self):
-        "Its Send told the agent \"the reply was sent\" - an invite accepted is no reply (the stress round, 2026-11-10)."
+        "Its Send told the agent \"the reply was sent\" - an invite accepted is no reply (the stress round, 2026-11-10): its card's event says what went."
+        from taskuary import events
         g = Fake()
-        with mock.patch.object(calwrite, 'requests', g), mock.patch('taskuary.general.approved') as told:
+        with mock.patch.object(calwrite, 'requests', g):
             d = self.draft('accept'); self.assertTrue(send(self.s, d['reviewId'])['ok'])
-        press, what = told.call_args.args[2:4]
-        self.assertEqual(press, 'Send'); self.assertNotIn('reply', what); self.assertIn('Accept Budget sync', what)
+        what = events.take(self.s, self.s.get_review(d['reviewId'])['TaskId'])[0]
+        self.assertNotIn('reply', what.split(f"Card rv{d['reviewId']}")[-1].split('\n\n')[0]); self.assertIn('Budget sync', what)
 
     def test_decline_with_the_note_emptied_sends_no_note(self):
         g = Fake()

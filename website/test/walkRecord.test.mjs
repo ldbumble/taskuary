@@ -9,11 +9,11 @@ import os from "node:os";
 import path from "node:path";
 import { keeper, mcpTools, outside } from "../browser/walk-record.mjs";
 
-const OWN = "functions.exec_command\nmcp__taskuary.ask_owner\nmcp__taskuary.end_turn\nmcp__taskuary__propose\nmcp__taskuary.ask_owner\nimage_gen.imagegen";
+const OWN = "functions.exec_command\nmcp__taskuary.ask_owner\nmcp__taskuary.show\nmcp__taskuary__propose\nmcp__taskuary.ask_owner\nimage_gen.imagegen";
 
 test("an agent's tools are read in either CLI's spelling, each once, and only another server's are outside Taskuary's", () => {
   const own = mcpTools(OWN);
-  assert.deepEqual(own.map((t) => t.name), ["mcp__taskuary.ask_owner", "mcp__taskuary.end_turn", "mcp__taskuary__propose"]);
+  assert.deepEqual(own.map((t) => t.name), ["mcp__taskuary.ask_owner", "mcp__taskuary.show", "mcp__taskuary__propose"]);
   assert.deepEqual(outside(own), []);
   assert.deepEqual(outside(mcpTools(`${OWN}\nmcp__vendor.send_mail\nmcp__vendor_docs__read\nmcp__taskuary_x__read`)), ["mcp__vendor.send_mail", "mcp__vendor_docs__read", "mcp__taskuary_x__read"]);
 });

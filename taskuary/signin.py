@@ -1990,9 +1990,8 @@ def signup(store, tid, sid) -> tuple[bool, str]:
         proposals.queue(store, tid, {'action': 'browser_act', 'sid': str(sid), 'args': ['signup'], 'signup': site, 'url': here or url, 'site': site,
                                      'name': name, **({'tab': t} if (t := getattr(c, 'target', '')) else {}), 'fields': f.get('fields') or [], 'command': f'send the sign-up form on {name}',
                                      'what': what, 'why': v['why'], **({'as': who} if who else {})}, 'agent')
-        return True, (f'HELD for the owner: {what} ({v["why"]}). It stands as one card in the chat; their press fills this form again as you '
-                      'left it, makes and keeps the password and sends it - even after you have moved on - and you are told what the site '
-                      'answered.' + browsergate.stands(store, tid))
+        return True, (f'HELD for the owner: {what} ({v["why"]}). It stands as one card on the task; his press fills this form as it stands, '
+                      'makes and keeps the password and sends it.')
     finally: c.close()
 
 

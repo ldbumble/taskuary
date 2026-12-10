@@ -122,7 +122,7 @@ class WhyNotStartedTests(unittest.TestCase):
         self.assertEqual(funnel.idle_state(s, t)['kind'], 'held')
 
     def test_a_reply_held_by_the_coding_switch_clears_with_it(self):
-        # a reply owed whose verdict named the coding agent keeps its kind while that start is held (ingest.agent_on_reply)
+        # a reply owed whose verdict named the coding agent keeps its kind while that start is held (ingest.first_agent)
         from taskuary import ingest
         s = MemoryStore(); t = handed(s, who='', Kind='reply')
         s.set_setting('coding_auto_enabled', '0', 'owner')
@@ -305,10 +305,12 @@ class FinishedIsNotLeftTests(unittest.TestCase):
         s.add_comment(t, 'agent', 'agent', f'{wrapup.REPORT}\nDetermination: done.')
         self.assertFalse(funnel.agent_left(s, t))
 
-    def test_a_session_that_walked_away_still_left(self):
+    def test_a_session_that_ended_without_saying_it_finished_is_a_session_that_ended(self):
+        "The owner, 2026-12-09, of 'stopped, did not say it finished': \"we should never ever have that\" - its record is kept, and the task reads done."
         s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t, finish=False)
-        self.assertTrue(funnel.agent_left(s, t))
-        self.assertIn('left without finishing', funnel.not_started_why(s, t))
+        self.assertFalse(funnel.agent_left(s, t))
+        why = funnel.not_started_why(s, t)
+        self.assertIn('finished its work', why); self.assertNotIn('left without finishing', why)
 
 
 class NewsAfterTheAgentTests(unittest.TestCase):

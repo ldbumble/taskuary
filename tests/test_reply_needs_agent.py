@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import general, ingest, responder, senders, turnend
+from taskuary import general, ingest, responder, senders, taskstate, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -55,7 +55,7 @@ def ingested(s, m, llm, wrote=True):
 def reply_task(s):
     out, spawned = ingested(s, mail(), says(intent='reply_only', kind='task', title='Erin asks if you are free Tuesday'))
     assert spawned == ['reply_to_agent'] and s.get_task(out['task_id'])['Kind'] == 'reply'
-    assert not (s.pending_review(out['task_id'], kind='draft').get('DraftText') or '').strip()          # owed: nothing wrote it at arrival
+    assert s.pending_review(out['task_id']) is None and s.task_has_tag(out['task_id'], ingest.REPLY_TAG)          # owed: the task's fact, no card nobody wrote
     return out['task_id']
 
 
@@ -140,13 +140,12 @@ def test_carry_on_that_cannot_start_says_why():
 
 # ── ruling 3, as it stands since 2026-11-10: the reply is handed to the general agent at arrival - no writer, no placeholder ────────────
 def handed(s, tid, wrote=True):
-    "The arrival's hand-over run as its spawned thread runs it: (the review after, what it set going)."
-    rv = s.pending_review(tid, kind='draft')
+    "The arrival's hand-over run as its spawned thread runs it: (the cards on it after, what it set going)."
     with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('nothing drafts at arrival')), mock.patch('taskuary.ingest._spawn') as spawn, \
          mock.patch.object(senders, 'wrote_to', return_value=wrote), \
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
-        went = ingest.reply_to_agent(s, tid, rv['ReviewId'])
-    return s.get_review(rv['ReviewId']), [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list], went
+        went = ingest.reply_to_agent(s, tid)
+    return s.list_reviews('pending'), [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list], went
 
 
 def test_the_writer_is_told_never_to_promise_and_to_say_needs():
@@ -159,7 +158,7 @@ def test_a_reply_owed_starts_the_general_agent_and_leaves_no_draft():
     s = store(); tid = reply_task(s)
     rv, spawned, went = handed(s, tid)
     assert went and spawned == ['_auto_general'] and s.get_task(tid)['Kind'] == 'general' and s.task_has_tag(tid, ingest.REPLY_TAG)
-    assert not (rv.get('DraftText') or '').strip() and not rv.get('DraftNeeds') and not rv.get('DraftError') and rv['Status'] == 'pending'
+    assert rv == [] and s.task_has_tag(tid, ingest.REPLY_TAG)                    # owed still: its agent's to write, no card until it does
     job = ingest.reply_job(s, tid)
     assert job.startswith('THIS TASK IS A REPLY OWED to Erin Blake')
     assert 'reply writer' not in job and not [x for x in lines(s, tid) if 'reply writer' in x]         # no second voice is quoted to it
@@ -169,7 +168,7 @@ def test_with_auto_start_off_the_reply_waits_and_the_task_says_why():
     s = store(general_auto_enabled='0'); tid = reply_task(s)
     rv, spawned, went = handed(s, tid)
     assert not went and spawned == [] and s.get_task(tid)['Kind'] == 'reply'
-    assert not (rv.get('DraftText') or '').strip() and rv['Status'] == 'pending'                       # still a reply owed, the owner's to start
+    assert rv == [] and taskstate.status_of(s, tid)['key'] == 'owed'                                   # still a reply owed, the owner's to start
     assert [x for x in lines(s, tid) if x.startswith('No agent started: Starting an agent by itself is switched off')]
 
 
@@ -219,12 +218,13 @@ def test_a_reply_that_reads_as_steering_an_ai_starts_no_agent_by_itself():
 
 
 def test_a_reply_nothing_has_written_is_not_called_a_draft_left_behind():
-    "A second question on a reply nobody wrote yet: the review stays on the line it was raised for (the owner, 2026-11-15) - and is no stale draft."
+    "A second question on a reply nobody wrote yet: still one reply owed, no card - and no stale draft."
+    from taskuary.testing import reply_card
     s = store(general_auto_enabled='0'); tid = reply_task(s)
     out, went = arrived(s, mail(**{**WORK, 'body': 'Sorry - make that Wednesday?'}), says(intent='reply_only', kind='task', refines=False))
-    rv = s.pending_review(tid, kind='draft')
-    assert went == ['reply_to_agent'] and rv['MessageId'] < out['message_id'] and not rv.get('Stale')
+    assert went == ['reply_to_agent'] and s.pending_review(tid) is None
     assert not any('drafted reply is behind' in x for x in lines(s, tid))
+    rv = reply_card(s, tid)
     s.update_review_draft(rv['ReviewId'], 'Tuesday works.', None)                  # ...and one that IS written is behind the next line, as before
     # ...a line from someone else on the thread: Erin's own next mail sets her draft aside and owes a new one (proposals.bears) once it comes a
     # clock second after the draft - inside the draft's own second it did not, and this test passed only while it raced inside it (CI, 2026-12-06)
@@ -240,7 +240,7 @@ def test_a_reply_owed_that_no_road_takes_to_an_agent_says_so():
     out, _ = arrived(s, mail(body='Can you draft a pilot plan for the new site?'), says(intent='task', kind='general')); tid = out['task_id']
     with mock.patch.object(general, 'history', return_value=[{'role': 'user'}]):
         _o, went = arrived(s, mail(**{**WORK, 'body': 'And when can it start?'}), says(intent='reply_only', kind='task', refines=False))
-    assert went == ['reply_to_agent'] and s.pending_review(tid, kind='draft')
+    assert went == ['reply_to_agent'] and s.task_has_tag(tid, ingest.REPLY_TAG)
     assert any(x.startswith('No agent started: passing lines to the agent is switched off - ') for x in lines(s, tid))
 
 
@@ -269,7 +269,7 @@ def test_a_question_on_a_coding_task_whose_agent_stopped_carries_that_agent_on()
     out, went = arrived(s, mail(body='late_fee in northwind/ledger is wrong - fix it.'), says(intent='task', kind='coding')); tid = out['task_id']
     assert s.get_task(tid)['Kind'] == 'coding' and went == []
     arrived(s, mail(**{**WORK, 'body': 'Which branch will it land on?'}), says(intent='reply_only', kind='task', refines=False))
-    assert s.get_task(tid)['Kind'] == 'coding' and s.pending_review(tid, kind='draft')
+    assert s.get_task(tid)['Kind'] == 'coding' and s.task_has_tag(tid, ingest.REPLY_TAG)
     _rv, went, ok = handed(s, tid)
     assert not ok and went == [] and [x for x in lines(s, tid) if x.startswith('No agent started: ')], lines(s, tid)
     s.set_setting('coding_auto_enabled', '1', 't')
@@ -376,8 +376,9 @@ def test_a_start_that_fails_before_it_opens_lets_the_hold_go():
 # ── a machine's line on a person's thread moves the draft's freshness pin, never whom it answers ─────────────────────────────
 def test_a_notice_joining_the_thread_leaves_the_owners_typed_reply_addressed_to_the_person():
     from taskuary import cardqueue
+    from taskuary.testing import reply_card
     s = store(); tid = reply_task(s)
-    rv = s.pending_review(tid, kind='draft')
+    rv = reply_card(s, tid)
     s.save_review_draft(rv['ReviewId'], 'Yes, Tuesday works.')                  # the owner typed it into the card: no envelope pinned yet
     notice = mail(external_id='n1', from_email='noreply@helpdesk.example', from_name='Helpdesk', sent_at='2026-10-28 11:00',
                   body='Your request was updated. Reply above this line to add a comment.', sender_class='automated')

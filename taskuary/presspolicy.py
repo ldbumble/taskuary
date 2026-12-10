@@ -59,7 +59,7 @@ TABLE = {
     # ── never, even on his yes - each with the way on ───────────────────────────────────────────────────────────────────────────
     'pay':               Rule(NEVER, 'a payment is his to make himself',             # (#5)
                              
-                              'Call hand_over with that page: he pays there himself, and you are told when he is done.'),
+                              'Call hand_over with that page: he pays there himself.'),
     'own_data':          Rule(NEVER, "Taskuary's own data and settings are never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent

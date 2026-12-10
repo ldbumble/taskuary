@@ -226,7 +226,7 @@ class OneRoadTests(unittest.TestCase):
             q = taskstate.open_question(s, tid)
             self.assertTrue(q, 'the question still stands'); self.assertEqual(str(q['sid']), 'new')
             self.assertEqual(q['questions'], ['Which city?', 'How many nights?']); self.assertEqual(q['choices'], ['Lisbon', 'Porto'])
-            self.assertIn('Your question, waiting for his answer', cardqueue.screen(s, tid), 'the new agent is told it stands')
+            self.assertIn("'id': 'question'", '\n'.join(map(str, cardqueue.cards(s, tid))), 'the new agent is told it stands')
             # ...AND THE SWITCH ONLY SWITCHES (locked rule 4; walk 28, Q2: the new run searched again and raised a second question card under the
             # first): his answer starts the next run, on the new AI
             new.send_prompt.assert_not_called()

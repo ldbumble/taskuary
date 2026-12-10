@@ -75,17 +75,13 @@ def pending(s, tid): return [r for r in s._rows("SELECT * FROM review WHERE Task
 
 
 class MergeCloseOutTests(unittest.TestCase):
-    def test_nothing_but_the_agent_raises_the_close_out_and_until_then_it_is_told_as_a_fact(self):
-        """Taskuary raised the merge card itself as the run ended, once the agent had gone. The agent asks it; until it does, its turn's end
-        and its cards' answers say what is open - and nothing merges without his press."""
+    def test_nothing_but_the_agent_raises_the_close_out(self):
+        """Taskuary raised the merge card itself as the run ended, once the agent had gone. The agent asks it - and nothing merges without his press."""
         s = armed(MemoryStore()); tid = with_pr(s)
-        said, err = tool(s, tid, 'end_turn', did='The export reads the new view.', nothing_left=False)
-        self.assertFalse(err, said); self.assertIn('Pull request #7 on northwind/ledger is open; nothing merges without his press.', said)
         out = finish(s, tid, ask=None)
         self.assertIsNone(out['closeout']); self.assertFalse(pending(s, tid)); self.assertEqual(s.get_task(tid)['Status'], 'done')
         said, err = tool(s, tid, 'propose', kind='git', how='merge', text='the export reads the new view')
         self.assertFalse(err, said); self.assertTrue(card.pending(s, tid, 'closeout'))
-        self.assertNotIn('Pull request #7', tool(s, tid, 'end_turn', did='Asked for the merge.', nothing_left=False)[0], 'its card asks it now: no fact said again')
 
     def test_his_press_that_opens_the_pull_request_raises_no_merge_card(self):
         s = armed(MemoryStore()); tid = s.create_task({'Title': 'Fix the nightly export', 'Kind': 'coding', 'Status': 'waiting'}, 'triage')

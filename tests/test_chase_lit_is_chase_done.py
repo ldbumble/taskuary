@@ -1,6 +1,6 @@
 """A LATE WAIT IS ITS AGENT'S TO CHASE (the owner, 2026-11-27: "side model should never work in agent canvas"). A fixed rule lit Chase on a
-wait past its day and a one-shot writer drafted the nudge - while checkback.late already woke the task's agent for the same lateness. Now
-that one road stands: no Chase button, no chase operation, no drafted nudge; the agent raises the nudge as its card. What a chase that
+wait past its day and a one-shot writer drafted the nudge. Now:
+no Chase button, no chase operation, no drafted nudge; the agent raises the nudge as its card. What a chase that
 went still means to the ledger is pinned below. Invented people."""
 from datetime import datetime, timedelta
 from unittest import mock
@@ -29,7 +29,7 @@ def test_a_late_wait_lights_no_chase_and_no_road_drafts_one():
     with mock.patch.object(server, 'store', s):
         op = TestClient(server.app).post('/api/operations', json={'kind': 'task.chase', 'target': t, 'params': {'key': it['key']}})
     assert op.status_code >= 400, op.text
-    assert callable(checkback.late), "the one road left: lateness wakes the task's agent"
+    assert not hasattr(checkback, 'late'), 'nor does Taskuary set a check-back its agent never asked for (the owner, 2026-12-09)'
 
 
 def test_a_sent_chase_is_a_chase_in_the_ledger_whatever_its_reason_reads_by_then():

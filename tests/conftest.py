@@ -29,6 +29,9 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn, turnend
+# ...and on Windows the wall's module, whose Walled subclasses subprocess.Popen as it is imported: imported first inside a test (sandbox.stamp
+# on a connector started ahead), it subclassed the suite's guard - a function - and every start ahead died "function() argument 'code'"
+if os.name == 'nt': from taskuary import sandbox_win as _sandbox_win  # noqa: F401
 # ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
 # the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
 # never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start
@@ -707,14 +710,6 @@ def no_found_tools_left_over():
     agenttools.FOUND.clear(); yield
 
 
-@pytest.fixture(autouse=True)
-def no_turn_marks_left_over():
-    """A turn's end_turn and ask_owner marks wait by task number for its answer to be filed (selfclose._MARKS): a test that asked and filed
-    nothing left its question standing on the next test's task 1, and that task's cards were held behind it."""
-    from taskuary import selfclose
-    selfclose._MARKS.clear(); yield
-
-
 @pytest.fixture(scope='session', autouse=True)
 def unwalled_world():
     """Every agent start is walled (spawn.agent -> sandbox.popen), never without it - and the test world has no wall: a CI runner has no agents'
@@ -886,18 +881,9 @@ def no_lookout_on_the_advisors_clock():
 
 
 @pytest.fixture(autouse=True)
-def no_turn_end_judge_in_the_background():
-    """A general agent's finished turn is read by the turn-end judge on a daemon thread (hooks.judge_ended) - one more model call
-    behind every turn, which a test counting its brain's calls would see at random. A test that wants the verdict asks for it
-    inline (`wait=True`)."""
-    from taskuary import hooks
-    hooks.BACKGROUND = False; yield; hooks.BACKGROUND = True
-
-
-@pytest.fixture(autouse=True)
 def no_opening_carryover():
     """A start in flight is stood behind by its process (turnend.start): a reply writer's NEEDS hands the task on holding it until the start
-    lets go (ingest.agent_on_reply `opening`) - and with `_spawn` patched the start never runs, so a store the next test reads again read as live."""
+    lets go (ingest.first_agent `opening`) - and with `_spawn` patched the start never runs, so a store the next test reads again read as live."""
     turnend._BEHIND.clear(); yield; turnend._BEHIND.clear()      # ...each test starts with no task opening (a stand-in of the test before may still be)
 
 

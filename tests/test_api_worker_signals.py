@@ -26,10 +26,7 @@ class AskMarker(unittest.TestCase):
         """The agent walk, 2026-11-10: one line said a draft's Send card IS the confirmation, the ask line offered the marker for anything
         the agent "cannot continue without", and a third called the marker the way to "offer choices" - so an ask for leave to send stood
         over the card that already asked it."""
-        ask, summary = selfclose.ASK_LINE, selfclose.SUMMARY_LINE
-        self.assertNotIn('offer choices', summary)
-        # ...said ONCE, by the ask line (the design round, 2026-11-18): the summary line said it a second time in other words
-        self.assertIn('Send, Post or Approve is already its own question', ask); self.assertNotIn('IS the confirmation', summary); self.assertNotIn('shall I send', summary)
+        self.assertIn('Send, Post or Approve is already its own question', selfclose.ASK_LINE)
 
 
 class ApiWorkerSignals(unittest.TestCase):
@@ -81,7 +78,7 @@ class ApiWorkerSignals(unittest.TestCase):
         from taskuary import agenttools
         sess, _ = self.turn('Two options.\n[[TASKUARY-ASK]] Which vendor?')
         self.assertEqual(ws.status(self.s, self.tid)['state'], 'input_needed')
-        summ = lambda left: selfclose.SUMMARY_OPEN + json.dumps({'about': 'the vendors', 'did': 'Noted your answer to Gail', 'on_you': [], 'nothing_left': left}) + selfclose.SUMMARY_CLOSE
+        summ = lambda left: '[[TASKUARY-SUMMARY]]' + json.dumps({'about': 'the vendors', 'did': 'Noted your answer to Gail', 'on_you': [], 'nothing_left': left}) + '[[/TASKUARY-SUMMARY]]'
         say = lambda words: (mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: words), sess)
         with say('Still comparing.' + summ(False))[0]: sess.send_prompt('Gail wrote again', as_owner=False)
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which vendor?'], 'a turn with work left still asks it')

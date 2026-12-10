@@ -152,22 +152,34 @@ class AddToTask(unittest.TestCase):
 
     def tearDown(self): self.p.stop()
 
-    def test_the_note_and_its_file_land_on_the_task_he_named_and_wake_its_agent(self):
-        from taskuary import outputs
-        with mock.patch('taskuary.general.to_agent', return_value='woke') as to:
+    def test_the_note_and_its_file_land_on_the_task_he_named_as_an_event_its_agents_next_turn_reads(self):
+        "...and work handed to a task reaches its agent as work that arrives does (the second walk, 2026-12-10): a closed one comes back, by the one road."
+        from taskuary import events, outputs
+        self.s.update_task(self.b, {'Status': 'done'}, 't')
+        with mock.patch('taskuary.general.to_agent') as to:
             out = peers.send(self.s, self.a, task_ref(self.b), 'Payworth sent the signed quote', ['quote.pdf'], wake=True)
-        self.assertEqual(out['to'], [task_ref(self.b)]); self.assertIn('woken', out['says'])
+        self.assertEqual(out['to'], [task_ref(self.b)]); self.assertIn('reads it at its next turn', out['says'])
+        self.assertEqual((to.call_args.args[1], to.call_args.kwargs.get('start'), self.s.get_task(self.b)['Status']), (self.b, True, 'open'))
         copy = outputs.folder(self.b) / 'quote.pdf'
         self.assertEqual(copy.read_bytes(), b'%PDF-1.4 quote')
-        (_s, tid, said), = [c.args for c in to.call_args_list]
-        self.assertEqual(tid, self.b); self.assertIn('Payworth sent the signed quote', said); self.assertIn(str(copy), said)
+        said = events.take(self.s, self.b)[0]
+        self.assertIn('Payworth sent the signed quote', said); self.assertIn(str(copy), said)
         self.assertEqual(self.s.peer_notes(self.b), [], 'heard once - never again at its next turn')
         [row] = self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.b,))
         self.assertIn(f'From the agent of {task_ref(self.a)}', row['Body']); self.assertIn('Payworth sent the signed quote', row['Body'])
 
-    def test_a_strangers_task_and_a_file_it_may_not_read_add_nothing(self):
-        with mock.patch('taskuary.origin.of_task', side_effect=lambda s, t: ('stranger' if t == self.b else 'owner', '')):
-            with self.assertRaises(PermissionError): peers.send(self.s, self.a, task_ref(self.b), 'x', wake=True)
+    def test_words_handed_to_a_task_held_for_a_stranger_wait_with_its_hold_and_its_agent_reads_them_at_his_trust(self):
+        """The second walk, 2026-12-10: his opening task's agent handed its reply to the task that holds the thread - "carries a message from
+        someone the owner has not vouched for - nothing was added to it" - and raised its own letter to that person, a second reply beside
+        the one that task's agent drafts. The words are the asking agent's, Taskuary's own, never the stranger's: they wait with the hold."""
+        with mock.patch('taskuary.origin.of_task', side_effect=lambda s, t: ('stranger' if t == self.b else 'owner', '')), \
+             mock.patch('taskuary.origin.his_own', return_value=False), mock.patch('taskuary.general.to_agent') as to:      # ...their mail started it
+            out = peers.send(self.s, self.a, task_ref(self.b), 'Tell Marcus the 14th works', wake=True)
+            self.assertEqual(out['sent'], 1); self.assertIn('trusts', out['says']); to.assert_not_called()
+            self.assertEqual(peers.take(self.s, self.b), '', 'nothing of his agents\' is handed to a task that runs as a stranger\'s')
+        self.assertIn('Tell Marcus the 14th works', peers.take(self.s, self.b))          # ...his Trust: the turn it starts reads them
+
+    def test_a_file_it_may_not_read_adds_nothing(self):
         with self.assertRaises(ValueError): peers.send(self.s, self.a, task_ref(self.b), 'x', ['nowhere.pdf'], wake=True)
         with self.assertRaises(ValueError): peers.send(self.s, self.a, 'all', 'x', wake=True)
         self.assertEqual(self.s.peer_notes(self.b), [])

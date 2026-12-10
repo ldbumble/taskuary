@@ -75,7 +75,8 @@ def test_each_operation_is_a_tool_with_a_schema_generated_from_its_connectors_ow
     assert e['name'] == t and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', t), 'a name every provider takes'
     assert e['description'].strip() and e['inputSchema']['type'] == 'object'
     ps = e['inputSchema']['properties']
-    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id'}, 'its fields are its executor\'s own, and which connection'
+    assert set(ps) == {*(f for f, _, _ in docsync.tool_fields(t)[1]), 'connector_id', *(['items'] if systemtools.writes(t) else [])}, \
+        'its fields are its executor\'s own, which connection, and - a write - one act for many'
     assert all(p.get('type') in ('string', 'integer', 'number', 'boolean', 'array', 'object') for p in ps.values()), ps
     assert e['annotations']['readOnlyHint'] is (not systemtools.writes(t)), 'whether it only reads is its executor\'s line (scopes.ACTIONS)'
     name, args = agenttools.aliased(f'mcp__taskuary__{t}', {'connector_id': 4})
@@ -155,6 +156,34 @@ def test_a_modelled_cards_operations_are_tools_found_by_words_each_with_its_mode
     assert err and name == 'aws_ce_get_cost_and_usage' and args['Granularity'] == 'DAILY' and args['Metrics'] == ['UnblendedCost'] and 'service' not in args, said
 
 
+def test_a_search_that_names_a_write_finds_the_write_never_only_the_reads_before_it(monkeypatch):
+    """The owner, 2026-12-09: "It says it can't do something but it can". A search answered eight operations, the ones that only read first:
+    on a large model "delete branch" could answer eight reads and no write. A write stands where its words put it, and no cut of eight
+    hides it: every operation that fits is in the answer, the best first."""
+    reads = {f'aws_repo{i}_list_branch_delete_markers': ('aws', f'repo{i}.list') for i in range(9)}
+    monkeypatch.setattr(systemtools, '_modelled', lambda: {**reads, 'aws_codecommit_delete_branch': ('aws', 'codecommit.delete_branch')})
+    monkeypatch.setattr(systemtools, 'writes', lambda n: n == 'aws_codecommit_delete_branch')
+    got = systemtools.search('delete branch', [({'ConnectorId': 1}, ('aws',))])
+    assert got[0] == 'aws_codecommit_delete_branch' and set(got) == {*reads, 'aws_codecommit_delete_branch'}, got
+
+
+def test_find_tools_reads_a_services_model_once_and_answers_from_what_is_kept(s, tid):
+    """His profile, 2026-12-09: find_tools took tens of seconds - each operation it named opened a new botocore session and parsed its whole
+    service model again. Three finds naming eight EC2 operations read EC2's model once; a find again reads none."""
+    pytest.importorskip('botocore')
+    import botocore.session
+    from taskuary import aws
+    _connected(s, 'aws')
+    for f in (systemtools.spec, getattr(aws, 'operation'), getattr(aws, '_model', None)): getattr(f, 'cache_clear', lambda: None)()
+    real, read = botocore.session.Session.get_service_model, []
+    with mock.patch.object(botocore.session.Session, 'get_service_model', lambda self, name, *a, **k: read.append(name) or real(self, name, *a, **k)):
+        for q in ('describe ec2 instances', 'describe ec2 volumes', 'describe ec2 security groups'):
+            said, err = _mcp(tid, 'find_tools', {'query': q}); assert not err and 'aws_ec2_describe_' in said, said
+        assert read.count('ec2') == 1, read
+        read.clear(); _mcp(tid, 'find_tools', {'query': 'describe ec2 volumes'})
+        assert read == [], read
+
+
 # ── 3. A WRITE IS HIS CARD, AND RUNS ONLY AT HIS PRESS ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.fixture
@@ -182,3 +211,13 @@ def test_a_write_raises_his_card_and_runs_only_at_his_press(w, t):
     assert r.status_code == 200 and len(ran) == 1, (r.text, out)
     assert t not in MODELLED or (ran[0]['operation'], ran[0]['params']) == ('delete_object', MODELLED[t]), ran
     assert not th.is_alive() and not out['said'][1], out
+
+
+@pytest.mark.skipif(not MODELLED, reason="no vendor model on this computer")
+def test_a_modelled_operations_write_to_many_is_one_card_each_item_its_models_own_call(w):
+    "Twenty objects deleted is one call of the operation's own tool with `items`: one list card, each row that operation's call whole."
+    t = next(iter(MODELLED)); task = w.create_task({'Title': 'Clear old exports', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    said, err = _mcp(task, t, {'connector_id': _connected(w, t), 'Bucket': 'northwind-ledger', 'items': [{'Key': f'exports/{i}.csv'} for i in range(20)]})
+    rows = w._rows("SELECT Batch, DraftText FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (task,))
+    assert not err and json.loads(said)['on_the_card'] == 20 and len(rows) == 20 and len({r['Batch'] for r in rows}) == 1 and rows[0]['Batch'], said
+    assert [json.loads(r['DraftText'])['params'] for r in rows] == [{'Bucket': 'northwind-ledger', 'Key': f'exports/{i}.csv'} for i in range(20)]

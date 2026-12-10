@@ -58,12 +58,13 @@ class CoreTests(unittest.TestCase):
         out = ingest_message(s, self.msg(external_id='q1', subject='Tuesday?', body='are you available tuesday?'), llm=REPLY_LLM)
         self.assertEqual(s.get_task(out['task_id'])['Kind'], 'reply')
 
-    def test_reply_only_enters_review_queue(self):
+    def test_reply_only_is_a_reply_owed_on_its_task_and_files_no_card(self):
+        "A reply owed is the task's own fact (ingest.REPLY_TAG); the only card is the one its agent writes (the walk, 2026-12-10)."
+        from taskuary.ingest import REPLY_TAG
         s = MemoryStore()
         out = ingest_message(s, self.msg(external_id='rq1', subject='Tuesday?', body='are you available tuesday?'), llm=REPLY_LLM)
-        pending = s.list_reviews('pending')
-        self.assertEqual(len(pending), 1)
-        self.assertEqual((pending[0]['TaskId'], pending[0]['Kind']), (out['task_id'], 'draft'))
+        self.assertEqual(s.list_reviews('pending'), [])
+        self.assertTrue(s.task_has_tag(out['task_id'], REPLY_TAG))
 
     def test_coding_auto_dispatch_when_enabled(self):
         """Auto-dispatch is for CODING tasks: _auto_code opens a CLI session in a repository,
@@ -242,10 +243,8 @@ class CoreTests(unittest.TestCase):
             out = ingest_message(s, self.msg(external_id='r1', subject='Tuesday?',
                                              body='are you available tuesday?'), llm=REPLY_LLM)
         sess.assert_not_called()                                           # no coding session was opened at it
-        rv = s.list_reviews('pending')[0]
-        self.assertEqual(rv['TaskId'], out['task_id'])
-        self.assertFalse((rv.get('DraftText') or '').strip())              # owed, not written
-        self.assertEqual([(c.args[0].__name__, c.args[2:4]) for c in spawn.call_args_list], [('reply_to_agent', (out['task_id'], rv['ReviewId']))])
+        self.assertEqual(s.list_reviews('pending'), [])                    # owed, not written: no card until its agent writes one
+        self.assertEqual([(c.args[0].__name__, c.args[2:4]) for c in spawn.call_args_list], [('reply_to_agent', (out['task_id'], out['message_id']))])
 
     def test_skip_policy_hides_flood_senders(self):
         s = MemoryStore()

@@ -357,10 +357,10 @@ def _drop_stale_hold(store, t: dict, why: str):
     store.audit('task', t['TaskId'], 'hold_cleared', 'agent', 'agent', detail={'why': why})
 
 def raise_to(store, tid: int, to: str, actor: str):
-    "The owner's say-so: everything on the task so far counts as `to`. A later message is judged on its own."
+    "The owner's say-so: everything on the task so far counts as `to`, and everyone who wrote it is trusted (senders.vouch)."
     if to not in ('trusted', 'owner'): raise ValueError(f'cannot raise a task to {to!r}')
     ms = store.list_messages(tid); last = max((m['MessageId'] for m in ms), default=0)
-    senders.vouch(store, ms, senders.since(store.get_task(tid) or {}))          # a chat sender the owner vouched for here is trusted on their next task too
+    senders.vouch(store, ms)
     # ...every line on it now is what he vouched for: none joined late any more (senders.since)
     store.update_task(tid, {'TrustedThrough': last, 'JoinedLate': None, 'OriginBase': 'owner' if 'owner' in (to, (store.get_task(tid) or {}).get('OriginBase')) else to}, actor)
     store.audit('task', tid, 'origin_raised', actor, detail={'to': to, 'through': last})
@@ -476,6 +476,10 @@ def heard(store, tid, msgs) -> list:
 def held_tasks(store, but=None) -> set:
     "The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press."
     from .ingest import HOLD_TAG
+    from . import chatlog
+    # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
+    # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled)
+    chatlog.settled()
     rows = store._rows("SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", (f'%{HOLD_TAG}%',))
     return {r['TaskId'] for r in rows if r['TaskId'] != but and hold(store, r['TaskId'])}
 def released(store, was: set) -> list:

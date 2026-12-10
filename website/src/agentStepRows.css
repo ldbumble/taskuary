@@ -11,7 +11,9 @@
 .tq-aui-tool-held .tq-aui-tool-dot { background: #c99b42; }
 /* WHAT IT DID, as plain lines (agentSteps.js): its own words in the answer's type, and one quiet row per thing it did. A row opens
    on the raw call behind it - kept for debugging, never the first thing read. */
-.tq-aui-steps { margin: 0 0 12px; display: flex; flex-direction: column; gap: 1px; }
+/* ...ONE GAP BETWEEN STEP LINES, and under the last of them to the working row (generalWorkspace.css .tq-dots-under), whose height is its own */
+:root { --tq-step-gap: 1px; --tq-working-row: 22px; }
+.tq-aui-steps { margin: 0 0 12px; display: flex; flex-direction: column; gap: var(--tq-step-gap); }
 .tq-aui-said { margin: 2px 0 6px; color: var(--tq-secondary, #4d514b); }
 .tq-aui-said p { margin: 0 0 4px; }
 .tq-aui-unbacked { margin: 0 0 6px; font-size: 12px; color: var(--tq-warning, #8a6d2b); }

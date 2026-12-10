@@ -1,6 +1,6 @@
 """F28: search reaches the agent conversation - the owner's lines, the agent's answers, its drafts - never Taskuary's machinery."""
 from taskuary import search
-from taskuary.general import ASSISTANT_TYPE, BRIEF_ACTOR, SUMMARY_TYPE, USER_TYPE
+from taskuary.general import ASSISTANT_TYPE, BRIEF_ACTOR, USER_TYPE
 from taskuary.store import MemoryStore
 
 
@@ -14,7 +14,7 @@ def test_a_chat_only_word_is_found_under_a_title_hit_tagged_and_at_its_line():
     cid = s.add_comment(chat, 'agent', ASSISTANT_TYPE, 'The quokka room at the venue is free on Friday.')
     s.add_review({'TaskId': drafted, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Erin, the zephyrine invoice is attached.'})
     s.add_comment(hidden, BRIEF_ACTOR, USER_TYPE, 'quokka zephyrine brief')            # Taskuary's brief to the agent
-    s.add_comment(hidden, 'agent', SUMMARY_TYPE, '{"did": "quokka zephyrine"}')         # a turn's summary JSON
+    s.add_comment(hidden, 'agent', 'assistant_summary', '{"did": "quokka zephyrine"}')         # a turn's summary JSON
     h = [x for x in search.everything(s, 'quokka')['hits'] if x['type'] == 'task']
     assert [x['tid'] for x in h] == [titled, chat]
     c = h[1]

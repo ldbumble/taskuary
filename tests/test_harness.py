@@ -478,8 +478,8 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
     out, n, model = relay.masked(body.encode(), {})
     said = json.loads(out)['input'][1]['output']
     assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and 'unsupported' not in said
-    # ...one of Taskuary's own is said as there, not listed yet - never "no tool named calendar" (walk 29: "calendar tools are not connected")
-    assert 'no tool named' not in said and "it is Taskuary's" in said and f'{agenttools.NEXT_STEP}find_tools {{"query": "calendar", "run": {{its arguments}}}} runs it now' in said, said
+    # ...one of Taskuary's own is said as there, the call its own client did not pass on - never "no tool named calendar" (walk 29: "calendar tools are not connected")
+    assert 'no tool named' not in said and "is Taskuary's tool" in said and 'listed' not in said and f'{agenttools.NEXT_STEP}find_tools {{"query": "calendar", "run": {{its arguments}}}} runs it now' in said, said
     body = body.replace('mcp__taskuary__calendar', 'not_a_tool')
     said = json.loads(relay.masked(body.encode(), {})[0])['input'][1]['output']
     assert 'no tool named' in said and f'{agenttools.NEXT_STEP}find_tools' in said, said
@@ -523,9 +523,9 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
-    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
+    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off and the browser one line each of find_tools'."""
     from taskuary import agenttools
-    acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
+    acts, lines = {'propose', 'ask_owner', 'show'}, {'hand_over', 'browser'}     # ...and the view AGENTS.md names
     assert acts <= set(agenttools.CORE)
     road = {t['name']: t['inputSchema'] for t in agenttools.listing()}
     assert acts <= set(road) and all(n in road['find_tools']['properties']['query']['description'].split("Taskuary's other tools: ")[1].split(', ') for n in lines)

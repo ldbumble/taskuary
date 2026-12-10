@@ -120,14 +120,14 @@ def last_active(store):
 
 # A PRESS NEVER WAITS ON THE STORE (2026-10-23): the middleware wrote presence inline on the event loop, and store.lock is the one
 # writer connection's lock - a sync or a funnel write holding it held EVERY request behind one presence write (measured: a 2 s
-# hold made touch take 2 s). So a press is kept in memory at once and written only if the lock is free; otherwise the next
-# touch, press or quick_forever tick (flush) writes it, in order. last_active reads the kept ones, so nothing reads differently.
+# hold made touch take 2 s). So a press is kept in memory, and the next touch or quick_forever tick (flush) writes it, in order -
+# never the press itself, whose count of statements it was in or out of by who held the lock that instant. last_active reads the
+# kept ones, so nothing reads differently.
 _PRESS_LOCK = threading.Lock()
 
-def pressed(store, now: datetime = None) -> bool:
-    """The owner pressed something (server.owner_presence): never blocks on store.lock. True when it was written now."""
+def pressed(store, now: datetime = None) -> None:
+    "The owner pressed something (server.owner_presence): kept, never a statement on the press."
     with _PRESS_LOCK: store.__dict__.setdefault('_presses', []).append(now or datetime.now())
-    return flush(store, wait=False)
 
 def flush(store, wait: bool = True) -> bool:
     """Write the presses kept by pressed, oldest first, each as touch writes it. wait=False gives up at once on a held lock."""

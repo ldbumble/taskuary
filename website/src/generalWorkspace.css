@@ -1,5 +1,5 @@
 .tq-aui-thread { width: 100%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--tq-panel, #fbfaf7); color: var(--tq-text, #292824); }
-.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px 18px; box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
+.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px calc(var(--tq-working-row) + var(--tq-step-gap)); box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
 .tq-aui-welcome-copy { color: var(--tq-muted, #77766f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
@@ -54,14 +54,14 @@
 /* THE DOTS OVER THE CHAT'S FOOT, JUST ABOVE THE BOX (GeneralWorkspace DotsSlot): a host of no height, the dots standing over it - they take no
    room, so nothing in the chat moves as they come and go. Their strip is kept under the scroller, always, so they never cover a line */
 .tq-dots-host { position: relative; height: 0; }
-.tq-dots-host > .tq-aui-thinking { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 1; min-height: 22px; overflow: hidden; pointer-events: none; }
-[data-tq-canvas-item] .tq-dots-host > .tq-aui-thinking { bottom: calc(100% + 8px); }
-.tq-dots-under > .tq-aui-thinking { top: 0; bottom: auto; }
+.tq-dots-host > .tq-aui-thinking { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 1; min-height: var(--tq-working-row); overflow: hidden; pointer-events: none; }
+.tq-dots-under > .tq-aui-thinking { top: var(--tq-step-gap); bottom: auto; }
 .tq-dots-host button { pointer-events: auto; }          /* ...its Stop still pressed (the Assistant's answer on its way) */
 .tq-dots-host > .tq-aui-thinking .tq-aui-working-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* ...OUTSIDE THE SCROLLER, NOT AT THE END OF ITS CONTENT (task chat, 2026-12-08: a question card brought into view, its foot at the view's foot,
-   and the dots drew over its Dismiss): room inside the scroller is room only while it stands at its very end */
-.tq-aui-viewport:has(+ .tq-aui-footer > .tq-dots-host) { margin-bottom: 32px; }
+/* ...THE TASK CHAT'S WORKING ROW IS ITS NEXT STEP LINE (the owner, 2026-12-09: "i told you to fix this 10 times ... extra space"): its host ends
+   the transcript (GeneralWorkspace), the newest item ends flush on it, and the row hangs the step gap under it - in the scroller's own foot room,
+   which is the row's height, so its coming and going moves nothing */
+.tq-conv > :is(:last-child, :has(+ [data-tq-turn-unborn]:last-child)), .tq-conv > :last-child > .tq-aui-agent-body { margin-bottom: 0; padding-bottom: 0; }
 /* ...and EACH MESSAGE OF A TURN IS A PARAGRAPH (the owner, 2026-11-11, over three messages of one working turn: stacked as consecutive lines,
    0px between): a block of its words keeps a paragraph's room under it whatever comes next - more words, its steps, its answer - at work
    and at rest, in a fold too. The room is a paragraph's own inside one message (md.jsx `& p`) */
@@ -91,7 +91,7 @@
 .tq-aui-hint[data-tq-card-queue] { margin: 12px 0 6px; text-align: left; font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--tq-secondary, #5f5a50); }
 /* on the assistant canvas the room is the agent's answer, not the keyboard help (the owner, 2026-10-18); a closed chat's notice keeps its line */
 [data-tq-canvas-item] .tq-aui-footer { padding: 8px 14px 7px; }
-[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; padding: var(--tq-vp-top) 18px 2px; }
+[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; }
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {
@@ -157,8 +157,6 @@
 .tq-aui-arrived-earlier .tq-aui-arrived, .tq-aui-chat .tq-aui-arrived-earlier .tq-aui-arrived { max-width: none; width: auto; margin: 6px 0 0; padding: 0 0 0 8px; border: 0;
   border-left: 2px solid var(--tq-border, #d8d3c8); border-radius: 0; background: none; align-self: stretch; }
 .tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
-/* ...and the summary keeps its breath under the agent's own words when they are shown over it (AgentSummary's first head has no top margin) */
-.tq-aui-chat .tq-aui-agent-body > div:not(.tq-aui-summary) + .tq-aui-summary[data-tq-summary=open] { margin-top: 12px; }
 .tq-aui-user-head { justify-self: end; }
 .tq-aui-chat .tq-aui-user-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */

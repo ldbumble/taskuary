@@ -229,6 +229,17 @@ class RelatedIndexTests(unittest.TestCase):
         s.close()
 
 
+    def test_a_rows_operations_and_discussion_are_found_by_index_never_a_scan(self):
+        """His profile, 2026-12-09: every walk press read the row's operations (rulebook.recommended -> operations_for) and its discussion
+        (concierge._mirror) by scanning both tables whole - and every press adds to them. Each is an index lookup."""
+        s, _ = _file_store()
+        q = "SELECT * FROM operation WHERE (TargetKind='task' AND TargetId=?) OR (TargetKind='message' AND TargetId IN (?,?)) ORDER BY CreatedAt, rowid"
+        self.assertNotIn('scan operation', _plan(s, q, (4, 7, 9)))
+        for col in ('TaskId', 'MessageId'):
+            self.assertNotIn('scan discussion', _plan(s, f'SELECT * FROM discussion WHERE {col}=? ORDER BY Id', (4,)), col)
+        s.close()
+
+
 class SnapshotJoinTests(unittest.TestCase):
     def test_one_row_per_open_task_including_ones_with_no_mail(self):
         s = MemoryStore()
@@ -556,6 +567,22 @@ class OneReadPerRequestTests(unittest.TestCase):
             self.assertEqual(self.reads('task'), 1)
             self.s.update_task(self.tid, {'Title': 'Gail: October close'}, 'owner')
             self.assertEqual(self.s.get_task(self.tid)['Title'], 'Gail: October close', 'a write to its table is seen at once')
+
+    def test_one_setting_written_is_not_the_whole_table_read_again(self):
+        """The walk of 2026-12-10: a sync's progress line is a setting written at every phase, and each write let go of every kept setting -
+        the next reader of any setting read the whole table again (1,500 rows on his home), a /api/settings among them at a second."""
+        whole = lambda: len([q for q in self.seen if q.startswith('SELECT Name, Value FROM setting')])
+        self.s.set_setting('owner_name', 'Alex Doyle', 'owner')
+        self.assertEqual(self.s.get_setting('owner_name'), 'Alex Doyle'); n = whole()
+        for i in range(5):
+            self.s.set_setting('ingest_status', f'{{"state": "running", "phase": "{i}"}}', 'system')
+            self.assertEqual(self.s.get_setting('owner_name'), 'Alex Doyle')
+            self.assertEqual(self.s.get_setting('ingest_status'), f'{{"state": "running", "phase": "{i}"}}', 'the write itself is seen at once')
+        self.assertEqual(whole(), n, 'a write of one setting read every setting again')
+        self.s.set_setting('feed_days', 7, 'owner')                                   # ...not text as he wrote it: read back as the column keeps it
+        self.assertEqual(self.s.get_setting('feed_days'), '7')
+        self.s._exec("UPDATE setting SET Value='Alex D.' WHERE Name='owner_name'")    # ...and any other road's write is seen, as ever
+        self.assertEqual(self.s.get_setting('owner_name'), 'Alex D.')
 
     def test_a_table_a_trigger_writes_is_read_again(self):
         from taskuary.store import PROCESSING_DIRTY_TABLES

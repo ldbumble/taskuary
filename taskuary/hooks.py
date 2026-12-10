@@ -21,7 +21,6 @@ once it is trusted inside the TUI - which a pty never can be - so the session's 
 import json, os, re, subprocess, threading, time
 from pathlib import Path
 from loguru import logger
-from . import shipped
 
 HOOKED = ('claude', 'codex', 'devin', 'copilot')
 MARK = '/api/hooks/claude'
@@ -511,7 +510,7 @@ def _events(t, p: dict) -> None:
             close(('stalled',), 'the run spoke again')
             # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): a session with no question tool asks with the marker (selfclose.asks_in_words)
             from . import selfclose, turnend
-            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''), s=t, failed=bool(p.get('taskuary_failed')),
+            turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''),
                          worded=selfclose.asks_in_words(getattr(t, 'cli', ''), getattr(t, 'mode', 'full')))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
@@ -550,118 +549,6 @@ def _events(t, p: dict) -> None:
             elif str(p.get('reason') or 'other') not in SESSION_GOES_ON:
                 ws.record(st, tid, sid, 'disconnected', text=f"session ended ({p.get('reason') or 'other'})", source='hook')
     except Exception as e: logger.debug(f'worker event from hook skipped: {e}')
-
-
-# DID A HEADLESS TURN END SHORT? A general agent's CLI is not woken by work it left in the background, so a turn ending "I have
-# the mail side - I'm waiting for the app walkthrough to finish, then I'll write the brief" was filed as its answer, and the task
-# read "researcher answered · agent waiting on you" over a brief that would never come (the owner, 2026-10-21). What the turn's own
-# record says comes first (background.left: work it started still running, or all of it back) - "no model call where stored facts
-# already answer" (2026-11-10); only where it cannot tell does a light model read it - never a phrase list. It used to file such a turn as the run FAILING and end the session; the owner, 2026-11-05: "failure
-# means nothing to the user". Now it only says what the turn still waits on, to `then(why)` - the general agent wakes itself once to do it
-# (general.GeneralSession.wake). Nothing is recorded: the session stays open and the turn's answer stands.
-# ...asked as WHO MOVES NEXT (the recorded walk, 2026-11-11: "the reply went out; next I need her answers before I can research" was read
-# as unfinished, and the agent was woken to say "I can't finish this in this turn" under its own answer; the light model read a wait on a
-# third person as unfinished 4 times of 4 with the rule as an exception at the end, 0 of 5 with the question put this way)
-ENDED_SYSTEM = shipped.prompt('hooks-ended')
-ENDED_WANT = {'type': 'object', 'properties': {'unfinished': {'type': 'boolean'}, 'why': {'type': 'string'}, 'asks_secret': {'type': 'boolean'}},
-              'required': ['unfinished']}
-SECRET = '(asks for a sign-in)'      # the judge's word for an answer that asked the owner for a password: its agent is told how a sign-in is done
-_ENDED, _ENDED_MAX = {}, 256          # (sid, sha of the words) -> what it still waits on or '' - a Stop the spool replays costs nothing
-BACKGROUND = True          # the suite turns the read off its own thread (tests/conftest.py); `wait` still reads
-
-
-def waits_on(why: str) -> str:
-    "What the turn still waits on, as the wake says it back (general.WAKE) - the model's why may begin \"waiting for ...\" itself."
-    return re.sub(r'^\s*(still\s+)?waiting\s+(on|for)\s+', '', str(why or ''), flags=re.I) or 'work of its own'
-def ended_short(why: str) -> str: return f"it ended its turn still waiting on {waits_on(why)}"
-
-
-def held_for(store, tid: int, sid: str) -> bool:
-    "A step of this session waiting on the task for the owner's Approve or Dismiss."
-    from . import agentdesktop, workerstate as ws
-    # ...and a desktop press the owner was told is ready in the app (agentdesktop.ready)
-    if any(str(r.get('RequestId') or '').startswith(agentdesktop.READY) for r in ws.open_requests(ws.events(store, tid, sid))): return True
-    for r in store._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)):
-        try: d = json.loads(r.get('DraftText') or '{}')
-        except ValueError: continue
-        if isinstance(d, dict) and d.get('sid') == sid: return True
-    return False
-
-
-# ...and never on a turn its own summary says is finished (the owner, 2026-11-09: a complete answer "ready for your Mark done" went back to
-# "Working on this..." by itself). Only the turn's own nothing_left is taken as read: whether what is left is just the owner's press is the
-# judge's call (ENDED_SYSTEM says so), never a word list
-def finished(summ) -> bool: return isinstance(summ, dict) and summ.get('nothing_left') is True
-def left_for_send(summ) -> bool: return isinstance(summ, dict) and bool(summ.get('drafted'))
-def on_him(summ) -> bool: return isinstance(summ, dict) and any(str(x or '').strip() for x in summ.get('on_you') or [])
-def waits_on_him(store, tid: int) -> bool:
-    """A CARD OF ANY KIND WAITS FOR HIS PRESS OR ANSWER on the task (card.waiting - a letter, an act, a post, the landing question, the agent's
-    question, a step on a page): he moves next, a stored fact. Walk 22, 2026-11-25 (Codex): only a letter counted, so a turn that raised a post
-    card and stopped was read as short and woken - it "checked whether Taskuary kept the draft" and wrote a second answer under its own card."""
-    from . import card
-    return any(c['state'] == 'pending' for c in card.waiting(store, int(tid)))
-def checks_back(store, tid: int) -> bool:
-    """THE TASK'S AGENT IS ON THE CLOCK: a check-back stands on the task (checkback.of_task), whichever turn set it. Taskuary wakes its agent
-    when that comes due - so "I'll check back in two days" is no turn that ended short. Recorded on the real CLI, 2026-11-13: two emails went,
-    the agent set its check-back, and was woken ten seconds later to report that nobody had answered yet. And walk 14, 2026-11-24: a turn that
-    leaned on the check-back set two turns earlier ("I'll check Friday 9 a.m.") was read as short - only a check-back of THIS turn counted -
-    and woken with "Nothing wakes you once a turn ends" under "Checks back Fri 9 AM"; it kept its turn open and polled the mail for 16 minutes."""
-    from . import checkback
-    return bool(checkback.of_task(store.get_task(int(tid))))
-
-
-def judge_ended(store, tid: int, sid: str, said: str, brain=None, wait: bool = False, then=None, summ=None, jobs=None):
-    """Read a headless turn's last message for work it left unfinished; hand `then` what it still waits on, when it did - never a failure.
-    `summ`: the turn's own summary - one that says it is finished (nothing_left) is never read. `jobs`: what the turn's record says of the
-    work it put aside (background.left) - still running wakes it, [] (all back) does not, and only None leaves it to the model."""
-    import hashlib
-    from . import background
-    if finished(summ): return
-    # ...NOR ONE THAT LEFT A LETTER FOR THE OWNER'S SEND, by its own record (the summary's `drafted`): a person moves next - the rule the
-    # judge is asked to apply, answered here by a stored fact, with no model call. The owner's live task, 2026-11-13: a turn rewrote the
-    # reply and said one thing on it was still his; the model read that as asking him for a sign-in, the answer was taken back and its
-    # agent woken with "you asked for a password" - and came back with a second letter to the same person under the first. Work the turn
-    # itself put aside and that still runs (`jobs`) wakes it as before
-    # ...NOR ONE WHOSE TASK HAS A CHECK-BACK STANDING (checks_back): its return is on the clock, a stored fact, and no wake before it is due
-    # ...NOR WHILE A CARD STILL WAITS ON HIM, whichever turn left it and whatever its kind (waits_on_him): recorded on the real CLI, 2026-11-13 -
-    # he sent the first of two emails, the agent said the second "hasn't been sent yet", the model read that as unfinished and it was woken
-    # to answer "Only you can send the email. Nothing else is needed from me"
-    # ...NOR ONE WHOSE SUMMARY LEFT A STEP ON HIM (its on_you): he moves next, by the turn's own record - on the Codex road each such read was a
-    # whole `codex` session of its own, started beside the turn (the walk, 2026-11-21)
-    if jobs is None and (left_for_send(summ) or on_him(summ) or checks_back(store, tid) or waits_on_him(store, tid)): return
-    key = (str(sid), hashlib.sha1(said.encode('utf-8', 'replace')).hexdigest())
-    def go():
-        from . import workerstate as ws
-        if jobs is not None: why = background.summary(jobs)
-        elif key in _ENDED: why = _ENDED[key]
-        else:
-            try:
-                from .llm import build_llm, ask_json
-                b = brain or build_llm(store, job='judge')
-                if not b: return
-                v = ask_json(b, ENDED_SYSTEM, f"THE AGENT'S LAST MESSAGE:\n{said[-4000:]}", want=ENDED_WANT, need=('unfinished',)).data or {}
-            except Exception as e: logger.debug(f'turn-end judge skipped for {sid}: {e}'); return
-            if not isinstance(v, dict) or not isinstance(v.get('unfinished'), bool): return
-            why = SECRET if v.get('asks_secret') is True else (' '.join(str(v.get('why') or '').split())[:300] or 'work of its own') if v['unfinished'] else ''
-            if len(_ENDED) >= _ENDED_MAX: _ENDED.pop(next(iter(_ENDED)))
-            _ENDED[key] = why
-        logger.debug(f'turn-end judge for task {tid}: {why or "finished"}')
-        if not why: return
-        # ...and a turn that ended on a step held for the owner's Approve (shellgate, browsergate) is waiting on them, not short: it read
-        # "Failed - it ended its turn still waiting on the owner to press Approve" with Try again over the held delete (2026-11-03)
-        if held_for(store, tid, sid): return
-        # ...only while that turn is still the newest word: the owner may have written since
-        evs = [e for e in ws.events(store, tid, sid) if e['Kind'] not in ws.NOTES]
-        if not evs or evs[-1]['Kind'] != 'turn_end' or evs[-1].get('Text') != said[:4000]: return
-        if then:
-            try:
-                if why == SECRET:
-                    from . import browserview
-                    then('', browserview.ASKED_SECRET, said)
-                else: then(waits_on(why))
-            except Exception as e: logger.debug(f'task {tid}: the agent was not woken after its short turn - {e}')
-    if wait: return go()
-    if BACKGROUND: threading.Thread(target=go, daemon=True, name=f'turn-end-judge-{sid}').start()
 
 
 def _cli(t) -> str:
@@ -916,15 +803,46 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
     the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
     where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
+    import contextlib
     from . import presswait
-    tok = presswait.RAISED.set(raised := [])
-    try: out = _browser(payload, sid, task, own)
-    finally: presswait.RAISED.reset(tok)
-    # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
-    # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
-    # call's answer (pressed); a shell line's own wait carries its token instead
-    if raised and out and not out.get('wait') and (t := _gated(payload, sid, task)) is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
-    return out
+    from .agenttools import ahead, in_line
+    # ...ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): made while a card of its task waits,
+    # it is not judged yet (`behind`: it waits on the permits' threads, behind) - else the line is its own while it is judged and its card filed
+    t, st = _gated(payload, sid, task), contextlib.ExitStack()
+    was = ahead(t.store, t.task_id, _own(payload, t)) if t is not None and getattr(t, 'store', None) else []
+    if t is not None and getattr(t, 'store', None) and st.enter_context(in_line(t.store, t.task_id, _gone(t), wait=False, own=_own(payload, t))) is None:
+        return {'behind': was, 'wait_behind': True, 'task': int(t.task_id)}
+    try:
+        tok = presswait.RAISED.set(raised := [])
+        try: out = _browser(payload, sid, task, own)
+        finally: presswait.RAISED.reset(tok)
+        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
+        # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
+        # call's answer (pressed); a shell line's own wait carries its token instead
+        if raised and out and not out.get('wait') and t is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
+        return out
+    finally: st.close()
+OURS = ('wait', 'hold', 'task', 'behind', 'wait_behind')     # ...what an answer of browser() carries for its own road, never the CLI's to read
+def _gone(t): return lambda: getattr(t, 'alive', True) is False
+def _own(payload, t):
+    "in_line's `own` for this hook's call: the standing card of its same command (shellgate.same_call)."
+    from .shellgate import same_call
+    cmd = str((payload.get('tool_input') or {}).get('command') or '')
+    return lambda c: same_call(c, getattr(t, 'sid', ''), cmd)
+def behind(payload: dict, sid: str = '', task: str = '', own: bool = False, was=()) -> dict:
+    """A call of ours made while a card of its task waited, on the permits' threads: once that card is settled it is judged as any call is
+    (browser) and, held, waits at its own card (pressed) - or is denied, not run, where the card before it ended in his no or a press that
+    failed, or its turn was over first. `was`: the cards browser() found ahead of it."""
+    from . import gate
+    from .agenttools import in_line
+    t = _gated(payload, sid, task)
+    if t is None or not getattr(t, 'store', None): return {}
+    cmd = str((payload.get('tool_input') or {}).get('command') or '')
+    with in_line(t.store, t.task_id, _gone(t), f"`{cmd[:200]}`" if cmd else str(payload.get('tool_name') or 'That step'), own=_own(payload, t), behind=was) as no:
+        if no: return gate.deny(no.words)
+        out = browser(payload, sid, task, own)              # ...the line is this call's already (in_line: what it calls inside is its own)
+        if out and (out.get('wait') or out.get('hold')): return pressed(payload, out.get('wait'), out, sid, task)
+        return out
 def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
     from . import gate, readgate, shellgate
     tool, inp = str(payload.get('tool_name') or ''), payload.get('tool_input') or {}
@@ -954,7 +872,7 @@ def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = ''
     stays for his press to run the step later."""
     from . import gate, presswait, readgate
     t = _gated(payload, sid, task)
-    bare = {k: v for k, v in held.items() if k not in ('wait', 'hold', 'task')}
+    bare = {k: v for k, v in held.items() if k not in OURS}
     if held.get('hold'):
         # ...HIS PRESS DID IT (his click, his outside call): what came of it is this call's answer - the CLI never runs it a second time
         from .agenttools import wait_for

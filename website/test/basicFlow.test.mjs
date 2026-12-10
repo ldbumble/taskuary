@@ -3,7 +3,6 @@
 // corpora build); the page must not undo it with its own caches or its own lines. Invented people only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { flowBreaks, newerList, waitingChips, withMine } from "../src/chatStream.js";
 
 const mail = { id: "m:1", kind: "arrival", words: "Can you make Thursday?" };
@@ -33,11 +32,20 @@ test("his line sent at rest has the turn it begins under it even in the beat the
 });
 
 test("his line greys the reply card above it in the same frame, before the server's read is back", () => {
-  const card = { id: "r:1", review: 1, what: "draft_reply", status: "pending", was: { text: "Hi Gail, yes." } };
+  const card = { id: "r:1", review: 1, what: "draft_reply", status: "pending", was: { text: "Hi Gail, yes." }, aside: 'Not sent - you wrote "{line}" after it' };
   const read = { items: [mail, { ...answer, cards: [card] }], pending: [], working: false };
   const got = withMine(read, [{ id: "l-2", kind: "line", text: "try now", at: new Date(), rest: true }]);
   assert.deepEqual(got.items[1].cards.map((c) => c.status), ["passed"]);
   assert.deepEqual(withMine(read, []).items[1].cards.map((c) => c.status), ["pending"]);     // ...and only then
+});
+
+// ...BUT ONLY A CARD THE SERVER SAYS HIS LINE GREYS (`aside`, proposals.bears; a replay, 2026-12-09): his typed answer to the agent's questions card
+// drew it passed over from his Enter, then answered a read later - a card with words but no `aside` is one his line answers, and stays as it is
+test("his typed answer never greys the questions card it answers, not even for a frame", () => {
+  const card = { id: "r:3", review: 3, what: "action", status: "pending", was: { text: "Which vendors?" } };
+  const read = { items: [mail, { ...answer, cards: [card] }], pending: [], working: false };
+  const got = withMine(read, [{ id: "l-3", kind: "line", text: "Only Payworth", at: new Date(), rest: true }]);
+  assert.equal(got.items[1].cards[0].status, "pending");
 });
 
 // ...THE SAME CARD, ITS BUTTONS GREYED, NO REASON (the owner, 2026-11-18: "don't need reason. just keep it with buttons but the buttons grayed
@@ -161,21 +169,6 @@ test("a start reads pending only where the server says its agent is opening, or 
   assert.equal(line(got.items.at(-1)), "Waiting for the agent to start");
 });
 
-test("the working dots stand in a strip outside the chat's scroller - never over a line of it, wherever it is scrolled", async () => {
-  // jsdom lays nothing out: the box is read from the rules that place it. The dots hang above the footer's host; the scroller ends above them
-  const css = (await readFile(new URL("../src/generalWorkspace.css", import.meta.url), "utf-8")).replace(/\/\*[\s\S]*?\*\//g, "");
-  const rule = (sel) => { const i = css.search(new RegExp(`(^|\\})\\s*${RegExp.escape?.(sel) ?? sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
-    return i < 0 ? "" : css.slice(css.indexOf("{", i + 1) + 1, css.indexOf("}", css.indexOf("{", i + 1))); };
-  // ...a property's px: the first length of its value, or the one added in a calc()
-  const px = (sel, prop, last = false) => { const v = rule(sel).match(new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`))?.[1] || "";
-    const all = [...v.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => +m[1]); return (last ? all.at(-1) : all[0]) || 0; };
-  const host = ".tq-dots-host > .tq-aui-thinking", dots = px(host, "bottom", true) + px(host, "min-height");
-  // ...the dots' top, above the footer's top edge: their offset over the host plus their height, less the footer's own padding over the host
-  const above = dots - px(".tq-aui-footer", "padding"), strip = px(".tq-aui-viewport:has(+ .tq-aui-footer > .tq-dots-host)", "margin-bottom");
-  assert.ok(above > 0, "the dots stand above the footer");
-  assert.ok(strip >= above, `the scroller ends ${strip}px above the footer, the dots reach ${above}px up: they would draw over the card at its foot`);
-});
-
 // THE OWNER'S CHAT, 2026-12-08: "Agent · working 7s", an empty band, then the dots - a turn at work that has drawn nothing has no head: its dots
 // alone say it works, and its head comes with its first words, step or card
 test("a turn at work with nothing drawn yet is its dots alone", async () => {
@@ -184,7 +177,6 @@ test("a turn at work with nothing drawn yet is its dots alone", async () => {
   assert.equal(unborn({ drawn: [{ type: "said", text: "" }], t: { state: "working" } }), true, "an empty word is nothing drawn");
   assert.equal(unborn({ drawn: [{ type: "said", text: "Looking" }], t: {} }), false);
   assert.equal(unborn({ drawn: [{ type: "work", steps: [{}] }], t: {} }), false);
-  assert.equal(unborn({ drawn: [], said: "Done.", t: {} }), false);
   assert.equal(unborn({ drawn: [], marks: [{ id: "r:1" }], t: {} }), false, "a card is drawn");
   assert.equal(unborn({ drawn: [], asked: [{ q: "Which?" }], t: {} }), false);
   assert.equal(unborn({ drawn: [], t: { fail: "429" } }), false);

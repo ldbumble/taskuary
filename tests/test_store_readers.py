@@ -424,8 +424,8 @@ def test_a_build_reads_each_setting_once_and_its_own_write_fresh(s):
 
 def test_the_settings_are_read_again_only_after_a_setting_is_written(s, tmp_path):
     """The owner's restart, 2026-12-08: a task open and the rail read the whole settings table - 1,500 rows, 400 KB - again and again, 45-71%
-    of 6-8 s requests. The settings are kept until one is written - through set_setting, a write of its own, or another process - and a
-    read in between is a look at their write count; another process's, at most once a KEPT_LOOK (here every read)."""
+    of 6-8 s requests. The settings are kept until one is written - a write of its own or another process's reads them again, set_setting changes
+    its own entry in what is kept - and a read in between is a look at their write count; another process's, at most once a KEPT_LOOK (here every read)."""
     import sqlite3 as sq
     s.KEPT_LOOK = 0
     s.set_setting('owner_email', 'alex@northwind.example', 'owner'); s.set_setting('team_domains', 'northwind.example', 'owner')
@@ -447,7 +447,11 @@ def test_the_settings_are_read_again_only_after_a_setting_is_written(s, tmp_path
     first['owner_email'] = 'a caller edited its copy'
     assert s.get_setting('owner_email') == 'alex@northwind.example'
     s.set_setting('owner_email', 'erin@northwind.example', 'owner')
-    assert s.get_setting('owner_email') == 'erin@northwind.example' and len(scans) == 2
+    # ...one setting written is that one entry changed, never the table read again (the walk of 2026-12-10: a sync's progress line, written
+    # at every phase, had every reader read all of it again); a write by any other road reads it again, as ever
+    assert s.get_setting('owner_email') == 'erin@northwind.example' and len(scans) == 1
+    s._exec("UPDATE setting SET Value='ray@northwind.example' WHERE Name='owner_email'")
+    assert s.get_setting('owner_email') == 'ray@northwind.example' and len(scans) == 2
     peer = sq.connect(str(tmp_path / 'readers.db')); peer.execute("UPDATE setting SET Value='gail@northwind.example' WHERE Name='owner_email'"); peer.commit(); peer.close()
     assert s.get_setting('owner_email') == 'gail@northwind.example', "another process's write moves it too"
     peer = sq.connect(str(tmp_path / 'readers.db')); peer.execute("DELETE FROM setting WHERE Name='team_domains'"); peer.commit(); peer.close()

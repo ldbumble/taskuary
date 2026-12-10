@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import general, server, terminal, workerstate as ws, turnend
 from taskuary.store import MemoryStore
-from tests.test_general_turn_ends_short import a_claude, researcher, turn
+from tests.general_turns import a_claude, researcher, turn
 
 REPLY = 'Hi Paula,\n\nThe announcement reads well. Two fixes before Monday: the date, and the link.\n\nBest,\nAlex'
 
@@ -38,6 +38,18 @@ class TheBoardCardShowsTheAnswerTests(unittest.TestCase):
         card = next(r for r in rows if r['TaskId'] == tid)
         self.assertTrue(card['said'].startswith('Hi Paula,'))
         self.assertEqual(card['said'], ws.status(s, tid)['said'])
+
+
+class TheCliFinishesInItsTurnTests(unittest.TestCase):
+    def test_background_work_is_off_for_a_headless_turn_and_nothing_wakes_it_after_its_answer(self):
+        "A headless CLI is not woken by work it left in the background, so its turn runs with background work - and its own memory folder - off."
+        from taskuary import clis
+        s = MemoryStore(); a_claude(self)
+        seen = turn(s, researcher(s), "I have the mail side. I'm waiting for the app walkthrough to finish, and then I'll write the brief.")
+        self.assertEqual(seen['env'].get('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS'), '1')
+        self.assertEqual(seen['env'].get('CLAUDE_CODE_DISABLE_AUTO_MEMORY'), '1')
+        self.assertEqual(clis.HEADLESS_ENV, {'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS': '1', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY': '1'})
+        self.assertEqual(len(seen['prompts']), 1, 'one turn: no reading of its words starts another')
 
 
 if __name__ == '__main__': unittest.main()

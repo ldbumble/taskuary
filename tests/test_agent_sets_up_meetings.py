@@ -28,7 +28,7 @@ def test_the_agent_answers_an_invite_with_a_new_time_and_only_the_press_tells_th
     g = Fake()
     with mock.patch.object(server, 'store', s), mock.patch.object(calwrite, 'busy', return_value=BUSY), mock.patch.object(calwrite, 'requests', g):
         got, bad = call(tid, 'answer_invite', answer='propose', note='Budget review runs then - would this work?')
-        assert not bad and got['ok'] and 'Nothing reaches the calendar' in got['says'] and g.calls == []
+        assert not bad and got.get('review') and g.calls == []
         e = env(s, got['review'])
         assert (e['act'], e['to']) == ('propose', [ERIN]) and e['new_start'] and not calwrite.clashes(s, e['new_start'], e['new_end'], events=BUSY)
         assert s.get_review(got['review'])['DraftText'] == 'Budget review runs then - would this work?'
@@ -51,7 +51,7 @@ def test_a_meeting_the_agent_sets_up_is_an_invite_card_with_a_teams_link_sent_on
     with mock.patch.object(server, 'store', s), mock.patch.object(calwrite, 'busy', return_value=BUSY), \
             mock.patch.object(calwrite, 'their_busy', return_value=([], [ERIN], [])), mock.patch.object(calwrite, 'requests', g):
         got, bad = call(tid, 'set_up_meeting', **{'with': [ERIN], 'title': 'Q4 review', 'minutes': 30, 'note': 'Walking the Q4 numbers.'})
-        assert not bad and got['ok'] and got['link'] == 'Teams' and g.calls == []
+        assert not bad and got.get('review') and g.calls == []
         rv = s.get_review(got['review']); e = env(s, got['review'])
         assert rv['TaskId'] == tid and (e['act'], e['to'], e['link']) == ('schedule', [ERIN], 'Teams')
         assert not calwrite.clashes(s, e['start'], e['end'], events=BUSY)
@@ -115,7 +115,7 @@ def test_a_dashboard_is_shared_on_the_chat_the_person_wrote_on():
     with mock.patch.object(server, 'store', s):
         got, bad = call(tid, 'share', report=sid, to='Gail Moreno', text='Hi Gail - vendor spend is a dashboard now.')
         nope, bad2 = call(tid, 'share', report=9999, to='Gail Moreno', text='Hi')
-    assert not bad and got['via'] == 'chat' and 'Nothing is sent' in got['says']
+    assert not bad and got.get('review')
     rv = s.get_review(got['review'])
     assert rv['Status'] == 'pending' and rv['DraftText'].startswith('Hi Gail') and env(s, got['review'])['share'] == {
         'report': sid, 'title': 'Vendor spend, weekly', 'to': 'Gail Moreno'}
@@ -146,7 +146,7 @@ def test_a_guessed_invitee_goes_on_the_invite_and_the_card_says_so():
     with mock.patch.object(server, 'store', s), mock.patch.object(calwrite, 'busy', return_value=BUSY), \
             mock.patch.object(calwrite, 'their_busy', return_value=([], [guess], [])), mock.patch.object(calwrite, 'requests', Fake()):
         got, bad = call(tid, 'set_up_meeting', **{'with': [guess], 'title': 'Q4 review', 'guessed': [guess]})
-    assert not bad and got['ok'] and 'guessed, check before Send: ' + guess in s.get_review(got['review'])['Reason']
+    assert not bad and got.get('review') and 'guessed, check before Send: ' + guess in s.get_review(got['review'])['Reason']
 
 
 def test_a_meeting_for_next_week_is_offered_next_weeks_days_and_raised_again_it_is_never_a_dead_end():
@@ -165,13 +165,13 @@ def test_a_meeting_for_next_week_is_offered_next_weeks_days_and_raised_again_it_
     ask = {'with': ['ray@northwind.example'], 'title': 'Meeting next week', 'within': 'next week', 'note': 'Could we meet for 30 minutes next week?'}
     with mock.patch.object(server, 'store', s):
         first, bad = call(tid, 'set_up_meeting', **ask)
-        assert not bad and first['ok'], first
+        assert not bad and first.get('review'), first
         mon = date.today() + timedelta(days=7 - date.today().weekday())
         days = {(mon + timedelta(days=i)).strftime('%b %#d' if __import__('os').name == 'nt' else '%b %-d') for i in range(5)}
         assert all(any(d in line for d in days) for line in s.get_review(first['review'])['DraftText'].splitlines() if line.startswith('- ')), s.get_review(first['review'])['DraftText']
         # ...the same meeting again is the card that stands (a letter is new only with other words, or `replaces` - the card-tool design)
         again, bad = call(tid, 'set_up_meeting', **ask)
-        assert not bad and again['ok'] and again['review'] == first['review'], again
+        assert not bad and again['review'] == first['review'], again
     done = next(i for i in slots.all_(s, tid) if i.get('rid') == first['review'])
     s.tick_checklist_item(tid, done['id'], True, 'owner')
     # ...and a letter on a line already done is a new card of its own, never a refusal
@@ -193,7 +193,7 @@ def test_with_no_calendar_a_meeting_is_an_email_proposing_the_time_and_a_person_
         assert bad and 'note' in said and not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,))
         got, bad = call(tid, 'set_up_meeting', **{'with': ['Paula'], 'title': 'Printing', 'start': '2030-12-04 10:00', 'end': '2030-12-04 10:30',
                                                   'note': 'Could we meet about the printing contract?'})
-    assert not bad and got['ok'] and got['by'] == 'email' and got['to'] == ['paula@northwind.example'], got
+    assert not bad and got.get('review'), got
     rv = s.get_review(got['review'])
     assert rv['TaskId'] == tid and json.loads(rv['Deliver'])['to'] == ['paula@northwind.example']
     assert rv['DraftText'].startswith('Could we meet about the printing contract?') and 'Wed Dec 4' in rv['DraftText']

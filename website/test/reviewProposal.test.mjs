@@ -291,7 +291,7 @@ test("a save-as-routine card shows the script whole and read-only, with when it 
 });
 
 test("an act whose press failed is a settled card with its error, never a waiting one to press again", async () => {
-  // the owner, 2026-11-16: no Try again - the card says what happened, its agent is woken with it (general.failed) and sets up what goes next
+  // the owner, 2026-11-16: no Try again - the card says what happened, its agent hears it (verdicts.told) and sets up what goes next
   const { decidedAsk } = await import("../src/reviewProposal.js"), { isFailed: failedAsk } = await import("../src/cardView.js");
   const rv = { Kind: "action", Status: "superseded", ActError: "attempt to write a readonly database. The agent was told and goes on from there.",
     DraftText: JSON.stringify({ action: "run_tool", type: "database", query: "INSERT INTO ledger VALUES (3)" }) };

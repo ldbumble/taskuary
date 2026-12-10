@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { forgetTasks, heldSteps, heldTask, keepTask, openRead, prefetchTask } from "../src/taskDetail.js";
 
 const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
-// the server's one open read (server.task_open): {task: the task's own read, conversation: its chat's list, chat: its agent's state}
-const opened = (id, more = {}) => ({ data: { task: { task: { TaskId: id, DoneWhen: id === 9 ? "booked" : "" } }, conversation: { rev: `r${id}`, items: [], pending: [] },
-  chat: { messages: [], providers: [] }, ...more } });
+// the server's one open read (server.task_open): {task: the task's own read, conversation: its chat's one list - with its agent's state, `chat`}
+const CHAT = { messages: [], providers: [] };
+const opened = (id, more = {}) => ({ data: { task: { task: { TaskId: id, DoneWhen: id === 9 ? "booked" : "" } }, conversation: { rev: `r${id}`, items: [], pending: [], chat: CHAT }, ...more } });
 const fake = (calls) => ({ get: async (url) => { calls.push(url); const id = Number(url.split("/")[3]);
   return url.endsWith("/steps") ? { data: { steps: [{ id: 1, text: "Book the room" }] } } : url.endsWith("/open") ? opened(id) : { data: { data: [] } }; } });
 
@@ -20,12 +20,12 @@ test("opening a task is one read: its task, its chat and its agent's state held 
   assert.equal(heldTask(4), null);
   await prefetchTask(api, 4); await prefetchTask(api, 4); await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls.filter((u) => u.startsWith("/api/tasks/4")), ["/api/tasks/4/open"], "one read per task while it is fresh - nothing beside it");
-  assert.ok(calls.includes("/api/terminals"), "the sessions come with it");
+  assert.ok(!calls.includes("/api/terminals"), "its session comes in that read too: no list of every session asked beside it");
   // ...and never its waiting room: the view no longer draws it, and its own 3 s poll read it in series behind every task read (2026-10-26)
   assert.ok(!calls.some((u) => u.endsWith("/waitroom")), "no waiting room read for a view that draws none");
   assert.equal(heldTask(4).task.TaskId, 4);
   assert.equal(openRead(4, "conv").rev, "r4", "its chat's list is in hand: the view asks it no second time");
-  assert.deepEqual(openRead(4, "chat").providers, [], "...and its agent's state");
+  assert.deepEqual(openRead(4, "conv").chat.providers, [], "...and its agent's state, in the same list");
   await prefetchTask(api, 9); await new Promise((r) => setTimeout(r, 0));
   assert.equal(heldSteps(9)[0].text, "Book the room");
   keepTask(9, { task: { TaskId: 9, DoneWhen: "booked", Title: "newer" } });
@@ -43,14 +43,14 @@ test("opening a task is one read: its task, its chat and its agent's state held 
 test("a chat read ahead is in hand once the open read has landed, and is waited for till then", async () => {
   forgetTasks();
   const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
-  let land; const got = opened(8, { conversation: { rev: "r2", items: [{ id: "a:8", kind: "line" }], pending: [] } });
+  let land; const got = opened(8, { conversation: { rev: "r2", items: [{ id: "a:8", kind: "line" }], pending: [], chat: CHAT } });
   const api = { get: (url) => (url.endsWith("/open") ? new Promise((r) => { land = () => r(got); }) : Promise.resolve({ data: { data: [] } })) };
   prefetchTask(api, 8); await new Promise((r) => setTimeout(r, 0));
   const p = aheadChat(8); let chat = "out";
   p.then((d) => { chat = d; }); await new Promise((r) => setTimeout(r, 0));
   assert.equal(chat, "out", "on its way: waited for, never asked beside");
   land(); await p;
-  assert.equal(chat, got.data.chat); assert.equal(heldConversation(8).rev, "r2");
+  assert.equal(chat, got.data.conversation); assert.equal(heldConversation(8).rev, "r2");
 });
 
 // ...AND A WRITE TO THE TASK DOES NOT TAKE ITS CHAT'S FIRST PAINT AWAY (the bug hunt, 2026-11-12): a job just made and started writes to its
@@ -58,8 +58,8 @@ test("a chat read ahead is in hand once the open read has landed, and is waited 
 // read it all again. The task's own read is let go (its buttons must never be drawn stale); its chat is drawn from what was read and read again
 test("a write lets the task's read go, but its chat's first paint stays - still awaited, still drawn - for a few seconds", async () => {
   forgetTasks();
-  const { aheadChat, heldChat, heldConversation } = await import("../src/taskDetail.js");
-  let land; const got = (id) => opened(id, { conversation: { rev: "r3", items: [{ id: "a:5", kind: "line" }], pending: [] } });
+  const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
+  let land; const got = (id) => opened(id, { conversation: { rev: "r3", items: [{ id: "a:5", kind: "line" }], pending: [], chat: CHAT } });
   const api = { get: (url) => (url === "/api/tasks/5/open" ? new Promise((r) => { land = () => r(got(5)); })
     : Promise.resolve(url.endsWith("/open") ? got(Number(url.split("/")[3])) : { data: { data: [] } })) };
   prefetchTask(api, 5); await new Promise((r) => setTimeout(r, 0));
@@ -71,10 +71,36 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
   assert.equal(openRead(5, "conv"), null, "...but is no newest word: the view reads it again");
   keepTask(5, { task: { TaskId: 5, Title: "read again" } });                           // the view's own read of the task, kept since
   assert.equal(heldConversation(5)?.rev, "r3", "a task read kept after the write does not hide it");
-  assert.equal(heldChat(5).providers.length, 0);
+  assert.equal(heldConversation(5).chat.providers.length, 0);
   // ...and a write that names no task (an act, a sync) the same: the chat's first paint stays, the task's read goes
   prefetchTask(api, 6); await new Promise((r) => setTimeout(r, 0)); forgetTasks();
   assert.equal(heldTask(6), null); assert.equal(heldConversation(6)?.rev, "r3");
+});
+
+// A SLOW READ IS STILL THE READ (the walk of 2026-12-10, twenty arrivals and several agents at work, opens at 3-12 s): the windows a read was
+// judged by were counted from when it was ASKED, so an open slower than them was thrown away as it landed and its chat read again behind it -
+// a rail row pressed drew nothing for 20 s; and each write to a task whose read was on its way started another open beside it
+test("an open the server took long over is drawn as it lands and asked no second time; a write meanwhile starts no read beside it", async () => {
+  forgetTasks();
+  const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
+  const clock = Date.now; let t = clock(); Date.now = () => t;
+  try {
+    const lands = [], calls = [], got = (id) => opened(id, { conversation: { rev: "r7", items: [{ id: `a:${id}`, kind: "line" }], pending: [], chat: CHAT } });
+    const api = { get: (url) => { calls.push(url); return url.endsWith("/open") ? new Promise((r) => { lands.push(() => r(got(Number(url.split("/")[3])))); }) : Promise.resolve({ data: { data: [] } }); } };
+    const opens = () => calls.filter((u) => u.endsWith("/open"));
+    const p = prefetchTask(api, 7); t += 9000; lands[0](); await p; await aheadChat(7); await new Promise((r) => setTimeout(r, 0));
+    assert.equal(openRead(7, "conv")?.rev, "r7", "nine seconds on its way: still the open's own read, its chat asked no second time");
+    prefetchTask(api, 3); await new Promise((r) => setTimeout(r, 0));
+    forgetTasks(3); t += 9000;                                                    // ...a write to it, and the read still out long after
+    prefetchTask(api, 3); prefetchTask(api, 3, true);                             // the pointer, the press, the rail's own read
+    assert.deepEqual(opens(), ["/api/tasks/7/open", "/api/tasks/3/open"], "one read of it on its way, never a second beside it");
+    const c = aheadChat(3); assert.ok(c, "...waited for, however long it takes");
+    lands[1](); await c;
+    assert.equal(heldConversation(3)?.rev, "r7", "its chat paints as it lands");
+    assert.equal(openRead(3, "conv"), null, "...and is no newest word: something was written since it was asked");
+    prefetchTask(api, 3); assert.equal(opens().length, 3, "landed: the write is one read more");
+    lands[2]();
+  } finally { Date.now = clock; forgetTasks(); }
 });
 
 // THE RAIL WALK (2026-11-12): a read that answered with no chat left it "still on the way" for the whole two minutes it is held, so Next onto a
@@ -82,7 +108,7 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
 test("an open read that answered with no chat is no longer ahead: the view draws the task at once", async () => {
   forgetTasks();
   const { aheadChat } = await import("../src/taskDetail.js");
-  const api = { get: (url) => Promise.resolve(url.endsWith("/open") ? { data: { task: { task: { TaskId: 9, Kind: "coding" } }, conversation: null, chat: null } } : { data: { data: [] } }) };
+  const api = { get: (url) => Promise.resolve(url.endsWith("/open") ? { data: { task: { task: { TaskId: 9, Kind: "coding" } }, conversation: null } } : { data: { data: [] } }) };
   await prefetchTask(api, 9); await new Promise((r) => setTimeout(r, 0));
   assert.equal(aheadChat(9), null, "answered, even with no chat: nothing to wait for");
   assert.equal(heldTask(9).task.TaskId, 9, "...and the task's own read is drawn from its first frame");
@@ -94,43 +120,42 @@ test("a failed read ahead holds nothing, so the view reads it itself", async () 
   assert.equal(heldTask(5), null);
 });
 
-test("a task's session is held with it: unknown until read, null for a task no agent holds", async () => {
-  const { heldTerm, keepTerms } = await import("../src/taskDetail.js");
+// ...ITS SESSION RIDES THE TASK'S OWN READ (server _task_detail `term`: the live one, else the one that ended and is still listed): every open
+// asked the list of every session beside its task - twice, where the view mounted before the first had landed
+test("a task's session comes with its read: unknown until read, null for a task no agent holds, and only its own write lets it go", async () => {
+  const { heldTerm } = await import("../src/taskDetail.js");
   forgetTasks();
-  assert.equal(heldTerm(3), undefined, "not read yet - the view looks for itself");
-  keepTerms([{ taskId: 3, sid: "s1", alive: false }, { taskId: 3, sid: "s2", alive: true }]);
-  assert.equal(heldTerm(3).sid, "s2", "the live one first, as findTerm picks");
-  assert.equal(heldTerm(7), null);
+  const calls = [], term = { 3: { taskId: 3, sid: "s2", alive: true }, 7: null };
+  const api = { get: async (url) => { calls.push(url); const id = Number(url.split("/")[3]); return opened(id, { task: { task: { TaskId: id }, term: term[id] } }); } };
+  assert.equal(heldTerm(3), undefined, "not read yet - the view waits for its read");
+  await prefetchTask(api, 3); await prefetchTask(api, 7);
+  assert.equal(heldTerm(3).sid, "s2"); assert.equal(heldTerm(7), null);
+  assert.deepEqual(calls, ["/api/tasks/3/open", "/api/tasks/7/open"], "nothing asked beside the two reads");
   forgetTasks(7);
   assert.equal(heldTerm(3).sid, "s2", "another task's write leaves this one's session as it was");
   assert.equal(heldTerm(7), undefined, "...and its own is unknown again");
+  keepTask(9, { task: { TaskId: 9 } });
+  assert.equal(heldTerm(9), undefined, "a read that says nothing of a session (an older server) is no word on it: the view looks for itself");
   forgetTasks();
-  assert.equal(heldTerm(3), undefined, "a write that names no task lets the whole list go");
 });
 
-// WHICH READ IS NEWER (the owner, 2026-10-23: "this shows agent working but it's not working"): the rail was built under the server's lock
-// for minutes, and its "agent working" stood over a task whose own read said the agent had finished - a task read asked after the rail's
-// is the newer word on that task, for its rail row and its header pill alike
-test("a task read speaks over the rail only when it was asked after the rail's, and the rail draws again when one says something new", async () => {
-  const { notePile, noteRead, pageRead, watchReads } = await import("../src/taskDetail.js");
+// A TASK'S READS ARE KEPT BY WHEN THEY WERE ASKED, never by when they landed; which status is drawn is the server's one object, newest by its
+// rev (railStatus.statusOf) - no read of the page's own takes a rail row's lane back (the owner's 'centralize everything', 2026-12-02)
+test("a task read is kept by the moment it was asked, and the rail draws again when one says something new", async () => {
+  const { noteRead, recRead, watchReads } = await import("../src/taskDetail.js");
   forgetTasks();
   const seen = [], stop = watchReads((tid) => seen.push(tid));
-  notePile(1000);
-  noteRead(7, { task: { TaskId: 7 }, state: "approve", session: null }, 900);
-  assert.equal(pageRead(7), null, "a read asked before the rail's is older than it");
   noteRead(7, { task: { TaskId: 7 }, state: "approve", session: { alive: false } }, 1100);
-  assert.deepEqual(pageRead(7), { at: 1100, state: "approve", status: null, working: false, rec: null });
+  assert.deepEqual(recRead(7), { at: 1100, state: "approve", working: false, rec: null });
   noteRead(7, { task: { TaskId: 7 }, state: "working", session: { alive: true } }, 1050);
-  assert.equal(pageRead(7).state, "approve", "a read asked earlier never overwrites a later one, whenever it lands");
+  assert.equal(recRead(7).state, "approve", "a read asked earlier never overwrites a later one, whenever it lands");
   noteRead(7, { task: { TaskId: 8 } }, 1200);
-  assert.equal(pageRead(7).at, 1100, "another task's answer is never kept under this one");
-  notePile(1300);
-  assert.equal(pageRead(7), null, "a newer rail stands again");
+  assert.equal(recRead(7).at, 1100, "another task's answer is never kept under this one");
   keepTask(7, { task: { TaskId: 7 }, state: "agentdone" }, undefined, 1400);
-  assert.equal(pageRead(7).state, "agentdone", "the page's own read is kept with the moment it was asked");
+  assert.equal(recRead(7).state, "agentdone", "the page's own read is kept with the moment it was asked");
   assert.deepEqual(seen, [7, 7], "a read that says the same thing again draws nothing");
   stop(); forgetTasks();
-  assert.equal(pageRead(7), null);
+  assert.equal(recRead(7), null);
 });
 
 // THE RAIL'S ROWS ARE HELD BEFORE THEY ARE PRESSED, AND THE SOCKET KEEPS THEM (the owner, 2026-12-09: "we need the rail click around and task
@@ -138,7 +163,7 @@ test("a task read speaks over the rail only when it was asked after the rail's, 
 // rows the rail names are read ahead, one at a time; a press draws from what is held and awaits nothing; a write lets one go and it is read again
 test("a rail row pressed draws from the store with no read awaited, however long it was held; a write to it is one read more, never beside a task on screen", async () => {
   const { __testFanout, __testReset } = await import("../src/live.js");
-  const { feedTasks, heldConversation, showing, unmoved, warmTasks } = await import("../src/taskDetail.js");
+  const { feedTasks, heldConversation, showing, touched, unmoved, warmTasks } = await import("../src/taskDetail.js");
   const prev = globalThis.WebSocket, clock = Date.now;
   globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
   const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), "it never came"); };
@@ -158,8 +183,10 @@ test("a rail row pressed draws from the store with no read awaited, however long
     prefetchTask(api, 5);
     assert.equal(heldTask(5).task.TaskId, 5, "its task, on the first frame");
     assert.equal(heldConversation(5).rev, "r5", "...and its chat");
-    assert.deepEqual(calls.slice(n).filter((u) => u !== "/api/terminals"), [], "no read of the task at the press - only the sessions' list, on its own two minutes, which nothing waits for");
-    assert.equal(openRead(5, "conv"), null, "the view's own read on mount still follows: opening it is what keeps its agent's CLI open");
+    assert.deepEqual(calls.slice(n), [], "nothing is asked at the press: no read of the task, no list of sessions");
+    assert.equal(openRead(5, "conv")?.rev, "r5", "...nor by its view on mount: no write has let the read go, so it is the newest word on its chat");
+    assert.equal(openRead(5, "data")?.task.TaskId, 5, "...and on its task");
+    assert.equal(touched(5), false, "what a row read ahead never did is the touch that keeps its agent's CLI open: that is the press's (the walk's move)");
     // ...a write to it lets it go at once, and it is read again once the writes stop; a task on screen reads itself, and the store asks nothing beside it
     Date.now = clock;
     const shown = showing(6);
@@ -172,4 +199,64 @@ test("a rail row pressed draws from the store with no read awaited, however long
     shown(); await until(() => heldTask(6));
     assert.equal(opens().length, 5, "left, it is read once");
   } finally { off(); __testReset(); globalThis.WebSocket = prev; Date.now = clock; forgetTasks(); }
+});
+
+// A TASK OPEN IS ONE READ, COUNTED (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else";
+// 2026-12-10: "clicking on rail into other tasks and it's instant"). The walk of 2026-12-10 counted 5-8 requests a cold open: the open, the
+// task read again by its view, the list of every session (twice), the chat read again, a touch posted beside the open's own, then the rail
+// and the Assistant's chat behind them - and a real open, its agent's CLI touched, for every row the pointer crossed. Every request is
+// counted here through the functions the views call: the row's pointer (prefetchTask, ahead), the press, the view's mount (openRead,
+// heldTerm, touched)
+test("counted: the pointer over five rows is five reads ahead and no open; a press on one of them asks nothing; a cold press is one read", async () => {
+  const { __testReset } = await import("../src/live.js");
+  const { feedTasks, heldTerm, touchTask, touched } = await import("../src/taskDetail.js");
+  const prev = globalThis.WebSocket;
+  globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
+  forgetTasks();
+  const asks = [], api = { post: async (url) => { asks.push(`POST ${url}`); return { data: {} }; },
+    get: async (url, opts) => { asks.push(`GET ${url}${opts?.params?.ahead ? "?ahead" : ""}`); const id = Number(url.split("/")[3]);
+      return opened(id, { task: { task: { TaskId: id }, term: null } }); } };
+  const off = feedTasks(api);
+  // what a task's view asks as it mounts, by the store's own word: its task and its chat where no newest read holds them, the list of
+  // sessions where the read said nothing of one, the touch where nothing touched its CLI for this open
+  const mount = (id) => { if (!openRead(id, "data")) api.get(`/api/tasks/${id}`); if (!openRead(id, "conv")) api.get(`/api/tasks/${id}/conversation`);
+    if (heldTerm(id) === undefined) api.get("/api/terminals"); if (!touched(id)) { touchTask(id); api.post(`/api/tasks/${id}/assistant/seen`); } };
+  try {
+    for (const id of [11, 12, 13, 14, 15]) prefetchTask(api, id, true);                 // the pointer crosses five rows
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(asks, [11, 12, 13, 14, 15].map((id) => `GET /api/tasks/${id}/open?ahead`), "a row under the pointer is read ahead - never opened: no CLI is touched for it");
+    assert.equal(touched(13), false);
+    // ...the press on one of them: the pointer down, the walk's move (its POST is the press's own, the server's touch riding it), the mount
+    let n = asks.length;
+    prefetchTask(api, 13, true); touchTask(13); mount(13);
+    assert.deepEqual(asks.slice(n), [], "a row already read is opened with no request but the press's own");
+    // ...and a cold one - a link, a search hit, a row never under the pointer: one read, the touch riding it
+    n = asks.length;
+    await prefetchTask(api, 21); mount(21);
+    assert.deepEqual(asks.slice(n), ["GET /api/tasks/21/open"], "a cold open is one read: its task, its chat, its session and the touch in one answer");
+    // ...and a row read ahead, then opened with no walk move (a link to it): the one thing left is the touch, posted once
+    n = asks.length;
+    prefetchTask(api, 15); mount(15); mount(15);
+    assert.deepEqual(asks.slice(n), ["POST /api/tasks/15/assistant/seen"]);
+  } finally { off(); __testReset(); globalThis.WebSocket = prev; forgetTasks(); }
+});
+
+// ...AND THE VIEWS ASK BY THOSE WORDS, AND A RAIL READ IS THE RAIL'S ALONE (the same count, on the page's own source): the row's pointer reads
+// ahead; the task's view takes the open's read as its own, its session from it; the touch is posted only where nothing made it; and a rail
+// read a write woke (reloadFor: every agent's every write, and the read behind each open) reads the rail - the Assistant's chat was read
+// again behind every one of them, waiting out the rail's build first
+test("the views open a task by the store's one read, and a rail read a write woke reads no chat behind it", () => {
+  const rail = src("AssistantView.jsx"), page = src("TaskPage.jsx"), chat = src("GeneralWorkspace.jsx"), search = src("SearchEverything.jsx");
+  assert.ok(rail.includes("onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "a row under the pointer is read ahead");
+  assert.ok(rail.includes("onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "...and at a touch's press: the open is the walk's move");
+  assert.ok(rail.includes("if (nextTid) prefetchTask(api, nextTid, true)"), "the row Next will bring is read ahead, not opened, each time the rail is drawn");
+  assert.ok(search.includes("if (aheadTid) prefetchTask(api, aheadTid, true)"), "a search hit highlighted is read ahead");
+  assert.ok(page.includes('if (first && ahead && openRead(id, "data")) return;'), "the view's first load is the open's read while that is the newest word");
+  assert.ok(!/keepTerms|readTerms/.test(page + src("taskDetail.js")), "no list of every session is kept beside the tasks' reads");
+  assert.ok(chat.includes("if (!touched(task.TaskId)) seen();"), "the touch is posted only where the open did not make it");
+  assert.match(rail, /const reloadFor = useCallback\(\(meta\) => \{[^]*?loadPile\(true, false, false\)[^]*?\}, \[loadPile\]\);/, "a wake's rail read asks for no chat");
+  // ...nor waits behind the rail's build (the server's `force`): it is answered with the rail last built, and that build's end wakes it again
+  assert.ok(!/loadPile\(true, false\)/.test(rail.match(/const reloadFor = useCallback[^]*?\}, \[loadPile\]\);/)[0]), "no read a wake starts asks to wait");
+  assert.ok(rail.includes("...(force && wait ? { force: 1 } : {}),"), "...and only a read that must hold his own write is sent as one that waits");
+  assert.ok(rail.includes("if (chat && !(await readChat(epoch))) return;"), "...and the rail read chains the chat only where its caller asks");
 });

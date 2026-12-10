@@ -22,7 +22,7 @@ import { BOX_ATTACH, isOther, otherWords, withWords } from "./questionsCard.js";
 import { PromptBox } from "./AgentSummary.jsx";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
-import { CODE_WRAP } from "./codeBox.js";
+import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
 export default function Artifact({ as = "div", label = null, press = null, wide = false, className = "", sx, frameRef = null, box = null, children, ...rest }) {
@@ -84,7 +84,16 @@ export { keptWidth };
 export const useKeptWidth = (el, id) => {
   const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
   // ...its exact width, rounded UP: offsetWidth rounds, and a bubble kept a fraction narrower than its words broke "go" over two rows
-  useLayout(() => { const n = !wide && Math.ceil(el.current?.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AS IT IS DRAWN, never as it was first laid (a task opened with its browser beside the chat: its section stood 1355 px wide for the beat
+  // before its 939 px slot was read, so the card kept 420 px, was drawn 368 under its cap beside the view, and grew to 420 at his Hide): read
+  // by the frame's own observer, which answers once every layout above it has had its say - and not at all while it is laid out of sight
+  useLayout(() => {
+    const e = el.current; if (wide || !e) return undefined;
+    const keep = () => { const n = Math.ceil(e.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } return n; };
+    if (typeof ResizeObserver === "undefined") { keep(); return undefined; }
+    const ro = new ResizeObserver(() => { if (keep()) ro.disconnect(); }); ro.observe(e);
+    return () => ro.disconnect();
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
 };
 // ...EVERY KIND OF CARD THE SHELL DRAWS, each in the matrix (test/cardBox.test.mjs) in every state: one not on this list is marked, and fails it
@@ -124,6 +133,9 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // a grey Send alone - no mark, no reason): its options greyed as they stood, and its reason (`aside`: the view's) as its one mark
   const passed = state === "passed" && !given ? { mark: "aside", label: aside || ASIDE_SAID } : null;
   const over = passed || (settled ?? !!given), bulk = useContext(InBulk), after = given || passed;
+  // ...AND ITS FIELDS THE SAME, NONE HIS TO CHANGE OR FOCUS (the owner, 2026-12-09: an Accepted invite drew its empty note box with a caret in
+  // it, "some weird box"): greyed like its buttons, holding what went - whatever its caller said of them
+  if (over) fields = fields.map((f) => ({ ...f, editable: false, over: true }));
   if (id !== "" && id != null && !over && press.length && !press.some((v) => v.spin)) PRESSES.set(String(id), keptRow(press));
   const keptPress = over ? PRESSES.get(String(id)) || keptRow(press) : [];
   const live = fields.some((f) => f.editable), choices = fields.filter((f) => f.type === "choice");
@@ -295,11 +307,15 @@ const MARKED = { "& ins": { textDecoration: "none", bgcolor: "var(--tq-added, rg
   "& del": { color: "var(--tq-removed, #b4495a)", fontSize: "0.92em", opacity: 0.85 } };
 // ...and a header the change leaves as it was (a skill's front matter, keptHead) is folded to one line that opens it: what is saved is all
 // there, a press away, and typing shows it whole
+// ...THE PRESS THAT OPENS A FOLDED FIELD WHOLE, AND FOLDS IT AGAIN (codeBox.FOLD) - one for every kind of field
+export const FoldPress = ({ open, set }) => <Typography {...pressable(() => set((o) => !o))} data-tq-fold-press="" aria-expanded={open} sx={{ ...FOCUS_RING, display: "inline-block",
+  fontSize: 11.5, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>{open ? "Show less" : "Show all"}</Typography>;
 function Change({ f }) {
-  const [typing, setTyping] = useState(false), [headOpen, setHeadOpen] = useState(false);
+  const [typing, setTyping] = useState(false), [headOpen, setHeadOpen] = useState(false), [whole, setWhole] = useState(false);
   const parts = useMemo(() => wordDiff(f.was, f.value), [f.was, f.value]), on = f.marks !== false && hasChange(parts);
   const read = !f.editable || (on && !typing), head = keptHead(f.was, f.value), folded = read && !!head && !headOpen;
   const shown = useMemo(() => (folded ? wordDiff(String(f.was).slice(head.length), String(f.value).slice(head.length)) : parts), [folded, head, f.was, f.value, parts]);
+  const fold = read && folds(f.value) && !whole;
   return <Box data-tq-change={f.key} data-tq-marks={on ? "on" : "off"} sx={{ mb: 0.75 }}>
     {f.label && <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.375, flexWrap: "wrap" }}>
       <Typography data-tq-change-label="" sx={LABEL}>{f.label}</Typography>
@@ -309,11 +325,12 @@ function Change({ f }) {
       {headOpen ? "Hide the header it keeps" : "Show the header it keeps"}</Typography>}
     {read ? <Box data-tq-change-text="" {...(f.editable ? { role: "textbox", tabIndex: 0, "aria-label": f.label, onClick: () => setTyping(true), onFocus: () => setTyping(true) } : {})}
         sx={{ ...FOCUS_RING, ...MARKED, fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: f.editable ? "text" : "default",
-          ...(f.editable ? { border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>
+          ...(f.editable ? { border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}), ...(fold ? FOLDED : {}) }} {...(fold ? { "data-tq-folded": "" } : {})}>
         {on ? shown.map((p, i) => p.t === "add" ? <ins key={i} data-tq-added="">{p.s}</ins> : p.t === "del" ? <del key={i} data-tq-removed="">{p.s}</del> : p.s)
           : folded ? String(f.value).slice(head.length) : f.value}</Box>
-      : <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={on ? changeMarks(parts) : []} autoFocus={typing}
+      : <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={on ? changeMarks(parts) : []} autoFocus={typing} whole
           inputProps={{ "aria-label": f.label, "data-tq-change-box": f.key, style: { fontSize: 13, lineHeight: 1.5 } }} />}
+    {read && folds(f.value) && <FoldPress open={whole} set={setWhole} />}
   </Box>;
 }
 
@@ -374,18 +391,19 @@ const AttachDoor = ({ on }) => <Typography {...(on ? pressable(() => window.disp
 // ...WHAT IT WILL BE ONCE PRESSED, FIELD BY FIELD (the owner, 2026-11-26: he approved a routine's new instructions over a goal that still said
 // "for manual posting" and a browser still on - the card showed neither): each key field as the press leaves it, one that changes lit with
 // what it was struck beside it, one that stays said plainly - so a stale one is there to see
-const Facts = ({ f }) => (
-  <Box data-tq-facts={f.key} sx={{ mb: 1 }}>
+const Facts = ({ f }) => { const [whole, setWhole] = useState(false), long = f.rows.some((x) => folds(x.now) || folds(x.was));
+  return <Box data-tq-facts={f.key} sx={{ mb: 1 }}>
     {f.label && <Typography sx={{ ...LABEL, mb: 0.375 }}>{f.label}</Typography>}
     <Box component="dl" sx={{ ...MARKED, m: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: 1.5, rowGap: 0.25, fontSize: 13, lineHeight: 1.5 }}>
       {f.rows.map((x) => <React.Fragment key={x.label}>
         <Box component="dt" sx={{ color: DIM }}>{x.label}</Box>
-        <Box component="dd" data-tq-fact={x.label} {...(x.was != null ? { "data-tq-fact-changed": "" } : {})} sx={{ m: 0, color: INK, overflowWrap: "anywhere" }}>
+        <Box component="dd" data-tq-fact={x.label} {...(x.was != null ? { "data-tq-fact-changed": "" } : {})} sx={{ m: 0, color: INK, overflowWrap: "anywhere",
+          whiteSpace: "pre-wrap", ...(long && !whole ? FOLDED : {}) }}>
           {x.was != null ? <><ins data-tq-added="">{x.now}</ins>{" "}<del data-tq-removed="">{x.was}</del></> : x.now}</Box>
       </React.Fragment>)}
     </Box>
-  </Box>
-);
+    {long && <FoldPress open={whole} set={setWhole} />}
+  </Box>; };
 
 // A CARD'S PICTURE OR VIDEO IS ITS OWN SHAPE (the real-data audit, 2026-12-08: a 16:9 chart on a post card stood the card's width and the card's
 // picture height, drawn 384 px wide in a 588 px box - a 204 px empty band beside it): one height from its first frame (--v-body, so the card
@@ -403,8 +421,11 @@ function Field({ f, onView }) {
   if (f.type === "to") return <Box data-tq-to-line="" sx={{ display: "flex", alignItems: "baseline", columnGap: 2, flexWrap: "wrap" }}>
     <ToRow to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} />{f.trail}</Box>;
   if (f.type === "people") return <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
-  if (f.type === "read") return <Row f={f}><Typography variant="body2" data-tq-field={f.key} sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{f.value}</Typography>
-    {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>;
+  // ...a read row folds by the one rule too (codeBox.FOLD): a setup's long row stood whole
+  const shut = folds(f.value) && !open;
+  if (f.type === "read") return <><Row f={f}><Typography variant="body2" data-tq-field={f.key} {...(shut ? { "data-tq-folded": "" } : {})}
+    sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap", ...(shut ? FOLDED : {}) }}>{f.value}</Typography>
+    {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>{folds(f.value) && <FoldPress open={open} set={setOpen} />}</>;
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player in the same box
   if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <Box component="video" controls preload="metadata"
     data-tq-act-video={f.value} src={attUrl(f.file)} aria-label={f.alt || f.file?.name || "The post's video"}
@@ -425,20 +446,23 @@ function Field({ f, onView }) {
     : <Box data-tq-act-line-read={f.key} sx={{ ...INLINE, flex: 1, minWidth: 0, borderBottom: "1px solid transparent", fontSize: 13, fontWeight: 600, color: INK, py: 0.25,
         overflowWrap: "anywhere" }}>{f.value}</Box>}</Row>;
   // ...the words: his to change in the one box every card writes in (DraftField: it grows, it marks a blank, a spinner while the AI writes) -
-  // read-only once it went, three lines and the rest a press away
-  const long = String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260;
+  // read-only once it went. LONG (codeBox.FOLD; a settled draft's `clamp`: past three lines) it is folded to its first lines, the rest a press away
+  const long = f.clamp ? String(f.value || "").split("\n").length > 3 || String(f.value || "").length > 260 : folds(f.value), fold = long && !open && !f.marks?.length && !f.hidden;
+  const press = long && <FoldPress open={open} set={setOpen} />;
   // ...A COMMAND, A QUERY, A SCRIPT (f.code) read-only: drawn whole and wrapped (codeBox.js)
-  if (f.code && !f.editable && !f.box) return <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP}
-    sx={{ m: 0, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK }}>{f.value}</Box>;
-  if (!f.editable && !f.box) return <>
-    <Typography data-tq-act-text="" data-tq-sent-text="" sx={{ fontSize: 13, lineHeight: 1.5, color: f.dim ? DIM : INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
-      ...(open || !f.clamp ? {} : { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }) }}>{f.value}</Typography>
-    {f.clamp && long && <Typography {...pressable(() => setOpen((o) => !o))} aria-expanded={open} sx={{ ...FOCUS_RING, display: "inline-block", fontSize: 11.5,
-      color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>{open ? "Show less" : "Show all"}</Typography>}</>;
+  if (f.code && !f.editable && !f.box) return <>
+    <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
+      sx={{ m: 0, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK, ...(fold ? FOLDED : {}) }}>{f.value}</Box>{press}</>;
+  // ...and words folded, his to change, are opened by a click on them as by the press: then the box he types in, whole
+  if ((!f.editable && !f.box) || fold) return <>
+    <Typography data-tq-act-text="" data-tq-sent-text="" {...(fold ? { "data-tq-folded": "" } : {})} {...(fold && f.editable ? { ...pressable(() => setOpen(true)) } : {})}
+      sx={{ fontSize: 13, lineHeight: 1.5, color: f.dim ? DIM : INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...(fold ? FOLDED : {}),
+        ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.value}</Typography>{press}</>;
   return <Box ref={f.boxRef} data-tq-draft-box="" data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
-    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code}
+    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={!!f.over}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
+    {press}
     {f.over && <Typography sx={{ fontSize: 11.5, color: ALERT_INK, mt: 0.25 }}>{f.over}</Typography>}
   </Box>;
 }

@@ -105,12 +105,12 @@ class ACPCoding(Session):
         self._echoes = {}                                         # steered words -> when sent: the adapter's echo of them is not a line of its own
         self._drawn = set()                                       # ids of steered items already drawn: a steer that falls back to the next turn is not drawn twice
         self._steered = []                                        # [prompt, taken in] of what went INTO the turn at work and it has not spoken to since (_unanswered)
+        self._said_n, self._took = 0, {}                          # the agent's chunks so far; steered words -> that count as their echo came (_steer)
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
         self.held, self.steps, self.gate, self.turns = {}, None, None, 0
-        self._carried = False                    # his lines were carried onto the turn now running, after it left the queue (carries)
         self._again = False                      # the turn about to begin answers what his stop left unanswered (_unanswered)
         self._owed = []                          # ...and what a SECOND stop left unanswered: it rides on his next prompt (_turn)
-        self.owned = self.woke = self.silent = self.stop_next = False   # his turn; woken once (wake); its turn is a woken one; stop the turn as it goes
+        self.stop_next = False                   # stop the turn as it goes
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
     # ── the terminal a Wall cell and the Terminal toggle show ──────────────────────────────────────────────────────────────
@@ -222,7 +222,7 @@ class ACPCoding(Session):
             # ...in ONE hold of the queue: a line carried onto the prompt between the two (carries) went with the copy the turn never took - his
             # line never sent, never his in the chat, and the chat "working" over nothing for the rest of the run (the audit, 2026-11-10)
             with self._qlock:
-                if (items := list(self._q)): self._show(items); self._drawn.update(map(id, items)); self._carried = False
+                if (items := list(self._q)): self._show(items); self._drawn.update(map(id, items))
                 self._q = []
             if items: self._turn(items)
             elif self.busy and self.client and not self._take_waiting(): self._idle(turn=False)      # reopened with nothing to say: back at its prompt
@@ -298,12 +298,8 @@ class ACPCoding(Session):
         with self._qlock:
             self._mine(shown)
             if self._q: t, b, s, d = self._q[-1]; self._q[-1] = (t, b, list(s) + [{**x, 'drawn': True} if isinstance(x, dict) else {'text': x, 'drawn': True} for x in shown], d); return
-            # ...the seed has left the queue: his lines ride the turn it began, and that turn is HIS however far it has got (_turn). On a slow
-            # machine the turn was still beginning, wrote itself down as nobody's after this, and a turn that then said nothing was never
-            # asked again (macOS at two releases: "turn 1 never started")
-            self._carried = True
         if (lines := self._his(('', True, list(shown), None))):
-            general.answered(self.task_id, len(lines)); self.owned, self.woke, self.silent = True, False, False
+            general.answered(self.task_id, len(lines))
 
     def _his(self, *items, **how) -> set:
         """The owner's kept lines these prompts carry, taken as his lines of the conversation (general.take_kept) - the ids taken. `how`: a
@@ -335,10 +331,12 @@ class ACPCoding(Session):
             try: got = self.client.steer(item[0]) if self.steerable() else ''
             except Exception as e: got = ''; logger.debug(f'acp coding {self.sid}: the steer was not taken - {e}')
             if got != 'injected': self._echoes.pop(item[0], None)
+            took = self._took.pop(item[0], None)
             if got == 'injected':
                 self._drawn.discard(id(item)); self.witness.note({'k': 'turn'})
-                # ...in the turn, and not yet spoken to (an echo that beat this reply has said it was taken in)
-                self._steered.append([item, item[0] not in self._echoes])
+                # ...in the turn, and not yet spoken to (an echo that beat this reply has said it was taken in) - unless the agent's word after
+                # that echo beat the reply too (a loaded machine: kept as owed after it was spoken to, his stop began a turn to answer it again)
+                if took is None or self._said_n == took: self._steered.append([item, item[0] not in self._echoes])
                 return item[3] and item[3](True)
             with self._qlock: self._q.append(item)
             self._wake.set()
@@ -362,13 +360,6 @@ class ACPCoding(Session):
             self._record({'sessionUpdate': 'user_message_chunk', 'content': {'type': 'text', 'text': w},
                           '_meta': {'taskuary': 'owner', **({'line': line} if line else {})}}); self.history.append(('you', w))
 
-    def wake(self, why: str, said: str = ''):
-        "The chat's wake (general.GeneralSession.wake): ONCE per turn of the owner's, Taskuary's words as its next prompt - `said` in WAKE's place."
-        if self.woke or not self.alive: return False
-        self.woke = self.silent = True
-        self.prompt(said or general.WAKE.format(why=why or 'work of its own'), brief=True)
-        return True
-
     def say(self, text: str, done=None):
         "terminal.type_into / tell for this session: a prompt, never keystrokes. `done(True)` once it is sent."
         return self.prompt(text, done=done)
@@ -387,19 +378,14 @@ class ACPCoding(Session):
         self.busy, self.seeding, self.accepted, self.stop_reason, self.turn_at = True, False, True, None, time.time()
         self.seeded = self.seeded or text
         self.witness.note({'k': 'turn'})
-        from . import selfclose
-        if self.task_id: selfclose.take_marks(self.task_id)      # ...a turn stopped before its end was read leaves no end_turn for this one
         # ...A LINE STOPPED TWICE IS STILL ANSWERED (decided 2026-11-12, "nothing he typed is dropped"): the turn his first stop began for it
         # was stopped too, before a word - his second stop stands, and the line rides on the next turn he starts
         again = text.startswith(STOPPED_ON)
         if self._owed and not again: text, self._owed = STOPPED_ON + '\n\n' + '\n\n'.join(self._owed) + '\n\nAnd what came in since:\n\n' + text, []
         asked, (text, lines) = text, self._begins(items, text)
         self._event('UserPromptSubmit', prompt=text)
-        if (took := len(lines)):
-            general.answered(self.task_id, took)
-            self.woke = self.silent = False             # ...a turn his words began may be woken once again (wake)
-        # ...his by the lines it took, by the ones its opener carried onto it meanwhile (carries), or by the ones his stop left unanswered
-        self.owned, self._again, self._steered = bool(took) or self._carried or self._again, False, []
+        if (took := len(lines)): general.answered(self.task_id, took)
+        self._again, self._steered = False, []
         self.steps = agents.ACPSteps(self._trace, self.cli, self.held)
         # ...A NO OF OURS AS THE RUN'S IS (agents.goes_on): into the turn where it takes words, else the turn it cancelled goes on told why
         self.told, self.his_stop = [], False
@@ -458,9 +444,8 @@ class ACPCoding(Session):
             turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
             if again and not str(said or '').strip(): self._owed = [asked[len(STOPPED_ON):].strip()]
             return self._unanswered() or self._idle(said, turn=False)
-        # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event): its summary, its silence, its wake -
-        # never a wake for a turn that failed: it is said, never retried
-        self._idle(said, failed=not ok)
+        # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event)
+        self._idle(said)
 
     def _unanswered(self) -> bool:
         """NOTHING HE TYPED IS DROPPED BY HIS STOP (the owner's rule; the recorded stop, 2026-11-11: two lines typed into a coding turn joined
@@ -513,7 +498,7 @@ class ACPCoding(Session):
         except Exception as e: logger.debug(f'acp coding {self.sid}: what the turn used was not read - {e}'); return
         aiusage.coding_turn(self.store, self.task_id, self.sid, self.cli, self.started, ms, use)
 
-    def _idle(self, said: str = '', turn: bool = True, failed: bool = False):
+    def _idle(self, said: str = '', turn: bool = True):
         "A turn ended: the agent waits on the owner, the Board hears it, and what waited in the waiting room goes in now."
         self.busy, self.seeding, self.last = False, False, time.time()
         from . import chatlog                       # ...its last words, held back a beat as they streamed (CHUNK_S), go into the log at its end
@@ -521,7 +506,7 @@ class ACPCoding(Session):
         general.answered(self.task_id, 0)          # the turn is over: "at work" stays only for a line still kept for the next one
         if self.store and self.task_id: chatlog.advance_soon(self.store, self.task_id, whole=chatlog.REST)       # ...and its row says so (chatlog.rest)
         if said: self.witness.note({'k': 'done', 'text': said})
-        if turn: self._event('Stop', last_assistant_message=said, **({'taskuary_failed': True} if failed else {}))
+        if turn: self._event('Stop', last_assistant_message=said)
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)
         except Exception: pass
@@ -553,12 +538,14 @@ class ACPCoding(Session):
         now = time.time(); self._echoes = {k: v for k, v in self._echoes.items() if now - v < ECHO_SECS}
         if self._echoes.pop(w := str((u.get('content') or {}).get('text') or '').strip(), None) is None: return False
         for x in self._steered: x[1] = x[1] or x[0][0] == w     # ...the echo is the CLI taking the words in: what it says from here is said having read them
+        self._took[w] = self._said_n
         return True
 
     def _update(self, u: dict):
         if self._echo(u): return
         self._record(u)
         kind = u.get('sessionUpdate')
+        if kind == 'agent_message_chunk': self._said_n += 1
         if kind == 'agent_message_chunk' and self._steered: self._steered = [x for x in self._steered if not x[1]]      # spoken to: no longer owed (_unanswered)
         if kind in ('tool_call', 'tool_call_update'):
             iid = str(u.get('toolCallId') or '')

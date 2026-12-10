@@ -42,7 +42,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
                    json={'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})
         self.assertEqual(r.status_code, 202, r.text)
         j = r.json()
-        self.assertTrue(j['queued']); self.assertIn("owner's press", j['says'])
+        self.assertIn('waits for his press', j['not_done']); self.assertNotIn('done', j)
         self.assertEqual(self.ran, [])                                   # the upstream was never called
         rv = server.store.get_review(j['review'])
         self.assertEqual((rv['TaskId'], rv['Kind'], rv['Status']), (self.tid, 'action', 'pending'))
@@ -72,7 +72,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
             self.assertTrue(verdicts.decide(server.store, rv, 'reject')['ok'])
             th.join(10)
         self.assertFalse(th.is_alive()); j = got['r'].json()
-        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['came_of_it'])
+        self.assertEqual((got['r'].status_code, j['review']), (200, rv['ReviewId'])); self.assertIn('turned it down', j['not_done'])
         self.assertEqual(self.ran, [])
 
     def test_the_owner_still_runs_it_directly(self):
@@ -188,7 +188,7 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
                                     ('s3', 'generate_presigned_post', {'Bucket': 'b', 'Key': 'k'})):
             del self.calls[:]
             r = self._call(agent(self.tid), service=service, operation=op, params=params)
-            self.assertEqual(r.status_code, 202, (op, r.text)); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, (op, r.text)); self.assertTrue(r.json().get('not_done'))
             self.assertEqual(self.calls, [], op)                           # nothing ran before the press
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual([o for o, _ in self.calls], ['generate_presigned_post'])        # ...and his press runs exactly that
@@ -283,7 +283,7 @@ class AnAzureCallIsWhatItsMethodIs(unittest.TestCase):
         for method in ('PUT', 'post', 'DELETE', 'patch'):
             del self.calls[:]
             r = self._call(agent(self.tid), method=method, body=body)
-            self.assertEqual(r.status_code, 202, (method, r.text)); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, (method, r.text)); self.assertTrue(r.json().get('not_done'))
             self.assertEqual(self.calls, [], method)                       # nothing ran before the press
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual([(m, j) for m, _, j in self.calls], [('PATCH', body)])           # ...and his press runs exactly that
@@ -476,7 +476,7 @@ class AFileSavedIsAWrite(unittest.TestCase):
              mock.patch('taskuary.sharepoint.requests.put', return_value=put) as p:
             r = c.post('/api/tools/run', headers=agent(tid), json={'type': 'sharepoint_save', 'site': 'northwind.example/sites/Ops', 'task_id': tid,
                                                                    'path': 'Shared Documents/summary.md', 'text': '# Q3'})
-            self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json().get('not_done'))
             self.assertFalse(p.called, 'nothing is saved before his press')
             out = proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertIn('https://northwind.example/sites/Ops/summary.md', json.dumps(out))
@@ -523,7 +523,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
                    json={'type': 'intacct_create', 'object': 'APBILL', 'fields': {'VENDORID': 'V-PAYWORTH'}, 'task_id': self.tid})
         self.assertEqual(r.status_code, 202, r.text)
         j = r.json()
-        self.assertTrue(j['queued']); self.assertIn('read', j['says']); self.assertEqual(self.ran, [])
+        self.assertIn('read', j['not_done']); self.assertEqual(self.ran, [])
         rv = server.store.get_review(j['review'])
         self.assertEqual((rv['TaskId'], rv['Status']), (self.tid, 'pending'))
         proposals.execute(server.store, rv, 'owner')
@@ -534,7 +534,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Roles': 'report', 'Scope': ''}, 'test')
         r = c.post('/api/tools/run', headers=agent(self.tid),
                    json={'type': 'intacct_create', 'object': 'APBILL', 'fields': {'VENDORID': 'V-PAYWORTH'}, 'task_id': self.tid})
-        self.assertEqual(r.status_code, 202, r.text); self.assertIn('agent tool', r.json()['says']); self.assertEqual(self.ran, [])
+        self.assertEqual(r.status_code, 202, r.text); self.assertIn('agent tool', r.json()['not_done']); self.assertEqual(self.ran, [])
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual(len(self.ran), 1)
 
@@ -544,7 +544,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 0, 'Secret': 'k'}, 'test')
         with mock.patch.dict(REGISTRY, {'intacct': lambda cfg: self.ran.append(cfg) or ('1 row', 'VENDOR V-1')}):
             r = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'intacct', 'object': 'VENDOR', 'task_id': self.tid})
-            self.assertEqual(r.status_code, 202, r.text); self.assertIn('switched off', r.json()['says']); self.assertEqual(self.ran, [])
+            self.assertEqual(r.status_code, 202, r.text); self.assertIn('switched off', r.json()['not_done']); self.assertEqual(self.ran, [])
             again = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'intacct', 'object': 'APBILL', 'task_id': self.tid})
             self.assertEqual((again.status_code, again.json()['review']), (202, r.json()['review']))       # ...one card, never a pile
             self.assertIn('already up', again.json()['says'])
@@ -662,16 +662,16 @@ def test_a_post_handed_to_the_browser_is_pressed_not_done_for_the_agent_the_line
                                              'DraftText': json.dumps({'action': 'run_tool', 'type': kind, 'text': words})})
     li, x = post('linkedin_post', 'A good week at Northwind.'), post('x_post', 'A good week.')
     with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, li, '')
-    said = cardqueue.screen(s, tid)
-    assert any('NOT done yet' in l and 'linkedin' in l for l in said.splitlines()) and not any(l.startswith('- Approved') for l in said.splitlines()), said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert any("'state': 'handed'" in l and 'linkedin' in l.lower() for l in said.splitlines()) and "'state': 'done'" not in said, said
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li], [x]], 'each post stands with its own press'
     assert any(i['rid'] == li and 'not done yet' in i['line'] for i in card.lines(s, tid))
     # ...its own final press ran on the site: done, and the line moves on
     assert cardqueue.done(s, tid, 'Post on linkedin.example') == [li]
     assert not cardqueue.handed(s.get_review(li)) and [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[x]]
     # ...in its card's own sentence (card.did - the one wording every screen says)
-    said = cardqueue.screen(s, tid)
-    assert any(l.startswith('- Approved') and 'linkedin' in l and 'NOT done' not in l for l in said.splitlines()), said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert any("'state': 'done'" in l and 'linkedin' in l.lower() for l in said.splitlines()) and "'state': 'handed'" not in said, said
 
 
 def test_an_action_that_is_none_is_refused_with_the_ones_that_are():
@@ -701,7 +701,7 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     chatlog.advance(s, tid)                                                              # ...Reddit on his screen once X was handed
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [x, held], [li]], 'the held step is a row of the X card, behind Reddit'
-    assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
+    assert held in cardqueue.queued(s, tid), 'kept behind the card on his screen'
     s.decide_review(rd, 'rejected', None, 'owner')
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
     assert browserview.pane(s, tid, 's1', None)['waits'], 'the browser shows the press that waits on him'
@@ -783,8 +783,8 @@ def test_a_step_handed_to_him_on_a_page_is_on_his_screen_never_nothing_waits():
                   'DraftText': json.dumps({'action': 'browser_act', 'what': 'Submit the sign-up on news.example'})})
     ws.record(s, tid, 'run1', 'working')
     ws.record(s, tid, 'run1', 'input_needed', request_id=f'{TURN_PREFIX}robot1', text="Your turn in the browser on news.example: tick the human check")
-    said = cardqueue.screen(s, tid)
-    assert 'tick the human check' in said and cardqueue.NOTHING not in said, said
+    said = '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert 'tick the human check' in said and "'state': 'pending'" in said, said
 
 
 def test_a_github_comment_posts_the_words_he_left_on_its_card():
@@ -1013,7 +1013,7 @@ class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
                 for q in ('DELETE FROM invoices WHERE id IN (9001, 9002);', 'update invoices set status = 1', 'SELECT 1; DROP TABLE invoices',
                           'EXPLAIN ANALYZE DELETE FROM invoices'):
                     r = self._call(t, **{k: q})
-                    self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json()['queued'], (t, k, q))
+                    self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json().get('not_done'), (t, k, q))
                     self.assertEqual(self.ran, [], (t, k, q))
                     p = json.loads(server.store.get_review(r.json()['review'])['DraftText'])
                     self.assertEqual(p['query'], q, (t, k)); self.assertFalse(set(databases.NAMES) & set(p), (t, k))

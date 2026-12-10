@@ -332,7 +332,7 @@ def test_its_end_settles_the_card_and_tells_the_agent_once(tmp_path):
         s, tid, rv, flag = _long_card(tmp_path / str(code))
         told, woke = [], []
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))), \
-             mock.patch.object(general, 'failed', lambda st, t, r, *a, **k: woke.append(r)):
+             mock.patch.object(verdicts, 'told', lambda st, r, *a, **k: woke.append(r['ReviewId'])):
             out, _, res = _press(s, rv)
             flag.write_text(str(code))
             _until(lambda: told or woke); _over(res['run'], flag)
@@ -400,7 +400,7 @@ def test_steps_approved_together_go_on_after_a_long_one_with_no_second_press(tmp
         assert len(rids) == 2 and rids[0] == rv['ReviewId'], [(r, s.get_review(r)['Status']) for r in rids]
         told = []
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append((text, k.get('wake')))), \
-             mock.patch.object(general, 'failed', lambda *a, **k: told.append(('general.failed', True))):
+             mock.patch.object(verdicts, 'told', lambda *a, **k: told.append(('verdicts.told', True))):
             out = sg.approve_steps(s, rids, verdicts.decide, 'owner')
             assert out['ok'] and s.get_review(rids[1])['Status'] == 'pending' and not told, (out, told)
             flag.write_text(str(code))
@@ -437,7 +437,7 @@ def test_a_long_run_makes_no_task_its_pressed_card_stays_as_pressed_and_its_run_
         (tmp_path / str(code) / 'full_once.py').write_text(LONG_COUNTED)
         told, tasks = [], [t['TaskId'] for t in s.list_tasks()]
         try:
-            with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(general, 'failed', lambda *a, **k: told.append('failed')):
+            with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(verdicts, 'told', lambda *a, **k: told.append('failed')):
                 _, _, res = _press(s, rv)
                 assert 'task' not in res and 'TQ-' not in res['said'], res
                 _until(lambda: (serve.state(res['run'])['progress'] or {}).get('done') == 3)

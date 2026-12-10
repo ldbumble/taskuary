@@ -1,7 +1,6 @@
 import { closeoutOf } from "./reviewProposal.js";
-import { sendFailed } from "./cardView.js";
+import { isOpen, isUnsent, isWent, sendFailed } from "./cardView.js";
 import { WORD } from "./lanes.js";
-import { WENT } from "./sentLine.js";
 // Task, agent and reply are deliberately separate state machines. Keep these labels pure so
 // Tasks, Timeline and tests cannot quietly invent different meanings for the same record.
 export const STAY_OPEN_TAG = "stay:open";
@@ -48,7 +47,9 @@ export const agentPhase = ({ session, run, transcript, report, conversation, fin
   if (finished) return AGENT.finished;
   if (FROM_STATE[state]) return FROM_STATE[state];
   if (report) return AGENT.saved;
-  if (transcript) return AGENT.stopped;
+  // ...a run that left a transcript and no word of a failure or a Stop is over (the owner's ruling, 2026-12-09: no "left without finishing"
+  // read off a turn that ended): stopped is the server's word for a real failure or his Stop (FROM_STATE), never the page's guess
+  if (transcript) return AGENT.finished;
   // General work keeps its record in the conversation, not in a pty. Its provider session ends
   // with the answer, and the card then read as never started over a chat full of work (owner, 2026-09-07).
   if (conversation) return AGENT.saved;
@@ -67,7 +68,7 @@ export const sessionWord = (s) => (s ? JSON.stringify([!!s.alive, !!s.waiting, s
 // ...nor are a task's emails (slots.py): their own block (SlotList), never the reply card
 const isReply = (review) => review.Kind !== "action" && review.Kind !== "slot";
 export const pendingReplyReview = (reviews = []) =>
-  reviews.find((review) => isReply(review) && review.Status === "pending");
+  reviews.find((review) => isReply(review) && isOpen(review));
 // what closes this task, said under the task bar: the reply, its emails (slots.py), or the triaged work itself
 // `noSender`: a task the owner typed has nobody to answer, and its card said "sending the reply closes it" under
 // "Nobody sent this one, so there is nobody to answer" - the one way out it named did not exist
@@ -93,7 +94,7 @@ export const slotReviews = (reviews = []) => (reviews || []).filter((review) => 
 // `superseded` included: closing the task sweeps a pending draft away under that word, and the merged pull request's
 // thank-you vanished from Close out with it (2026-10-12)
 // ...ONE TEST of a reply that did not go: the chat draws each greyed in the turn that wrote it (TaskPage turnCards), the record reads the newest
-export const isUnsentReply = (review) => !!review && isReply(review) && ["no_reply", "closed_unsent", "rejected", "superseded"].includes(review.Status)
+export const isUnsentReply = (review) => !!review && isReply(review) && isUnsent(review)
   && !!String(review.DraftText || "").trim();
 export const unsentReplyReview = (reviews = []) => [...reviews].sort((a, b) => (b.ReviewId || 0) - (a.ReviewId || 0)).find(isUnsentReply);
 
@@ -104,7 +105,7 @@ export const unsentReplyReview = (reviews = []) => [...reviews].sort((a, b) => (
 // the provider's copy re-wraps the signature and may carry the quoted thread after it.
 const flat = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
 export const sentElsewhere = (messages = [], reviews = []) => {
-  const ours = (reviews || []).filter((r) => ["approved", "edited", "sent"].includes(r.Status))
+  const ours = (reviews || []).filter(isWent)
     .map((r) => flat(r.FinalText || r.DraftText).slice(0, 200)).filter(Boolean);
   return (messages || []).filter((m) => {
     const body = flat(m.OwnText || m.BodyText);
@@ -113,8 +114,7 @@ export const sentElsewhere = (messages = [], reviews = []) => {
 };
 
 export const sentReplyReview = (reviews = []) =>
-  reviews.find((review) => isReply(review) &&
-    ["approved", "edited", "sent"].includes(review.Status));
+  reviews.find((review) => isReply(review) && isWent(review));
 
 // ...and the proposals themselves, which share the reply's stage rather than getting one of their
 // own: lanes.json has ONE lane for both ("a reply or an action is drafted and waits for your yes"),
@@ -122,7 +122,7 @@ export const sentReplyReview = (reviews = []) =>
 // many things are happening. Oldest first - a proposal is queued after the reply it follows, and
 // the reply stays on top because sending it is what settles the task.
 export const pendingProposals = (reviews = []) =>
-  (reviews || []).filter((review) => review.Kind === "action" && review.Status === "pending").reverse();
+  (reviews || []).filter((review) => review.Kind === "action" && isOpen(review)).reverse();
 
 // A row Taskuary wrote itself - work you started here, a scheduled report, the assistant speaking -
 // has no correspondent, so there is nobody a reply could go to. wrapup.no_one_behind
@@ -155,7 +155,7 @@ export const replyPhase = (reviews = []) => {
   const latest = replyReviews[0];
   const pending = pendingReplyReview(replyReviews);
   if (pending && sendFailed(pending)) return NOT_SENT;
-  if (pending || reviews.some((r) => r.Status === "pending" && closeoutOf(r))) return READY;
+  if (pending || reviews.some((r) => isOpen(r) && closeoutOf(r))) return READY;
   if (sentReplyReview(replyReviews)) return "sent";
   if (latest?.Status === "no_reply") return "not needed";
   return "not drafted";
@@ -173,14 +173,14 @@ export const replyPhase = (reviews = []) => {
 // A live session never reaches here at all; TasksView pins the agent stage while a pty is alive.
 // the task's emails (slots.py) drafted and waiting for a yes
 export const waitingEmails = (checklist = [], reviews = []) => {
-  const pending = new Set(slotReviews(reviews).filter((r) => r.Status === "pending").map((r) => r.ReviewId));
+  const pending = new Set(slotReviews(reviews).filter(isOpen).map((r) => r.ReviewId));
   return (checklist || []).filter((i) => i.out && !i.done && pending.has(i.rid)).length;
 };
 
 // SOMETHING WENT OUT on the task's close-out: a reply sent, a pull request merged or an issue closed (an approved action), an email
 // the task owed - each approved, edited or sent. focusStage keeps the page on Close out after any of them (the owner, 2026-10-19:
 // "when you hit send email or close any other task by merging PR it keeps the close out section of the app open")
-export const wentOut = (reviews = []) => (reviews || []).some((r) => ["approved", "edited", "sent"].includes(r.Status));
+export const wentOut = (reviews = []) => (reviews || []).some(isWent);
 
 export const focusStage = ({ kind, task, agent, reply, hasSender, proposal, agentSub, emails = 0, news = false, record = false, out = false } = {}) => {
   if (reply === READY || reply === NOT_SENT) return "reply";

@@ -35,12 +35,12 @@ def test_a_new_email_replaces_the_old_one_in_the_same_call():
             'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}).json()['result']['tools']}
         paula = json.loads(call(tid, 'propose_email', to='paula@northwind.example', subject='The tools table', text='Hi Paula - the table.')[0])
         gail = json.loads(call(tid, 'propose_email', to='gail@northwind.example', subject='The tools table', text='Hi Gail - the table.',
-                               replaces=str(paula['review_id']))[0])
-    assert gail['ok'] and gail['replaced'] == paula['review_id']
-    assert waiting(s, tid) == [('slot', gail['review_id'])]                                # one Send left, and it is Gail's
-    old = s.get_review(paula['review_id'])
+                               replaces=str(paula['review']))[0])
+    assert gail.get('review')
+    assert waiting(s, tid) == [('slot', gail['review'])]                                # one Send left, and it is Gail's
+    old = s.get_review(paula['review'])
     assert old['Status'] == 'closed_unsent' and old['DecideNote'].startswith('withdrawn - ')
-    paula_slot = next(i for i in s.task_checklist(tid) if i.get('rid') == paula['review_id'])
+    paula_slot = next(i for i in s.task_checklist(tid) if i.get('rid') == paula['review'])
     assert paula_slot['done']                                                              # nothing still owed to Paula
 
 
@@ -56,7 +56,7 @@ def test_withdraw_reaches_an_email_or_a_post_by_its_id_or_who_it_was_to():
         assert bad is False and '"ok": false' in said and 'name which one' in said and str(post) in said
         assert str(close) not in said                                                       # a close-out is Taskuary's, never the agent's
         assert json.loads(call(tid, 'withdraw_draft', why='not posting after all', which=str(post))[0])['ok']
-        assert json.loads(call(tid, 'withdraw_draft', why='Gail is away', which='gail@northwind.example')[0])['review_id'] == mail['review_id']
+        assert json.loads(call(tid, 'withdraw_draft', why='Gail is away', which='gail@northwind.example')[0])['review_id'] == mail['review']
     assert waiting(s, tid) == [('action', close)]
 
 
@@ -82,7 +82,7 @@ def test_an_agent_with_no_shell_takes_back_an_email_by_its_marker():
     assert text == 'Done.' and found == [(f'rv{paula}', 'sent to Gail instead'), ('gail@northwind.example', 'Gail is away'), ('', 'no reply')]
     answer = f'Taken back.\n[[TASKUARY-WITHDRAW which=rv{paula}: the owner wants it to go to Gail only]]'
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), mock.patch('taskuary.hooks.judge_ended'):
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer):
         reply = sess.send_prompt('only Gail, please', as_owner=False)          # Taskuary's own word to it: nothing of his is written past
     assert 'TASKUARY-WITHDRAW' not in reply and s.get_review(paula)['Status'] == 'closed_unsent'
     assert waiting(s, tid) == [('slot', gail)]

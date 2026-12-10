@@ -89,7 +89,7 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
     """THE STALE-DRAFT ROAD WAITS FOR THE CARD TOO (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-06: while a card awaits
     approval the agent waits and nothing happens). A reply to Erin waits with its words for his Send, and she writes again on the thread: the draft
     is behind her line, but its agent is handed nothing to rewrite while the card waits - her mail waits by the box. His press settles the card,
-    and the agent is woken once, by the one road for what came in under a card (verdicts._row_ended), and hears her line."""
+    and its agent is handed her line once, by the one road in (verdicts.told -> general.to_agent)."""
     from taskuary import ingest
     w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
     w.s.remember_trust('alex@northwind.example', 'erin@northwind.example', 'you vouched for them')
@@ -102,7 +102,7 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
     w.read()
     handed, verdict = [], lambda *x, **k: json.dumps({'intent': 'reply_only', 'why': 'Erin asks for the July file too.'})
     with w.wakes(), mock.patch.object(ingest, '_spawn', lambda f, *x, **k: f(*x, **k)), \
-         mock.patch.object(ingest, 'agent_on_reply', lambda st, t, *a, **k: handed.append(t) or True):
+         mock.patch.object(ingest, 'first_agent', lambda st, t, *a, **k: handed.append(t) or True):
         mid = ingest.ingest_message(w.s, {'external_id': 'eb-2', 'channel': 'email', 'conversation_id': 'th-plans', 'subject': 'RE: Vendor plans',
                                           'body': 'And the July file too, please. Erin', 'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example',
                                           'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}, llm=verdict)['message_id']
@@ -111,5 +111,6 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
     assert (handed, w.woken) == ([], []), f'nobody handed the redraft or woken while the card waits: {handed} {w.woken}'
     assert w.s.get_review(rid)['Status'] == 'pending', 'the card stays his to press'
     assert f'm:{mid}' in [p['id'] for p in w.read().get('pending') or []], 'her mail waits by the box'
-    with w.wakes(): assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
-    assert len(w.woken) == 1, f'woken once, by the settle: {w.woken}'
+    with mock.patch.object(general, 'to_agent', lambda *a, **k: w.woken.append('') or 'woke'):
+        assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
+    assert len(w.woken) == 1, f'handed on once, by the settle: {w.woken}'

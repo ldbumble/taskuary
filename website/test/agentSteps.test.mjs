@@ -295,7 +295,22 @@ test("a step says what it did: a seeded file by what is in it, a view by its tit
   assert.equal(said("mcp__taskuary__propose", { kind: "post", network: "reddit", text: "We shipped." }), "Drafted a post for Reddit");
   assert.equal(said("propose", JSON.stringify({ kind: "email", to: "erin@northwind.example" })), "Drafted an email");
   assert.equal(said("mcp__taskuary__propose", { kind: "reply", text: "Hi" }), "Drafted a reply");
-  assert.equal(said("mcp__taskuary__propose", { kind: "act", action: "comment_issue" }), "Asked for your yes");
+  assert.equal(said("mcp__taskuary__propose", { kind: "command", text: "make deploy" }), "Asked for your yes");
+});
+
+// A REPLY IS NO YES (the owner, 2026-12-09: a reply card's step read "Asked for your yes"): every kind of propose's one registry is said as
+// itself, and only a card that asks his yes to an act says "yes"
+test("every kind propose takes reads as its own step line; only an act asking his yes says yes", () => {
+  const reg = JSON.parse(fs.readFileSync(new URL("../../taskuary/proposekinds.json", import.meta.url), "utf8")).kinds;
+  const drafts = ["reply", "email", "post"];
+  for (const [k, v] of Object.entries(reg)) {
+    const s = describeCall("mcp__taskuary__propose", { kind: k, text: "Hi" }).summary;
+    assert.equal(s, v.step, `${k} reads its own line`);
+    if (drafts.includes(k)) { assert.doesNotMatch(s, /yes/i, `${k} is no approval: ${s}`); assert.match(s, new RegExp(`^Drafted an? ${k}$`), `${k} says what it drafted`); }
+    else assert.equal(s, "Asked for your yes", `${k} asks his yes to an act`);
+  }
+  assert.equal(describeCall("mcp__taskuary__propose", { kind: "reply", text: "Thanks, Erin" }).summary, "Drafted a reply");
+  assert.equal(describeCall("mcp__taskuary__ask_owner", { question: "Which day?" }).summary, "Asked you a question");
 });
 
 // "Running taskuary, and 4 more" stood in the steps on the 2026-11-18 walk: the app's own command is said by what it was asked

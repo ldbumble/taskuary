@@ -209,7 +209,6 @@ def _chat(s, title):
     tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open'}, 'owner')
     s.add_comment(tid, 'owner', general.USER_TYPE, 'Get the vendor numbers.')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Done my part.')
-    s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Asked for the numbers', 'on_you': [], 'nothing_left': True}))
     ws.record(s, tid, 'sid1', 'working', source='api'); ws.record(s, tid, 'sid1', 'turn_end', text='Done my part.', source='api')
     return tid
 
@@ -255,17 +254,14 @@ class StandingTests(unittest.TestCase):
         for k in ('brief', 'advisor', 'assistant'): self.assertIn('no input awaited from anyone', quiet[k], k)
         self.assertNotIn('waiting for', quiet['triage'])
 
-    def test_steps_its_turn_listed_for_him_wait_on_him_as_a_card_or_its_question_does(self):
-        """A turn ended with its job unmet (`nothing_left` false) and steps in its summary's `on_you`: never "agent done" - it waits on him with
-        those steps (tests/contract/test_nothing_owed_left_unsaid_contract.py), as a card set up for his press or its question to him does."""
+    def test_a_turn_that_ended_waits_on_him_only_where_a_card_or_its_question_does(self):
+        """The owner, 2026-12-09: a task's state is read from facts. A turn that ended - whatever its words said of its job - is done; it waits
+        on him exactly while a card set up for his press, or its question to him, stands (tests/contract/test_the_agents_loop_runs_the_turn_contract.py)."""
         import json
         from taskuary import general, workerstate as ws
         s = self.s
         tid = _chat(s, 'Rotate the keys')
-        s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Listed the keys', 'nothing_left': False,
-                                                                        'on_you': ['Paste the new key into the vault']}))
-        st = taskstate.standing(s, tid)
-        self.assertEqual((st['waits_on'], st['what']), ('you', ['Paste the new key into the vault']))
+        self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), (None, 'agent done'))
         # ...a card set up for his press is
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'save the new key',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'save the new key'})})
@@ -274,29 +270,49 @@ class StandingTests(unittest.TestCase):
         s.decide_review(rv, 'rejected', None, 'owner'); ws.record(s, tid, 'sid1', 'input_needed', text='Which vault?', source='api')
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), ('you', 'waiting for your input'))
 
-    def test_steps_in_words_never_wait_on_him_while_a_check_back_or_somebodys_answer_moves_the_task(self):
-        """The replay of real tasks, 2026-12-09: a turn ended its job unmet with a check-back set - no card, no question - and the header and the
-        rail read "waiting for your input" beside "Checks back Fri 9 AM", nothing to answer or press. What moves the task is said: its
-        check-back, or the answer awaited from somebody else - and what is owed (a card set aside) is still his."""
-        import json
-        from taskuary import checkback, general, waiton
-        s = self.s
-        def ends_unmet(title):
-            tid = _chat(s, title)
-            s.add_comment(tid, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Asked for the quota', 'nothing_left': False, 'on_you': ['Watch for the approval']}))
-            return tid
-        tid = ends_unmet('Raise the quota')
-        self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you')                 # nothing moves it: his, with its steps
-        checkback.set_check(s, tid, 'in 2 days', 'the quota was approved')
-        st, on = taskstate.standing(s, tid), self.surfaces(tid)
-        self.assertEqual((st['waits_on'], bool(st['next'])), (None, True))
-        for k in ('header', 'phone'): self.assertNotEqual(on[k], 'waiting for your input', k)
-        self.assertNotEqual(on['rail'][1], 'waiting for your input')
-        self.assertIn('checks back', on['assistant']); self.assertNotIn('waiting for your input', on['assistant'])
-        checkback.cancel(s, tid)
-        self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'you')                 # ...his × on the check-back: nothing moves it again
-        erin = ends_unmet('Vendor quota'); waiton.declare(s, erin, ERIN, 'agent')
-        self.assertEqual((taskstate.standing(s, erin)['waits_on'], self.surfaces(erin)['header']), ('them', "waiting for Erin's input"))
+    # "AGENT DONE" OVER A QUESTION (his live app; the review, 2026-12-10: not traced - reproduced here as its three shapes). A card or a
+    # question that waits is on him, by that fact alone: whatever its words, whichever run asked it, however its turn ended
+    def on_him(self, tid, why):
+        st = taskstate.status(self.s, self.s.get_task(tid))
+        self.assertEqual((taskstate.standing(self.s, tid)['waits_on'], st['on_you'], st['word']), ('you', True, 'waiting for your input'), why)
+        self.assertNotIn(st['key'], ('agentdone', 'closed'), why)
+
+    def test_a_questions_card_with_no_words_of_its_own_still_waits_on_him(self):
+        from unittest import mock
+        from taskuary import agenttools, cardqueue, proposals
+        s = self.s; tid = _chat(s, 'Seat count')
+        agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Is it 25 seats or 250?', 'choices': ['25', '250']}]}, {})
+        self.assertEqual(len(proposals.asks_waiting(s, tid)), 1)
+        with mock.patch.object(cardqueue, 'what', return_value=''): self.on_him(tid, 'a card that waits, its words empty')
+        self.on_him(tid, 'and as it is worded')
+
+    def test_a_question_asked_on_a_run_that_is_gone_stands_when_a_new_run_is_woken(self):
+        "Asked, then its session idled out (or a restart took it); mail woke a NEW run - not him speaking - that asked nothing and ended."
+        from taskuary import general, workerstate as ws
+        s = self.s; tid = _chat(s, 'Seat count')
+        ws.record(s, tid, 'sid1', 'input_needed', text='Is it 25 seats or 250?', source='api'); ws.idled(s, tid, 'sid1')
+        self.on_him(tid, 'its session gone')
+        ws.record(s, tid, 'sid2', 'working', text=ws.WAKE, source='api')
+        self.assertEqual(taskstate.open_question(s, tid)['text'], 'Is it 25 seats or 250?', 'the new run at work: the question is still the task\'s')
+        ws.record(s, tid, 'sid2', 'turn_end', text='Filed the invoice.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Filed the invoice.')
+        self.on_him(tid, 'a new run woken by mail ended over it')
+        self.assertEqual(taskstate.state(s, s.get_task(tid), {'alive': True, 'state': 'parked', 'waiting': True, 'sid': 'sid2'}), 'blocked', 'that run still up, at rest')
+        self.assertIn("the agent's question: Is it 25 seats or 250?", self.surfaces(tid)['brief'])
+        ws.record(s, tid, 'sid2', 'working', source='api')                           # ...his line: he spoke, and the question is answered
+        ws.record(s, tid, 'sid2', 'turn_end', text='250 it is.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, '250 it is.')
+        self.assertEqual((taskstate.open_question(s, tid), taskstate.state(s, s.get_task(tid))), (None, 'agentdone'))
+
+    def test_a_question_card_under_a_turn_that_ended_waits_on_him(self):
+        from taskuary import agenttools, general, workerstate as ws
+        s = self.s; tid = _chat(s, 'Seat count')
+        ws.record(s, tid, 'sid1', 'working', source='api')
+        agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'Is it 25 seats or 250?', 'choices': ['25', '250']}]}, {})
+        ws.record(s, tid, 'sid1', 'turn_end', text='I asked you which.', source='api'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I asked you which.')
+        self.on_him(tid, 'its turn ended under its card')
+        ws.idled(s, tid, 'sid1'); self.on_him(tid, 'its session gone')
+        ws.record(s, tid, 'sid2', 'working', text=ws.WAKE, source='api'); ws.record(s, tid, 'sid2', 'turn_end', text='Filed the invoice.', source='api')
+        s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Filed the invoice.')
+        self.on_him(tid, 'a new run woken by mail ended over it')
 
     def test_the_agents_question_stands_until_he_answers_the_task_closes_or_the_agent_takes_it_back(self):
         from taskuary import agenttools, concierge, workerstate as ws
@@ -363,11 +379,6 @@ class StandingTests(unittest.TestCase):
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'agent')
         turn()
         self.assertEqual((taskstate.standing(s, tid)['waits_on'], s.get_task(tid)['WaitingOn']), ('them', ERIN))
-        # ...and only a turn whose end says nothing is left ends it
-        erin_writes('2026-01-01 13:00:00', 'That is all of it.')
-        ws.record(s, tid, 'sid1', 'working', text=ws.WAKE, source='api'); waiton.settle(s, tid, over=True)
-        ws.record(s, tid, 'sid1', 'turn_end', text='Read it.', source='api')
-        self.assertEqual((taskstate.standing(s, tid)['them'], s.get_task(tid)['WaitingOn']), ([], None))
         s._exec("UPDATE task SET CheckBackAt='2000-01-01 09:00:00' WHERE TaskId=?", (tid,))
         self.assertEqual(taskstate.standing(s, tid)['waits_on'], 'agent')
 

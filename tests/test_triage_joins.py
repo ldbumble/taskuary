@@ -457,7 +457,7 @@ class QuestionReopensTests(unittest.TestCase):
         t = self.s.get_task(self.tid)
         self.assertEqual((t['Status'], t['Title'], t['Summary']), ('open', 'Erin asks what separates the 4100 accounts',
                                                                    'Can you explain the difference between the 4100 accounts? Is the text after the comma a class?'))
-        self.assertEqual(self.s.pending_review(self.tid, kind='draft')['MessageId'], back['message_id'])
+        self.assertTrue(self.s.task_has_tag(self.tid, 'reply-owed'))      # a reply owed: the task's fact, its agent's card to write
         self.assertTrue(any(c['Body'].startswith('Reopened - Erin Blake has a question for you') for c in self.s.list_comments(self.tid)))
 
     def test_a_thanks_on_a_closed_email_task_stays_filed_and_closed(self):
@@ -473,7 +473,7 @@ class QuestionReopensTests(unittest.TestCase):
     def test_a_question_the_same_as_a_closed_task_reopens_it_too(self):
         r = mail(self.s, 'c', asked('reply_only', True, 'Erin asks which accounts', same_as=self.tid), conv='other')
         self.assertEqual((r['status'], r['task_id'], self.s.get_task(self.tid)['Status']), ('routed', self.tid, 'open'))
-        self.assertTrue(self.s.pending_review(self.tid, kind='draft'))
+        self.assertTrue(self.s.task_has_tag(self.tid, 'reply-owed'))
 
 
 class QuestionWhileClosingTests(unittest.TestCase):
@@ -521,7 +521,7 @@ class ChatQuestionReopensTests(ChatReopensTests):
         self.assertEqual((back['status'], back['task_id']), ('attached', self.tid))
         t = self.s.get_task(self.tid)
         self.assertEqual((t['Status'], t['Title']), ('open', 'Erin asks which account the statement used'))
-        self.assertTrue(self.s.pending_review(self.tid, kind='draft'))
+        self.assertTrue(self.s.task_has_tag(self.tid, 'reply-owed'))
 
 
 class AsksOwnerVerdictTests(unittest.TestCase):

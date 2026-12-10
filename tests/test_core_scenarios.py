@@ -12,7 +12,6 @@ pytestmark = [pytest.mark.timeout(150)]
 
 TASK = {'intent': 'task', 'kind': 'general', 'title': 'Erin asks for the Q3 numbers'}
 REPLY = {'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks if Tuesday works'}
-DONE = ('end_turn', {'did': 'The reply waits for your Send.', 'nothing_left': True})
 GAIL = dict(from_email='gail@northwind.example', from_name='Gail Moreno')
 
 
@@ -67,7 +66,7 @@ def test_a_card_holds_its_call_and_his_press_answers_it(tmp_path, monkeypatch):
         assert kinds(r)[-1] == 'card', kinds(r)
         r.send(h.rid)
         assert 'Tuesday at 3 works' in str(r.sent), r.sent
-        assert 'came_of_it' in h.answer()                 # ...the held call answered by his press: waited for, a slow runner wakes it a beat later
+        assert '"done"' in h.answer()                 # ...the held call answered by his press: waited for, a slow runner wakes it a beat later
         r.answer('Sent - Tuesday at 3 is confirmed with Erin.')
         assert r.quiet(label='the press was the call\'s answer: no wake'), 'a press a call waited on wakes nobody'
         assert r.wakes == 1 and r.bad == [], (r.wakes, r.bad)
@@ -81,8 +80,7 @@ def test_what_the_agent_does_after_the_press_is_the_same_turn_and_nobody_is_woke
         r.at_work()
         h = r.held('propose_reply', text='Hi Erin - Tuesday at 3 works; I am booking room 4.', after_press='book room 4 for Tuesday 3pm')
         r.send(h.rid)
-        assert 'came_of_it' in h.answer()
-        r.results += [r.tool(DONE[0], **DONE[1])]
+        assert '"done"' in h.answer()
         r.answer('Sent, and room 4 is booked for Tuesday 3pm.')
         assert r.quiet(label='no wake: the call was answered') and r.wakes == 1, r.wakes
         assert len(r.sent) == 1 and r.bad == [], (r.sent, r.bad)
@@ -102,7 +100,7 @@ def test_cards_one_after_another_through_a_restart_each_press_does_its_card_and_
         assert r.wakes == n + 1, r.wakes
         h2 = r.held('propose_email', to=RAY, subject='Launch moved', text='Hi Ray - the launch moved to Friday. Alex')
         r.send(h2.rid, label='send the second')
-        h2.answer(); r.results += [r.tool(DONE[0], **DONE[1])]
+        h2.answer()
         r.answer('Both know: the launch is Friday.')
         assert r.quiet(label='nobody woken for a press a call waited on') and r.wakes == n + 1, r.wakes
         assert len(r.sent) == 2 and r.bad == [], (r.sent, r.bad)
@@ -111,13 +109,15 @@ def test_cards_one_after_another_through_a_restart_each_press_does_its_card_and_
 def test_a_press_that_fails_stays_on_its_card_and_wakes_once(tmp_path, monkeypatch):
     with W.world(tmp_path, monkeypatch, blocks=False) as r:
         r.arrive(REPLY, body='Can you send me the agenda?')
-        r.turn('', ('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}), DONE)
+        r.turn('', ('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}))
         r.fail, n = 'the mail server refused the message (550 relay denied)', r.wakes
         r.send(label='send - it fails')
-        r.turn('It did not go: the mail server refused it. The reply still waits above.', DONE)
+        r.turn('It did not go: the mail server refused it. The reply still waits above.')
         assert r.quiet() and r.wakes == n + 1, r.wakes
+        # ...and his second Send, on a card no call waits at, runs it and wakes its agent once with what came of it (the owner, 2026-12-09)
         r.send(label='send again - it goes')
-        assert r.quiet(label='it went: nobody woken') and r.bad == [], r.bad
+        r.turn('It went to Erin on the second Send.')
+        assert r.quiet(label='it went: woken once for it') and r.wakes == n + 2 and r.bad == [], (r.wakes, r.bad)
 
 
 # ── PRESSES: every press reaches the server and leaves its result ────────────────────────────────────────────────────────────────────
@@ -145,14 +145,14 @@ def test_dismiss_is_his_no_the_calls_answer_and_wakes_nobody(tmp_path, monkeypat
         r.at_work()
         h = r.held('propose_reply', text='Hi Erin - Tuesday at 3 works.')
         r.dismiss(h.rid)
-        h.answer(); r.results += [r.tool('end_turn', did='You dismissed the reply.', nothing_left=True)]
+        h.answer()
         r.answer('Understood - nothing was sent.')
         assert r.quiet(label='his no: nobody woken') and not r.sent and r.wakes == 1, (r.sent, r.wakes)
         r.type('say Wednesday instead')
         p = r.at_work()
         assert 'say Wednesday instead' in p
         h = r.held('propose_reply', text='Hi Erin - Wednesday works better.')
-        r.send(h.rid); h.answer(); r.results += [r.tool(DONE[0], **DONE[1])]
+        r.send(h.rid); h.answer()
         r.answer('Sent: Wednesday.')
         assert r.quiet() and 'Wednesday' in str(r.sent) and r.bad == [], (r.sent, r.bad)
 
@@ -228,7 +228,7 @@ def test_her_newer_mail_under_her_waiting_reply_waits_by_the_box_and_nothing_is_
     her mail waits by the box until he settles it."""
     with W.world(tmp_path, monkeypatch, blocks=False) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
-        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}), DONE)
+        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}))
         old = r.card()['id']
         time.sleep(1.1)                                  # the sleep is the point: stamps differ - her mail a second after the reply, as it is written (a stamp is no finer)
         r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again under the card')
@@ -247,7 +247,7 @@ def test_a_reply_answers_the_message_its_agent_named_whatever_came_after_it(tmp_
         ping = r.s._one('SELECT MAX(MessageId) AS m FROM message')['m']
         if (r.s.get_message(ping) or {}).get('TaskId') != r.tid: r.s.arrive(ping, r.tid)          # ...her Teams line is on the task: the thread's newest
         assert ping != mail and (r.s.get_message(ping) or {}).get('TaskId') == r.tid
-        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.', 'answers': mail}), DONE)
+        r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.', 'answers': mail}))
         rid = r.card()['id']
         row = r.s.get_review(rid)
         assert (row.get('AnswersMid') or row.get('MessageId')) == mail, (row.get('AnswersMid'), row.get('MessageId'))
@@ -263,7 +263,7 @@ def test_two_messages_of_one_second_stand_in_the_order_they_came(tmp_path, monke
     from taskuary import chatlog
     with W.world(tmp_path, monkeypatch) as r:
         r.arrive(TASK, body='Can you pull the Q3 numbers?')
-        r.turn('Q3 revenue was 1.2M.', DONE)
+        r.turn('Q3 revenue was 1.2M.')
         monkeypatch.setattr(chatlog, 'came_in', lambda *a, **k: None)          # ...nobody reads the task while the two land
         monkeypatch.setattr(chatlog, 'advance_soon', lambda *a, **k: None)
         r.s.set_setting('auto_sessions', '0', 'owner')
@@ -289,7 +289,7 @@ def test_a_held_click_that_went_up_is_kept_in_one_shape_and_every_reader_of_the_
         r.answer('')
         r.s.decide_review(rid, 'approved', None, 'owner')
         r.s.review_result(rid, json.dumps({**act, 'result': cardqueue.went_result('https://forum.vendor.example/t/1')}))
-        chatlog.advance(r.s, r.tid); r.type('thanks'); r.turn('Glad it is up.', DONE)
+        chatlog.advance(r.s, r.tid); r.type('thanks'); r.turn('Glad it is up.')
         kept = card._kept(r.s, r.tid).get(rid)
         assert kept and not isinstance(kept.get('card'), str), kept
         assert isinstance(card.posts(r.s, r.tid), list)

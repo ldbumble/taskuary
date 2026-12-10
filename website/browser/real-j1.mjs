@@ -3,7 +3,7 @@ import path from "node:path";
 import { api, connect, open, shot, timeline, save, buttons, sleep, out } from "./real-lib.mjs";
 import { record } from "./recorder.mjs";
 const [name, re = "^Send and close$", ms = "150000", what = "an internal team wiki"] = process.argv.slice(2);
-const got = await api("/api/ingest/push", { channel: "email", subject: `Open-source options for ${what}`, from_name: "Gail Moreno", from_email: "gail@northwind.example",
+const got = await api("/api/ingest/push", { wait: true, channel: "email", subject: `Open-source options for ${what}`, from_name: "Gail Moreno", from_email: "gail@northwind.example",
   body: `Hi Alex,\n\nCould you find me three open-source options for ${what} that we could self-host? Please research it properly: for each one read its own site and its repository for the licence, the latest release and how active it is, and compare how hard each is to install - then a short paragraph on each and which you would pick.\n\nThanks,\nGail` });
 console.log("push", JSON.stringify(got).slice(0, 300));
 const { browser, page } = await connect();

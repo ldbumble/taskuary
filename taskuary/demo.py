@@ -770,10 +770,9 @@ def seed_set_ups(store, f):
     from .ingest import INVITE_JOB
     def say(tid, mins, actor, typ, body):
         cid = store.add_comment(tid, actor, typ, body); store._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (_at(mins), cid)); return cid
-    # A TURN WHOSE CARD WAITS HAS SAID NOTHING YET, as a real one stands (agenttools end_turn: its summary kept `held`, its words off the chat) -
-    # the screen rules' first run, 2026-12-06: two seeded turns stood with their words beside a card that waited, which no agent's turn does
-    def held(tid, mins, summ):
-        cid = say(tid, mins, 'assistant', general.ASSISTANT_TYPE, ''); say(tid, mins - .01, 'assistant', general.SUMMARY_TYPE, json.dumps({**summ, 'held': True})); return cid
+    # A TURN WHOSE CARD WAITS HAS SAID NOTHING YET, as a real one stands (its call is held at the card) - the screen rules' first run,
+    # 2026-12-06: two seeded turns stood with their words beside a card that waited, which no agent's turn does
+    held = lambda tid, mins: say(tid, mins, 'assistant', general.ASSISTANT_TYPE, '')
     if (iv := SET_UPS.pop('invite', None)):
         t, mid, c, (who, email) = iv['task'], iv['mid'], iv['cal'], iv['who']
         free = calwrite.free_slots(store, 60, date.fromisoformat(c['start'][:10]), None, avoid=(c['start'], c['end']), events=agenda())[0]
@@ -789,24 +788,18 @@ def seed_set_ups(store, f):
         came = (datetime.now() - datetime.strptime(str(store.get_message(mid)['SentAt']), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60
         store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (_at(came), mid)); store._exec('UPDATE route SET CreatedAt=? WHERE MessageId=?', (_at(came), mid))
         say(t, came - 1, general.BRIEF_ACTOR, general.USER_TYPE, INVITE_JOB.format(line=f"{who} invited you to {c['subject']}, {iv['at']}"))
-        summ = {'about': f"{who} invited you to the {c['subject']}, {iv['at']}.",
-                'did': f"Checked your calendar: it {iv['clash']}. The first free hour after it is **{at}**, so I set up a new time with a short note - "
-                       'or accept or decline it instead.', 'drafted': [{'review': rv}]}
-        cid = held(t, came - 2, summ)
+        cid = held(t, came - 2)
         store.snap_draft(rv, cid)
     if (sh := SET_UPS.pop('share', None)):
         t = sh['task']; gail = store.list_messages(t)[0]
         # ...his word after the dashboard was built, and the turn it started: its card, nothing said yet
         say(t, 285.2, 'owner', general.USER_TYPE, 'Share it with Gail on Teams.')
-        summ = {'about': 'Gail asked for vendor spend as a dashboard; you asked to share it with her on Teams.', 'did': 'Set up the dashboard to share with Gail on Teams.'}
-        cid = held(t, 285.1, summ)
+        cid = held(t, 285.1)
         rv = f.review(t, gail['MessageId'], kind='draft_reply', reason='the dashboard Gail asked for, to share with her',
                       Deliver=json.dumps({'share': {'report': sh['report'], 'title': sh['title'], 'to': 'Gail Moreno'}}),
                       draft=f"Hi Gail - vendor spend is a dashboard now, refreshed every Monday at 7:00. The last 7 days came to ${sh['last']:,.0f}; "
                             f"Alvarez Supply is the biggest vendor at {sh['alvarez']:.0%} of all spend. Top vendors and categories are on it too.")
         store._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', (_at(285.0), rv))
-        turn = next(x for x in reversed(store.list_comments(t, internal=True)) if x.get('ActorType') == general.SUMMARY_TYPE)
-        store._exec('UPDATE comment SET Body=? WHERE CommentId=?', (json.dumps({**json.loads(turn['Body']), 'drafted': [{'review': rv}]}), turn['CommentId']))
         store.snap_draft(rv, cid)
 
 
@@ -1061,7 +1054,7 @@ def seed(store) -> int:
 # ── a day of the general agent's work, finished (the owner, 2026-11-05: "make the general agent fake data showing results like LinkedIn
 # posts, all false data but showing what Taskuary can do") ──────────────────────────────────────────────────────────────────────────────
 # The demo has no AI, so nothing here runs: every turn is written out as the chat files it - the mail that came in on the right, the
-# agent's answer on the left with its three parts (general.SUMMARY_TYPE), and what it set up for one press: a LinkedIn post with its chart,
+# agent's answer on the left with its words, and what it set up for one press: a LinkedIn post with its chart,
 # a reply with a workbook on it, a dashboard, an invoice paid on a vendor's site. Each thread is a believable morning's ask with figures that add up.
 SITES_OT = (('Lakeview', 412, 14830, 380, 13680), ('Riverside', 288, 10080, 301, 10540), ('Fairhaven', 596, 22350, 452, 16950),
             ('Oak Ridge', 174, 5920, 190, 6460), ('Millbrook', 351, 12640, 333, 11990))      # site, Sep hours, Sep cost, Aug hours, Aug cost
@@ -1145,11 +1138,9 @@ def seed_scripts(store, f) -> int:
                          'low? Save them somewhere I can pick them up.', sent_at=_at(95), conversation_id='email:demo-scripts')
     store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (_at(95), mid))
     store._exec('UPDATE route SET CreatedAt=? WHERE RouteId=?', (_at(95), f.route(mid, tid, 'create', 'an ask an agent can work through')))
-    summ = {'about': 'Ray wants a nightly copy of the shared drives and a check for volumes running low.',
-            'did': 'Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup '
-                   'volume; `check-disk.ps1` lists any volume under 15% free.'}
-    for actor, typ, body, mins in ((general.BRIEF_ACTOR, general.USER_TYPE, AGENT_BRIEF, 94.5), ('assistant', general.ASSISTANT_TYPE, summ['did'], 80),
-                                   ('assistant', general.SUMMARY_TYPE, json.dumps(summ), 79.99)):
+    did = ('Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup '
+           'volume; `check-disk.ps1` lists any volume under 15% free.')
+    for actor, typ, body, mins in ((general.BRIEF_ACTOR, general.USER_TYPE, AGENT_BRIEF, 94.5), ('assistant', general.ASSISTANT_TYPE, did, 80)):
         cid = store.add_comment(tid, actor, typ, body); store._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (_at(mins), cid))
     return 1
 
@@ -1169,15 +1160,12 @@ def seed_agent_day(store, f) -> int:
         stamp('message', 'MessageId', mid, mins)
         stamp('route', 'RouteId', f.route(mid, tid, 'attach' if why == 'same' else 'create', why or 'an ask an agent can work through'), mins)
         made += 1; return mid
-    def said(tid, mins, kind, body, summary=None):
-        # a turn that ended in its summary IS that summary on the chat (GeneralWorkspace AssistantMessage): its words are the summary's
-        # `did`, as general._file files a reply that was only its summary block - the agent's longer prose is not drawn twice
-        if body is None: body = summary['did']
+    def said(tid, mins, kind, body, turn=None):
+        # a turn's last words are its answer (`turn`: what it did, then what it leaves on him - in words)
+        if body is None: body = '\n\n'.join([turn['did'], *turn.get('on_you', [])])
         actor, typ = {'brief': (general.BRIEF_ACTOR, general.USER_TYPE), 'owner': ('owner', general.USER_TYPE),
                       'turn': ('assistant', general.ASSISTANT_TYPE)}[kind]
         cid = store.add_comment(tid, actor, typ, body); stamp('comment', 'CommentId', cid, mins)
-        if summary is not None:
-            stamp('comment', 'CommentId', store.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary)), mins - .01)
         return cid
     for key, (who, email, channel, subject, body, mins) in AGENT_DAY.items():
         tid = tids[key] = f.task(title=subject, status='in_progress', kind='general', source=channel, Assignee='agent:general')
@@ -1192,8 +1180,7 @@ def seed_agent_day(store, f) -> int:
         {'action': 'run_tool', 'type': 'linkedin_post', 'text': POST, 'image': pic, 'visibility': 'PUBLIC', 'publish': 'now'}))
     stamp('review', 'ReviewId', rv, 368.4)
     said(t, 368.2, 'turn', None,
-         {'about': 'Priya wants a LinkedIn post on Fairhaven passing a year without a lost-time injury, with the quarter\'s numbers.',
-          'did': 'Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports '
+         {'did': 'Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports '
                  'up **38%** on Q2 (48 to 66). Wrote the post and made its chart.'})
 
     # 2. A WORKBOOK AND A REPLY, then a second mail on the thread and a second turn: the first turn keeps its draft as it was, read-only
@@ -1207,9 +1194,8 @@ def seed_agent_day(store, f) -> int:
                         f'in the attached workbook.\n\nDana')
     stamp('review', 'ReviewId', rv, 326.6)
     c1 = said(t, 326.4, 'turn', None,
-         {'about': 'Erin needs September overtime hours and cost by site for Thursday\'s labour review.',
-               'did': f'Totalled September overtime by site: {tot(1):,} hours, ${tot(2):,}. Fairhaven is a third of it (596 h, $22,350) - '
-                      f'two night-shift vacancies covered since 8 September. Made `{first}`.', 'drafted': [{'review': rv}]})
+         {'did': f'Totalled September overtime by site: {tot(1):,} hours, ${tot(2):,}. Fairhaven is a third of it (596 h, $22,350) - '
+                      f'two night-shift vacancies covered since 8 September. Made `{first}`.'})
     store.snap_draft(rv, c1)
     mail(t, 'Erin Blake', 'eblake@northwind.example', 'email', 'RE: September overtime by site',
          'Thanks - could you put August next to it so we can see what changed? The review is Thursday at 10.', 141, why='same')
@@ -1229,10 +1215,8 @@ def seed_agent_day(store, f) -> int:
     verdicts.attach(store, rv, second, (outputs.folder(t) / second).read_bytes(), 'assistant')
     stamp('review', 'ReviewId', rv, 138.8)          # ...written AFTER her second mail: a draft older than it reads as one the thread moved past
     c2 = said(t, 138.6, 'turn', None,
-         {'about': 'Erin wrote again: she wants August next to September to see what changed.',
-               'did': f'Put August beside September: overtime is up **{dh} hours ({dh / tot(3):.0%})** and **${dc:,} ({dc / tot(4):.1%})**. '
-                      f'Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `{second}` and redrafted the reply.',
-               'drafted': [{'review': rv}]})
+         {'did': f'Put August beside September: overtime is up **{dh} hours ({dh / tot(3):.0%})** and **${dc:,} ({dc / tot(4):.1%})**. '
+                      f'Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `{second}` and redrafted the reply.'})
     store.snap_draft(rv, c2)
 
     # 3. A DASHBOARD it set up, on the rows it exported - beside the reports, refreshed every Monday
@@ -1261,8 +1245,7 @@ def seed_agent_day(store, f) -> int:
     alvarez = sum(d for _, v, _, d in rows if v == 'Alvarez Supply') / sum(d for *_, d in rows)
     SET_UPS['share'] = dict(task=t, report=sid, title=spec['title'], last=last, alvarez=alvarez)  # ...shared with Gail (seed_set_ups)
     said(t, 285.6, 'turn', None,
-         {'about': 'Gail would rather see vendor spend weekly, on a dashboard, than in the monthly PDF.',
-          'did': f'Built **[Vendor spend, weekly](#report={sid})** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. '
+         {'did': f'Built **[Vendor spend, weekly](#report={sid})** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. '
                  f'The last 7 days came to **${last:,.0f}**; Alvarez Supply is the biggest vendor, **{alvarez:.0%}** of all spend. '
                  'She asked on Teams.'})
 
@@ -1270,15 +1253,13 @@ def seed_agent_day(store, f) -> int:
     t = tids['research']
     ask = 'Decide whether to offer same-day pay - it changes what staff pay, so it is yours, not mine. Say if I should ask Payworth for terms for 540 staff'
     said(t, 247.8, 'turn', None,
-         {'about': 'Sam wants to know which payroll providers offer same-day pay to staff, and what it would cost Northwind.',
-          'did': 'Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n'
+         {'did': 'Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n'
                  '- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, '
                  'up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n'
                  '- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month '
                  '(about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n'
                  '- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. '
                  '[vendor.example/shiftcash](https://vendor.example/shiftcash)', 'on_you': [ask]})
-    store.set_on_you(t, [ask], 'assistant')
 
     # 5. THE OWNER ANSWERED THE THREAD THEMSELVES: the agent sees it, and recommends closing - it never closes the task
     t = tids['renewal']
@@ -1287,35 +1268,31 @@ def seed_agent_day(store, f) -> int:
                         'Changing the count needs 60 days\' notice, so it is fixed for this term.\n\nDana')
     stamp('review', 'ReviewId', rv, 208.3)
     c1 = said(t, 208.1, 'turn', None,
-         {'about': 'Ruth needs the seat count on the signed Trainly renewal before the budget call.',
-               'did': 'Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days\' notice to change the count. Drafted the answer to Ruth.',
-               'drafted': [{'review': rv}]})
+         {'did': 'Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days\' notice to change the count. Drafted the answer to Ruth.'})
     store.snap_draft(rv, c1)
     mail(t, OWNER, OWNER_EMAIL, 'email', 'RE: Trainly renewal - how many seats?',
          'Ruth - 180 seats, renews 1 Dec at $7,560 a year. The notice date for changing it has passed, so that is what we budget.', 96, why='same', out=True)
     store._exec("UPDATE review SET Status='rejected', DecidedAt=?, DecidedBy='owner' WHERE ReviewId=?", (_at(95.9), rv))
     said(t, 95.5, 'brief', 'You answered Ruth on the thread yourself.')
     said(t, 95.2, 'turn', None,
-         {'about': 'Ruth asked for the seat count on the Trainly renewal, and you have answered her yourself.', 'did': 'I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. '
-          'The draft I left is not needed. I recommend closing: press **Mark done**.', 'nothing_left': True})
+         {'did': 'I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. '
+          'The draft I left is not needed. I recommend closing: press **Mark done**.'})
 
     # 6. A BROWSER HAND-OVER: it signs in through the owner, fills the payment, and hands the Pay press over; then it confirms the payment
     t = tids['portal']
     said(t, 177.6, 'turn', None,
-         {'about': 'Marcus wants the PhishGuard renewal invoice paid on their portal before Friday.',
-          'did': 'Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - '
+         {'did': 'Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - '
                  'sign in on the page beside this chat, or through the secure sign-in link. I never see the password.'})
     said(t, 171, 'brief', 'Signed in to the site')
     said(t, 168.7, 'turn', None,
-         {'about': 'Paying PhishGuard invoice INV-3391.', 'did': 'Filled the payment for INV-3391, $4,860.00 on the card ending 4417. '
+         {'did': 'Filled the payment for INV-3391, $4,860.00 on the card ending 4417. '
           'Your turn on the page: press Pay.'})
     # ...the press on the page is theirs, said as every press of theirs is (browsergate.pressed, general.PRESSES) - never a line by Taskuary
     store.audit('task', t, 'browser_act_pressed', 'owner', 'human', {'site': 'portal.phishguard.example', 'btn': '"Pay"', 'by': 'page'})
     store._exec('UPDATE audit SET CreatedAt=? WHERE Id=(SELECT MAX(Id) FROM audit)', (_at(165),))
     said(t, 164.2, 'turn', None,
-         {'about': 'Paying PhishGuard invoice INV-3391.', 'did': 'Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the '
-                 'invoice as paid and sends its receipt to accounts payable. The browser is closed.',
-          'nothing_left': True})
+         {'did': 'Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the '
+                 'invoice as paid and sends its receipt to accounts payable. The browser is closed.'})
     # ...and each run's own word, as a real session's hooks leave it (workerstate.ended): finished, so the rail and the Board say the agent is
     # done and waiting on the owner - never "waiting to start" over a chat with its answers in it
     import uuid

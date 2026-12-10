@@ -980,8 +980,6 @@ def cannot(item: dict | None, verb: str, store=None) -> str:
     return ''
 
 
-# THE WALK RAN OUT WITH WORK STILL ON ITS WAY (surface): said on the phone; on the desk the Walk button stands in its place
-PENDING = 'Nothing else needs you right now; '
 # ...said of an item that is NOT on the table: the one in front of the owner is open already (_say drops it there)
 OPEN_IT = ' Open it if you want its own buttons.'
 
@@ -2836,14 +2834,6 @@ def warm(store, actor: str = 'owner', wait: bool = False, changed: bool = False)
     return False
 
 
-_NUMBERED = re.compile(r'^\s*(\d+)[.)]\s*(.+?)\s*$', re.M)
-
-def _numbered(text: str, n: int) -> dict:
-    """{1: line, ..., n: line} from a numbered answer - all n of them, or nothing."""
-    got = {int(k): v for k, v in _NUMBERED.findall(text or '') if 1 <= int(k) <= n}
-    return got if len(got) == n else {}
-
-
 def open_day(store, actor: str = 'owner') -> dict:
     """The first line of a new chat: the day in a breath, then the buttons that start the walk. Written
     once per chat - a conversation that already has turns is not re-opened."""
@@ -4392,7 +4382,6 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
-    general.own_title(store, tid, words)            # ...called by his words, until its agent names it (general.take_name)
     # A task the owner creates in the Assistant deserves the same concrete list surface as work
     # triage creates from an incoming ask. With no checklist the card rendered Summary as a banner,
     # then rendered the identical own-message below it; there was no box and the ask appeared three
@@ -4633,7 +4622,7 @@ _OPS = {'coding_agent': ('task.create_from_message', True), 'regular_agent': ('t
         # ...ending the session SETTLES the table, as AUTO below already says it does: it stayed False, so the walk held the same
         # item with the same button after it ran and the owner was stuck on it (2026-09-28: "it should just move to next")
         'stop_agent': ('agent.stop', True), 'rerun': ('report.rerun', True), 'report_off': ('report.pause', True), 'continue': ('agent.continue', False),
-        # the slipped card's answers (spec 2026-10-12): each settles the item - a chase is the task's agent's, woken by lateness (checkback.late)
+        # the slipped card's answers (spec 2026-10-12): each settles the item - a chase is the task's agent's card
         'let_go': ('task.let_go', True), 'elsewhere': ('task.elsewhere', True),
         'test_connection': ('connection.test', False), 'split': ('task.split', False),
         # a meeting's Prepare: a researcher on its people and subject, reading the saved mail - the meeting stays on the table

@@ -66,3 +66,9 @@ export function draftState(rv) {
 // email? why would it draw anything before that"): its words, for his press - never an empty box, whatever its record says of why it is empty.
 // That a reply is owed is the task's state (the pill, the rail). The server's list keeps the same one out (conversation.unwritten)
 export const replyCardShown = (rv) => ["drafted", "kept"].includes(draftState(rv).state);
+
+// A REPLY OWED IS NOT A SUGGESTED REPLY (the owner's stress run, 2026-11-05): while the agent worked, the chat drew "Suggested reply" over a
+// bare "To Ray Colton" with nothing under it - the envelope of a reply nobody had written yet. In the chat the reply's place stands once there
+// is a reply in it: a draft waiting, or one that was sent - one that did not go is greyed in its own turn
+export const chatReplyShown = ({ replyMessage, pendingReview, sentReview } = {}) =>
+  !!replyMessage && !!(pendingReview || sentReview);

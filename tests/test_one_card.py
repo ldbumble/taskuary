@@ -23,6 +23,8 @@ def reply(s, tid, words='Hi Erin - the numbers are attached.', **kw):
     mid = s.add_message({'TaskId': tid, 'ExternalId': f'm{tid}', 'ConversationId': f'c{tid}', 'Channel': 'email', 'Subject': 'Quarter',
                          'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': '2026-11-23 09:00:00', 'BodyText': 'Numbers?',
                          'Status': 'routed'})
+    from taskuary import senders
+    senders.vouch(s, s.list_messages(tid))          # ...Erin is someone he knows: a sender he has not trusted holds the task for his Trust (origin.hold)
     return s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'DraftText': words, **kw})
 
 
@@ -132,7 +134,8 @@ def test_a_stranger_started_task_has_its_trust_in_front_and_no_send_on_the_phone
     s = MemoryStore()
     tid = s.create_task({'Title': 'A question from outside', 'Kind': 'reply', 'Status': 'waiting'}, 'router')
     reply(s, tid)
-    with mock.patch('taskuary.origin.keeps_him', return_value={'line': 'You have not trusted this sender yet.'}):
+    held = {'line': 'You have not trusted this sender yet.'}
+    with mock.patch('taskuary.origin.keeps_him', return_value=held), mock.patch('taskuary.origin.hold', return_value=held):
         assert card.front(s, tid)['kind'] == card.TRUST
         assert ra.front_card(s, {'tid': tid}) == {}
         # ...and what waits on him there is its Trust, in its hold's words - a list of what needs him left held tasks out (walk 16)
@@ -295,14 +298,14 @@ def test_a_draft_its_channel_cannot_send_is_copy_everywhere_it_is_named():
         (ln,) = card.lines(s, tid)
         assert ln['verb'] is None and 'Send' not in ln['line'] and 'Copy' in ln['line'] and 'cannot be sent from here' in ln['line']
         assert 'Copy' in taskstate.said(taskstate.standing(s, tid)) and 'cannot be sent from here' in taskstate.standing(s, tid)['what'][0]
-        assert '(its card: Copy - it cannot be sent from here)' in cardqueue.screen(s, tid)
+        assert 'Copy - it cannot be sent from here' in '\n'.join(map(str, cardqueue.cards(s, tid)))
         assert ra.card_picks(s, {'tid': tid, 'rid': None}) == []
         assert concierge.cannot({'tid': tid, 'rid': rid, 'kind': 'agent', 'ref': f'TQ-{tid:04d}'}, 'approve', s)
     # ...and an email's card keeps its Send
     t2 = task(s); reply(s, t2)
     with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):       # ...a mailbox that sends
         assert card.waiting(s, t2, asks=False)[0]['presses'] == ('approve',) and card.lines(s, t2)[0]['verb'] == 'approve'
-        assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'its card:' not in cardqueue.screen(s, t2)
+        assert [w for w, _ in ra.card_picks(s, {'tid': t2, 'rid': None})][:1] == ['Send'] and 'cannot be sent' not in '\n'.join(map(str, cardqueue.cards(s, t2)))
 
 
 # ── ONE VIEW OF EVERY CARD, ON EVERY SURFACE (the centralize plan, group A): card.view is what the server sends with each review row, and what
@@ -404,11 +407,11 @@ def test_every_surface_reads_a_cards_presses_and_state_off_its_one_record_for_ev
     s, cells = matrix()
     for k, st, _m, r in cells:
         v, tid = card.view(s, r), r['TaskId']
-        ps, said, lines, fact = v['presses'], [w for w, _ in ra.card_picks(s, {'tid': tid, 'rid': None})], card.lines(s, tid), cardqueue.screen(s, tid)
+        ps, said, lines, fact = v['presses'], [w for w, _ in ra.card_picks(s, {'tid': tid, 'rid': None})], card.lines(s, tid), '\n'.join(map(str, cardqueue.cards(s, tid)))
         assert (ps != []) == (v['state'] == 'pending'), (k, st, ps)
         assert ('Approve' in said or 'Send' in said) == ('approve' in ps), (k, st, ps, said)
         assert [x['verb'] for x in lines if x['verb'] == 'approve'] == ['approve'] * ('approve' in ps), (k, st, lines)
-        assert (taskstate.standing(s, tid)['waits_on'] == 'you') == v['waits'] == ('Waiting for his press now' in fact), (k, st, fact)
+        assert (taskstate.standing(s, tid)['waits_on'] == 'you') == v['waits'] == ("'state': 'pending'" in fact), (k, st, fact)
         if v['state'] == 'pressed': assert [x['line'] for x in lines] == [v['words']] and v['words'] in fact, (k, st, lines, fact)
         if v['state'] in card.SETTLED: assert not lines and not said, (k, st, lines, said)
     at = lambda k: card.view(s, next(r for kk, st, _m, r in cells if (kk, st) == (k, 'pending')))['presses']
@@ -438,20 +441,21 @@ def test_a_card_his_line_moved_past_while_queued_is_never_drawn_and_its_agent_is
     w.types('Hold both - what is on my calendar?', 'l-cal'); got = w.read()
     assert b not in [r[1] for r in drawn(got)] and cardqueue.queued(w.s, w.tid) == set()
     assert rows(got)[-1][:2] == ('line', 'l-cal') or rows(got).index(('line', 'l-cal')) > max(i for i, r in enumerate(rows(got)) if r[0] == 'card'), rows(got)
-    assert 'Set aside before it was ever on his screen' in cardqueue.screen(w.s, w.tid)
+    assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
     w.says('Nothing today.'); got = w.read()
     assert b not in [r[1] for r in drawn(got)], drawn(got)
     assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
 
 
-def test_the_agent_is_told_its_card_is_queued_never_shown(w):
+def test_a_card_raised_with_no_turn_at_work_is_kept_behind_the_one_that_waits(w):
+    "No call can wait where no turn is at work (a restart, the REST door): the card stands behind the one on his screen, as every card no call waits at."
     from taskuary import cardqueue
     w.post(text='The ledger portal is live.')
     said = w.agent('propose', kind='post', network='linkedin', text='A second post about the portal.')
     b = said['review']
     assert b in cardqueue.queued(w.s, w.tid)
-    assert 'Not on his screen yet' in json.dumps(said) and f'rv{b}' in json.dumps(said), said
-    assert 'Queued, NOT on his screen yet' in cardqueue.screen(w.s, w.tid)
+    assert said.get('not_done') and not said.get('done') and f'rv{b}' in said['not_done'], said
+    assert "'state': 'queued'" in '\n'.join(map(str, cardqueue.cards(w.s, w.tid)))
 
 
 def test_a_queued_card_its_agent_took_back_is_never_drawn(w):
@@ -464,7 +468,6 @@ def test_a_queued_card_its_agent_took_back_is_never_drawn(w):
 def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the_last(w):
     from taskuary import general
     a, b = separate(w); w.says('Two posts are set up.'); w.read()
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Two posts are set up.', 'on_you': [], 'nothing_left': False}))
     assert w.press(a, 'reject')['ok'] and w.woken == []
     assert drawn(w.read())[-1] == ('card', b, 'pending'), 'his no on the first never drops the second'
     assert w.press(b)['ok'] and len(w.woken) == 1, 'the last settled, the job unmet: one wake'
@@ -473,17 +476,28 @@ def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the
 
 def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_every_surface(w):
     """Locked rule 4: no card waits beside a question, and none is raised under one; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT
-    SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits is answered that the card waits, and raises nothing."""
+    SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits WAITS AT ITS OWN CALL (the owner, 2026-12-09) and raises
+    nothing until that card is settled: then it is his one card, and its call waits at it."""
+    import threading, time
+    from types import SimpleNamespace
     from tests.contract.test_cards_stay_contract import SRV, c
-    from taskuary import guard
+    from taskuary import general, guard, presswait
     a = w.post()
-    hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}
-    said = c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
-        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}}).json()
-    assert 'waits for his press' in json.dumps(said) and w.waiting() == [a], said
-    assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
-    assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
-    assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
+    hdr, got = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}, {}
+    ask = lambda: got.update(said=c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}}).json())
+    sess = SimpleNamespace(sid='run1', alive=True, busy=True, task_id=w.tid, store=w.s)          # ...its turn at work as it asks
+    with mock.patch.dict(term.SESSIONS, {'run1': sess}), mock.patch.object(general, 'waits', lambda st, x: False), mock.patch.object(presswait, 'SETTLE_EVERY', .05):
+        th = threading.Thread(target=ask, daemon=True); th.start(); time.sleep(.8)
+        assert th.is_alive() and not got and w.waiting() == [a], f'the question waits at its call, nothing raised: {got}'
+        assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
+        assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
+        assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
+        assert w.press(a)['ok']
+        end = time.time() + 10
+        while time.time() < end and w.waiting() in ([], [a]): time.sleep(.05)
+        [q] = w.waiting(); assert q != a and th.is_alive(), 'asked once the card was settled: his one card now, its call waiting at it'
+        sess.alive = False; th.join(10)                                    # ...the turn over: the call is let go, the question stands
 
 
 def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path):
@@ -496,18 +510,47 @@ def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path)
         assert drawn(w.read()) == [('card', a, 'pending')]
 
 
-@pytest.mark.parametrize('met,woken', [(True, 0), (False, 1)])
-def test_a_codex_turn_that_ends_under_a_card_that_waits_keeps_its_facts_draws_nothing_and_its_press_wakes_by_them(w, met, woken):
-    """The owner's ruling, 2026-12-02: a card that waits is never pushed down. Codex's calls do not block, so its turn ends while its card still
-    waits: its end_turn is kept - whether its job is met still decides who his press wakes - and nothing of it is drawn under the card."""
-    from taskuary import agenttools, general, workerstate as ws
-    a = w.post(text='The ledger portal is live.')
-    said = agenttools.call(w.s, w.tid, 'end_turn', {'did': 'The portal post is set up.', 'on_you': [], 'nothing_left': met}, {})
-    assert 'Kept; card' in said and f'rv{a}' in said and 'nothing drawn' in said, said
-    reply, summ = general.read_summary(w.s, w.tid, general.with_marks(w.tid, ''))           # ...its turn's end, filed as every road files it
-    assert reply == '' and summ['held'] and summ['nothing_left'] is met, (reply, summ)
-    general.file_summary(w.s, w.tid, summ); ws.record(w.s, w.tid, 'run1', 'turn_end', text='', source='api')
-    assert 'The portal post is set up.' not in json.dumps(w.read()), 'nothing of its end is drawn'
-    assert w.press(a)['ok'] and len(w.woken) == woken, ('job met: nobody woken' if met else 'job unmet: woken once', w.woken)
 
+def test_a_reply_owed_is_a_fact_of_the_task_and_the_agents_card_is_the_only_card_in_every_order():
+    """The walk of 2026-12-10: triage said "a reply is owed" by filing a `draft` with no words. It stood beside the agent's own card unless
+    that happened to find and fill it, and was filed AFTER the agent's card where that was an email or answered a hidden line - the header
+    then read "reply owed" over a reply ready to send. A reply owed is the task's own fact (ingest.REPLY_TAG); the only card is the agent's.
+    Through the real arrival road, in every order."""
+    from taskuary import ingest, senders, slots, taskstate, wrapup
+    def arrive(s, n, intent='reply_only', **kw):
+        says = lambda *a, **k: json.dumps({'intent': intent, 'kind': 'reply', 'why': 'asks about Friday', 'sender_class': 'person', 'title': 'Friday at 10?'})
+        with mock.patch.object(ingest, '_spawn'):
+            r = ingest.ingest_message(s, {'external_id': f'x{n}', 'channel': 'email', 'conversation_id': 'c1', 'from_name': 'Gail Moreno',
+                                          'from_email': 'gail@northwind.example', 'to': ['alex@northwind.example'], 'subject': 'Friday',
+                                          'body': f'Does Friday at 10 work? ({n})', **kw}, llm=says)
+        senders.vouch(s, s.list_messages(r['task_id']))             # ...someone he knows: a stranger's line is held, not owed (origin.hold)
+        return r['task_id'], r['message_id']
+    def world():
+        s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't'); s.set_setting('owner_name', 'Alex Doyle', 't')
+        return s, *arrive(s, 1)
+    cards = lambda s, tid: [(r['Kind'], bool(str(r['DraftText'] or '').strip())) for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (tid,))]
+    key = lambda s, tid: taskstate.status_of(s, tid)['key']
+    # 1. owed, then the agent's card: no card says it is owed - the task does - and the one card is the agent's, with its words
+    s, tid, mid = world()
+    assert cards(s, tid) == [] and key(s, tid) == 'owed' and card.waiting(s, tid) == []
+    assert wrapup.agent_reply(s, tid, 'Hi Gail, Friday at 10 works.', to='gail@northwind.example').get('ok')
+    assert cards(s, tid) == [('draft_reply', True)] and key(s, tid) in ('approve', 'unsendable')
+    # 2. the agent's card, then she writes again: still that one card, never "reply owed" over it
+    arrive(s, 2)
+    assert cards(s, tid) == [('draft_reply', True)] and key(s, tid) != 'owed'
+    # 3. the agent's card is an EMAIL to her (no reply row for a check of "no reply pending" to find), then she writes again
+    s, tid, mid = world()
+    slots.draft(s, tid, 'Hi Gail, Friday at 10 works.', 'gail@northwind.example', 'Friday')
+    assert cards(s, tid) == [('slot', True)] and key(s, tid) in ('approve', 'unsendable')
+    arrive(s, 2)
+    assert cards(s, tid) == [('slot', True)] and key(s, tid) in ('approve', 'unsendable')
+    # 4. its reply answers a line since hidden (the queue's read no longer finds that card), then she writes again
+    s, tid, mid = world()
+    assert wrapup.agent_reply(s, tid, 'Hi Gail, Friday at 10 works.', answers=mid).get('ok')
+    s._exec("UPDATE message SET Status='context' WHERE MessageId=?", (mid,))
+    assert s.pending_review(tid) is None, 'hidden from the read the old check asked'
+    arrive(s, 2)
+    assert cards(s, tid) == [('draft_reply', True)]
+    # ...and on every one of them the task still says whose reply it is to its agent (ingest.reply_job), with no row to say it
+    assert 'Gail Moreno' in ingest.reply_job(s, tid)
 

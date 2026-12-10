@@ -53,7 +53,18 @@ def test_a_drain_waits_on_light_load_too():
         start.assert_not_called()                                                 # 0.2 + 1 does not fit in 1
         bb.drain(s); assert start.call_args[0][1:] == (tid, 'notes')
 
-def test_a_full_queue_fills_every_free_slot_and_each_freed_one_at_once():
+def test_a_start_queued_behind_agents_that_then_stop_at_their_cards_starts_on_the_clock():
+    # a turn's end frees a desk (blackboard.freed); a turn that stops at its card ends nothing, and what was queued behind it waited for good
+    from taskuary import waitroom
+    s = home(auto_sessions='1'); tid = s.create_task({'Title': 'Plan the offsite', 'Kind': 'general'}, 't')
+    s.enqueue_dispatch(tid, None, 'assistant', 'full', brief='notes')
+    with mock.patch.dict(terminal.SESSIONS, {}, clear=True), mock.patch.object(ingest, '_start_general', return_value=True) as start, \
+         mock.patch.object(bb, 'drain_later', side_effect=lambda st, delay=2.0: bb.drain(st)):     # the suite stops timers: the drain, at once
+        with mock.patch.object(bb, 'live_count', return_value=1): waitroom.tick(s)
+        start.assert_not_called()                                                 # the house still full: it keeps its place
+        waitroom.tick(s)
+        assert until(lambda: start.called) and start.call_args[0][1:] == (tid, 'notes')
+
     # the load run (2026-11-24): 99 starts queued, one at work of four slots - each general start ran its whole first turn on the drain's thread.
     # Cap 4, 12 queued starts, 1 s turns: four at work at a time, all twelve done in about three turns' time
     s = home(auto_sessions='4'); tids = [s.create_task({'Title': f'Job {i}', 'Kind': 'general'}, 't') for i in range(12)]

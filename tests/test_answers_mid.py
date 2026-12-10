@@ -66,8 +66,13 @@ def test_a_line_another_task_holds_is_refused_with_where_it_is_and_what_works():
                            'FromEmail': 'paula@northwind.example', 'SentAt': '2026-11-04 09:20:00', 'BodyText': 'Is the daily export live?', 'Status': 'routed'})
     out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
     assert out['ok'] is False and s.get_message(paula)['TaskId'] == other and not s.pending_review(tid), 'her line stays where it is, and no card stands'
-    assert f'm{paula} is on TQ-{other:04d}' in out['why'] and 'add_to_task' in out['why'] and 'kind email' in out['why'], out['why']
+    # ...a closed task too (the second walk, 2026-12-10): work handed to it brings its agent back, so the refusal never offers the way round
+    assert f'm{paula} is on TQ-{other:04d}' in out['why'] and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
     assert '--answers' not in out['why'] and 'brief' not in out['why']
+    # ...and while that task is live the letter is its card, by whatever kind (wrapup.theirs): the way on is its agent, never an email round it
+    s.update_task(other, {'Status': 'in_progress'}, 'owner')
+    out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live Monday.', 'agent', answers=paula)
+    assert out['ok'] is False and 'add_to_task' in out['fix'] and 'kind email' not in out['why'] + out['fix'], out
     mine = s.add_message({'TaskId': tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
                           'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
                           'Status': 'context'})
@@ -102,7 +107,7 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
         out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [x for x, *_ in people],
                                                              'text': 'Thanks, Ray. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
-    r, env = s.get_review(out['review_id']), s.review_envelope(out['review_id'])
+    r, env = s.get_review(out['review']), s.review_envelope(out['review'])
     assert (r['AnswersMid'] or r['MessageId']) == ids[2], 'it answers Ray, whose mail is the newest'
     assert 'ray@northwind.example' in json.dumps(env['to']) and {'erin@northwind.example', 'gail@northwind.example'} <= set(env['to'] + env['cc'])
 

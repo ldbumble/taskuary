@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { chatReplyShown } from "../src/agentSummary.js";
+import { chatReplyShown } from "../src/sendState.js";
 import { isUnsentReply, unsentReplyReview } from "../src/taskLifecycle.js";
 
 test("the newest reply closed without sending is the one the task keeps", () => {
@@ -33,4 +33,12 @@ test("a reply that did not go is the stream's greyed card, never a reply place a
   assert.equal(chatReplyShown({ replyMessage, unsentReview: gone }), false);
   for (const r of [{ ...gone, Status: "pending" }, { ...gone, Status: "sent" }, { ...gone, Kind: "action" }, { ...gone, DraftText: " " }])
     assert.equal(isUnsentReply(r), false, JSON.stringify(r));
+});
+
+test("the chat's Suggested reply stands only once a reply is in it, never over a bare To line", () => {
+  const replyMessage = { MessageId: 1, FromName: "Ray Colton" };
+  assert.equal(chatReplyShown({ replyMessage }), false);
+  assert.equal(chatReplyShown({ replyMessage, pendingReview: { ReviewId: 3 } }), true);
+  assert.equal(chatReplyShown({ replyMessage, sentReview: { ReviewId: 3 } }), true);
+  assert.equal(chatReplyShown({ pendingReview: { ReviewId: 3 } }), false);
 });

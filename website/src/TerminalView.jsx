@@ -22,8 +22,8 @@ import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
-import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, pageShown, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead } from "./browserSplit.js";
+import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, showsBrowser, isBlankPage,
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -733,11 +733,10 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // server (agent-browser's own state files), polled - nothing here asks the agent. A slot too
 // narrow for two panes (a Wall tile three across) gets a chip instead, which opens the browser
 // OVER the terminal until dismissed. Every slot is laid out by the one rule (paneLayout): beside the chat, a chip only at a phone's width.
-// `stack` (an agent's conversation, GeneralWorkspace): once seen the view stays on its last frame when it closes; with no browser showing,
-// the task's kept last view (LastView). `held`, `turn`,
+// `stack` (an agent's conversation, GeneralWorkspace): with no browser open, the task's kept last view (LastView) above it, never a pane. `held`, `turn`,
 // `onDecided`: what waits on the owner, drawn on the view (BrowserPane). The conversation draws their cards whether the view is open or
 // folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
-// `quiet` (a chat task's conversation): the browser is drawn BESIDE the chat, as every pane is (paneLayout), while the server's fact says it is
+// `quiet` (a chat task's conversation): the browser is drawn BESIDE the chat, as every pane is (paneLayout, chatShare), while the server's fact says it is
 // on his screen (browserview.pane: open on a page, until his Hide - the owner, 2026-12-09); no last frame, no kept view, no "closed" line: the
 // agent's answer is in the chat. `need`: he has a part on the page (needsOwner).
 // `page`: that fact as the chat's payload read it - the view's read until a read of its own session answers,
@@ -814,16 +813,14 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     ro.observe(slot.current);
     return () => ro.disconnect();
   }, []);
-  // ...and the agent's canvas keeps the view once seen, on its last frame, while the session lives (`ended`)
-  // ...and an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
-  const showingBrowser = !!sid && pageShown({ quiet, kept: stack && seen, open: browser.open, url: browser.url });
-  const ended = !quiet && stack && seen && !browser.open;
+  // ...an empty tab is no view and no chip: only a page the agent opened is shown (showsBrowser)
+  const showingBrowser = !!sid && showsBrowser(browser.open, browser.url);
   // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
   // or the agent's own file until he opens it - never a page a new step of his is on)
   const hidden = hide ?? (browser.open && browser.shown === false);
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
   const layout = paneLayout(width, showingBrowser, hidden);
-  const share = paneShare(ratio);
+  const share = paneShare(ratio), edge = quiet && layout === "folded", chatPart = chatShare(layout, share);
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
   // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
@@ -863,7 +860,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         bgcolor: browser.open ? CATPPUCCIN.green : CATPPUCCIN.yellow }} />
       {/* ...and when the agent waits on the owner, the chip says so: at 1024px the agent's "open in the browser beside you" pointed at a
           chip that named only an address (2026-10-25) */}
-      {ended ? `browser · closed${lastPage.current ? ` · last on ${shortUrl(lastPage.current, 28)}` : ""}` : !browser.open ? "browser · starting…"
+      {!browser.open ? "browser · starting…"
         : held.length ? "browser · waits for your Approve - open it" : yourTurn ? "browser · your turn - open it"
         : `browser · ${shortUrl(browser.url, 36) || "open"}`}
     </Box>
@@ -872,7 +869,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
      looked the same (2026-10-25). Words only - it comes back by itself when the agent opens a page again. */
   // ...but A CHAT'S PAGE THAT GOES SAYS NOTHING (the owner, 2026-12-01): a line saying nothing waited on him in the browser was a banner over the chat,
   // on a card - when nothing waits, nothing is drawn; when the browser needs him, that is a card in the chat
-  const closedLine = !!sid && !quiet && seen && !browser.open && !ended && (
+  const closedLine = !!sid && !quiet && seen && !browser.open && (
     <Typography data-tq-browser-closed="" sx={{ flex: "0 0 auto", fontSize: 12, color: "#a8a196", m: "5px 0 0 10px" }}>
       {/* ...in his words, never a terminal's (the roads audit, 2026-11-19: a mono "put away" banner read as a log line) */}
       {`The browser closed${lastPage.current ? ` (last on ${shortUrl(lastPage.current, 36)})` : ""}. It reopens when the agent next needs it.`}
@@ -891,7 +888,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
           </IconButton>
         </Tooltip>
       )}
-      <Box sx={{ flex: layout === "split" ? `0 0 calc(${((1 - share) * 100).toFixed(2)}% - 4px)` : 1, minWidth: 0, minHeight: 0,
+      <Box sx={{ flex: chatPart < 1 ? `0 0 calc(${(chatPart * 100).toFixed(2)}% - 4px)` : 1, minWidth: 0, minHeight: 0,
         display: "flex", flexDirection: "column", position: "relative",
         // the terminal takes what is left after the chip's row; only IT stretches
         "& > .tq-term-slot": { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -901,23 +898,22 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         <Box className="tq-term-slot">{children || <TermOnly sid={sid} height="100%" onExit={onExit} autoFocus={autoFocus} />}</Box>
       </Box>
       {layout === "split" && (
-        <>
+        <Box data-tq-browser-view="" sx={{ flex: `0 0 calc(${(share * 100).toFixed(2)}% + 4px)`, display: "flex", minWidth: 0, minHeight: 0 }}>
           <Box onMouseDown={startDrag} title="drag to resize"
-            sx={{ flex: "0 0 8px", cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center",
-              "&:hover > *": { bgcolor: "#6b655c" } }}>
+            sx={{ flex: "0 0 8px", cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center", "&:hover > *": { bgcolor: "#6b655c" } }}>
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
-            <BrowserPane sid={sid} taskId={taskId} url={browser.url || (ended ? lastPage.current : "")} open={browser.open} filling={!!browser.filling}
+            <BrowserPane sid={sid} taskId={taskId} url={browser.url} open={browser.open} filling={!!browser.filling}
               yourTurn={yourTurn} onFold={() => fold(true)} clearRight={canFull} waiting={held} turn={turn} onDecided={onDecided}
-              ended={ended} />
+              />
           </Box>
-        </>
+        </Box>
       )}
-      {quiet && layout === "folded" && (
+      {edge && (
         <Box component="button" data-tq-browser-edge="" onClick={() => fold(false)} aria-label="Show the browser"
           title={held.length ? "the browser waits for your Approve - show it" : yourTurn ? "your turn in the browser - show it" : `show the browser · ${shortUrl(browser.url, 36)}`}
-          sx={{ flex: "0 0 20px", p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "transparent", cursor: "pointer", color: "#8a8378",
+          sx={{ flex: "0 0 20px", p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #fbfaf7)", cursor: "pointer", color: "#8a8378",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, fontSize: 13, "&:hover": { bgcolor: "#00000010", color: "#4a453d" } }}>
           <Box sx={{ width: 7, height: 7, borderRadius: 99, bgcolor: held.length || yourTurn ? CATPPUCCIN.yellow : CATPPUCCIN.green }} />‹
         </Box>

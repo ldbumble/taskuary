@@ -149,10 +149,10 @@ if __name__ == '__main__': unittest.main()
 def test_the_codex_config_is_parsed_once_while_it_stands_as_it_was(tmp_path, monkeypatch):
     """macOS CI, 2026-12-09: GET /api/sendfilter parsed ~/.codex/config.toml on every read - a read route recomputing with nothing written,
     unseen where the runner has no such file. Parsed again only once the file changed."""
-    import tomllib
-    from taskuary import sendfilter
+    from taskuary import config, sendfilter
+    tomllib = config.tomllib
     (tmp_path / 'config.toml').write_text('[mcp_servers.ledger]\ncommand = "ledger-mcp"\n', encoding='utf-8')
-    monkeypatch.setenv('CODEX_HOME', str(tmp_path)); monkeypatch.setattr(sendfilter, '_CODEX', [None, {}])
+    monkeypatch.setenv('CODEX_HOME', str(tmp_path))
     parsed, loads = [], tomllib.loads
     monkeypatch.setattr(tomllib, 'loads', lambda *a, **k: parsed.append(1) or loads(*a, **k))
     assert sendfilter.codex_servers() == sendfilter.codex_servers() == {'ledger': {'command': 'ledger-mcp'}} and len(parsed) == 1

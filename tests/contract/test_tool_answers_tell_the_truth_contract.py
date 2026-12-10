@@ -51,7 +51,6 @@ def test_a_lookup_that_found_nothing_is_no_refusal():
     s, tid = _task()
     said = agenttools.call(s, tid, 'guide', {'topic': 'post'}, {})
     assert said.startswith(agenttools.NOT_DONE) and agenttools.NEXT_STEP in said, said
-    assert 'guide' not in agenttools.refused_now(s, tid)
 
 
 def test_a_page_read_from_one_starts_at_its_first_character():

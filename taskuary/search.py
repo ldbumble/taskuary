@@ -18,7 +18,7 @@ import json, re
 from datetime import datetime
 from urllib.parse import quote
 from . import connectorcatalog, settings_schema, wanames
-from .store import _fold, task_ref, TYPED_REF
+from .store import _fold, task_ref, TQ_REF, TYPED_REF
 from .inboxes import TYPES as INBOXES
 
 from .routing import CHAT_CHANNELS as CHAT        # the one list of chat channels (routing.py)
@@ -82,6 +82,13 @@ def _ids(words) -> set:
     return {int(m[1]) for w in words if (m := TYPED_REF.fullmatch(w))}
 
 
+def named(q) -> set:
+    """The tasks `q` names by their own ref - TQ-1518 anywhere in it, or a number that is all of it (#1518): each is found whatever else was
+    typed (the walk, 2026-12-10: 'TQ-1518' was answered "nothing has every word", then unrelated mail)."""
+    q = str(q or '')
+    return {int(n) for n in TQ_REF.findall(q)} | _ids([q.strip(' #.,;:')])
+
+
 def _holder(a: str) -> str:
     """An assignee as the owner reads it: the address or the agent, not the store's 'person:' / 'agent:' key (verify, 2026-10-20)."""
     kind, _, who = str(a or '').partition(':')
@@ -122,7 +129,8 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False) -> tuple
     if today:
         d = datetime.now().strftime('%Y-%m-%d')
         ts = sorted((t for t in ts if str(t.get('ClosedAt') or '')[:10] == d), key=lambda t: str(t.get('ClosedAt')), reverse=True)
-    lw, ids = [w.lower() for w in words], _ids(words)
+    lw, ids = [w.lower() for w in words], _ids(words) | named(q)
+    if not status and not today: ts += [t for i in named(q) - {t['TaskId'] for t in ts} if (t := store.get_task(i))]
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
     ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
     ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
@@ -450,9 +458,10 @@ def walled(store, reader):
 
 
 def everything(store, q: str, reader=None) -> dict:
-    "The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it has."
-    got, ok = _everything(store, q), walled(store, reader)
-    return {**got, 'hits': [h for h in got['hits'] if ok(h) and str(h.get('tid') or '') != str(reader)]} if reader else got
+    """The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it
+    has, unless it asked for it by its ref."""
+    got, ok, mine = _everything(store, q), walled(store, reader), named(q)
+    return {**got, 'hits': [h for h in got['hits'] if ok(h) and (h.get('tid') in mine or str(h.get('tid') or '') != str(reader))]} if reader else got
 
 
 def _everything(store, q: str) -> dict:
@@ -476,24 +485,21 @@ def _everything(store, q: str) -> dict:
 
 # ── WHAT EARLIER TASKS SETTLED (the owner, 2026-11-05, from Hermes' session_search: search before asking) ─────────────────────────────
 # An agent asked the owner for a vendor id, a login route or the account they prefer that an earlier task had already found. Each task's
-# ENDING is kept already - its turn summaries' `did` (general.SUMMARY_TYPE) and an agent's filed report (wrapup.REPORTS) - so this reads
+# ENDING is kept already - its turns' answers (general.ASSISTANT_TYPE) and an agent's filed report (wrapup.REPORTS) - so this reads
 # those; nothing new is stored. `loose`: the words of a task's title (any two of its longer words), not words an agent typed (all of them).
 N_OUTCOMES, OUTCOME_CHARS = 8, 320
 
 
 def _settled(row) -> str:
-    from .general import SUMMARY_TYPE
+    from .general import ASSISTANT_TYPE
     from .wrapup import report_body
-    if row['ActorType'] != SUMMARY_TYPE: return report_body(row['Body']).split('\n\nLAST MESSAGE', 1)[0]
-    try: j = json.loads(row['Body'] or '{}') or {}
-    except ValueError: return ''
-    return str(j.get('did') or j.get('about') or '') if isinstance(j, dict) else ''
+    return str(row['Body'] or '') if row['ActorType'] == ASSISTANT_TYPE else report_body(row['Body']).split('\n\nLAST MESSAGE', 1)[0]
 
 
 def outcomes(store, words, skip=None, limit: int = N_OUTCOMES, loose: bool = False) -> list:
     """Earlier tasks whose own words or ending match `words`, each with what it settled - its newest ending. Best match first, then newest;
     never the task asking (`skip`) nor one dropped as no task at all."""
-    from .general import SUMMARY_TYPE
+    from .general import ASSISTANT_TYPE
     from .routing import tokens
     ws = list(dict.fromkeys(w for w in tokens(' '.join(words) if isinstance(words, (list, tuple)) else words) if not loose or len(w) >= 4))[:8]
     if not ws: return []
@@ -502,7 +508,7 @@ def outcomes(store, words, skip=None, limit: int = N_OUTCOMES, loose: bool = Fal
     rows = store._rows(f"SELECT c.CommentId, c.TaskId, c.ActorType, c.Body, c.CreatedAt, t.Title, t.Summary, t.Status, t.ClosedAt FROM comment c "
                        f"JOIN task t ON t.TaskId=c.TaskId WHERE (c.ActorType=? OR c.Body LIKE 'AGENT REPORT%') "
                        f"AND t.Status<>'dropped' AND c.TaskId<>? AND ({' OR '.join(f'{hay} LIKE ?' for _ in ws)}) ORDER BY c.CommentId DESC LIMIT 400",
-                       (SUMMARY_TYPE, int(skip or 0), *[f'%{w}%' for w in ws]))
+                       (ASSISTANT_TYPE, int(skip or 0), *[f'%{w}%' for w in ws]))
     best = {}
     for r in rows:
         if r['TaskId'] in best: continue

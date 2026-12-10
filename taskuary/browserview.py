@@ -151,10 +151,6 @@ def port_file(session: str) -> Path:
     "Where a session's DevTools port is kept for the gate's launcher: in Taskuary's own folder, which no agent reads (readgate's never)."
     from . import config
     return config.home() / 'browser-ports' / re.sub(r'[^\w.-]', '_', str(session))
-def kept_cdp(session: str) -> dict:
-    "The launcher's: {AGENT_BROWSER_CDP: port} for the session named `session`, as the server chose it - {} where none was."
-    try: return {'AGENT_BROWSER_CDP': str(int(port_file(session).read_text(encoding='utf-8').strip()))} if session else {}
-    except (OSError, ValueError): return {}
 # ...AND IT STANDS IN THE TASK'S FOLDER (walk 19: `agent-browser screenshot proton-signup.png` saved into the folder the SERVER was started
 # in - the daemon resolves a relative path against its own working folder, and it took the server's). The task's outputs folder, where what
 # the agent makes is shown; a session no task names, Taskuary's scratch - never wherever Taskuary was started
@@ -690,7 +686,7 @@ def put_away(store, tid: int, sid: str) -> list:
 # THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
 # displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
 # while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
-# told him to look). Said here once: his view draws by it, and the browser, hand_over and end_turn answers say it. Its lifetime is its
+# told him to look). Said here once: his view draws by it, and the browser and hand_over answers say it. Its lifetime is its
 # session's - closed when the task's work is over or its agent idles out (general: never under a turn, or a step that waits on him) - never a turn's end
 def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> dict:
     """{'open', 'url', 'sid', 'waits', 'hidden', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on
@@ -752,10 +748,9 @@ def stands(store, tid, sid: str = "", **k) -> str:
 
 
 def says(p: dict) -> str:
-    "The fact `pane` read, as its agent is answered it - '' with no browser open."
+    "The fact `pane` read, as one state field of the browser tool's answer - '' with no browser open."
     if not p.get('open'): return ''
-    if p.get('shown'): return "This task's browser is on his screen, beside the chat."
-    return f"This task's browser is NOT on his screen{': he hid it' if p.get('hidden') else ''} (a step of his on its page is put in front of him by hand_over)."
+    return f"on_his_screen: {'true' if p.get('shown') else 'false (he hid it)' if p.get('hidden') else 'false'}"
 
 
 def tidy_soon(store, tid: int, sid: str) -> None:
@@ -1090,9 +1085,9 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
 # (signin.needs) - with no card, or hands it to him as ONE card on the page. One at a time per task; he is told he did it only by his I'm done
 HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; `site`: the domain, for a sign-in) is for a step on a page only "
              "the owner can do - a sign-in or a code you cannot type, an \"I'm not a robot\" check, paying, a fact only he knows: Taskuary "
-             "signs in by itself where it can, else hands him one card on that tab, and tells you when it is done. ")
-HANDED = 'Handed to the owner as one card: "{what}". {page} That tab is his until he presses I\'m done; you are told then.'
-SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab; you are told when it is in.'
+             "signs in by itself where it can, else hands him one card on that tab. ")
+HANDED = 'Handed to the owner as one card: "{what}". That tab is his until he presses I\'m done.'
+SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab.'
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
     from . import workerstate as ws
@@ -1174,7 +1169,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', page=stands(store, tid, sid))}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
 
 
 def page_url(sid: str) -> str:
@@ -1818,14 +1813,6 @@ def how() -> str:
 SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser` with act signup - Taskuary makes a strong password, types it, keeps it "
                "with the owner's saved sign-ins, sends the form and prints what the site answered; an account counts only where that says you are "
                "signed in. A code the site emails is typed by Taskuary. ")
-SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`, on its sign-in page in this browser, has Taskuary sign in with "
-               "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
-               # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
-               + SIGNUP_LINE)
-# ...AND AN ANSWER THAT ASKED FOR ONE ALL THE SAME IS TAKEN BACK BY ITS AGENT (hooks.judge_ended; five recorded walks, 2026-11-11: with the
-# line above in its prompt an agent still fetched the form from its shell and asked the owner to paste the password, four times of five)
-ASKED_SECRET = ('TASKUARY: your last answer asked the owner for a password or other sign-in details; it is no longer shown as your answer, and '
-                'he does not paste one here. ' + SIGNIN_LINE)
 
 def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
 

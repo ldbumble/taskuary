@@ -169,7 +169,7 @@ class OneRoadTests(Harness):
             self.assertTrue(until(lambda: presswait.task_held(self.s, tid), 5))
             self.assertIsNone(workflows.running(self.s, sid))
             got = self.run_now(sid)
-        finally: over.set(); th.join(5)
+        finally: over.set(); presswait.moved(self.s, tid); th.join(5)
         self.assertEqual((got['task_id'], got['busy']), (tid, False))
         self.assertEqual(self.s.get_review(rid)['Status'], 'superseded')
         self.assertEqual(self.session.send_prompt.call_count, 2)

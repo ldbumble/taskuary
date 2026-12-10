@@ -108,7 +108,7 @@ def make(p: Path):
 
 def install(app, store):
     from fastapi import Body
-    from taskuary import browserview, config, general, guard, outputs, selfclose, terminal, workerstate as ws
+    from taskuary import browserview, config, general, guard, outputs, terminal, workerstate as ws
     from taskuary import store as store_mod
 
     @app.post("/api/fixture/gallery/task")
@@ -157,18 +157,15 @@ def install(app, store):
 
     @app.post("/api/fixture/gallery/end")
     def gallery_end(body: dict = Body(...)):
-        """The agent's turn ends with `text`: each question it asked by its tool is filed as his open question, as the turn's one reader files
-        it, and the turn is filed as a chat turn is (general.send_prompt) - its answer, and under it the steps of its trace: each tool call and
-        what it was answered (`trace`), which is where the chat reads a view's spec and a shown file's row from."""
+        """The agent's turn ends with `text`: the turn is filed as a chat turn is (general.send_prompt) - its answer, and under it the steps of
+        its trace: each tool call and what it was answered (`trace`), which is where the chat reads a view's spec and a shown file's row from."""
         from taskuary import sessionrecord
         tid = int(body["taskId"])
-        _said, asks = selfclose.ask_markers(selfclose.take_marks(tid))
-        for q, ch in asks: ws.record(store, tid, f"gal{tid}", "input_needed", request_id=ws.request_id_for(q), text=q, choices=ch, source="api")
         rid = store.add_comment(tid, "assistant", general.ASSISTANT_TYPE, body["text"])
         sessionrecord.keep_turn(tid, rid, [e for i, c in enumerate(body.get("trace") or []) for e in (
             {"type": "tool_call", "name": f"mcp__taskuary__{c['name']}", "detail": {"args": c.get("args") or {}, "tool_call_id": f"call{i}"}},
             {"type": "tool_result", "name": f"mcp__taskuary__{c['name']}", "detail": {"tool_call_id": f"call{i}", "result": c.get("result") or "", "is_error": bool(c.get("err"))}})])
-        return {"ok": True, "asked": [q for q, _ in asks]}
+        return {"ok": True}
 
     # ...the agent itself is the one far end with nobody behind it: every wake of a task's agent - a press with its `then`, an answer - is kept
     # (GET woken) where a model would have taken it, whatever road it would have gone by

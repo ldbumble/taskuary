@@ -34,10 +34,9 @@ const btn = { ...mono, fontSize: 10.5, lineHeight: 1, px: 0.9, py: 0.45, borderR
 // connects only while that says open (a caller that does not poll leaves it true and always tries).
 // `filling`: Taskuary is typing a sign-in into this page (browserview.filling) - the picture holds, and the pane says why
 // `waiting`: acts of this browser the hold keeps for the owner's press (browserSplit.heldOn) - Approve / Dismiss on the view itself.
-// `turn`: the agent handed the page over (browserSplit.isTurn) - "Your turn" said on the view; its press is its card's. `ended`: the browser closed;
-// the pane stays on its last frame (GeneralWorkspace's view outlives the browser), said as such.
+// `turn`: the agent handed the page over (browserSplit.isTurn) - "Your turn" said on the view; its press is its card's.
 export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, onFold, overlay = false, yourTurn = false, clearRight = false,
-  filling = false, waiting = [], turn = null, onDecided, ended = false }) {
+  filling = false, waiting = [], turn = null, onDecided }) {
   const box = useRef(null), canvas = useRef(null), sendRef = useRef(null), img = useRef(null), fit = useRef(null);
   const { devMode } = useAgents();
   const [live, setLive] = useState(false);
@@ -390,12 +389,6 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
           <Typography data-tq-browser-filling="" sx={{ ...mono, position: "absolute", left: 8, bottom: 6, fontSize: 10, color: "var(--tq-muted, #e1dcd5)",
             bgcolor: "#000000cc", px: 0.75, py: 0.25, borderRadius: 1, pointerEvents: "none" }}>
             {`Taskuary is signing in${hostOf(url) ? ` to ${hostOf(url)}` : ""} — the picture resumes in a moment`}
-          </Typography>
-        )}
-        {ended && (
-          <Typography data-tq-browser-ended="" sx={{ ...mono, position: "absolute", left: 8, top: 6, fontSize: 10, color: "var(--tq-muted, #e1dcd5)",
-            bgcolor: "#000000cc", px: 0.75, py: 0.25, borderRadius: 1, pointerEvents: "none" }}>
-            the browser closed — this is where it last was; it reopens when the agent next needs it
           </Typography>
         )}
         {driving && !filling && !turn && (

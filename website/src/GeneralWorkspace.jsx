@@ -12,15 +12,15 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
-import { liveUp, onLive, touches } from "./live.js";
+import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldChat, heldConversation, noteState, openRead, unmoved } from "./taskDetail.js";
+import { aheadChat, heldConversation, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, shrinkHeld, SHRINK_HOLD, turnParts, withCards, cardWaits, workCount, folds, ranUnder, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -41,10 +41,10 @@ import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
-import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
+import PublishedPages from "./PublishedPages.jsx";
 import FolderFiles from "./FolderFiles.jsx";
 import { Attachments } from "./Attachments.jsx";
-import { carried, forTurn, outputRefs, outputRow } from "./taskOutputs.js";
+import { carried, forTurn } from "./taskOutputs.js";
 import TurnFiles from "./TurnFiles.jsx";
 import CopyCorner from "./CopyCorner.jsx";
 import { SessionPane, TerminalPane } from "./TerminalView.jsx";
@@ -88,43 +88,10 @@ const textOf = (message) => (message?.content || []).filter((p) => p.type === "t
 // wore the concierge's name.
 const AgentNameCtx = React.createContext("Taskuary");
 
-// A FILE THE ANSWER NAMES IS A FILE YOU CAN OPEN (taskOutputs.js): Codex's citation marker, a link or a path into this task's
-// outputs folder comes out of the words and sits under them with Preview and Download. A Codex answer printed the raw marker, and
-// asked to send the workbook it wrote a link to an /outputs/ address the server never had - a 404 (outputs.py).
+// THE TASK'S OUTPUTS, for the turns that made them (taskOutputs.js): its files listed, and each file's versions
 const OutputsCtx = React.createContext(null);
 // ...each turn's own: the version of a file IT made, where a later turn changed it (taskOutputs.forTurn, the owner 2026-11-07)
 const useTurnOutputs = (id) => { const at = React.useContext(OutputsCtx); return at && { ...at, listed: forTurn(at.listed, at.versions, id) }; };
-// ...and a file NAMED in the words - `Report.csv` - opens over the chat at a press (FileDialog): the names are marked once drawn
-const nameOf = (s) => String(s || "").trim().replace(/^.*[\\/]/, "");
-export const isOutputsFolder = (s, tid) => new RegExp(`outputs[\\\\/]TQ-0*${Number(tid)}[\\\\/]?$`, "i").test(String(s || "").trim());
-const SaidText = ({ text, mid }) => {
-  const at = useTurnOutputs(mid);
-  const box = React.useRef(null), [viewing, setViewing] = useState(null);
-  const listed = at?.listed || [];
-  const fileNamed = (el) => { const n = nameOf(el?.textContent); return n ? listed.find((f) => f.name === n || nameOf(f.path) === n) : null; };
-  useEffect(() => {
-    box.current?.querySelectorAll("code").forEach((c) => {
-      if (fileNamed(c)) c.setAttribute("data-tq-file-link", ""); else c.removeAttribute("data-tq-file-link");
-      // ...and THIS TASK'S OUTPUTS FOLDER, named as a path, opens on this computer at a press (the owner, 2026-11-06: "can this be a link so
-      // i can open it on my machine?") - the server opens the folder it knows, never a path the page sends
-      if (at?.tid && isOutputsFolder(c.textContent, at.tid)) c.setAttribute("data-tq-folder-link", ""); else c.removeAttribute("data-tq-folder-link");
-    });
-  });
-  const open = (e) => {
-    const d = e.target.closest?.("code[data-tq-folder-link]");
-    if (d) { e.preventDefault(); api.post(`/api/task-outputs/${at.tid}/open`).catch(() => {}); return; }
-    const c = e.target.closest?.("code[data-tq-file-link]"), f = c && fileNamed(c); if (f) { e.preventDefault(); setViewing(f); } };
-  // an answer that was only its summary block is filed as the summary's "did" (general._file): the words are the turn, so they are drawn
-  // here and the summary's prose stays out (AgentSummary `answered`) - hiding them here too left the turn empty (2026-11-08 render)
-  const { text: said, files } = at ? outputRefs(text, at.tid, at.listed) : { text, files: [] };
-  const chat = React.useContext(ChatCtx);
-  return <>
-    {!!said && <div ref={box} onClick={open} data-tq-said=""><Md text={said} /></div>}
-    {/* ...in a chat the turn draws the files it made itself, once, inline (TurnFiles) */}
-    {!chat && files.map((f) => <PublishedPages key={f} pages={[outputRow(at.tid, f, at.listed)]} />)}
-    <FileDialog file={viewing} onClose={() => setViewing(null)} />
-  </>;
-};
 // ...AND WHAT CAME WITH IT (the owner, 2026-11-08: a screenshot and a voice note came in on WhatsApp, and the chat showed only the words): the
 // message's own files under its words, by the panel's one Attachments - a picture drawn small (a click opens it whole), a voice note a player
 // over its transcript (the words), any other file a chip that opens. Every channel's bubble alike (general.mail_row `mid`, `files`)
@@ -228,9 +195,7 @@ const StepFiles = ({ p }) => {
   return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
 const WorkCtx = React.createContext(null);
-// a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04); a turn that
-// ended in its summary keeps them folded above it. A turn with no summary - older ones, a CLI that wrote none, one that died - as ever
-// (pendingTurn.live)
+// a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04)
 // ...and a fold the owner opened stays open: the server's live message is `live-<sid>-<trace revision>` - a new id at every step - and the pane
 // itself mounts again when the owner comes back to the task. Kept by the turn, never by the message's id or the DOM
 const OPEN_FOLDS = new Set();
@@ -353,27 +318,29 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // ...the list last read of each task: a chat drawn again (the pane remounts when its session starts) draws what it held at once, never a blank beat
 // ...and one never read here draws the list that was asked for ahead with its task (taskDetail.prefetchTask: the row Next brings, a rail row
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
-const LISTS = new Map(), READS = new Map();      // READS: the read of each task's list on its way (singleFlight.latest)
+const LISTS = new Map(), READS = new Map(), RAW = new Map();      // READS: the read of each task's list on its way (singleFlight.latest); RAW: the
+// server's list as last read, what its next changed poll is said against (applySince) - LISTS is what is drawn, only ever grown from it (grown)
 // ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
 // ...and the list this view last read is the newest word for as long as the socket has said nothing of its task since (taskDetail.unmoved):
 // back to a task left a minute ago, its chat stands at once and is not asked for behind a spinner
 const listOf = (tid) => { const own = LISTS.get(tid), ahead = heldConversation(tid), l = own && unmoved(tid, own._at) ? newerList(own, ahead) : paintable(own, ahead);
   if (l) LISTS.set(tid, l); return l; };
-// ...and what the chat stands on beside its list - the agent's state, its picks, what it holds (`/assistant`) - by the same rule: as last
-// read here, else as asked ahead with the task; the read on mount follows and is the newest word
-const CHATS = new Map();
-const chatOf = (tid) => { if (!CHATS.has(tid)) { const h = heldChat(tid); if (h) CHATS.set(tid, h); } return CHATS.get(tid) || null; };
-export function useConversation(tid, on) {
+// ONE READER OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not be? Do this and lock this forever please"):
+// the chat's transcript and everything it stands on - the agent's state, its pick, what it holds (`chat`) - are one answer (server _chat_read),
+// read here alone, woken by one listener, named by one `rev`. `busy`: a start the page knows of before the list says it works
+export function useConversation(tid, on, busy = false) {
   const [list, setList] = useState(() => listOf(tid)), rev = useRef(LISTS.get(tid)?.rev || "");
   // ...READS LAND IN THE ORDER THEY WERE ASKED (the recorded walk, 2026-11-11: on a loaded machine an older read came back after a newer one -
   // his line vanished, the chat read "at rest" over a turn at work, and his next line was drawn as heard): one that a later read overtook is dropped
   const asked = useRef(0), shown = useRef(0);
+  // ...a list put on the screen is only ever grown (chatStream.grown): a row drawn is updated where it stands, never taken away or moved
+  const put = useCallback((d) => setList((cur) => { const next = grown(cur || LISTS.get(tid), d); if (next) LISTS.set(tid, next); return next; }), [tid]);
   // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.latest): one asked while a read is on its way is the one read after it, never lost
-  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list held, by row id; one said
+  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list read, by row id; one said
   // against a list no longer held is read again whole
   const load = useCallback(() => { const n = ++asked.current, at = Date.now(), ask = (r) => api.get(`/api/tasks/${tid}/conversation`, { params: { rev: r, level: ownDetail(tid) || "" } });
-    return (on ? latest(READS, tid, () => ask(rev.current).then((res) =>
-    !("since" in (res.data || {})) ? res : (res.data = applySince(LISTS.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
+    return (on ? latest(READS, tid, () => ask(RAW.get(tid)?.rev === rev.current ? rev.current : "").then((res) =>
+    !("since" in (res.data || {})) ? res : (res.data = applySince(RAW.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
     if (n < shown.current) return false;
     shown.current = n;
     if (d?.same && LISTS.get(tid)) LISTS.get(tid)._at = at;
@@ -382,34 +349,33 @@ export function useConversation(tid, on) {
     if (!d || d.same) return false;
     // ...nor a read asked before the one this view holds (one read ahead as he came back, landed first)
     if ((LISTS.get(tid)?._at || 0) > at) return false;
-    d._at = at;
+    d._at = at; RAW.set(tid, d);
     // ...AND A CHAT THAT HAS DRAWN NEVER DRAWS EMPTY (recorded 2026-11-12 on the ACP sign-in walk: two seconds after the hand-back the whole chat
     // stood empty for a second, his ask and his press gone, then came back): a read with nothing in it over a list that has something is no
     // newer word on the conversation - nothing he typed or was told is ever taken back - and is not drawn
     if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
-    noteRead(d.items, at);              // ...its cards' word, over what a read asked before it said (cardView.noteRead)
-    rev.current = d.rev; LISTS.set(tid, d); noteState(tid, d.State); setList(d); return true;     // ...the rail and the header read with it
-  }).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
+    noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
+    rev.current = d.rev; noteState(tid, d.State); put(d); return true;     // ...the rail and the header read with it
+  }).catch(() => false) : Promise.resolve(false)); }, [tid, on, put]);
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
   // (taskDetail.openRead) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
     let live = true;
-    const take = () => { const l = listOf(tid); rev.current = l?.rev || ""; setList(l); return l; };
+    const take = () => { const l = listOf(tid); if (l?.items && !RAW.has(tid)) RAW.set(tid, l); rev.current = l?.rev || ""; setList(l); return l; };
     take();
     if (openRead(tid, "conv")) return undefined;
     const ahead = on && aheadChat(tid);
-    if (ahead) ahead.then(() => { if (live && !(openRead(tid, "conv") && take())) load(); });
+    // ...what it brought is drawn as it lands, the newest word or not; only one that is not is read again
+    if (ahead) ahead.then(() => { if (live && !(take() && openRead(tid, "conv"))) load(); });
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const going = !!list?.working;
+  const going = !!list?.working || !!list?.chat?.starting || busy;
   // ...a turn at work is read as it moves: each step it records is pushed (run-tail - general.GeneralSession._moved, a pty's output, an ACP
-  // step), read at most every 600 ms. At rest the server's own poke (task-changed) brings what is new. A slow look backs both up - every
-  // tick while the socket is down; under it every 3 s at work. Reading every 600 ms at work and 5 s at rest was ~100 and 12 builds a
-  // minute of the list (stress round, 2026-11-18)
-  // ...AND THE ROWS IT PUSHED AS IT WROTE THEM ARE PATCHED IN AT ONCE (the owner, 2026-11-23: words stream into their row, Zed- and Obsidian-
-  // style): each run-tail's rows (chatlog.pushed) go into the list in place, by their own ids, once per animation frame - never a jump each
-  // 600 ms read; the read still follows, and finds the same rows
+  // step), read at most every 600 ms; a write to the task - a press, a card settled or raised, mail - is pushed too (task-changed). ONE
+  // LISTENER hears both and wakes the one read. A slow look backs it up while at work - every tick while the socket is down, under it every 3 s
+  // ...AND THE STEPS IT PUSHED AS IT WROTE THEM GO INTO THE SAME LIST AT ONCE (the owner, 2026-11-23: words stream into their row): each run-tail's
+  // steps (chatlog.pushed) are appended to their turn by id, once per animation frame - the read that follows finds the same rows, and grows the list
   const queued = useRef([]), frame = useRef(0);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   const patch = useCallback((steps) => {
@@ -424,12 +390,11 @@ export function useConversation(tid, on) {
     if (!on) return undefined;
     // ...AND AT REST NOTHING IS READ BY THE CLOCK (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - 1359 reads of
     // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
-    // hello as it comes back (live.js), which the listeners below read
+    // hello as it comes back (live.js), which the listener below reads
     const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
-    const off = onLive("run-tail", (ev) => { if (!touches(ev, tid)) return; if (ev.steps?.length) patch(ev.steps); wake(); });
+    const off = onTask(tid, ["run-tail", "task-changed"], (ev) => { if (ev?.steps?.length) patch(ev.steps); wake(); });
     return () => { off(); stop(); };
   }, [on, going, load, tid, patch]);
-  useEffect(() => (on ? onLive("task-changed", (ev) => { if (touches(ev, tid)) load(); }) : undefined), [on, tid, load]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);
     return () => window.removeEventListener("tq-chat-detail", f); }, [tid, load]);
@@ -441,7 +406,7 @@ export function useConversation(tid, on) {
 // showed no time - its `at` was 1795135... and read as no date), else when it began
 const stampOf = (v) => { const d = typeof v === "number" ? new Date(v * 1000) : v ? new Date(String(v).replace(" ", "T")) : null; return d && !Number.isNaN(+d) ? d : null; };
 export const turnAt = (t) => stampOf(t?.at) || stampOf(t?.started);
-// ...and how long it ran: all of it, every turn drawn under this head (chatStream.ranUnder)
+// ...and how long it ran: all of it, every row drawn under this head (chatStream.turnHeads)
 const TurnTime = ({ t, secs }) => {
   const at = turnAt(t);
   if (!at) return null;
@@ -454,25 +419,21 @@ const useWaitClock = (on) => {
   useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
   return on ? now : 0;
 };
-// ...THE WORKING DOTS STAND OVER THE CHAT'S FOOT, never in a turn (Transient.jsx): the newest turn at work draws them there
-export { DotsSlot };
+// ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
+export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
-export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
+export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
   const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
   const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
-  const sum = t.summary, words = answerOf(t, base), copy = saidOf(t) || words;
+  const copy = saidOf(t);
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
   const skills = React.useContext(SkillNames), parts = useMemo(() => skillTurn(base, copy, skills, live), [base, copy, skills, live]);
-  const { parts: drawn, answer } = useMemo(() => foldShown(parts, words, live), [parts, words, live]);
+  const drawn = useMemo(() => foldShown(parts, "", live).parts, [parts, live]);
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
-  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !ask && !asked?.length;
-  // ...and never under the turn's own open question (the audit, 2026-11-15: "What is your plate number?" in its words, then "For you to do:
-  // Tell me your plate number"): what it asks him IS what is left to him, said once. THE TURN'S OWN, KEPT (design round 5, I3): the list says
-  // which turns say it (`on_you`, conversation.left_on_him), settled once - it never leaves a turn for the next one
-  // ...AND WHAT IS LEFT ON HIM IS ITS BUTTON OR NOTHING (the owner, 2026-11-22: "For you to do:" prose goes) - the card, the bar or his box says it
+  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !t.fail && !marks.length && !ask && !asked?.length;
   const again = React.useContext(AgainCtx), { stop: stopTries, setup: onSetup } = React.useContext(StopTriesCtx);
   // ...WHILE THE CLI COMPACTS ITS CONTEXT the turn at work says so (the owner, 2026-11-10: "show compacting like claude code does"): its newest
   // step is the compaction, not yet over
@@ -485,25 +446,21 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
-  const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
+  const body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
   if (quiet) return null;
-  const dots = live && newest && !!slot && !(drawn.at(-1)?.type === "card" && !said) && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+  const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
     ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
     : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
-  if (dots && unborn({ drawn, said, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
+  if (dots && unborn({ drawn, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
-    {!more && <div className="tq-aui-role">{name}{live ? <RunClock start={turnStart(t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
+    {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
-      {!!said && <SaidText text={said} mid={key} />}
-      {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
-          again" (the 2026-11-18 walks) - pressed, it is his line "Try again." and the agent goes on */}
-      {owes && !live && sum?.retry && !!again && <div style={{ marginTop: 8 }}><AgainButton again={again} /></div>}
-      {/* ...and THE NEWEST TURN THAT FAILED carries the same one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
+      {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}
         {/* ...and while Taskuary tries it again by itself, its Cancel stands beside it - ONE line and one set of moves for the try, never a second
@@ -521,7 +478,7 @@ export const ConvTurn = ({ t, more, ran = 0, cards, name, ask = null, asked = nu
       {ask}
       {/* ...what it left on him, at its FOOT, under its cards (design round 5, I3): said once they are pressed, it stood up over them - a line
           drawn in the middle of what was already there */}
-      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), over the chat's foot (DotsSlot) -
+      {/* ...and the dots say what is happening, or what we wait for, on every level: one quiet line (workingLine), under the transcript's end (DotsSlot) -
           never while its card is the newest thing it drew (an eval's frames, 2026-12-06): the card says what its press is doing */}
       {dots}
       {/* ...AND WHAT IT ASKED HIM IN WORDS, THE QUESTIONS CARD AT ITS FOOT (the owner, 2026-11-27: "shouldn't all questions if possible be a card?"):
@@ -594,12 +551,9 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
-  // THE WORK'S CARD IS PART OF THE AGENT TURN THAT RAISED IT (the owner, 2026-11-13: "it's part of the agent turn or doesn't belong at all"): a
-  // row of the list like every card (chatlog._land_row), drawn where it stands and nowhere else
-  const placed = items.find((x) => (x.cards || []).some((c) => c.what === "land"))?.id || null;
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landing ? placed : null });
+  const stands = standing(items);
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   const owned = carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])]));
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
@@ -621,24 +575,18 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     return c.post ? [<ActReview key={`post:${c.review}`} row={{ ...c.post, view: c.view }} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
-  // ...WITH WHAT ITS AGENT FOUND ABOVE IT, AS ITS OWN WORDS (the owner, 2026-12-09: "yes do both"): the card holds the agent at that call, so what
-  // it found rides on the card's own record (`found`, card.raising) and stands over it wherever the card does - nothing is written under it
   // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
   const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
-    return got.length ? [...(c.found ? [<div key={`found:${c.id}`} className="tq-aui-said" data-tq-found=""><Md text={c.found} /></div>] : []),
-      ...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
+    return got.length ? [...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
       ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));
-  const runs = runFold(items);
+  const runs = runFold(items), heads = turnHeads(items, runs?.at);
   const rows = items.map((x, i) => {
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
-    // ...A TURN AT WORK ALWAYS DRAWS ITS HEAD (2026-11-17: one that carried on after the agent's first message folded into the turn above - no
-    // clock, no Stop x, and the head over it read that turn's "ran 27s"): only a finished turn after a turn folds into it
-    // ...AND NEVER INTO ONE THAT FAILED (the Continue round, 2026-11-18): Try again's turn stands under the failure it is past, and folded, its head
-    // went the moment it answered - its words left under the failure's head, with no time of their own
-    if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={folds(prev, x)} ran={ranUnder(items, i)} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
-      cards={cardsOf(x)} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
+    // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
+    if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
+      cards={cardsOf(x)} skip={owned} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
@@ -684,7 +632,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
     className="tq-aui-arrived-more-btn" data-tq-try-again="" onClick={() => onRetry(x)}>{btn("try_again")}</button></>}</div>)}
 </div>; };
 
-function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onSent, onClearAttachments, onAttach, onAttachBack, pics = null,
+function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null, stopTries = null, setupWait = false, trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
@@ -702,7 +650,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
   const stick = useRef(true), foot = useRef(Infinity), opening = useRef(false), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
-  const [dotsAt, dotsHost] = useDotsHost();
+  const [dotsAt, dotsHost] = useDotsHost(true);
   const nextAt = React.useContext(WorkCtx);
   // ...the box is assistant-ui's composer (its text, its Enter, its files): the runtime under it answers nothing - a line goes by sendLine
   const runtime = useLocalRuntime(useMemo(() => ({ async *run() { /* the server's list is the conversation */ } }), []));
@@ -731,10 +679,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
       : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
         ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
-      .then((r) => { if (road) road(); else if (r.data?.messages) onSent?.(r.data); reloadList?.(); })
+      .then(() => (road ? road() : reloadList?.()))
       .catch((x) => { setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l))); if (files.length) onAttachBack(files); reloadList?.(); });
-    setTimeout(() => reloadList?.(), 120);
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onSent, road, reloadList, task.TaskId, start, boxPicks]);
+  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)
   const retry = useCallback((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); }, [sendLine]);
@@ -769,13 +716,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // ...OPENED AT THE START OF THE NEWEST REPLY (chatStream.openAt), held at the end only where that is the end
     const place = () => { v.scrollTop = openAt(v, el); stick.current = v.scrollHeight - v.scrollTop - v.clientHeight < AT_END; was = v.scrollTop; foot.current = footOf(v, foot.current); };
     const on = () => { stick.current = heldAtEnd(stick.current, { top: v.scrollTop, was, gap: v.scrollHeight - v.scrollTop - v.clientHeight, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
-    // ...and at the end a fold waits a beat for what comes under it (chatStream.shrinkHeld): one move, never up and back down
-    let tall = 0, free = null, wide = v.clientWidth;
-    const own = () => { const m = el.style.minHeight; el.style.minHeight = ""; const h = el.offsetHeight; el.style.minHeight = m; return h; };
+    // ...NOTHING HOLDS A HEIGHT THE CHAT NO LONGER HAS (the owner, 2026-12-09: "extra space" - a fold at the end kept its old height for a beat, an
+    // empty band between the last step and the working row): what it is now is what is drawn
+    let wide = v.clientWidth;
     const ro = new ResizeObserver(() => {
-      const h = own(), keep = shrinkHeld(stick.current, tall, h);
-      if (keep) { el.style.minHeight = `${keep}px`; clearTimeout(free); free = setTimeout(() => { tall = own(); el.style.minHeight = ""; }, SHRINK_HOLD); }
-      else { if (el.style.minHeight) { clearTimeout(free); el.style.minHeight = ""; } tall = h; }
       if (opening.current) { place(); hold(); return; }
       if (stick.current) { v.scrollTop = stuckAt(v, el, foot.current, wide); foot.current = footOf(v, foot.current); }
       else { const d = anchorShift(v, mark); if (Math.abs(d) > 1) v.scrollTop += d; }
@@ -785,7 +729,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     // 2026-11-11: 14 px behind its end for a beat each time)
     // ...AND A LINE HE OPENS OR SHUTS HIMSELF ("Show all" / "Show less", ArrivedWords) is his move, never the chat's own growth or fold: the end lets
     // go, and what he pressed stays where it stood - the line's top as it opens, its toggle as it shuts (the owner, 2026-11-25: Show less "reloaded
-    // the page" - held at the end, the chat kept its old height over nothing for SHRINK_HOLD, a blank view, then dropped back to the top)
+    // the page" - held at the end, the chat kept its old height over nothing for a beat, a blank view, then dropped back to the top)
     // ...through the scroll the shrink itself makes (the browser pulls the view up to the new end, which read as "at the end" again) until the
     // observer has placed it
     let folding = false;
@@ -801,7 +745,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     opening.current = true; place(); hold();
     const settle = setTimeout(() => { opening.current = false; }, OPEN_HOLD);
-    return () => { clearTimeout(free); clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    return () => { clearTimeout(settle); v.removeEventListener("scroll", scrolled); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
@@ -888,9 +832,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {/* ...said once: where the list holds his close as a press (`closes`), that line is the close (one press, one line) */}
             {closedLine && !merged.items.some((x) => x.closes) && <div className="tq-aui-closed" data-tq-chat-closed="">{closedLine}</div>}
           </div>
+          {/* ...THE WORKING ROW HANGS UNDER THE NEWEST LINE, as its next step (the owner, 2026-12-09: "i told you to fix this 10 times ... extra
+              space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
+          {dotsHost}
         </ThreadPrimitive.Viewport>
           <div className="tq-aui-footer">
-            {dotsHost}
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}
@@ -934,11 +880,16 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
-  // ...drawn on its first frame from what is held of it (chatOf) - a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
-  const first = () => (made ? { messages: [], made: true } : chatOf(task.TaskId));
-  const [data, setData] = useState(first);
-  const [connectorId, setConnectorId] = useState(() => String(pickFor(first())?.id || ""));
-  const [model, setModel] = useState(() => { const d = first(), p = pickFor(d); return p ? d?.session?.model || p.model || "" : ""; });
+  // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
+  // work it draws (chatDetail.js): this task's own choice, else its kind's default from Settings. Off a task's own chat (the Wall), as ever
+  const source = chatSource(task, term), coding = source === "coding";
+  const served = useConversation(task.TaskId, !made, opening), madeList = made?.list;
+  const conv = useMemo(() => (madeList ? { list: madeList, load: () => Promise.resolve(false) } : served), [madeList, served]);
+  // ...WHAT THE CHAT STANDS ON IS THE ONE LIST'S (`chat`: the agent's state, its picks, what it holds) - never a second read beside it
+  // ...a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
+  const data = useMemo(() => (made ? { messages: [], made: true } : conv.list?.chat || null), [made, conv.list?.chat]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [connectorId, setConnectorId] = useState(() => String(pickFor(data)?.id || ""));
+  const [model, setModel] = useState(() => { const p = pickFor(data); return p ? data?.session?.model || p.model || "" : ""; });
   // ...ITS FILES TAKE THE ONE ATTACH ROAD (promptImages.usePromptImages): paperclip, paste and drop alike, any file, on the box
   const pics = usePromptImages({ files: true });
   const skills = useSkillNames();          // ...his skills by name: the agent's words and rows link them (skillLinks.js)
@@ -952,11 +903,6 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const selectionRef = useRef({ connectorId: "", model: "" });
   const attachmentsRef = useRef([]);
   selectionRef.current = { connectorId, model };
-  // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
-  // work it draws (chatDetail.js): this task's own choice, else its kind's default from Settings. Off a task's own chat (the Wall), as ever
-  const source = chatSource(task, term), coding = source === "coding";
-  const served = useConversation(task.TaskId, !made), madeList = made?.list;
-  const conv = useMemo(() => (madeList ? { list: madeList, load: () => Promise.resolve(false) } : served), [madeList, served]);
   // ..."WORKING" IS ONE FACT ON THE WHOLE PAGE (the recorded walk, 2026-11-11: the chat stood finished under a header that still read "agent
   // working"): the moment the list's own word on it changes, the task's header and its row are read again
   // ...but only when it CHANGES, and only by itself where no push will say it: an opening that holds the list already read its task and its rail,
@@ -976,50 +922,30 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     api.patch(`/api/tasks/${task.TaskId}`, { Tags: withoutAsk(task.Tags) }).catch(() => {});
   }, [task.TaskId, task.Tags]);
 
-  const heldRev = useRef("");        // the name of the chat state this view draws (its `rev`), for the poll to ask "still this?"
-  const accept = useCallback((payload, asked = 0) => {
-    noteRead(payload, asked);
-    setData(payload); heldRev.current = payload?.rev || ""; if (payload) CHATS.set(task.TaskId, payload);
-    const provider = pickFor(payload);
-    // A LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by
-    // the server (general.walk_pick), so a strip frozen on the mount-time default both misnamed the
-    // agent that was working - "Azure OpenAI (API)" over codex driving the browser - and is what the
-    // owner's next message would have been sent to (the owner, 2026-09-14).
-    const live = !!payload?.session?.pick;
+  // ...each read of it: a LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by the server
+  // (general.walk_pick), so a strip frozen on the mount-time default both misnamed the agent that was working - "Azure OpenAI (API)" over codex
+  // driving the browser - and is what the owner's next message would have been sent to (the owner, 2026-09-14)
+  useEffect(() => {
+    if (!data || made) return;
+    const provider = pickFor(data), live = !!data.session?.pick;
     if (provider) {
       setConnectorId((old) => (live || !old ? String(provider.id) : old));
-      setModel((old) => (live || !old ? (payload?.session?.model || provider.model || "") : old));
+      setModel((old) => (live || !old ? (data.session?.model || provider.model || "") : old));
     }
-    onSession?.(payload?.session || null);
-  }, [onSession, task.TaskId]);
-
-  useEffect(() => {
-    let live = true;
-    setData(first()); setError(""); pics.clear();
-    // Looking at a general task is not sending it to an agent. Load saved state only; the first
-    // actual message (or an explicit Send to agent action) starts the regular agent.
-    if (made) return () => { live = false; };
-    // ...OPENING IT IS ONE READ (taskDetail.openRead): the agent's state the open read brought is drawn and not asked again; one still on its
-    // way is waited for, never asked beside - only where neither is, this view reads it
-    const read = (asked = Date.now()) => api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => { if (live) accept(r.data, asked); }).catch((e) => live && setError(errText(e)));
-    const held = openRead(task.TaskId, "chat"), ahead = !held && aheadChat(task.TaskId);
-    if (held) accept(held);
-    else if (ahead) ahead.then((d) => { if (live) { if (d) accept(d); else read(); } });
-    else read();
-    return () => { live = false; };
-  }, [accept, task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    onSession?.(data.session || null);
+  }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setError(""); pics.clear(); }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateProvider = async (nextId, nextModel = model) => {
     setConnectorId(String(nextId)); setModel(nextModel); setError("");
     try {
-      const r = await api.post(`/api/tasks/${task.TaskId}/assistant/session`, { pick: nextId || null, model: nextModel || null });
-      accept(r.data);
+      await api.post(`/api/tasks/${task.TaskId}/assistant/session`, { pick: nextId || null, model: nextModel || null });
+      conv.load();
     } catch (e) { setError(errText(e)); }
   };
   // one path (a chip's x), or the paths a send took - never the whole box, so a file added since stays
   const clearAttachments = useCallback((paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove)), [pics.clear, pics.remove]);   // eslint-disable-line react-hooks/exhaustive-deps
   const attachBack = pics.put;
-  const sent = accept;
   const stopRun = useCallback(() => {
     if (coding) api.post(`/api/tasks/${task.TaskId}/agent/cancel`).then(() => setTimeout(conv.load, 600)).catch((x) => setError(errText(x)));
     else api.post(`/api/tasks/${task.TaskId}/assistant/cancel`).catch(() => {});
@@ -1027,107 +953,37 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   /* On screen, the agent's CLI stays open: the server reaps one nobody touches for 30 minutes, and this is the touch. Nothing starts here. */
   useEffect(() => {
     if (made) return undefined;
-    // ...the open read was the first touch (server task_open): asked here only where this view was drawn without one
-    const seen =() => { if (!document.hidden) api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); };
-    if (!openRead(task.TaskId, "chat")) seen();
+    // ...the open was the first touch (taskDetail.touched: its read, or the walk's move): posted here only where this view was drawn without one
+    const seen =() => { if (!document.hidden) { touchTask(task.TaskId); api.post(`/api/tasks/${task.TaskId}/assistant/seen`).catch(() => {}); } };
+    if (!touched(task.TaskId)) seen();
     const t = setInterval(seen, 60000);
     return () => clearInterval(t);
   }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* An answer written while you were somewhere else. The run no longer dies when this pane
-     goes away, so when it comes back the conversation may be mid-sentence - or already have
-     the reply, filed on the task. Poll while it is busy and show it the moment it lands;
-     a revision bump hands them to the thread that is already standing (never a remount - see AssistantThread). */
-  // Work in flight on this task that this pane is not driving: an answer being written in another
-  // tab - and the one that read as a dead pane, a walk whose session the server is still opening in
-  // the background (server._walk_opens). Mount's snapshot lands inside that gap, so a poll gated on
-  // the session alone never started at all: no question, no band, no browser beside the conversation
-  // for the whole first answer (the owner, 2026-09-14: "it looked like it did not start").
-  // ...and the moment the PAGE learns a start is under way (`opening`, the task's own read of general.OPENING): this pane may have loaded
-  // before it, idle, and polled nothing - "Starting…" waited ~10 s for something else to read it again (the owner, 2026-11-04)
-  // ...`working`: the list's one fact (general.working) - a start in flight for a line, or a turn at work
-  const busy = !!conv.list?.working || !!data?.starting || opening;
+  // ...`working`: the list's one fact (taskstate.working, as the header's) - a start in flight for a line, or a turn at work
+  const busy = !!conv.list?.working || opening;
   // ...and whether this turn has drawn anything yet: its trace holds more than what Taskuary itself writes as a turn opens - the `start`,
   // the prompt it sent and the CLI's launch line (server's run-tail reads them the same way: ours, not news)
   const drawn = (data?.session?.trace || []).some((e) => e?.type && !["start", "prompt"].includes(e.type) && !(e.type === "tool" && e.name === "cli"));
-  // ...and NOT while it only waits on the page (2026-11-17): every way the page's ask is answered - the saved sign-in typed, the fill page,
-  // the owner signing in or stepping through on it (signin._continue, browsergate._close) - is a workerstate.record, whose task-changed the
-  // quiet pane below reads once. Read every 2.5 s, it was a read of the whole conversation for as long as the page stood unanswered
-  // ...READ WHEN THE TURN MOVES (stress round, 2026-11-18): each step is pushed (run-tail), read at most once a second; the tick only backs it
-  // up - every tick while the socket is down, else every 5 s (restLook). Every 1-2.5 s for the whole turn was ~25 reads a minute of a turn
-  // that was thinking in silence
-  useEffect(() => {
-    if (!busy) return undefined;
-    let live = true;
-    const read = async () => {
-      try {
-        // ...the name of what this chat holds rides along: unchanged, the answer is that name alone (server._revisioned), and nothing is drawn again
-        const asked = Date.now(), { data: fresh } = await api.get(`/api/tasks/${task.TaskId}/assistant`, { params: heldRev.current ? { rev: heldRev.current } : {} });
-        if (!live || fresh?.same) return;
-        heldRev.current = fresh.rev || ""; noteRead(fresh, asked);
-        setData(fresh);
-        // ...and the page's copy too: it held the session the turn STARTED with, so its heading said "is working" under the
-        // finished answer (2026-10-15)
-        onSession?.(fresh.session || null);
-      } catch { /* it will still be there next tick */ }
-    };
-    // ...a start that has drawn nothing yet is looked at every second with no socket: its first word gives the room at once
-    const [wake, stop] = looking(read, 1000, drawn ? 2500 : 1000, 5000, liveUp);
-    // ...AND WHEN THE TASK MOVES UNDER THE TURN (eval round 3: an X card he pressed from his phone while its agent's turn stood at work read
-    // "waiting" 6 s - its read woke only on the turn's own steps): a press, a card settled or raised is read as it lands, at work or at rest
-    const off = onLive(["run-tail", "task-changed"], (ev) => { if (touches(ev, task.TaskId)) wake(); });
-    return () => { live = false; off(); stop(); };
-  }, [busy, drawn, task.TaskId, onSession]);
-  // ...and what a read brings is handed to the standing thread (a revision bump), as the poll does: taken into `data` alone, the owner's
-  // Continue note waited for the next poll to show (the owner, 0.3.9.51: "I did Continue, filled it out and nothing happened")
-  const refresh = useCallback(() => {
-    conv.load();
-    if (made) return;
-    const asked = Date.now();
-    api.get(`/api/tasks/${task.TaskId}/assistant`).then((r) => accept(r.data, asked)).catch(() => {});
-  }, [accept, task.TaskId, conv.load, made]);
-  // A SESSION ANOTHER DOOR STARTED (`liveSid`, the page's live one): the canvas's Continue card, the Assistant, the phone. The page
-  // adopted it, but this conversation had loaded before it existed and polls only while it knows of a turn, so a Continue with a note
-  // showed the old turns under an agent that had already asked its question (the agents walk, 2026-10-26). Read again when they differ.
-  // ...but a turn that FAILED is read without handing the read to the thread: the bump swapped in the server's copy, which has neither
-  // the reason nor - when it failed before the agent took it - the owner's own words, so a refused send left nothing on screen (the owner,
-  // 2026-11-02: "the text goes no where"). The page still learns the session is down (accept -> onSession); the thread keeps both.
-  // ...and the task read again with it: the page's own "starting" stood on the stale task, its running head over a start that was refused and
-  // its hold said under it (the recorded walk, 2026-11-10: "AGENT · ran 50s" over "Waiting for you ... Trust them")
-  // ...unless the server's copy SAYS the failure (general.with_failure: his line, then the reason): then it is handed over. A poll's read taken
-  // while the turn ran is applied as the run ends - its copy from before the failure wiped the turn's own "⚠", and his line stood alone under a
-  // head spinning for a minute over an agent long dead (the overnight walk, 2026-11-11)
+  // ...WHAT CHANGES IT IS READ BY THE ONE READER (useConversation): a press, a send, a session another door started - the canvas's Continue card,
+  // the Assistant, the phone (`liveSid`, `reread`), a start the page learns of (`opening`) - asks that one read again, never a second route
+  const refresh = conv.load;
   const loaded = !!data, knownSid = data?.session?.sid || "";
   useEffect(() => { if (loaded && liveSid && knownSid !== liveSid) refresh(); }, [loaded, liveSid, knownSid, refresh]);
-  // ...and at once when that door says it answered (`reread`, bumped by the page): the note is on the conversation by then, and the
-  // session it starts is seconds away
   useEffect(() => { if (loaded && reread) refresh(); }, [reread]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and when the page learns a start is under way: the session it opens is read now, not a poll later
   useEffect(() => { if (loaded && opening) refresh(); }, [opening]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and when the task itself moves (`task-changed`: a mail joined, a turn began - workerstate.record): a turn the SERVER woke on a live,
-  // idle session - new mail, a check-back - was never read, as nothing polls an idle pane, and the open chat sat on its first answer while
-  // three more turns ran under it (the scenario run, 2026-11-06). Read once then; a turn found at work is the poll's from there. Never over
-  // a turn this pane streams itself, whose own copy is the one on screen
-  const quietRef = useRef(false); quietRef.current = loaded && !busy;
-  useEffect(() => onLive("task-changed", (ev) => { if (quietRef.current && touches(ev, task.TaskId)) refresh(); }), [task.TaskId, refresh]);
   // ...and when an AI card or setting moves (wrote.movesSetup): "No AI is connected yet" read the AIs once, and stood after the card came back on
+  const quietRef = useRef(false); quietRef.current = loaded && !busy;
   useEffect(() => { const f = () => { if (quietRef.current) refresh(); }; window.addEventListener(SETUP_CHANGED, f); return () => window.removeEventListener(SETUP_CHANGED, f); }, [refresh]);
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;
 
-  // ...AND ONCE IT IS UP FOR THE OWNER IT STAYS UP until the agent answers again (the owner, 2026-11-05, signing in to a site in two steps: "I put
-  // in username then hit next the box disappeared then reopened to put in password. You can leave it open until auth is done"): between a
-  // sign-in's pages there is a moment with no ask open, and the page went away under them
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
   const ask = (conv.list || data)?.asking, asking = ask && ask.request_id !== answered ? ask : null;
   // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
-  const needRaw = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered), answers = (conv.list?.items || []).filter((x) => x.kind === "turn" && x.state !== "working" && x.state !== "starting").length;
-  const [needHeld, setNeedHeld] = useState(null);
-  useEffect(() => { if (needRaw) setNeedHeld(answers); }, [needRaw]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // ...or is AT WORK again: his part is done the moment it goes on (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to
-  // normal chat") - a sign-in's ask stays open through every page of it (signin.watch), so the gap this hold covers is never a turn at work
-  useEffect(() => { if (needHeld != null && !needRaw && (answers > needHeld || busy || !data?.session?.sid)) setNeedHeld(null); }, [answers, needRaw, needHeld, busy, data?.session?.sid]);
-  const needNow = needRaw || needHeld != null;
+  // ...shown while the server says so, and no longer (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to normal chat"):
+  // a sign-in's ask stays open through every page of it (signin.watch), so no gap between its pages is the page's to cover
+  const needNow = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered);
 
   // ...a start the page already knows of says so before the conversation's first read lands, never a 520px spinner over nothing
   // ...never drawn from the list alone before this read: the files and cards it carries landed a beat later and grew the turn by 900 px under
@@ -1191,7 +1047,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // closing side bar"): its card and its ask stand in the chat whether the browser beside it is open or folded - closing only hides the pane
   const actsHere = (data?.browserActs || []).filter((r) => proposalFrom(r)?.action !== "shell_act");
   // Approve runs the act and tells the agent on a thread of its own (browsergate._tell): its next turn starts a moment after the press
-  const decidedOnView = () => { refresh(); setTimeout(refresh, 2000); };
+  const decidedOnView = refresh;
   const promptUsed = (id) => { if (ownPrompt?.id === id) setOwnPrompt(null); else onPromptUsed?.(id); };
   // the task's checklist where the page has not handed it in: the row carries it (store.list_tasks selects t.*)
   const steps = checklist || (() => { try { const a = JSON.parse(task?.Checklist || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
@@ -1204,7 +1060,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     <LocalFiles.Provider value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
-        attachmentsRef={attachmentsRef} onSent={sent} onClearAttachments={clearAttachments} onAttachBack={attachBack}
+        attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments} onAttachBack={attachBack}
         onAttach={pics.add} pics={pics}
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
         asking={asking} onAnswer={answerAsk}

@@ -66,7 +66,7 @@ def push(i, conv=CHAT, sent_at=None, intent='task', calls=None, about='northwind
     body = {'external_id': f'vp-{conv}-{i}', 'channel': 'teams', 'conversation_id': conv, 'from_name': 'Marcus Reed',
             'subject': subject, 'body': text, 'sent_at': sent_at or stamp(), **over}
     with mock.patch('taskuary.server._llm', return_value=llm_saying(intent, calls, kind)):
-        return c.post('/api/ingest/push', json=body).json()
+        return c.post('/api/ingest/push', json={**body, 'wait': True}).json()
 
 
 def feed_row(mid): return next(r for r in c.get('/api/feed').json()['data'] if r['MessageId'] == mid)
@@ -157,7 +157,7 @@ class TaskWithoutAgentTests(unittest.TestCase):
                 self.assertEqual(c.patch(f'/api/tasks/{tid}', json={'Kind': 'reply'}).status_code, 200)
             self.assertIn('over-reached', learned.call_args[0][1])
             pend = [x for x in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if x['TaskId'] == tid]
-            self.assertEqual(len(pend), 1)
+            self.assertEqual(pend, []); self.assertTrue(server.store.task_has_tag(tid, 'reply-owed'))      # owed: the task's fact, no card nobody wrote
             server.store.set_setting('coding_auto_enabled', '1', 'test')
             try:
                 asked = []

@@ -41,10 +41,8 @@ class AlwaysDraftTests(unittest.TestCase):
         self.assertEqual(out['status'], 'created')
         tid = out['task_id']
         self.assertEqual(s.get_task(tid)['Kind'], 'reply')
-        rv = s.pending_review(tid)
-        self.assertIsNotNone(rv); self.assertEqual(rv['MessageId'], out['message_id'])
-        self.assertIn(('reply_to_agent', (s, tid, rv['ReviewId'])), [(f, a[:3]) for f, a in spawned])
-        self.assertFalse((rv.get('DraftText') or '').strip())          # owed, the agent's to write
+        self.assertIsNone(s.pending_review(tid)); self.assertTrue(s.task_has_tag(tid, ingest.REPLY_TAG))      # owed: the task's fact, no card nobody wrote
+        self.assertIn(('reply_to_agent', (s, tid, out['message_id'])), [(f, a[:3]) for f, a in spawned])
         reason = s.message_routes(out['message_id'])[-1]['Reason']
         self.assertIn('replies are off for teams', reason); self.assertNotIn('filed instead of drafted', reason)
 
@@ -66,8 +64,7 @@ class AlwaysDraftTests(unittest.TestCase):
             again = ingest.ingest_message(s, {**M, 'external_id': 'q2', 'subject': 'Re: The export', 'body': 'Also - are you around Tuesday at 3?', 'sent_at': '2026-09-06 10:05:00'}, llm=ASK)
         self.assertEqual((out['status'], out['task_id']), ('attached', tid))
         self.assertEqual(again['status'], 'duplicate')
-        reviews = [r for r in s.list_reviews('pending') if r['TaskId'] == tid]
-        self.assertEqual(len(reviews), 1); self.assertEqual(reviews[0]['MessageId'], out['message_id'])
+        self.assertEqual(s.list_reviews('pending'), []); self.assertTrue(s.task_has_tag(tid, ingest.REPLY_TAG))
         self.assertEqual(spawned.count('reply_to_agent'), 1)
         self.assertEqual(len(s.list_tasks()), 1)
 
@@ -81,7 +78,8 @@ class DraftFailureTests(unittest.TestCase):
     def asked(self):
         "A question in, and the owner's own Draft with AI pressed on it with no AI connected: the draft fails."
         with mock.patch.object(ingest, '_spawn'): out = ingest.ingest_message(self.s, dict(Q), llm=ASK)
-        r = self.c.post(f"/api/reviews/{self.s.pending_review(out['task_id'])['ReviewId']}/draft")
+        from taskuary.testing import reply_card
+        r = self.c.post(f"/api/reviews/{reply_card(self.s, out['task_id'])['ReviewId']}/draft")
         self.assertEqual(r.status_code, 422, r.text)
         return out
 
@@ -94,7 +92,8 @@ class SendBlockedTests(unittest.TestCase):
         self.c = TestClient(server.app)
         with mock.patch.object(ingest, '_spawn'):
             self.out = ingest.ingest_message(self.s, dict(Q), llm=ASK)
-        self.rv = self.s.pending_review(self.out['task_id'])
+        from taskuary.testing import reply_card
+        self.rv = reply_card(self.s, self.out['task_id'])
         self.s.update_review_draft(self.rv['ReviewId'], 'Tuesday at 3 works.', None)
 
     def test_reviews_and_feed_rows_carry_the_concrete_reason_sending_is_unavailable(self):

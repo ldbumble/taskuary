@@ -307,7 +307,6 @@ class NoEndingDraftsOne(unittest.TestCase):
         s.add_comment(chat, 'assistant', general.ASSISTANT_TYPE, 'Matched every statement line to the register: two card fees sat in the wrong period. ' * 10)
         with mock.patch('taskuary.llm.build_llm', return_value=llm), mock.patch('taskuary.handbook.enabled', return_value=False):
             self.assertEqual(wrapup.wrap(s, chat, close=True, actor='assistant')['proposed'], [])
-            general.summary_ends(s, chat, {'nothing_left': True})
         self.assertEqual([r for r in s.list_reviews('pending') if card.sort_of(r) == 'skill'], [])
         self.assertFalse([a for a in asked if 'KIND OF JOB' in a or 'SKILL.md' in a], 'a model was asked whether this was a skill')
         self.assertEqual(s.get_task(chat)['Status'], 'done')                # ...and nothing held the task open for one

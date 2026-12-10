@@ -2,7 +2,7 @@
 
 The shape of the bug: a researcher on Codex saved a workbook under scratch/outputs/TQ-n/, cited it with a raw marker, and when
 asked to send it wrote a link to /outputs/TQ-n/<file> - a route the server never had, so the owner clicked into a 404."""
-import os, shutil, unittest
+import os, shutil, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -253,11 +253,32 @@ class TaskOutputsTests(unittest.TestCase):
         with mock.patch('builtins.open', spy), mock.patch.object(Path, 'read_bytes', spy_bytes):
             again = self.client.get(f'/api/tasks/{self.tid}/open').json()
         self.assertEqual(read, [], 'opened again, the task read none of its files')
-        out = {r['name']: r for r in again['chat']['outputs']}
+        out = {r['name']: r for r in again['conversation']['chat']['outputs']}
         self.assertEqual((out['chart.png']['dims'], out['post.txt']['text']), ([640, 480], 'Meet our new rye loaf.'), 'and drew each as it was')
         self.assertEqual(again['task']['artifacts'][0]['dims'], [640, 480])
         (self.dir / 'post.txt').write_text('Two new loaves today.', encoding='utf-8')
         self.assertEqual(outputs.row(self.tid, self.dir / 'post.txt', 'post.txt')['text'], 'Two new loaves today.', 'one written since is read again')
+
+    def test_a_chat_poll_draws_each_file_from_what_is_kept_and_checks_one_only_when_it_changes(self):
+        """His profile, 2026-12-09: every poll of a task's chat walked its folder twice, drew every file's row again (four stats each), and read
+        its turns' records three times. A poll walks the folder once and reads the turns once; a file's row is drawn once per file as it stands."""
+        cid = self.store.add_comment(self.tid, 'assistant', 'agent', 'Here is the comparison.')
+        outputs.keep_turn(self.tid, cid, 0)
+        self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
+        drawn, walked, turns = [], [], []
+        real_row, real_scandir, real_turns = outputs.row, os.scandir, outputs.turns_folder
+        def scandir(d, *a): walked.extend([d] if str(d) == str(self.dir) else []); return real_scandir(d, *a)
+        with mock.patch.object(outputs, 'row', lambda *a, **k: drawn.append(a[2]) or real_row(*a, **k)), \
+                mock.patch.object(os, 'scandir', scandir), mock.patch.object(outputs, 'turns_folder', lambda t: turns.append(t) or real_turns(t)):
+            got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
+            self.assertEqual((drawn, len(walked), len(turns)), ([], 1, 1), 'a poll drew no file again, walked the folder once and read its turns once')
+            self.assertIn('notes.md', {r['name'] for r in got['outputs']})
+            (self.dir / 'notes.md').write_text('# Vendors\n\nTrainly is cheaper now.', encoding='utf-8')
+            got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
+            self.assertEqual(set(drawn), {'notes.md'}, 'the file written since, and only it, is drawn again - with its turn\'s own version')
+            self.assertIn('notes.md', {r['name'] for r in got['turnOutputs']}, "which stands under that turn")
+            drawn.clear(); self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
+        self.assertEqual(drawn, [], 'and the poll after draws neither again')
 
     def test_a_download_link_is_read_by_the_page_s_cookie_never_a_token_in_its_query(self):
         "An <a href> cannot send a header: the outputs route reads the cookie the page was handed (server.FILE_COOKIE) - never ?token= (T8c)."
@@ -440,7 +461,7 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
     wrote into it. Plain code over the folders: no per-task rule."""
     def setUp(self):
         import time
-        from taskuary import general
+        from taskuary import events
         self.s, self.t0 = MemoryStore(), time.time() - 1
         self.pack = self.s.create_task({'Title': 'Build the Q3 board pack', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
         self.research = self.s.create_task({'Title': 'Compare print vendors', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
@@ -449,7 +470,8 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
         self.book = outputs.folder(self.pack) / 'Q3 board pack working.xlsx'; _book(self.book)
         (outputs.folder(self.pack) / 'Q3 board report.pdf').write_bytes(b'%PDF-1.4 headcount 212')
         self.told = []
-        p = mock.patch.object(general, 'to_agent', lambda store, tid, said, actor='owner', heard=None: self.told.append((tid, said)) or 'told')
+        # ...an event its next turn reads (events.note): no turn is started for it (the owner, 2026-12-09)
+        p = mock.patch.object(events, 'note', lambda store, tid, said, **k: self.told.append((tid, said)) or 1)
         p.start(); self.addCleanup(p.stop)
 
     def turn(self, tid, *cmds):
@@ -520,3 +542,25 @@ def test_a_task_reopened_resolves_and_compares_no_file_again():
         assert bare == [] and len(cmps) <= 1
     finally:
         shutil.rmtree(outputs.folder(tid), True); shutil.rmtree(outputs.turns_folder(tid), True)
+
+
+# A FILE NOT TAKEN IS SAID AS WHAT IS SO (the owner, 2026-12-09: "It says it can't do something but it can"; an agent's guessed relative path was
+# refused round after round as "no file this task may read" - the words of a wall - when nothing was at that path, and its full path then went):
+# a name without its folder is read where its task's agent works, its checkout too, and a refusal says the cause that is true - nothing
+# there, and where that was looked for, or the read gate's own reason - on every card that carries a file
+def test_a_file_not_taken_says_whether_it_is_missing_or_kept_out_and_a_bare_name_is_read_where_the_agent_works(tmp_path):
+    from taskuary import agenttools, presspolicy
+    s = MemoryStore(); tid = s.create_task({'Title': 'Fix the invoice rounding', 'Kind': 'coding'}, 'owner')
+    repo = tmp_path / 'ledger'; repo.mkdir(); (repo / 'rounding.md').write_text('half up', encoding='utf-8')
+    try: agenttools.attached(s, tid, ['notes/guess.md'])
+    except ValueError as e: said = str(e)
+    assert 'there is no file at' in said and 'guess.md' in said and 'full path' in said and 'may read' not in said, said
+    with mock.patch('taskuary.agentchannels.cwd_of', return_value=str(repo)):          # ...the checkout its session works in
+        assert [f['name'] for f in agenttools.attached(s, tid, ['rounding.md'])] == ['rounding.md']
+    s.set_setting(presspolicy.THIS_COMPUTER, '0', 'owner')                             # ...and one a rule keeps out says that rule
+    home = Path(tempfile.mkdtemp(dir=Path.home())); (home / 'rounding.md').write_text('half up', encoding='utf-8')     # ...outside every open place
+    try: agenttools.attached(s, tid, [str(home / 'rounding.md')]); said = 'taken'
+    except ValueError as e: said = str(e)
+    finally: shutil.rmtree(home, True)
+    assert 'This computer' in said and 'no file at' not in said, said
+    shutil.rmtree(outputs.folder(tid), True)

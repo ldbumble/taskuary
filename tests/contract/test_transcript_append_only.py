@@ -90,8 +90,10 @@ def test_the_chat_is_one_transcript_that_only_grows_at_its_foot_through_a_whole_
     assert ('card', rid) in [r[:2] for r in first], 'the card is drawn'
     look('a poll while the card waits', working=True)
     # ...WHILE THE CARD WAITS THE AGENT WAITS AND NOTHING HAPPENS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-    # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): its calls are answered that the card waits and do
-    # nothing - a read, a file shown, a note kept - and what its road reports of its own command is written nowhere
+    # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): a call of its turn waits at its own call until he
+    # settles the card (the owner, 2026-12-09; test_a_second_call_waits_at_its_own_call_contract); one that cannot wait - no turn at work, as
+    # here - is answered that the card waits and does nothing - a read, a file shown, a note kept - and what its road reports of its own
+    # command is written nowhere
     before = transcript(w, True)
     for name, args in (('my_task', {}), ('show', {'text': 'The preview.'}), ('remember', {'fact': 'Alex posts on LinkedIn.'})):
         said = said_to(w, name, **args)

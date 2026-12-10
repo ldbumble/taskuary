@@ -1229,7 +1229,6 @@ def test_a_sign_up_never_sends_a_code_to_an_inbox_nobody_reads():
     signin.save(s, 'lienlens.example', 'alex+canvas@northwind.example', PW, by='taskuary', task=tid)     # an account on a site, not an inbox
     page, typed, sent = UpPage('https://www.canvas.example/signup', user=made), [], []
     page.fields_ = [{'k': 'email', 't': 'email', 'v': made}]
-    selfclose._MARKS.pop(int(tid), None)
     ok, said = signing_up(s, tid, page, lambda *a: sent.append(a) or {'ok': True}, typed)
     assert not ok and not typed and not sent and made in said and 'reach nobody' in said, said
     asked = [q['question'] for r in proposals.asks_waiting(s, tid) for q in proposals.asks_of(proposals._draft(r))]
@@ -1438,8 +1437,6 @@ def test_a_held_sign_up_is_sent_on_its_own_tab_only_never_the_tab_shown():
     with gate(True), on_page(page.href), mock.patch.object(signin, 'connect', return_value=page):
         ok, said = signin.signup(s, tid, 'sess1')
     assert ok and said.startswith('HELD for the owner')
-    from taskuary import cardqueue
-    assert cardqueue.SCREEN_HEAD[:40] in said, 'what stands, told from the record as every card tool tells it'
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
     p = json.loads(rv['DraftText'])
     assert (p['action'], p['signup'], p['tab']) == ('browser_act', 'rentscope.example', 'T1')

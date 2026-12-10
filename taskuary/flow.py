@@ -141,6 +141,15 @@ def steps_of(cfg: dict) -> list:
     return [{'id': 's1', 'kind': 'agent', 'label': 'Agent works it', 'prompt': (cfg or {}).get('prompt') or '', 'skill': (cfg or {}).get('skill') or ''}]
 
 
+def held(cfg: dict) -> list:
+    """The steps as a run reads them (agent_brief): its agent step with the words and skill it runs by - a lone one the routine's own, one
+    behind other steps its own first. The one 'before' a change is read against: its card, its record and its press's check."""
+    s = steps_of(cfg)
+    if not (s and isinstance(s[-1], dict) and s[-1].get('kind') == 'agent'): return s
+    first, then = (s[-1], cfg) if len(s) > 1 else (cfg, s[-1])
+    return [*s[:-1], {**s[-1], **{k: first.get(k) or then.get(k) or '' for k in ('prompt', 'skill')}}]
+
+
 def report_steps(cfg: dict) -> list:
     """A SAVED REPORT'S SOURCES AS THE STEPS ITS RUN READS OR WRITES (the owner, 2026-11-25: "saved report can write on schedule if you
     authorize it on setup"): each a `source` step by its place, so a report's write is a routine's write - its card, its "Always approve

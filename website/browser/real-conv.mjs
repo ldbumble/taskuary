@@ -246,7 +246,7 @@ if (process.argv[1]?.endsWith("real-conv.mjs")) {
     // ...TOPIC_CHANNEL: the entry as a chat message (whatsapp, teams) - no subject, the sender's words alone
     // ...TOPIC_SOURCE / TOPIC_LINK: where a tracker's item came from (a GitHub issue of `northwind/ledger`, a Monday board) - the walk of every
     // source (the owner, 2026-11-13: "task coming in via email/chat/github/monday"); such an item has a subject, a chat message none
-    const got = await api("/api/ingest/push", { channel: CH, subject: CHAT ? "" : process.env.TOPIC_SUBJECT || "Offsite venue", ...who, ...FROM, conversation_id: `conv-${name}`,
+    const got = await api("/api/ingest/push", { wait: true, channel: CH, subject: CHAT ? "" : process.env.TOPIC_SUBJECT || "Offsite venue", ...who, ...FROM, conversation_id: `conv-${name}`,
       body: (process.env.TOPIC_BODY || "Hi Alex,\n\nCan you suggest two venues for the March offsite, about 40 people, and tell me which one you would pick? A short answer is fine.\n\nThanks,\nGail").replace(/\\n/g, "\n") });
     console.log("push", JSON.stringify(got).slice(0, 200)); tid = got.task_id;
   // ...`new`: a task he made himself with New - no mail, no typed line: its ask is the task's own words, and its agent is started as the page starts it
@@ -307,8 +307,6 @@ if (process.argv[1]?.endsWith("real-conv.mjs")) {
     else if (k === "stop") console.log("stop", await page.evaluate(() => { const b = document.querySelector("[data-tq-task-page] [data-tq-stop-run]"); b?.click(); return !!b; }));
     // ...and its agent idling out, as time does it (closed quietly; the next input - his line, or a message that joins - brings it back)
     else if (k === "idle") console.log("idle", JSON.stringify(await api("/api/fixture/session", { taskId: tid, state: "idled" })));
-    // ...Taskuary waking its agent to go on from the turn that just ended (no input between: the same work)
-    else if (k === "wake") console.log("wake", JSON.stringify(await api("/api/fixture/session", { taskId: tid, state: "woken", why: arg })));
     else if (k === "kill") console.log("kill", JSON.stringify(await api("/api/fixture/session", { taskId: tid, state: "killed" })));
     else if (k === "restart") { await writeFile(path.join(out, "restart"), ""); const end = Date.now() + 120000;
       while (existsSync(path.join(out, "restart")) && Date.now() < end) await sleep(500);

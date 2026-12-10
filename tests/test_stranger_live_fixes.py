@@ -402,7 +402,9 @@ def test_his_press_on_the_agent_s_card_wakes_it_though_a_stranger_wrote_on_his_t
     sess = SimpleNamespace(sid='run1', task_id=t, alive=True, waiting=lambda: False,
                            send_prompt=lambda text, **kw: told.append(origin.OWNER_SPEAKS.get()))
     with mock.patch('taskuary.workerstate._live', return_value=sess):
-        assert general.approved(s, t, 'Send', 'the reply was sent', review=rid) == 'told'
+        s.update_review_draft(rid, 'Please send the order form.', None, by='agent:claude')         # ...its agent's own letter, no call waiting at it
+        from taskuary import verdicts
+        assert verdicts.told(s, s.get_review(rid)) == 'told'
         until(lambda: told, 5)
     assert told == [True], 'the wake is his press, a turn of his'
     with pytest.raises(origin.RefusedForStranger): general.GeneralSession(s, t).send_prompt('The thread moved.', as_owner=False)
@@ -477,6 +479,8 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
                    'FromEmail': 'erin@northwind.example', 'ToEmail': 'alex@northwind.example', 'Subject': 'Your review of the tool?',
                    'BodyText': 'Hi Alex, could you send me your review? Erin', 'Status': 'routed'})
     s.add_comment(t, 'assistant', 'agent', 'Sent Erin the review.')
+    from taskuary import general
+    s.add_comment(t, 'assistant', general.ASSISTANT_TYPE, 'Sent Erin the review.')         # ...its agent's turn, ended: "agent done"
     s.update_task(t, {'Status': 'done'}, 'owner')
     llm = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'asks for the pricing sheet', 'asks_owner': True, 'sender_class': 'person'})
     with mock.patch.object(ingest, '_spawn'):
@@ -486,6 +490,12 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
     assert r['task_id'] == t and s.get_task(t)['Status'] not in ('done', 'dropped'), 'reopened on its thread'
     c = TestClient(server.app)
     assert c.get(f'/api/tasks/{t}').json()['origin'].get('held') is True
+    # ...AND ITS STATE READS THE HOLD ITS CHAT DRAWS (the walk, 2026-12-10: the header read "agent done" over "You have not trusted ... yet"):
+    # only he can move it, so it is held with Trust in front, on the header, the list and where it stands alike - one fact (origin.hold)
+    from taskuary import card, chatlog, taskstate
+    assert 'You have not trusted Paula Vance' in chatlog._serve(s, t)['hold']['line']
+    assert taskstate.state(s, s.get_task(t)) == 'held' and taskstate.status_of(s, t)['key'] == 'held'
+    assert card.front(s, t)['kind'] == card.TRUST and taskstate.standing(s, t)['waits_on'] == 'you'
     handed = []; monkeypatch.setattr(ingest, 'thread_moved', lambda st, tid, msg, mid, *a, **k: handed.append(mid) or True)
     op = c.post('/api/operations', json={'kind': 'task.trust', 'target': t, 'params': {}})
     assert op.status_code == 200, op.text
@@ -493,6 +503,7 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
     assert out.status_code == 200 and out.json().get('status') != 'error', out.text
     assert (out.json().get('outcome') or {}).get('started') == 'handed' and handed == [r['message_id']], out.text
     assert origin.hold(s, t) is None and not c.get(f'/api/tasks/{t}').json()['origin'].get('held')
+    assert taskstate.state(s, s.get_task(t)) != 'held' and not card.waiting(s, t)
 
 
 # ── A STRANGER'S PULL REQUEST IS READ WITH NO HANDS BEFORE HIS TRUST (the owner, 2026-12-05: "i want it to tell me if there is something risky
@@ -578,7 +589,7 @@ def test_his_trust_after_the_review_starts_the_agent_with_its_hands(monkeypatch)
     monkeypatch.setattr(strangerpr, 'not_toolless', lambda store, tid: '')
     _refused_start(monkeypatch, s, t)
     started = threading.Event()
-    monkeypatch.setattr(server, 'start_session', lambda store, tid, *a, **k: started.set())
+    monkeypatch.setattr(terminal, 'start_on_task', lambda store, tid, *a, **k: started.set())      # ...as an arrival's start opens it (ingest._auto_code)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
         r = TestClient(server.app).post(f'/api/tasks/{t}/trust')
     assert r.status_code == 200 and r.json()['started'] == 'started', r.text

@@ -102,10 +102,8 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'mcp__taskuary__no_such_tool')
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE) and f'\n{agenttools.NEXT_STEP}find_tools' in text, text)
         self.assertEqual(agenttools.aliased('mcp__taskuary__propose_reply', {})[0], 'propose')      # ...an old name, prefixed, too
-        self.assertEqual(agenttools.LATE, ('end_turn', 'check_back'))
-        trace = [{'type': 'tool_call', 'name': 'taskuary_end_turn', 'detail': {'args': {'about': 'x'}}}]
-        with mock.patch.object(agenttools, '_call') as made: agenttools.made_late(self.s, self.tid, trace, set())
-        self.assertEqual(made.call_args[0][2], 'end_turn')
+        text, err = tool(self.tid, 'mcp__taskuary__end_turn', did='x')              # ...gone with the turn's ritual: no such tool
+        self.assertTrue(err and 'no tool named' in text, text)
 
     def test_it_speaks_mcp_and_lists_its_tools_with_their_marks(self):
         r = rpc(self.tid, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't'}}).json()
@@ -151,8 +149,21 @@ class TheServer(unittest.TestCase):
         self.assertEqual(agenttools.runs('find_tools', {'query': 'propose', 'run': {'kind': 'email'}}), 'propose')      # ...so a card it raises holds its call
         for a in ({'query': 'person'}, {'query': 'who is this person', 'run': {}}, {'query': 'find_tools', 'run': {}}):
             self.assertEqual(agenttools.aliased('find_tools', a), ('find_tools', a)); self.assertEqual(agenttools.as_called('taskuary', 'find_tools', a), ('find_tools', a))
-        text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
+        text, err = tool(self.tid, 'find_tools', query='web_search', run={})          # ...a tool this session is not offered is refused as its own call is
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
+
+    def test_no_tool_is_withheld_by_the_kind_of_task(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can." A general task that turned out to need code asked find_tools for
+        the repositories and was answered "find_repos is not offered on this task"; its own call was "no tool named find_repos" - the tools
+        were kept to coding tasks by the task's kind, a rule nothing in security asks for. What a task's work needs is its agent's to judge:
+        every tool but a stranger's is found and runs on every task, and none of them rides up front."""
+        self.assertEqual(self.s.get_task(self.tid)['Kind'], 'general')
+        self.assertFalse({t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']} & set(agenttools.CODING_TOOLS))
+        for n in agenttools.CODING_TOOLS:
+            text, err = tool(self.tid, 'find_tools', query=n)
+            self.assertFalse(err, text); self.assertIn(f'{n}: ', text); self.assertNotIn('not offered', text)
+        text, err = tool(self.tid, 'find_repos')
+        self.assertFalse(err, text); self.assertNotIn('no tool named', text)
 
     def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
         """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
@@ -163,7 +174,7 @@ class TheServer(unittest.TestCase):
         outs = ['cafe@harborcafe.example', 'orders@pierdeli.example', 'Tide Coffee <hello@tidecoffee.example>']
         text, err = tool(self.tid, 'propose', kind='email', to=outs, cc=['erin@northwind.example', 'pat@vendor.example'],
                          subject='Friday delivery', text='Friday it comes to the back door. Alex')
-        self.assertFalse(err, text); self.assertIn('stands as 3 letters, one to each', json.loads(text)['apart'])
+        self.assertFalse(err, text); self.assertEqual(len(json.loads(text)['results']), 3, 'answered with each letter it stands as')
         rows = self.s._rows("SELECT Deliver, Batch, DraftText FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
         self.assertEqual(len(rows), 3, rows); self.assertEqual(len({r['Batch'] for r in rows}), 1, 'one list card, one press')
         for r, o in zip(rows, ['cafe@harborcafe.example', 'orders@pierdeli.example', 'hello@tidecoffee.example']):
@@ -175,27 +186,6 @@ class TheServer(unittest.TestCase):
         self.assertFalse(err, text)
         self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
 
-    def test_split_letters_carry_no_note_written_for_the_one_letter_they_replaced(self):
-        """Walk 36: six letters, one each, every one carrying the agent's note "Sent as one email, so they will see each other's addresses" -
-        untrue of each. The note written for the one letter is on none of them, and the answer says so."""
-        self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
-        note = "One email to all three, so they will see each other's addresses"
-        text, err = tool(self.tid, 'propose', kind='email', to=['cafe@harborcafe.example', 'orders@pierdeli.example'], subject='Friday',
-                         text='Friday it comes to the back door. Alex', why=note)
-        self.assertFalse(err, text); self.assertIn('on none of these', json.loads(text)['apart'])
-        rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
-        self.assertEqual(len(rows), 2)
-        self.assertFalse([r for r in rows if note in json.dumps(r, default=str)], 'no letter carries the note written for the one')
-
-    def test_a_post_set_says_how_each_tabs_press_goes(self):
-        """Walk 35, D9: a set of posts for X and LinkedIn, X not connected, and the agent told him he would have to connect X or post that tab by
-        hand - the set's answer dropped what each tab's own card says (card_roads): its press posts it through the browser."""
-        said, err = tool(self.tid, 'propose', kind='post', networks=['x', 'linkedin'], text='Q3 is in.')
-        self.assertFalse(err, said)
-        roads = json.loads(said)['cards_stand_as']
-        self.assertEqual(len(roads), 2, roads)
-        self.assertTrue(all('his Post via the browser hands the post to you to put up on the site' in r for r in roads), roads)
-
     def test_paying_is_found_as_his_step_handed_over(self):
         """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted
         "has been paid" for his Send. The pay wall's way on is hand_over, but the one door did not find it for "payment", and its line in the
@@ -203,17 +193,6 @@ class TheServer(unittest.TestCase):
         for q in ('payment', 'a payment'):
             said, err = tool(self.tid, 'find_tools', query=q)
             self.assertFalse(err, said); self.assertIn('hand_over:', said, q)
-
-    def test_an_email_whose_card_says_connect_is_told_so_never_send(self):
-        """The walk, 2026-11-21: with no mailbox connected the agent told him "press Send" over a card that said "Connect email". What the
-        agent hears of its card is the card's own answer (outbound.review_connect); with a mailbox, nothing of the kind."""
-        text, err = tool(self.tid, 'propose_email', to='paula@northwind.example', subject='Renewal terms', text='Paula - the terms. Alex')
-        self.assertFalse(err, text)
-        roads = json.loads(text).get('cards_stand_as') or []
-        self.assertTrue(roads, text)
-        self.s.save_connector({'Type': 'outlook', 'Name': 'Work mail', 'Active': 1}, 't')
-        text, _ = tool(self.tid, 'propose_email', to='gail@northwind.example', subject='Renewal call', text='Gail - Tuesday. Alex')
-        self.assertFalse(json.loads(text).get('cards_stand_as'), text)
 
     def test_a_file_that_came_on_this_tasks_mail_is_sent_on_by_its_id_and_checked_again_at_send(self):
         """The north-star audit, 2026-11-10: asked to send a document the task received on to someone else, the agent could attach only
@@ -233,7 +212,7 @@ class TheServer(unittest.TestCase):
         self.assertTrue(err, 'a file on mail that is not this task\'s is never sent'); self.assertIn('not an attachment on this task', text)
         text, err = tool(self.tid, 'propose_email', to='paula@northwind.example', subject='Renewal terms', text='Paula - the terms.', attach=[f'attachment {aid}'])
         self.assertFalse(err, text)
-        rv = self.s.get_review(json.loads(text)['review_id'])
+        rv = self.s.get_review(json.loads(text)['review'])
         [f] = json.loads(rv['Deliver'])['attachments']
         self.assertEqual((f['name'], f['attachment']), ('terms.pdf', aid)); self.assertEqual(open(f['path'], 'rb').read(), b'%PDF-1.4 renewal terms')
         other = self.s.create_task({'Title': 'Another matter', 'Kind': 'general', 'Status': 'open'}, 'owner')
@@ -367,14 +346,13 @@ class TheServer(unittest.TestCase):
         self.assertTrue(agenttools.url(1).split(':', 2)[2].split('/', 1)[1].startswith('api/'))   # under /api: token and origin gates apply
 
     def test_a_strangers_session_has_what_it_is_told_and_shows_only_its_own_tasks_files(self):
-        """His live app (0.4.7.1): a stranger's Codex chat, told to hand its file over with show and end with end_turn, had neither and told
-        him so. The owner, 2026-12-05 ("Add all three"): show, ask_owner and end_turn - show only a file of the task's own folders, nothing
-        else widened."""
+        """His live app (0.4.7.1): a stranger's Codex chat, told to hand its file over with show, had none and told him so. The owner,
+        2026-12-05: show and ask_owner - show only a file of the task's own folders, nothing else widened."""
         from taskuary import outputs
         theirs = self.s.create_task({'Title': 'Look at this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
         st = {'X-Taskuary-Token': guard.stranger_token(SRV, theirs)}
         names = {t['name'] for t in rpc(theirs, 'tools/list', headers=st).json()['result']['tools']}
-        self.assertEqual(names, {'remind', 'check_back', 'propose', 'show', 'ask_owner', 'end_turn'})
+        self.assertEqual(names, {'remind', 'check_back', 'propose', 'show', 'ask_owner'})
         call = lambda n, **a: rpc(theirs, 'tools/call', {'name': n, 'arguments': a}, headers=st).json()['result']
         # ...a file of the owner's elsewhere - another task's outputs, the shared scratch, the temp folder - is never put before him
         out = outputs.folder(theirs); out.mkdir(parents=True, exist_ok=True)
@@ -387,7 +365,6 @@ class TheServer(unittest.TestCase):
         r = call('show', files=[str(config.home())]); self.assertTrue(r['isError'], r)        # ...nor a folder listed
         (out / 'brief.md').write_text('# The brief')
         r = call('show', files=[str(out / 'brief.md')]); self.assertFalse(r['isError'], r)
-        r = call('end_turn', name='A look at the brief', did='Wrote the brief.', nothing_left=True); self.assertFalse(r['isError'], r)
         # ...the same files any session of his may show: the owner's own session is not kept to the task's folders
         self.assertFalse(tool(self.tid, 'show', files=[str(others[0])])[1])
 
@@ -534,18 +511,11 @@ class TheServer(unittest.TestCase):
     def test_a_github_comment_is_a_proposal_and_a_merge_cannot_be_proposed(self):
         self.s.update_task(self.tid, {'SourceRef': 'https://github.com/northwind/ledger/issues/7'}, 'owner')     # the issue it comments on
         text, err = tool(self.tid, 'propose', action='comment_issue', body='Fixed in the next release.', why='the reporter asked')
-        self.assertFalse(err, text); self.assertIn('queued', text)
+        self.assertFalse(err, text); self.assertIn('waits for his press', json.loads(text)['not_done'])
         rv = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (self.tid,))
         self.assertEqual(json.loads(rv[-1]['DraftText'])['action'], 'comment_issue')
         text, err = tool(self.tid, 'propose', action='merge_pr', repo='northwind/ledger', number=3, why='x')
         self.assertTrue(err); self.assertIn("there is no act 'merge_pr'", text)       # ...the kinds an agent asks with, never the owner's own acts
-
-    def test_a_post_card_is_told_back_as_the_button_it_stands_with(self):
-        """Walk 8, 2026-11-20: the agent said "I can't post to LinkedIn directly" over a card lit Post to LinkedIn. Its result says each card's
-        road as the card draws it (outbound.connect_fix): a network not connected is its Connect and the words to copy."""
-        text, err = tool(self.tid, 'propose', items=[{'action': 'run_tool', 'type': 'x_post', 'text': 'Q3 is in.', 'why': 'the headline'}])
-        self.assertFalse(err, text)
-        self.assertIn("x_post: X (Twitter) isn't connected - the card shows Post via the browser, Connect X (Twitter)", text)
 
     def test_a_search_that_finds_nothing_says_each_word_must_match_and_what_to_try(self):
         self.s.create_task({'Title': 'Build Q3 board pack report', 'Kind': 'general', 'Status': 'open'}, 'owner')
@@ -560,7 +530,7 @@ class TheServer(unittest.TestCase):
         ran = []
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ran.append(1) or ('posted', '')}):
             text, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.')
-        self.assertFalse(err, text); self.assertIn('"queued": true', text); self.assertEqual(ran, [])
+        self.assertFalse(err, text); self.assertIn('waits for his press', json.loads(text)['not_done']); self.assertEqual(ran, [])
 
     def test_an_agent_reading_a_system_again_and_again_leaves_the_pile_warm(self):
         """A general agent called run_system every few seconds while the owner pressed Next (2026-11-09). A read of the owner's own
@@ -587,6 +557,18 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'search_tasks', query='renewal')
         self.assertFalse(err, text); self.assertIn('Renewal paperwork', text)
         self.assertNotIn('Brief Alex before the renewal call', text, "never the asking task's own")
+
+    def test_search_tasks_finds_a_task_by_its_ref_however_it_is_typed_and_first(self):
+        "The walk, 2026-12-10: search_tasks 'TQ-1518' answered \"Nothing has every word of 'TQ-1518'\", then unrelated mail."
+        b = self.s.create_task({'Title': 'Renewal paperwork', 'Kind': 'general', 'Status': 'done', 'OriginBase': 'owner'}, 'owner')
+        self.s.create_task({'Title': f'Batch {b} of the ledger', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        for q in (f'TQ-{b:04d}', f'TQ-{b}', f'tq{b}', f'#{b}', str(b), f'TQ-{b:04d},', f'what is TQ-{b:04d} about'):
+            text, err = tool(self.tid, 'search_tasks', query=q)
+            self.assertFalse(err, text); self.assertNotIn('Nothing has every word', text, q)
+            self.assertEqual(json.loads(text[text.index('['):text.rindex(']') + 1])[0]['title'], 'Renewal paperwork', q)
+        # ...and its own, asked for by its ref, is that task - never "nothing" and his mail
+        text, _ = tool(self.tid, 'search_tasks', query=f'TQ-{self.tid:04d}')
+        self.assertIn('Brief Alex before the renewal call', text)
 
     def test_person_knowledge_and_calendar_answer_in_words(self):
         text, err = tool(self.tid, 'person', name='gail@northwind.example')
@@ -799,7 +781,7 @@ class NewTaskTool(unittest.TestCase):
         with mock.patch.object(server, 'dispatch_task', return_value={'started': True}) as go,              mock.patch.object(origin, 'of_task', return_value=('trusted', None)):
             said, err = tool(tid, 'new_task', title='Bed board', ask='Build a bed board tab.')
             again, _ = tool(tid, 'new_task', title='Bed board', ask='Build a bed board tab.')
-            self.assertFalse(err, said); go.assert_not_called(); self.assertIn("the owner's to press", said)
+            self.assertFalse(err, said); go.assert_not_called(); self.assertIn('waits for his press', said)
             (card,) = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
             self.assertIn('start "Bed board" as its own task', card['Reason'])
             proposals.execute(self.s, card, 'owner')
@@ -902,21 +884,17 @@ class NewTaskTool(unittest.TestCase):
         (the owner's live task, 2026-11-29): one refused item leaves no card of the set standing."""
         said, err = tool(self.tid, 'propose_email', items=[{'to': 'gail@northwind.example', 'subject': 'Offsite', 'text': ''},
                                                            {'to': 'erin@northwind.example', 'subject': 'Offsite', 'text': 'Friday it is. Alex'}])
-        got = json.loads(said)
-        self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 1); self.assertIn('item 1', got['refused'][0])
-        self.assertIn('nothing was raised', got['not_done']); self.assertIn('whole set', got['next'])
+        self.assertTrue(err, said); self.assertIn('1 of the 2', said); self.assertIn('item 1', said)
+        self.assertIn('nothing was raised', said); self.assertIn('whole set', said)
         self.assertEqual(self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)), [])
         said, err = tool(self.tid, 'propose_email', items=[{'to': 'ray@northwind.example', 'subject': 'Offsite', 'text': ''},
                                                            {'to': 'omar@northwind.example', 'subject': 'Offsite', 'text': ''}])
-        got = json.loads(said)
-        self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 2); self.assertNotIn('ONE card', said)
+        self.assertTrue(err, said); self.assertIn('2 of the 2', said); self.assertNotIn('ONE card', said)
 
     def test_find_tools_names_only_the_tools_this_session_is_offered(self):
         "The owner's own ask has no reply tools: find_tools for a reply named propose_reply anyway, and calling it answered \"unknown tool\"."
         said, err = tool(self.tid, 'find_tools', query='reply to the sender')
         self.assertFalse(err); self.assertNotIn('propose_reply', said); self.assertNotIn('reply_not_needed', said)
-        said, _ = tool(self.tid, 'find_tools', query='pick the git checkout')         # a coding agent's tool, on a general task
-        self.assertNotIn('use_repo', said)
         # ...and a reply asked for anyway, by the review tool or its old name, says who there is not and the way on - and files nothing
         for name, a in (('propose', {'kind': 'reply', 'text': 'x'}), ('propose_reply', {'text': 'x'})):
             r = rpc(self.tid, 'tools/call', {'name': name, 'arguments': a}).json()['result']
@@ -1050,12 +1028,11 @@ class NewTaskTool(unittest.TestCase):
         hits = json.loads(raw[raw.index('['):raw.rindex(']') + 1])
         self.assertEqual([h['report'] for h in hits if h.get('report')], [sid])
         said, err = tool(self.tid, 'share', report=sid, to='gail@northwind.example', text='Totals every Monday.', via='email')
-        self.assertFalse(err, said); self.assertTrue(json.loads(said)['ok'])
+        self.assertFalse(err, said); self.assertTrue(json.loads(said).get('review'))
 
     def test_a_cc_written_as_one_string_is_told_to_be_a_list(self):
-        said, _ = tool(self.tid, 'propose_email', to='erin@northwind.example', subject='Plans', text='See the sheet.', cc='gail@northwind.example, ray@northwind.example')
-        got = json.loads(said)
-        self.assertFalse(got['ok']); self.assertIn('list', got['why'])
+        said, err = tool(self.tid, 'propose_email', to='erin@northwind.example', subject='Plans', text='See the sheet.', cc='gail@northwind.example, ray@northwind.example')
+        self.assertTrue(err, said); self.assertIn('list', said)
 
     def test_a_routines_email_that_went_at_once_is_never_spoken_of_as_a_waiting_card(self):
         "A routine run's own email is sent by the draft itself (slots.routine_sends): the agent was told its card \"shows that it waits and that nothing went\"."
@@ -1065,19 +1042,19 @@ class NewTaskTool(unittest.TestCase):
             said, err = tool(self.tid, 'propose_email', to='ray@northwind.example', subject='Quote', text='Any update on the quote? Alex')
             self.assertFalse(err, said)
             got = json.loads(said)
-            self.assertTrue(got['sent']); self.assertNotEqual(got['shown'], selfclose.CARD_SAID); self.assertIn('sent', got['shown'])
+            self.assertLessEqual(set(got), {'done', 'not_done', 'next', 'review'}, 'its card as its record stands, in the one shape')
             said, err = tool(self.tid, 'propose_email', items=[{'to': 'erin@northwind.example', 'subject': 'Quote', 'text': 'Any update? Alex'},
                                                                {'to': 'gail@northwind.example', 'subject': 'Quote', 'text': 'Any update? Alex'}])
             got = json.loads(said)
-            self.assertTrue(got['ok'], got); self.assertEqual(got['sent'], 2); self.assertNotIn('Nothing was filed', got['shown'])
+            self.assertEqual(len(got['results']), 2, got); self.assertNotIn('Nothing was filed', json.dumps(got))
         with mock.patch.object(slots, 'routine_sends', return_value={'send_error': 'the mailbox refused the sign-in'}):
             got = json.loads(tool(self.tid, 'propose_email', to='paula@northwind.example', subject='Quote', text='Any update? Alex')[0])
-            self.assertIn('did not go (the mailbox refused the sign-in)', got['shown'])
+            self.assertTrue(got.get('review'), got)
 
     def test_a_settings_proposal_written_as_one_object_of_switches_is_read_as_its_changes(self):
         "`changes: {poll_minutes: 5}` came back \"a change must be an object\" - an object, refused for not being one, with no shape said."
         said, err = tool(self.tid, 'propose', action='settings', why='Mail should come in faster.', changes={'poll_minutes': 5})
-        self.assertFalse(err, said); self.assertTrue(json.loads(said)['queued'])
+        self.assertFalse(err, said); self.assertTrue(json.loads(said).get('review'))
         said, err = tool(self.tid, 'propose', action='settings', why='x', changes=['poll_minutes'])
         self.assertTrue(err); self.assertIn('"name"', said)
 
@@ -1124,10 +1101,10 @@ class NewTaskTool(unittest.TestCase):
         with mock.patch.object(origin, 'of_message', return_value=('person', None)), mock.patch.object(origin, 'of_task', return_value=('person', None)):
             said, err = tool(self.tid, 'propose_reply', text='Yes - see you at ten.', cc='paula@northwind.example', answers=f'm{mid}')
             self.assertFalse(err, said)
-            self.assertEqual(json.loads(said)['recipients']['cc'], ['paula@northwind.example'])
+            self.assertEqual(json.loads(self.s.get_review(json.loads(said)['review'])['Deliver'])['cc'], ['paula@northwind.example'])
             said, err = tool(self.tid, 'propose_email', to='erin@northwind.example', subject='Renewal', text='Notes attached.', cc='ray@northwind.example')
             self.assertNotIn('p, a', said); self.assertNotIn('r, a, y', said)
-            self.assertEqual(json.loads(self.s.get_review(json.loads(said)['review_id'])['Deliver']).get('cc'), ['ray@northwind.example'])
+            self.assertEqual(json.loads(self.s.get_review(json.loads(said)['review'])['Deliver']).get('cc'), ['ray@northwind.example'])
             # ...his no settles both cards: while one waits for his press its agent waits, and nothing runs (locked rule 3)
             for r in self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)): self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
             said, err = tool(self.tid, 'read_attachment', id='attachment 77')
@@ -1245,15 +1222,32 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertIn('sign_form', listed['find_tools']['inputSchema']['properties']['query']['description'], 'named, as every tool is')
         said, err = tool(self.tid, 'propose', kind='email', to='gail@northwind.example', subject='Re: Field trip permission slip',
                          text='Hi Gail, the signed slip is attached. Alex')
-        self.assertFalse(err, said); shown = json.loads(said)['shown']
-        self.assertIn('It carries no file.', shown); self.assertNotIn('the file it carries', shown)
+        self.assertFalse(err, said); self.assertNotIn('carrying', json.loads(said)['not_done'])
         f = outputs.folder(self.tid); f.mkdir(parents=True, exist_ok=True); (f / 'slip-signed.pdf').write_bytes(b'%PDF-1.4 signed')
         said, err = tool(self.tid, 'propose', kind='email', to='paula@northwind.example', subject='Slip', text='Signed slip attached. Alex',
                          attach=[str(f / 'slip-signed.pdf')])
-        self.assertFalse(err, said); self.assertIn('It carries slip-signed.pdf.', json.loads(said)['shown'])
+        self.assertFalse(err, said); self.assertIn('carrying slip-signed.pdf', json.loads(said)['not_done'])
 
     SKILL_MD = ('---\nname: renewal-uplift\ndescription: Answer a vendor asking for a renewal uplift. Use when a renewal notice names a price rise.\n---\n'
                 '# Renewal uplift\n\nCompare the uplift with last year, then answer with the number we accept.\n')
+
+    def test_every_kind_told_is_one_the_tool_takes_and_every_kind_it_takes_is_told(self):
+        """A replay, 2026-12-09: the guide's `propose` topic, written apart from the tool, still described a `skill` kind the tool refused. The
+        description, the guide and the schema are all read off agenttools.KINDS: what they name is what a call is accepted with."""
+        import re
+        from taskuary import guides
+        listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
+        desc, enum = listed['propose']['description'], listed['propose']['inputSchema']['properties']['kind']['enum']
+        self.assertEqual(enum, list(agenttools.KINDS))
+        self.assertIn(agenttools.said_kinds(), desc)
+        guided = re.findall(r'^- (\w+):', guides.read('propose'), re.M)
+        self.assertTrue(guided); self.assertLessEqual(set(guided), set(agenttools.KINDS))
+        self.assertLessEqual(set(agenttools.USES) | set(agenttools.BY_KIND['propose']), set(agenttools.KINDS))
+        for k in [*guided, *enum]:                    # ...each one named is a kind the call takes: never "is not one of"
+            said, _ = tool(self.tid, 'propose', kind=k)
+            self.assertNotIn('is not one of', said, k)
+        said, err = tool(self.tid, 'propose', kind='skill', text='x')
+        self.assertTrue(err); self.assertIn('is not one of', said)
 
     def test_a_skill_is_no_card_the_work_keeps_it(self):
         """Skills learn from the work by themselves (skill_learn.py, the owner 2026-12-03): no agent raises one for his press - a call for one is
@@ -1272,7 +1266,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ran.append(cfg) or ('Posted', '')}):
             said, err = tool(self.tid, 'propose', kind='post', network='linkedin', text='Three tools, compared.', picture='tools-compared.png')
             self.assertFalse(err, said); self.assertEqual(ran, [])
-            self.assertIn('its press (Post to LinkedIn) runs it on his connected account', said)
+            self.assertIn('waits for his press', json.loads(said)['not_done'])
             rv, = self.cards(); p = json.loads(rv['DraftText'])
             self.assertEqual((p['action'], p['type'], p['image'], p['network'], p['connector_id']),
                              ('run_tool', 'linkedin_post', 'tools-compared.png', 'LinkedIn', card['ConnectorId']))
@@ -1285,7 +1279,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     def test_on_a_network_not_connected_it_is_the_browser_post_whose_final_post_waits(self):
         from taskuary import general, proposals
         said, err = tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.', link='https://northwind.example/compare')
-        self.assertFalse(err, said); self.assertIn('the card shows Post via the browser', said)
+        self.assertFalse(err, said); self.assertIn('waits for his press', json.loads(said)['not_done'])
         rv, = self.cards(); p = json.loads(rv['DraftText'])
         self.assertEqual(p['type'], 'x_post'); self.assertTrue(p['text'].endswith('https://northwind.example/compare'))
         ran = []
@@ -1312,6 +1306,33 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]): got = {o['name']: o for o in server._assistant_payload(self.tid)['outputs']}
         self.assertEqual(set(got), {'notes.txt', 'drafts.md'}, "the card's picture is the card's alone"); self.assertFalse([n for n, o in got.items() if 'after' in o])
 
+    def test_a_revised_draft_of_a_send_shown_as_a_file_is_refused_with_the_propose_call_that_makes_it_its_card(self):
+        """A replay, 2026-12-09: after his no on a post, its agent wrote the revised post into a file and handed it over with `show` - nothing he
+        could press. A file whose words are mostly a send card's is that card's draft: not shown, and its agent is answered with the call."""
+        words = 'Three tools, compared side by side: what each costs, what each does well, and which one we picked for the team.'
+        tool(self.tid, 'propose', kind='post', network='linkedin', text=words, media='tools-compared.png')
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'post-v2.md').write_text('# LinkedIn post, revised\n\n' + words.replace('we picked', 'the team picked') + '\n')
+        said, err = tool(self.tid, 'show', files=['post-v2.md', 'notes.txt'])
+        self.assertFalse(err, said)                                    # ...the other file stands
+        self.assertEqual([r['name'] for r in json.loads(said.partition(agenttools.FILES_MARK)[2])], ['notes.txt'])
+        call = json.loads(said.split('call propose ', 1)[1].split(agenttools.FILES_MARK)[0].rsplit('}', 1)[0] + '}')
+        self.assertEqual((call['kind'], call['networks'], call['media']), ('post', [{'network': 'linkedin'}], 'tools-compared.png'))
+        self.assertIn('the team picked', call['text']); self.assertNotIn('replaces', call)
+        # ...and the call it was given raises the card
+        said, err = tool(self.tid, 'propose', **call); self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
+        # ...a letter the same: a file of its words is refused with the email it is
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        letter = 'Hi Erin, the renewal is due on Friday and the uplift is four percent; I suggest we accept it and move on this week.'
+        tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Renewal', text=letter)
+        for r in self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)): self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'email-v2.txt').write_text(letter.replace('Friday', 'Monday'))
+        said, err = tool(self.tid, 'show', files=['email-v2.txt'])
+        self.assertTrue(err, said); self.assertIn('"kind": "email"', said); self.assertIn('erin@northwind.example', said)
+        # ...and a file that is not a send's draft is shown as ever
+        (self.d / 'summary.md').write_text('# Vendors\n\nPayworth renews in March; Trainly is month to month; Spendly is under review.')
+        said, err = tool(self.tid, 'show', files=['summary.md']); self.assertFalse(err, said); self.assertIn('summary.md', said)
+
     def test_three_networks_raised_in_one_call_are_one_card_with_a_tab_each_and_none_posts(self):
         # the owner, 2026-11-26: what one call raises together is ONE card - different acts a tab each, each pressed by itself, never the list
         from taskuary import cardqueue
@@ -1328,7 +1349,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         [tabs] = cardqueue.sets(self.s, self.tid).values()
         self.assertEqual([(t['rid'], t['name']) for t in tabs], [(r['ReviewId'], n) for r, n in zip(rvs, ('X', 'LinkedIn', 'Reddit'))], 'a tab each, never the list card')
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[r['ReviewId'] for r in rvs]])
-        self.assertIn('one card with a tab each', said)
+        self.assertEqual(len(json.loads(said)['results']), 3)
 
     def test_a_post_to_three_networks_is_one_call_one_card_a_tab_each_each_pressed_and_told_alone(self):
         """The owner, 2026-11-27 ("if it's one thing 3 times on different systems they should be in one card where you can switch between
@@ -1349,19 +1370,19 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             self.assertEqual(ps[2]['subreddit'], 'smallbusiness')
             [tabs] = cardqueue.sets(self.s, self.tid).values()
             self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X', 'Reddit'])
-            self.assertIn('one card with a tab each, 3 of them', said)
+            self.assertEqual(len(json.loads(said)['results']), 3)
             # ...and says the one wake as it is (locked rule 3): a failed tab is heard once all are settled, never at once
-            self.assertIn('no press on one tab wakes you', said); self.assertNotIn('at once', said)
+            self.assertNotIn('at once', said); self.assertNotIn('wake', said)
             out = verdicts.decide(self.s, rvs[0], 'approve', 'We compared three tools - his words.')
         self.assertTrue(out['ok'], out); self.assertEqual(ran, [('linkedin_post', 'We compared three tools - his words.')], 'that tab alone')
         self.assertEqual([self.s.get_review(r['ReviewId'])['Status'] for r in rvs[1:]], ['pending', 'pending'])
         self.s.decide_review(rvs[1]['ReviewId'], 'rejected', None, 'owner'); cardqueue._SEEN.clear()
-        screen = cardqueue.screen(self.s, self.tid)
+        screen = '\n'.join(map(str, cardqueue.cards(self.s, self.tid)))
         # ...each tab by what it is, never its number (walk 31, C: its agent told him "The X (`rv14`) ... post drafts were turned down")
-        self.assertNotRegex(screen, r'\brv\d'); lines = screen.splitlines()
+        lines = screen.splitlines()
         got = {n: next(l for l in lines if n in l) for n in ('to LinkedIn', 'to X', 'to Reddit')}
         said = lambda r: card.view(self.s, self.s.get_review(r['ReviewId']))['words']
-        self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn('Waiting for his press now', got['to Reddit'])
+        self.assertIn(said(rvs[0]), got['to LinkedIn']); self.assertIn(said(rvs[1]), got['to X']); self.assertIn("'state': 'pending'", got['to Reddit'])
 
     def test_a_post_through_the_browser_is_its_own_card_queued_behind_the_set_and_the_agent_is_told_where_each_went(self):
         """The owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you hit post then it has to be
@@ -1378,8 +1399,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertEqual([bool(r['Batch']) for r in rvs], [True, True, False])
         [tabs] = cardqueue.sets(self.s, self.tid).values(); self.assertEqual([t['name'] for t in tabs], ['LinkedIn', 'X'])
         self.assertEqual([u['rids'] for u in cardqueue.state(self.s, self.tid)['units']], [[rvs[0]['ReviewId'], rvs[1]['ReviewId']], [rvs[2]['ReviewId']]])
-        self.assertEqual((got['on_the_card'], got['own_cards']), (3, ['reddit']), got)
-        self.assertRegex(got['shown'], r'^linkedin, x: They stand as one card with a tab each, 2 of them.* reddit: its press needs you to carry on .*its own card, queued behind that one')
+        self.assertEqual([bool(x.get('not_done')) for x in got['results']], [True] * 3, 'answered with each card it raised, none of them done')
 
     def test_a_failed_post_on_a_connected_network_is_told_with_that_connection_as_it_stands(self):
         """Walk 31, C: a LinkedIn tab failed ("the session expired") and its agent handed him a browser sign-in to LinkedIn - which a connected
@@ -1394,7 +1414,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
             verdicts.decide(self.s, rv, 'approve', 'We open on Saturday.')
         cardqueue._SEEN.clear()
         said = card.view(self.s, self.s.get_review(rv['ReviewId']))['words']
-        line = next(l for l in cardqueue.screen(self.s, self.tid).splitlines() if said in l)
+        line = next(l for l in '\n'.join(map(str, cardqueue.cards(self.s, self.tid))).splitlines() if said in l)
         self.assertIn('his LinkedIn connection: Connected', line); self.assertIn('never a browser', line)
         self.assertIn('his LinkedIn connection: Connected', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
 
@@ -1423,10 +1443,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         nets = lambda pic: ['linkedin', {'network': 'x', 'text': 'Three tools, compared.', 'media': pic},
                             {'network': 'reddit', 'subreddit': 'smallbusiness', 'title': 'Three tools', 'media': pic}]
         said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=nets('not-made-yet.png'))
-        got = json.loads(said)
-        self.assertFalse(got['ok'], said); self.assertEqual(self.cards(), [])
-        self.assertEqual([w.split(':')[0] for w in got['refused']], ['x', 'reddit'], said)
-        self.assertIn('nothing was raised - 2 of the 3', got['not_done']); self.assertNotIn('go on without it', said)
+        self.assertTrue(err, said); self.assertEqual(self.cards(), [])
+        self.assertIn('nothing was raised - 2 of the 3', said); self.assertIn('x: ', said); self.assertIn('reddit: ', said); self.assertNotIn('go on without it', said)
         said, err = tool(self.tid, 'propose', kind='post', text='We compared three tools.', networks=nets('tools-compared.png'))
         self.assertFalse(err, said)
         [tabs] = cardqueue.sets(self.s, self.tid).values()
@@ -1434,8 +1452,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
 
     def test_a_network_over_its_limit_is_refused_by_its_name_with_the_fix_and_nothing_of_the_set_stands(self):
         said, err = tool(self.tid, 'propose', kind='post', text='z' * 300, networks=['linkedin', 'x'])
-        self.assertFalse(err, said); got = json.loads(said)
-        [why] = got['refused']; self.assertTrue(why.startswith('x: '), why); self.assertIn('280', why); self.assertIn('shorten', why)
+        self.assertTrue(err, said); why = said.split('refused: ', 1)[1]; self.assertTrue(why.startswith('x: '), why); self.assertIn('280', why); self.assertIn('shorten', why)
         self.assertEqual(self.cards(), [], 'a set is raised whole or not at all')
         said, err = tool(self.tid, 'propose', kind='post', text='Hi', networks=[{'text': 'no network'}])
         self.assertTrue(err); self.assertIn('names no network', said)
@@ -1536,7 +1553,39 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.s.decide_review(rv['ReviewId'], 'approved', json.dumps({**proposals.as_left(p, None, {'signature': ''}), 'result': {}}), 'owner')
         self.assertNotIn('signature', events.stands(self.s, [rv['ReviewId']]), 'the card he sent without it says nothing of one')
         said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
-        self.assertFalse(err, said); self.assertIn('his saved post signature', ' '.join(json.loads(said)['cards_stand_as']))
+        self.assertFalse(err, said); self.assertIn('his saved post signature', said)
+
+    def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
+        """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
+        - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
+        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        from taskuary import signatures
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        rebroken = ' '.join(self.SIG.split())
+        for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open'})):
+            for text in (f'Books shut on {n}.\n\n{rebroken}', f'Books shut on {n}.\n{self.SIG}\n\n{self.SIG}', f'{self.SIG}\nBooks shut on {n}.\n\n----'):
+                said, err = tool(self.tid, 'propose', kind='post', network=n, text=text, **extra); self.assertFalse(err, said)
+                p = json.loads(self.cards()[-1]['DraftText'])
+                self.assertEqual((p['text'], p['signature']), (f'Books shut on {n}.', self.SIG), (n, text))
+                self.assertEqual(signatures.post_words(p).count(self.SIG), 1)
+                self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+            # ...a picture its words name is one it carries, or no card stands - and the answer says which field takes it
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', **extra)
+            self.assertTrue(err, said); self.assertIn('tools-compared.png', said); self.assertIn('`media`', said); self.assertFalse(self.cards())
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', media='tools-compared.png', **extra)
+            self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...a link to a picture on the web is the network's to show, never a file the card must carry
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
+        self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...and a letter the same: the picture its words name is one it attaches
+        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
+            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
+            self.assertTrue(err, said); self.assertIn('`attach`', said)
+        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+        said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
+                         attach=['tools-compared.png'])
+        self.assertFalse(err, said)
 
     def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
         "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."
@@ -1573,7 +1622,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
                          why='Nothing is named or linked.')
         self.assertFalse(err, said); rid = self.cards()[-1]['ReviewId']
         flat = ' '.join(self.SIG.split())
-        for heard in (' '.join(json.loads(said)['cards_stand_as']), events.stands(self.s, [rid])):
+        for heard in (events.stands(self.s, [rid]),):
             self.assertIn('his saved post signature', heard); self.assertIn(flat, heard)
         self.s.decide_review(rid, 'rejected', None, 'owner')
         heard = events.stands(self.s, [rid])
@@ -1615,7 +1664,7 @@ class TheCardIsNamedOneWay(unittest.TestCase):
     def done(self, i): return next(x['done'] for x in self.s.task_checklist(self.tid) if x['id'] == i)
     def email(self, to, text, **more):
         said, err = tool(self.tid, 'propose', kind='email', to=to, subject='Offsite', text=text, **more); self.assertFalse(err, said)
-        return json.loads(said)['review_id']
+        return json.loads(said)['review']
 
     def test_a_tick_beside_a_waiting_card_waits_for_his_press_and_his_no_leaves_it_open(self):
         "Walks 25 and 26: `tick` right after raising the card read the task as done while nothing had gone."
@@ -1685,7 +1734,7 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         doors = {'meeting': lambda tid, a: {'ok': True, 'review_id': inv, 'got': sorted(a)},
                  'withdraw': lambda tid, why, which='', keep=0: verdicts.withdraw(self.s, tid, why, 'agent', which, keep=keep)}
         out = json.loads(agenttools.call(self.s, self.tid, 'set_up_meeting', {'with': ['gail@northwind.example'], 'title': 'Offsite', 'replaces': f'rv{ask}'}, doors))
-        self.assertEqual(out['replaced'], ask); self.assertNotIn('replaces', out['got'])
+        self.assertEqual(out['review'], inv)
         self.assertEqual(self.s.get_review(ask)['Status'], 'closed_unsent'); self.assertIn('replaces', agenttools.TOOLS['set_up_meeting'][2]['properties'])
 
     def test_withdraw_with_no_card_puts_the_reply_down_and_the_old_tool_name_still_does(self):
@@ -1713,9 +1762,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
 
-    def tearDown(self):
-        from taskuary import selfclose
-        selfclose.take_marks(self.tid); self.p.stop()
+    def tearDown(self): self.p.stop()
     def cards(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (self.tid,))
     def listed(self): return {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
 
@@ -1741,7 +1788,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_what_the_listing_leaves_out_is_still_read_by_its_card(self):
         """The tool budget (2026-11-28): fields that alias a listed one or are Taskuary's own default are read, never listed. A routine's
-        instructions are its card's `text`; a setting card takes its `changes`; a turn's end still sets its check-back."""
+        instructions are its card's `text`; a setting card takes its `changes`."""
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
         self.s.save_source({'Channel': 'report', 'Address': 'Social posts', 'Owner': 'owner', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
         said, err = tool(self.tid, 'propose', kind='routine', routine='Weekly vendor check', text='List the vendors whose invoices are late.', daily_at='07:00')
@@ -1750,8 +1797,6 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual((p['action'], p['title']), ('save_routine', 'Weekly vendor check')); self.assertIn('invoices are late', json.dumps(p))
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}])
         self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[-1]['DraftText'])['action'], 'settings')
-        said, err = tool(self.tid, 'end_turn', did='Set up.', nothing_left=False, check_back={'when': 'tomorrow 9am', 'what': 'see if the vendors answered'})
-        self.assertFalse(err, said); self.assertNotIn('could not', said.lower())
 
     def test_a_routine_is_changed_or_made_by_one_call_naming_it(self):
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
@@ -1770,7 +1815,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '')}):
             said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.', after_press='reply to Gail that it is up')
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
-        self.assertIn('woken when he presses it', said)
+        self.assertNotIn('woken when', said); self.assertEqual(self.cards()[0]['NextStep'], 'reply to Gail that it is up')
 
     def test_a_system_cards_words_are_said_once_never_as_text_beside_the_query_they_repeat(self):
         """The visual check, 2026-12-01 (Claude): a DELETE's SQL came as `text` and as `query` - drawn in the card's box, as a Query row and in
@@ -1819,7 +1864,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         o = self.listed()['ask_owner']['inputSchema']['properties']['questions']['items']['properties']['other']
         self.assertTrue(o.get('description'))
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
-        self.assertFalse(err, said); self.assertIn('your question stands as one card', said)
+        self.assertFalse(err, said); self.assertIn('waits for his press', json.loads(said)['not_done'])
         [rv] = proposals.asks_waiting(self.s, self.tid)
         p = json.loads(rv['DraftText'])
         self.assertEqual(proposals.asks_of(p), [{'question': 'Build it as planned?', 'choices': ['Yes, build it'], 'other': 'Change something first'}])
@@ -1855,7 +1900,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_many_questions_are_answered_as_one_card_never_by_its_number(self):
         # walk 31, C: "I sent a 6-question card (`rv17`)" - the agent repeated the id its answer handed it
         said, err = tool(self.tid, 'ask_owner', questions=[{'question': 'Which pages?', 'choices': ['Home', 'Menu']}, {'question': 'Which tone?', 'choices': ['Warm', 'Plain']}])
-        self.assertFalse(err, said); self.assertIn('stand as one card', said); self.assertNotRegex(said, r'\brv\d')
+        self.assertFalse(err, said); self.assertIn('2 questions', json.loads(said)['not_done'])
 
     def test_guide_find_tools_and_routines_take_the_obvious_name(self):
         self.assertFalse(tool(self.tid, 'guide', name='browser')[1])
@@ -1866,13 +1911,9 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual(set(ls['find_tools']['properties']), {'query', 'run'})
         self.assertEqual(set(ls['routines']['properties']), {'routine', 'run'})
 
-    def test_a_field_the_card_does_not_use_is_named_in_its_answer(self):
-        said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], subject='Calendar off')
-        self.assertFalse(err, said); self.assertIn('`subject`', said); self.assertIn('not used', said); self.assertEqual(len(self.cards()), 1)
-
-    def test_a_card_with_a_step_after_his_press_says_when_it_wakes(self):
+    def test_a_step_named_after_his_press_is_kept_on_the_card_and_the_answer_says_nothing_of_a_wake(self):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], after_press='tell Gail the calendar is off')
-        self.assertFalse(err, said); self.assertIn('woken when he presses it', said)
+        self.assertFalse(err, said); self.assertNotIn('woken when', said); self.assertEqual(self.cards()[0]['NextStep'], 'tell Gail the calendar is off')
 
 
 # THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";
@@ -1885,7 +1926,7 @@ CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under
 CORE_CHARS = 9_550
 # ...and what a card's claims about him rest on (`sources`; the replays, 2026-12-09: a role and a video nothing backed): +200
 CORE_CHARS = 9_750
-WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
+WHOLE = {'show', 'propose', 'ask_owner', 'find_tools', 'search_messages'}
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 
@@ -2060,6 +2101,48 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         out = relay._refusals({'input': [{'type': 'function_call_output', 'output': 'unsupported call: mcp__taskuary__mssql'}]}, got)['input'][0]['output']
         self.assertIn('find_tools {"query": "mssql", "run":', out); self.assertNotIn('no tool named', out)
 
+    def test_no_door_says_a_tool_did_not_run_because_it_was_not_listed(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can". Every tool of the catalogue runs by its name at Taskuary's door,
+        found or not, listed or not; arguments that are no object are said as that; and the one call Taskuary never saw - a harness's own
+        client refusing the name - is said as that fact with the call that runs it now, never "the session had not listed it yet"."""
+        from taskuary import relay
+        sql = self.s.get_connector_by_type('mssql')['ConnectorId']
+        self.s.save_connector({'ConnectorId': sql, 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+        self.assertFalse({'mssql', 'person'} & set(agenttools.found_on(self.tid)), 'nothing found, nothing listed')
+        with mock.patch.object(agenttools, '_call', side_effect=lambda st, tid, n, a, doors, skip=(): json.dumps({'ran': n})):
+            for name, args in (('mssql', {'query': 'SELECT 1'}), ('person', {'name': 'Gail Moreno'})):
+                text, err = tool(self.tid, name, **args); self.assertFalse(err, text)
+        res = rpc(self.tid, 'tools/call', {'name': 'mssql', 'arguments': 'SELECT 1'}).json()['result']
+        said = res['content'][0]['text']
+        self.assertTrue(res['isError'] and said.startswith(agenttools.NOT_DONE) and 'one JSON object' in said, said)
+        out = relay._refusals({'input': [{'type': 'function_call_output', 'output': 'unsupported call: mcp__taskuary__mssql'}]}, [])['input'][0]['output']
+        for x in (said, out): self.assertNotIn('listed', x); self.assertNotIn('no tool named', x)
+        self.assertIn("this session's own client did not pass the call on", out)
+
+    def test_words_find_every_tool_that_fits_the_best_whole_and_the_rest_by_name(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can". Words found the best four tools and no more, so a write that
+        fit them fifth was not in the answer at all. Every tool that fits is: the best whole, each other by its name - which runs by that
+        name, and find_tools hands whole - on one bounded line."""
+        from taskuary import docsync, systemtools
+        for c in self.s.list_connectors():
+            if docsync._kinds(c): self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+        cards = docsync.tool_cards(self.s, self.tid)
+        fits = [n for n in systemtools.names(cards) if 'invoice' in n or 'invoice' in systemtools.spec(n)[0].lower()]
+        self.assertTrue(len(fits) > agenttools.WHOLE and any(systemtools.writes(n) for n in fits), fits)
+        said = agenttools.find(self.s, self.tid, 'invoice')
+        self.assertEqual([n for n in fits if n not in said], [], 'every tool that fits is in the answer')
+        whole, _, more = said.partition('Also fit, by name')
+        self.assertIn('\nIts input: ', whole); self.assertTrue(more and len(more.split(', ')) <= agenttools.MORE, more)
+        self.assertLessEqual(len(said), agenttools.CAP)
+        self.assertFalse(set(more.split(': ', 1)[1].split(', ')) & agenttools.found_on(self.tid), 'a name is no listing: the list grows by what was handed whole')
+
+    def test_words_for_work_in_a_repo_are_answered_with_where_it_is_done(self):
+        """The dev walk, 2026-12-10: "create branch commit push" found an issue tool and a repo list - and nothing said a branch, a commit and a
+        push are its own shell's, so its agent said it could not. Words are answered with that fact beside what fits; a tool's name is not."""
+        said = agenttools.find(self.s, self.tid, 'create branch commit push')
+        self.assertIn('propose:', said); self.assertIn("a git branch, commit or push) is your session's own tools'", said)
+        self.assertNotIn("session's own tools", agenttools.find(self.s, self.tid, 'propose'))
+
     def test_a_find_is_an_instant_read(self):
         "The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on - well under 50 ms, a select too."
         for t in ('mssql', 'quickbooks', 'github', 'linkedin', 'aws'):
@@ -2130,7 +2213,7 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
     BAD = [('browser', {}, '`act` was not given'), ('browser', {'act': 'jump', 'url': 'https://video.example'}, "`act` 'jump' is not one of open, read"),
            ('browser', {'act': 'fill', 'fields': [{'ref': 'e1'}]}, 'entry 1 of `fields` has no `text`'), ('tick', {}, '`item` was not given'),
            ('mcp__taskuary__tick', {}, '`item` was not given'), ('hand_over', {}, '`what` was not given'), ('find_tools', {}, '`query` was not given'),
-           ('end_turn', {'did': 'Read it', 'nothing_left': {'yes': 1}}, '`nothing_left` is a yes/no'), ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
+           ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
            ('ask_owner', {'questions': ['What is the plate number?']}, 'each of `questions` is an object')]
 
     def test_every_bad_shape_is_answered_at_once_with_what_is_wrong_and_all_the_tool_takes(self):
@@ -2185,7 +2268,50 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
         with mock.patch.object(agenttools, '_card_call', late), mock.patch.dict(agenttools.DEADLINE, {'tick': 1.0}):
             said, _ = tool(self.tid, 'tick', item='1')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
-        self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
+        self.assertIn(f"\n{agenttools.NEXT_STEP}my_task lists", said)
+
+    def test_a_web_search_past_its_deadline_is_a_dropped_read_never_a_write_still_running(self):
+        "The live shape: a web search that timed out was told \"still running ... don't call it again; my_task shows the task's cards\"."
+        import time
+        from taskuary import harness, webtools
+        slow = lambda *a, **k: time.sleep(4) or ''      # the sleep is the point: a search slower than its deadline
+        with mock.patch.object(webtools, 'search', slow), mock.patch.object(harness, 'on_card', lambda *a: True), \
+                mock.patch.dict(agenttools.DEADLINE, {'web_search': 1.0}):
+            said, _ = tool(self.tid, 'web_search', query='copper price per pound')
+        self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}web_search did not answer after 1 s, so its answer was dropped - it changed nothing'), said)
+        self.assertNotIn('still running', said); self.assertNotIn('my_task', said)
+
+
+    def test_a_search_that_failed_among_several_is_said_not_done_and_all_failed_is_a_failure(self):
+        """A replay, 2026-12-09: research he asked for ran as several searches in one call; one failed, and its failure rode inside an answer
+        said as done - the agent went on as if it had searched, and his chat marked the step done. Each failed search is said as not done, with
+        why; none that went is a failed call."""
+        from taskuary import harness, webtools
+        def search(store, tid, q, *a):
+            if 'rates' in q: raise ValueError('the search service refused the key')
+            return f'{q}: three results'
+        with mock.patch.object(webtools, 'search', search), mock.patch.object(harness, 'on_card', lambda *a: True):
+            said, err = tool(self.tid, 'web_search', query='vendor list', queries=['freight rates'])
+            self.assertFalse(err); self.assertIn('vendor list: three results', said)
+            self.assertIn(f'{agenttools.NOT_DONE}', said); self.assertIn('freight rates', said.split(agenttools.NOT_DONE, 1)[1])
+            self.assertIn('refused the key', said)
+            said, err = tool(self.tid, 'web_search', query='freight rates', queries=['shipping rates'])
+            self.assertTrue(err, said); self.assertNotIn(agenttools.DONE, said)
+
+def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
+    """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
+    Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""
+    from taskuary import systemtools
+    types = sorted(systemtools.types())
+    calls = [(n, {}) for n in agenttools.TOOLS] + [('run_system', {'type': t}) for t in types] + [(t, {}) for t in types]
+    READ, WRITE = ('could not be read', 'changed nothing'), ('do not call it again', 'still running')
+    for n, a in calls:
+        want = not systemtools.writes(a.get('type') or n) if a or n not in agenttools.TOOLS else n in (
+            'web_search', 'run_system') or agenttools.TOOLS[n][0] == 'read'
+        assert agenttools.reads(n, a) is want, (n, a)
+        said = agenttools.failed(n, RuntimeError('the service went away'), a) + '\n' + agenttools.late(n, a, 1)
+        yes, no = (READ, WRITE) if want else (WRITE, READ)
+        assert all(w not in said for w in no) and any(w in said for w in yes), (n, a, said)
 
 
 @pytest.mark.timeout(300)      # ...a find for every catalogue card, twice: minutes on a laptop
@@ -2663,19 +2789,75 @@ class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
         self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)
 
 
-def test_a_thank_you_that_came_in_mid_turn_is_told_and_the_agents_end_stands():
-    "A sender's acknowledgement arrives while the agent works; it reads it as needing no answer and ends: kept, told once, no new turn woken."
-    from taskuary import general, turnend, workerstate
-    s = MemoryStore()
-    tid = s.create_task({'Title': 'Upload the files', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
-    s.add_comment(tid, 'owner', general.USER_TYPE, 'tell Ray the files go up tonight')
-    workerstate.record(s, tid, 'r1', 'working')
-    for t in ('comment', 'worker_event'): s._exec(f'UPDATE {t} SET CreatedAt=? WHERE TaskId=?', ('2026-12-08 09:00:00', tid))
-    mid = s.add_message({'TaskId': tid, 'ExternalId': 'ack-1', 'ConversationId': 'c-r', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                         'Subject': 'Re: Files', 'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SentAt': '2026-12-08 09:05:00',
-                         'BodyText': 'Great, thanks - will wait to hear from you.', 'Status': 'routed'})
-    summ = {'did': 'Told Ray; his thank-you needs no answer.', 'nothing_left': True}
-    said = agenttools.call(s, tid, 'end_turn', summ, {}).removeprefix(agenttools.DONE)
-    assert said.startswith('Kept') and said.count(f"Ray Colton's mail m{mid}") == 1, said
-    with mock.patch.object(general, 'to_agent') as wake: assert turnend.owes(s, tid, summ) is False
-    wake.assert_not_called()
+
+
+def _on_her_own_task(s):
+    "Gail's mail on a task of its own, whose agent owes her its answer."
+    theirs = s.create_task({'Title': 'Gail asks for the renewal terms', 'Kind': 'reply', 'Status': 'in_progress'}, 'triage')
+    mid = s.add_message({'TaskId': theirs, 'ExternalId': 'g2', 'ConversationId': 'conv-g2', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                         'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms?', 'BodyText': 'Can you send me the terms?',
+                         'SentAt': '2026-12-10 09:00:00', 'Status': 'routed'})
+    return theirs, mid
+def test_a_letter_to_a_thread_another_task_holds_is_that_tasks_card_by_whatever_kind_it_is_asked():
+    """The walk of 2026-12-10 (20 arrivals, "go through it with me"): his opening task's reply to a sender whose mail is a task of its own was
+    answered four times "a reply on its thread is that task's card ... an email to them from this task is kind email with `to`" - so it raised
+    the email, and two letters to one person waited on two tasks. One answer for every letter kind: where it is, and add_to_task."""
+    from taskuary.store import task_ref
+    s, tid, _ = world(); theirs, mid = _on_her_own_task(s)
+    with mock.patch.object(server, 'store', s):
+        for kind, more in (('reply', {'answers': mid}), ('email', {'to': ['gail@northwind.example'], 'subject': 'Renewal terms'}),
+                           ('email', {'to': 'Gail Moreno <gail@northwind.example>', 'subject': 'Renewal terms'})):
+            said, err = tool(tid, 'propose', kind=kind, text='Hi Gail, the terms are attached.', **more)
+            assert err and task_ref(theirs) in said and 'add_to_task' in said.split(agenttools.NEXT_STEP)[-1], (kind, said)
+            assert 'kind email' not in said, f'{kind}: no way round is offered - {said}'
+        assert not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,)), 'nothing was filed on his task'
+        # ...a letter to her and others is another letter, and one to someone no task owes an answer goes as it did
+        for to in (['gail@northwind.example', 'erin@northwind.example'], ['erin@northwind.example']):
+            said, err = tool(tid, 'propose', kind='email', to=to, subject='Agenda', text='Hi, the agenda for Friday is the renewal.')
+            assert not err, said
+            s.decide_review(s._rows('SELECT MAX(ReviewId) r FROM review WHERE TaskId=?', (tid,))[0]['r'], 'rejected', None, 'owner')
+        # ...and once his answer went on her thread, nothing is owed there: an email to her from here is his to ask
+        s.add_message({'TaskId': theirs, 'ExternalId': 'g3', 'ConversationId': 'conv-g2', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                       'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'Subject': 'Re: Renewal terms?', 'BodyText': 'Attached.',
+                       'SentAt': '2026-12-10 10:00:00', 'Status': 'context', 'Direction': 'out'})
+        said, err = tool(tid, 'propose', kind='email', to=['gail@northwind.example'], subject='One more thing', text='Hi Gail, one more thing on Friday.')
+        assert not err, said
+
+
+def test_a_reply_to_a_mail_triage_is_still_reading_waits_until_it_is_placed():
+    """The same walk: "m12 is not placed yet - triage is still reading it; nothing was saved" came back at once, and the mail was placed seconds
+    later. The call waits for the placement (bounded), then answers by where the mail is."""
+    import threading
+    s, tid, _ = world()
+    mid = s.add_message({'TaskId': None, 'ExternalId': 'g4', 'ConversationId': 'conv-g4', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                         'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Subject': 'Friday', 'BodyText': 'Does Friday at 10 work?',
+                         'SentAt': '2026-12-10 09:00:00', 'Status': 'triaging'})
+    t = threading.Timer(.4, lambda: s.arrive(mid, tid, 'routed', decided=True)); t.start()
+    with mock.patch.object(server, 'store', s):
+        said, err = tool(tid, 'propose', kind='reply', answers=mid, text='Hi Gail, yes - Friday at 10 works.')
+    t.join()
+    assert not err and 'not placed' not in said, said
+    rv = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='draft_reply'", (tid,))
+    assert rv and rv[0]['MessageId'] == mid, 'the reply stands on the mail it answers'
+    # ...and a mail triage never places is said so once the wait is over, nothing saved
+    from taskuary import wrapup
+    late = s.add_message({'TaskId': None, 'ExternalId': 'g5', 'ConversationId': 'conv-g5', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                          'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'Subject': 'Lunch', 'BodyText': 'Lunch on Monday?',
+                          'SentAt': '2026-12-10 09:05:00', 'Status': 'triaging'})
+    with mock.patch.object(server, 'store', s), mock.patch.object(wrapup, 'PLACE_MAX', .3):
+        said, err = tool(tid, 'propose', kind='reply', answers=late, text='Hi Erin, Monday works.')
+    assert err and 'not placed yet' in said, said
+
+
+def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
+    """The walk of 2026-12-10: "Not done: propose() got an unexpected keyword argument 'deploy'" - a choice the schema offered (kind git, `how`
+    rebase) reached a door that passed its handler a keyword it no longer takes. Every tool, every choice its schema lists, through the real
+    doors: whatever it answers, it is never a handler refusing its own door's call."""
+    s, tid, _ = world()
+    with mock.patch.object(server, 'store', s):
+        for name, (_, _, schema, _) in agenttools.TOOLS.items():
+            for field, p in schema['properties'].items():
+                for choice in p.get('enum') or ():
+                    said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
+                    assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
+                    for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')

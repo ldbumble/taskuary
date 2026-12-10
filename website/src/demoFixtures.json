@@ -33982,14 +33982,7 @@
      "Links": []
     }
    ],
-   "checklist": [
-    {
-     "id": "0d4d0bbe",
-     "text": "Decide whether to offer same-day pay - it changes what staff pay, so it is yours, not mine. Say if I should ask Payworth for terms for 540 staff",
-     "done": false,
-     "on_you": true
-    }
-   ],
+   "checklist": [],
    "attachments": [],
    "links": [],
    "artifacts": [],
@@ -36096,11 +36089,7 @@
        "text": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free."
       }
      ],
-     "createdAt": "2026-12-05 20:35:41",
-     "summary": {
-      "about": "Ray wants a nightly copy of the shared drives and a check for volumes running low.",
-      "did": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free."
-     }
+     "createdAt": "2026-12-05 20:35:41"
     }
    ],
    "cards": [],
@@ -36310,10 +36299,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-40",
-     "summary": {
-      "about": "Ray wants a nightly copy of the shared drives and a check for volumes running low.",
-      "did": "Saved and verified both scripts in Downloads\\night-scripts. `backup-shares.ps1` mirrors the shared drives to the backup volume; `check-disk.ps1` lists any volume under 15% free."
-     },
      "id": "a:c40",
      "kind": "turn",
      "state": "done",
@@ -36400,11 +36385,7 @@
        "text": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password."
       }
      ],
-     "createdAt": "2026-12-05 18:58:05",
-     "summary": {
-      "about": "Marcus wants the PhishGuard renewal invoice paid on their portal before Friday.",
-      "did": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password."
-     }
+     "createdAt": "2026-12-05 18:58:05"
     },
     {
      "id": "comment-34",
@@ -36427,11 +36408,7 @@
        "text": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay."
       }
      ],
-     "createdAt": "2026-12-05 19:06:59",
-     "summary": {
-      "about": "Paying PhishGuard invoice INV-3391.",
-      "did": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay."
-     }
+     "createdAt": "2026-12-05 19:06:59"
     },
     {
      "id": "press-14",
@@ -36454,12 +36431,7 @@
        "text": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed."
       }
      ],
-     "createdAt": "2026-12-05 19:11:29",
-     "summary": {
-      "about": "Paying PhishGuard invoice INV-3391.",
-      "did": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed.",
-      "nothing_left": true
-     }
+     "createdAt": "2026-12-05 19:11:29"
     }
    ],
    "cards": [],
@@ -36669,10 +36641,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-32",
-     "summary": {
-      "about": "Marcus wants the PhishGuard renewal invoice paid on their portal before Friday.",
-      "did": "Opened the PhishGuard billing portal at portal.phishguard.example. It asks for a sign-in before it shows any invoice - sign in on the page beside this chat, or through the secure sign-in link. I never see the password."
-     },
      "id": "a:c32",
      "kind": "turn",
      "state": "done",
@@ -36694,10 +36662,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-35",
-     "summary": {
-      "about": "Paying PhishGuard invoice INV-3391.",
-      "did": "Filled the payment for INV-3391, $4,860.00 on the card ending 4417. Your turn on the page: press Pay."
-     },
      "id": "a:c35",
      "kind": "turn",
      "state": "done",
@@ -36725,11 +36689,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-37",
-     "summary": {
-      "about": "Paying PhishGuard invoice INV-3391.",
-      "did": "Paid: **INV-3391, $4,860.00**, confirmation **PG-77120**. PhishGuard shows the invoice as paid and sends its receipt to accounts payable. The browser is closed.",
-      "nothing_left": true
-     },
      "id": "a:c37",
      "kind": "turn",
      "state": "done",
@@ -36817,15 +36776,6 @@
       }
      ],
      "createdAt": "2026-12-05 18:27:35",
-     "summary": {
-      "about": "Ruth needs the seat count on the signed Trainly renewal before the budget call.",
-      "did": "Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days' notice to change the count. Drafted the answer to Ruth.",
-      "drafted": [
-       {
-        "review": 13
-       }
-      ]
-     },
      "drafts_then": [
       {
        "review": 13,
@@ -36869,12 +36819,7 @@
        "text": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**."
       }
      ],
-     "createdAt": "2026-12-05 20:20:29",
-     "summary": {
-      "about": "Ruth asked for the seat count on the Trainly renewal, and you have answered her yourself.",
-      "did": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**.",
-      "nothing_left": true
-     }
+     "createdAt": "2026-12-05 20:20:29"
     }
    ],
    "cards": [],
@@ -37084,15 +37029,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-27",
-     "summary": {
-      "about": "Ruth needs the seat count on the signed Trainly renewal before the budget call.",
-      "did": "Found the signed renewal: 180 seats at $42 a seat a year ($7,560), renewing 1 December, 60 days' notice to change the count. Drafted the answer to Ruth.",
-      "drafted": [
-       {
-        "review": 13
-       }
-      ]
-     },
      "id": "a:c27",
      "kind": "turn",
      "state": "done",
@@ -37149,11 +37085,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-30",
-     "summary": {
-      "about": "Ruth asked for the seat count on the Trainly renewal, and you have answered her yourself.",
-      "did": "I see you answered Ruth there - 180 seats, $7,560, renewing 1 December. The draft I left is not needed. I recommend closing: press **Mark done**.",
-      "nothing_left": true
-     },
      "id": "a:c30",
      "kind": "turn",
      "state": "done",
@@ -37252,14 +37183,7 @@
        "text": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)"
       }
      ],
-     "createdAt": "2026-12-05 17:47:53",
-     "summary": {
-      "about": "Sam wants to know which payroll providers offer same-day pay to staff, and what it would cost Northwind.",
-      "did": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)",
-      "on_you": [
-       "Decide whether to offer same-day pay - it changes what staff pay, so it is yours, not mine. Say if I should ask Payworth for terms for 540 staff"
-      ]
-     }
+     "createdAt": "2026-12-05 17:47:53"
     }
    ],
    "cards": [],
@@ -37469,13 +37393,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-25",
-     "summary": {
-      "about": "Sam wants to know which payroll providers offer same-day pay to staff, and what it would cost Northwind.",
-      "did": "Compared three ways to offer it to our 540 staff, cheapest to switch on first:\n\n- **Payworth Instant** - built into the payroll we already run. No cost to Northwind; staff pay $1.99 per instant transfer, up to half of what they have earned. [payworth.example/instant](https://payworth.example/instant)\n- **Spendly Pay** - a separate app fed from Payworth. Free to staff; we pay $2.50 per enrolled employee a month (about $8,100 a year at half take-up). [spendly.example/pay](https://spendly.example/pay)\n- **ShiftCash** - a pay card, free to both sides, but it needs a new bank file every pay run. [vendor.example/shiftcash](https://vendor.example/shiftcash)",
-      "on_you": [
-       "Decide whether to offer same-day pay - it changes what staff pay, so it is yours, not mine. Say if I should ask Payworth for terms for 540 staff"
-      ]
-     },
      "id": "a:c25",
      "kind": "turn",
      "state": "done",
@@ -37568,15 +37485,6 @@
       }
      ],
      "createdAt": "2026-12-05 17:10:05",
-     "summary": {
-      "about": "Gail would rather see vendor spend weekly, on a dashboard, than in the monthly PDF.",
-      "did": "Built **[Vendor spend, weekly](#report=11)** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. The last 7 days came to **$44,620**; Alvarez Supply is the biggest vendor, **36%** of all spend. She asked on Teams, so it is set up to share with her there.",
-      "drafted": [
-       {
-        "review": 15
-       }
-      ]
-     },
      "drafts_then": [
       {
        "review": 15,
@@ -37795,10 +37703,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-23",
-     "summary": {
-      "about": "Gail would rather see vendor spend weekly, on a dashboard, than in the monthly PDF.",
-      "did": "Built **[Vendor spend, weekly](#report=11)** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. The last 7 days came to **$44,620**; Alvarez Supply is the biggest vendor, **36%** of all spend. She asked on Teams, so it is set up to share with her there."
-     },
      "id": "a:c23",
      "kind": "turn",
      "state": "done",
@@ -37925,15 +37829,6 @@
       }
      ],
      "createdAt": "2026-12-05 16:29:17",
-     "summary": {
-      "about": "Erin needs September overtime hours and cost by site for Thursday's labour review.",
-      "did": "Totalled September overtime by site: 1,821 hours, $65,820. Fairhaven is a third of it (596 h, $22,350) - two night-shift vacancies covered since 8 September. Made `September overtime by site.xlsx`.",
-      "drafted": [
-       {
-        "review": 12
-       }
-      ]
-     },
      "drafts_then": [
       {
        "review": 12,
@@ -37978,15 +37873,6 @@
       }
      ],
      "createdAt": "2026-12-05 19:37:05",
-     "summary": {
-      "about": "Erin wrote again: she wants August next to September to see what changed.",
-      "did": "Put August beside September: overtime is up **165 hours (10%)** and **$6,200 (10.4%)**. Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `Overtime by site - August and September.xlsx` and redrafted the reply.",
-      "drafted": [
-       {
-        "review": 12
-       }
-      ]
-     },
      "drafts_then": [
       {
        "review": 12,
@@ -38218,15 +38104,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-18",
-     "summary": {
-      "about": "Erin needs September overtime hours and cost by site for Thursday's labour review.",
-      "did": "Totalled September overtime by site: 1,821 hours, $65,820. Fairhaven is a third of it (596 h, $22,350) - two night-shift vacancies covered since 8 September. Made `September overtime by site.xlsx`.",
-      "drafted": [
-       {
-        "review": 12
-       }
-      ]
-     },
      "id": "a:c18",
      "kind": "turn",
      "state": "done",
@@ -38286,15 +38163,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-21",
-     "summary": {
-      "about": "Erin wrote again: she wants August next to September to see what changed.",
-      "did": "Put August beside September: overtime is up **165 hours (10%)** and **$6,200 (10.4%)**. Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `Overtime by site - August and September.xlsx` and redrafted the reply.",
-      "drafted": [
-       {
-        "review": 12
-       }
-      ]
-     },
      "id": "a:c21",
      "kind": "turn",
      "state": "done",
@@ -38431,11 +38299,7 @@
        "text": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart."
       }
      ],
-     "createdAt": "2026-12-05 15:47:29",
-     "summary": {
-      "about": "Priya wants a LinkedIn post on Fairhaven passing a year without a lost-time injury, with the quarter's numbers.",
-      "did": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart."
-     }
+     "createdAt": "2026-12-05 15:47:29"
     }
    ],
    "cards": [
@@ -38688,10 +38552,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-16",
-     "summary": {
-      "about": "Priya wants a LinkedIn post on Fairhaven passing a year without a lost-time injury, with the quarter's numbers.",
-      "did": "Read the Q3 safety log: no lost-time injuries at any site this quarter, Fairhaven at **412 days**, and near-miss reports up **38%** on Q2 (48 to 66). Wrote the post and made its chart."
-     },
      "id": "a:c16",
      "kind": "turn",
      "state": "done",
@@ -43321,15 +43181,6 @@
       }
      ],
      "createdAt": "2026-12-05 21:21:40",
-     "summary": {
-      "about": "Ruth Bennett invited you to the AP cutover dry run, Mon Dec 7, 10:00-11:00 AM.",
-      "did": "Checked your calendar: it clashes with Quarter-end planning 9:00 AM-12:00 PM. The first free hour after it is **Mon Dec 7, 12:00-1:00 PM**, so I set up a new time with a short note - or accept or decline it instead.",
-      "drafted": [
-       {
-        "review": 14
-       }
-      ]
-     },
      "drafts_then": [
       {
        "review": 14,
@@ -43548,15 +43399,6 @@
      "started": 1796525741,
      "ended": 1796525741,
      "answer": "comment-49",
-     "summary": {
-      "about": "Ruth Bennett invited you to the AP cutover dry run, Mon Dec 7, 10:00-11:00 AM.",
-      "did": "Checked your calendar: it clashes with Quarter-end planning 9:00 AM-12:00 PM. The first free hour after it is **Mon Dec 7, 12:00-1:00 PM**, so I set up a new time with a short note - or accept or decline it instead.",
-      "drafted": [
-       {
-        "review": 14
-       }
-      ]
-     },
      "id": "a:c49",
      "kind": "turn",
      "state": "done",

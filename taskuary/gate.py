@@ -30,11 +30,11 @@ def brief(road: str) -> str:
     if road == 'browser':
         return (f"A PAYMENT IS HIS: Pay, Buy or Order and a card typed are not an agent's - {pp.way_on('pay')} A press that "
                 f'{_whys(("post", "delete_outside"))} is refused with "held for the owner" and stands as one card in this chat: running the command '
-                'for that button is what raises the card, his press on it runs it, and you are told what the page shows. A sign-up or trial, a form '
+                'for that button is what raises the card, his press on it runs it. A sign-up or trial, a form '
                 '- his own details in it too - or a search runs. ')
     if road == 'desktop':
         return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
-                'he presses it in the app, and you are told what happened. ')
+                'he presses it in the app. ')
     return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'dangerous_system'))} "
             "waits for the owner's press: running it raises his action card - Taskuary's hold, never his no - and the call waits there; his "
             "Approve runs it and you get its result, his Dismiss is its answer.")
@@ -282,7 +282,7 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
                                               'arguments': args if isinstance(args, dict) else {}, 'why': why}, 'taskuary', refused=(miss := []))
         if not q: return REFUSED, wall(f"{why}, and no card could stand for it ({miss[0] if miss else 'refused'})", other)
         return HELD, (f"{HELD_SAID}: {why}, so the call - {server}/{tool} with exactly these arguments - is one card in this chat; his press makes "
-                      "it once and you are told what it answered.")
+                      "it once.")
     # ...WHAT THE TOOL IS, classified - its server's own annotations first (sendfilter.judge: readOnlyHint), then the send filter's verdict - and
     # what that waits for is the rulebook's: a read runs, a send is his card, one nobody judged is 'unknown'
     bare, kind, why = sendfilter._bare, 'unknown', f'{server} is not a server the send filter knows'
@@ -311,17 +311,9 @@ def _paths(tc: dict, cwd: str):
     return readgate.listed(ps) if t['name'] in readgate.LIST_TOOLS else ps
 
 
-def _front(store, tid):
-    from .agenttools import front
-    return front(store, tid)
 def tool_call(tc: dict, ctx: dict) -> tuple:
     "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
     t, store = tool_of(tc), ctx.get('store')
-    # ...WHILE A CARD WAITS FOR HIS PRESS NOTHING RUNS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING
-    # SHOULD HAPPEN"; locked rule 3): the CLI's own command, edit or outside tool is answered that the card waits - Taskuary's own tools say it
-    # themselves (agenttools.on_him)
-    if not own_tool(t['server'] or '') and store is not None and (c := _front(store, ctx.get('task_id'))):
-        return REFUSED, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press - nothing runs until he settles it"
     if not own_tool(t['server'] or '') and theirs(store, ctx.get('task_id')): return _floor(tc, t, ctx)
     if t['server']:
         raw = _raw(tc)
@@ -428,6 +420,33 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
     from . import acp, presswait, readgate
     def permit(params):
+        """ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): the CLI's own command, edit or outside
+        tool asked for while a card of its task waits waits at this permission until that card is settled, then is decided on its own -
+        Taskuary's own tools take their place themselves (agenttools.call)."""
+        import contextlib
+        from .agenttools import ahead, in_line
+        tc, store, tid = params.get('toolCall') or {}, ctx.get('store'), ctx.get('task_id')
+        t, iid = tool_of(tc), str((params.get('toolCall') or {}).get('toolCallId') or '')
+        if own_tool(t['server'] or '') or store is None or not str(tid or '').isdigit(): return decide(params)
+        what = f"`{t['command'][:200]}`" if t['command'] else t['name'] or 'That step'
+        from .shellgate import same_call
+        own = lambda c: same_call(c, str(ctx.get('sid') or ''), t['command'])        # ...its own standing card, made again: waited AT, not behind
+        def ends(st, out, gone=None):
+            "decide's answer, the line let go once it is given - a wait for his press (Later) run to its end first."
+            if isinstance(out, acp.Later) and gone is None: return acp.Later(lambda gone: ends(st, out, gone))
+            with st: return out.run(gone) if isinstance(out, acp.Later) else out
+        def after(gone, was=()):
+            st = contextlib.ExitStack()
+            if (no := st.enter_context(in_line(store, tid, gone, what, own=own, behind=was))):
+                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words)
+            return ends(st, decide(params), gone)
+        st, was = contextlib.ExitStack(), ahead(store, tid, own)
+        if st.enter_context(in_line(store, tid, lambda: False, what, wait=False, own=own)) is None:
+            st.close(); return acp.Later(lambda gone: after(gone, was))
+        try: out = decide(params)
+        except BaseException: st.close(); raise
+        return ends(st, out)
+    def decide(params):
         tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
         tok = presswait.RAISED.set(raised := [])
         try: answer, why = tool_call(tc, c)
@@ -459,7 +478,19 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
         if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
         return out
-    return permit
+    # ...AND A CHECK OF TASKUARY'S OWN THAT BREAKS SAYS SO (the owner, 2026-12-09: "It says it can't do something but it can" - a rule that
+    # raised, or a wait for his press that raised, was the adapter's bare "User refused permission", so the agent told him he had said no):
+    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no takes (_no)
+    def sure(go, params):
+        try: out = go()
+        except Exception as e:
+            tc = params.get('toolCall') or {}
+            cmd = str(_raw(tc).get('command') or '') if isinstance(_raw(tc).get('command'), str) else ''
+            logger.warning(f"acp permission: Taskuary's own check of {cmd[:200] or tc.get('title') or 'a tool call'} failed, so it is refused - {e!r}")
+            return _no(params, str(tc.get('toolCallId') or ''), held, told, ctx, f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, "
+                       f"not the owner's: its check failed ({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+        return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
+    return lambda params: sure(lambda: permit(params), params)
 
 
 def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:

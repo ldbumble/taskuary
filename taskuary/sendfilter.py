@@ -50,17 +50,12 @@ def claude_servers() -> dict:
     return {k: v for k, v in out.items() if isinstance(v, dict)}
 
 
-_CODEX = [None, {}]          # (path, mtime, size) of the Codex config last parsed, and what it held
 def codex_servers() -> dict:
     "The owner's Codex MCP servers ([mcp_servers.*] in CODEX_HOME/config.toml). name -> its config."
-    try: import tomllib
-    except ImportError: import tomli as tomllib       # py3.10
+    from .config import toml_of
     p = Path(os.getenv('CODEX_HOME') or Path.home() / '.codex') / 'config.toml'
-    try:
-        # ...READ ONCE WHILE THE FILE STANDS AS IT WAS (a read route reads it on every poll): parsed again only when it changed
-        st = p.stat(); k = (str(p), st.st_mtime_ns, st.st_size)
-        if _CODEX[0] != k: _CODEX[:] = [k, {k2: v for k2, v in (tomllib.loads(p.read_text(encoding='utf-8')).get('mcp_servers') or {}).items() if isinstance(v, dict)}]
-        return {n: dict(v) for n, v in _CODEX[1].items()}
+    # ...parsed once per text (config.toml_of): the send filter's card read it whole on every read of its route (macOS CI)
+    try: return {k: v for k, v in (toml_of(p).get('mcp_servers') or {}).items() if isinstance(v, dict)}
     except (OSError, ValueError) as e:
         if p.exists(): logger.info(f'codex config not read for the send filter: {e}')
         return {}

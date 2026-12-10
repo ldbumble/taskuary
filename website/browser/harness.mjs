@@ -367,9 +367,11 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
     };
 
     // the server stopped and started again on the same home and port - an update, a crash - while the page stays open (stress-mixed-reload)
-    const restart = async ({ down = 0 } = {}) => {
+    // ...`before`: what is done while it is down (the press recorder puts the moment's store in place)
+    const restart = async ({ down = 0, before = null } = {}) => {
       await stopProcess(backend, quit);
       if (down) await delay(down);
+      if (before) await before();
       backend = loggedProcess(pythonExe, [path.join(here, "fixture_server.py")], { cwd: repository, env: backendEnv, stdio: ["ignore", "pipe", "pipe"] });
       await waitHttp(`${fixtureApi}/api/health`, backend, { "X-Taskuary-Token": token });
     };

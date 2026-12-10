@@ -119,7 +119,7 @@ class AnActThatFailsKeepsTheAnswerTests(unittest.TestCase):
         s = MemoryStore(); tid = Factory(s).task(title='Answer Ray about the rota', kind='general', status='in_progress')
         with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
         try:
-            with mock.patch('taskuary.wrapup.agent_reply', side_effect=RuntimeError('database is locked')), mock.patch('taskuary.hooks.judge_ended'):
+            with mock.patch('taskuary.wrapup.agent_reply', side_effect=RuntimeError('database is locked')):
                 sess._file('I checked the rota - Friday is free.\n[[TASKUARY-REPLY]]Hi Ray - Friday works.[[/TASKUARY-REPLY]]', [], _t.time())
             said = [c['Body'] for c in s.list_comments(tid)]
             self.assertTrue(any('Friday is free' in b for b in said), said)

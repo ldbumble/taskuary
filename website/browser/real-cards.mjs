@@ -55,14 +55,14 @@ await api("/api/fixture/outbox", {});
 const coding = walk === "emails" ? null : await api("/api/fixture/coding", { git: info.git, real: true, title: "Tax on the ledger totals" });
 await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3000);
 if (walk === "emails") {
-  const t = await api("/api/ingest/push", { channel: "email", subject: "Offsite logistics", from_name: "Gail Moreno", from_email: "gail@northwind.example", conversation_id: `conv-${name}-emails`,
+  const t = await api("/api/ingest/push", { wait: true, channel: "email", subject: "Offsite logistics", from_name: "Gail Moreno", from_email: "gail@northwind.example", conversation_id: `conv-${name}-emails`,
     body: "Hi Alex,\n\nTwo things for the March offsite, please - as two separate emails:\n- ask Ray Colton (ray.colton@northwind.example) for a quote for a bus for 40 people on March 12;\n- ask Erin Blake (erin.blake@northwind.example) to approve the $4,000 budget.\n\nThanks,\nGail" });
   console.log("push", JSON.stringify(t).slice(0, 160));
   await run(t.task_id, page, "Draft the two emails Gail asks for - one to Ray, one to Erin. No reply to Gail yet.", [/^Send$/, /^Send$/]);
 } else if (walk === "past") {
   // THE CHAT MOVES ON PAST A CARD (the owner, 2026-11-16: "The second a new prompt comes in, from manual or email, it should gray out the action
   // card but never move"): an email stands for his Send, he types a new line instead - it greys in place at once, the agent raises what still holds
-  const t = await api("/api/ingest/push", { channel: "email", subject: "Venue deposit", from_name: "Paula Vance", from_email: "paula@northwind.example", conversation_id: `conv-${name}-past`,
+  const t = await api("/api/ingest/push", { wait: true, channel: "email", subject: "Venue deposit", from_name: "Paula Vance", from_email: "paula@northwind.example", conversation_id: `conv-${name}-past`,
     body: ["Hi Alex,", "Can you email Omar Keller (omar.keller@northwind.example) to pay the $1,500 venue deposit for the offsite by Friday?", "Paula"].join("\n\n") });
   await run(t.task_id, page, "Draft the email to Omar that Paula asks for.", [{ line: "Make it $1,200 - Paula said the venue gave us a discount." }]);
 } else {

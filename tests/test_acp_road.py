@@ -234,6 +234,28 @@ def test_a_step_taskuary_refuses_is_told_to_the_agent_with_the_way_on():
     assert len(told) == 1 and told[0][0] == tid and way in told[0][1] and 'git push origin master' in told[0][1] and "Taskuary's own answer, not the owner's" in told[0][1]
 
 
+def test_a_check_of_taskuarys_that_breaks_is_a_no_that_says_so_with_the_way_on():
+    """The owner, 2026-12-09: "It says it can't do something but it can". A permission rule that raised, or a wait for his press that raised,
+    was refused bare (acp._permit, acp._asked): the adapter said "User refused permission", and the agent told him he had said no. Still a
+    no - an error is no yes - but logged, and heard as Taskuary's own: its check failed, why, nothing ran, the way on."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'coding', 'Status': 'open'}, 'owner')
+    call = {'toolCall': {'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': 'git push origin master'}},
+            'options': [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]}
+    def waits(tc, c): c['wait'] = 'a-token'; return gate.HELD, 'held for his press'
+    for rule, wait, cause in ((mock.Mock(side_effect=RuntimeError('the rules file\n could not be read')), None, 'the rules file could not be read'),
+                              (waits, mock.Mock(side_effect=OSError('the store was locked')), 'the store was locked')):
+        told, held, warned = [], {}, []
+        with mock.patch.object(gate, 'tool_call', rule), mock.patch.object(gate, '_pressed', wait or gate._pressed), \
+             mock.patch.object(gate.logger, 'warning', lambda m, *a, **k: warned.append(str(m))):
+            out = gate.answerer({'store': s, 'task_id': tid, 'cwd': HERE, 'sid': 'run1'}, held=held, told=told)(call)
+            if wait: assert isinstance(out, acp.Later), 'held: it waits at its call'; out = out.run(lambda: False)
+        assert out == {'outcome': 'selected', 'optionId': 'n'}, 'failing closed'
+        [said] = [x['words'] for x in told if x['tell']]
+        assert said == held['c'] and said.startswith("`git push origin master` was not run - Taskuary's own answer, not the owner's: its check failed "
+                                                     f"({cause}); nothing ran; ") and said.endswith('try it again or raise it as a card with propose'), said
+        assert any(cause.split()[-1] in w and 'refused' in w for w in warned), warned
+
+
 def test_the_automatic_rules_still_answer_first_and_never_reach_the_owner():
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'coding', 'Status': 'open'}, 'owner')

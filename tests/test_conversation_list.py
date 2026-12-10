@@ -40,8 +40,7 @@ class TheList(unittest.TestCase):
         self.brain = Brain()
         for p in [mock.patch.object(general.llm_mod, 'build_llm', side_effect=lambda *a, **k: self.brain),
                   mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli', 'label': 'Claude Code', 'model': ''}]),
-                  mock.patch('taskuary.agents.ready_brains', return_value=['claude']),
-                  mock.patch('taskuary.hooks.judge_ended', lambda *a, **k: None)]:
+                  mock.patch('taskuary.agents.ready_brains', return_value=['claude'])]:
             p.start(); self.addCleanup(p.stop)
         self.addCleanup(self.end)
 
@@ -636,6 +635,16 @@ class TheList(unittest.TestCase):
         from taskuary import chatlog
         self.assertEqual(chatlog.one_step({'k': 'said', 'text': 'Posted citeturn1view0.'})['text'], 'Posted.')
 
+    def test_a_kept_card_call_keeps_what_it_raised_for_its_row(self):
+        # the owner, 2026-12-09: a reply card's kept step read "Asked for your yes" - the step kept no `kind`, and the page read every kindless card as
+        # an approval; what a card call raised is kept with it, its draft's words never
+        from taskuary import chatlog
+        reply = chatlog.one_step({'k': 'tool', 'id': 'c1', 'name': 'mcp__taskuary__propose', 'status': 'completed',
+                                  'args': {'kind': 'reply', 'text': 'Thanks Erin, the plans are attached.', 'to': ['erin@northwind.example']}})
+        self.assertEqual(reply['args'], {'kind': 'reply'})
+        post = chatlog.one_step({'k': 'tool', 'id': 'c2', 'name': 'mcp__taskuary__propose', 'args': {'kind': 'post', 'network': 'linkedin', 'text': 'We shipped.'}})
+        self.assertEqual(post['args'], {'kind': 'post', 'network': 'linkedin'})
+
     def test_a_command_sent_as_its_words_over_acp_is_kept_for_its_row(self):
         # codex-acp sends an exec's command as the words it runs ["powershell.exe", "-Command", "..."]: kept as a string only, the row read "Ran a command"
         call = lambda i, cmd: {'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'execute', 'title': 'x', 'rawInput': {'command': cmd}}
@@ -659,8 +668,9 @@ class TheList(unittest.TestCase):
         self.assertIn(f'm:{mid}', [x['id'] for x in self.list()['pending']])
         self.brain.delay = 0; self.rest()
         got = self.list(); ids = [x['id'] for x in got['items']]
-        # ...unanswered when the turn ended, it is what the turn owes: its agent is woken once with it (turnend.owes), and that turn hears it
-        self.assertEqual((got['pending'], ids[-2], got['items'][-1]['kind']), ([], f'm:{mid}', 'turn'))
+        # ...it stands under the turn it came in under; the turn it starts is its arrival's own (ingest._pass_general), never one Taskuary
+        # starts for what a turn "owes" (the owner, 2026-12-09)
+        self.assertEqual((got['pending'], ids[-1]), ([], f'm:{mid}'))
         self.say('And that?', 'l-two'); self.rest()
         self.assertEqual([x['id'] for x in self.list()['items']][:len(ids)], ids)                       # ...and it did not move
 
@@ -681,9 +691,9 @@ class TheList(unittest.TestCase):
         self.assertEqual([x['id'] for x in got['items'] if x['kind'] == 'turn'], turn, self.kinds(got))   # the turn keeps its name
         self.assertEqual(got['items'][-1]['id'], f'm:{mid}')                                              # ...and the reply stands after it
 
-    def test_a_coding_run_that_left_without_finishing_says_so_last_in_its_chat(self):
-        """Decided 2026-11-12: a stopped coding task said it on its header chip ("agent stopped") and its rail row (cut by the row's width),
-        and its chat said nothing of the run. The task's own sentence - the one the row reads - is the chat's last line."""
+    def test_a_coding_run_that_ended_says_nothing_of_an_unfinished_job_in_its_chat(self):
+        """The owner, 2026-12-09, of "ran on this and left without finishing it": "we should never ever have that". A session that ended is
+        over: its chat adds no line that judges its job, and its task reads done."""
         from taskuary import funnel
         s = self.s
         tid = s.create_task({'Title': 'Comment the totals', 'Kind': 'coding', 'Assignee': 'agent:coding', 'Status': 'open'}, 'o')
@@ -691,9 +701,8 @@ class TheList(unittest.TestCase):
                        'BodyText': 'Could someone comment the totals function?', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Status': 'routed'})
         self.assertNotIn('note', [x['kind'] for x in conversation.items(s, tid)['items']])           # nothing ran: nothing to say
         s.add_transcript(tid, 'sess-1', 'the agent said things', agent='coding')
-        last = conversation.items(s, tid)['items'][-1]
-        self.assertEqual((last['kind'], last['text']), ('note', funnel.idle_state(s, tid)['line']))
-        self.assertIn('left without finishing', last['text'])
+        self.assertNotIn('note', [x['kind'] for x in conversation.items(s, tid)['items']])
+        self.assertNotIn('without finishing', funnel.idle_state(s, tid)['line'])
 
     def test_two_emails_raised_with_no_call_held_each_stand_where_they_were_raised_and_each_press_settles_its_own(self):
         """The owner, 2026-11-16: two emails "should wait on each approval step". A live agent's call is held at its card, so it raises the
@@ -823,8 +832,8 @@ class TheList(unittest.TestCase):
         self.assertEqual([(c['review'], c['status'], c.get('was', {}).get('text')) for c in turns[-2]['cards']], [(rid - 1, 'approved', None), (rid, 'passed', 'Hi Gail, which date? Alex')])
         self.assertEqual(turns[-1]['cards'], [])
         self.brain.delay = 0; self.rest()                   # ...and it stays greyed there when the turn ends: nothing comes back by itself (2026-11-26)
-        turns = [x for x in self.list()['items'] if x['kind'] == 'turn']      # ...its agent woken once with it, never answered (turnend.owes): no card of that
-        self.assertEqual([[(c['review'], c['status']) for c in t['cards']] for t in turns[-3:]], [[(rid - 1, 'approved'), (rid, 'passed')], [], []])
+        turns = [x for x in self.list()['items'] if x['kind'] == 'turn']      # ...and no turn is started over it
+        self.assertEqual([[(c['review'], c['status']) for c in t['cards']] for t in turns[-2:]], [[(rid - 1, 'approved'), (rid, 'passed')], []])
 
     def test_a_reply_owed_with_no_words_is_no_card_whatever_its_record_says(self):
         """The owner, 2026-11-27: "Agents don't just draw boxes unless it needs approval to send email? why would it draw anything before that."
@@ -910,21 +919,6 @@ class TheList(unittest.TestCase):
         self.assertEqual([(c['review'], c['status']) for c in got[-1]['cards']], [(rid2, 'pending')])
         self.assertEqual([x['kind'] for x in got][-4:], ['turn', 'arrival', 'line', 'turn'])
 
-    def test_a_task_called_by_his_whole_sentence_takes_the_name_its_agent_gives_it_once(self):
-        """The walks, 2026-11-18: a task made in New was called by the owner's whole sentence on the rail ("Fix the rounding bug in the
-        northwind/ledger totals that is failing CI. My checkout is at…"). Its agent names it in its turn's summary, and a title that is still
-        his sentence takes that name - once: a name it already has, or one he gave, stands."""
-        from taskuary import selfclose
-        ask = 'Find three caterers in Boston for about forty people in March, with prices per head and minimums, and put them in a sheet.'
-        tid = self.tid = self.s.create_task({'Title': general.title_of(ask), 'Summary': ask, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
-        general.own_title(self.s, tid, ask)            # made from his words, as New and the Assistant make it
-        mark = lambda name: f'Three found. {selfclose.SUMMARY_OPEN}{{"name": "{name}", "about": "", "did": "Three caterers.", "on_you": []}}{selfclose.SUMMARY_CLOSE}'
-        self.brain.said = {1: mark('Boston caterers for March'), 2: mark('Caterers, second name')}
-        self.say('Go.', 'l-one'); self.rest()
-        self.assertEqual(self.s.get_task(tid)['Title'], 'Boston caterers for March')
-        self.say('Add one more.', 'l-two'); self.rest()
-        self.assertEqual(self.s.get_task(tid)['Title'], 'Boston caterers for March', 'named once: a name it has stands')
-
     def test_the_turn_that_takes_what_waited_is_at_work_from_its_take(self):
         """Windows CI, 2026-11-21 (flaky for days, worse on a loaded runner): his second line waited behind a turn; the next turn took it off
         the box, and the turn before let go of its start (answered: nothing waits) before the new one read busy - for that beat nothing was at
@@ -964,11 +958,11 @@ class TheList(unittest.TestCase):
             self.brain.delay = 0
             self.assertTrue(filed.wait(30))
             reads = [self.list() for _ in range(2)]                                        # ...its answer filed, its session not let go
-            # ...both agree: at work again, as the mail it owes woke its agent once (turnend.owes), the mail by the box until that turn hears it
-            self.assertEqual([(g['working'], [p['id'] for p in g['pending']], g['items'][-1]['kind']) for g in reads], [(True, [f'm:{mid}'], 'turn')] * 2)
+            # ...both agree: the mail by the box until the turn has let go
+            self.assertEqual([([p['id'] for p in g['pending']], g['items'][-1]['kind']) for g in reads], [([f'm:{mid}'], 'turn')] * 2)
             go.set()
         self.rest(); got = self.list()
-        self.assertEqual((got['pending'], got['items'][-2]['id'], got['items'][-1]['kind']), ([], f'm:{mid}', 'turn'))
+        self.assertEqual((got['pending'], got['items'][-1]['id']), ([], f'm:{mid}'))
 
     def test_a_turn_he_stopped_lets_go_of_only_its_own_start(self):
         """Windows CI, 2026-11-21: he stopped a turn with a line waiting; the stopped turn's start let go of every line's mark, and until the
@@ -1217,11 +1211,11 @@ class TheList(unittest.TestCase):
         from taskuary import selfclose
         self.say('Suggest two.', 'l-one'); self.rest()
         up, go, cut = threading.Event(), threading.Event(), []
-        real = selfclose.take_marks
+        real = general.GeneralSession._steer         # ...as the turn begins, before its record says it is at work
         def coming_up(*a, **k):
             if not up.is_set(): up.set(); cut.extend(general.keep_cut_turns(self.s)); go.wait(5)      # the next start reads the disk here
             return real(*a, **k)
-        with mock.patch.object(selfclose, 'take_marks', coming_up):
+        with mock.patch.object(general.GeneralSession, '_steer', coming_up):
             self.say('Compare both in detail.', 'l-two', wait=False)
             self.assertTrue(up.wait(5)); go.set()
             self.rest()
@@ -1243,7 +1237,7 @@ class TheList(unittest.TestCase):
         def turn():
             try: old.send_prompt('Compare both venues on price.', echo=False)
             except Gone: pass
-        with mock.patch.object(selfclose, 'take_marks', coming_up):
+        with mock.patch.object(general.GeneralSession, '_steer', coming_up):
             t = threading.Thread(target=turn, daemon=True); t.start()
             self.assertTrue(up.wait(5)); go.set(); t.join(5)
         old.alive = False; terminal.SESSIONS.pop(old.sid, None); general.drop_session(self.tid); general.answered(self.tid, every=True)
@@ -1259,8 +1253,8 @@ class TheList(unittest.TestCase):
         self.brain.delay = HOLD
         # ...its first words written while the turn's start is still being set up (CI on macOS, 0.4.0.27): busy from the hand-over, the start
         # named its provider later by drawing its trace again from nothing - and the words already said went, from the chat and from disk
-        said, take = threading.Event(), selfclose.take_marks
-        with mock.patch.object(selfclose, 'take_marks', lambda *a, **k: said.wait(10) and take(*a, **k)):
+        said, take = threading.Event(), general.GeneralSession._steer
+        with mock.patch.object(general.GeneralSession, '_steer', lambda *a, **k: said.wait(10) and take(*a, **k)):
             self.say('Compare both in detail.', 'l-two', wait=False)
             self.assertTrue(until(lambda: getattr(general.session_for(self.tid), 'busy', False)))
             ses = general.session_for(self.tid)
@@ -1312,9 +1306,9 @@ class TheList(unittest.TestCase):
         self.assertEqual(verdicts.in_words({'skill': 'vendor-review', 'path': '/home/alex/notes/vendor-review.md', 'steps': [1, 2]}),
                          'skill: vendor-review, path: vendor-review.md')                    # words: no JSON, no folder of his
         rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'write skill',
-                                 'NextStep': 'tell Gail it is up'})          # ...a step of its own follows his press (card.carries_on)
+                                 'NextStep': 'tell Gail it is up'})          # ...its agent's own card, no call waiting at it (verdicts.told)
         self.s.decide_review(rid, 'approved', '{}', 'owner')          # ...the press: its card's event is what the woken turn is told
-        self.assertTrue(general.approved(self.s, self.tid, 'Approve', 'write skill - skill: vendor-review', review=rid))
+        self.assertTrue(verdicts.told(self.s, self.s.get_review(rid)))
         self.at_work()
         self.say('And tell Gail.', 'l-two', wait=False)
         def check():
@@ -1418,29 +1412,74 @@ class TheList(unittest.TestCase):
         self.assertIsNone(self.list()['hold'])
         self.assertTrue(any('Harbour Room' in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
 
-    def test_a_trust_whose_hand_over_ended_before_the_press_answered_leaves_no_row_starting(self):
-        """CI, 2026-12-09, about one run in three: Trust handed an outsider's mail to the agent, its turn was heard, answered and over before
-        the press put up the row its turn stands starting in - and that row, put up after it, read starting with nothing behind it, the task
-        at work for good. The row goes up before the hand-over, which takes it over."""
+    def _trust(self, tid, inline=True, then=None):
+        """His Trust press on task `tid` - the press's answer. `inline`: its starts run in line, the order fixed (else on their threads, as live,
+        and `then` - what the press must come to - is waited on with the process boundary still in place)."""
+        from contextlib import nullcontext
         from fastapi.testclient import TestClient
         from taskuary import ingest, server
-        s = self.s
+        start = general.start_session
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
+             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext(), mock.patch.object(ingest, 'PASS_GATHER', 0):
+            r = TestClient(server.app).post(f'/api/tasks/{tid}/trust')
+            self.assertEqual(r.status_code, 200, r.text)
+            if then: self.assertTrue(until(then), self.kinds())
+        return r.json()
+
+    def _ended(self, tid, words, n):
+        """Trust's turn ran on what was held and ended: the agent heard `words`, answered, and no row reads starting or working with nothing
+        behind it - read at once, never left to a later pass that may not come (rule 4, no dead ends)."""
+        self.assertTrue(any(words in x for x in self.brain.calls[n:]), [x[-300:] for x in self.brain.calls[n:]])
+        rows = [r['State'] for r in self.s.cx.execute("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL", (tid,))]
+        self.assertTrue(rows and rows[-1] == 'done' and not set(rows) & set(turnend.LIVE), rows)
+        self.assertFalse(general.working(self.s, tid)); self.assertIsNone(self.list()['hold'])
+
+    def test_trust_starts_a_turn_on_what_was_held_and_it_ends_every_time(self):
+        """The owner, 2026-12-09: "i feel like trust button still does not work". His presses lifted the hold, the held mail was handed over - and
+        no answer came, the chat reading working for good: the press put up a row "starting" after the hand-over, for a turn that had already
+        answered, and nothing ended it (CI: 1 run in 3). Thirty presses, on a fresh task a stranger's mail made and on its thread an outsider
+        then joined: each runs one turn on what was held, and ends."""
+        for i in range(30):
+            tid = self.tid = self.s.create_task({'Title': f'A quote for the offsite {i}', 'Kind': 'general', 'Status': 'open'}, 'router')
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'q{i}', 'ConversationId': f'conv-q{i}', 'Channel': 'email', 'Subject': 'Offsite quote',
+                                'Status': 'routed', 'FromName': 'Paula Vance', 'FromEmail': f'paula@vendor{i}.example', 'BodyText': f'Our quote {i} is 900 for 40 people.'})
+            self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+            self.assertEqual(self._trust(tid)['started'], 'started')
+            self._ended(tid, f'Our quote {i} is 900', n)
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'o{i}', 'ConversationId': f'conv-q{i}', 'Channel': 'email', 'Subject': 'Re: Offsite quote',
+                                'Status': 'routed', 'FromName': 'Omar Keller', 'FromEmail': f'omar@other{i}.example', 'BodyText': f'Room {i} is free on March 12.'})
+            self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+            self.assertEqual(self._trust(tid)['started'], 'handed')
+            self._ended(tid, f'Room {i} is free', n)
+            self.end()
+
+    def test_trust_on_a_task_whose_agent_idled_out_starts_it_again_and_it_answers(self):
+        """The owner's live audit, 2026-12-09: Trust on a task whose agent had closed quietly between turns (general.idle_out); the mail was handed
+        over and nothing answered until the next day. The press starts the same run again, it answers, and nothing is left at work."""
         self.say('What do you suggest?'); self.rest()
-        s.add_message({'TaskId': self.tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'Subject': 'Re: Offsite venue', 'Status': 'routed',
-                       'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
-                       'BodyText': 'See below.\n\n> The Harbour Room is free on March 12 for 40 people.'})
-        self.assertTrue(self.list()['hold'])
-        n, start, real = len(self.brain.calls), general.start_session, ingest.hand_unheard
-        def hand_unheard(st, tid, *a, **k):         # ...the hand-over's turn is over before the press goes on
-            r = real(st, tid, *a, **k)
-            self.assertTrue(until(lambda: len(self.brain.calls) > n and not general.working(st, tid, True)), self.kinds())
-            return r
-        with mock.patch.object(server, 'store', s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
-             mock.patch('taskuary.ingest._spawn', lambda f, *a, **k: f(*a, **k)), mock.patch.object(ingest, 'hand_unheard', hand_unheard):
-            r = TestClient(server.app).post(f'/api/tasks/{self.tid}/trust')
-            self.assertEqual((r.status_code, r.json().get('started')), (200, 'handed'), r.text)
-        self.rest()
-        self.assertEqual([st for k, st in self.kinds() if k == 'turn'], ['done', 'done'])
+        sid = general.session_for(self.tid).sid
+        self.assertTrue(general.session_for(self.tid).idle_out(time.time() + 10 ** 6)); self.assertTrue(general.idled(self.tid, self.s))
+        self.s.add_message({'TaskId': self.tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'Subject': 'Re: Offsite venue',
+                            'Status': 'routed', 'FromName': 'Omar Keller', 'FromEmail': 'omar@other.example', 'BodyText': 'We can host you on March 12.'})
+        self.assertTrue(self.list()['hold']); n = len(self.brain.calls)
+        self.assertEqual(self._trust(self.tid)['started'], 'handed')
+        self._ended(self.tid, 'host you on March 12', n)
+        self.assertEqual(general.session_for(self.tid).sid, sid, 'the same run, started again')
+
+    def test_trust_where_no_agent_can_start_says_why_on_the_task_with_the_way_on(self):
+        """A Trust whose start cannot run (no AI here) is never "You trusted the sender" over nothing: on a coding task the press's own start broke
+        in a bare thread and nothing said so. Every kind starts as an arrival's does, and a start that fails is said with its retry."""
+        for kind in ('general', 'coding'):
+            tid = self.tid = self.s.create_task({'Title': f'Fix the totals {kind}', 'Kind': kind, 'Status': 'open'}, 'router')
+            self.s.add_message({'TaskId': tid, 'ExternalId': f'c-{kind}', 'ConversationId': f'conv-{kind}', 'Channel': 'email', 'Subject': 'Totals',
+                                'Status': 'routed', 'FromName': 'Ray Colton', 'FromEmail': f'ray@{kind}.vendor.example', 'BodyText': 'The totals are off by a cent.'})
+            self.assertTrue(self.list()['hold'])
+            with mock.patch.object(general, 'provider_options', return_value=[]), mock.patch('taskuary.capabilities.has_ai', return_value=False), \
+                 mock.patch('taskuary.agents.ready_brains', return_value=[]), mock.patch('taskuary.agents.cli_ready', return_value=False), \
+                 mock.patch('taskuary.agents.coding_ready', return_value=False):
+                said = lambda: [c['Body'] for c in self.s.list_comments(tid) if c.get('Actor') in ('router', 'assistant')]
+                self._trust(tid, inline=False, then=lambda: any("couldn't start" in x and 'connect' in x and 'trying again' in x for x in said()))   # why, and the way on
+            self.assertFalse(general.working(self.s, tid), (kind, self.kinds()))
 
     def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):
         """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. The pass at rest a write
@@ -1540,8 +1579,8 @@ class TheList(unittest.TestCase):
         self.assertEqual((tool['turn'], tool.get('said')), (asked['id'], None), tool)
 
     def test_the_agents_markers_never_reach_the_list(self):
-        block = f'{selfclose.SUMMARY_OPEN}{{"about": "", "did": "Looked at both.", "on_you": []}}'
-        self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}{selfclose.SUMMARY_CLOSE}'), 'Both are free in March.')
+        block = f'[[TASKUARY-SUMMARY]]{{"about": "", "did": "Looked at both.", "on_you": []}}'
+        self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}[[/TASKUARY-SUMMARY]]'), 'Both are free in March.')
         self.assertEqual(conversation.clean(f'Both are free in March.\n\n{block}'), 'Both are free in March.')       # an opening marker with no close
         self.assertEqual(conversation.clean(block), 'Looked at both.')                                               # only the block: its own sentence, once
 
@@ -1717,7 +1756,7 @@ def test_a_turn_says_each_messages_opener_once():
     from taskuary.conversation import _said, said_once
     lead = 'Paula says the leadership meeting moved up.'
     steps = [{'k': 'said', 'text': f"{lead} I'll update the draft."}, {'k': 'tool', 'name': 'Read'}, {'k': 'said', 'text': f'{lead}  Checking the deck.'}]
-    st = _said(steps, f'{lead} The summary and deck are ready.', seen := set())
+    st = _said(steps, seen := set())
     assert [x.get('text') for x in st] == [f"{lead} I'll update the draft.", None, 'Checking the deck.']
     assert said_once(f'{lead} The summary and deck are ready.', seen) == 'The summary and deck are ready.'
     assert said_once(lead, seen) == lead, 'nothing else to say: kept whole'
@@ -1751,24 +1790,6 @@ def test_a_refusal_of_a_plumbing_call_reaches_the_agent_only():
         {'type': 'tool_call', 'name': 'mcp__taskuary__tick', 'detail': {'tool_call_id': 'c2', 'args': {'item': '1'}}}])
     assert all(machinery(s) for s in steps) and _said(steps) == [], steps
     assert not machinery({'k': 'error', 'text': 'the turn failed'})
-
-
-def test_an_answer_its_messages_streamed_as_steps_is_drawn_once():
-    """Design round 6, D2 (the Claude CLI walk): one 11 s turn drew its answer two to three times. Its messages streamed as steps - one cut
-    mid-word by a line he typed ("...the same correction. The Q", then "Paula's address is ...") - and the answer joined them; every step
-    that was not the whole answer stayed, and the answer lost its opener as "said already". The answer's words are drawn once, as the answer;
-    a message that was the working before it stays a step."""
-    from taskuary.conversation import _said, said_once
-    p1 = "I haven't changed anything yet. Gail's file says headcount is 212, and Paula's email says 214."
-    p2, p3 = 'If it is 214, the per-head figures change, and the drafts would need the same correction. The Q', "Paula's address is paula@northwind.example."
-    body = f'{p1}\n\n{p2}\n\n{p3}\n\nIs headcount 212 or 214?'
-    for steps in ([{'k': 'said', 'text': f'{p1}\n\n{p2}'}, {'k': 'said', 'text': p3}],             # one message a step (agents.ACPSteps)
-                  [{'k': 'said', 'text': f'{p1}\n\n{p2}{p3}'}]):                                   # ...and a record from before that split them
-        st = _said(steps, body, seen := set())
-        assert [x['text'] for x in st] == ([] if len(steps) == 2 else [f'{p2}{p3}']), st
-        assert said_once(body, seen) == body, 'the answer keeps its own opener'
-    st = _said([{'k': 'said', 'text': 'Reading the vendor page first.'}, {'k': 'tool', 'name': 'Read'}, {'k': 'said', 'text': f'{p1}\n\nThe sign-ups each need a browser.'}], p1, set())
-    assert [x.get('text') for x in st] == ['Reading the vendor page first.', None, 'The sign-ups each need a browser.'], 'the working stays; the answer is said once'
 
 
 def test_a_lists_number_is_no_sentence_said_twice():

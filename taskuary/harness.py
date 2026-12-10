@@ -503,6 +503,7 @@ def general_args() -> list:
 def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '') -> dict:
     """opencode.json for a card: the card as its one provider - in the API its kind speaks, Anthropic's Messages or chat completions - its
     models with the efforts the gears ask for, and its own roads out closed (sharing, auto-update) - the rest is closed by its environment (row)."""
+    from .agenttools import HELD_FOR
     opts = {'baseURL': base, 'apiKey': f'{{env:{KEY_ENV}}}'}
     npm, effort = ('@ai-sdk/anthropic', 'effort') if t == 'anthropic' else ('@ai-sdk/openai-compatible', 'reasoningEffort')
     # ...each model once as itself and once per effort (oc_name), so a gear is a model name - the one thing its command line takes
@@ -515,6 +516,9 @@ def opencode_config(name: str, base: str, model: str, strong: str, chosen: str =
             'enabled_providers': ['card'],     # no other provider is loaded
             'tools': {'websearch': False},     # its web search goes to Exa: Taskuary's own web tools search through the card instead
             'share': 'disabled',               # session sharing uploads to opencode.ai
+            # ...a call of Taskuary's waits at its card as long as his press may take (agenttools.HELD_FOR, as Codex's tool_timeout_sec and
+            # Claude's MCP_TOOL_TIMEOUT say it): its own MCP timeout would end the call under the card
+            'experimental': {'mcp_timeout': HELD_FOR * 1000},
             'autoupdate': False}               # the update check
 
 

@@ -67,6 +67,12 @@ def _prop(k: str, kind: str, sample) -> dict:
     from .docsync import _COUNTS
     p = dict(_JSON.get(kind) or {'type': 'integer' if k in _COUNTS or (isinstance(sample, int) and not isinstance(sample, bool)) else 'number'})
     return {**p, 'description': f'e.g. {json.dumps(sample, ensure_ascii=False)}'} if sample not in (None, '', {}, []) else p
+# A WRITE TO MANY IS ONE CALL, AS propose'S IS (his live app, 2026-12-09: "For approval to delete something it asks 20 times" - each
+# operation took one target, so twenty deletes were twenty calls, each its own card holding its agent): every tool that writes takes `items`,
+# propose's own (agenttools.ITEMS), and one call with them is the one list card, one press (locked rule 8)
+def _many(name: str) -> tuple:
+    from .agenttools import ITEMS
+    return (('items', ITEMS),) if writes(name) else ()
 @lru_cache(maxsize=None)
 def spec(name: str) -> tuple:
     "(what tool `name` does, its input schema) - generated: a modelled operation's from its model, an executor's from its own fields."
@@ -75,19 +81,24 @@ def spec(name: str) -> tuple:
     from .reports import card_of
     if (op := _op(name)):
         does, schema = op[1].operation(op[2])
-        own = {k: v for k, v in (('region', {'type': 'string'}), ('connector_id', CONNECTOR)) if k not in schema['properties']}
+        own = {k: v for k, v in (('region', {'type': 'string'}), ('connector_id', CONNECTOR), *_many(name)) if k not in schema['properties']}
         title = (by_type(card_of(op[0])) or {}).get('title') or op[0]
         return f"{title} {op[2].replace('_', ' ')}: {_does(does)}" + (f' {PRESS}' if writes(name) else ''), {**schema, 'properties': {**schema['properties'], **own}}
     does, fields = tool_fields(name)
     title = (by_type(card_of(name)) or {}).get('title') or str(card_of(name) or name)
     said = _does(does) or name.replace('_', ' ')
     return (f'{title}: {said}' + (f' {PRESS}' if writes(name) and PRESS not in said else ''),
-            {'type': 'object', 'properties': {**{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR}, 'required': []})
+            {'type': 'object', 'properties': {**dict(_many(name)), **{k: _prop(k, kind, s) for k, kind, s in fields}, 'connector_id': CONNECTOR}, 'required': []})
 
 
 def taken(name: str, args: dict) -> dict:
-    "Tool `name`'s call `args` as its executor takes it (server.tool_run): its type, and a modelled operation's own fields under its model's call."
+    """Tool `name`'s call `args` as its executor takes it (server.tool_run): its type, and a modelled operation's own fields under its model's call -
+    a write's `items` each what its own call holds beyond the one they share."""
     a = dict(args or {})
+    if _many(name) and isinstance(its := a.pop('items', None), list):
+        each = [taken(name, {**a, **it}) for it in its if isinstance(it, dict)]
+        base = {k: v for k, v in taken(name, a).items() if all(x.get(k) == v for x in each)}
+        return {**base, 'items': [{k: v for k, v in x.items() if k not in base} for x in each]}
     if not (op := _op(name)): return {**a, 'type': name}
     mine = {k: a.pop(k) for k in ('connector_id', 'region') if k in a and k not in op[1].operation(op[2])[1]['properties']}
     return {**op[1].call(op[2], a), **mine, 'type': op[0]}
@@ -115,12 +126,13 @@ def entry(name: str, cards=()) -> dict:
             'annotations': ANNOTATIONS['propose' if writes(name) else 'reach'], '_meta': {'anthropic/alwaysLoad': True}}
 
 
-def search(q: str, cards, most: int = 8) -> list:
+def search(q: str, cards, most: int = 40) -> list:
     """The modelled operations `q` asks for on `cards` - by name whole, else by its words in an operation's name (every word, then most of
-    them), the ones that only read first - at most `most`. [] where no card of `cards` is a modelled one."""
+    them, the shortest name first: a write stands where its words put it, never behind the reads) - at most `most`. [] where no card of
+    `cards` is a modelled one."""
     have = {t for _, kinds in cards for t in kinds if t in MODELLED}
     if not have or not (ws := [w for w in re.findall(r'[a-z0-9]+', str(q or '').lower()) if len(w) > 2 and w not in have]): return []
     if known(n := str(q or '').strip().lower()) and type_of(n) in have: return [n]
     score = lambda n: sum(w in n for w in ws)
-    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), writes(n), len(n)))
+    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
     return hits[:most]

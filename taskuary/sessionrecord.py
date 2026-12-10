@@ -82,7 +82,8 @@ def _target(args) -> str:
 # a step line is built from, each cut short, and an edit's own before/after - never a tool's output
 ARG_N, EDIT_N = 300, 20000
 # ...and `name`: which of his skills, routines or people a Taskuary tool was asked for is what its line says (walk 26, 2026-11-27: "read your skills")
-_ARG_KEYS = _TARGET_KEYS + ('glob', 'title', 'dir_path', 'directory', 'q', 'search_term', 'regex', 'notebook_path', 'name', 'skill', 'routine')
+# ...and a card's `kind` and `network`: its line is said by what it raised (the owner, 2026-12-09: a kept reply card's step read "Asked for your yes")
+_ARG_KEYS = _TARGET_KEYS + ('glob', 'title', 'dir_path', 'directory', 'q', 'search_term', 'regex', 'notebook_path', 'name', 'skill', 'routine', 'kind', 'network')
 
 
 def _args(a: dict) -> dict: return {k: _cut(v, ARG_N) for k, v in a.items() if k in _ARG_KEYS and isinstance(v, str) and v.strip()}
@@ -581,12 +582,13 @@ def _cut_said(text) -> str:
     """A failed call's words, cut in what happened and never across the agent's next-step line after it (the UI judge, 2026-11-18: cut at
     400 characters, a 395-character refusal ended "...on the task. Nex…" in the owner's note, its step no longer a line the page leaves out).
     The step's line starts after a line break or the app's own mark for one (agenttools.LINE_MARK, as agents._result_text joins them)."""
-    from .agenttools import LINE_MARK, NEXT_STEP, STEP_MAX, WHAT_MAX
+    from .agenttools import LINE_MARK, NEXT_STEP, NOT_DONE, STEP_MAX, WHAT_MAX
     s = str(text or '').strip()
+    most = WHAT_MAX + len(NOT_DONE) + 1            # ...what a refusal keeps of what happened (agenttools.refusal), under the words it leads with
     for sep in (f'\n{NEXT_STEP}', f'{LINE_MARK}{NEXT_STEP}'):
         head, at, step = s.rpartition(sep)
-        if at: return _cut(head, WHAT_MAX + 1) + at + _cut(step, STEP_MAX + 1)
-    return _cut(s, WHAT_MAX + 1)
+        if at: return _cut(head, most) + at + _cut(step, STEP_MAX + 1)
+    return _cut(s, most)
 
 
 def trace_steps(trace: list) -> list:

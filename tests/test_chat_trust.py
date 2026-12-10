@@ -143,11 +143,13 @@ def test_the_owner_must_answer_after_them_in_the_dm():
     _mine(s, 'slack:dm'); mid = _dm(s, 'slack:dm', 'Ray Colton')
     assert senders.known(s, _msg('Ray Colton', 'slack:dm'), exclude_mid=mid)[0]
 
-def test_vouching_trusts_only_the_task_s_opener():
+def test_vouching_trusts_everyone_who_wrote_on_the_task_and_no_one_else():
+    # the owner, 2026-12-09: "i click it and then it comes back again" - the press is his yes to every person on the task so far, not its opener alone
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'slack'}, 'r')
     _line(s, 'slack:g', 'U1', tid=t); _line(s, 'slack:g', 'U2', tid=t)
     origin.raise_to(s, t, 'trusted', 'owner')
-    assert s.trusted_sender('slack', 'u1') and not s.trusted_sender('slack', 'u2')
+    _line(s, 'slack:g', 'U3', tid=t)
+    assert s.trusted_sender('slack', 'u1') and s.trusted_sender('slack', 'u2') and not s.trusted_sender('slack', 'u3')
 
 def _rows(s, ch): return s._rows(f"SELECT FromName, FromEmail, MailMetaJson FROM message WHERE Channel='{ch}' ORDER BY MessageId")
 def _is_dm(r): return '"dm": true' in (r['MailMetaJson'] or '')
@@ -452,7 +454,7 @@ def test_trust_on_a_held_reply_task_starts_the_agent_that_writes_the_reply():
     t = s.create_task({'Title': 'What is the total?', 'Kind': 'reply', 'Source': 'whatsapp'}, 'router')
     mid = s.add_message({'TaskId': t, 'Channel': 'whatsapp', 'ConversationId': f'wa:g-{t}', 'SourceName': 'Gail Moreno', 'FromName': 'Gail Moreno',
                          'BodyText': 'Alex, what is the total on the March invoice?', 'Status': 'routed'})
-    rid = s.add_review({'TaskId': t, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
+    s.tag_task(t, ingest.REPLY_TAG, on=True, actor='t')          # a reply owed: the task's own fact, no card filed for it
     s.tag_task(t, ingest.HOLD_TAG, on=True, actor='t')
     # ...the app's own store is shared by every test in the run: one before it left "start by itself" off (CI, 2026-11-13: started '' - the
     # task said "Starting an agent by itself is switched off"), so the switch this start goes through is set here, as the owner's default
@@ -463,7 +465,7 @@ def test_trust_on_a_held_reply_task_starts_the_agent_that_writes_the_reply():
             got = c.post(f'/api/tasks/{t}/trust').json()
         assert got['started'] == 'started', got
         assert [x[0][0].__name__ for x in spawn.call_args_list] == ['_auto_general'] and spawn.call_args[0][2] == t
-        assert s.get_task(t)['Kind'] == 'general' and s.get_review(rid)['Status'] == 'pending'       # the agent's to fill, for his Send
+        assert s.get_task(t)['Kind'] == 'general' and s.task_has_tag(t, ingest.REPLY_TAG)            # the agent's to write, for his Send
     finally:
         turnend.unstart(s, t)
         if was is not None: s.set_setting('general_auto_enabled', was, 't')

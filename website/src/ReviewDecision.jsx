@@ -13,7 +13,7 @@ import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
 import { SIG, actionFor, asLeft, boxWords, cardOf, changed, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, postWords, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
-import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
+import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard, HANDING } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
 import { withSignature, withoutSignature } from "./signature.js";
 import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
@@ -508,7 +508,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const changeTexts = (done && receiptOf(r)?.texts) || proposal?.texts || [];
   const sp = wentNow ? { ...sentCardOf(r, WENT.includes(r.Status) ? "" : value), ...(went || {}) } : null;
   // ...settled by his press wherever it came from, as the newest read of the page has it (viewOf), though this card's own row is a read behind
-  const over = !wentNow && !done && (r.Status !== "pending" || !["pending", "pressed"].includes(viewOf(r).state));
+  const over = !wentNow && !done && !isOpen(r);
   const shut = wentNow || !!done || over;                 // its words stand as they went: nothing to edit
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
   const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
@@ -716,9 +716,13 @@ export function OpenPage({ tid }) {
     style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2, fontWeight: 600 }}>{going ? "Opening the page…" : "Open the page"}</a>
     {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> ({err})</span>}</>;
 }
+// ...AND THE LINE HOLDS THE ROOM OF BOTH THINGS IT CAN SAY (the rule check, 2026-12-10, 1000 px: at his Hide "open beside this card" became the
+// longer "not open on your screen", wrapped onto a row more, and the card grew 156 -> 174 px): the other one lies unseen in the same cell
 export function PageLine({ fill, tid }) {
-  const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open);
-  return <span data-tq-page-line={open ? "open" : "closed"}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>;
+  const open = pageOpen(React.useContext(PageCtx)), w = pageWhy(fill, open), o = pageWhy(fill, !open), end = fill ? " or fill it in securely, then press I'm done." : "";
+  return <span data-tq-page-line={open ? "open" : "closed"} style={{ display: "grid" }}>
+    <span style={{ gridArea: "1 / 1" }}>{w.head}{!open && <OpenPage tid={tid} />}{w.tail}{fill && <> <FillLink tid={tid} />, then press I'm done.</>}</span>
+    <span aria-hidden="true" style={{ gridArea: "1 / 1", visibility: "hidden" }}>{o.head}{open ? "Open the page" : ""}{o.tail}{end}</span></span>;
 }
 
 // THE WAY TO THE FILL PAGE, ON THE SIGN-IN'S OWN CARD (pagestep `fill`; the card gallery, 2026-11-25: it was a chat line over the card, the step

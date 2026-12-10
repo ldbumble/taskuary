@@ -11,19 +11,12 @@ from taskuary.store import MemoryStore
 def agent_task(s, summary=None):
     tid = s.create_task({'Title': 'Post the safety numbers', 'Kind': 'general', 'Status': 'in_progress'}, 't')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Wrote the post.')
-    if summary is not None: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
     return tid
 
 
 def lit(s, tid):
     def no_model(*a, **kw): raise AssertionError('no model reads an agent task')
     return rulebook.decide(s, f'task:{tid}')
-
-
-def test_the_agents_nothing_left_lights_mark_done_and_no_model_reads_it():
-    s = MemoryStore(); tid = agent_task(s, {'about': 'Erin asked', 'did': 'Erin answered herself', 'nothing_left': True})
-    d = lit(s, tid)
-    assert (d['verb'], d['by'], d['line']) == ('close', 'agent', ''), d
 
 
 def test_a_turn_that_leaves_nothing_said_lights_nothing():
@@ -51,18 +44,24 @@ def test_with_an_ai_the_row_has_no_reply_or_hand_off_and_without_one_it_does():
     with mock.patch.object(capabilities, 'has_ai', return_value=True): assert not {'reply', 'forward'} & verbs()
 
 
-def test_the_summary_keeps_no_press_to_wait_on_its_card_does():
-    """Whether his press wakes the agent is the card's `then` (card.carries_on): a summary's after_press is read by nothing, and kept by nothing."""
-    b = f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', 'after_press': 'send'})}{selfclose.SUMMARY_CLOSE}"
-    assert 'after_press' not in selfclose.summary_marker(b)[1]
-
-
 def test_a_wake_starts_one_turn_per_answer():
     s = MemoryStore(); tid = agent_task(s, {'about': 'a', 'did': 'Drafted the forward to Ray'})
     with mock.patch.object(general, 'start_session') as go, mock.patch.object(general.threading, 'Thread') as th:
         th.side_effect = lambda target, **kw: mock.Mock(start=target)
         assert general.follow_up(s, tid) and go.return_value.send_prompt.call_args.kwargs['as_owner'] is False
         assert not general.follow_up(s, tid), 'once per turn'
+
+
+def test_a_turn_cut_twice_before_any_answer_is_woken_by_each_cards_press():
+    """The black-box spec, 2026-12-10: a restart took the agent's first turn at its card, his press woke it (follow_up's `cut`) - and the mark
+    of that wake stood for the task until an answer came. A turn cut again under its next card (or the next store's task of that number, in
+    one process) was then woken by no press at all: "turn 1 never started"."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Tell Paula the launch moved', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    with mock.patch.object(general, 'start_session') as go, mock.patch.object(general.threading, 'Thread') as th:
+        th.side_effect = lambda target, **kw: mock.Mock(start=target)
+        assert not general.follow_up(s, tid), 'no answer and no cut turn: nothing to carry on'
+        assert general.follow_up(s, tid, cut=True) and go.return_value.send_prompt.call_count == 1
+        assert general.follow_up(s, tid, cut=True) and go.return_value.send_prompt.call_count == 2, 'its turn over with no answer, the next press wakes it again'
 
 
 def test_an_agents_email_draft_with_no_mailbox_lights_nothing():
@@ -73,11 +72,3 @@ def test_an_agents_email_draft_with_no_mailbox_lights_nothing():
     s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Erin, 2,140 hours.'})
     assert lit(s, tid)['verb'] is None
 
-
-def test_a_turn_worth_another_try_says_so_in_its_summary_and_never_asks_for_a_message():
-    """The 2026-11-18 walks: "For you to do: Send any message on this task when you want the portal tried again." A turn that could not finish
-    and may on another go says `retry` in its summary - the page draws Try again under it (GeneralWorkspace) - and is told never to ask."""
-    from taskuary import selfclose
-    _, summ = selfclose.summary_marker('The portal never loaded. [[TASKUARY-SUMMARY]]{"did": "Tried the portal", "retry": true}[[/TASKUARY-SUMMARY]]')
-    assert summ['retry'] is True
-    assert 'retry' not in selfclose.summary_marker('[[TASKUARY-SUMMARY]]{"did": "x", "retry": "maybe"}[[/TASKUARY-SUMMARY]]')[1]

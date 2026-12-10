@@ -102,7 +102,7 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
     llm = lambda sy, u, **k: json.dumps({'intent': 'reply_only', 'kind': 'task', 'why': 'w', 'asks_owner': True, 'title': 'Erin asks'})
     with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
         tid = ingest.ingest_message(s, wa('w1', 'Are we still on for Thursday?', stamp(-600)), llm=llm)['task_id']
-        ingest.reply_to_agent(s, tid, s.pending_review(tid, kind='draft')['ReviewId'])          # the hand-over, as the spawn runs it
+        ingest.reply_to_agent(s, tid)          # the hand-over, as the spawn runs it
         turnend.unstart(s, tid)
         for who, kind, words in ((general.BRIEF_ACTOR, general.USER_TYPE, 'brief'), ('assistant', general.ASSISTANT_TYPE, 'Drafted it.')):
             s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (stamp(-500), s.add_comment(tid, who, kind, words)))
@@ -144,13 +144,6 @@ def test_remind_sets_the_owners_reminder_not_the_agents_check_back():
     assert 'remind tool' in agenttools.TOOLS['check_back'][1]
 
 # ── F7: a finished turn is never woken ─────────────────────────────────────────────────────────────────────────────────────────────
-def test_a_turn_its_summary_calls_finished_is_not_judged():
-    assert hooks.finished({'nothing_left': True})
-    assert not hooks.finished({'on_you': ['Press Send on the reply to Ray']}) and not hooks.finished(None)
-    brain = mock.Mock(side_effect=AssertionError('never read'))
-    hooks.judge_ended(MemoryStore(), 1, 's1', 'Ready for your Mark done.', brain=brain, wait=True, then=brain, summ={'nothing_left': True})
-
-
 # ── F13: the calendar's Connect link, the chat file in the task folder ─────────────────────────────────────────────────────────────
 def test_no_calendar_gives_the_connect_link():
     s = MemoryStore(); tid = own_task(s, 'general')

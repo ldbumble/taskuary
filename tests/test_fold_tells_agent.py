@@ -12,12 +12,11 @@ from taskuary import general, ingest, reshape, turnend
 from taskuary.store import MemoryStore, task_ref
 
 
-def worked(s, title, said, summary=None):
-    "A general task its assistant worked and stopped: the owner's line, its answer, and the turn summary filed after it."
+def worked(s, title, said, answer=None):
+    "A general task its assistant worked and stopped: the owner's line and its answer."
     tid = s.create_task({'Title': title, 'Kind': 'general', 'Summary': title}, 'owner')
     s.add_comment(tid, 'owner', general.USER_TYPE, said)
-    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, f'TRANSCRIPT-OF-{title}: I opened the export and walked through it step by step.')
-    if summary: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, answer or f'TRANSCRIPT-OF-{title}: I opened the export and walked through it step by step.')
     return tid
 
 
@@ -27,7 +26,7 @@ class FoldTellsAgentTests(unittest.TestCase):
         s.set_setting('owner_email', 'alex@northwind.example', 't')
         self.b = worked(s, 'Payworth export for Erin', 'Find why the Payworth export is short.')
         self.a = worked(s, 'Payworth export, again', 'Look at the export Erin sent.',
-                        {'did': 'Found the export drops rows with a blank cost center.', 'on_you': ['say whether to backfill'], 'about': 'export'})
+                        'Found the export drops rows with a blank cost center. Say whether to backfill.')
         self.mid = s.add_message({'TaskId': self.a, 'Channel': 'email', 'Subject': 'export short', 'FromName': 'Erin Blake',
                                   'FromEmail': 'erin@northwind.example', 'BodyText': 'The March export is missing 14 rows.', 'SentAt': '2026-11-08 09:00'})
         self.rid = s.add_review({'TaskId': self.a, 'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Hi Erin - the blank cost centers drop out.'})

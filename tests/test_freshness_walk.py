@@ -88,7 +88,7 @@ class SupersedeTests(Base):
             out = ingest.ingest_message(self.s, {**mail('And could you add the July file too?', 'm:second'), 'from_email': 'gail@northwind.example', 'from_name': 'Gail Moreno'}, llm=llm)
         self.assertEqual((out['status'], out['task_id']), ('attached', tid))
         self.assertEqual(self.s.get_review(rid)['Stale'], 1)
-        self.assertEqual(spawned, [('reply_to_agent', rid)])                       # the SAME review, the agent's to write again - never a second one
+        self.assertEqual(spawned, [('reply_to_agent', out['message_id'])])         # the agent's to write again, for the line that came - never a second card
         self.assertEqual(len(self.s.list_reviews('pending')), 1)
 
     def test_her_second_line_while_the_draft_waits_waits_by_the_box_and_the_draft_stays_his_to_press(self):
@@ -123,7 +123,7 @@ class SupersedeTests(Base):
         self.assertEqual(len(self.s.list_reviews('pending')), 1)
         # ...and the agent hears the line that arrived, on that same review: a start is judged by the stranger's own message
         (name, got, msg), = [x for x in spawned if x[0] == 'reply_to_agent']
-        self.assertEqual((got, msg['from_email'], msg['message_id']), (rid, 'omar@vendor.example', out['message_id']))
+        self.assertEqual((got, msg['from_email'], msg['message_id']), (out['message_id'], 'omar@vendor.example', out['message_id']))
         # ...and the row never says a draft is behind newer mail where no draft was written
         row = next(i for i in funnel.pile(self.s, force=True)['items'] if i.get('rid') == rid)
         self.assertFalse(row.get('stale'))
@@ -140,9 +140,9 @@ class SupersedeTests(Base):
         tid, first, rid = mail_task(self.s)
         llm = lambda *a, **k: json.dumps({'intent': 'fyi', 'why': 'Gail answered it'})
         with mock.patch.object(ingest, '_spawn') as spawn:
-            ingest.ingest_message(self.s, {**mail('Dana - it is in the shared folder.', 'm:gail'), 'from_email': 'gail@northwind.example',
-                                           'from_name': 'Gail Moreno'}, llm=llm)
-        self.assertEqual([(c.args[0], c.args[2:4]) for c in spawn.call_args_list], [(ingest.reply_to_agent, (tid, rid))])
+            out = ingest.ingest_message(self.s, {**mail('Dana - it is in the shared folder.', 'm:gail'), 'from_email': 'gail@northwind.example',
+                                                 'from_name': 'Gail Moreno'}, llm=llm)
+        self.assertEqual([(c.args[0], c.args[2:4]) for c in spawn.call_args_list], [(ingest.reply_to_agent, (tid, out['message_id']))])
 
     def test_the_owners_external_answer_retires_the_draft(self):
         tid, first, rid = teams_task(self.s)

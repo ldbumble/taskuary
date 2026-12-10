@@ -158,6 +158,17 @@ def test_a_line_typed_while_it_works_is_kept_shown_and_taken_by_the_next_turn(wo
     assert any(u['content']['text'] == 'was this code completed?' and u['_meta']['taskuary'] == 'owner' for u in ups)      # drawn as theirs
 
 
+
+def test_taskuarys_note_waits_for_the_turn_s_end_where_the_adapter_cannot_steer(world, monkeypatch):
+    "Taskuary's own note (a press told back) waits for the turn's end where the adapter takes no words mid-turn - and cancels nothing."
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    t = open_(s, tid, repo, seed='look at the totals')
+    assert until(lambda: t.in_turn) and not t.steerable()
+    assert waitroom.add(s, tid, 'The owner approved the merge.', 'router')['state'] == 'working'
+    time.sleep(0.5)       # the sleep is the point: a beat in which a cancel would have ended the turn
+    assert t.in_turn and t.turns == 0
+
 def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monkeypatch):
     """A FAILURE IS KEPT WHERE IT HAPPENED (rules part 4): a turn the adapter ended with an error - an overloaded model - was said only on the
     session's Terminal; the chat, drawn from the kept updates, showed "Looking." and stopped, with nothing to say the turn had failed."""
@@ -302,6 +313,34 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     assert 'heard: and keep it short' in [x for k, x in t.history if k == 'said'][-1]
 
 
+@pytest.mark.parametrize('road', ['steering', 'joins'])
+def test_his_line_typed_mid_turn_reaches_the_agent_at_its_next_step_and_cancels_nothing(world, monkeypatch, road):
+    """The owner, 2026-12-09: "How does any chat work with taking in pending input, it picks it up when it has a minute no?" - his line typed while
+    the agent works waits, and is read at its next step, between two tool calls: never a cancel, never held to the turn's end. A turn of three
+    calls, his line after the first: it is in what the agent holds before the second, the first's work stands, it goes in once and is drawn
+    once. On each ACP road: one that steers (claude-agent-acp, codex-acp) and one whose prompt joins the turn at work (OpenCode: clis `joins`) -
+    the second held his line in the waiting room until the whole turn ended."""
+    from taskuary import clis
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEPS', '3')
+    if road == 'steering': monkeypatch.setenv('FAKE_ACP_STEER', '1')
+    else: monkeypatch.setenv('FAKE_ACP_JOIN', '1'); monkeypatch.setitem(clis.ADAPTERS, 'claude', {**clis.ADAPTERS['claude'], 'joins': True})
+    t = open_(s, tid, repo, seed='total the March ledger')
+    calls = lambda: {u['toolCallId']: u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'tool_call'}
+    done = lambda i: any(u['sessionUpdate'] == 'tool_call_update' and u.get('toolCallId') == f'step_{i}' and u.get('status') == 'completed'
+                         for u in codingchat.acp_updates(tid, t.sid))
+    assert until(lambda: done(1)) and t.in_turn
+    general.take_line(s, tid, 'leave the refunds out', line_id='l-mid')
+    assert until(lambda: 'step_2' in calls()) and idle(t)
+    assert 'leave the refunds out' in calls()['step_2']['rawInput']['heard'][-1], calls()['step_2']
+    assert 'step_3' in calls() and all(done(i) for i in (1, 2, 3)), 'every call ran to its end: nothing cancelled'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert '[cancelled]' not in said and said.count('leave the refunds out') == 1 and t.turns == 1, said
+    mine = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and (u.get('_meta') or {}).get('taskuary') == 'owner']
+    assert [u['content']['text'] for u in mine].count('leave the refunds out') == 1
+    assert general.waiting_lines(s, tid) == [] and s.waiting_notes(tid) == []
+
+
 def test_taskuarys_note_steered_into_a_running_turn_opens_no_turn_of_its_own(world, monkeypatch):
     """His live task, 2026-12-02: his own reply came in while the agent worked, Taskuary's note of it was steered into the running turn - and
     its hand-over was written as a turn beginning: the running turn was set done and a new one stood "starting" that nothing ran. What a steer
@@ -394,7 +433,7 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
     assert until(lambda: presswait.holding(rid), 5)
     try: assert t.idle_why() == 'a call of it waits for his press' and general.idle_sweep() == [] and t.alive
-    finally: done.set(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')
+    finally: done.set(); presswait.moved(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')
     said_before, sid = [c['Body'] for c in s.list_comments(tid)], t.sid
     assert general.idle_sweep() == [tid]
     assert not t.alive and t.sid not in terminal.SESSIONS and acpcoding.idled(tid, s)
@@ -686,8 +725,8 @@ def test_a_coding_chat_reads_in_the_same_order_once_its_session_has_closed(world
     end = max(x['ended'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn')
     assert until(lambda: time.time() >= end + 1.1)                                         # (a stamp is a whole second: it closes in a later one)
     t.close(); assert until(lambda: not codingchat._live(tid) and s._rows('SELECT 1 FROM transcript WHERE TaskId=?', (tid,)))
-    # ...in the same order - under it only the task's own line that its run is over (conversation.items `n:left`)
-    got = shape(); assert got[:-1] == was and got[-1][0] == 'note' and got[-1][1].startswith('n:left'), got      # (its key names the turn it closes)
+    # ...in the same order, and nothing under it: a session that ended is over, never "left without finishing" (the owner, 2026-12-09)
+    got = shape(); assert got == was, got
 
 
 def test_a_held_step_he_asks_the_coding_agent_about_greys_in_place_and_is_held_anew_when_run_again(world, monkeypatch):
@@ -719,6 +758,8 @@ def test_a_held_step_he_asks_the_coding_agent_about_greys_in_place_and_is_held_a
 def _restart(s, tid, t):
     "Taskuary goes away under a session and comes back: nothing of the session's own endings runs, and start-up repairs what it left."
     t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
+    # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
+    until(lambda: not t.in_turn); chatlog.settled()
     terminal.recover_after_restart(s); general.keep_cut_turns(s)
 
 
@@ -764,30 +805,6 @@ def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_
     assert 'heard:' in said and 'carry on with the totals' in said and 'resumed=' not in said
     notes = [c['Body'] for c in s.list_comments(tid)]
     assert agents.GONE_LINE in notes and not any('No conversation found' in n or 'did not start over ACP' in n for n in notes)
-
-
-@pytest.mark.parametrize('end, then', [({'nothing_left': False}, 'tell Ray the totals are in'), ({'nothing_left': True}, None)])
-def test_a_coding_turns_end_turn_is_filed_as_a_chats_and_its_send_wakes_it_only_where_it_said_a_step_follows(world, monkeypatch, end, then):
-    """A coding agent's end_turn answered "Kept - it shows on the task" and only a chat's answer filed it (general._file): over ACP it sat in
-    selfclose's marks, read by nothing, so every Send woke it - the owner, 2026-11-25, a coding task: "You sent ..." under the card that read
-    Sent. Its turn's end files it as a chat's does (general.file_summary); a Send wakes it only where its card names a step of its own after it
-    (`then`), and where it said nothing is left the Send wakes nobody and Mark done is lit."""
-    from taskuary import agenttools, rulebook
-    from test_approve_carries_on import sent_card
-    s, tid, repo = world
-    monkeypatch.setenv('FAKE_ACP_THINK', '0.8')
-    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
-    general.take_line(s, tid, 'Comment the totals function, then draft Ray the reply.', line_id='l-end')
-    assert until(lambda: t.in_turn)                  # ...its prompt is at the agent: the call is made in its turn
-    assert agenttools.call(s, tid, 'end_turn', {'did': 'The reply to Ray waits for your Send.', **end}, {}).removeprefix(agenttools.DONE).startswith('Kept')
-    # ...its turn's end is filed by its Stop, a beat after the session reads idle (acpcoding._idle: at rest first, so a wake there queues): wait on it
-    summaries = lambda: [json.loads(c['Body']) for c in s.list_comments(tid, internal=True) if c.get('ActorType') == general.SUMMARY_TYPE]
-    assert idle(t, 1) and until(summaries, 5)
-    filed = summaries()
-    assert filed and filed[-1]['did'] == 'The reply to Ray waits for your Send.', 'its end_turn is the task\'s summary'
-    assert filed[-1]['nothing_left'] is end['nothing_left']
-    assert bool(general.approved(s, tid, 'Send', 'the reply was sent', review=sent_card(s, tid, then))) is bool(then)
-    if not then: assert rulebook.recommended_task(s, tid)['verb'] == 'close', 'its own "nothing left" lights Mark done'
 
 
 def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):

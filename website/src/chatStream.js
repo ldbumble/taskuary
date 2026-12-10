@@ -12,6 +12,7 @@ import { liveTerminal } from "./taskLayout.js";
 import { asks, filesOf, SHOW, viewOf } from "./viewSpec.js";
 import { plural } from "./timeWords.js";
 import { elapsedText } from "./agentWork.js";
+import { isOpen } from "./cardView.js";
 
 // ── a coding session's steps -> trace events, the one currency ───────────────────────────────────
 // a step the record kept without its arguments (saved before they were) is read off its one line of text
@@ -187,18 +188,8 @@ export const runsOf = (parts) => (parts || []).reduce((out, p) => {
   else out.push({ id: p.id, fold: true, parts: [p] });
   return out;
 }, []);
-// A TURN'S ANSWER IS WHAT THE AGENT SAID, OR WHAT IT SHOWED - NEVER BOTH (the owner, 2026-11-27: "it's either or to visualize or explain"):
-// where its own last words are empty (Codex ends on its tools; an opening only is no answer, general.read_summary) the answer filed is its
-// end_turn `did` - the record's summary, there for the rail and the phone - and a turn that showed a view or files would say what it showed
-// twice ("the availability view shows the two windows" under the view). The summary stands in for an answer only where nothing was shown
-export const VISUALS = ["view", "files"];
-// ...AND WHAT IT SAID IS ITS ROWS, each written once (chatlog.said_rest - one transcript, pass 4): the summary stands in only where it said nothing
-export const answerOf = (t, parts) => {
-  if ((parts || []).some((p) => VISUALS.includes(p.type) || (p.type === "said" && String(p.text || "").trim()))) return "";
-  const sum = t?.summary;
-  return sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "";
-};
-// ...and what he copies is all it said, its rows in their order
+// WHAT A TURN SAID IS ITS ROWS, each written once (chatlog.said_rest), where it said them: its last words are its answer, and nothing
+// stands in for them. What he copies is all it said, its rows in their order
 export const saidOf = (t) => (t?.steps || []).filter((s) => s.k === "said").map((s) => String(s.text || "").trim()).filter(Boolean).join("\n\n");
 // ONE FATE FOR A TABLE IN ITS WORDS, DECIDED ONCE (walk 32: a view drawn, then the same rows again as a markdown table under it; an eval's
 // frames, 2026-12-06: a table streamed in row by row, its frame growing as each came; the design judge, 2026-12-07: a table drawn as it streamed
@@ -272,8 +263,18 @@ export const patchSteps = (list, pushed, tid) => {
   });
   return hit ? { ...list, items } : list;
 };
-// A FINISHED TURN RIGHT AFTER A TURN IS DRAWN UNDER ITS HEAD - the work going on (a second turn of its session, a wake, its answer filed after) - never
-// one after a failure (Try again's turn stands under the failure it is past), never one at work (its own head, its clock and Stop)
+// ...AND A READ ONLY EVER GROWS THE LIST DRAWN (the owner, 2026-12-09: "we made this one chat, append only, how can it not be?"): it lands on
+// that list by id - a row it holds is updated where it stands, a row new to it goes at the foot, a row it lacks stays where it was - and a turn's
+// steps the same way (run-tail's, patchSteps; every level keeps every row of a turn, chatlog.detailed). No read - an older one, an empty one,
+// one taken mid-stream - takes a row away or moves one
+const byId = (was, now) => { const of = new Map(now.map((x) => [x.id, x])), had = new Set(was.map((x) => x.id));
+  return [...was.map((x) => (of.has(x.id) ? of.get(x.id) : x)), ...now.filter((x) => !had.has(x.id))]; };
+export const grown = (held, read) => {
+  if (!held?.items?.length || !read?.items) return read || held || null;
+  const was = new Map(held.items.map((x) => [x.id, x]));
+  const kept = (x) => (x.kind === "turn" && was.get(x.id)?.steps?.length ? { ...x, steps: byId(was.get(x.id).steps, x.steps || []) } : x);
+  return { ...read, items: byId(held.items, read.items.map(kept)) };
+};
 // A ROUTINE'S CHAT STARTS OVER EACH RUN (the owner, 2026-11-30: "it should clear the chat and start over every day no?"): every run after its
 // first begins at the arrival its run wrote (workflows._run, key `s:<task>:<when>`), and what came before the newest one - the earlier runs,
 // their greyed cards and questions - is one fold over it, kept and opened by his press (locked rule 10: folded, nothing gone).
@@ -283,13 +284,32 @@ export const runFold = (items) => {
   const at = starts[starts.length - 1];
   return at > 0 ? { at, n: starts.length } : null;
 };
-export const folds = (prev, x) => prev?.kind === "turn" && prev.state !== "failed" && x?.kind === "turn" && x.state !== "working" && x.state !== "starting";
-// ...AND THAT HEAD'S CLOCK IS ALL OF IT (the owner, 2026-11-23: "ran 1m 15s" over steps that went on for five minutes): every turn drawn under it,
-// run for run - each to its last step (chatlog.run_of) - so a wake hours later adds its own minutes, never the hours between. Seconds
-export const ranUnder = (items, i) => {
-  let s = 0;
-  for (let j = i; j < (items || []).length && (j === i || folds(items[j - 1], items[j])); j += 1) s += Number(items[j].ran) || 0;
-  return s;
+// A TURN HAS ONE HEAD (the owner, 2026-12-09: "Agent · <time> · ran Ns" drawn twice over one answer): what is appended while a turn works
+// stands above the rest of it, and the turn goes on in a row under it (chatlog._goes_on: `cont`, the row it continues) - that row is the same
+// turn, under the head its first drawn row carries, at work while any of its rows is. And that head's clock is all of it (the owner, 2026-11-23:
+// "ran 1m 15s" over steps that went on for five minutes): every row drawn under it, run for run - each to its last step (chatlog.run_of) - so a
+// wake hours later adds its own minutes, never the hours between. -> per turn row: {head: the index of the row that draws its head, ran: seconds
+// (on a head), live: the row under it at work, whose start its clock counts from (on a head)}. `at`: the index a run's own chat starts at
+// (runFold) - nothing above it is its head. A ROW RIGHT AFTER A TURN THAT DID NOT FAIL IS UNDER ITS HEAD TOO - the work going on (a second turn
+// of its session, its answer filed after) - and BY ITS PLACE ALONE, NEVER BY WHETHER IT IS AT WORK (the owner, 2026-12-09: "Make up your
+// mind... you can't have both" - a turn drew its own head while it worked, and lost it to the head above the moment his line closed its row)
+const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
+const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
+export const turnHeads = (items, at = null) => {
+  const out = [], of = new Map();
+  (items || []).forEach((x, i) => {
+    if (i === at) of.clear();
+    if (x?.kind !== "turn") return;
+    const prev = i !== at && items[i - 1];
+    const up = x.cont != null && of.has(x.cont) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" ? out[i - 1].head : i;
+    // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
+    const head = up !== i && blank(items[up]) ? i : up;
+    if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);
+    of.set(x.id, head);
+    out[i] = { head, ran: 0, live: false };
+    out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
+  });
+  return out;
 };
 // ...a helper's own steps among them (walk 5: "4 steps" stood five minutes while the helper under one of them did all the work)
 const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids || [])]);
@@ -369,11 +389,6 @@ export const anchorOf = (view, root, depth = 5) => {
   }
   return el ? { el, off: el.getBoundingClientRect().top - top } : null;
 };
-// ...AND AT ITS END A FOLD IS NOT A MOVE OF ITS OWN (walk 17, recorded: on "✓ Sent" the pressed card folded before the next one was drawn, and
-// the chat flicked up 400 px and back down within 0.2 s): held at its end, the chat keeps the height it had for SHRINK_HOLD ms, so the fold and
-// what comes under it are one move. `tall`: its height before; `now`: its own height now - the height to keep, or 0
-export const SHRINK_HOLD = 500;
-export const shrinkHeld = (held, tall, now) => (held && now < tall - 1 ? tall : 0);
 export const anchorShift = (view, a) => (a?.el?.isConnected ? a.el.getBoundingClientRect().top - view.getBoundingClientRect().top - a.off : 0);
 /* A CHAT OPENS AT THE START OF ITS NEWEST REPLY (the owner, 2026-11-24): opened at its very bottom, a long answer was read from its last lines up.
    The top of the newest row - the turn its trailing cards belong to - goes to the top of the view, or the end where that is nearer (a short
@@ -471,7 +486,7 @@ export const withMine = (list, mine) => {
   // ...ONLY A CARD THAT STOOD BEFORE HIS LINE (a walk, 2026-11-18): a Post card raised twelve seconds after his line was drawn greyed "you wrote
   // ... after it" - he never saw it lit. A card from his line's own second on is the answer to it (the server's rule: proposals._older)
   const before = (c) => !c.at || +new Date(String(c.at).replace(" ", "T")) + 1000 <= +new Date(by.at);
-  const aside = (c) => (by && c.status === "pending" && (c.was || c.aside) && before(c) ? { ...c, status: "passed" } : c);
+  const aside = (c) => (by && c.status === "pending" && c.aside && before(c) ? { ...c, status: "passed" } : c);
   // ...AND HIS LINE KEEPS ITS WORDS THROUGH THE SWAP (the owner, live 2026-11-20: his line showed, vanished, came back): the server places his
   // line the moment it is heard and fills its words a beat later, when its row is filed - in that beat its item had no words and drew nothing.
   // One identity from the send: the server's item takes the place, the words he sent stay in it until the server's own arrive
@@ -532,8 +547,8 @@ const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - 
 // before any read (`mine`): a server turn still "starting" with its CLI up is a hand-over a beat from done (task chat, 2026-12-08: "Waiting for
 // the agent to start" stood under an answered question while its agent was already at work)
 // ...AND A TURN AT WORK THAT HAS DRAWN NOTHING YET - no words, step, card, question or failure - has no head of its own: its dots say it works
-export const unborn = ({ drawn = [], said = "", marks = [], ask = null, asked = null, t = {} } = {}) =>
-  !hasParts(drawn) && !said && !marks.length && !ask && !asked?.length && !t.fail;
+export const unborn = ({ drawn = [], marks = [], ask = null, asked = null, t = {} } = {}) =>
+  !hasParts(drawn) && !marks.length && !ask && !asked?.length && !t.fail;
 export const startPending = (t) => !!t?.opening || (t?.state === "starting" && !!t.mine);
 export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);
@@ -573,16 +588,7 @@ export const askTurn = (asking, items) => (asking?.turn && (items || []).some((x
 // it could not write yet - no words, no email beside it - is not drawn under the question as an empty box over a greyed Send; his answer's
 // turn writes it (the server's list leaves it out of the turn the same way, conversation.items)
 const words = (r) => String(r?.FinalText || r?.DraftText || "").trim();
-export const askedFirst = (asking, reviews = []) => !!asking && !(reviews || []).some((r) => r.Kind === "slot" && r.Status === "pending")
-  && !(reviews || []).some((r) => ["draft_reply", "draft"].includes(r.Kind) && r.Status === "pending" && words(r));
-// THE ONE TURN THAT OFFERS ITS TRY AGAIN (its summary's `retry`): the newest turn, at rest, with nothing of his under it (nothing new is drawn
-// above his line), and never one whose own ask, card or letters wait: those ARE the step. What a turn left on him ("For you to do") is not this
-// one's: each turn says its own, settled once by the list (conversation.left_on_him)
-export const onYouTurn = (items, { askAt = "", lettersAt = "", landAt = "" } = {}) => {
-  const xs = items || [], i = xs.map((x) => x.kind === "turn").lastIndexOf(true), t = xs[i];
-  if (!t || ["starting", "working"].includes(t.state) || xs.slice(i + 1).some((x) => x.kind !== "arrival")) return "";
-  return [askAt, lettersAt, landAt].includes(t.id) || (t.cards || []).some((c) => c.status === "pending") ? "" : t.id;
-};
+export const askedFirst = (asking, reviews = []) => !!asking && !(reviews || []).some((r) => isOpen(r) && (r.Kind === "slot" || ["draft_reply", "draft"].includes(r.Kind) && words(r)));
 // ...what a turn at work waits on HIM for, in words: the step its session is stopped at, a sign-in, a question
 // ...(a question the agent asked before is no wait while it works: the recorded walk, 2026-11-12, read "Waiting for your answer" over a turn
 // already at work on his answer - only a step it is stopped at, or a sign-in on the page, holds a turn at work)

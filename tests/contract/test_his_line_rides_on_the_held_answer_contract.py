@@ -4,7 +4,8 @@ never ever happen?? agent saying one thing and not doing it").
 The live shape: a sign-in step handed to him on a page; he wrote past it - he only wanted a list put in a new table. His line set the card aside
 (rule 4), and the call held at the card was answered that it greyed - his words rode only on an event that had not come yet. The agent never
 heard what he asked, said again that it waited on his sign-in, and ended with nothing on his screen. The line that set a card aside is a fact
-of that answer, read from the transcript - never left to timing - and said once.
+of that answer's `not_done`, read from the transcript - never left to timing - said once, in the one shape every answer has (the owner's
+ruling, 2026-12-09): no field of its own, nothing about his screen beside it.
 Real code, no browser, no model. The people are invented.
 
 THIS FILE IS THE OWNER'S: no agent edits it, or tests/contract/LOCK, without his written OK (tests/test_contract_lock.py holds its hash).
@@ -32,10 +33,11 @@ def _handed_then_written_past():
 
 def test_the_held_call_hears_his_line_though_no_event_of_it_came():
     s, rid = _handed_then_written_past()
-    got = json.loads(agenttools.came(s, [rid], f'Card rv{rid}: greyed - the chat moved past it; nothing went.'))
-    assert got['ok'] is False and got['he_wrote'] == HIS, got
+    got = json.loads(agenttools.came(s, [rid], f'[10:02] Card rv{rid}: greyed - the chat moved past it; nothing went.'))
+    assert set(got) == {'not_done', 'next', 'review'} and HIS in got['not_done'], got
 
 
 def test_his_line_is_said_once():
     s, rid = _handed_then_written_past()
-    assert 'he_wrote' not in json.loads(agenttools.came(s, [rid], f'He wrote: {HIS}'))
+    got = json.loads(agenttools.came(s, [rid], f'[10:02] The owner wrote in this chat:\n{HIS}'))
+    assert got['not_done'].count(HIS) == 1 and set(got) == {'not_done', 'next', 'review'}, got

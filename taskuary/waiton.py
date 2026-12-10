@@ -10,7 +10,6 @@ read as fyi woke the task and reached no agent). Anybody else writing on the thr
 """
 from datetime import datetime
 
-from loguru import logger
 
 
 def _now(): return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -109,17 +108,16 @@ def _wrote_since(store, tid: int, at, theirs) -> dict | None:
     return next((m for m in rows if theirs(m)), None)
 
 
-def settle(store, tid: int, over: bool = False) -> None:
-    """THE TURN THAT READ THEIR LINE NEVER ENDS THE WAIT BY ITSELF (walk 19, M2: Erin's holding reply was read, the turn ended, and the wait
-    went with it - her real answer, on a new thread, was filed as FYI). Their line is read: the wait stands from it, and their next line wakes the
-    task again. Only `over` ends it - the turn's own end said nothing is left (general: its summary's nothing_left) - or the task's close, or a
-    new wait. A turn begun before their line never heard it, and settles nothing. Called at each turn's end (workerstate.record)."""
+def settle(store, tid: int) -> None:
+    """THE TURN THAT READ THEIR LINE NEVER ENDS THE WAIT (walk 19, M2: Erin's holding reply was read, the turn ended, and the wait went with
+    it - her real answer, on a new thread, was filed as FYI). Their line is read: the wait stands from it, and their next line wakes the task
+    again. The task's close, or a new wait, ends it. A turn begun before their line never heard it, and settles nothing. Called at each
+    turn's end (workerstate.record)."""
     t = store.get_task(int(tid)) or {}
     began = str((store.last_worker_event(int(tid), kinds=('working',)) or {}).get('CreatedAt') or '')
     for w in on_them(store, t):
         if not w['answered'] or str(w['answered'].get('CreatedAt') or '') > began: continue
-        if over: store._exec('UPDATE task SET ' + w['field'] + '=NULL WHERE TaskId=?', (int(tid),))
-        else: store._exec('UPDATE task SET ' + SINCE[w['field']] + '=? WHERE TaskId=?', (str(w['answered']['CreatedAt']), int(tid)))
+        store._exec('UPDATE task SET ' + SINCE[w['field']] + '=? WHERE TaskId=?', (str(w['answered']['CreatedAt']), int(tid)))
 
 
 SINCE = {'WaitingOn': 'WaitingSince', 'AskedWatch': 'AskedWatchAt'}      # ...from when each wait counts their lines as new

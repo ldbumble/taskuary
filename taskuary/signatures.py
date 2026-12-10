@@ -121,7 +121,19 @@ def post(store) -> str: return str(store.get_setting(POST) or '').strip()
 def post_card(store, p: dict) -> dict:
     "Post proposal `p` with his saved post signature as its own part - its words without it. Unchanged with none saved."
     sig = post(store)
-    return {**p, 'text': unsigned(p.get('text'), sig), SIG: sig} if sig else p
+    return {**p, 'text': owned(p.get('text'), sig), SIG: sig} if sig else p
+# ...AND THE CARD OWNS IT WHATEVER ITS AGENT WROTE (a replay, 2026-12-09: a post stood with his footer twice - the agent's copy, its lines broken
+# another way or a link under it, was not the block at the very end, so it stayed in the words over the card's own): every copy of the block in
+# the words, however its lines are broken, and any of its lines left at their foot, are the card's part - never the words'
+def owned(text, sig: str) -> str:
+    "`text` with every copy of signature `sig` taken out and its lines off its foot."
+    import re
+    t, lines = str(text or ''), {' '.join(l.split()) for l in str(sig or '').splitlines() if l.strip()}
+    if not lines: return t
+    t = re.sub(r'\s+'.join(map(re.escape, sig.split())), '', t)
+    ls = t.rstrip().splitlines()
+    while ls and (not ls[-1].strip() or ' '.join(ls[-1].split()) in lines): ls.pop()
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(ls)).strip()
 def post_words(p: dict) -> str:
     "A post's words as they go: its words, and its signature as the card holds it under them - once."
     t, sig = str((p or {}).get('text') or '').rstrip(), str((p or {}).get(SIG) or '').strip()

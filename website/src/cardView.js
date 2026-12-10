@@ -85,6 +85,11 @@ export const viewOf = (r) => {
   const at = OF.get(own), n = at === undefined ? null : NEWEST.get(String(r.ReviewId));
   return n && n.asked > at ? n.v : own;
 };
+// WHERE A REVIEW'S CARD STANDS, AS EVERY LIST OF THE PAGE ASKS IT (centralize, group A): off its view, never its raw Status - his to press or
+// his press under way (a draft parked while its agent works, store.hold_reviews, is neither); his yes went; put down unsent
+export const isOpen = (r) => ["pending", "pressed"].includes(viewOf(r).state) && r?.Status !== "held";
+export const isWent = (r) => ["approved", "handed"].includes(viewOf(r).mark);
+export const isUnsent = (r) => ["dismissed", "aside", "withdrawn", "failed"].includes(viewOf(r).mark);
 export const isPassed = (r) => viewOf(r).state === "set_aside";
 export const isFailed = (r) => viewOf(r).state === "failed";
 export const isReplaced = (r) => viewOf(r).aside === REPLACED_SAID && !!String(r?.DraftText || "").trim();
@@ -110,7 +115,7 @@ export const actState = (row, live = true) => {
   // ...HIS PRESS RUNNING, FROM WHATEVER ROAD IT CAME (card.state_of `pressed`: the phone, another screen, a press a restart made slow): working on
   // its card until it comes to something - never "dismissed" for a press still going
   if (v.state === "pressed") return { done: false, going: true, said: v.words };
-  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
+  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent hears it (verdicts.told)
   if (v.state === "failed") return { done: false, failed: true, said: "" };
   // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30); only his own no is "dismissed"
   const aside = ASIDE.find((a) => v.aside.startsWith(a));
@@ -145,9 +150,7 @@ export const rowState = (r, run) => {
 };
 export const handed = (r) => viewOf(r).state === "handed";
 
-// A REPLY'S FATE in a summary (AgentSummary): sent, not sent, or still his ("")
-export const fate = (r) => { const v = viewOf(r); return v.send === "sent" || r?.Status === "sent" ? "sent" : v.state === "pending" ? "" : "not sent"; };
-// ...and a reply whose send failed (taskLifecycle)
+// a reply whose send failed (taskLifecycle)
 export const sendFailed = (r) => viewOf(r).send === "failed";
 
 // THE FAILURE A RELOAD READS (the agent walk, 2026-11-09): the review's own record of a send that did not go (store.finish_review_delivery:

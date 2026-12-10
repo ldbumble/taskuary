@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { linkLets, readRow } from "../src/funnelPile.js";
+import { linkLets, moveGoes, readRow } from "../src/funnelPile.js";
 
 const view = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
 const between = (from, to) => view.slice(view.indexOf(from), view.indexOf(to, view.indexOf(from)));
@@ -33,4 +33,39 @@ test("the pull draws a first-ever open from the task's read - held, on its way o
   assert.match(pull, /aheadTask\(tidOf\) \|\| prefetchTask\(api, tidOf\)/, "one on its way is waited for, and a cold link asks it");
   assert.ok(pull.indexOf("coming.then") > pull.indexOf("const go = ()") && /coming\.then\([^\n]*go\(\)/.test(pull), "the move goes once it is drawn");
   assert.match(view, /useLayoutEffect\(\(\) => \{ if \(linkLets\(linkHold,/, "the link's hold is linkLets'");
+});
+
+// HIS CLICK ON A ROW IS NEVER QUEUED BEHIND ANYTHING (a real walk, 2026-12-10, a big home with several agents at work: a move was answered
+// "working" and what came of it never reached the page, so `busy` stood for good; two clicks on other rail rows after it were queued behind
+// it - 17 minutes, nothing asked of the server for either, the pane back on the task he had left). A row named goes at once, beside whatever
+// is out; only the walk's own steps (Next, Back's step, a close) are one at a time.
+test("a row named while a move or the Assistant's turn is out goes at once, beside it - only the walk's own steps wait", () => {
+  assert.equal(moveGoes({ key: "task:18", out: true }), "beside", "a rail click, a link, a name: behind nothing");
+  assert.equal(moveGoes({ key: "task:18", out: false }), "holds", "alone, it is the move that is out");
+  assert.equal(moveGoes({ key: null, out: true }), null, "Next and a close are one at a time");
+  assert.equal(moveGoes({ key: null, out: false }), "holds");
+  assert.equal(moveGoes({ key: "task:18", out: true, resetting: true }), null, "a chat being swapped has no table to open on");
+});
+
+test("nothing on the open's road queues it, and two moves out at once each fill their own line", () => {
+  const pull = between("const pull = (asked", "pullRef.current = pull;"), surface = between("const surface = useCallback(", "useEffect(() => { surfaceRef.current = surface; }");
+  assert.doesNotMatch(view, /openLater/, "no open is kept for later: the queue is gone");
+  assert.doesNotMatch(pull, /\bbusy\b|turnFlight/, "the pull asks nobody whether it may go");
+  assert.doesNotMatch(between("const openTaskCard = ", "browseRef.current = browse;") + between("const openMsgCard = ", "openMsgRef.current"), /\bbusy\b|turnFlight/, "nor a task or a message opened by name");
+  assert.match(surface, /const goes = moveGoes\(\{ key, out: busy \|\| turnFlight\.current, resetting \}\), beside = goes === "beside";\s+if \(!goes\) return BUSY;/, "the one gate is moveGoes'");
+  // ...the move beside another takes no interlock and gives none back: the one that held it still does
+  assert.match(surface, /if \(!beside\) \{ turnFlight\.current = true; setBusy\(true\);/);
+  assert.match(surface, /if \(!beside\) \{ turnFlight\.current = false; setBusy\(false\);/);
+  // ...every answer still out is off the table once a later move begins: it never takes him back to the task he left
+  assert.match(surface, /const drawn0 = \(rowsDrawn\.current \+= 1\);/);
+  assert.match(surface, /landed\(data, off\(\), drew, extra\)/, "its own line and its own start ride the move, not a ref two moves share");
+  assert.doesNotMatch(view, /belowRef|openExtra/);
+  // ...the Assistant's answer too: its words are its line, and what it would open stays shut once he has moved on
+  assert.match(between("const send = async (line", "askRef.current = "), /const page = movedOn\(\) \? "" :/);
+});
+
+test("a row triage is still reading opens at its click: the arrival is there to read", () => {
+  const row = between('<div className="card" role="option"', "</div>");
+  assert.match(row, /onClick=\{\(\) => \(isCur \? onCurrent\?\.\(\) : onPull\(i\.key\)\)\}/);
+  assert.doesNotMatch(row, /aria-disabled/);
 });

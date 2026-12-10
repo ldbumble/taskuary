@@ -296,7 +296,7 @@ class HisPressIsTheSitesPost(unittest.TestCase):
         v = self.view()
         self.assertEqual((v['state'], v['url']), ('done', 'https://www.reddit.example/r/strollers/comments/1/'))
         self.assertEqual(v['words'], 'Posted on Reddit with its picture - https://www.reddit.example/r/strollers/comments/1/.')
-        self.assertEqual(self.woken, [], 'never handed to the agent to hand back to him')
+        self.assertEqual(self.woken, [''], 'never handed to the agent to do: it hears once, by the card\'s own event, that it went')
 
     def test_not_signed_in_the_sign_in_is_his_step_on_that_card_and_the_post_goes_on_by_itself_after_it(self):
         page = Composer(signed_in=False)
@@ -306,14 +306,14 @@ class HisPressIsTheSitesPost(unittest.TestCase):
             real(store, rid); page.signed_in = True            # ...he signs in on the page: the composer is there next time
         with mock.patch.object(sitepost, '_run', run): self.press(page)
         self.assertEqual(self.asked, ['Sign in to Reddit'])
-        self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, []), 'posted after his sign-in, nobody woken')
+        self.assertEqual((self.view()['state'], page.clicked, self.woken), ('done', 1, ['']), 'posted after his sign-in, its agent told once that it went')
 
     def test_a_composer_with_no_form_is_sent_by_the_control_its_words_turned_on(self):
         """The code judge, 2026-12-02: X's composer has no <form>, and its post fell through to the agent typed and unsent. On a page with no
         form the send is the one control the words turned on - read before the words and after, never by its label."""
         page = Composer(form=False, sends=1)
         self.press(page)
-        self.assertEqual((page.clicked, self.view()['state'], self.woken), (1, 'done', []))
+        self.assertEqual((page.clicked, self.view()['state'], self.woken), (1, 'done', ['']))        # ...no call waits at it: its agent hears once that it went
 
     def test_a_post_sent_but_not_seen_on_the_page_is_never_posted_its_agent_checks_it(self):
         """The code judge, 2026-12-02: "Posted" was guessed from the page moving or the box emptying - a redirect to a sign-in read "Posted -

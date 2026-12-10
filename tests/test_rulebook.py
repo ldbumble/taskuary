@@ -214,7 +214,7 @@ def test_a_finished_agent_whose_reply_asked_them_reads_the_wait_as_its_header_do
     s._exec("UPDATE message SET CreatedAt=? WHERE MessageId=?", (at(h=2), m))
     s._exec("UPDATE task SET AskedWatch='reply', AskedSeenMid=?, AskedWatchAt=? WHERE TaskId=?", (m, at(h=1), t))     # ...his Send, after her mail
     it = {'key': f'agent:{t}', 'kind': 'agentdone', 'lane': 'done', 'tid': t}
-    with mock.patch('taskuary.origin.keeps_him', return_value=None):         # ...a colleague, no hold
+    with mock.patch('taskuary.origin.hold', return_value=None):              # ...a colleague, no hold
         assert taskstate.standing(s, t)['waits_on'] == 'them', taskstate.standing(s, t)
         assert rulebook.facts(s, it, _verbs('close', 'chase'))['state'] == 'waiting'
 
@@ -227,8 +227,6 @@ def test_a_finished_agent_whose_turn_only_listed_a_step_for_him_reads_done_on_th
     f = Factory(s)
     t = f.task(title='Friday budget review', kind='general')
     s._exec("INSERT INTO worker_event (TaskId, Sid, Kind, Text, CreatedAt) VALUES (?, 's1', 'turn_end', 'Marked the reply not needed.', ?)", (t, at(h=1)))
-    s.add_comment(t, 'agent', general.SUMMARY_TYPE, json.dumps({'did': 'Marked the reply not needed', 'on_you': ['Move the invite to 2 pm Friday'],
-                                                                'nothing_left': False}))
     it = {'key': f'agent:{t}', 'kind': 'agentdone', 'lane': 'done', 'tid': t}
     with mock.patch('taskuary.origin.keeps_him', return_value=None):
         assert taskstate.standing(s, t)['waits_on'] is None
@@ -243,7 +241,7 @@ def test_waiting_on_someone_is_named_late_after_three_working_days_and_chase_is_
     it = {'key': f'task:{t}', 'kind': 'todo', 'lane': 'theirs', 'tid': t}
     f.message(task_id=t, subject='W-9?', direction='out', sent_at=at(d=1))
     assert rulebook.facts(s, it, _verbs('defer', 'chase'))['state'] == 'waiting'
-    assert rulebook.adds(s, it) == [], 'no Chase lit by a rule - a late wait wakes its agent (checkback.late), the one road'
+    assert rulebook.adds(s, it) == [], 'no Chase lit by a rule'
     s._exec("UPDATE message SET SentAt=? WHERE TaskId=?", (at(d=7), t))
     d = rulebook.facts(s, it, _verbs('defer', 'chase'))
     assert d['state'] == 'waiting_late' and d['line'].startswith('Ray Colton: ') and d['line'].endswith('days, no answer.')

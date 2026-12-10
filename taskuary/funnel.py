@@ -129,7 +129,7 @@ _LOCK = threading.Lock()
 # THE RAIL LAST BUILT, kept past invalidate() (2026-11-09): every write empties _CACHE, and a press or the Advisor that found it empty waited
 # behind the next build - Mark done 67 s, the Advisor 84 s, while a busy agent's writes and two tabs rebuilt it in turn. What only needs
 # the rail as it stood (known) reads this, and never takes _LOCK. `began`: when the build behind it started (pile's convoy check).
-_KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0}
+_KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0, 'wall': 0.0, 'stood': False}   # wall: began, on the clock; stood: a read took it while a build ran
 
 
 MUTES_KEY = 'funnel_mutes'            # the owner's standing "never show me these again" rules
@@ -603,11 +603,6 @@ def run_failed(store, tid, live_too: bool = False, st=None) -> dict | None:
     return failure(last.get('Text'), tid)
 
 
-def failure_of(ev: dict, tid=None) -> dict:
-    "A `failed` worker event in plain words: {sentence, fix} - the one reading run_failed and the chat's failed turn share."
-    return failure((ev or {}).get('Text'), tid)
-
-
 def failure(text, tid=None) -> dict:
     "{sentence, fix} of a run's failure, from the words it failed with - what run_failed says, and what a failed turn keeps (general.file_turn)."
     from .failures import classify
@@ -708,20 +703,11 @@ def idle_state(store, tid, st=None) -> dict:
     if (f := st.failed): return out('failed', f"Failed - {f['sentence']}", f"failed - {f['sentence'][:1].lower()}{f['sentence'][1:]}")
     if any(r.get('Status') in ('stopped', 'failed', 'error') for r in st.runs):
         return out('left', f'{_cap(agent)} ran on this and stopped without finishing it.' + old)
-    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out, which is
-    # the very thing the task card reads to offer "Continue previous work". Only runs were consulted
-    # here, so two tasks an agent had actually worked and walked away from reported "it was handed to
-    # an agent and nothing has started it" for six hours (TQ-0588/0589, 2026-09-16: transcripts from
-    # copilot and from the coding profile, no run rows, no live session). A transcript IS proof that it ran.
-    # ...but a session that FINISHED did not leave anything: it said it was done and wrote its report, and the task came
-    # back only because somebody wrote again (TQ-1040, 2026-10-12: an agent closed its task, the reply went out, the sender
-    # answered, and the step said the agent "left without finishing" over its own finished record)
-    # ...and nothing came in since, or news_since_agent would have said so above: "Nothing has started on what came in since" was
-    # said over a batch whose session closed with nothing new on it at all (TQ-1112 shape) - the task is simply still open
-    if st.finished:
+    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out (TQ-0588/0589, 2026-09-16): a transcript IS proof
+    # that it ran. A SESSION THAT ENDED IS OVER, WHATEVER IT SAID OF ITS JOB (the owner, 2026-12-09, of "left without finishing it": "we
+    # should never ever have that"): its record is below, and the task is simply still open
+    if st.finished or st.transcript:
         return out('left', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
-    if st.transcript:
-        return out('left', f'{_cap(agent)} ran on this and left without finishing it.' + old)
     msg, lifted = st.inbound, False
     for r in reversed(store.message_routes(msg.get('MessageId')) or []) if msg.get('MessageId') else []:
         said = held_clause(r.get('Reason'))
@@ -764,7 +750,7 @@ def idle_state(store, tid, st=None) -> dict:
         # ...as it stands NOW where the home held it (ingest.gate_why: the day's ceiling, the switch, no AI): "No AI is set up" stood after one
         # was connected, "switched off" after it was switched on. Cleared, it says so - and that the start is the owner's, as a lifted hold does
         from . import ingest
-        # ...whichever kind's start it held: a reply task keeps its kind while the agent its verdict named is held (agent_on_reply)
+        # ...whichever kind's start it held: a reply task keeps its kind while the agent its verdict named is held (ingest.first_agent)
         own = 'coding' if t.get('Kind') == 'coding' else 'general'
         gate = next((k for k in (own, *({'coding', 'general'} - {own})) if ingest.gated(said, k)), '')
         if gate and (now := ingest.gate_why(store, gate)) != said:
@@ -964,7 +950,7 @@ def agent_found(store, tid) -> str:
     """What the agent that worked this task said it found - the AGENT REPORT's summary line - so the
     assistant can say 'the agent looked; here is what it found' before asking for the yes."""
     if not tid: return ''
-    rep = next((c for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith((*REPORTS, 'HANDOVER NOTE'))), None)
+    rep = store.last_comment_of(tid, (*REPORTS, 'HANDOVER NOTE'))
     if not rep: return ''
     m = _REPORT_SUMMARY.search(rep['Body'])
     return _short(m.group(1) if m else rep['Body'].split('\n', 1)[-1], 300)
@@ -1377,7 +1363,7 @@ def warm(store) -> bool:
     finally: _LOCK.release()
 
 
-def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, seen=None) -> dict:
+def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, seen=None, wait: bool = True) -> dict:
     """The pile, cached for a few seconds: it is polled while the page is open, and every look
     is a dozen queries.
 
@@ -1385,7 +1371,12 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     (the store's dirty-row top, rail_top, says so) and no change among the live workers (`observed`,
     the sessions as seen now - taken here when not handed in). So a turn can take its selection from
     here instead of building the rail a second time (design B, 2026-09-17). `quiet` skips the
-    watcher: a Next that turns out stale must reach no write, and announce() writes notices."""
+    watcher: a Next that turns out stale must reach no write, and announce() writes notices.
+
+    `wait` False - A READ THAT ONLY DRAWS THE RAIL NEVER WAITS BEHIND A BUILD (the walk of 2026-12-10: every rail, Assistant and phone read
+    stood on _LOCK holding a thread while one build ran, each then checking the rail again in turn): while one runs it is answered with
+    the rail last built, at once, wearing that build's own stamps (`stood`: when it began) - and the build, done, wakes the page (FEED),
+    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this."""
     from . import live
     seen_generation, asked = _CACHE.get('generation', 0), time.perf_counter()
     # the newest write stamp a build begun now has seen (live.seq: the page's reload check) - taken before the workers are, whose
@@ -1396,7 +1387,11 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         try: observed = observe()
         except Exception: observed = None            # unobservable: never compare, always rebuild (the build says why)
     workers = workers_signature(observed)
-    with _LOCK:
+    if not _LOCK.acquire(blocking=wait):
+        _KNOWN['stood'] = True                       # ...said BEFORE the rail is taken: a build that ended unseen of it is the rail taken
+        if _KNOWN.get('store') is store and (p := _KNOWN['pile']): return {**_fresh_tails(p, observed), 'stood': _KNOWN['wall']}
+        _LOCK.acquire()                              # ...no rail built yet in this run: the first is waited for (the page draws funnel.kept)
+    try:
         same_store = _CACHE.get('store') is store
         moved = lambda: _moved(store, workers)
         # ...A FORCED READ OF A RAIL NOTHING MOVED UNDER IS THAT RAIL (the replay on his data, 2026-12-09: the page's force=1 polls rebuilt it
@@ -1437,7 +1432,7 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         events = ((_CACHE['pile'] or {}).get('events') or [] if same_store else []) if quiet else announce(store)
         # ...and the mark is taken after it, BEFORE the build: what the watcher wrote is in this build (a read of a rail with an agent at work
         # built it again at the next read for its own notice, 2026-12-09), a write during the build counts as after
-        mark, began = _rail_top(store), time.perf_counter()
+        mark, began, wall = _rail_top(store), time.perf_counter(), time.time()
         # ONE build serves the pile and the item the page is holding: the builder computes
         # every card's read state anyway, and the pile is its unread subset (processing_unread.build)
         from .processing_unread import rail_of
@@ -1475,13 +1470,15 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         p['live_seq'] = seen
         _CACHE.update(at=time.time(), pile=p, store=store, full=full['items'], generation=_CACHE.get('generation', 0) + 1, mark=mark,
                       workers=workers, whole=_CACHE.get('whole', 0.0) if full.get('patched') else time.time(), counts=full['counts'])
-        _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began)
+        _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began, wall=wall)
         _keep_threads(store, [*full['items'], *p['items']])
-        if _KEPT['served']:
-            _KEPT['served'] = False
+        # ...a page drew a rail from before this one - the last run's (kept), or the last built while this was made (`wait` False): woken, it reads this
+        if _KEPT['served'] or _KNOWN['stood']:
+            _KEPT['served'] = _KNOWN['stood'] = False
             from . import live
             live.emit(live.FEED)
         return p
+    finally: _LOCK.release()
 
 
 # THE FYI TAIL IS PAGED FOR THE PAGE (the owner approved, 2026-10-20: "first page at once, more as the owner scrolls or asks;
@@ -1490,7 +1487,6 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
 # `fyi_tail`, the few fields the page COUNTS by (its headings, the day's opener, "in today", the channel picker), one short
 # list per row. A plain FYI row is one in the fyi lane and band with nothing else about it - the row on the table, the
 # walk's next pick and its batch are always sent whole, wherever they sit.
-FYI_PAGE = 50
 TAIL_FIELDS = ('key', 'kind', 'title', 'who', 'agent', 'shows_who', 'ref', 'tid', 'when', 'category', 'status', 'channel')
 
 

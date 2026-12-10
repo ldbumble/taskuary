@@ -81,8 +81,7 @@ import AttachFileIcon from "@mui/icons-material/AttachFile";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import SendIcon from "@mui/icons-material/Send";
 import { ListItemText } from "@mui/material";
-import { chatReplyShown } from "./agentSummary.js";
-import { replyCardShown } from "./sendState.js";
+import { chatReplyShown, replyCardShown } from "./sendState.js";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -94,7 +93,7 @@ import { autostartPlan, isGeneralKind, opensOnRegular } from "./autostart.js";
 import { barContinues } from "./taskWorkspace.js";
 import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane, SLOT, SLOT_MS } from "./taskLayout.js";
 import { mainView, stageOf } from "./stages.js";
-import { chatOf, taskStatus } from "./railStatus.js";
+import { railStatus, statusOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
 import { ASK_TAG } from "./newTask.js";
 import { waitingEmails, wentOut,
@@ -102,7 +101,7 @@ import { waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
-import { noteRead } from "./cardView.js";
+import { isOpen, noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -127,7 +126,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, showing, watchReads } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, openRead, showing, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -815,6 +814,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     const chat = aheadChat(id), both = (p) => (chat ? Promise.all([p, Promise.race([chat, new Promise((r) => setTimeout(r, CHAT_WAIT))])]).then(([d]) => d) : p);
     if (ahead && !chat) setDetail((d) => (d?.task?.TaskId === id ? d : ahead));
     else if (ahead) { await both(Promise.resolve(ahead)); if (stale(id)) return; setDetail((d) => (d?.task?.TaskId === id ? d : ahead)); }
+    // ...AND THAT READ IS THE OPEN (the owner, 2026-12-03: "opening a task is just loading a transcript"): while it is the newest word
+    // (taskDetail.openRead - no write has let it go) the task is not read a second time behind it; a write reads it, as it always does
+    if (first && ahead && openRead(id, "data")) return;
     // ...and the read a rail press asked ahead, still on its way, IS the mount's read: a second one beside it doubled a big task's wait
     // under the spinner (the owner, 2026-11-01: "this still happens")
     if (coming) { const data = await both(coming); if (stale(id)) return; if (data?.task?.TaskId === id) { setDetail(data); return; } }
@@ -1081,7 +1083,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       // Selecting a task only needs the session identity/lifecycle; waiting on git for its files
       // here blocked the terminal pane.
       const rows = (await api.get("/api/terminals", { params: { details: false } })).data.data || [];
-      keepTerms(rows);
       if (stale(tid)) return;
       // an exited session still holds its scrollback (they stay listed ~10 min), and that
       // transcript is exactly what Done and Pause need - dropping it left a task you could
@@ -1089,9 +1090,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       setTerm(rows.find((x) => x.taskId === tid && x.alive) || rows.find((x) => x.taskId === tid) || null);
     } catch { if (!stale(tid)) setTerm(null); }
   }, []);
-  // ...and the list in hand is not asked for again at every task opened (the owner, 2026-12-09: "if code is running for no reason it should be
-  // fixed"): a session that starts or ends writes to its task, which lets that task's row of the list go (taskDetail.forgetTasks) - read then
-  useEffect(() => { const h = heldTerm(selected); setTerm(h); if (h === undefined) findTerm(selected); }, [selected, findTerm]);
+  // ...and a task opened asks for no list (the owner, 2026-12-09: "if code is running for no reason it should be fixed"): its session comes in
+  // its own read (taskDetail.heldTerm) - held, or on its way and waited for. Only a view with neither looks for itself
+  useEffect(() => {
+    const tid = selected, h = heldTerm(tid), coming = h === undefined && aheadTask(tid);
+    setTerm(h);
+    if (coming) coming.then(() => { if (stale(tid)) return; const got = heldTerm(tid); if (got === undefined) findTerm(tid); else setTerm(got); });
+    else if (h === undefined) findTerm(tid);
+  }, [selected, findTerm]);
   // The task's own detail already carries the live session (it is where sessionAlive is read
   // from), so take it rather than wait for a re-selection to go looking. A session that has
   // ENDED is deliberately not adopted: findTerm keeps the dead one because its scrollback is
@@ -1439,8 +1445,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   useEffect(() => { setTicks({}); }, [selected]);
   const checklist = withTicks(detail?.checklist, ticks);
   // what the To do list shows: the emails a task owes are the chat's cards, not boxes to tick here
-  // ...AND ONLY THE WORK (the owner, 2026-11-09: one task reached 11 lines for 4 pieces of work): triage's asks and the agent's own to-dos. The
-  // steps left on the owner - an agent's "press Send on the draft", a "connect a calendar" - are ONE quiet line under it, never boxes (`on_you`)
+  // ...AND ONLY THE WORK (the owner, 2026-11-09: one task reached 11 lines for 4 pieces of work): triage's asks and the agent's own to-dos. A
+  // step an older build's turn summary left on him (`on_you`, written by nothing now) is no box here
   // ...and his own, added on its last line (checklist.withAdded): on the list at once, by the road an agent's to-dos take (task.checklist add)
   const [adding, setAdding] = useState([]), [newTodo, setNewTodo] = useState("");
   useEffect(() => { setAdding([]); setNewTodo(""); }, [selected]);
@@ -1507,8 +1513,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // where there is no row, the detail's own (pageState)
   const rowState = pageState(listRow, detail);
   // ...AT WORK IS THE SERVER'S ONE ANSWER (State.working - taskstate.working): never the session's own word read here, which said "agent
-  // working 11m" over a turn held on a card already pressed, nothing running (the owner's task 1536, 2026-12-02), or over a held push
-  const working = detail?.task?.TaskId === selected && !!detail?.State?.working;
+  // working 11m" over a turn held on a card already pressed, nothing running (the owner's task 1536, 2026-12-02), or over a held push. The
+  // task's one status, the newest of its rail row's, its own read's and its chat's (statusOf)
+  const taskState1 = statusOf(selected, detail?.task?.TaskId === selected ? detail?.State : listRow?.State || rail?.State);
+  const working = !!taskState1?.working;
   const agentState = agentPhase({
     session: term?.alive ? { ...term, waiting: !working } : null,
     run: liveRun, transcript: detail?.transcript, report,
@@ -2204,14 +2212,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const calOn = notDone && !calCard ? detail?.calendar || null : null, calOff = liveSession ? { disabled: true, why: "an agent is working on it" } : {};
   const calVerbs = calMoves(calOn, { accept: () => calAnswer("accept"), decline: () => calAnswer("decline"),
     propose: () => calAnswer("propose"), find: () => calAnswer("schedule") }, { label: btn, hint: btnHint }, calOff);
-  // THE STATUS IN THE HEADER IS THE RAIL'S (the redesign, owner-approved 2026-10-21): the same mark and word the rail row wears for this
-  // task - the live session's own word first, then the rail's row (on the canvas), then the server's state (railStatus.taskStatus)
-  // ...and the rail's agent lane only while no newer read of this task takes it back: a rail built while the agent worked said "agent
-  // working" over the Result of the agent that had finished (railStatus.agentGone) - the row beside it takes the same read
-  const status = taskStatus({ chat: chatOf(rail, isGeneral), queued: queuedRow, live: term?.alive ? { alive: true, waiting: !working } : null, rail, state: rowState,
-    server: rowState && rowState === detail?.state ? detail?.State : null,     // ...the server's words for the very state the page read
-    closed: ["done", "dropped"].includes(t?.Status), cantSend: !!pendingReview && cantSend, page: rail?.tid ? pageRead(rail.tid) : null,
-    owed: pendingReview ? !String(pendingReview.FinalText || pendingReview.DraftText || "").trim() : null });
+  // THE STATUS IN THE HEADER IS THE TASK'S ONE STATUS (railStatus.taskStatus): the same object its rail row and its chat carry, the newest the
+  // server said - nothing of the session, the lane or the draft is read here. A row of his open task that says more than it (an arrival's own
+  // words: a person asked, a meeting - funnel.one_state) is drawn as that row is
+  const status = notDone && rail?.lane && !rail.State?.key ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
   const continueHere = !liveSession && notDone && (barContinue || (stage !== "agent" && canContinue));
   const ranBefore = !!(report || detail?.transcript);
   // held on where the code is: before any run that is a start waiting, after one it is the agent asking to move the work (wrapup.asks_to_move)
@@ -2307,7 +2311,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     return () => window.removeEventListener("tq-agent-ask", on);
   });
   // THE CHAT'S CARDS - the hand-off, a failed write-up, the invite, the emails owed, the draft and the drafts beside it with their Sends, what
-  // went out, the proposals - drawn once, in the agent's newest summary (AgentSummary's Next steps) or under the chat's thread
+  // went out, the proposals - drawn once, under the chat's thread
   // ...an act with its card (a post, a tracker comment) is drawn in the turn that set it up (GeneralWorkspace, ActionCard) - never here again
   // ...EVERY REVIEW IS ONE CARD FROM ONE PRODUCER (cardNodes; the owner, 2026-12-06: one card, one producer - eight lists each made nodes of a
   // review by a test of their own, and one the page's two reads disagreed on for a beat stood twice): what it is - a turn's held steps as one
@@ -2322,7 +2326,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const asks = proposals.filter((p) => !isCardReview(p));
   const cards = cardNodes({ reviews: allReviews, reply: inTurns && pendingReview && replyCardShown(pendingReview) ? pendingReview : null,
     asks, inTurns, sentId: sentBox?.id });
-  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => r.Status !== "pending");
+  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => !isOpen(r));
   const cardNode = (c) => { const r = c.reviews[0], live = c.past ? {} : { onChanged: decided };
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
@@ -2337,7 +2341,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
     if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
-    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && r.Status === "pending" && replyCardShown(r)) || null : null;
+    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && isOpen(r) && replyCardShown(r)) || null : null;
     const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
     return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)
       .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };

@@ -2637,10 +2637,12 @@ def chooser_in(lines) -> bool:
         if _WORKING.search(l) or _PARKED.search(l): return False
     return False
 
-def for_task(task_id, tail=0, details=True):
+def for_task(task_id, tail=0, details=True, ended=False):
     """The live session working a task, if any - what makes a task 'agent working' even
-    though no headless run exists."""
-    t = next((x for x in list(SESSIONS.values()) if x.task_id == task_id and x.alive), None)
+    though no headless run exists. `ended`: else the one that ended and is still listed (reap) - its scrollback is what Done and Pause need."""
+    if ended: reap()
+    ts = [x for x in list(SESSIONS.values()) if x.task_id == task_id]
+    t = next((x for x in ts if x.alive), ts[0] if ended and ts else None)
     return _info(t, tail, details) if t else None
 
 

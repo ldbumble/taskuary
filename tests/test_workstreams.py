@@ -359,7 +359,7 @@ def test_a_reply_from_another_profiles_mailbox_is_one_card_whose_press_moves_the
     reply = lambda tid, text, to='', files=(), **who: wrapup.agent_reply(two, tid, text, to=to, **who)
     say = lambda box: json.loads(agenttools.call(two, t, 'propose', {'kind': 'reply', 'text': 'Hi Paula,\n\n20 bags, as usual.', 'from': box}, {'reply': reply}))
     out = say(NW_BOX)
-    assert out['ok'] and out['from'] == NW_BOX and 'Northwind' in out['moves'], out
+    assert out.get('review'), out
     rows = two._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (t,))
     assert [r['Kind'] for r in rows] == ['draft_reply'] and W.press_moves(two, rows[0]) == {'from': 'Harbor Bakery', 'to': 'Northwind'}
     assert outbound.shown_from(two, rows[0]) == NW_BOX
@@ -375,14 +375,13 @@ def test_a_reply_from_its_own_mailbox_and_a_shared_one(two):
     reply = lambda tid, text, to='', files=(), **who: wrapup.agent_reply(two, tid, text, to=to, **who)
     say = lambda box: json.loads(agenttools.call(two, t, 'propose', {'kind': 'reply', 'text': 'Hi Paula,\n\n20 bags, as usual.', 'from': box}, {'reply': reply}))
     # ...a mailbox of his it may use, but not the one this mail came in on: the fact, and the way on - never a From the card would not keep
-    out = say(SHARED)
-    assert not out['ok'] and HB_BOX in out['why'] and 'kind email' in out['why']
+    with pytest.raises(ValueError) as no: say(SHARED)
+    assert HB_BOX in str(no.value) and 'kind email' in str(no.value)
     # ...and the one it does leave from is taken as said
     out = say(HB_BOX)
-    assert out['ok'] and out['from'] == HB_BOX
-    assert outbound.shown_from(two, two.get_review(out['review_id'])) == HB_BOX          # ...and its card says so, as its agent was told
+    assert outbound.shown_from(two, two.get_review(out['review'])) == HB_BOX          # ...and its card says so, as its agent was told
     two.save_connector({'ConnectorId': two.nw, 'Active': 0}, 't'); two.save_connector({'ConnectorId': two.shared, 'Active': 0}, 't')
-    assert outbound.shown_from(two, two.get_review(out['review_id'])) is None            # one mailbox: the card is as it was
+    assert outbound.shown_from(two, two.get_review(out['review'])) is None            # one mailbox: the card is as it was
 
 
 # ── THE WALL ON WHAT AN AGENT READS, AND ON A NEW EMAIL'S FROM (the red team, round 6) ───────────────────────────────────────────────────

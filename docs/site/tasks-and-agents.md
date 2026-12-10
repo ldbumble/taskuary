@@ -125,17 +125,13 @@ bottom.
 | **Right** | What came in: the mail or message that started the task, with its channel's mark, who sent it and when - "Email from Erin Blake · 2:48 PM · sent to Taskuary"; later mail that joined the thread, each where it arrived; what you type, under **You**; and Taskuary's short triggers, such as "Signed in to the site" or "Pressed Pay on the page" |
 | **Left** | The agent's turns, each with its time and how long it ran ("1:01 PM · ran 1m 42s"). While a turn works, its steps show live - a line per tool call, the newest at the foot - under a running clock; once it answers they fold into one "N steps" line |
 
-Each turn reads as three short sections:
-
-- **What this is about** - the ask, in a sentence.
-- **What I did** - the result itself first: the figure, the link, the file. A file it made shows under it and
-  opens in a preview - a workbook as a table, a picture, a PDF - with **Download**.
-- **Next steps** - the action it set up for one press, or what is left to you: a draft email with its To, Cc,
-  attachments and **Send**; a LinkedIn, Bluesky or Mastodon post drawn as the post, with its picture and
-  **Post to LinkedIn**; a step only you can take ("For you to do: ..."); or "Nothing left to do here".
+Each turn ends on the agent's own last words - the result itself first: the figure, the link, the file. A file
+it made shows under it and opens in a preview - a workbook as a table, a picture, a PDF - with **Download**.
+What needs you is a card for one press: a draft email with its To, Cc, attachments and **Send**; a LinkedIn,
+Bluesky or Mastodon post drawn as the post, with its picture and **Post to LinkedIn**; or its question to you.
 
 A turn keeps its own draft. When a newer turn comes - a mail that joined the thread, a line you typed - the
-older turn folds to its "What I did" line and keeps the draft it wrote, read-only, with where it went since
+older turn keeps the draft it wrote, read-only, with where it went since
 (sent, not sent). Only the newest turn's card can be sent. Nothing goes out until you press it.
 
 **Typing always continues.** What you type in the box goes to the same agent, in the same conversation, whether

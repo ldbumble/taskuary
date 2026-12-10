@@ -84,12 +84,12 @@ def test_withdraw_closes_the_draft_with_why():
 
 def test_withdraw_by_its_marker_and_by_the_cli_door():
     s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
-    summ = f"{selfclose.SUMMARY_OPEN}{json.dumps({'did': 'Withdrew it'})}{selfclose.SUMMARY_CLOSE}"
+    summ = f"[[TASKUARY-SUMMARY]]{json.dumps({'did': 'Withdrew it'})}[[/TASKUARY-SUMMARY]]"
     answer = f"You're right - that was October.\n[[TASKUARY-WITHDRAW: wrong month]]\n{summ}"
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
     # ...the marker's own road: his line sets a draft older than it aside as it is heard (proposals.set_aside_drafts) - held off here, so the
     # marker is what settles it
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), mock.patch('taskuary.hooks.judge_ended'), \
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=lambda system, user, **kw: answer), \
             mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
         reply = sess.send_prompt('so withdraw it')
     assert 'TASKUARY-WITHDRAW' not in reply and s.get_review(rid)['DecideNote'] == wrapup.WITHDRAWN + 'wrong month'
@@ -216,12 +216,12 @@ def test_a_withdraw_marker_never_takes_back_the_letter_its_own_turn_wrote():
     with [[TASKUARY-WITHDRAW which=rv<n>]] for "the earlier draft" - its own new letter. The chat said "drafted for your Send" over no card."""
     s = MemoryStore(); tid, _, _, rid = the_owners_day(s)
     s._exec("UPDATE review SET DraftText='' WHERE ReviewId=?", (rid,))
-    summ = f"{selfclose.SUMMARY_OPEN}{json.dumps({'did': 'Drafted it'})}{selfclose.SUMMARY_CLOSE}"
+    summ = f"[[TASKUARY-SUMMARY]]{json.dumps({'did': 'Drafted it'})}[[/TASKUARY-SUMMARY]]"
     def turn(system, user, **kw):
         assert wrapup.agent_reply(s, tid, 'Hi Gail, the November list is attached. Alex', 'assistant')['review_id'] == rid
         return f"[[TASKUARY-WITHDRAW which=rv{rid}: replaced by the new letter]]\nThe reply is drafted for your Send.\n{summ}"
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
-    with mock.patch.object(general.llm_mod, 'build_llm', return_value=turn), mock.patch('taskuary.hooks.judge_ended'), \
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=turn), \
             mock.patch('taskuary.proposals.set_aside_drafts', return_value=[]):
         sess.send_prompt('the November one, please')
     assert s.get_review(rid)['Status'] == 'pending', 'the card it just wrote still stands'

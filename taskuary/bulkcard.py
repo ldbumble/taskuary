@@ -94,6 +94,9 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         stale = {r['ReviewId'] for r in todo if unlike_drawn(store, r, (drawn or {}).get(str(r['ReviewId'])))}
         st = {**state(store, key), 'key': key, 'tid': tid, 'total': len(todo), 'done': 0, 'failed': 0, 'left': 0, 'state': 'running', 'rows': {}, 'at': time.time(), 'boot': BOOT}
         _save(store, st)
+    # ...whether a call of its agent waits at this card, read as the run begins: by its end the rows are settled and that call may be gone on
+    from . import presswait
+    held = any(presswait.answers(r['ReviewId']) for r in todo)
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
@@ -128,7 +131,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 except Exception as e: logger.warning(f'batch {key}: the reply watch did not start - {e}')
             st['state'] = 'stopped' if state(store, key).get('state') == 'cancelling' else 'finished'
             _save(store, st)
-            try: told(store, key, st, actor)
+            try: told(store, key, st, actor, held)
             except Exception as e: logger.warning(f'batch {key}: its agent was not told - {e}')
     if wait: go()
     else: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
@@ -163,19 +166,41 @@ def _said(v: dict | None, why: str) -> str:
     return v['words'] if v['error'] or v['state'] != 'pending' else f"{v['words'].rstrip('.')} - {why}."
 
 
-def told(store, key: str, st: dict, actor: str = 'owner') -> str:
-    "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line."
+HIS_NO, AGAIN, WAITS = 'his no stands - call again with this item only if he asks', 'fix what it says and call again with this item', 'it waits on its card for his press'
+def answer(store, rids) -> dict | None:
+    """ONE CALL OF MANY, ONE ANSWER (the owner, 2026-12-09: "For approval to delete something it asks 20 times"): what the call that raised the
+    cards `rids` in one go is answered once they are settled - how many went, and under `results` each item in the order given, named (its
+    command, whom it goes to, what it does) with what came of it as its own card's record has it (card.view): done, or not done with why
+    and the way on. None for a call that raised one card."""
+    from . import card, cardqueue
+    from .proposals import cut
+    rs = [r for r in map(store.get_review, sorted(x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
+    if len(rs) < 2 or not any(r.get('Batch') for r in rs): return None
+    def name(r):
+        p = cardqueue._p(r) if r.get('Kind') == 'action' else {}
+        return f"`{str(p['command'])[:200]}`" if p.get('action') == 'shell_act' and p.get('command') else cardqueue.what(store, {'rids': [r['ReviewId']], 'rows': [{**r, 'Batch': None}]}, True)
+    res, bad = [], []
+    for r in rs:
+        v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
+        if v['state'] == 'done' and v['verb'] != 'no': res.append({'done': said}); continue
+        bad.append(name(r)); res.append({'not_done': said, 'next': WAITS if v['state'] in ('pending', 'pressed') else HIS_NO if v['state'] == 'done' else AGAIN})
+    n, k = len(rs), len(rs) - len(bad)
+    return {**({'done': f'{k} of {n} done'} if k else {}),
+            **({'not_done': cut(f"{len(bad)} of {n} not done: {'; '.join(bad)}", 400), 'next': 'each one\'s own result says why, and its way on'} if bad else {}),
+            'review': rs[0]['ReviewId'], 'results': res}
+
+
+def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) -> str:
+    "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line. `held`: a call waited at it as the run began."
     from . import general
     def heard(how):
         for rid in st.get('rows', {}): store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': st['tid'], 'how': how, 'batch': key})
     # ...an event on the task (general.to_agent -> events.note), with each card's own state beside it (events.card)
     if not st.get('tid'): return ''
-    # ...WOKEN ONLY WHERE SOMETHING FAILED OR ITS CARD NAMES A NEXT STEP (the owner, 2026-11-25: his approval "sends it without further
-    # triggering the agent unless it fails of course or there are next steps") - general.approved's rule; else it is said in its next turn
-    from . import card, events, presswait
+    # ...a run a call of its agent waits on is that call's answer, its rows' events (agenttools.held): said, never a wake; one whose call is
+    # gone wakes it once with the whole run (verdicts.told's rule); a list no call of an agent raised wakes nobody
+    from . import cardqueue, events, presswait
     rs = rows(store, key)
-    # ...and a run a call of its agent waits on is that call's answer, its rows' events (agenttools.held): said, never a wake
-    if any(presswait.holding(r['ReviewId']) for r in rs): return ''
-    if not any(v not in ('ok', 'left') for v in st.get('rows', {}).values()) and not any(card.carries_on(r, store) for r in rs):
-        events.note(store, int(st['tid']), summary(store, key, st)); return ''
-    return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard)
+    if held or any(presswait.holding(r['ReviewId']) for r in rs): return ''
+    if not any(cardqueue.own(r) for r in rs): events.note(store, int(st['tid']), summary(store, key, st)); return ''
+    return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard, start=True, pressed=True)

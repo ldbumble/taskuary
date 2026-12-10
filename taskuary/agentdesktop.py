@@ -29,7 +29,6 @@ import json, re, subprocess
 from loguru import logger
 
 TYPE, EXE = 'agent_desktop', 'agent-desktop'
-DOCS = 'https://github.com/vercel-labs/agent-desktop'
 INSTALL = 'npm install -g agent-desktop'
 # its commands that only LOOK - its grammar, from `agent-desktop --help` (1.0.2). Every other command is judged.
 LOOKS = frozenset('''snapshot find get is screenshot list-surfaces list-apps list-windows list-displays list-notifications wait status
@@ -358,8 +357,7 @@ def ready(store, tid: int, sid: str, act: dict, v: dict) -> dict:
     rid = READY + ws.request_id_for(f'{sid} {text}')
     if ws.record(store, tid, sid, 'input_needed', request_id=rid, text=text, source='api'):
         store.audit('task', tid, 'desktop_act_ready', 'taskuary', 'system', {'verb': act.get('verb'), 'why': v.get('why')})
-    return _deny(f"{HELD}: {v['what']} ({v['why']}) is the owner's own press, in the app on their screen. Taskuary told them \"{text}\"; "
-                 "you are told what happened once they press it.")
+    return _deny(f"{HELD}: {v['what']} ({v['why']}) is the owner's own press, in the app on their screen. Taskuary told them \"{text}\".")
 
 
 # ── approved: run it; dismissed: say so ───────────────────────────────────────────────────────────────────────────────────

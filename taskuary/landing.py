@@ -463,8 +463,6 @@ def changes(store, tid: int) -> dict | None:
     return {'base': base, 'start': start[:7], 'since': r.get('at'), 'shared': not mine, 'diff': diff[:DIFF_CAP], 'cut': len(diff) > DIFF_CAP}
 
 
-_BRANCH = re.compile(r'(?!-)(?!.*(?:\.\.|//|@\{|\.lock$|/$|\.$))[A-Za-z0-9._/-]{1,100}')
-def _branch_ok(b) -> bool: return bool(_BRANCH.fullmatch(str(b or '')))    # git's own ref rules, the ones a name typed by an agent breaks
 
 
 def said(s: dict) -> str:
@@ -600,7 +598,7 @@ def _hand_back(store, tid, text):
     call of its agent is held at the card, they are that call's answer (agenttools.wait_for), never steered or prompted beside it."""
     from . import events, general, presswait
     if presswait.holds_task(store, tid): return events.note(store, int(tid), text)
-    try: told = general.to_agent(store, tid, text, 'router')
+    try: told = general.to_agent(store, tid, text, 'router', pressed=True)        # ...what came of his press to land it
     except Exception as e: told = logger.warning(f'{task_ref(tid)}: the landing was not handed back to the agent - {e}')
     if not told: store.add_comment_once(tid, 'taskuary', 'agent', 'No agent has worked this task, so none was told what landed.')
 
@@ -767,15 +765,8 @@ def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
     # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
     # approve the agent continues and says what it did and what the next steps are")
-    _went(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
+    _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     return {'ok': True, 'how': how, 'says': said_, **extra}
-
-
-def _went(store, tid, text):
-    "What his press landed, to the agent: woken only where its proposal named a step of its own after it or its job is unmet (card.carries_on), else said in its next turn."
-    from . import card, events
-    if card.carries_on(record(store, tid).get('proposal'), store, tid): return _hand_back(store, tid, text)     # at work or at rest (general.approved)
-    events.note(store, int(tid), text)
 
 
 def _pr(store, tid, s, actor) -> dict:

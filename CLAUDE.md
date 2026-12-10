@@ -200,44 +200,44 @@ product: fix the code, never the test.
    A card changed after it was shown does not run. A press after the agent stopped still executes.
    His press does the act on the card where it can, the card saying what runs - working while it runs, then
    its result, "handed to the agent" only once the agent has it - and nothing else opens. What cannot finish
-   on the card (a sign-in, a site step, a press that failed) moves on at once: its agent is woken then with
-   what is left and why, its work below the card - never a press that leaves nothing happening (the owner,
+   on the card (a sign-in, a site step, a press that failed) moves on at once: the call that waits at its card is
+   answered with what is left and why - where no call waits, its agent is woken then, once - its work below the card - never a press that leaves nothing happening (the owner,
    2026-12-02: "if it can't be solved on card it should move on always. General rule always wins"; "If
    handing to agent then it should hand to agent. Never leave user hanging.."). A post handed to the agent
-   for the site reads posted once its Post ran, while its agent checks it went; its turn ending with its goal
-   met settles it done, never a guess of Taskuary's (the owner, 2026-12-02: "the agent should check that in
+   for the site reads posted once its Post ran, while its agent checks it went; its turn ending, its run not failed,
+   settles it done; a run that failed or was stopped fails it on its card, never a guess of Taskuary's (the owner, 2026-12-02: "the agent should check that in
    backend and if something errored it it should continue. otherwise just end yes"). A failed execution stays on
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** A card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
-   that's clear then move on"); what came of it is that call's answer, and nobody is woken. Where its
-   calls do not block it (a code cell that answers "running"), the hold is Taskuary's: while the card
-   waits, every call of that turn is answered that the card waits for his press, and does nothing: no
-   command runs, no subagent starts, and nothing is written to the chat above or below the card until he
+   that's clear then move on"); what came of it is that call's answer, and nobody is woken. It is a
+   permission prompt, the harness's own (the owner, 2026-12-09: "it should use whatever the existing harness
+   uses and just add this to it. No extra machinery if it's not needed.."): a call that arrives while a card
+   of its task waits - a read, a command, another card - waits at its own call until he settles that card,
+   then is decided on its own; one that waited behind a card he said no to, that was set aside or whose press
+   failed is answered not done and raises nothing. Nothing an agent calls is filed for later behind a card,
+   no command runs, no subagent starts, and nothing is written to the chat above or below the card until he
    settles it (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD
-   HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."). What wakes
-   the agent is its job, never the card (the owner, 2026-12-02: "the card is not waking the agent but the
-   job is.. if job is to respond to email and it creates draft then you hit send nothing should happen
-   after. If we went on side quest, it should go back and wake up until complete.."). A card no call
-   waits on (a restart, the agent gone, a turn that ended): his press executes and wakes the agent once,
-   with what came of it, where its last turn said its job is not met (its end_turn's `nothing_left`:
-   met once the cards it raised are pressed as shown), where the card carries its `then` - the agent's own next
-   act after the press, named `after_press` in its tools (the owner, 2026-11-27: "yes do all 10"; a
-   saved session's `then` is the same) - or where the execution fails; else it wakes nobody. A press
-   Taskuary confirmed went is its own check: a `then` that only does what the press did (the to-do
-   the card does, which the press ticks) wakes nobody, its job met. A press that went on a job met,
-   with no `then`, wakes nobody, and answers the question the agent asked about that card; a bulk
-   card's run is the same, once. His Dismiss never wakes the agent: his no is told to it, as his, at
-   its next turn. Nothing wakes it while a card waits (the owner, 2026-12-02: "never write under card
-   when card waiting thorugh is still locked.."): a wake starts only when every card of that task that
-   still waits is settled, and an unmet job with a `then` is one wake, never two. A card with tabs is
-   one action card: no press of a tab done on the card - posted or dismissed - wakes the agent; once every
-   tab is settled it is woken once, where a `then` follows or its job is unmet (the owner, 2026-11-29: "it
-   should not wake agent when you hit post on one card, because it's the same as the regular rule that
-   it's one action card that you do not move on until all 3 are either posted or errored or dismissed.
-   action cards all have the same rule.."). An act whose press needs the agent to carry on after it is
-   never a tab (rule 8), so its press wakes the agent at once, alone; a settled card never comes back.
+   HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."). The agent's own loop runs its turn:
+   it ends when the agent stops, its last words its answer; Taskuary never judges whether a turn finished and
+   never starts one by itself (the owner, 2026-12-09, of a turn read "stopped, did not say it finished" and of
+   Taskuary waking it: "we should never ever have that ... that's bad design. That should never happen." -
+   "yes remove all of it"). What wakes the agent is a real event only: his line, new mail on its task, a
+   check-back or a background job it set itself, and his press on a card no call waits on (a restart, the
+   agent gone, a turn that ended) - that press executes and wakes the agent once, with what came of it, went
+   or failed. A card no call of an agent raised wakes nobody. The step its agent named after the press
+   (`after_press` in its tools; a saved session's `then`) is kept on the card and decides no wake. His Dismiss
+   never wakes the agent: his no is told to it, as his, at its next turn. Nothing wakes it while a card waits
+   (the owner, 2026-12-02: "never write under card when card waiting thorugh is still locked.."): no turn
+   starts while a card of that task waits; the press that leaves none waiting starts the one turn, told every
+   press not yet heard. A card with tabs is one action card: no press of a tab done on the card - posted or
+   dismissed - wakes the agent; once every tab is settled the call at the card is answered, and where none
+   waits it is woken once with what came of the tabs he pressed (the owner, 2026-11-29: "it should not wake
+   agent when you hit post on one card, because it's the same as the regular rule that it's one action card
+   that you do not move on until all 3 are either posted or errored or dismissed. action cards all have the
+   same rule.."). An act whose press needs the agent to carry on after it is never a tab (rule 8), so its
+   press is answered to its call at once, alone; a settled card never comes back.
 4. **Question.** The agent's question stands alone until he answers (the owner, 2026-11-30: "Card should not wait
    while you have question. It should be question card no?"): one question or six is one question card, and it holds
    the agent at that call like every card (the owner, 2026-12-01: "just cards should show where the agent needs the
@@ -256,13 +256,15 @@ product: fix the code, never the test.
    card, as its next step. No
    sign-in is put to him beside a card that waits: one thing is asked at a time, and what the
    browser shows belongs to the card on his screen.
-6. **The turn's end.** Exactly one of needs-him / done / working. The chat shows words, cards and
+6. **The turn's end.** Exactly one of needs-him / done / working, read from facts: a card, a question or a
+   sign-in waits; a turn is at work; else done. The turn ends when its agent stops, its last words its answer. The chat shows words, cards and
    files handed over on purpose; working files are kept in the task's files, not drawn; a card's
    picture is drawn on its card only.
 7. **Restart.** A restart between a card and its press keeps all of the above.
 8. **Bulk, one component.** The agent chooses by how it calls, never a count: one call with
-   `items` (one act to many people) is one card that does every item with one press, exactly as
-   shown; one call with `versions` (one thing written several ways, on any card with words) is one
+   `items` (one act to many people or many things - every tool that writes takes them; the owner, 2026-12-09:
+   "For approval to delete something it asks 20 times") is one card that does every item with one press,
+   exactly as shown, its call answered once with each item's result; one call with `versions` (one thing written several ways, on any card with words) is one
    card where he picks one, and only that one goes (the owner, 2026-11-27: "yes do all 10");
    one call with `networks` (different acts, the same post for several networks) is one card with a
    tab each, each done by its own press, the card moving on to the next tab that waits (rule 10).
@@ -274,7 +276,8 @@ product: fix the code, never the test.
    owner's written OK, 2026-12-04: "logic is more general. If it needs agent to be triggered after you
    hit post then it has to be separate"; "If you can post from the card through the connection card you
    can combine them. If through browser it should do it one at a time as separate cards");
-   separate calls are separate cards, one after another: every card queues, from whatever road raised it,
+   separate calls are separate cards, one after another: an agent's call waits at its own call until the card
+   before it is settled (rule 3), a card no call raised (a mail's reply, a routine's step) queues,
    and only one waits on his screen; the next is kept, never lost, and drawn at the foot of his chat the
    moment the one before it is settled (the owner, 2026-12-02: "there should never be 2 cards (you can have
    tabs in one card) but never 2 cards waiting" - "Only one action card waits on screen. The second is kept

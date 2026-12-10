@@ -103,11 +103,7 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
     rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
-    # ...and under whatever is new, where the task's job stands (taskstate.job): one fact of the task, on every road a turn is told by
-    if (told := render(rows[-FRESH_N:] if fresh else rows, fresh)):
-        from . import taskstate
-        told = '\n\n'.join(x for x in (told, taskstate.job(store, tid, told)) if x)
-    return told, upto
+    return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
 
@@ -163,6 +159,8 @@ def _card(e) -> str:
     if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
     if st in ('set_aside', 'withdrawn') and note: said += f' ({note})'
     if e.get('to'): said += f" Went to {', '.join(e['to'])}" + (f", copying {', '.join(e['cc'])}" if e.get('cc') else '') + '.'
+    # ...a command his press ran that failed, as it ended - never "nothing of it was done" over a line that ran (shellgate.came_of)
+    if e.get('ran'): said = f"The press ran its command, which failed: {e['ran']}"
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
@@ -177,7 +175,7 @@ def _one(e) -> str:
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
-        return '\n'.join(x for x in (f"Your last turn stopped before it answered ({_flat(e.get('why'), 300)}); what it was answering is still owed.",
+        return '\n'.join(x for x in (f"Your last turn stopped before it answered ({_flat(e.get('why'), 300)}).",
                                      f"What it did before it stopped:\n{e['did']}" if e.get('did') else '', e.get('made') or '') if x)
     return f"Taskuary: {e.get('text') or ''}"
 
@@ -246,7 +244,7 @@ def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
     through there): one event per state it reaches, a state being what its event says (_state) - a draft rewritten in place, or a line added
     under its error, is the same state. A send still going out is no state yet."""
-    if not r or not r.get('TaskId') or not r.get('ReviewId') or not (r := store.get_review(r['ReviewId']) or r) or not (body := _state(store, r)): return
+    if not r or not r.get('TaskId') or not r.get('ReviewId') or not (body := _state(store, r)): return
     from . import general, proposals
     tid, rid = int(r['TaskId']), int(r['ReviewId'])
     olds = [json.loads(x['Body']) for x in store._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='card' AND Key LIKE ? ORDER BY Id", (tid, f'card:{rid}:%'))]
@@ -296,7 +294,9 @@ def _state(store, r: dict) -> dict | None:
     signed = signatures.post_said(_pressed(r) or _p(r)) if proposals.is_post(_p(r)) else ''
     return dict(**({'signed': signed} if signed else {}),rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
-                back=False, **_went(store, r, v))
+                back=False, **_went(store, r, v),
+                # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)
+                **({'ran': x} if v['state'] == 'failed' and r.get('Kind') == 'action' and (x := __import__('taskuary.shellgate', fromlist=['x']).failed_as(store, r)) else {}))
 
 
 def _picked(r: dict, final: str) -> str:
@@ -341,8 +341,6 @@ def audited(store, et: str, eid, action: str, actor: str, detail) -> None:
     add(store, eid, 'press', what=general.PRESSES[action](d))
 
 
-def note(store, tid: int, text: str, wake: bool = False) -> int | None:
-    """Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing. `wake`: one that wakes it, kept while a
-    card waits on him - owed the one wake once nothing does (verdicts._row_ended)."""
-    return add(store, tid, 'note', text=str(text or '').strip(), **({'wake': True} if wake else {})) if str(text or '').strip() else None
-def wake_owed(store, tid: int) -> bool: return any(e['kind'] == 'note' and e.get('wake') for e in pending(store, tid))
+def note(store, tid: int, text: str) -> int | None:
+    "Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing."
+    return add(store, tid, 'note', text=str(text or '').strip()) if str(text or '').strip() else None

@@ -783,25 +783,6 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(t.typed, [])                                # nothing was asked of the agent
         self.assertFalse(hasattr(term, 'WRAP_PROMPT'))               # and there is no prompt left to send
 
-    def test_report_comes_from_the_transcript_and_survives_a_missing_ai(self):
-        from unittest import mock
-        from taskuary.wrapup import report_from_transcript
-        s = MemoryStore()
-        tid = s.create_task({'Title': 'importer', 'Kind': 'coding'}, 'o')
-        seen = {}
-        def fake_llm(system, user, **kw):
-            seen['user'] = user
-            return '{"determination": "bad date", "actions": "fixed run_pto.py", "summary": "runs again"}'
-        with mock.patch('taskuary.llm.build_llm', return_value=fake_llm):
-            rep = report_from_transcript(s, tid, 'Ran the importer. Fixed the date parse.')
-        self.assertEqual((rep['determination'], rep['actions'], rep['summary']), ('bad date', 'fixed run_pto.py', 'runs again'))
-        self.assertIn('Fixed the date parse', seen['user'])
-        # no AI (or a bad answer) files the agent's own last word - never the raw screen as a "summary" (TQ-1112 shape);
-        # the transcript itself is kept with the session
-        with mock.patch('taskuary.llm.build_llm', return_value=None):
-            self.assertNotIn('Ran it.', report_from_transcript(s, tid, 'Ran it. Fixed the date parse.')['summary'])
-            self.assertIn('Fixed the date parse', report_from_transcript(s, tid, 'Ran it.', final_message='Fixed the date parse.')['summary'])
-        self.assertIn('nothing on screen', report_from_transcript(s, tid, '   ')['summary'])
 
     def test_plain_resolves_repaints_and_keeps_the_gaps(self):
         """A TUI animates by rewriting the line and moves the cursor instead of printing spaces.

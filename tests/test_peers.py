@@ -243,8 +243,8 @@ class AddToTask(unittest.TestCase):
             out = peers.send(self.s, self.a, task_ref(self.b), 'Tell Marcus the 14th works', wake=True)
         self.assertNotIn('not_done', out)
         with mock.patch('taskuary.blackboard.drain_later'):
-            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...its start failed: the task waits on the sign-in
-            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...tried again on the clock: told once
+            general.wait_for_setup(self.s, self.b, signed_out)         # ...its start failed: the task waits on the sign-in
+            general.wait_for_setup(self.s, self.b, signed_out)         # ...failed again: told once
         told = [r['Body'] for r in self.s.peer_notes(self.a)]
         self.assertEqual(len(told), 1); self.assertIn('is not done', told[0]); self.assertIn("isn't signed in", told[0])
         with mock.patch('taskuary.general.to_agent'):

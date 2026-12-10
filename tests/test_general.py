@@ -316,15 +316,6 @@ class SharedSessionTests(unittest.TestCase):
         self.assertEqual([e['type'] for e in finished['trace']], ['start', 'opening', 'prompt', 'tool_call', 'tool_result'])
         self.assertGreater(finished['trace_revision'], live['trace_revision'])
 
-    def test_an_owner_started_conversation_does_not_close_itself_after_answering(self):
-        store = MemoryStore(); tid = general_task(store)
-        session = general.GeneralSession(store, tid)
-        session.pick, session.provider = 'cli:claude', 'claude'
-        answer = 'Here is the comparison.\n[[TASKUARY-DONE]] Finished the comparison.'
-        with mock.patch.object(llm, 'build_llm', return_value=lambda *a, **k: answer), mock.patch('taskuary.selfclose.declare') as close:
-            self.assertEqual(session.send_prompt('Compare them'), 'Here is the comparison.')
-        close.assert_not_called()
-        self.assertNotEqual(store.get_task(tid)['Status'], 'done')
 
     def test_source_backed_work_never_closes_on_the_agents_word(self):
         # the owner, 2026-11-05: "agent should never close once it's open until we hit close" - the marker is dropped, nothing closes

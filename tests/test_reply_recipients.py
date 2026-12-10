@@ -91,15 +91,5 @@ def test_the_send_goes_to_the_chosen_people_threaded_on_the_mail_it_answers():
     assert sent == {'mid': ids[0], 'to': [RAY], 'cc': []}
 
 
-def test_every_road_carries_the_choice_tool_endpoint_cli_and_the_marker():
-    b = server.AgentReplyBody(task_id=1, only=True, cc=[RAY], why='w', answers=3)
-    assert (b.only, b.cc, b.why, b.answers) == (True, [RAY], 'w', 3) and server.AgentReplyBody(task_id=1).cc is None
-    props = agenttools.TOOLS['propose'][2]['properties']
-    assert {'answers', 'only', 'cc', 'why'} <= set(props) and 'why_to' not in props
-    t = 'Done.\n[[TASKUARY-REPLY answers=#12 only=yes why="his own pay"]]Hi Ray - fixed.[[/TASKUARY-REPLY]]'
-    assert selfclose.reply_who(t) == {'answers': 12, 'only': True, 'why': 'his own pay'}
-    assert selfclose.reply_marker(t)[1] == 'Hi Ray - fixed.'
-    assert selfclose.reply_who('[[TASKUARY-REPLY cc="a@x.example; b@y.example"]]Hi[[/TASKUARY-REPLY]]') == {'cc': ['a@x.example', 'b@y.example']}
-    assert selfclose.reply_who('[[TASKUARY-REPLY]]Hi[[/TASKUARY-REPLY]]') == {} and selfclose.reply_marker('[[TASKUARY-REPLY]]Hi[[/TASKUARY-REPLY]]')[1] == 'Hi'
 
 

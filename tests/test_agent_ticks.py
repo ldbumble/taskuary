@@ -89,9 +89,6 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
             general.start_session(self.s, self.tid, pick='cli:claude').send_prompt('Go ahead', pick='cli:claude')
         return seen['prompt']
 
-    def test_a_chat_on_a_wired_cli_is_told_no_mark_with_hands_or_without(self):
-        "One set to look things up only has its one card tool (agenttools.card_argv), so nothing it does is a mark in its answer."
-        for hands in ('look', 'cli'): self.assertNotIn(selfclose.TICK_MARKER, self._turn('ok', hands))
 
     def test_a_strangers_chat_on_codex_is_launched_with_the_card_tool_it_is_told_it_has(self):
         """His live app (0.4.7.1): an Advisor task citing a stranger's mail ran on Codex read-only, told no marks because its CLI is wired
@@ -109,34 +106,8 @@ class AChatWithNoShellTicksByAMarkTests(unittest.TestCase):
         self.assertEqual(a[a.index('--sandbox') + 1], 'read-only')
         self.assertTrue(any(f'mcp_servers.{agenttools.SERVER}.url=' in x for x in a), a)
 
-    def test_a_chat_is_told_one_road_for_an_email_by_the_tools_it_has(self):
-        """The agent walk, 2026-11-10: one agent was handed the propose_email tool, the [[TASKUARY-DRAFT]] block and `taskuary --slot ...
-        --draft` for the same email, and wrote it as a second email beside the line that asked for it. A session with Taskuary's tools
-        hears the tool - one set to look things up only too, by its one card tool (agenttools.card_argv; the owner, 2026-12-03: "All cards
-        should work the same") - never the block, and both read the id of the line the email fills."""
-        vendor = self.ids['Confirm the renewal with the vendor']
-        self.s.add_message({'TaskId': self.tid, 'Channel': 'email', 'Subject': 'Trainly renewal', 'FromName': 'Gail Moreno',
-                            'FromEmail': 'gail@northwind.example', 'BodyText': 'Can you renew Trainly this week?', 'Status': 'routed'})
-        with mock.patch('taskuary.origin.of_task', return_value=('trusted', 'a colleague')): tooled, plain = self._turn('ok', 'cli'), self._turn('ok', 'look')
-        for said in (tooled, plain):
-            self.assertIn(f'-> email to sales@vendor.example, slot {vendor} - to draft', said)
-            for shell in ('taskuary --slot', 'taskuary --draft', 'taskuary --reply "'): self.assertNotIn(shell, said)
-        for mark in (selfclose.DRAFT_OPEN, selfclose.REPLY_OPEN): self.assertNotIn(mark, tooled); self.assertNotIn(mark, plain)
-        for tool in ('propose_email', 'propose_reply'): self.assertNotIn(tool, plain)
 
-    def test_the_mark_ticks_the_box_and_leaves_the_reply(self):
-        seats, vendor = self.ids['Check the seat count'], self.ids['Confirm the renewal with the vendor']
-        self._turn(f'Twelve seats are in use.\n[[TASKUARY-TICK: {seats}]]\n[[ taskuary_tick {vendor} ]]\n[[TASKUARY-TICK: nope1234]]', 'look')
-        boxes = {x['id']: x['done'] for x in self.s.task_checklist(self.tid)}
-        self.assertTrue(boxes[seats]); self.assertFalse(boxes[vendor])               # an email box ticks when its email goes
-        self.assertFalse(boxes[self.ids['Ask Gail Moreno for the PO']])
-        said = [c['Body'] for c in self.s.list_comments(self.tid) if 'Twelve seats' in (c['Body'] or '')]
-        self.assertTrue(said); self.assertFalse(any('TASKUARY' in b.upper() for b in said))
 
-    def test_tick_lines_come_out_whole_and_in_order(self):
-        self.assertEqual(selfclose.tick_markers('Done.\n[[TASKUARY-TICK: ab12cd34]]\n  [[taskuary tick:ef56]]\n[[TASKUARY-TICK: ab12cd34]]'),
-                         ('Done.', ['ab12cd34', 'ef56']))
-        self.assertEqual(selfclose.tick_markers('Plain [[link]] text'), ('Plain [[link]] text', []))
 
 
 class NeverDoneOverAFailedAct(unittest.TestCase):

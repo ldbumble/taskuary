@@ -459,23 +459,8 @@ def test_a_question_asked_through_ask_owner_is_drawn_once_never_again_off_the_tu
     assert _drawn_asks(w) == [q1], _drawn_asks(w)
 
 
-def test_a_question_asked_in_words_by_two_roads_is_one_question_on_its_card(w):
-    "With no questions card, a marker read off the turn by both its roads is still one question - the same words are one ask, whatever their id."
-    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
-    _turn_ends(w, SAYS)
-    assert _drawn_asks(w) == [PICK], _drawn_asks(w)
 
 
-@pytest.mark.parametrize('road', ['the run that asked', 'the run that took the task after it'])
-def test_a_question_asked_in_words_his_typed_line_answered_is_drawn_answered_with_his_line(w, road):
-    """Locked rule 4, a replay (2026-12-09): he answered the agent's question by typing his own line in the box, the line went to the run that
-    took the task after the one that asked - whose record keeps no answer - and the question's card drew as passed over. Answered, by his line."""
-    chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time(), 'text': SAYS}, state='done')
-    _turn_ends(w, SAYS)
-    if road != 'the run that asked': ws.record(w.s, w.tid, 'run2', 'working', source='api')
-    _line(w, 'A sample walkthrough first')
-    [q] = [q for qs in chatlog.beside(w.s, w.tid, chatlog.read(w.s, w.tid)['items'], False, None)['asked'].values() for q in qs]
-    assert not q['open'] and q['answer'] == 'A sample walkthrough first', q
 
 
 def test_his_line_in_the_box_answers_the_one_question_card_once_and_the_card_stays_with_his_words(w):

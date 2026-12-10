@@ -224,7 +224,7 @@ def _claude_line(st: dict, j) -> None:
             if t == 'text' and (x := str(b.get('text') or '').strip()) and _typed(j, x): out.append({'k': 'you', 'text': _whole(x), 'at': at})
         elif t == 'thinking' and str(b.get('thinking') or '').strip(): out.append({'k': 'thought', 'text': _cut(b['thinking'], THOUGHT_N), 'at': at})
         elif t == 'text' and str(b.get('text') or '').strip(): out.append({'k': 'said', 'text': _whole(b['text']), 'at': at})
-        elif t == 'tool_use': out.append(s := _tool(b.get('name'), b.get('input'), at)); uses[b.get('id')] = s
+        elif t == 'tool_use': out.append(s := _tool(b.get('name'), b.get('input'), at)); uses[b.get('id')] = s; s['id'] = b.get('id')       # ...the CLI's own id for the call: its row's key in the chat (chatlog.steps_of)
 
 
 def _codex_file(ext: str): return _newest(_home() / '.codex' / 'sessions', f'**/rollout-*{ext}.jsonl')

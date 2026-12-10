@@ -1937,9 +1937,10 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # read first, as the read finds it
     hold_ = origin.hold(store, tid)
     at_work, ending, w = _at_work(store, tid, hold_)
-    # ...SERVED AS WRITTEN: a first read has the pass the writes before it queued for this task (owed), never waiting behind another task's;
-    # a poll reads what is written, and what a pass still owes reaches the page when it is, as every write does (task-changed)
-    if not known: owed(store, tid)
+    # ...SERVED AS WRITTEN: a read has the pass the writes before it queued for this task (owed), never waiting behind another task's - a
+    # first read, and the poll a card's write woke (the real-data walk, 2026-12-08: it read "waiting for your input" from the review and no
+    # card from the log)
+    owed(store, tid)
     # ...and what the log holds is drawn as it is: a turn it holds at work while nothing works has either not begun yet (nothing of it drawn until
     # it has) or was left by a process that is gone - over (rest writes it so)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again

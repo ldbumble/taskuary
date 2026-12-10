@@ -82,12 +82,10 @@ def reboot(store=None) -> None:
     if store is not None: boot(store)
 
 
-HIS = ('line', 'press')
 def waiting(store, tid) -> dict | None:
     """THE CARD THAT WAITS ON HIM IN TASK `tid`'S CHAT - THE ONE STATE the header, the rail, the phone and the chat read: the pending card row,
-    not settled, no line or press of his after it. None where none waits. Its `Held` says whether a call waits at it."""
+    not settled. What settles it - his press, his no, his line that moves the chat past it - writes its State in that write (chatlog.settle_rows),
+    so a line of his heard late, filed under a card raised after he typed it, passes nothing. None where none waits. Its `Held` says whether a call waits at it."""
     with store.lock:
-        r = store.cx.execute(f"SELECT c.* FROM chatlog c WHERE c.TaskId=? AND c.Kind='card' AND c.State='pending' AND c.View IS NULL AND NOT EXISTS "
-                             f"(SELECT 1 FROM chatlog l WHERE l.TaskId=c.TaskId AND l.Parent IS NULL AND l.Kind IN ({','.join('?' * len(HIS))}) "
-                             f"AND l.Id>c.Id) ORDER BY c.Id DESC LIMIT 1", (int(tid), *HIS)).fetchone()
+        r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return dict(r) if r else None

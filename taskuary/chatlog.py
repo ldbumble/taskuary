@@ -264,16 +264,6 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     return n            # ...a step is its road's news (run-tail), never a task-changed of its own
 
 
-def _card_waits(store, tid: int) -> bool:
-    "Does a card stand waiting for his press in task `tid`'s chat, with no line or press of his after it? (waits_from, in one statement)"
-    # ...as its review stands now: a press settles the card at once, before the worker writes its row (advance_soon)
-    return bool(store.cx.execute(f"SELECT 1 FROM chatlog c WHERE c.TaskId=? AND c.Kind='card' AND c.State='pending' AND c.View IS NULL AND EXISTS "
-                                 f"(SELECT 1 FROM review r WHERE r.Status='pending' AND (r.ReviewId=json_extract(c.Body, '$.review') OR r.ReviewId IN "
-                                 f"(SELECT value FROM json_each(c.Body, '$.rids')))) AND NOT EXISTS "
-                                 f"(SELECT 1 FROM chatlog l WHERE l.TaskId=c.TaskId AND l.Parent IS NULL AND l.Kind IN ({','.join('?' * len(HIS))}) "
-                                 f"AND l.Id>c.Id) LIMIT 1", (int(tid), *HIS)).fetchone())
-
-
 def _raises(step: dict) -> bool:
     "Is `step` a call whose answer is a card - an act, a question, a hand-over (agentSteps.raisesCard)?"
     from .agenttools import acts, aliased
@@ -1306,7 +1296,8 @@ def opener(store, tid: int, at: float = None, above: bool = False, his: bool = F
     # would read as his line moving the chat past the card (waits_from) and let the agent's words under it
     if _inputs(store, tid): return
     with store.lock:
-        if _card_waits(store, tid): return
+        from . import cardrow
+        if cardrow.waiting(store, tid): return
     t = store.get_task(int(tid)) or {}
     ms = _mail(store, int(tid))
     row = next((x for x in ms if (x.get('Channel') or '') == OWN), None)
@@ -1728,7 +1719,7 @@ def _foot_of(store, tid: int, rv: dict, live: bool = True):
     t = _turn_of(store, tid, rv)
     with store.lock:
         foot = store.cx.execute("SELECT Id, Kind, State FROM chatlog WHERE TaskId=? AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-        on = not live and store.cx.execute(f"SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? AND Kind IN ('turn',{','.join('?' * len(INPUTS))}) LIMIT 1",
+        on = not live and store.cx.execute(f"SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? AND Kind IN ('turn','card',{','.join('?' * len(INPUTS))}) LIMIT 1",
                                            (int(tid), t or 0, *INPUTS)).fetchone()
     # ...a task's first card, raised before anything of it is in the log, under what started it (opener) - as its first answer opens on it
     if not foot: opener(store, tid)
@@ -1990,7 +1981,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # (cardrow.waiting - the one state every surface reads), never worked out again from what this process holds - the turn stays one row,
     # drawn and said as waiting; its call's answer puts it back at work in place
     from . import cardrow
-    if at_work and cardrow.waiting(store, tid):
+    # ...a call waits at it - here, or in a process that is gone (its session's memory then says nothing true); one whose call was answered
+    # or let go here leaves its turn working on beside it
+    if at_work and (c := cardrow.waiting(store, tid)) and c.get('Held') and (c['Held'] == cardrow.WAITS or c.get('Boot') != cardrow.BOOT[0]):
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

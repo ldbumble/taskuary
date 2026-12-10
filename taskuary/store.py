@@ -5926,9 +5926,6 @@ class SQLiteStore:
         elif line_id and task_id:
             from . import chatlog
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})
-        if actor == 'owner' and task_id:              # ...his line moves the chat past a card that waits: its row says so in this write
-            from . import chatlog
-            chatlog.settle_rows(self, task_id)
         elif actor_type == 'assistant_user' and is_owner(actor) and task_id:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it

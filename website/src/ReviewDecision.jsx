@@ -144,7 +144,8 @@ export function SharedDashboard({ report, title }) {
 // `past`: the chat moved past it - the card as it stood while it waited, every button greyed, nothing registered on the row (MovedPast)
 // A PRESS WHOSE ANSWER SETTLED ITS ROW READS NOTHING AGAIN (design gap 2: approve is one POST and no GET - it was guessed, then the task, the
 // rail and the chat were each read again behind it): the page's one copy of the chat says what came of it (press.js `settled`), and whatever the
-// press set moving - the agent's next turn, the rail's row - is pushed as it is written. With the socket down nothing is pushed: read as before
+// press set moving - the agent's next turn, the rail's row - is pushed as it is written, and the chat is polled once by its name (chatStore
+// settle -> useConversation), so a lost push never leaves the next card undrawn. With the socket down nothing is pushed: read as before
 export const reads = (o) => !(o?.settled && liveUp());
 // ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
 export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);

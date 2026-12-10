@@ -4,7 +4,7 @@
 // never lights the card again. Invented people only (Erin Blake).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOf, forget, land, put, settle, waiting } from "../src/chatStore.js";
+import { chatOf, forget, hear, land, put, settle, waiting } from "../src/chatStore.js";
 import { press } from "../src/press.js";
 
 const mail = { id: "m:1", kind: "arrival", who: "Erin Blake", words: "Is the portal live?" };
@@ -61,4 +61,26 @@ test("a press that failed, or one on a chat the page does not hold, settles noth
   const o = await press(api, 4, { verb: "approve" });
   assert.equal(o.kind, "error"); assert.ok(!o.settled);
   assert.equal(settle({ task: 8, review: 9, view: view({ waits: false }), waits: false, status: "approved", n: [2, 5] }), false);
+});
+
+// THE CARD KEPT BEHIND THE ONE HE PRESSED IS DRAWN THOUGH ITS PUSH IS LOST (locked rules 8 and 10; a review of design gap 2: with the socket up
+// the press read nothing again, so the next card waited on a push alone): the press's answer tells whoever reads the chat, once, and that one
+// poll by the list's name lands the next card. A read that replaces the list is no press, and asks for nothing
+test("a press whose push never arrives still draws the next kept card: its answer asks for one poll by the list's name", async () => {
+  forget(7);
+  const before = read([4, 101], [mail, turn([card()])]), done = view({ state: "done", mark: "approved", waits: false, lit: false });
+  const next = card({ id: "r:5", review: 5, row: { ReviewId: 5, Status: "pending" } }), polls = [];
+  // ...the server: a poll naming the list held is answered with what moved since it - the card pressed, settled, and the one kept behind it
+  const poll = () => { polls.push(chatOf(7).rev);
+    return land(7, { since: before.rev, rev: "r6.111", same: false, set: { n: [6, 111] }, drop: [],
+      items: { rows: { "t:1": turn([card({ status: "approved", waits: false, view: done })]), "r:5": next }, order: [[0, 1], "t:1", "r:5"] } }); };
+  const off = hear(7, (_, pressed) => { if (pressed) poll(); });
+  put(7, before);
+  assert.deepEqual(polls, [], "a read landing is no press: nothing is asked again");
+  const api = { post: async () => ({ data: { ok: true, status: "approved", view: done, row: { task: 7, review: 4, view: done, waits: false, status: "approved", n: [null, 110] } } }) };
+  assert.equal((await press(api, 4, { verb: "approve" })).settled, true);
+  assert.deepEqual(polls, [before.rev], "one poll, by the name of the list held - no push came");
+  assert.deepEqual(waiting(7).map((k) => k.review), [5], "the card kept behind it waits on his screen; the one pressed stays settled");
+  assert.equal(chatOf(7).items[1].cards[0].view.mark, "approved");
+  off();
 });

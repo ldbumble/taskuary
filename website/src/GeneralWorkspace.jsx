@@ -376,7 +376,10 @@ export function useConversation(tid, on, busy = false) {
     // hello as it comes back (live.js), which the listener below reads
     const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
     const off = onTask(tid, ["run-tail", "task-changed"], (ev) => { if (ev?.steps?.length) patch(ev.steps); wake(); });
-    return () => { off(); stop(); };
+    // ...AND HIS PRESS IS A WAKE TOO (locked rules 8 and 10: the card kept behind the one he settled is drawn then): its answer settles its own
+    // row and reads nothing else (ReviewDecision `reads`), so with its push lost the next card stood undrawn - one poll by the list's name
+    const offPress = hear(tid, (_, pressed) => pressed && wake());
+    return () => { off(); offPress(); stop(); };
   }, [on, going, load, tid, patch]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);

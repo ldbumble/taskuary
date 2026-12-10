@@ -14,7 +14,8 @@ export const chatOf = (tid) => HELD.get(idOf(tid)) || null;
 // ...when the answer held was asked: what a first paint asks of it (GeneralWorkspace `paints`), never what picks between two answers
 export const askedAt = (tid) => ASKED.get(idOf(tid)) || 0;
 export const hear = (tid, f) => { const id = idOf(tid), s = EARS.get(id) || new Set(); EARS.set(id, s); s.add(f); return () => { s.delete(f); }; };
-const set = (id, d) => { HELD.set(id, d); (EARS.get(id) || []).forEach((f) => f(d)); };
+// ...`pressed`: his press's answer wrote it (settle) - whoever reads the task's chat looks once more (useConversation), push or no push
+const set = (id, d, pressed = false) => { HELD.set(id, d); (EARS.get(id) || []).forEach((f) => f(d, pressed)); };
 const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);
 
 // THE ROWS A TURN STREAMED AHEAD OF THE READS (chatlog.pushed - a message as it streams, a call as it moves): each goes into its turn by its
@@ -84,7 +85,7 @@ export const settle = (row) => {
   const items = cur.items.map((x) => (cardsIn(x).length ? (x.kind === "card" ? one(x) : { ...x, cards: x.cards.map(one) }) : x));
   // ...its place is its count in the server's answers (the press reads no Rev for it): an answer counted before the press's cannot know the
   // press, and never replaces what it said - whatever Rev it carries
-  if (hit) { FLOOR.set(id, row.n[1]); set(id, { ...cur, items, n: [cur.n[0], row.n[1]] }); }
+  if (hit) { FLOOR.set(id, row.n[1]); set(id, { ...cur, items, n: [cur.n[0], row.n[1]] }, true); }
   return hit;
 };
 // ...every row of the copy that waits on him: what the page may light a button for (the server's word on each row, `waits`)

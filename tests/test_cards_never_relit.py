@@ -94,10 +94,10 @@ def _asks(w, words) -> int:
 
 
 def _dismissed(w, n):
-    "`n` separate cards, each raised by its own call and dismissed by his press, one after another (each the next in line once the last is)."
-    had = _asks(w, 'Post the portal notes.')
-    rids = [w.post(text=f'Portal note {had + i}.') for i in range(n)]; w.says('They are set up.')
-    for rid in rids: w.read(); w.press(rid, 'reject')
+    "`n` separate cards, each raised by its own call and dismissed by his press before the next call (a call made while one waits holds at it)."
+    had = _asks(w, 'Post the portal notes.'); rids = []
+    for i in range(n): rids.append(w.post(text=f'Portal note {had + i}.')); w.read(); w.press(rids[-1], 'reject')
+    w.says('They were set up.')
     assert all(w.s.get_review(r)['Status'] == 'rejected' for r in rids)
     return rids
 

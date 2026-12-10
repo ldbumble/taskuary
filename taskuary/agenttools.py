@@ -714,7 +714,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         gone = (lambda: not holds.alive) if holds else None
         call_ = presswait.CALL.set(gone)
         go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
-        made, sig = _MADE.setdefault(store, {}), (n, _j(a))
+        made, sig = ({} if store is None else _MADE.setdefault(store, {})), (n, _j(a))
         def first():
             # ...THE SAME CALL MADE AGAIN while the card it raised waits - a client's retry, its twin in one response - is that card (as gate's `own`)
             if (m := made.get(str(tid))) and m[0] == sig and (c := front(store, tid)) and set(c['rids']) & set(m[1]): raised.extend(m[1]); return m[2]

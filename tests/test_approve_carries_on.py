@@ -5,7 +5,7 @@ import json, re, threading, time, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import (agenttools, card, cardqueue, events, general, landing, proposals, selfclose, sessionrecord, shellgate as sg, terminal as term,
+from taskuary import (agenttools, card, cardqueue, events, general, landing, proposals, sessionrecord, shellgate as sg, terminal as term,
                       verdicts, waitroom, workerstate as ws)
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
@@ -426,17 +426,16 @@ def test_a_greyed_card_is_never_raised_again_under_the_agents_open_question_nor_
     agent asked its one question and raised nothing (its own propose is refused there) - and at the turn's end Taskuary raised the greyed post
     again, live with every button, directly under the question. Locked rule 4: nothing is raised under his question, on any road. And nothing
     comes back after his answer either (the owner, 2026-11-30: "it's not reposted"): what still applies is the agent's new card. Invented people."""
-    from taskuary import taskstate
     s = MemoryStore(); tid = Factory(s).task('Post about the October close')
     post = _waiting_post(s, tid)
     live = lambda: [r['ReviewId'] for r in s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,))]
-    _turn(s, tid, 'Also email Gail that we closed in four days - but ask me first whether to copy Paula.', f'{selfclose.ASK_MARKER} Copy Paula on it? | Copy Paula | Gail only')
-    assert taskstate.open_question(s, tid)['text'] == 'Copy Paula on it?' and proposals.passed(s.get_review(post))
-    assert live() == [], 'a card stands live under his open question'
+    _turn(s, tid, 'Also email Gail that we closed in four days - but ask me first whether to copy Paula.', 'One question first.')
+    # ...its question is a card its own call raises (ask_owner's one questions card): no words of a turn are read into one any more
+    ask = proposals.queue(s, tid, proposals.asks_card('', [{'question': 'Copy Paula on it?', 'choices': ['Copy Paula', 'Gail only']}])[0], 'agent')['reviewId']
+    assert proposals.passed(s.get_review(post)) and live() == [ask], 'a card stands live beside his open question'
     assert "'state': 'set_aside'" in '\n'.join(map(str, cardqueue.cards(s, tid)))
     _turn(s, tid, 'Gail only', 'Understood - Gail only.')
-    assert not taskstate.open_question(s, tid)
-    assert live() == [] and proposals.passed(s.get_review(post)), 'his answer brought the old post back by itself'
+    assert post not in live() and proposals.passed(s.get_review(post)), 'his answer brought the old post back by itself'
 
 
 @pytest.mark.parametrize('acp', [False, True])

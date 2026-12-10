@@ -217,9 +217,10 @@ def test_stop_and_save_says_each_stage_it_reaches_and_the_detail_carries_it(worl
 def test_the_press_answers_while_the_job_writes_and_the_detail_says_where_it_is(world):
     make, _ = world
     s, tid = make(); c = TestClient(server.app)
-    gate = threading.Event()
-    def slow(system, user, **kw): gate.wait(10); return brain(system, user, **kw)
-    with mock.patch('taskuary.llm.build_llm', return_value=slow):
+    from taskuary import session_artifacts
+    gate, filed = threading.Event(), session_artifacts.coding
+    def slow(*a, **kw): gate.wait(10); return filed(*a, **kw)          # ...held where it files the session: no model writes the report now
+    with mock.patch('taskuary.session_artifacts.coding', slow):
         r = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'background': True}).json()
         st = c.get(f'/api/tasks/{tid}').json()['writeup']
         assert st['job'] == r['job'] and st['running'] and st['stage'] in ('reading', 'report')
@@ -255,9 +256,10 @@ def test_stop_pressed_twice_from_two_places_runs_one_write_up(world, monkeypatch
     real, calls = wrapup.wrap, []
     def counted(*a, **kw): calls.append(a[1]); return real(*a, **kw)
     monkeypatch.setattr(wrapup, 'wrap', counted)
-    gate = threading.Event()
-    def slow(system, user, **kw): gate.wait(10); return brain(system, user, **kw)
-    with mock.patch('taskuary.llm.build_llm', return_value=slow):
+    from taskuary import session_artifacts
+    gate, filed = threading.Event(), session_artifacts.coding
+    def slow(*a, **kw): gate.wait(10); return filed(*a, **kw)          # ...held where it files the session: no model writes the report now
+    with mock.patch('taskuary.session_artifacts.coding', slow):
         a = c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'background': True}).json()
         b = c.post(f'/api/terminals/sid-{tid}/wrap', json={'task_id': tid, 'close': False, 'background': True}).json()
         gate.set(); assert writeup.wait_for(tid, 30)

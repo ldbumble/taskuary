@@ -403,11 +403,12 @@ def test_a_walled_agents_mysql_read_runs_with_the_cards_password_in_its_env_and_
 
 def test_the_launcher_runs_his_own_client_where_the_server_says_the_line_is_his_own(tmp_path):
     from taskuary import gate
-    exe = tmp_path / 'real' / 'psql'
+    import os
+    exe = tmp_path / 'real' / ('psql.exe' if os.name == 'nt' else 'psql')         # ...as Windows finds a program: by its PATHEXT extension
     exe.parent.mkdir(); exe.write_text('#!/bin/sh\n'); exe.chmod(0o755)
     ran = []
-    with mock.patch.object(gate, 'post', lambda *a, **k: {'own': True}), mock.patch.dict('os.environ', {'PATH': f'{tmp_path / "gate"}:{exe.parent}'}), \
+    with mock.patch.object(gate, 'post', lambda *a, **k: {'own': True}), mock.patch.dict('os.environ', {'PATH': os.pathsep.join([str(tmp_path / 'gate'), str(exe.parent)])}), \
          mock.patch('taskuary.spawn.run', lambda argv, **k: ran.append(argv) or mock.Mock(returncode=0)):
         assert gate.main([str(tmp_path / 'gate'), 'psql', '-h', 'db.example', '-c', 'select 1']) == 0
-    assert ran == [[str(exe), '-h', 'db.example', '-c', 'select 1']]
+    assert [[os.path.normcase(ran[0][0]), *ran[0][1:]]] == [[os.path.normcase(str(exe)), '-h', 'db.example', '-c', 'select 1']]
     assert 'psql' in gate.gated() and 'mysql' in gate.gated()

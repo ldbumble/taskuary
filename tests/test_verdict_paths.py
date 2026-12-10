@@ -157,7 +157,7 @@ class TaskWithoutAgentTests(unittest.TestCase):
                 self.assertEqual(c.patch(f'/api/tasks/{tid}', json={'Kind': 'reply'}).status_code, 200)
             self.assertIn('over-reached', learned.call_args[0][1])
             pend = [x for x in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if x['TaskId'] == tid]
-            self.assertEqual(len(pend), 1)
+            self.assertEqual(pend, []); self.assertTrue(server.store.task_has_tag(tid, 'reply-owed'))      # owed: the task's fact, no card nobody wrote
             server.store.set_setting('coding_auto_enabled', '1', 'test')
             try:
                 asked = []

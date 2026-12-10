@@ -116,6 +116,22 @@ class TheSearchTests(unittest.TestCase):
         self.assertEqual(mailsearch.search(s, words='Paula Vance access', tid=tid)[0].get('own'), True)
         self.assertNotIn('Remote access for a scheduler', [h['subject'] for h in mailsearch.search(s, words='renewal', tid=tid)], 'other mail first')
 
+    def test_a_saved_subject_holding_the_words_is_found_whatever_the_list_shows_of_it(self):
+        """The walk, 2026-12-10: 'Payroll Accruals' was answered "No message in Taskuary matches that" over a saved message of that subject - the
+        index found it and the feed's own filter (history, his own sent copy, one skipped at the first sync: on no list) dropped it. What is
+        saved is found; and `subject` is its words, in any order and beside others, never one phrase to the letter."""
+        for status in ('history', 'context', 'skipped', 'routed'):
+            s = world(); tid = researcher(s)
+            mid = mail(s, who='Erin Blake', email='erin@northwind.example', subject='FW: Payroll Accruals - November', conv='conv-pa',
+                       sent='2026-12-09 08:00:00', body='See the sheet attached.')
+            s._exec('UPDATE message SET Status=? WHERE MessageId=?', (status, mid))
+            for ask in ({'words': 'Payroll Accruals'}, {'subject': 'Payroll Accruals'}, {'subject': 'accruals payroll'}, {'subject': '"Payroll Accruals"'},
+                        {'subject': 'Payroll Accruals', 'words': 'sheet'}):
+                hits = mailsearch.search(s, tid=tid, **ask)
+                self.assertEqual([(h['id'], h.get('missing')) for h in hits], [(mid, None)], (status, ask))
+                self.assertNotIn('No message in Taskuary matches', mailsearch.says(hits, s, tid))
+        self.assertEqual(mailsearch.search(s, subject='harbor', words='accruals'), [], 'a subject asked for stays asked for')
+
     def test_the_assistants_own_chat_is_not_mail(self):
         s = world()
         self.assertNotIn('Renewal chat line', [h['subject'] for h in mailsearch.search(s, words='renewal')])

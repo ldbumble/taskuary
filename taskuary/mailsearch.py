@@ -72,7 +72,7 @@ def search(store, sender: str = '', subject: str = '', words: str = '', since: s
     walks, 2026-12-07, every search's first hit was the task's own opening line, and "nothing known" never read as nothing."""
     may, own = reader(store, tid), str(tid or '')
     ok = lambda r: may(r) and not (own and str(r.get('TaskId') or '') == own)
-    who, subj = str(sender or '').strip().lower(), str(subject or '').strip().lower()
+    who, subj = str(sender or '').strip().lower(), tokens(subject)       # ...a subject by its words, any order: a phrase to the letter missed "FW: Payroll Accruals - November"
     want = tokens(f'{subject or ""} {words or ""}')
     lo, hi = _day(since, 'since'), _day(until, 'until')
     try: limit = max(1, min(int(limit or 20), 100))
@@ -98,12 +98,13 @@ def _found(store, want, who, subj, lo, hi, limit, ok, part=False) -> list:
         rows = newest_rows(store, 3650)
     else:
         rank = {i: n for n, i in enumerate(ids)}
-        rows = sorted(store.feed(limit=len(ids) or 1, days=3650, ids=ids, live_state=()), key=lambda r: rank[r['MessageId']])
+        # ...every one the index found, whatever list shows it (`every`): history, his own sent copy and one skipped at the first sync are saved mail too
+        rows = sorted(store.feed(limit=len(ids) or 1, days=3650, ids=ids, live_state=(), every=True), key=lambda r: rank[r['MessageId']])
     out = []
     for r in rows:
         if r.get('Channel') == 'assistant' or not ok(r): continue
         if who and who not in f"{r.get('FromName') or ''} {r.get('FromEmail') or ''}".lower(): continue
-        if subj and subj not in str(r.get('Subject') or '').lower(): continue
+        if subj and not all(w in str(r.get('Subject') or '').lower() for w in subj): continue
         has = set(tokens(f"{r.get('Subject') or ''} {r.get('Preview') or ''} {r.get('BodyText') or ''} {_who(r)}"))
         got = [w for w in want if (w in has if ids is None else r['MessageId'] in idx[w])] if part else [w for w in want if w in has]
         if part and not got or not part and ids is None and want and len(got) < len(want): continue

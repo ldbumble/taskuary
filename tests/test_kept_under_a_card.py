@@ -102,7 +102,7 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
     w.read()
     handed, verdict = [], lambda *x, **k: json.dumps({'intent': 'reply_only', 'why': 'Erin asks for the July file too.'})
     with w.wakes(), mock.patch.object(ingest, '_spawn', lambda f, *x, **k: f(*x, **k)), \
-         mock.patch.object(ingest, 'agent_on_reply', lambda st, t, *a, **k: handed.append(t) or True):
+         mock.patch.object(ingest, 'first_agent', lambda st, t, *a, **k: handed.append(t) or True):
         mid = ingest.ingest_message(w.s, {'external_id': 'eb-2', 'channel': 'email', 'conversation_id': 'th-plans', 'subject': 'RE: Vendor plans',
                                           'body': 'And the July file too, please. Erin', 'from_name': 'Erin Blake', 'from_email': 'erin@northwind.example',
                                           'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}, llm=verdict)['message_id']

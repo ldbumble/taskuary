@@ -1842,7 +1842,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
     watch.moved(store, tid, msg, v, mine, actor)
     # NEW WORK goes to the task's agent first (_carry_on): a live one hears it as its next turn, a stopped one carries its
     # conversation on where it would have started by itself, and a REPLY task whose new line needs an agent gets one
-    # (agent_on_reply) - which then drafts the reply itself, so the tool-less writer below is not asked for one too
+    # (first_agent) - which then drafts the reply itself, so the tool-less writer below is not asked for one too
     # ...AND THE ANSWER IT WAITS ON IS ITS AGENT'S, WHATEVER TRIAGE MADE OF IT (walk 18: a holding reply with a picture, read fyi, "woke" the
     # task and reached no agent - only the agent's turn ends the wait): it goes by the same road as new work, on a task an agent works
     # ...and the lines it rests on that were filed with no task at all come onto it the same way (bring_along), ahead of it
@@ -2523,7 +2523,6 @@ def _carry_on(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bo
     if asked(store, tid): return True
     if (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     if live_agent(store, tid) in task_kinds.AGENT: return _pass_in(store, tid, msg, mid, follow, actor)
-    if (store.get_task(tid) or {}).get('Kind') == 'reply': return agent_on_reply(store, tid, msg, mid, follow, actor)
     if why := carry_on_why(store, tid, msg, mid, follow):
         if code_of(why) in FIRST_AGENT and (went := first_agent(store, tid, msg, mid, follow, actor)) is not None: return went
         if code_of(why) not in QUIET_WHY: not_started(store, tid, why)
@@ -2565,40 +2564,48 @@ def queued_turn(store, tid, turn: str, said: str = '') -> None:
     _replan_general(store, tid, '\n\n---\n\n'.join(x for x in [news, said] if x), mails=carried)
 
 
-# THE FIRST REAL ASK ON A ROW NO AGENT HAS WORKED STARTS ONE (the owner, 2026-11-09): a colleague's opening "Alex!" was read as a watch, his
-# bug reports joined it, and each said "No agent started: it is your own task" - then, the kind switched by hand, "no conversation to carry
-# on". The owner had to type to get help. New work that triage reads as an agent's (intent task, kind general or coding) on a `task`-kind
-# row, or on an agent's row nothing ever ran on, now gives the row that kind and starts its agent as a fresh task would (auto_start_ok;
-# a full house queues it) - never a second agent, never past the owner's switches or a sender who may not start one
+# NEW WORK ON A TASK NO AGENT HAS WORKED STARTS ONE - ONE ROAD (the owner, 2026-11-09: a colleague's bug reports joined a watched row and each
+# said "No agent started: it is your own task"; 2026-10-28: "if it needs an agent, even if joining a reply task, start an agent"). A reply's
+# task had a road of its own (agent_on_reply) that wanted the verdict to name the agent, and this one gave work on his list to the assistant:
+# new work triage read with no agent's kind reopened a reply's task and started nobody, with nothing said (the walk, 2026-12-10). The task
+# takes the agent's kind - the one the verdict names, else its own, else the assistant's - and its agent starts as a fresh task's would
+# (auto_start_ok; a full house queues it): never a second agent, never past the owner's switches or a sender who may not start one.
+# A reply's task stays a reply owed (REPLY_TAG: every start - now, queued, after a repository pick - is told so, reply_job)
 FIRST_AGENT = ('no_carry', 'own_task', 'no_coding_session')
+REPLY_TAG = 'reply-owed'
 
 
 # ...a start already set going on an open task counts as an agent on it: a burst's second line lands before that start has a conversation
-STARTS = ('auto_start', 'first_agent', 'reply_to_agent')
+STARTS = ('auto_start', 'first_agent')
 def started(store, tid) -> bool:
     "A start set going since the task last (re)opened - the newest of the two in its audit, which lists newest first."
     return next((r['Action'] in STARTS for r in store.list_audit('task', tid) if r['Action'] in (*STARTS, 'reopen', 'reopened')), False)
 
 
-def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str) -> bool | None:
-    """Start the agent `follow` names on a task none has worked yet, the task given its kind (FIRST_AGENT). True when one was set going,
-    False when it may not start by itself (said on the task), None when this is no such task."""
+def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, opening: bool = False) -> bool | None:
+    """Start its first agent on a task none has worked yet (FIRST_AGENT). True when one was set going, False when it may not start by
+    itself (said on the task), None when an agent is on it or has been. `opening`: the assistant counts as live from here, not from its
+    thread's start a beat later (turnend.start, let go by _start_general), so a second hand-over meanwhile starts nothing."""
     from . import general
     v, t = follow or {}, store.get_task(tid) or {}
-    kind = str(v.get('kind') or '').lower()
-    kind = 'general' if kind == 'task' else kind          # ...the one arrival rule: work on his own list is the general agent's too
-    if v.get('degraded') or v.get('intent') != 'task' or kind not in task_kinds.AGENT or live_agent(store, tid): return None
+    if v.get('degraded') or v.get('intent') != 'task' or live_agent(store, tid): return None
     if t.get('Kind') in task_kinds.AGENT and (general.history(store, tid) or store.list_runs(tid) or store.resumable_session(tid)
                                               or started(store, tid)): return None
-    if t.get('Kind') not in (*task_kinds.AGENT, 'task'): return None
-    ok, who = auto_start_ok(store, msg, mid, kind)
+    kind = next(k for k in (str(v.get('kind') or '').lower(), t.get('Kind'), 'general') if k in task_kinds.AGENT)
+    ok, who = (False, channel_hold(store, msg)) if msg.get('no_auto') else auto_start_ok(store, msg, mid, kind)
     if not ok: not_started(store, tid, who); return False
+    # ...a research or marketing task is already the assistant's: it keeps its kind (only a reply's, his own row or a coding one changes)
     if t.get('Kind') != kind and not (kind == 'general' and general.handles(t)): store.update_task(tid, {'Kind': kind}, 'triage')
+    if reply := t.get('Kind') == 'reply' or bool(store.pending_review(tid, kind='draft')): store.tag_task(tid, REPLY_TAG, actor='triage')
     watch.stop(store, tid, 'triage')                         # someone's work now, not a thread watched
     general.reopen(store, tid, 'triage', 'reopen', {'why': 'work for an agent on its thread'}, also=('waiting',))
-    store.add_comment(tid, 'router', 'agent', f"{_who_said(msg)}'s message is work for {task_kinds.worker(kind)}, so it starts on it by itself."
-                      + (f' {who}' if who else ''))
+    # ...naming whom a reply goes to: the line that needed the agent may be a machine's notice on the person's thread
+    store.add_comment(tid, 'router', 'agent', (f"{_who_said(msg)}'s message needs {task_kinds.worker(kind)}: it works out the answer, then drafts the reply "
+                                               f"to {owed_to(store, tid)} for your Send." + (f' Starting by itself: {who}' if who else '')) if reply else
+                      f"{_who_said(msg)}'s message is work for {task_kinds.worker(kind)}, so it starts on it by itself." + (f' {who}' if who else ''))
     store.audit('task', tid, 'first_agent', actor, 'agent', {'message_id': mid, 'kind': kind, 'was': t.get('Kind')})
+    msg['_reply_agent'] = reply
+    if opening and kind != 'coding': turnend.start(store, tid)
     _spawn(_auto_code if kind == 'coding' else _auto_general, store, tid)
     return True
 
@@ -2637,14 +2644,6 @@ def held_start(store, tid, err) -> bool:
     return True
 
 
-# A REPLY THAT NEEDS AN AGENT GETS ONE (the owner, 2026-10-28: "if it needs an agent, even if joining a reply task, start an agent").
-# A reply task only ever ran the tool-less writer; a later mail on its thread that triage judged work for an agent joined it, its kind and
-# repository were dropped, and the writer drafted "I have to look into it and will send that separately". Now that line starts the agent
-# its verdict names, through the same auto-start check as a fresh task; the agent works out the answer and drafts the reply, which waits
-# in Close out for the owner's Send - nothing is sent. The kind moves to the agent's (the machinery that runs one reads it, as the owner's
-# own Send to agent does); REPLY_TAG remembers the job is still the reply, so every start - now, queued, or after a repository pick - is
-# told so (reply_job).
-REPLY_TAG = 'reply-owed'
 # ...A FACT, NOT A RULEBOOK (walk 9, 2026-11-23: ~700 characters of how to do the job, said twice in every first turn): whom it is owed to,
 # and that nothing goes before his press - how to answer is the agent's
 # ...and never a card's state (walk 10: "the reply you set up waits for the owner's Send" on a first turn, before any reply existed): what
@@ -2673,37 +2672,6 @@ def owed_to(store, tid) -> str:
     rows = [m for m in store.list_messages(tid) if not is_ours(m)]
     first = next((m for m in rows if reads_reply_row(store, m)), None) or (rows[0] if rows else {})
     return first.get('FromName') or first.get('FromEmail') or 'the person who wrote'
-
-
-def agent_on_reply(store, tid, msg: dict, mid, verdict: dict | None, actor: str, opening: bool = False) -> bool:
-    """Start the agent a `task` verdict names (general or coding) on a REPLY task, where it may start by itself (auto_start_ok);
-    else say why not on the task. True when one was set going. `opening`: the assistant counts as live from here, not from its
-    thread's start a beat later (turnend.start, let go by _start_general), so a second hand-over meanwhile starts nothing."""
-    v = verdict or {}
-    kind = str(v.get('kind') or '').lower()
-    if v.get('degraded') or v.get('intent') != 'task' or kind not in task_kinds.AGENT: return False
-    if (store.get_task(tid) or {}).get('Status') == 'dropped': return False
-    if msg.get('no_auto'):
-        not_started(store, tid, channel_hold(store, msg)); return False
-    ok, who = auto_start_ok(store, msg, mid, kind)
-    if not ok:
-        not_started(store, tid, who)
-        store.audit('task', tid, 'auto_code_held', actor, 'agent', {'from': msg.get('from_email'), 'why': str(who), 'reply': True})
-        return False
-    from . import general
-    # ...a research or marketing task is already the assistant's: it keeps its kind (only a reply task, or a coding one, changes)
-    if not (kind == 'general' and general.handles(store.get_task(tid))): store.update_task(tid, {'Kind': kind}, 'triage')
-    store.tag_task(tid, REPLY_TAG, actor='triage')
-    general.reopen(store, tid, 'triage', 'reopen', {'why': 'a reply owed on its thread'}, also=('waiting',))
-    # ...naming whom that reply goes to: the line that needed the agent may be a machine's notice on the person's thread, and "before it
-    # can be answered" promised a reply to a no-reply address
-    store.add_comment(tid, 'router', 'agent', f"{_who_said(msg)}'s message needs {task_kinds.worker(kind)}: it works out the answer, then "
-                      f"drafts the reply to {owed_to(store, tid)} for your Send." + (f' Starting by itself: {who}' if who else ''))
-    store.audit('task', tid, 'reply_to_agent', actor, 'agent', {'message_id': mid, 'kind': kind})
-    msg['_reply_agent'] = True
-    if opening and kind != 'coding': turnend.start(store, tid)
-    _spawn(_auto_code if kind == 'coding' else _auto_general, store, tid)
-    return True
 
 
 # AN INVITE IS ANSWERED BY THE AGENT, LIKE AN EMAIL (the owner, 2026-11-08: "fix it like email or all other actions"): where an agent may
@@ -2768,7 +2736,7 @@ def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
             why = w if code_of(w := wake_why(store, tid, msg, mid, None)) in QUIET_WHY else ''
             if why: not_started(store, tid, f'{why} - {general.carry_on(t)}')
             return False
-        try: return agent_on_reply(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': rv.get('Reason') or ''}, 'triage', opening=True)
+        try: return bool(first_agent(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': rv.get('Reason') or ''}, 'triage', opening=True))
         except Exception as e: logger.warning(f'the reply on task {tid} was not handed to an agent: {e}'); return False
 
 
@@ -3526,7 +3494,7 @@ def split_message(store, mid: int, actor: str = 'owner', kind: str = None) -> in
 def _spawn(fn, *args, **kw):
     # ...what the caller names goes through to fn as named (2026-11-17: Trust handed thread_moved `vouched=True`, _spawn took no keywords, and
     # the press raised TypeError - nobody started while the chat read "You trusted the sender")
-    # ...an agent's start is at work from the moment it is set going, as a hand-over's is (agent_on_reply `opening`): read before its thread
+    # ...an agent's start is at work from the moment it is set going, as a hand-over's is (first_agent `opening`): read before its thread
     # had run, a mail's new task said "yours" with nothing at work for the seconds its CLI took to come up (the audit, 2026-11-10)
     from . import general
     # ...and so is an input handed to a chat agent, from the hand-over until its pass is through - the burst it waits for
@@ -3697,7 +3665,7 @@ def _auto_general(store, tid, brief: str = None):
             turnend.unstart(store, tid)            # queued is not live: the drain starts it
             return
     except Exception:
-        turnend.unstart(store, tid)                # a hand-over's hold (agent_on_reply `opening`) never outlives a start that broke
+        turnend.unstart(store, tid)                # a hand-over's hold (first_agent `opening`) never outlives a start that broke
         raise
     _start_general(store, tid, brief)
 
@@ -3706,7 +3674,7 @@ def first_ask(store, tid, brief: str = None) -> str:
     """A general task's first ask: the brief, else its Summary, else its Title - a reply task's job (reply_job) in front.
     ...A TASK MADE FROM MAIL IS ASKED BY ITS JOB (walk 10, 2026-11-23): its Summary is the sender's mail, which rode a second time, unfenced,
     under "TASKUARY'S WORDS ON THIS TURN" over the same mail in SOURCE MATERIAL - the mail is the turn's material, never its ask."""
-    t, job = store.get_task(tid) or {}, reply_job(store, tid)     # a reply task's agent: work it out, then draft the reply (agent_on_reply)
+    t, job = store.get_task(tid) or {}, reply_job(store, tid)     # a reply task's agent: work it out, then draft the reply (first_agent)
     own = '' if store.list_messages(tid) else str(t.get('Summary') or '').strip()
     ask = brief or ('' if job else own or str(t.get('Title') or '').strip())
     return f'{job}\n\n{ask}'.strip() if job else ask

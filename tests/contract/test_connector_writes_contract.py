@@ -48,7 +48,6 @@ class World:
         self.s = SQLiteStore(str(path))
         self._on = [mock.patch.object(server, 'store', self.s)]
         for m in self._on: m.start()
-        general._WOKEN.clear()
         self.tid = self.s.create_task({'Title': 'Post the Payworth bill', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         qb = self.s.get_connector_by_type('quickbooks')
         self.s.save_connector({'ConnectorId': qb['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Scope': 'admin', 'Secret': 'stand-in'}, 'owner')
@@ -66,7 +65,6 @@ class World:
 
     def close(self):
         for m in reversed(self._on): m.stop()
-        general._WOKEN.clear()
 
     def agent(self, name, **args):
         "One tool call of the task's agent over /api/mcp: (what it was answered, was it an error)."

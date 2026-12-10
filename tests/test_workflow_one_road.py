@@ -166,7 +166,7 @@ class OneRoadTests(Harness):
         over = threading.Event()
         th = threading.Thread(target=lambda: presswait.hold([rid], over.is_set, at=(self.s, tid)), daemon=True); th.start()
         try:
-            self.assertTrue(until(lambda: presswait.task_held(self.s, tid), 5))
+            self.assertTrue(until(lambda: presswait.holding(at=(self.s, tid)), 5))
             self.assertIsNone(workflows.running(self.s, sid))
             got = self.run_now(sid)
         finally: over.set(); presswait.moved(self.s, tid); th.join(5)

@@ -281,7 +281,7 @@ def _asking(world, wait=10):
                                                                       'tool_name': 'mcp__reason-network__ask_user',
                                                                       'tool_input': {'question': 'Erin asks to deploy api to staging - OK?'}}, wait=wait)), daemon=True)
     th.start()
-    until(lambda: proposals.asks_waiting(world.s, world.tid) and presswait.task_held(world.s, world.tid) or not th.is_alive(), 20)
+    until(lambda: proposals.asks_waiting(world.s, world.tid) and presswait.holding(at=(world.s, world.tid)) or not th.is_alive(), 20)
     return th, got
 
 

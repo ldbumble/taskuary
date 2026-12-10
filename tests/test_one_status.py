@@ -201,20 +201,20 @@ def test_a_chat_agent_done_for_now_reads_agent_done_everywhere():
 def test_a_session_waiting_on_its_card_reads_needs_him_and_lets_go_once_the_card_is_settled():
     """His task 1536: its call waited here on a card the chat had moved past, the wait never let go, and every surface said "agent working 11m ·
     Thinking..." with nothing running. While the call waits on its card, every surface reads that card as his (red on the old code: general.working
-    read the session alone); the card set aside, the wait lets go (presswait.card), and nothing is held."""
+    read the session alone); the card set aside, the wait lets go (presswait.wait), and nothing is held."""
     s = MemoryStore(); tid = task(s, kind='general'); at_work(s, tid)
-    tok = presswait.new(); push_card(s, tid, token=tok); presswait.card(tok, s, tid)
+    tok = presswait.new(); presswait.filed(tok, s, tid, push_card(s, tid, token=tok))
     got = []; t = threading.Thread(target=lambda: got.append(presswait.wait(tok, 20)), daemon=True); t.start()
     try:
-        until(lambda: presswait.task_held(s, tid), 2)
-        assert presswait.task_held(s, tid) and taskstate.working(s, tid) is False
+        until(lambda: presswait.holding(at=(s, tid)), 2)
+        assert presswait.holding(at=(s, tid)) and taskstate.working(s, tid) is False
         st = surfaces(s, tid)
         assert st['header']['working'] is False and st['header']['key'] != 'working', st['header']
         assert st['row']['State']['working'] is False and st['row']['State']['on_you'] and st['advisor'] != 'working'
         proposals.set_aside_drafts(s, tid, before=time.time() + 1)
         t.join(5)
         assert got and got[0][0] == presswait.DISMISSED, got
-        assert presswait.task_held(s, tid) is None
+        assert not presswait.holding(at=(s, tid))
     finally:
         presswait.release(tok, presswait.DISMISSED); t.join(2)
 
@@ -257,9 +257,9 @@ def test_the_census_counts_what_the_rows_say_is_on_him():
 # ── ONE STATE, EVERY PAYLOAD, A WHOLE TIMELINE (the owner's 'centralize everything', 2026-12-02; one-transcript pass 5) ─────────────────────
 def _held(s, tid):
     "His push held for his press, a call of its agent waiting at it (presswait) - the wait it holds, to let go."
-    tok = presswait.new(); push_card(s, tid, token=tok); presswait.card(tok, s, tid)
+    tok = presswait.new(); presswait.filed(tok, s, tid, push_card(s, tid, token=tok))
     th = threading.Thread(target=lambda: presswait.wait(tok, 20), daemon=True); th.start()
-    until(lambda: presswait.task_held(s, tid), 2)
+    until(lambda: presswait.holding(at=(s, tid)), 2)
     return lambda: (presswait.release(tok, presswait.DISMISSED), th.join(2))
 
 

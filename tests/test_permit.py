@@ -14,7 +14,7 @@ def _ask(s, t, out, cmd=CMD, tool='Bash', inp=None): out.append(hooks.permit({'t
 def _held(s, cmd=CMD, t=None, **kw):
     t = t or s.create_task({'Title': 'x', 'Kind': 'coding'}, 'owner'); out = []
     th = threading.Thread(target=_ask, args=(s, t, out, cmd), kwargs=kw, daemon=True); th.start()
-    assert until(lambda: proposals.asks_waiting(s, t) and presswait.task_held(s, t), 5), 'its question stands as a card, and the call waits at it'
+    assert until(lambda: proposals.asks_waiting(s, t) and presswait.holding(at=(s, t)), 5), 'its question stands as a card, and the call waits at it'
     return t, th, out
 def _card(s, t): [r] = proposals.asks_waiting(s, t); return r
 def _q(r): [q] = proposals.asks_of(json.loads(r['DraftText'])); return q
@@ -32,7 +32,7 @@ def test_the_request_is_his_one_questions_card_and_the_call_waits_for_his_answer
     assert len(s._rows("SELECT 1 FROM review WHERE TaskId=?", (t,))) == 1 and ws.status(s, t)['requests'] == [], 'one card: no second ask on the worker record'
     _press(s, r, 'Allow'); th.join(5)
     assert not th.is_alive() and out == [{'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'}}}], 'his answer, once'
-    assert not proposals.asks_waiting(s, t) and not presswait.task_held(s, t)
+    assert not proposals.asks_waiting(s, t) and not presswait.holding(at=(s, t))
 
 def test_his_line_in_the_box_answers_it_too():
     s = MemoryStore(); t, th, out = _held(s)

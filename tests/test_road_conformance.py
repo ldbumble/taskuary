@@ -311,7 +311,7 @@ def _by_its_token(s, tid, rid, gone):
     "A CLI's own call held through its card's token (the hook, the ACP gate, the API loop: presswait.wait)."
     from taskuary import presswait
     tok = json.loads(s.get_review(rid)['DraftText'])['wait']
-    presswait.new(tok); presswait.card(tok, s, tid)
+    presswait.new(tok); presswait.filed(tok, s, tid, rid)
     th = threading.Thread(target=lambda: presswait.wait(tok, gone=gone), daemon=True); th.start()
     return th, lambda: presswait.release(tok, presswait.APPROVED)
 HOLDS = {'a tool': _by_a_tool, 'its token': _by_its_token}
@@ -329,7 +329,7 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
     over = threading.Event()
     th, press = HOLDS[by](s, tid, rid, over.is_set)
     assert until(lambda: _turn(s, tid) == ('needs_him', rid), 5), f'held {by}, its row reads {_turn(s, tid)}'
-    assert presswait.task_held(s, tid)['ReviewId'] == rid and turnend.held(s, tid) == rid
+    assert presswait.holding(rid, (s, tid)) and turnend.held(s, tid) == rid
     assert [x['state'] for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn'][-1] == 'working', "to the chat's readers it is one turn, still open"
     if ends == 'its turn is over':
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Stopped here.'); over.set(); th.join(10)
@@ -337,7 +337,7 @@ def test_a_turn_held_at_his_card_reads_needs_him_on_its_row_until_the_call_is_le
     else:
         press(); th.join(10)
         assert _turn(s, tid) == ('working', None), f'his press answered the call: the same row is at work again, not {_turn(s, tid)}'
-    assert not th.is_alive() and presswait.task_held(s, tid) is None and turnend.held(s, tid) is None
+    assert not th.is_alive() and not presswait.holding(at=(s, tid)) and turnend.held(s, tid) is None
     assert not rogue, f"a turn's State written outside turnend: {rogue}"
 
 

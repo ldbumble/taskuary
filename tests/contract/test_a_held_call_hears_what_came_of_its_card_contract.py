@@ -22,7 +22,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import (agenttools, bulkcard, card, conversation, events, general, guard, operations, outbound, pagestep, presswait, proposals, reports, server,
+from taskuary import (agenttools, bulkcard, card, cardrow, conversation, events, general, guard, operations, outbound, pagestep, presswait, proposals, reports, server,
                       terminal as term, workflows)
 from taskuary.store import MemoryStore
 
@@ -61,7 +61,6 @@ class World:
                     mock.patch.object(proposals, '_run', side_effect=ran), mock.patch.dict(reports.REGISTRY, {t: system for t in SYSTEMS}),
                     mock.patch.object(reports, 'resolve_cfg', side_effect=lambda store, cfg: dict(cfg)), mock.patch.object(reports, 'checked', side_effect=lambda store, p: p)]
         for m in self._on: m.start()
-        general._WOKEN.clear()
 
     def close(self):
         for m in self._on: m.stop()
@@ -113,7 +112,7 @@ def _failed(w, rid, words): w.press(rid)
 def _passed_by_his_line(w, rid, words):
     w.s.add_comment(w.tid, 'owner', general.USER_TYPE, 'why did you say Thursday?'); proposals.set_aside_drafts(w.s, w.tid, before=time.time() + 1)
 def _replaced_by_a_run(w, rid, words): workflows.land(w.s, w.s.get_task(w.tid), 'schedule')
-def _restart(w, rid, words): presswait._HELD.clear()             # ...the app started again: no call waits, the card stands as it stood
+def _restart(w, rid, words): cardrow.reboot(w.s)                 # ...the app started again: no call waits, the card stands as it stood
 ENDINGS = {f.__name__[1:]: f for f in (_approved, _edited, _dismissed, _failed, _passed_by_his_line, _replaced_by_a_run, _restart)}
 WENT = ('approved', 'edited')
 # ...a question has no words of his to change and no far side to fail, and his line under it is its answer (locked rule 4), never a passing by

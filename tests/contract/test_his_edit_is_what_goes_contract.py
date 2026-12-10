@@ -39,7 +39,6 @@ class World:
         self._on = [mock.patch.object(server, 'store', self.s),
                     mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: self.woken.append(said) or (heard and heard('woke')) or 'woke')]
         for m in self._on: m.start()
-        general._WOKEN.clear()
     def close(self):
         for m in self._on: m.stop()
 

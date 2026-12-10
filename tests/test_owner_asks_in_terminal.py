@@ -41,7 +41,7 @@ def asking(w):
     "The hook as Claude's PreToolUse fires it, on its own thread: (thread, {'out': its decision}) once its card stands."
     got = {}
     th = threading.Thread(target=lambda: got.update(out=hooks.ask(payload())), daemon=True); th.start()
-    until(lambda: proposals.asks_waiting(w.s, w.tid) and presswait.task_held(w.s, w.tid), 5)
+    until(lambda: proposals.asks_waiting(w.s, w.tid) and presswait.holding(at=(w.s, w.tid)), 5)
     return th, got
 
 

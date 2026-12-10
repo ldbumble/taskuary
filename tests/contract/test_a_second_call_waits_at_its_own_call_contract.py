@@ -107,8 +107,7 @@ class Call:
         until(lambda: [x for x in self.new() if x in self.w.ids('pending')] or not self.t.is_alive(), secs)
         if (rid := next((x for x in self.new() if x in self.w.ids('pending')), None)) is None: return None
         # ...and its call waiting at it (presswait): raised whole, as he is shown it - a press before that is a press on a card still changing
-        at = lambda: {str(rid), str(json.loads(self.w.s.get_review(rid)['DraftText']).get('wait') if self.w.s.get_review(rid)['Kind'] == 'action' else '')}
-        assert until(lambda: at() & set(presswait.held_keys()), secs), 'its call does not wait at the card it raised'
+        assert until(lambda: presswait.holding(rid), secs), 'its call does not wait at the card it raised'
         return rid
     def answer(self, secs=20):
         self.t.join(secs); assert not self.t.is_alive(), 'the call was never answered'

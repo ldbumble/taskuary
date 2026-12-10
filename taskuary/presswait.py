@@ -77,8 +77,8 @@ def _waiter(at, rids, gone):
         with _LOCK:
             _N[0] -= 1
             for k in ks:
-                _HELD[k].remove((at[0], int(at[1]), gone))
-                if not _HELD[k]: _HELD.pop(k)
+                if (me := (at[0], int(at[1]), gone)) in (ws := _HELD.get(k, [])): ws.remove(me)
+                if not ws: _HELD.pop(k, None)
         for k in ks:
             if _mine(*at, k): continue                              # ...another waiter of the same call stands there still (the hook and the ACP gate)
             try: (cardrow.answer if heard[0] else cardrow.gone)(*at, k)

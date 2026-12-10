@@ -38,7 +38,7 @@ class ThePermit(Base):
         dec = out['r']['hookSpecificOutput']['decision']
         self.assertEqual(dec['behavior'], 'deny')
         self.assertIn('could not put this request in front of the owner (the card could not be filed)', dec['message'])
-        self.assertIsNone(presswait.task_held(self.s, self.tid))
+        self.assertFalse(presswait.holding(at=(self.s, self.tid)))
 
 
 class TheGateThatCannotAnswer(Base):

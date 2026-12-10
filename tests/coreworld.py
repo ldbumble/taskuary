@@ -16,7 +16,7 @@ After EVERY step `snap` holds the chat to the skeleton's invariants (`broken`) -
     reload    a first open, a poll and a second read draw the same chat
 
 Invented people only (CLAUDE.md)."""
-import contextlib, queue, threading
+import contextlib, json, queue, threading
 
 import audit_scenarios as A
 from audit_scenarios import ERIN, ME, PAULA, RAY, until      # noqa: F401 - the scenarios' own names
@@ -47,8 +47,13 @@ class Held:
         self.out, self.r = {}, r
         self.t = threading.Thread(target=lambda: self.out.update(said=r.tool(name, **args)), daemon=True); self.t.start()
         # ...the card its call waits on, as the app itself knows it (presswait): a reply may fill a row the arrival already owed
-        until(lambda: [k for k in presswait._held_now() if not isinstance(k, str)] or not self.t.is_alive(), 10)
-        self.rid = next((k for k in presswait._held_now() if not isinstance(k, str)), None)
+        from taskuary import cardrow
+        def at():                                  # ...read off its card's row: the one card that waits on him, a call at it
+            c = cardrow.waiting(r.s, r.tid)
+            if not c or not presswait.holding(c['Key'], (r.s, r.tid)) or c['Key'].startswith('land:'): return None
+            return int(c['Key'][2:]) if c['Key'][2:].isdigit() else next(iter(json.loads(c['Body'] or '{}').get('rids') or ()), None)
+        until(lambda: at() or not self.t.is_alive(), 10)
+        self.rid = at()
         if not self.rid: r.bad.append(f'(held) {name} is held at no card: said={str(self.out)[:300]}')
         r.snap(f'held at {name}')
     def waiting(self) -> bool: return self.t.is_alive()
@@ -90,7 +95,7 @@ class Core(A.Run):
         # ...and its session done with THIS turn (its answer, then its summary, filed) - at rest, on to its next turn, or held at a card until
         # his press: under a card that waits the chat reads needs-him while the turn still files its tail, and on a loaded runner a read
         # between the two drew the turn before its summary (a second read differed)
-        until(lambda: not was or mark() != was or presswait._held_now(), secs)
+        until(lambda: not was or mark() != was or presswait.holding(at=(self.s, self.tid)), secs)
         self.settle()
         self.snap(label or f'turn: {say[:40]}')
 
@@ -120,7 +125,9 @@ class Core(A.Run):
         try:
             for h in held: h.t.join(5)
         finally: STOP.clear()
-        with presswait._LOCK: presswait._HELD.clear(); presswait._W.clear()
+        from taskuary import cardrow
+        cardrow.reboot(self.s)
+        with presswait._LOCK: presswait._W.clear()
         # ...its session is not closed - a close files the turn as stopped; a process that died filed nothing: the session is simply gone, its
         # turn's thread left where it stood (never answered), and what it had got to is on disk for the start to file
         from taskuary import acpcoding, terminal

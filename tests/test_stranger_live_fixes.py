@@ -113,7 +113,7 @@ def _permit(s, t, cwd, out, sid='claude-conv-1'):
 
 def _card(s, t):
     from taskuary import presswait, proposals
-    return until(lambda: presswait.task_held(s, t) and next(iter(proposals.asks_waiting(s, t)), None), 3)
+    return until(lambda: presswait.holding(at=(s, t)) and next(iter(proposals.asks_waiting(s, t)), None), 3)
 
 @pytest.mark.parametrize('live', [{'run-p1': 'claude-conv-1'}, {'run-p1': 'someone-else'}, {}], ids=['bound to the pane', "the task's live run", 'headless'])
 def test_a_permit_shows_allow_and_deny_and_the_owner_s_answer_releases_it(tmp_path, live):
@@ -392,7 +392,7 @@ def test_a_no_reply_invoice_s_task_offers_no_trust_of_its_address():
 def test_his_press_on_the_agent_s_card_wakes_it_though_a_stranger_wrote_on_his_task():
     from types import SimpleNamespace
     from taskuary import general
-    s = MemoryStore(); t = _renewal(s); general._WOKEN.clear()
+    s = MemoryStore(); t = _renewal(s)
     _line(s, t, 'routed', FromEmail='jordan@seatsaver.example', FromName='Jordan Pike')
     assert origin.hold(s, t) and origin.his_own(s, t)
     rid = s.add_review({'TaskId': t, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Please send the order form.',

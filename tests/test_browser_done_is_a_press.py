@@ -322,7 +322,7 @@ class DoneIsAPress(unittest.TestCase):
             got = {}
             th = threading.Thread(target=lambda: got.update(out=agenttools.call(self.s, self.tid, 'hand_over', {'what': 'sign in to the vendor portal'}, {})), daemon=True)
             th.start()
-            until(lambda: pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.task_held(self.s, self.tid), 5)
+            until(lambda: pagestep.card_id(self.s, self.tid, (self.open() or [None])[0]) and presswait.holding(at=(self.s, self.tid)), 5)
             self.assertTrue(th.is_alive(), 'the call waits at his step')
             self.assertFalse(general.working(self.s, self.tid), 'the header: his move')
             self.assertFalse(general.at_work(self.s, self.tid), 'the chat: no turn at work drawn over his step')

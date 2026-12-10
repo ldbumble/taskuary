@@ -42,7 +42,6 @@ class World:
                     # ...his signature saved: a card that asked for one (handsign.asked) is pressed like any other once it is
                     mock.patch.object(handsign, 'stored', return_value='hand.png')]
         for m in self._on: m.start()
-        general._WOKEN.clear()
 
     def close(self):
         for m in self._on: m.stop()
@@ -564,7 +563,7 @@ def _held_then_turn_ends(w):
     assert th.is_alive() and presswait.holding(rid), 'the call waits at its card while its turn is at work'
     turn['mark'] = None                                          # ...its turn ended (end_turn), the session alive between turns
     th.join(3)
-    assert not th.is_alive() and not presswait.holds_task(w.s, w.tid), 'a call whose turn ended is held no longer'
+    assert not th.is_alive() and not presswait.holding(at=(w.s, w.tid)), 'a call whose turn ended is held no longer'
     return rid
 
 
@@ -665,7 +664,7 @@ def test_his_typed_answer_starts_the_agent_once_on_every_road_whatever_became_of
             th.join(3)
         STOP.clear()
         if how == 'the app restarted': term.SESSIONS.clear()          # ...a new process: nothing of the old one in memory
-        assert not th.is_alive() and not presswait.holds_task(w.s, w.tid), f'{road}: held no longer'
+        assert not th.is_alive() and not presswait.holding(at=(w.s, w.tid)), f'{road}: held no longer'
         with mock.patch.object(general, 'waits', lambda st, x: True), \
              mock.patch.object(general, '_start_behind', lambda st, t, task, text, *a: w.woken.append(text)):
             got = general.take_line(w.s, w.tid, 'Approvals that wait for a press', wait=False)
@@ -881,9 +880,9 @@ def test_twenty_held_calls_read_nothing_while_nothing_moves_and_his_press_answer
     from taskuary import agenttools, presswait
     w, Call = _held_world()
     with w:
-        a = w.letter(); ra = a.card()
+        base = presswait._N[0]; a = w.letter(); ra = a.card()
         calls = [Call(w, lambda: w.tool('my_task')) for _ in range(20)]
-        assert ra and until(lambda: len(presswait._ON.get((id(w.s), w.tid), ())) == 21, 20), 'the twenty calls do not wait behind its card'
+        assert ra and until(lambda: presswait._N[0] - base == 21, 20), 'the twenty calls do not wait behind its card'
         time.sleep(.3)                                                     # ...each has had its first look
         looks, reads = [], []
         front, read = agenttools.front, w.s._read

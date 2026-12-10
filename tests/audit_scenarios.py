@@ -94,7 +94,7 @@ class Run:
             try: out.append(c() if callable(c) else self.tool(c[0], **c[1]))
             except BaseException as e: out.append(e)
         t = threading.Thread(target=run, daemon=True, name='audit-call'); t.start()
-        until(lambda: not t.is_alive() or presswait.on(self.s, self.tid), secs)       # ...answered, or held at its card (what its turn's row then says)
+        until(lambda: not t.is_alive() or presswait.holding(at=(self.s, self.tid)), secs)       # ...answered, or held at its card (what its turn's row then says)
         self.open.append((t, out)); self.heard(0)
         # ...each card it raised, by the turn it is (the agent's answers so far): where the page must draw it
         n = len(self.payload()['said'])

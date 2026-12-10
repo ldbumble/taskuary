@@ -43,7 +43,6 @@ class World:
     def __init__(self, path):
         self.s, self.ran = SQLiteStore(str(path)), []
         self._on = [mock.patch.object(server, 'store', self.s)]; self._on[0].start()
-        general._WOKEN.clear()
         self.tid = self.s.create_task({'Title': 'Tidy the orders table', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         self.card = {t: self.s.save_connector({'Type': reports.card_of(t), 'Name': f'Northwind orders ({t})', 'Active': 1, 'Roles': 'tool', 'Scope': 'admin'}, 'owner')
                      for t in sorted(databases.RUNS)}
@@ -55,7 +54,6 @@ class World:
 
     def close(self):
         for m in reversed(self._on): m.stop()
-        general._WOKEN.clear()
 
     def newest(self): return (self.s._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (self.tid,)) or {}).get('m') or 0
     def agent(self, **args):

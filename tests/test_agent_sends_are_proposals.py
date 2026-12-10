@@ -65,7 +65,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
             th = threading.Thread(target=lambda: got.update(r=c.post('/api/tools/run', headers=agent(self.tid), json={
                 'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})), daemon=True); th.start()
             from tests.waiting import until
-            until(lambda: presswait.holds_task(server.store, self.tid) or not th.is_alive(), 5)
+            until(lambda: presswait.holding(at=(server.store, self.tid)) or not th.is_alive(), 5)
             self.assertTrue(th.is_alive(), f"the call answered before his press: {got.get('r') and got['r'].text}")
             [rv] = server.store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
             from taskuary import verdicts

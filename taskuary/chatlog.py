@@ -296,10 +296,10 @@ def _call_of(store, turn: int, token: bool = False) -> str | None:
 
 
 def _uncalled(store, tid: int, step: dict):
-    """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the card of task `tid` a call waits at (cardrow: `Held`) whose row names no call yet -
+    """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the card that waits in task `tid`'s chat whose row names no call yet (cardrow.waiting) -
     `step`, an open call that raises one, is it. None otherwise. Under the store's lock."""
     from . import cardrow
-    if not _open_call(step) or not (c := cardrow.waiting(store, tid)) or not c.get('Held') or c['Parent'] is None: return None
+    if not _open_call(step) or not (c := cardrow.waiting(store, tid)) or c['Parent'] is None: return None
     b = json.loads(c['Body'] or '{}')
     return c if not b.get('call') and (_raises(step) or b.get('token')) else None
 

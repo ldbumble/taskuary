@@ -45,7 +45,7 @@ class WhatAnAgentMayAsk(unittest.TestCase):
 
 class Acts(unittest.TestCase):
     def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer the review on the ledger fix'); general._WOKEN.clear()
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer the review on the ledger fix')
 
     def action(self, p):
         rid = Factory(self.s).review(self.tid, kind='action', reason='The agent asks', draft=json.dumps(p))

@@ -58,7 +58,7 @@ class World:
     def __init__(self, path):
         self.s = SQLiteStore(str(path)); self._on = mock.patch.object(server, 'store', self.s); self._on.start()
         self.s.set_setting('chatlog_backup', 'a new database: nothing from before the log to copy', 'owner')      # ...so its chat is the log's from its first read
-        general._WOKEN.clear(); browsergate.HANDS.clear()
+        browsergate.HANDS.clear()
         self.tid = self.s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Posts about the ledger portal', 'FromName': 'You', 'BodyText': ASK, 'Status': 'routed'})
         for k in ('linkedin', 'x', 'bluesky'):
@@ -69,7 +69,7 @@ class World:
         self.woken, self.net, self.seen = [], LinkedIn(), set()
 
     def close(self):
-        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); general._WOKEN.clear(); browsergate.HANDS.clear()
+        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); browsergate.HANDS.clear()
 
     # ── the agent ──
     def agent(self, name, **args):

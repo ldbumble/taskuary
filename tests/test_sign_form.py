@@ -169,7 +169,7 @@ class SigningASlip(Base):
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)), \
              mock.patch.object(general, 'to_agent', return_value='woke') as woke:
             th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
-            until(lambda: presswait.holds_task(self.s, self.tid) or not th.is_alive(), 5)
+            until(lambda: presswait.holding(at=(self.s, self.tid)) or not th.is_alive(), 5)
             self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
             [rv] = handsign.waiting(self.s, self.tid)
             self.assertEqual(c.put('/api/hand-signature', json={'data': base64.b64encode(a_png()).decode()}).status_code, 200)
@@ -187,7 +187,7 @@ class SigningASlip(Base):
         got = {}
         with mock.patch.object(agenttools, 'holder', return_value=SimpleNamespace(alive=True)):
             th = threading.Thread(target=lambda: got.update(r=self.tool(attachment=self.att, sign={'field': 'parent_signature'})), daemon=True); th.start()
-            until(lambda: presswait.holds_task(self.s, self.tid) or not th.is_alive(), 5)
+            until(lambda: presswait.holding(at=(self.s, self.tid)) or not th.is_alive(), 5)
             self.assertTrue(th.is_alive(), f"the call answered under a waiting card: {got.get('r')}")
             [rv] = handsign.waiting(self.s, self.tid)
             self.assertTrue(verdicts.decide(self.s, rv, 'reject')['ok'])

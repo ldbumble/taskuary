@@ -60,12 +60,12 @@ class World:
         for m in getattr(self, '_on', []): m.stop()
         self._on = [mock.patch.object(server, 'store', self.s)]
         for m in self._on: m.start()
-        general._WOKEN.clear(); browsergate.HANDS.clear()
+        browsergate.HANDS.clear()
     restart = open
 
     def close(self):
         for m in self._on: m.stop()
-        shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); general._WOKEN.clear(); browsergate.HANDS.clear()
+        shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); browsergate.HANDS.clear()
 
     def picture(self, name='portal.png'): (outputs.folder(self.tid) / name).write_bytes(PNG); return name
 

@@ -50,7 +50,6 @@ def approved(s, rid) -> str:
 class HeldStep(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer the review on the ledger fix')
-        general._WOKEN.clear()
         sg.check(self.s, self.tid, 'run1', "gh pr comment 12 --body 'Thanks - merged after the fix'", 'Bash', HELD)
         [self.rv] = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (self.tid,))
 
@@ -101,7 +100,7 @@ class HeldStep(unittest.TestCase):
 
 class EveryYesCarriesOn(unittest.TestCase):
     def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task('Post the release note'); general._WOKEN.clear()
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Post the release note')
 
     def action(self, p, tid=None, then=THEN):
         rid = Factory(self.s).review(tid or self.tid, kind='action', reason='The agent asks', draft=json.dumps(p))
@@ -141,7 +140,7 @@ class EveryYesCarriesOn(unittest.TestCase):
             return SimpleNamespace(send_prompt=lambda text, **k: told.append(text))
         with mock.patch.object(general, 'start_session', side_effect=start), mock.patch.object(general, 'handles', return_value=True):
             self.assertEqual(approved(self.s, sent_card(self.s, self.tid, THEN)), 'woke')
-            until(lambda: self.s.list_comments(self.tid, internal=True)[-1]['CommentId'] not in general._WOKEN, 5)
+            until(lambda: self.tid not in general._STARTING, 5)
             self.assertEqual(approved(self.s, sent_card(self.s, self.tid, THEN)), 'woke', 'the first woke nobody')
             until(lambda: told, 5)
         self.assertEqual(len(told), 1); self.assertIn(words(self.s, tid=self.tid), told_with(self.s, self.tid, told[0]))
@@ -230,7 +229,7 @@ class OneRoadIntoTheAgent(unittest.TestCase):
     """ONE ROAD INTO THE AGENT (one road per decision, #10): a press, a browser hand-over closed and a sign-in done each woke the agent their own
     way - a chat heard a press only on the waiting room's next look (up to 10 s, the chat at rest meanwhile) and a page's Done at once."""
     def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll invoice'); general._WOKEN.clear()
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll invoice')
 
     def test_a_press_and_a_page_done_reach_a_live_chat_the_same_way_at_once(self):
         from taskuary import browsergate
@@ -264,7 +263,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
     set up..."), their words in the record the Advisor learns the owner from - and the press itself waited twelve seconds on the turn."""
     Q = 'Should the reply to Erin go out as drafted?'
     def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer Erin on the renewal'); general._WOKEN.clear()
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Answer Erin on the renewal')
 
     def parked(self, **kw):
         return SimpleNamespace(sid='run1', task_id=self.tid, alive=True, waiting=lambda: True, **kw)
@@ -483,7 +482,7 @@ class AFailedPressIsHandedBack(unittest.TestCase):
     nothing else moved - its agent never heard, the task sat on "waiting on you". Every press that ran and failed now reaches its agent once."""
     def setUp(self):
         import os, sqlite3, tempfile
-        self.s = MemoryStore(); general._WOKEN.clear()
+        self.s = MemoryStore()
         fd, self.db = tempfile.mkstemp(suffix='.db'); os.close(fd); self.addCleanup(lambda: os.path.exists(self.db) and os.remove(self.db))
         cx = sqlite3.connect(self.db); cx.execute('CREATE TABLE ledger (id INTEGER, amount REAL)'); cx.commit(); cx.close()
         c = self.s.get_connector_by_type('database')
@@ -621,7 +620,7 @@ class AFailedPressIsHandedBack(unittest.TestCase):
 class AFailedSendIsHandedBack(unittest.TestCase):
     "A Send that ran and did not go: its agent hears it at once, in the words owner_did keeps for it."
     def setUp(self):
-        self.s = MemoryStore(); general._WOKEN.clear()
+        self.s = MemoryStore()
         self.tid = Factory(self.s).task('Answer Erin on the renewal', kind='coding')
         self.s.add_transcript(self.tid, 'run1', 'Drafted the reply.', 'claude', HELD)
         mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'graph:x1', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Renewal',
@@ -660,19 +659,18 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         """The black-box spec, 2026-12-10 (a coding session): his press landed between the card's filing and the call's own hold beginning,
         found no call waiting, and woke the agent with what the call was then answered - told twice, a turn begun by itself. A call that
         will hold waits at its card from its filing; one that will not (no turn at work) never does."""
-        from taskuary import presswait
-        for holds, kind in ((True, presswait.Holds), (False, list)):
-            tok = presswait.RAISED.set(mine := kind())
-            try:
-                self.assertTrue(presswait.raised(self.rid)); self.assertEqual(presswait.answers(self.rid), holds)
-                with mock.patch.object(general, 'to_agent') as woke, mock.patch.object(verdicts, 'context_moved', return_value=(False, None)), \
-                     mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}), \
-                     mock.patch('taskuary.outbound.send_block', return_value=''):
-                    if holds:
-                        out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
-                        self.assertTrue(out.get('ok'), out); woke.assert_not_called()
-            finally: presswait.RAISED.reset(tok); presswait.let_go(mine)
-            self.assertFalse(presswait.answers(self.rid), 'the call over, nothing waits at its card for it')
+        from taskuary import cardrow, presswait
+        at = (self.s, self.tid)
+        self.assertFalse(presswait.holding(self.rid, at), 'a card no call raised: none waits at it')
+        self.assertTrue(until(lambda: cardrow.raised(self.s, self.tid, self.rid), 5), "the raise writes it on the card's row, before any hold begins")
+        self.assertTrue(presswait.holding(self.rid, at))
+        with mock.patch.object(general, 'to_agent') as woke, mock.patch.object(verdicts, 'context_moved', return_value=(False, None)), \
+             mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}), \
+             mock.patch('taskuary.outbound.send_block', return_value=''):
+            out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
+            self.assertTrue(out.get('ok'), out); woke.assert_not_called()
+        self.assertEqual(cardrow.held(self.s, self.tid, self.rid), cardrow.ANSWERED, 'his press wrote it answered, in the write that settled the card')
+        self.assertFalse(presswait.holding(self.rid, at), 'the call answered, nothing waits at its card')
 
     def test_a_call_held_at_a_reply_whose_send_failed_is_let_go_at_once_with_why(self):
         """The real-AI walk, 2026-12-08: the agent's propose was held at its reply card; his Send was refused by the channel, the card kept its
@@ -862,7 +860,7 @@ class TheChatMovedOn(unittest.TestCase):
     Taskuary's own close-out and landing question included: an input after it greys it in place at once, nothing presses it, and its agent
     hears the input and raises what is still wanted under it. Invented people."""
     def setUp(self):
-        self.s = MemoryStore(); self.tid = Factory(self.s).task('Deploy the ledger fix'); general._WOKEN.clear()
+        self.s = MemoryStore(); self.tid = Factory(self.s).task('Deploy the ledger fix')
 
     def closeout(self):
         rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'finishing it: close the issue it came from',
@@ -1050,7 +1048,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
     def test_an_approved_merge_whose_call_is_gone_wakes_it_once_with_a_step_named_after_it_or_none(self):
         for then in (None, 'deploy, then reply that it is live'):
             merge = acted_card(self.s, self.tid, then)
-            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, f'The merge is set up ({then}).'); general._WOKEN.clear()
+            self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, f'The merge is set up ({then}).')
             told = []
             with mock.patch.object(general, 'start_session', return_value=SimpleNamespace(send_prompt=lambda text, **k: told.append(text))), \
                  mock.patch.object(general, 'handles', return_value=True):

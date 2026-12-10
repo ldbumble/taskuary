@@ -736,7 +736,7 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
         assert until(lambda: presswait.holding(rv['ReviewId']))
         assert t.is_alive() and not got and presswait.holding(rv['ReviewId']), 'the call waits at the card'
-        assert presswait.task_held(s, tid), 'and the task is his to move while it does (taskstate)'
+        assert presswait.holding(at=(s, tid)), 'and the task is his to move while it does (taskstate)'
         # ...ONE READING ON EVERY SURFACE (general.needs_him): the header and the rail read his move, and the chat no agent at work over it
         assert general.needs_him(s, tid)['review'] == rv['ReviewId'] and not general.at_work(s, tid), 'the chat reads his move, never "working"'
         d = chatlog.serve(s, tid)
@@ -752,7 +752,7 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
     assert not t.is_alive() and 'turned it down' in got['not_done'] and 'done' not in got, got
     # ...and only that (the hold probe, 2026-12-01: "nothing went" beside "he turned it down" in one answer): what it said before his press is over
     assert got.get('not_done') and f"rv{rv['ReviewId']}" in got['not_done'], got     # ...what came of it said once, the card as its record stands
-    assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.task_held(s, tid), 'his no is the call answer - nobody is woken'
+    assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.holding(at=(s, tid)), 'his no is the call answer - nobody is woken'
     assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
 
 
@@ -846,7 +846,7 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
                     assert rv, (road, kind)
                     if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
-                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.task_held(s, tid), 'held by another process'
+                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.holding(at=(s, tid)), 'held by another process'
                     with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
                         d = chatlog.serve(s, tid)
                         turns = [x.get('state') for x in d['items'] if x['kind'] == 'turn']

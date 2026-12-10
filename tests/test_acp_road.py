@@ -186,7 +186,7 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     s = MemoryStore()
     tid = s.create_task({'Title': 'Ship the ledger fix', 'Kind': 'general', 'Status': 'open'}, 'owner')
     def his_line():
-        until(lambda: presswait.task_held(s, tid), 20)                # ...the card filed and its call waiting at it
+        until(lambda: presswait.holding(at=(s, tid)), 20)                # ...the card filed and its call waiting at it
         s.add_comment(tid, 'owner', general.USER_TYPE, 'leave main alone for now')
         moved.extend(proposals.set_aside_drafts(s, tid, before=time.time() + 1))
     moved = []; th = threading.Thread(target=his_line, daemon=True); th.start()
@@ -199,7 +199,7 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     assert time.time() - t0 < 15, 'answered once the card was set aside, never left to wait out its hold'
     res = [d for k, _n, d in ev if k == 'tool_result']
     assert len(res) == 1 and res[0]['is_error'] and 'was not run' in res[0]['result'], res
-    assert out[0] and presswait.task_held(s, tid) is None, 'the turn ended, nothing held'
+    assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'
 
 
 def test_his_dismiss_is_the_held_calls_own_answer_in_its_turn_never_a_cancel_and_a_new_prompt():

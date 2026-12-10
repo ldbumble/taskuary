@@ -99,11 +99,28 @@ def take(store, tid: int, raw):
         # this task may read", and every post card went up without its picture): a file the agent showed or drew is its task's by that too
         if (m := re.fullmatch(r'shown:(\d+)', raw)) and (a := store.get_task_artifact(int(m[1]))) and a.get('TaskId') == int(tid) and a.get('Kind') == 'shown':
             return _copy_in(int(tid), Path(a['Path']), str(a.get('Name') or ''))
-        q = Path(raw).expanduser()
-        p = (q if q.is_absolute() else work_folder(int(tid)) / q).resolve()
+        p = at(store, tid, raw)
         if not raw or not p.is_file() or any(readgate.judge(store, tid, [str(p)])): return None
         return _copy_in(int(tid), p)
     except (OSError, ValueError, StopIteration): return None
+# ...A NAME WITHOUT ITS FOLDER IS READ WHERE ITS AGENT WORKS, AND A FILE NOT TAKEN SAYS THE CAUSE THAT IS SO (the owner, 2026-12-09: "It says it
+# can't do something but it can" - a guessed relative path was refused round after round in a wall's words, "no file this task may read", when
+# nothing was there; its full path then went): one reader of the path (at) and one sayer of why not (not_taken), for every road that takes a file
+def at(store, tid, raw) -> Path:
+    "Where `raw` leads: as given where it is whole, else in the first of task `tid`'s folders that holds it - where its agent works, its work folder."
+    q = Path(str(raw or '').strip().strip('"\'')).expanduser()
+    if q.is_absolute(): return q.resolve()
+    from .general import workdir
+    bases = [Path(workdir(store, int(tid))), work_folder(int(tid))]
+    return next((b / q for b in bases if (b / q).exists()), bases[0] / q).resolve()
+def not_taken(store, tid, raw) -> str:
+    "Why take (or a folder's read) had nothing for `raw`, as it is: nothing is there, and where that was looked for - or the read gate's own reason."
+    from . import readgate
+    try: p = at(store, tid, raw)
+    except (OSError, ValueError): return f'{raw} is no path that can be read - give the full path of a file'
+    if not str(raw or '').strip() or not p.exists(): return f"there is no file at {p} - give the full path of the file as it was saved"
+    held, never = readgate.judge(store, tid, [str(p)])
+    return never or next((f"{h['what']} was not done - {h['why']}" for h in held), f'{p} is a folder, not a file')
 
 
 def take_in_text(tid: int, text: str) -> str:

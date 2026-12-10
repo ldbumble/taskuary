@@ -6988,7 +6988,7 @@ def agent_sign_form(body: AgentSignBody, request: Request):
         pdf = p.read_bytes()
     elif body.file:
         p = outputs.take(store, tid, body.file)
-        if not p: raise HTTPException(404, f'{body.file} is no file this task may read')
+        if not p: raise HTTPException(404, outputs.not_taken(store, tid, body.file))
         name, pdf = p.name, p.read_bytes()
     elif body.data:
         try: name, pdf = body.name or 'form.pdf', base64.b64decode(body.data, validate=True)

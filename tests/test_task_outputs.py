@@ -2,7 +2,7 @@
 
 The shape of the bug: a researcher on Codex saved a workbook under scratch/outputs/TQ-n/, cited it with a raw marker, and when
 asked to send it wrote a link to /outputs/TQ-n/<file> - a route the server never had, so the owner clicked into a 404."""
-import os, shutil, unittest
+import os, shutil, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -541,3 +541,25 @@ def test_a_task_reopened_resolves_and_compares_no_file_again():
         assert bare == [] and len(cmps) <= 1
     finally:
         shutil.rmtree(outputs.folder(tid), True); shutil.rmtree(outputs.turns_folder(tid), True)
+
+
+# A FILE NOT TAKEN IS SAID AS WHAT IS SO (the owner, 2026-12-09: "It says it can't do something but it can"; an agent's guessed relative path was
+# refused round after round as "no file this task may read" - the words of a wall - when nothing was at that path, and its full path then went):
+# a name without its folder is read where its task's agent works, its checkout too, and a refusal says the cause that is true - nothing
+# there, and where that was looked for, or the read gate's own reason - on every card that carries a file
+def test_a_file_not_taken_says_whether_it_is_missing_or_kept_out_and_a_bare_name_is_read_where_the_agent_works(tmp_path):
+    from taskuary import agenttools, presspolicy
+    s = MemoryStore(); tid = s.create_task({'Title': 'Fix the invoice rounding', 'Kind': 'coding'}, 'owner')
+    repo = tmp_path / 'ledger'; repo.mkdir(); (repo / 'rounding.md').write_text('half up', encoding='utf-8')
+    try: agenttools.attached(s, tid, ['notes/guess.md'])
+    except ValueError as e: said = str(e)
+    assert 'there is no file at' in said and 'guess.md' in said and 'full path' in said and 'may read' not in said, said
+    with mock.patch('taskuary.agentchannels.cwd_of', return_value=str(repo)):          # ...the checkout its session works in
+        assert [f['name'] for f in agenttools.attached(s, tid, ['rounding.md'])] == ['rounding.md']
+    s.set_setting(presspolicy.THIS_COMPUTER, '0', 'owner')                             # ...and one a rule keeps out says that rule
+    home = Path(tempfile.mkdtemp(dir=Path.home())); (home / 'rounding.md').write_text('half up', encoding='utf-8')     # ...outside every open place
+    try: agenttools.attached(s, tid, [str(home / 'rounding.md')]); said = 'taken'
+    except ValueError as e: said = str(e)
+    finally: shutil.rmtree(home, True)
+    assert 'This computer' in said and 'no file at' not in said, said
+    shutil.rmtree(outputs.folder(tid), True)

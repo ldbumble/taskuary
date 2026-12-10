@@ -4,6 +4,9 @@ real routes on the count tests' desk (400+ tasks, thousands of mail, 2,400+ rail
 answers in under 150 ms at the median and 300 at worst, and none of them builds the rail - the page reads it behind the answer. Done on a
 task whose agent takes 3 s to stop answers as fast, and so does the press made right after it: the row is closed first, the stop is behind
 it, and the walk's lock is never held across it. Timed, for once: what he feels here is time, and no count stands in for a 3 s stop.
+THE BOUND IS FOR A BOX DOING NOTHING ELSE: CI runs each part of the suite in one process (ci.yml, no xdist), and by hand this file is run
+alone - `pytest tests/processing/test_moves_instant.py -p no:xdist`. Beside three other workers 4 of 5 went red with nothing slower in
+the product (review 2, 2026-12-10); the bound stays 150 ms.
 Invented people only."""
 import statistics, threading, time
 from types import SimpleNamespace

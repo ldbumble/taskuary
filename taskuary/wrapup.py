@@ -2,7 +2,7 @@
 this closes the loop: the transcript becomes the report, the reply the sender gets is the agent's
 (written in the run, or asked of it at the end), and the task waits on you to send it.
 """
-import json, re, threading
+import json, re, threading, time
 from loguru import logger
 from . import aiusage, card as cards
 from . import shipped
@@ -504,6 +504,7 @@ def joined(store, tid: int, mid) -> list:
     from .conversation import hear
     from .reshape import bring
     from .senders import hand_over
+    placed(store, mailsearch.message_id(mid))
     put = bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
     hand_over(store, int(tid), put, 'agent')
     # ...and heard as it is placed, at this step: no arrival by the box, drawn at the foot under later lines when the turn ends (walk 2b)
@@ -517,16 +518,38 @@ def joined(store, tid: int, mid) -> list:
 # limit on the card as its note). A reply stands on the task that holds its message (processing_membership: one parent), so it says which.
 def not_answered_here(store, task_id: int, mid) -> str:
     "'' where a reply on task `task_id` may answer message `mid` - else what is so of it, and what does work."
-    from .store import task_ref
     m, email = store.get_message(mid) or {}, 'an email to them from this task is kind email with `to`'
     if not m or m.get('Channel') == 'assistant': return f'there is no message m{mid} - nothing was saved. `answers` is the id of a message someone sent, as read_message shows it.'
     if m.get('Status') in ('context', 'skipped') or str(m.get('Direction') or 'in') == 'out' or from_owner(store, m):
         return f"m{mid} is the owner's own line or a copy of one, not a message someone sent him - nothing was saved. `answers` is one that came in; {email}."
     if not m.get('TaskId'): return f'm{mid} is not placed yet - triage is still reading it; nothing was saved. The same call answers it once it is.'
-    if m['TaskId'] != task_id:
-        return (f"m{mid} is on {task_ref(m['TaskId'])}, not this task - nothing was saved. A reply on its thread is that task's card: add_to_task "
-                f"hands its agent your words; {email}.")
     return ''
+
+
+# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS THAT TASK'S CARD, BY WHATEVER KIND IT IS ASKED (the walk, 2026-12-10: refused a reply to a
+# mail that is a task of its own - "an email to them from this task is kind email with `to`" - his opening task's agent raised the email, and
+# two letters to one sender waited on two tasks): ONE answer for a reply to the mail (`m`) and an email to its sender alone (`to`, slots.draft)
+def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
+    "{} unless message `m`, or the newest mail from `to` that no answer of his followed, is on another task - then its refusal: where, and the way on."
+    from .store import task_ref
+    from .workstreams import of_task
+    if m is None:
+        ts = [t['TaskId'] for t in store.live_tasks_from_sender(to)]
+        if int(task_id) in ts: return {}                       # ...their mail is on this task too: its own reply road answers them
+        m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
+                  and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
+    if not m or m['TaskId'] == int(task_id): return {}
+    return {'ok': False, 'why': f"m{m['MessageId']} is on {task_ref(m['TaskId'])}, not this task, and a letter to its sender is that task's card - nothing was saved",
+            'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
+
+
+PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)
+def placed(store, mid) -> None:
+    """A MAIL TRIAGE IS STILL READING IS WAITED FOR, as a call waits at a card (the walk, 2026-12-10: "m12 is not placed yet ... The same call
+    answers it once it is" came back at once, and the mail was placed seconds later)."""
+    from .workerstate import STOP
+    end = time.time() + PLACE_MAX
+    while (store.get_message(mid) or {}).get('Status') == 'triaging' and time.time() < end and not STOP.wait(.25): pass
 
 
 def agent_reply(store, *a, **k) -> dict:
@@ -569,6 +592,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         try: joined(store, task_id, answers)
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
+        if (no := theirs(store, task_id, store.get_message(answers))): return no
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill

@@ -5760,56 +5760,24 @@ def press_review(st, rid: int, body: DecideBody):
         demo.refused(st, f'/api/reviews/{rid}/decide', why)
         return JSONResponse({'detail': why, 'demo': True}, status_code=403)
     if body.verb == 'close_unsent' and rv.get('Kind') == 'action': raise HTTPException(422, 'a proposal is rejected, not closed without sending')
-    # An uncertain attempt must be reconciled using its saved payload first. Refreshing
-    # the draft here would prevent that check (or replace text that may already be sent).
-    # ...and never in the demo: its world was written in advance, nothing arrives between a draft and its Send, and there is no AI to redraft
-    if (body.verb in ('approve', 'edit') and rv.get('Kind') != 'action' and not demo.enabled()
-            and not card.doubt(rv)):
-        # ...against the thread as the store holds it: what came in arrives by the mail's own poll, never a poll his press waits on (the code
-        # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
+    # ...A REPLY THE THREAD MOVED UNDER DOES NOT GO ON THIS PRESS (PW-239), AND NOTHING IS WRITTEN IN ITS PLACE: he is answered what arrived, from
+    # the store alone, his own words kept on the card (locked rule 11) - a side model here drafted a new reply inside his press, its errors
+    # swallowed (the plan check, 2026-12-10). The card is pinned to the thread as he has now been shown it, so his next press is his yes to
+    # exactly what it shows; what is written for what arrived is a new card, its agent's. Never in the demo: nothing arrives there
+    if body.verb in ('approve', 'edit') and rv.get('Kind') != 'action' and not demo.enabled() and not card.doubt(rv):
         rv, moved, latest = stands(st, rv)             # ...an agent's card goes on this press, as shown
         if moved:
-            # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
-            # update - so the owner is interrupted with what arrived. Their own edit is kept for comparison, the
-            # draft is refreshed from the current context, and the refreshed draft needs its own yes.
             yours = str(body.final_text or '').strip()
-            # ...AND STAY IN ITS BOX (the owner, 2026-11-26): the draft written for what arrived is offered beside them, never put over them
-            mine = bool(yours) and yours != str(rv.get('DraftText') or '').strip()
-            if mine:
+            if (mine := bool(yours) and yours != str(rv.get('DraftText') or '').strip()):
                 from .store import his_edit
                 st.hold_review_edit(rid, {**his_edit(rv), 'text': yours})
-            if mine and rv.get('TaskId'):
-                st.add_comment(rv['TaskId'], ACTOR, 'human', f'Your edited reply, kept for comparison - the thread moved before it was sent:\n{yours[:4000]}')
-            # ...only a reply no agent wrote, on a task no agent worked, is ever here (an agent's went on the press, above)
-            draft = None
-            try:
-                draft = (responder.draft_for_review(st, rv['TaskId'], rid, pressed=True)
-                         if rv.get('TaskId') else responder.draft_for_message(st, latest, rid))
-            except Exception as e:
-                logger.warning(f'could not refresh stale review {rid}: {e}')
-            now = st.get_review(rid) or rv
-            # ...and said truthfully: nothing went, and - where the refreshed draft answers someone else now - to whom it goes
-            them = lambda r: str((st.get_message(r.get('MessageId')) or {}).get('FromEmail') or '').lower() if r.get('MessageId') else ''
-            nm = st.get_message(now.get('MessageId')) if now.get('MessageId') else None
-            moved_to = (nm.get('FromName') or nm.get('FromEmail') or '') if nm and them(now) != them(rv) else ''
-            triage = ''
-            if rv.get('TaskId'):
-                notes = [c for c in st.list_comments(rv['TaskId']) if str(c.get('Actor') or '').lower() == 'triage']
-                triage = str(notes[-1].get('Body') or '')[:600] if notes else ''
+            tid = rv.get('TaskId')
+            st.pin_review_context(rid, rv['MessageId'] if tid or not latest else latest['MessageId'], operations.message_revision(st, tid) if tid else rv.get('ContextRevision'))
             return {'ok': False, 'status': 'pending', 'sent': None, 'stale': True,
-                    'draft': draft,
-                    'interrupt': {'title': 'A new message arrived. Review it before sending.',
-                                  'latest': ({'MessageId': latest.get('MessageId'), 'FromName': latest.get('FromName'), 'FromEmail': latest.get('FromEmail'),
-                                              'SentAt': latest.get('SentAt'), 'preview': str(latest.get('BodyText') or '')[:1500]} if latest else None),
-                                  'triage': triage, 'yours': yours or None, 'refreshed': draft},
-                    'send_error': ('New messages arrived after this draft. Nothing was sent. '
-                                      # ...his own words stay in the box: the draft written for what arrived is offered beside them, never over them
-                                   + ('Your words are kept as you wrote them' + (' - a draft for what arrived is shown beside them' if draft else '')
-                                      + '; review and approve again.' if mine
-                                      # ...said only where a draft was written over the old one: a refresh that did not land is not one
-                                      else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')
-                                      + '; review it and approve again.' if draft and str(now.get('DraftText') or '') != str(rv.get('DraftText') or '')
-                                      else f"Press {buttons.label('redraft')} to write it with the latest context before approving."))}
+                    'latest': ({'MessageId': latest.get('MessageId'), 'FromName': latest.get('FromName'), 'FromEmail': latest.get('FromEmail'),
+                                'SentAt': latest.get('SentAt'), 'preview': str(latest.get('BodyText') or '')[:1500]} if latest else None),
+                    'send_error': ('A new message arrived after this draft. Nothing was sent. ' + ('Your words are kept as you wrote them. ' if mine else '')
+                                   + f"Read it, then {buttons.label('approve')} sends this as it stands.")}
     # ...ITS CARD DRAWN ONCE, AS THE PRESS LEFT IT (chatlog.filing): its claim, its send and its settle each moved the card, and the chat's worker
     # drew it once, twice or three times between them - a Send cost 315 to 377 statements, run to run
     from .chatlog import filing

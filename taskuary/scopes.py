@@ -148,24 +148,27 @@ ACTIONS = {
 
 # A CODE HOST'S ACTS, ONE KEY EACH, whichever road takes one - its card's executor (github_issue, github_close above) or a `git`/`gh`/`glab`
 # line (shellgate maps its argv to the key): (the act in his words, the Authority a repository's card needs before its agent's act there runs
-# on its own - shellgate.trusted). None: never on its own, on any Authority - a delete, a secret, a gist, a repository made, archived or renamed.
+# on its own - shellgate.trusted; None: never on its own, on any Authority - a delete, a secret, a gist, a repository made, archived or renamed -
+# its kind in the owner's rulebook (presspolicy, 2026-11-30): a merge, a release or a run ships; an opened pull request, an issue or a comment
+# speaks for him (post); a delete throws work away (destroy_repo); a secret set changes what runs (dangerous_system)). The kind is the key's,
+# never read back off the words he is shown.
 CODE_HOST = {
-    'git_push': ("push the agent's commits out of this computer", 'write'),
-    'github_pr': ('open a pull request', 'write'), 'github_pr_comment': ('post a public comment on a pull request', 'write'),
-    'github_pr_review': ('post a review on a pull request', 'write'), 'github_pr_ready': ('mark a pull request ready', 'write'),
-    'github_workflow_run': ('start a workflow run', 'write'), 'github_run_cancel': ('cancel a workflow run', 'write'),
-    'gitlab_mr': ('open a merge request', 'write'), 'gitlab_mr_note': ('post a public comment', 'write'),
-    'github_pr_merge': ('merge a pull request', 'admin'), 'github_pr_close': ('close a pull request', 'admin'),
-    'gitlab_mr_merge': ('merge a merge request', 'admin'), 'github_release': ('publish a release', 'admin'),
-    'github_release_upload': ('upload files to a release', 'admin'), 'code_host_api': ('change something on the code host through its API', 'admin'),
+    'git_push': ("push the agent's commits out of this computer", 'write', 'ship'),
+    'github_pr': ('open a pull request', 'write', 'post'), 'github_pr_comment': ('post a public comment on a pull request', 'write', 'post'),
+    'github_pr_review': ('post a review on a pull request', 'write', 'post'), 'github_pr_ready': ('mark a pull request ready', 'write', 'ship'),
+    'github_workflow_run': ('start a workflow run', 'write', 'ship'), 'github_run_cancel': ('cancel a workflow run', 'write', 'ship'),
+    'gitlab_mr': ('open a merge request', 'write', 'post'), 'gitlab_mr_note': ('post a public comment', 'write', 'post'),
+    'github_pr_merge': ('merge a pull request', 'admin', 'ship'), 'github_pr_close': ('close a pull request', 'admin', 'post'),
+    'gitlab_mr_merge': ('merge a merge request', 'admin', 'ship'), 'github_release': ('publish a release', 'admin', 'ship'),
+    'github_release_upload': ('upload files to a release', 'admin', 'ship'), 'code_host_api': ('change something on the code host through its API', 'admin', 'post'),
     # ...an issue opened, commented or closed on the switch a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
     # setting like everything else"): his card tool's call and a `gh`/`glab` line alike
-    'github_issue': ('open an issue', 'write'), 'github_comment': ('post a public comment on an issue', 'write'), 'github_close': ('close an issue', 'write'),
-    'github_issue_delete': ('delete an issue', None), 'github_release_delete': ('delete a release', None),
-    'github_repo_delete': ('delete a repository', None), 'github_repo_create': ('create a repository', None),
-    'github_repo_archive': ('archive a repository', None), 'github_repo_rename': ('rename a repository', None),
-    'github_secret': ('set a secret', None), 'github_secret_delete': ('delete a secret', None), 'github_gist': ('publish a gist', None),
-    'github_run_delete': ('delete a workflow run', None),
+    'github_issue': ('open an issue', 'write', 'post'), 'github_comment': ('post a public comment on an issue', 'write', 'post'), 'github_close': ('close an issue', 'write', 'post'),
+    'github_issue_delete': ('delete an issue', None, 'destroy_repo'), 'github_release_delete': ('delete a release', None, 'destroy_repo'),
+    'github_repo_delete': ('delete a repository', None, 'destroy_repo'), 'github_repo_create': ('create a repository', None, 'post'),
+    'github_repo_archive': ('archive a repository', None, 'ship'), 'github_repo_rename': ('rename a repository', None, 'ship'),
+    'github_secret': ('set a secret', None, 'dangerous_system'), 'github_secret_delete': ('delete a secret', None, 'destroy_repo'), 'github_gist': ('publish a gist', None, 'post'),
+    'github_run_delete': ('delete a workflow run', None, 'destroy_repo'),
 }
 
 # Where each connection starts: FULL, the way a CLI agent with full permissions can already do anything its credentials

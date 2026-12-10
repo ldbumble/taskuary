@@ -412,3 +412,16 @@ def test_the_launcher_runs_his_own_client_where_the_server_says_the_line_is_his_
         assert gate.main([str(tmp_path / 'gate'), 'psql', '-h', 'db.example', '-c', 'select 1']) == 0
     assert [[os.path.normcase(ran[0][0]), *ran[0][1:]]] == [[os.path.normcase(str(exe)), '-h', 'db.example', '-c', 'select 1']]
     assert 'psql' in gate.gated() and 'mysql' in gate.gated()
+
+
+def test_a_code_host_steps_kind_is_its_keys_line_never_the_words_he_is_shown(monkeypatch):
+    """One table (scopes.CODE_HOST): each act's words, the Authority its trust needs and its kind in his rulebook. The kind was matched back
+    from the display words (a set of phrases in shellgate): reword what a merge reads as on its card and it stopped being a ship."""
+    from taskuary import scopes
+    kinds = lambda cmd: [(a['kind'], a.get('host_act')) for a in shellgate._outward(cmd)]
+    assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]
+    assert kinds('gh secret set TOKEN -b x') == [('dangerous_system', 'github_secret')] and kinds('gh pr create --fill') == [('post', 'github_pr')]
+    assert kinds('npm publish') == [('ship', None)] and kinds('git push origin main')[0][0] == 'ship'
+    for key, said in (('github_pr_merge', 'land a pull request'), ('github_issue_delete', 'remove an issue for good')):
+        monkeypatch.setitem(scopes.CODE_HOST, key, (said, *scopes.CODE_HOST[key][1:]))
+    assert kinds('gh pr merge 12') == [('ship', 'github_pr_merge')] and kinds('gh issue delete 3 --yes') == [('destroy_repo', 'github_issue_delete')]

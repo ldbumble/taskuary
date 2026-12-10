@@ -664,7 +664,7 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         for holds, kind in ((True, presswait.Holds), (False, list)):
             tok = presswait.RAISED.set(mine := kind())
             try:
-                self.assertTrue(presswait.raised(self.rid)); self.assertEqual(presswait.holding(self.rid), holds)
+                self.assertTrue(presswait.raised(self.rid)); self.assertEqual(presswait.answers(self.rid), holds)
                 with mock.patch.object(general, 'to_agent') as woke, mock.patch.object(verdicts, 'context_moved', return_value=(False, None)), \
                      mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}), \
                      mock.patch('taskuary.outbound.send_block', return_value=''):
@@ -672,7 +672,7 @@ class AFailedSendIsHandedBack(unittest.TestCase):
                         out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
                         self.assertTrue(out.get('ok'), out); woke.assert_not_called()
             finally: presswait.RAISED.reset(tok); presswait.let_go(mine)
-            self.assertFalse(presswait.holding(self.rid), 'the call over, nothing waits at its card for it')
+            self.assertFalse(presswait.answers(self.rid), 'the call over, nothing waits at its card for it')
 
     def test_a_call_held_at_a_reply_whose_send_failed_is_let_go_at_once_with_why(self):
         """The real-AI walk, 2026-12-08: the agent's propose was held at its reply card; his Send was refused by the channel, the card kept its

@@ -96,7 +96,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         _save(store, st)
     # ...whether a call of its agent waits at this card, read as the run begins: by its end the rows are settled and that call may be gone on
     from . import presswait
-    held = any(presswait.holding(r['ReviewId']) for r in todo)
+    held = any(presswait.answers(r['ReviewId']) for r in todo)
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:

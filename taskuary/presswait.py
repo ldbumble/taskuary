@@ -136,20 +136,24 @@ _HELD: dict = {}                 # review id (or a card with no review row: land
 RAISED = contextvars.ContextVar('presswait_raised', default=None)
 # ...AND A CALL THAT WILL HOLD WAITS AT ITS CARD FROM THE MOMENT IT IS FILED (the black-box spec, 2026-12-10, a coding session: his press
 # landed between the card's filing and the call's own hold beginning, read "no call waits here", and woke the agent with what the call was
-# answered a beat later - told twice, a turn begun by itself): `Holds` is what such a call raised, each card held from its filing (holding)
-# until the call lets go of it (let_go)
-class Holds(list): "The cards a call that holds at them raised."
+# answered a beat later - told twice, a turn begun by itself): `Holds` is what such a call raised, each card its call's from its filing
+# (answers: what his press reads) until its own hold begins (hold: its turn's liveness is read from there on) or the call is over (let_go)
+class Holds(list):
+    "The cards a call that holds at them raised."
+    over = False
 _RAISING: set = set()
 def raised(rid) -> bool:
     "Card `rid` raised by a call that holds at it (agenttools.held): kept for that call. -> was it."
     if (got := RAISED.get()) is None or not rid: return False
     got.append(rid := rid if isinstance(rid, str) else int(rid))
-    if isinstance(got, Holds):
-        with _LOCK: _RAISING.add(rid)
+    with _LOCK:
+        if isinstance(got, Holds) and not got.over: _RAISING.add(rid)         # ...a thread the call left behind raises for nobody's hold
     return True
 def let_go(rids) -> None:
     "The call that raised `rids` is over - answered at them, or ended before it held: none is waited at for its raising any more."
-    with _LOCK: _RAISING.difference_update(rids)
+    with _LOCK:
+        _RAISING.difference_update(rids)
+        if isinstance(rids, Holds): rids.over = True
 def land(tid) -> str:
     "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
     return f'land:{int(tid)}'
@@ -162,11 +166,12 @@ def capped(timeout):
 
 def holding(rid) -> bool:
     "Is a call waiting on card `rid` right now? Its press is then that call's answer - nobody is woken for it."
-    if not rid: return False
-    with _LOCK:
-        gs = list(_HELD.get(key := rid if isinstance(rid, str) and not rid.isdigit() else int(rid), ()))
-        if key in _RAISING: return True
+    with _LOCK: gs = list(_HELD.get(rid if isinstance(rid, str) and not rid.isdigit() else int(rid), ())) if rid else []
     return any(_on(g) for g in gs)
+def answers(rid) -> bool:
+    "Is his press on card `rid` the answer of a call of its agent - one that waits at it (holding), or raised it and is about to (Holds)?"
+    with _LOCK: soon = bool(rid) and (rid if isinstance(rid, str) and not rid.isdigit() else int(rid)) in _RAISING
+    return soon or holding(rid)
 def _on(gone) -> bool:
     "Is the call whose gone() this is still waiting - its turn and session on?"
     try: return not (gone and gone())
@@ -192,7 +197,7 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None, on=None) -> b
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _LOCK:
-        for r in rids: _HELD.setdefault(r, []).append(gone)
+        for r in rids: _HELD.setdefault(r, []).append(gone); _RAISING.discard(r)
     on = rids[0] if rids else on
     _on_(at, on, 1)
     try:

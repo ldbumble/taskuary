@@ -736,7 +736,8 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # first, as his picker makes it, so the send leaves as the moved task's; one refused before anything went puts it back
     # ...HIS PRESS IS ONE TRANSACTION (the owner, 2026-12-09: "it should be one no?"): what it decides, records and ticks lands at once - an act that
     # leaves the computer runs between its claim and its result, each on the record as it happens (store.outside); his agent is told after it
-    from . import workstreams
+    from . import presswait, workstreams
+    held = presswait.holding(rv.get('ReviewId'))        # ...read BEFORE the press settles it: the call let go the moment it settled is still its answer
     with store.one_write():
         was = workstreams.moved_by(store, rv, a[2] if len(a) > 2 else kw.get('actor', 'owner')) if verb_in in ('approve', 'edit') else None
         out = _decide(store, rv, verb_in, *a, **kw)
@@ -762,8 +763,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         from . import learning
         learning.from_card(store, rv['ReviewId'])
     # ...and a card a call of its agent waits on is that call's answer (presswait.holding): its press wakes nobody - what came of it is the answer
-    from . import presswait
-    if QUIET.get() or presswait.holding(rv.get('ReviewId')): return out
+    if QUIET.get() or held or presswait.holding(rv.get('ReviewId')): return out
     if went:
         from . import proposals
         actor = a[2] if len(a) > 2 else kw.get('actor', 'owner')

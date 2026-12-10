@@ -76,7 +76,8 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
     the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
     a row rewritten by `replaces` after it was drawn went at his press). -> the run's state as it starts."""
-    from . import proposals, verdicts
+    from . import presswait, proposals, verdicts
+    held = any(presswait.holding(r['ReviewId']) for r in rows(store, key))       # ...read before the run settles its rows: the call let go as they settled is still its answer
     # ...ONE RUN AT A TIME, however many presses (a double click, the phone and the desk): checked and marked at work as one step - two runs each
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
     with _CLAIM:
@@ -128,7 +129,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 except Exception as e: logger.warning(f'batch {key}: the reply watch did not start - {e}')
             st['state'] = 'stopped' if state(store, key).get('state') == 'cancelling' else 'finished'
             _save(store, st)
-            try: told(store, key, st, actor)
+            try: told(store, key, st, actor, held)
             except Exception as e: logger.warning(f'batch {key}: its agent was not told - {e}')
     if wait: go()
     else: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
@@ -163,13 +164,13 @@ def _said(v: dict | None, why: str) -> str:
     return v['words'] if v['error'] or v['state'] != 'pending' else f"{v['words'].rstrip('.')} - {why}."
 
 
-def told(store, key: str, st: dict, actor: str = 'owner') -> str:
+def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) -> str:
     """The whole run is one fact on its task (events.note), told once. A run a call of its agent waits on is that call's answer, its rows'
     events (agenttools.held); one whose call is gone wakes its agent once, by the one wake for such a press (general.wake_on_press)."""
     from . import events, general, presswait
     if not st.get('tid'): return ''
     rs = rows(store, key)
-    if any(presswait.holding(r['ReviewId']) for r in rs): return ''
+    if held or any(presswait.holding(r['ReviewId']) for r in rs): return ''
     events.note(store, int(st['tid']), summary(store, key, st))
     if (how := next((h for r in rs if (h := general.wake_on_press(store, int(st['tid']), r['ReviewId']))), '')):
         for rid in st.get('rows', {}): store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': st['tid'], 'how': how, 'batch': key})

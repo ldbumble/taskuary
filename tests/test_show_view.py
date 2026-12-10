@@ -374,7 +374,8 @@ def test_a_query_saved_as_a_file_is_shown_as_text_by_its_bytes():
 
 def test_the_tools_one_example_is_a_good_spec_with_a_grid_tiles_a_chart_a_table_and_a_checklist():
     # ...read through the guide tool now (guides.py, 2026-11-09): the tool's description names it, and stays short
-    assert agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'guide', {'topic': 'show'}, {}) and agenttools.SHOW_EXAMPLE in agenttools.call(None, 1, 'find_tools', {'query': 'show'}, {})
+    s = MemoryStore()
+    assert agenttools.SHOW_EXAMPLE in agenttools.call(s, 1, 'guide', {'topic': 'show'}, {}) and agenttools.SHOW_EXAMPLE in agenttools.call(s, 1, 'find_tools', {'query': 'show'}, {})
     v = viewspec.check(json.loads(agenttools.SHOW_EXAMPLE))
     assert sorted({e['type'] for e in v['elements'].values()}) == ['chart', 'checklist', 'grid', 'stats', 'table']
     assert len(v['elements']['kpi']['props']['items']) == 3

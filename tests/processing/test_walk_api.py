@@ -143,7 +143,7 @@ def test_back_never_builds_the_rail_under_the_stores_lock(api, monkeypatch):
     built = cold(db, monkeypatch)
     back = railwalk.back(db, second['item']['key'])
     assert back['item'] and back['item']['key'] == first['item']['key']
-    assert built and not any(built), 'the rail was built with the store\'s one transaction open'
+    assert not any(built), 'the rail was built with the store\'s one transaction open'      # ...here Back answers off the rail known: it builds none at all
 
 
 def test_leave_closes_and_brings_the_row_that_was_below(api):

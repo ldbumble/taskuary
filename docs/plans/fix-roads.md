@@ -1,47 +1,37 @@
 # fix-roads: a service he connected is connected on every road
-Branch `fix-roads` on `origin/walk-1210`, 2026-12-10. The owner's ruling: one rule for every service - its sign-in stays outside the
-wall, held by Taskuary, and is handed to the one call that needs it; reads simply work; every write is still his press.
-`tests/contract`, the locked rules and what agents are told are untouched.
+Branch `fix-roads` on `origin/walk-1210`, 2026-12-10. Ruling: one rule for every service - its sign-in stays outside the wall, held by
+Taskuary, handed to the one call that needs it; reads simply work; every write is still his press. `tests/contract`, the locked rules and
+what agents are told are untouched.
 
 ## The flaw
-Three roads to one service, each with a different slice: connector tools (signed in, narrow), the shell in the wall (no sign-in:
-`git clone` "could not read Username"), the browser pane (not signed in). Only a push and `gh`/`glab` were run as him from the wall.
+Three roads to one service, each with a slice: connector tools (signed in, narrow), the shell in the wall (no sign-in: `git clone`
+"could not read Username"), the browser (not signed in). And the shared app token sat in every agent's env, so one refused by its task
+proof called the raw API with it.
 
-## The git road (shellgate)
-- `sign_in(store, tid, url)` - the one door: the connected GitHub/GitLab card the task may use that reaches the URL's host (its repo's
-  own card first) -> one `http.https://<host>/.extraHeader` handed to that one git run in its env (GIT_CONFIG_*). Never a repo's
-  config, a file, the command line or an answer. `hosts()` is read first: with no code host connected nothing more is asked.
-- `walled`: a plain `git clone` / `fetch` / `ls-remote` of a connected host runs here as him with that sign-in, as a walled push
-  already did - no card (a read). A push (free, pressed via `perform`/`as_him`, or the PR card's push in `landing._push_as_agent`)
-  carries the same sign-in. Writes are judged exactly as before: a push to the default branch, a force, a delete is his card.
-- `repochoice.fetch` (use_repo of a repository no folder holds) now uses `sign_in` + `his_git` instead of its own copy.
-- `lone_push` became `lone_git(cmd, verbs)`; `LONE` names clone and fetch too.
-
-## The database road (the gh road, made general)
-- psql / mysql / sqlcmd are a connected database card's `cli` (connectorcatalog.json): the launcher hands the line to `host_run`,
-  which runs it here with the card's fields in that one process's env (`PGPASSWORD`, `MYSQL_PWD`, `SQLCMDPASSWORD`; mysql's host/user
-  in a Taskuary-owned `.my.cnf`, never the password). A provable read (`databases.kind`) runs; anything else is his card.
+## The fix
+- **Git** (shellgate): `sign_in(store, tid, url)` is the one door - the connected GitHub/GitLab card that reaches the host (the repo's own
+  first) -> one `http.https://<host>/.extraHeader` in that one git run's env. A walled plain `clone`/`fetch`/`ls-remote` of a connected
+  host runs as him, no card; every push (free, pressed, the PR card's) carries it; `repochoice.fetch` uses it instead of its own copy.
+- **Databases**: psql/mysql/sqlcmd are their card's `cli`, on gh's road (launcher -> `host_run`): the card's fields in that one
+  process's env (`PGPASSWORD`, `MYSQL_PWD`, `SQLCMDPASSWORD`); a provable read runs, anything else is his card.
+- **App token**: a session's `TASKUARY_TOKEN` is its task proof (`p1.<tid>.<hmac>`), the shape a stranger's already had; `TASK_ENV`,
+  the unused `concierge.tools_block` (it printed the token into a prompt) and the per-session token in his user-wide hooks are gone.
+- **Browser**: unchanged. No catalogue service lets an API token sign a browser in; a connected service is read by its tools, and a
+  sign-in hand-off of one is refused with that fact (locked rule 5).
 
 ## Exactly what security changed
-- Databases: a line naming its own host, conninfo, file or user never gets the card's password (it runs as his own client, judged as
-  before). Through the connection only a provable read runs unpressed: an INSERT, UPDATE or GRANT is his card (rule 9). These clients now
-  ask Taskuary first, so with the server down they fail closed.
-- NEW: git run as him for a walled agent's clone/fetch/ls-remote of a connected host (before: only push). Guarded: only a line that is
-  one plain git command with an allow-listed flag set (no `-c`, `--upload-pack`, `--template`, submodules); `protocol.file.allow=never`,
-  `fetch.recurseSubmodules=false`, hooks off, `ext::` off; the clone's target and the folder must be in the agent's own reach
-  (`_reach`: outside sandbox.denied() or in a writable back() part). A pull is never run as him (its merge would run the repo's own
-  filters) - it is told to fetch here and merge in its own shell.
-- TIGHTER: a repo whose own config sets any `http.*` or `remote.*.proxy` is never pushed or fetched as him (`_RUNS`): a proxy the agent
-  stands up, or `sslVerify=false`, would otherwise receive his sign-in. A push from such a repo is now refused with the way on.
-- A push run as him with a connected card for its host uses the card's token (`credential.helper` emptied for that run) rather than
-  his own credential helper; with no card for the host it is as before.
-
-## Not changed, and why
-- The browser: no catalogue service lets an API token sign a browser session in (a GitHub token opens no github.com page; LinkedIn's
-  and Reddit's OAuth tokens are API-only). The pane's road stays: a connected service is read through its tools, and a sign-in hand-off
-  of one Taskuary reads itself is refused with that fact (locked rule 5, existing `card_first`).
+- NEW: git as him for a walled clone/fetch/ls-remote of a connected host (before: push only) - one plain git command, allow-listed
+  flags (no `-c`, `--upload-pack`, `--template`, submodules), `protocol.file.allow=never`, hooks and `ext::` off, target in the
+  agent's reach (`_reach`). A pull is never run as him (its merge runs the repo's filters): fetch here, merge in its own shell.
+- TIGHTER: a repo whose own config sets `http.*` or `remote.*.proxy` is never pushed or fetched as him (a proxy the agent stands up
+  would get his sign-in). A push run as him with a card for its host uses the card's token, his credential helper emptied for it.
+- DATABASES: the card's password only for a line naming nothing of its own (no `-h`, conninfo, `-f`, `-U`); through the connection
+  only a provable read runs unpressed - an INSERT, UPDATE or GRANT is his card (rule 9). These clients fail closed with the server down.
+- TOKENS: no session env (owner's, stranger's, walled, Assistant, bare shell) holds the shared or the owner token; the wall drops any
+  token not task-bound; a session's token is refused on another task's rows. Old sessions' shared token + proof header still accepted.
+- LEFT: hooks still send the shared token from 0600 header files in Taskuary's home (unreadable from the wall); a hooks-only token is
+  next. A session that outlives a restart is now refused outright (it read with the shared token before).
 
 ## Tests
-tests/test_shell_gate.py: walled clone/fetch of a connected private repo runs with no card and the header in its env only; a line that
-does more, a running flag or a target in Taskuary's home runs nothing; a press's push carries the card's sign-in, never in the repo's
-config; `http.proxy` / `http.sslVerify` in the repo's config refuses the fetch; a pull is told the way.
+test_shell_gate (git: clone/fetch no card, header in env only, refusals, proxy config, pull), test_shellgate_trusted (databases),
+test_stranger_token (no shared token in any env; a session's token is its task's alone, over HTTP), test_sandbox.

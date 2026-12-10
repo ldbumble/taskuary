@@ -1165,10 +1165,6 @@ const DATA_META = {
     agent: ["Making the key is the owner's to do in their own Stripe Dashboard (Developers → API keys → Create restricted key, Read on the resources the card lists, None elsewhere); you cannot do it. Ask for the key and save it as Secret. Never print it back.",
       "POST {base}/api/connectors/{cid}/test{hdr}: it reads the balance and names the account and LIVE or TEST mode. 'refused the key (401)' is a mistyped or rolled key; a 403 names the resource the restricted key lacks Read on. Turn the card on, SETUP DONE.",
       "Lookups are run_tool with type stripe_balance, stripe_balance_transactions {days, kind}, stripe_charges / stripe_payments {days, status, customer}, stripe_payouts {days, status}, stripe_refunds {days}, stripe_disputes {days, status}, stripe_customers {email, days}, stripe_subscriptions {status} (each row carries its MRR) or stripe_invoices {days, status, customer}. All are reads; nothing on this card can refund, pay out or cancel."] },
-  // ~3,600 third-party endpoints behind one card. It is ONE card and not ninety because tool
-  // definitions live in the model's context: treg's own MCP server exposes about ten fixed
-  // tools and keeps the catalogue as DATA behind them, so an agent searches it rather than
-  // carrying it. Same hosted-MCP shape as Robinhood, which is why this needs no new transport.
   // FIVE NAMED ENGINES over one executor (databases.py). "Any database (connection string)" can
   // already reach all of them - if you know the SQLAlchemy URL shape and which driver to install.
   // These fill both in, so "is Postgres supported?" is answered by a card called PostgreSQL
@@ -1331,21 +1327,25 @@ const DATA_META = {
       "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the member's name.",
       "You may NOT publish. Draft the post and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"<the post>\"}. Show the full text — the owner is approving something that goes out under their own name.",
       "SETUP DONE."] },
-  treg: { title: "treg (agent tools)", types: ["treg_tools", "treg_search", "treg_call"],
-    fields: [["MCP url — blank uses treg's own (https://treg.to/mcp/)", "url"],
-             ["max cost per call in USD (default 0.25)", "max_cost"]],
+  // AGENT TOOLS (agentmarket.py): thousands of paid endpoints behind one key - one road for every provider, the type the prefix of its three
+  // tools (_search, _inspect: reads; _call: a write, his card unless its catalogue priced it at 0). The tools describe themselves.
+  treg: { title: "treg (agent tools)", types: ["treg_search", "treg_inspect", "treg_call"],
+    fields: [["max cost per call in USD (default 0.25)", "max_cost"]],
     secretLabel: "treg token — from treg.to after sign-in",
-    desc: "About 3,600 endpoints across ~90 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Searching the catalogue is free; every call is a proposal you approve.",
+    desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free; a paid call waits for your press.",
     howto: ["Sign in at treg.to (GitHub or an emailed code) and create a token. New verified accounts get $1.00 of credit; there is no subscription and no seat.",
-      "Paste the token under Credentials. Leave the url blank unless you self-host.",
-      "Test lists treg's own tool surface — about ten meta-tools. The 3,600 endpoints are not tools; they are the catalogue those tools search.",
-      "Searching is free and changes nothing, so an agent may do it unattended. CALLING spends real money and can reach endpoints that publish or order, so every call an agent makes waits on the task for your approval.",
-      "max cost is the only ceiling there is — treg applies none of its own to a direct call. 0.25 is generous for ordinary work (their median endpoint is $0.002) and still refuses the video-generation tail.",
-      "Your own credential always wins: if you connect a provider you already pay for, treg uses it and never meters it."],
-    agent: ["Search FIRST: run_tool with type treg_search and a `q` that says the JOB, not the vendor (‘find a company's employee count’, not ‘Crunchbase’). The answer gives each endpoint's id, its price and how reliably it has been working.",
-      "Searching is free and yours to do. Reading the catalogue costs nothing and commits nothing.",
-      "You may NOT call an endpoint. Propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"treg_call\", \"endpoint\": \"<id from the search>\", \"args\": {...}}. Say what it costs and what you will do with the answer - the owner is approving a purchase, not just a call.",
-      "Prefer the cheapest endpoint that answers the question, and say why you chose it over the alternatives the search returned."] },
+      "Paste the token under Credentials. Test reads your treg balance with it.",
+      "Searching and inspecting are free and change nothing, so agents do them unattended. A call spends real money and can reach endpoints that publish or order, so each one waits on its task for your press. An endpoint treg's catalogue prices at 0 spends nothing and runs.",
+      "max cost is the only ceiling on a call — treg applies none of its own to a direct call. 0.25 is generous for ordinary work and still refuses the video-generation tail.",
+      "Your own credential always wins: if you connect a provider you already pay for at treg.to, treg uses it and never meters it."] },
+  monid: { title: "Monid (agent tools)", types: ["monid_search", "monid_inspect", "monid_call"],
+    fields: [],
+    secretLabel: "Monid API key — monid_live_… from monid.ai",
+    desc: "A pay-per-call marketplace of data endpoints — Apify scrapers, Reddit, LinkedIn, X, Google Maps, people data — behind one key. Agents search and inspect it free; a paid run waits for your press.",
+    howto: ["Sign in at monid.ai, add funds to the wallet, and create an API key (it starts monid_live_).",
+      "Paste the key under Credentials. Test reads the wallet balance and runs one free search.",
+      "Searching and inspecting are free and change nothing, so agents do them unattended. A run spends from the wallet, so each one waits on its task for your press. An endpoint Monid prices at 0 spends nothing and runs.",
+      "A Reader report source can fetch pages through Monid too: choose Monid (pay per call) on it, and it uses this card's key."] },
   /* Market data. Eight cards whose REPORT types the Reports tab has offered all along - "Twelve
      Data - quotes", "Finnhub - earnings" - while the cards themselves existed only in the backend.
      A report could be built and never run, because the API key lives on a card there was no way to
@@ -2385,7 +2385,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       // ...what agents may reach on this computer: one switch, on by default (ThisComputer.jsx) - a reach of the agents', not an AI
       { key: "this-computer", type: "this_computer", title: "This computer", desc: thisComputerDesc(local), state: local ? "on" : "off", plain: true, channel: "cli",
         haystack: "this computer local machine files folders read access agents permissions sandbox", go: () => setOpen({ kind: "this-computer" }) },
-      ...dataCards(["treg"]),
+      ...dataCards(["treg", "monid"]),
       // teammates' coding agents and the owner's, messaging each other - the owner's own install, found here (ReasonNetwork.jsx)
       ...specialCards("reason_network", "Reason Network", "", "reason network teammates coding agents peer to peer messages trusted people",
         (c) => (c.Active ? "on · only the people you trust reach your agents" : "off · teammates' agents and yours, peer to peer")),

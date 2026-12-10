@@ -2110,7 +2110,7 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
           onChange={(e) => onChange({ reader_backend: e.target.value })}
           sx={{ fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
           <MenuItem value="jina">Jina Reader</MenuItem>
-          <MenuItem value="monid">Monid (pay per call)</MenuItem>
+          <MenuItem value="monid">Monid (pay per call, the Monid card's key)</MenuItem>
         </Select>
       )}
       {fields.map(([label, key, kind, ph]) => {

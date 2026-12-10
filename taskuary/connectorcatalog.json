@@ -4930,9 +4930,19 @@
       "title": "treg (agent tools)",
       "group": "Agent tools",
       "planned": false,
-      "desc": "About 3,600 third-party endpoints behind one key, billed per call with no subscription. Search the catalogue free; every call is a proposal you approve.",
+      "desc": "Thousands of third-party endpoints behind one key, billed per call with no subscription. Agents search and inspect the catalogue free; a paid call waits for your press.",
       "match": [
         "treg"
+      ]
+    },
+    {
+      "type": "monid",
+      "title": "Monid (agent tools)",
+      "group": "Agent tools",
+      "planned": false,
+      "desc": "A pay-per-call marketplace of data endpoints - scrapers, Reddit, LinkedIn, X, Google Maps, people data - behind one key. Agents search and inspect it free; a paid run waits for your press.",
+      "match": [
+        "monid"
       ]
     },
     {

@@ -496,10 +496,14 @@ signs in. X needs your own developer
 app set to **Read and write**, and its four user keys (API key and secret, access token and secret)
 on the X card; a post is up to 280 characters with a picture, and how many X allows is that app's plan.
 
-**Agent tools** — **treg** puts thousands of endpoints across many providers behind one key, billed
-per call. Searching its catalogue is free and commits nothing, so an agent may do it unattended;
-calling an endpoint spends real money and can reach services that publish or order. The card starts
-at full authority like every connection; set it to `read` and every call becomes a proposal.
+**Agent tools** — **treg** and **Monid** each put thousands of paid endpoints (scrapers, enrichment,
+search, social, people data) behind one key, billed per call. Both cards give agents the same three
+tools: search the catalogue by the job, inspect one endpoint's inputs and price, and call it.
+Searching and inspecting are free and commit nothing, so an agent does them unattended. A call
+spends real money and can reach services that publish or order, so each one waits on its task for
+your press, at any authority. The one exception: an endpoint the provider's own catalogue last
+priced at exactly 0 spends nothing, and runs. On treg, **max cost** on the card caps each call
+(default $0.25). Test reads your treg balance, or your Monid wallet and one free search.
 
 **Reason Network** — your teammates' coding agents and yours, messaging each other peer to peer
 ([Reason Network](https://github.com/reason-machines/reason-network)). It is a program you install and

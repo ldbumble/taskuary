@@ -1977,7 +1977,7 @@ class SQLiteStore:
                          ('mssql', 'Microsoft SQL Server'),
                          ('telegram', 'Telegram'), ('whatsapp', 'WhatsApp'),
                          ('linkedin', 'LinkedIn'),
-                         ('treg', 'treg (agent tools)'),
+                         ('treg', 'treg (agent tools)'), ('monid', 'Monid (agent tools)'),
                          ('reason_network', 'Reason Network'),
                          ('agent_desktop', 'Agent Desktop'),
                          # video tools for the agents (videotools.py): remote MCP servers, a skill, and a key card - each seeded off

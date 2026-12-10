@@ -37,6 +37,25 @@ test("a wake during a read is one read after it, never two at a time", async (t)
   assert.equal(n, 2);
 });
 
+// His live app, 2026-12-10: the read that found the turn waiting on him switched the chat's look from at work to at rest, and the card raised
+// while that read was on its way - its wake-up heard, its read owed - went with the old look. Stopped, a look says what it still owed
+test("a look stopped with a read still owed says so, and one with nothing owed says nothing", async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  let done;
+  const [wake, stop] = coalesced(() => new Promise((r) => { done = r; }), 600);
+  wake(); await tick();
+  wake();                                                                    // ...the card raised while the read is on its way
+  assert.equal(stop(), true, "a wake heard during the read is owed to whoever looks next");
+  done(); await tick();
+  const [w2, s2] = looking(async () => {}, 600, 600, 3000, () => true);
+  w2(); await tick();
+  assert.equal(s2(), false, "nothing heard since its read: nothing owed");
+  const [w3, s3] = coalesced(async () => {}, 600);
+  w3(); await tick(); w3();
+  assert.equal(s3(), true, "a wake waiting out its gap is owed too");
+  assert.equal(s3(), false, "and said once");
+});
+
 // His live app, 2026-12-02: a turn's state was read every second with no socket while each read took 10-17 s - five reads of one task at once
 test("a look's own tick during a slow read starts no second read beside it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });

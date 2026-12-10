@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, heldAt, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -376,7 +376,7 @@ export function useConversation(tid, on, busy = false) {
   // LISTENER hears both and wakes the one read. A slow look backs it up while at work - every tick while the socket is down, under it every 3 s
   // ...AND THE STEPS IT PUSHED AS IT WROTE THEM GO INTO THE SAME LIST AT ONCE (the owner, 2026-11-23: words stream into their row): each run-tail's
   // steps (chatlog.pushed) are appended to their turn by id, once per animation frame - the read that follows finds the same rows, and grows the list
-  const queued = useRef([]), frame = useRef(0);
+  const queued = useRef([]), frame = useRef(0), owed = useRef(false);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
   const patch = useCallback((steps) => {
     queued.current.push(...steps);
@@ -391,9 +391,13 @@ export function useConversation(tid, on, busy = false) {
     // ...AND AT REST NOTHING IS READ BY THE CLOCK (the owner, 2026-12-09: "if code is running for no reason it should be fixed" - 1359 reads of
     // /conversation in his log): every write a chat shows is pushed now, a comment too (store.add_comment), and a socket that was down says
     // hello as it comes back (live.js), which the listener below reads
+    // ...AND A READ OWED AS IT SWITCHES IS READ (his live app, 2026-12-10): the read that found the turn waiting on him switched this from the
+    // look at work to the one at rest, and the card raised while that read was on its way - its wake-up heard, its read owed - was dropped with
+    // the old look: no card, and words cut where that read found them, until he left the task
     const [wake, stop] = going ? looking(load, 600, 600, 3000, liveUp) : coalesced(load, 600);
+    if (owed.current) { owed.current = false; wake(); }
     const off = onTask(tid, ["run-tail", "task-changed"], (ev) => { if (ev?.steps?.length) patch(ev.steps); wake(); });
-    return () => { off(); stop(); };
+    return () => { off(); owed.current = stop(); };
   }, [on, going, load, tid, patch]);
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);
@@ -426,7 +430,8 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
   const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
-  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
+  const base = useMemo(() => { const ss = withCards(turnSteps(t), marks); return turnParts(eventsOf(ss, live, true, heldAt(ss, t.state === "waiting")), { live }); },
+    [t.steps, t.fail, t.state, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
   const copy = saidOf(t);
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so

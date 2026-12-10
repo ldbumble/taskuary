@@ -50,11 +50,15 @@ export const withCards = (steps, cards) => {
 // is held at that card (locked rule 3), not only the one right over it (the design judge, 2026-12-07: a second `propose` of the same message read
 // "asked for your yes" as done over the card it was held at, nothing asked yet). The one that raised the card reads as what it raised - the first
 // of them that is a card's own call: calls are answered in the order made - and every other as held for his press. -> Map(step -> "raised" | "held")
-const heldAt = (steps) => { const out = new Map(); let open = [];
+// ...AND A TURN THE SERVER SAYS WAITS ON HIM (`waits`: chatlog WAITS) HOLDS EVERY CALL STILL OPEN AT ITS FOOT, its card drawn or not yet (his live
+// app, 2026-12-10: a reply's call held at its card read "It never finished" while the chat had not yet read the card it waited at)
+export const heldAt = (steps, waits = false) => { const out = new Map(); let open = [];
+  const hold = () => { const by = open.find((x) => raisesCard(x.name)); open.forEach((x) => out.set(x, x === by ? "raised" : "held")); open = []; };
   for (const s of steps) {
     if (s.k === "tool" && !OVER.includes(s.status) && !String(s.output || "").trim()) open.push(s);
-    else if (s.k === "card" && s.card?.status === "pending") { const by = open.find((x) => raisesCard(x.name)); open.forEach((x) => out.set(x, x === by ? "raised" : "held")); open = []; }
+    else if (s.k === "card" && s.card?.status === "pending") hold();
   }
+  if (waits) hold();
   return out; };
 // ...and a log's newest call is the last STEP: the card it is held at, drawn after it, is no step that came after
 export const eventsOf = (steps, running, tail = true, held = heldAt(steps), last = steps.findLastIndex((s) => s.k !== "card")) => steps.flatMap((s, i) => {

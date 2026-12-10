@@ -7090,7 +7090,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         out = agenttools.call(store, task, name, args, doors, skip)
         return out.body.decode() if isinstance(out, JSONResponse) else out
     from . import harness
-    skip = () if await off(harness.on_card, store, task) else ('web_search',)       # ...the web through the card, only for its harness CLI (harness.py)
+    skip = ('web_search',) if harness.own_search(await off(harness.on_card, store, task)) else ()   # ...the web through the card, only for its harness CLI (harness.own_search)
     # ...a stranger's session is served the owner's harmless tools and nothing else (agenttools.STRANGER_TOOLS)
     if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
         skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)

@@ -1139,7 +1139,13 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         if event and getattr(sess, 'busy', False) is True:
             # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored
             if sess.steer() and not brief and not _unheard(store, tid): return 'told'
-            return _owe(store, tid, brief=brief)
+            _owe(store, tid, brief=brief)
+            # ...A TURN THAT ENDED BETWEEN THE LOOK AT IT AND THE ROW drained a queue the row was not in yet (the review, 2026-12-10): its end
+            # is past, so the row is run as that end would have run it
+            if sess.busy is not True:
+                from . import blackboard
+                blackboard.freed(store, tid)
+            return 'queued'
         _next_turn(store, tid, sess, brief, line.get('wait'), pressed=pressed, **({'brief': True} if brief else {}))
         if heard: heard('told')
         return 'told'
@@ -1184,6 +1190,9 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
     store.enqueue_dispatch(tid, None, '', why or None, brief='\n\n---\n\n'.join(x for x in (was, '' if brief in was else brief) if x) or None, turn=TURN_OWED)
     return 'queued'
+def waits_room(q) -> bool:
+    "Is queue row `q` a start that waits for room, said on its task - not a turn owed behind its own agent's turn, which is no start at all?"
+    return bool(q) and not (q.get('Turn') == TURN_OWED and not q.get('Reason'))
 _OWED_LOCK = threading.Lock()
 def run_owed(store, tid: int) -> str:
     """THE TURN OWED TO TASK `tid`'S AGENT, TRIED NOW - by its own turn's end (blackboard.freed), the queue's drain, a start of the app: the one

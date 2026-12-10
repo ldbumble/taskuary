@@ -333,6 +333,39 @@ class OneRoadTests(unittest.TestCase):
         self.assertLess(fresh.turns[0].index(AGAIN['body']), fresh.turns[0].index(MORE['body']), 'in the order they came')
         self.assertIsNone(s.get_dispatch(tid))
 
+    def owed_then_restart(self):
+        "A mail found its agent's turn at work, a turn is owed on the row, and the app restarted: no session, only the store."
+        s = store(); tid = worked_task(s)
+        a, b = self.live(Chat(s, tid, busy=True))
+        with a, b: ingested(s, mail(**MORE))
+        self.assertEqual(s.get_dispatch(tid)['Turn'], general.TURN_OWED)
+        return s, tid
+
+    def test_a_turn_owed_behind_its_own_agent_is_not_a_start_waiting_for_room(self):
+        "The review's I3: after a mail and a restart the header read 'waiting to start', his move, with no card. A full house's row still does."
+        from taskuary import taskstate
+        s, tid = self.owed_then_restart()
+        self.assertNotIn(taskstate.status(s, s.get_task(tid))['key'], ('queued', 'start_failed'))
+        s.clear_dispatch(tid)
+        with mock.patch.object(ingest, 'has_room', return_value=False): ingested(s, mail(**AGAIN))
+        self.assertEqual(taskstate.state(s, s.get_task(tid), None, s.get_dispatch(tid)), 'queued', 'a start that waits for room says so')
+
+    def test_a_turn_that_ends_between_the_look_at_it_and_the_row_owed_still_runs_the_row(self):
+        """The timing: the mail finds its agent's turn at work, the turn ends - its end drains a queue the row is not in yet - and only then
+        is the row written. Nothing else would ever run it: the queue is drained for it."""
+        from taskuary import blackboard
+        s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)
+        def ends(*a):
+            ses.busy = False; blackboard.drain(s)           # ...the turn's end, and its drain (blackboard.freed), before the row exists
+            return False
+        ses.steer.side_effect = ends
+        a, b = self.live(ses)
+        with a, b, mock.patch.object(blackboard, 'drain_later', lambda st, delay=0: blackboard.drain(st)):      # ...the timer, run in place
+            ingested(s, mail(**MORE))
+            self.assertTrue(settled(lambda: ses.turns), 'the turn owed in that window never ran')
+            self.assertTrue(settled(lambda: s.get_dispatch(tid) is None))
+        self.assertEqual(len(ses.turns), 1); self.assertIn(MORE['body'], ses.turns[0])
+
     def test_a_follow_up_triage_read_as_an_fyi_on_a_working_task_reaches_its_agent(self):
         from taskuary import blackboard
         s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)

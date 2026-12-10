@@ -343,7 +343,8 @@ def needs_agent(store, p: dict) -> bool:
     "Does his press on act `p` (a proposal as it is filed: its `action`, `type`) need its agent to carry on after it? Read off the road its card picks."
     from .proposals import HELD_ACTS, is_post
     p = p if isinstance(p, dict) else {}
-    if p.get('action') in HELD_ACTS: return True
+    # ...a command his press itself runs (shellgate.perform: no call waits on it, propose's `command`) finishes on its card, as a connection's act does
+    if p.get('action') in HELD_ACTS: return p['action'] != 'shell_act' or bool(p.get('wait'))
     if not is_post(p): return False
     from .connectorcatalog import action_for
     from .outbound import connect_fix

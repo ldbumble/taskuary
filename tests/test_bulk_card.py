@@ -875,3 +875,21 @@ def test_a_refused_item_of_a_connections_own_tool_is_answered_with_that_tools_ca
     assert out['ok'] is False and 'item 2' in out['why'] and '`amount`' in out['why'], out
     assert 'call quickbooks_bill' in out['why'] and 'call quickbooks_bill again' in out['fix'] and 'call propose' not in json.dumps(out), out
     assert not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), 'a set is raised whole or not at all'
+
+
+def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_all(tmp_path):
+    """HIS CARD FOR FIVE BRANCHES IS ONE, AND ITS AGENT IS TOLD SO (the audit, 2026-12-10: one propose of five `command` items filed five steps
+    his screen drew as one card - and answered "Nothing was filed, so no card stands", so its agent raised them again or said it could not):
+    the command door names the card it filed as every door does, and a command his press itself runs shares the list card - one press,
+    each line run, one that fails said by name beside the rest, its agent told once."""
+    from taskuary import shellgate
+    s, tid = world('coding')
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='command', cwd=str(tmp_path), items=[{'text': f'git push origin --delete old-{i}'} for i in range(5)])
+        assert out['ok'] and out['on_the_card'] == 5 and 'ONE card' in out['shown'] and 'own_cards' not in out, out
+        assert [u['rids'] for u in card.waiting(s, tid)] == [[1, 2, 3, 4, 5]], 'one card on his screen'
+        ran = []
+        def run(argv, cwd, tid, command='', env=None): ran.append(command); return (1, 'error: unable to delete', None) if command.endswith('old-2') else (0, 'deleted', None)
+        with mock.patch.object(shellgate.serve, 'run', run): st, told = press(s, out['batch'])
+    assert ran == [f'git push origin --delete old-{i}' for i in range(5)], 'each line, once, in order'
+    assert (st['done'], st['failed'], st['left']) == (4, 1, 0) and len(told) == 1 and '4 done, 1 failed' in told[0], (st, told)

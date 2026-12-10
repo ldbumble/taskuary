@@ -259,8 +259,8 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
             _update_(store, tid, c, None, {'after': key}); store.cx.commit(); n = cur.lastrowid
             return _poke(store, tid) or n             # ...the card's place changed: the page reads it again
         # ...AND NOTHING NEW WHILE A CARD WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent is answered
-        # that the card waits (agenttools.on_him, gate.tool_call), and what its road reports of them is no step of the chat
+        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent waits
+        # at its call (agenttools.wait_turn), and what its road reports of them is no step of the chat
         elif _card_waits(store, tid): return 0
         else:
             last = _newest_turn(store, tid)
@@ -833,18 +833,18 @@ def ran(store, tid: int) -> None:
 
 @_safe
 def left_note(store, tid: int, at_work: bool) -> None:
-    """A CODING RUN THAT LEFT WITHOUT FINISHING SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
+    """A CODING RUN THAT WAS STOPPED OR CUT OFF SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
     sentence (funnel.idle_state, the one its rail row reads) appended once under the turn it left after, and kept there when the run is taken up
     again - a later leaving is a line of its own under its own turn."""
     from . import codingchat, funnel, general, taskstate, terminal
     task = store.get_task(int(tid)) or {}
     if at_work or codingchat._live(int(tid)) or general.handles(task) or task.get('Status') in ('done', 'dropped'): return
     # ...NOR A TURN ITS RELEASE HAS STILL TO SAY (terminal.release_task: still in progress, its run's last word `working`): a restart cut it, and
-    # its release says so under it (general.say_cut) - read before that, it said "left without finishing" there too, the cut said twice (CI)
+    # its release says so under it (general.say_cut) - read before that, the cut was said twice (CI)
     if task.get('Status') == 'in_progress' and terminal._turn_cut(store, int(tid)): return
     t = _newest_turn(store, tid)
     st = taskstate.task_state(store, tid=int(tid))
-    if st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
+    if (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return
     # ...and a run the log holds no turn of (its session's own record only - a CLI it never read) says it too, at the foot: never silent
     put(store, tid, 'note', f"n:left:{t['Key'] if t else 'run'}", {'text': idle['line']}, src='idle')
 
@@ -1091,15 +1091,6 @@ def flush(store, tid: int) -> None:
     for (t, sid), f in list(_feeds(store).items()):
         if t == int(tid):
             for r in list(f.get('dirty') or ()): _put(store, tid, sid, f, r)
-
-
-def _newest_steps(store, tid: int) -> list:
-    "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
-    if not store or not tid: return []
-    flush(store, tid)
-    with store.lock:
-        t = _newest_turn(store, tid)
-        return [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id", (t['Id'],))] if t else []
 
 
 # ── HOW MUCH OF THE WORK IS SHOWN: the one place the detail setting is applied ──────────────────────────────────────────────────────────
@@ -1896,7 +1887,7 @@ def _job(store, tid: int, whole: int) -> None:
 def rest(store, tid: int) -> None:
     """THE CHAT AT REST, WRITTEN BY THE WORKER (catch_up), never by a read of it (one transcript, pass 2): with nothing at work, the words a road
     still held back (a coding turn files no answer) are written, a turn the log holds at work - left by a process that is gone - is over in
-    place, and a coding run that left without finishing says so under it (left_note)."""
+    place, and a coding run that was stopped or cut off says so under it (left_note)."""
     from . import origin
     if _at_work(store, tid, origin.hold(store, int(tid)), True)[0]: return
     # ...NOR WHILE A TURN'S END IS BEING FILED (ending): its end is recorded a beat before its words are, and the turn at work, read over in that

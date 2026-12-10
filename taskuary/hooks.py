@@ -186,8 +186,8 @@ PRESS_WAIT = 604800
 # ...AND A GATE THAT DID NOT ANSWER SAYS SO IN TASKUARY'S WORDS, STILL HOLDING (walk 35, D10: a CLI that outlived the server's restart had its
 # hook fail, and told the owner the hook's raw address). Where curl gets no answer the hook prints the decision Taskuary left for that case:
 # the step is refused - fail closed, as before - with what happened and the way on, and no command or address reaches the agent
-DOWN = ('This step did not run: Taskuary, which checks each step before it runs, gave no answer - it may be restarting. Try the step once '
-        'more; if it fails again, end your turn: Taskuary starts you again once it is back.')
+DOWN = ('This step did not run: Taskuary, which checks each step before it runs, gave no answer - it may be restarting. Try the step '
+        'again.')
 _DOWN = {'PreToolUse': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': DOWN},
          'PermissionRequest': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': DOWN}}}
 def down_file(event: str = 'PreToolUse', home: str = None) -> str:
@@ -678,7 +678,7 @@ def safety_hold(base: str = None, token: str = None) -> dict:
 def safety(payload: dict, sid: str = '', task: str = '') -> dict:
     """Claude's own permission ask on a session of ours, put to him as his card and waited on at the call: his Approve allows it, his Dismiss
     denies it as his no. {} where it is not ours, or runs over ACP (its ask comes to gate.answerer) - Claude's own flow, as ever."""
-    from . import gate, presspolicy as pp, presswait, readgate, shellgate
+    from . import agenttools, gate, presspolicy as pp, presswait, readgate, shellgate
     if str(payload.get('tool_name') or '') == 'AskUserQuestion': return {}          # ...a question, answered as one (ask)
     t = _pane(payload, 'claude') or _general(payload, sid, task)
     st = getattr(t, 'store', None) if t else None
@@ -692,9 +692,12 @@ def safety(payload: dict, sid: str = '', task: str = '') -> dict:
     cmd, cwd = str(inp.get('command') or '') if tool in ('Bash', 'PowerShell') else '', str(payload.get('cwd') or getattr(t, 'cwd', '') or '')
     ps = readgate.tool_paths(inp, cwd=cwd) if not cmd else []
     ask = pp.act('cli_safety_ask', f'{_describe(tool, inp)}'[:300], tool=tool, folder=str(ps[0]) if ps and ps[0] else '', where='')
-    out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
+    # ...asked while a card of its task waits, it waits at its call until that one is settled (agenttools.deciding), then is his card
+    with agenttools.deciding(st, t.task_id, gone := lambda: getattr(t, 'alive', True) is False):
+        if (c := agenttools.front(st, t.task_id)): return dec(False, f'Not run: {agenttools.still(c)}. Ask again once he has settled it.')
+        out = shellgate.check(st, t.task_id, t.sid, cmd, tool if cmd else 'Bash', cwd, about=str(inp.get('description') or ''), reads=[ask], waits=True)
     if not out.get('wait'): return dec(False)
-    got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=lambda: getattr(t, 'alive', True) is False)
+    got, said = presswait.wait(out['wait'], PRESS_WAIT - 30, gone=gone)
     return dec(True) if got == presswait.APPROVED else dec(False, said if got in (presswait.DISMISSED, presswait.RAN) else '')
 
 
@@ -797,19 +800,37 @@ def reason(payload: dict, wait: float = None) -> dict:
     return reasonnet.pre_tool(st, t.task_id, tool[len(reasonnet.TOOL):], payload.get('tool_input') or {}, wait)
 
 
-def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
+def browser(payload: dict, sid: str = '', task: str = '', own: bool = False, turn: bool = False) -> dict:
     """Before one of OUR sessions runs a shell command, a file tool or an outside MCP tool: the one check point (gate.check, gate._mcp) - a
     step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
     the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
-    where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
-    from . import presswait
-    tok = presswait.RAISED.set(raised := [])
-    try: out = _browser(payload, sid, task, own)
-    finally: presswait.RAISED.reset(tok)
+    where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold).
+    A CALL MADE WHILE A CARD OF ITS TASK WAITS, WAITS AT THE CALL, THEN IS DECIDED ON ITS OWN - the one rule of every road (agenttools.at_once,
+    deciding): {'turn': its task} where it must wait, and the server parks it here again with `turn` - until that card is settled, its session
+    is over or the hook's own time is up, which answers it as not run with nothing filed behind the card."""
+    from . import agenttools, gate, presswait, shellgate
+    t = _gated(payload, sid, task)
+    st, tid = getattr(t, 'store', None) if t else None, str(getattr(t, 'task_id', '') or '')
+    def go():
+        tok = presswait.RAISED.set(raised := [])
+        try: return _browser(payload, sid, task, own), raised
+        finally: presswait.RAISED.reset(tok)
+    if st is None or not tid.isdigit(): out, raised = go()
+    elif not turn:
+        inp = payload.get('tool_input') if isinstance(payload.get('tool_input'), dict) else {}
+        cmd = str(inp.get('command') or '') if str(payload.get('tool_name') or '') in ('Bash', 'PowerShell') else ''
+        if (got := agenttools.at_once(st, tid, go, lambda: cmd and shellgate._pending(st, int(tid), t.sid, cmd, None))) is agenttools.NOT_YET:
+            return {'turn': int(tid)}
+        out, raised = got
+    else:
+        end = time.monotonic() + (PRESS_WAIT if sid or task or own else GATE_WAIT) - 30
+        with agenttools.deciding(st, tid, lambda: getattr(t, 'alive', True) is False or time.monotonic() > end):
+            if (c := agenttools.front(st, tid)): return gate.deny(f'Not run: {agenttools.still(c)}. Run it again once he has settled it.')
+            out, raised = go()
     # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
     # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
     # call's answer (pressed); a shell line's own wait carries its token instead
-    if raised and out and not out.get('wait') and (t := _gated(payload, sid, task)) is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
+    if raised and out and not out.get('wait') and t is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
     return out
 def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
     from . import gate, readgate, shellgate

@@ -634,7 +634,7 @@ def idle_state(store, tid, st=None) -> dict:
     `line` is the task page's whole sentence, led by its state - "Waiting for you.", "Couldn't start.", "Waiting its
     turn." - and `row` the rail's few words for the same fact. The agent is named by what it IS, the assistant or the
     coding agent: "coder could not start: unknown agent: coder" named a profile as the actor and blamed it for its own
-    absence (the owner, 2026-10-16). `kind`: news | saved | interrupted | held | failed | retrying | queued | left | idle.
+    absence (the owner, 2026-10-16). `kind`: news | saved | interrupted | held | failed | retrying | queued | left | finished | idle.
 
     Structured facts first, our own written sentence last. The `interrupted` tag is the strongest -
     terminal.release_task writes it when Taskuary itself closed on top of a live worker (PW-262),
@@ -691,15 +691,14 @@ def idle_state(store, tid, st=None) -> dict:
         return out('queued', f'Waiting its turn. Every agent slot is busy, and {agent} starts on this when one frees up.' + old,
                    'queued - starts when a slot frees')
     # A LIVE SESSION IS NOT "NOT STARTED" (the stress test, 2026-11-02): a general session leaves no run row and no transcript while it lives, so
-    # a parked one fell through every fact below to "Not started yet" - and NOT "LEFT" EITHER (the audit, 2026-11-10): a coding session parked
-    # over its reply read "ran on this and left without finishing it" off the transcript an earlier session of it filed
+    # a parked one fell through every fact below to "Not started yet" - nor is it read off the transcript an earlier session of it filed
     if (live := live_session_state(tid, agent)): return out('live', *live)
     # ...NOR A ROUTINE RUNNING ITS STEPS BY CODE (workflows.at_work; the walk, 2026-11-17): no session, no run row of an agent's - it read
     # "Not started yet. Nothing has started the assistant on this." while its steps ran
     from . import workflows
     if workflows.at_work(tid): return out('live', 'Its routine is running its steps.', 'working')
-    # ...NOR ONE THAT IDLED OUT AT REST (recorded on the real CLI, 2026-11-16: a coding agent answered, its session closed quietly, and its chat
-    # ended "ran on this and left without finishing it" under the answer): it waits on you as it did live (taskstate.left reads the close)
+    # ...NOR ONE THAT IDLED OUT AT REST (recorded on the real CLI, 2026-11-16: a coding agent answered and its session closed quietly): it waits
+    # on you as it did live
     from . import workerstate
     if not st.left and (workerstate.newest(store, tid, st.events) or {}).get('Kind') == 'idled' and workerstate.at_rest(store, tid, st.events):
         return out('live', f'Waiting for you. {_cap(agent)} finished its turn and waits on you.', 'waiting on you')
@@ -708,20 +707,11 @@ def idle_state(store, tid, st=None) -> dict:
     if (f := st.failed): return out('failed', f"Failed - {f['sentence']}", f"failed - {f['sentence'][:1].lower()}{f['sentence'][1:]}")
     if any(r.get('Status') in ('stopped', 'failed', 'error') for r in st.runs):
         return out('left', f'{_cap(agent)} ran on this and stopped without finishing it.' + old)
-    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out, which is
-    # the very thing the task card reads to offer "Continue previous work". Only runs were consulted
-    # here, so two tasks an agent had actually worked and walked away from reported "it was handed to
-    # an agent and nothing has started it" for six hours (TQ-0588/0589, 2026-09-16: transcripts from
-    # copilot and from the coding profile, no run rows, no live session). A transcript IS proof that it ran.
-    # ...but a session that FINISHED did not leave anything: it said it was done and wrote its report, and the task came
-    # back only because somebody wrote again (TQ-1040, 2026-10-12: an agent closed its task, the reply went out, the sender
-    # answered, and the step said the agent "left without finishing" over its own finished record)
-    # ...and nothing came in since, or news_since_agent would have said so above: "Nothing has started on what came in since" was
-    # said over a batch whose session closed with nothing new on it at all (TQ-1112 shape) - the task is simply still open
+    # ...and a pty worker leaves NO run row at all - it writes a transcript on the way out: proof that it ran (TQ-0588/0589, 2026-09-16: two
+    # tasks an agent had worked read "nothing has started it" for six hours). A session that is over ended its turn - its record says what it
+    # did, and the task came back only because it is still open (TQ-1040, 2026-10-12; the owner, 2026-12-09)
     if st.finished:
-        return out('left', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
-    if st.transcript:
-        return out('left', f'{_cap(agent)} ran on this and left without finishing it.' + old)
+        return out('finished', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
     msg, lifted = st.inbound, False
     for r in reversed(store.message_routes(msg.get('MessageId')) or []) if msg.get('MessageId') else []:
         said = held_clause(r.get('Reason'))
@@ -914,7 +904,7 @@ def session_saved(store, tid) -> bool:
 
 
 def agent_left(store, tid) -> bool:
-    "An agent HAD this and is gone - a session saved, cut off, stopped or failed, or a transcript nothing finished (taskstate.TaskState.left)."
+    "An agent HAD this and was stopped - a session saved, cut off, stopped or failed (taskstate.TaskState.left)."
     from . import taskstate
     return bool(taskstate.task_state(store, tid=tid).left)
 

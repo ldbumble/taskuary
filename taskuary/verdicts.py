@@ -808,7 +808,8 @@ def _row_ended(store, tid: int, actor: str, rid: int = None) -> str:
     """THE ONE WAKE OF A PRESS, ONCE NOTHING ON THE TASK WAITS FOR HIS PRESS (cardqueue.row_over; `rid`: the card just pressed, which a failed
     send leaves standing): general.wake_on_press for `rid`, else for the oldest press of the row its agent has not heard
     (cardqueue.unheard) - a card its own call raised, that call gone, the press went or failed. Every other unheard press of the row rides
-    in that one wake. Else what came in while the cards waited is heard now. '' while a card still waits, and where nothing wakes."""
+    in that one wake. Else what came in while the cards waited - a message, his "I'm done" on a page (events.owed_wake) - is heard now. '' while
+    a card still waits, and where nothing wakes."""
     from . import card, cardqueue, events, general
     if not cardqueue.row_over(store, tid, but=rid): return ''
     owed = cardqueue.unheard(store, tid)
@@ -819,7 +820,7 @@ def _row_ended(store, tid: int, actor: str, rid: int = None) -> str:
         card.told_failed(store, [r for r in (*owed, store.get_review(x) or {}) if r and card.press_failed(r)])
         return got
     # ...and what came in while the cards waited, kept by the box (ingest.asked, 'card'): heard now, by the one wake
-    if events.came_under(store, tid): return general.to_agent(store, tid, '', actor, pressed=True)
+    if events.came_under(store, tid) or events.owed_wake(store, tid): return general.to_agent(store, tid, '', actor, pressed=True)
     return ''
 
 

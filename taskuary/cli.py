@@ -581,7 +581,7 @@ def main():
         got = _post('/api/agent/check-back', {'task_id': int(tid), 'when': when, 'what': what, 'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, stranger)
         if not got: return
         r, out = got
-        print(f"check-back set for {out.get('when')}: {out.get('what')} - you are woken on this task then" if out.get('ok')
+        print(f"check-back set for {out.get('when')}: {out.get('what')}" if out.get('ok')
               else f"not set: {out.get('detail') or r.text[:200]}")
         return
     if args.use_repo:

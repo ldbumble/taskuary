@@ -121,7 +121,7 @@ def current_sid(store, tid: int):
 
 def idled(store, tid: int, sid: str):
     """A session closed QUIETLY while it rested (general.idle_out, acpcoding.ACPCoding.idle_out): said on its record, so every reader - after a
-    restart too - tells it from a walk-out (taskstate.left: the transcript it filed is no "left without finishing"). Nothing in the chat."""
+    restart too - reads it at rest (at_rest). Nothing in the chat."""
     store.audit('task', tid, 'agent_idled_out', 'assistant', 'agent', {'sid': sid})
     try: record(store, tid, sid, 'idled', source='taskuary')
     except Exception as e: logger.debug(f'task {tid}: its quiet close was not recorded - {e}')

@@ -392,7 +392,7 @@ def _fold(value):
     return str(value or '').casefold()
 
 
-REVIEW_COLS = ('TaskId', 'MessageId', 'RunId', 'Kind', 'DraftText', 'FinalText', 'Status', 'Reason', 'Deliver', 'Origin', 'NextStep')
+REVIEW_COLS = ('TaskId', 'MessageId', 'RunId', 'Kind', 'DraftText', 'FinalText', 'Status', 'Reason', 'Deliver', 'Origin')
 EDIT_PARTS = ('text', 'cc', 'bcc', 'subject', 'vals', 'fields', 'words', 'answers')      # what a card lets him change (heldEdits.js)
 def his_edit(rv) -> dict:
     "What he has typed into review `rv`'s card and not pressed yet (Store.hold_review_edit) - {} for a card as filed."
@@ -6618,9 +6618,6 @@ class SQLiteStore:
         elif (rv or {}).get('Kind') == 'action': self._exec('UPDATE review SET Versions=? WHERE ReviewId=?', (json.dumps(vs), rid))
         else: self._exec('UPDATE review SET DraftText=?, Versions=? WHERE ReviewId=?', (vs[0]['text'], json.dumps(vs), rid))
         self._review_changed(rid)
-    def set_review_next_step(self, rid, then):
-        "The agent's own step after his press on review `rid` (card.raising), None for none."
-        self._exec('UPDATE review SET NextStep=? WHERE ReviewId=?', (then or None, rid))
     def set_review_found(self, rid, found=None, sources=None):
         "What its agent found before it raised review `rid`'s card (card.raising): the agent's words above it - and what its claims rest on."
         self._exec('UPDATE review SET Found=COALESCE(?, Found), Sources=COALESCE(?, Sources) WHERE ReviewId=?', (found, sources, rid))
@@ -6644,7 +6641,7 @@ class SQLiteStore:
                                  "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
                                  (rid, f'r:{int(rid)}')).fetchone()
             if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
-                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, ActTold=NULL, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
                 self.cx.commit(); self._writes += 1
                 if cur.rowcount: self._review_changed(rid)
                 return rid if cur.rowcount else 0

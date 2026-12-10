@@ -421,7 +421,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
-    from . import acp, agenttools, presswait, readgate
+    from . import acp, agenttools, presswait, readgate, shellgate
     # ...WHILE A CARD WAITS FOR HIS PRESS THE CALL WAITS AT THE CALL (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
     # NOTHING SHOULD HAPPEN"; 2026-12-09: a permission prompt, never a refusal or a card filed behind one): the CLI's own command, edit or
     # outside tool waits off the reader thread (acp.Later, agenttools.deciding) until that card is settled, then is decided on its own -
@@ -430,10 +430,9 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     def permit(params):
         st, tid = ctx.get('store'), ctx.get('task_id')
         if st is None or not str(tid or '').isdigit() or own_tool(tool_of(params.get('toolCall') or {})['server'] or ''): return decide(params)
-        if (line := agenttools.line(st, tid)).acquire(blocking=False):
-            try:
-                if not _front(st, tid): return decide(params)
-            finally: line.release()
+        cmd = tool_of(params.get('toolCall') or {})['command']
+        own = lambda: cmd and shellgate._pending(st, int(tid), str(ctx.get('sid') or ''), cmd, None)
+        if (out := agenttools.at_once(st, tid, lambda: decide(params), own)) is not agenttools.NOT_YET: return out
         def later(gone):
             with agenttools.deciding(st, tid, gone):
                 out = acp.pick(params.get('options'), False) if gone() or _front(st, tid) else decide(params)

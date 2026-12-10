@@ -144,10 +144,6 @@ def stopped_turn(store, tid: int) -> dict | None:
     c = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None)
     body = str((c or {}).get('Body') or '').rstrip()
     return c if c and (failed_line(body)[1] or body.endswith((CUT, CUT_ON))) else None
-def cut_turn(store, tid: int) -> bool:
-    "Did a restart cut a turn of task `tid` that its agent has not been told of yet - its `stopped` event (file_turn) still owed to it?"
-    from . import events
-    return any(e['kind'] == 'stopped' and e.get('cut') for e in events.pending(store, tid))
 def keep_cut_turns(store) -> list:
     "Every turn a restart cut, filed on its open task: [task ids]."
     from . import sessionrecord

@@ -437,9 +437,9 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     if card['lane'] == 'queued' and card.get('tid'):
         card['why_idle'] = idle['line']
         if not card.get('why') or funnel.held_for_repo(task): card['why'] = idle['row'] or 'not started yet'
-        # ...unless an agent HAD it and is gone. That is not a queue that will clear itself, it is work
-        # that stopped, and the owner is the only one who moves it: `stopped`, wearing the cause as its
-        # word (the owner, 2026-09-17: "stopped should stay on stopped and shown to user to handle").
+        # ...unless the agent that had it was stopped or failed. That is not a queue that will clear itself, and the owner
+        # is the only one who moves it: `stopped`, wearing the cause as its word (the owner, 2026-09-17: "stopped should
+        # stay on stopped and shown to user to handle").
         # ...and a session YOU ended is `session saved`, not `agent stopped` (A1, 2026-09-25): its report is written
         # ...but never over a new sender's hold, below: what is open is the sender to trust, not the work that went before
         if not st(card['tid']).held and (left := st(card['tid']).left): card.update(lane=left, why=card['why_idle'])
@@ -458,12 +458,12 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
             said = said[:160]
             card.update(lane='saved' if st(tid).saved else 'stopped',
                         why=f"{agent_word(task.get('Kind'))} {'failed' if end == 'failed' else 'stopped'}" + (f': {said}' if said else ''))
-        elif end == 'finished' and (waits := waiting_row(store, tid)):
+        elif (over := end == 'finished' or st(tid).finished) and (waits := waiting_row(store, tid)):
             # ...but a run that finished with a post, an email or another act waiting for the owner's press is that press, not "finished - read
             # what it found" (the owner's render check, 2026-11-08: a LinkedIn post waiting for Post read "agent done") - card.waiting_row
             from .general import handles
             card.update(lane='approve', why=' '.join(str(waits.get('Reason') or 'a step waits for your yes').split())[:160], **({'chat': True} if handles(task) else {}))
-        elif end == 'finished':
+        elif over:
             last = st(tid).last(('finished',)) or {}
             said = ' '.join(str(last.get('Text') or '').split())[:160]
             # `finished`: what the move reads (funnel_presentation.move_of) - Mark done, not "who should take it?" (the owner, 2026-10-22)

@@ -80,7 +80,7 @@
       "role": "working",
       "mark": "⏹",
       "section": "task", "on_you": true,
-      "hint": "an agent worked this and left without finishing - its work so far is kept"
+      "hint": "you stopped the agent, or its run failed - its work so far is kept"
     },
     {
       "key": "saved",

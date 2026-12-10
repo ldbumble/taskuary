@@ -5961,6 +5961,10 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     if not (sid or task or own) and hooks.own_gate(payload): return {}
     out = await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
                         hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
+    # ...A CARD OF ITS TASK WAITS: THE CALL WAITS ITS TURN (hooks.browser), parked on the permits' threads, then is decided on its own
+    if isinstance(out, dict) and out.get('turn'):
+        out = await _parked(int(out['turn']), partial(hooks.browser, payload, sid, task, bool(own), True),
+                            lambda: hooks.unjudged(payload, sid, task, f'{PARK_MAX} calls of this task already wait for the owner'))
     # ...HELD, THE CALL WAITS HERE FOR HIS PRESS (presswait), parked on the permits' threads: his Approve lets it run, his Dismiss is its answer
     if isinstance(out, dict) and (out.get('wait') or out.get('hold')):
         bare = {k: v for k, v in out.items() if k not in ('wait', 'hold', 'task')}
@@ -9776,12 +9780,6 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
     return {'ok': True, 'headline': head, 'output': (out or '')[:20000]}
-
-def proposals_words(t: str, conn: dict, body: dict) -> str:
-    "An agent's connector call in the words its card would say it (proposals.tool_words) - the `then` of the card that stands in its way."
-    from . import proposals
-    from .reports import query_only
-    return proposals.tool_words(store, {**query_only(body), 'type': t, 'connector_id': conn['ConnectorId']})
 
 def _mcp_tool(conn, body):
     """The MCP tool an agent named, as its one verdict reads ({'sends': bool|None}) - None when the server cannot be asked or does not list it,

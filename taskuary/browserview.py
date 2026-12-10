@@ -1818,10 +1818,6 @@ def how() -> str:
 SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser` with act signup - Taskuary makes a strong password, types it, keeps it "
                "with the owner's saved sign-ins, sends the form and prints what the site answered; an account counts only where that says you are "
                "signed in. A code the site emails is typed by Taskuary. ")
-SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`, on its sign-in page in this browser, has Taskuary sign in with "
-               "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
-               # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
-               + SIGNUP_LINE)
 
 def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
 

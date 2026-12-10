@@ -43,10 +43,9 @@ def asked(store, tid: int, form: str) -> str:
     from . import proposals
     if not waiting(store, tid):
         miss = []
-        if not proposals.queue(store, int(tid), {'action': CARD, 'form': form}, 'taskuary', refused=miss):
+        if not proposals.queue(store, int(tid), {'action': CARD, 'form': form}, 'agent', refused=miss):
             return f"{NONE} His card asking for one could not go up ({miss[0] if miss else 'refused'}): ask him in this task to add it under Settings, Your signature."
-    return (f"{NONE} His card asking for it stands in this chat - its press opens Settings at Your signature, and you are woken to sign {form} "
-            "once he saves one.")
+    return (f"{NONE} His card asking for it stands in this chat - its press opens Settings at Your signature.")
 
 
 def saved(store, actor: str = 'owner') -> list:

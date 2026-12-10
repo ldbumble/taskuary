@@ -604,8 +604,7 @@ def browsing(store, tid) -> bool:
                 or bool(getattr(sess, 'sid', None) and browserview.state(sess.sid).get('open')))
     except Exception as e: logger.debug(f'tools: whether task {tid} has a browser was not read - {e}'); return False
 # ...AND THE TASK'S OWN CONNECTION COMES WITH IT, UP FRONT (the replay, 2026-12-09: asked what one connection shows this week, each road's first
-# calls were find_tools for that connection): its tools are listed from the start - for the session: a task its agent names anew
-# (general.take_name) loses neither
+# calls were find_tools for that connection): its tools are listed from the start - for the session: a task named anew loses neither
 OWN = __import__('weakref').WeakKeyDictionary()  # store -> {task: the connector ids it named or came from}, while this process lives
 def own_systems(store, tid, cards) -> list:
     "[(card, its tool types)] of `cards` (docsync.tool_cards) task `tid` is about (docsync.systems_of), each kept once it was (OWN)."
@@ -731,7 +730,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 raised.clear(); out = go()
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
         finally: presswait.RAISED.reset(tok)
-        if isinstance(out, tuple): return answer(not_done=f"{me} - not run: card {out[0]['id']} ({out[0]['what'] or 'a card'}) still waits for his press", next=f'call {me} again once he has settled it')
+        if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it')
         if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
         return pictured(store, tid, out, was['cards']) if 'cards' in was else answered(out)
 
@@ -776,6 +775,16 @@ def deciding(store, tid, gone=None, cards: bool = True):
         yield
     finally:
         if got: lock.release()
+NOT_YET = object()
+def at_once(store, tid, go, own=None):
+    """go() now where no card of task `tid` waits and no other call of it is being decided - else NOT_YET: the call waits its turn (deciding) off
+    its road's own thread (gate.answerer's, a CLI hook's). `own()`: the card that waits is this same call's, made again - it waits on that."""
+    if not (lock := line(store, tid)).acquire(blocking=False): return NOT_YET
+    try: return NOT_YET if front(store, tid) and not (own and own()) else go()
+    finally: lock.release()
+def still(c: dict) -> str:
+    "What a call is told whose wait ended with card `c` still there (its turn over, its hook's time up): nothing was filed behind the card."
+    return f"card {c['id']} ({c['what'] or 'a card'}) still waits for his press"
 HELD_FOR = 7 * 24 * 3600        # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
     """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with
@@ -831,7 +840,11 @@ def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:
     from . import proposals
     p, why = proposals.asks_card(title, qs)
     if not p: return {}, why, None
-    if not (got := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))): return {}, miss[0] if miss else 'the questions card could not be raised', None
+    # ...asked while a card of its task waits, it waits at its call first (deciding) - the same questions asked again wait on their own card
+    with contextlib.nullcontext() if proposals.standing(store, tid, p) else deciding(store, tid, gone):
+        if (c := front(store, tid)) and not proposals.standing(store, tid, p): return {}, still(c), None
+        got = proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))
+    if not got: return {}, miss[0] if miss else 'the questions card could not be raised', None
     said = wait_for(store, tid, [rid := got['reviewId']], gone=gone)
     if over: store.decide_review(rid, 'superseded', None, 'taskuary', note=over)
     try: res = (json.loads((store.get_review(rid) or {}).get('FinalText') or '{}') or {}).get('result') or {}
@@ -1894,7 +1907,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'command':
         from . import landing, shellgate
         return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
-    rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
+    rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind', 'after_press', 'then')}       # ...the last two: an old saved session's
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a, tid)
     if k == 'system': rest = {**rest, 'action': 'run_tool'}

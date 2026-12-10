@@ -826,6 +826,12 @@ def tool_words(store, p: dict) -> str:
     return ' '.join(x for x in (verb, what, f'on {on}' if on else '') if x)
 
 
+def _waiting(store, task_id) -> list:
+    return [(r, _draft(r)) for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind='action' ORDER BY ReviewId", (int(task_id),))]
+def standing(store, task_id, p: dict):
+    "The card of task `task_id` that already waits with this same proposal (a retried call's) - None where none does."
+    bare = lambda d: {k: v for k, v in d.items() if k != 'why'}
+    return next((r for r, d in _waiting(store, task_id) if bare(d) == bare(p)), None)
 def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = None, unheard: bool = False) -> dict | None:
     """ONE proposal through the gate: a pending review when it validates, a recorded refusal (None) when not - its reason appended to
     `refused`, so the agent that proposed it is told why and can fix it (refusal_line). `unheard`: no answer goes back to it now (collect)."""
@@ -944,10 +950,8 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...ONE CARD PER ASK (the stress round, 2026-11-18): the same proposal again - a retried call - is the card already waiting, and a
     # break_out moving what a waiting one moves is refused: stood behind it, its press could only fail
     if ok:
-        bare = lambda d: {k: v for k, v in d.items() if k != 'why'}
-        waiting = [(r, _draft(r)) for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind='action' ORDER BY ReviewId",
-                                                       (int(task_id),))]
-        if same := next((r for r, d in waiting if bare(d) == bare(p)), None):
+        waiting = _waiting(store, task_id)
+        if same := standing(store, task_id, p):
             return {'reviewId': same['ReviewId'], 'action': p['action'], 'already': True}
         if p.get('action') == 'break_out' and (r := next((r for r, d in waiting if d.get('action') == 'break_out' and (
                 set(d.get('messages') or ()) & set(p['messages']) or set(d.get('items') or ()) & set(p['items']))), None)):

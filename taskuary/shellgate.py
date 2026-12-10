@@ -593,7 +593,8 @@ def _to(tool: str, argv: list, w: list) -> str:
 
 def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
     """The standing card of this same call, made again (a retry after a restart) - never one his press is settling now: its answer is given,
-    and a second call that took it would wait on it for ever (CI, 2026-12-01: the same command asked again at once after his Approve hung)."""
+    and a second call that took it would wait on it for ever (CI, 2026-12-01: the same command asked again at once after his Approve hung).
+    `reads` None: whatever it reads - a line reads the same folders each time it is made."""
     from . import presswait
     from .verdicts import pressing
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)):
@@ -601,7 +602,7 @@ def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
         try: p = json.loads(r.get('DraftText') or '{}')
         except ValueError: continue
         if presswait.answered(p.get('wait')): continue
-        if p.get('action') == 'shell_act' and p.get('sid') == str(sid) and p.get('command') == cmd and p.get('reads', []) == list(reads): return r
+        if p.get('action') == 'shell_act' and p.get('sid') == str(sid) and p.get('command') == cmd and (reads is None or p.get('reads', []) == list(reads)): return r
     return None
 
 

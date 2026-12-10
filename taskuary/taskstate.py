@@ -259,11 +259,13 @@ class TaskState:
         "How its last run ENDED, by its own word (workerstate.ended) - read off the events when a rule has them in hand already."
         return workerstate.ended(self.store, self.tid, evs=self.__dict__.get('events'))
     @cached_property
-    def finished(self) -> bool: return funnel.session_finished(self.store, self.tid, self.events)
+    def finished(self) -> bool:
+        "A session ran on it and is over: it filed its transcript, or said so (funnel.session_finished). How it ended otherwise is `end`'s."
+        return bool(self.transcript) or funnel.session_finished(self.store, self.tid, self.events)
     @cached_property
     def failed(self): return funnel.run_failed(self.store, self.tid, st=self)
     # ...and ITS LIVE SESSION, read as the page reads it (info) when the caller holds none: the rail and the story read a coding agent parked over
-    # a reply waiting as "stopped - ran on this and left without finishing it", where its page and a chat read approve (the audit, 2026-11-10)
+    # a reply waiting as stopped, where its page and a chat read approve (the audit, 2026-11-10)
     @cached_property
     def live(self) -> dict | None:
         if self.session is not None: return self.session
@@ -292,18 +294,12 @@ class TaskState:
 
     @cached_property
     def left(self) -> str:
-        """'saved' | 'stopped' when an agent HAD this and is gone, else '': the interrupted tag, a session the owner saved, a run that
-        stopped (funnel.left_by_facts - what All can read of it), the run's own last word that it failed or was stopped
-        (workerstate.ended - the reading `key` takes, G7), or a transcript with nothing live behind it and no finished session over it.
-        The lane word for that is `stopped`, never `queued`: a restart killed the agent's session on TQ-0616, the task list said
-        interrupted / needs you, and the rail said "handed to an agent, not started yet" (2026-09-17). Never over news: what is open
-        then is the message, not the session that went before it."""
+        """'saved' | 'stopped' when an agent HAD this and was stopped, else '': the interrupted tag, a session the owner saved, a run that
+        stopped (funnel.left_by_facts - what All can read of it), or the run's own last word that it failed or was stopped
+        (workerstate.ended - the reading `key` takes, G7). A session that is simply gone is an ended turn - agent done, never `stopped` (the
+        owner, 2026-12-09). Never over news: what is open then is the message, not the session that went before it."""
         if self.news or self.live: return ''
-        # ...but a transcript filed by a session that IDLED OUT is no walk-out (recorded on the real CLI, 2026-11-16: a coding agent answered,
-        # idled out, and read "ran on this and left without finishing it" under its answer): its run's newest word is that quiet close
-        return funnel.left_by_facts(self.t.get('Tags'), self.runs) or (
-            'stopped' if self.end in workerstate.TERMINAL or (bool(self.transcript) and not self.finished
-                                                              and (self.last() or {}).get('Kind') != 'idled') else '')
+        return funnel.left_by_facts(self.t.get('Tags'), self.runs) or ('stopped' if self.end in workerstate.TERMINAL else '')
 
     @cached_property
     def idle(self) -> dict:
@@ -324,7 +320,7 @@ class TaskState:
         """Its state key from the agent's facts, before where it stands has its say (key).
         ...and where it still reads less than `left` does, it reads what it always read - the owner's to settle, not this record's
         (the spine audit, 2026-11-09): only the LATEST run's status where the rail takes any run that stopped, a bare transcript only
-        under an `agent:` assignee and whether or not its session finished, and no word about mail that came after the agent."""
+        under an `agent:` assignee, and no word about mail that came after the agent."""
         store, t, session, tid = self.store, self.t, self.live, self.tid
         live = bool(session and session.get('alive', True))
         # a live session is the fact happening now - a done task continued is work in progress again (T8). A session that
@@ -387,11 +383,12 @@ class TaskState:
         left = funnel.left_by_facts(t.get('Tags'), [{'Status': t.get('RunStatus')}] if t.get('RunStatus') else [])
         # ...and HOW ITS LAST RUN ENDED, in the run's own word (workerstate.ended) - the reading the rail takes too: a run that failed
         # or was stopped read "on you", and one that finished read "waiting to start", while the worker said what happened (G7)
+        # ...and a session that is gone with no such word is an ended turn (the owner, 2026-12-09): agent done, or the press it left for him
         end = None if left else self.end
-        if end == 'finished': return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
-        if end: left = 'stopped'
-        if not left and str(t.get('Assignee') or '').startswith('agent:') and self.transcript: left = 'stopped'
+        if end in workerstate.TERMINAL: left = 'stopped'
         if left: return left
+        if end or str(t.get('Assignee') or '').startswith('agent:') and self.transcript:
+            return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
         # waits on you, and a turn that asked nothing is done for now. Read off the task's saved record, never the in-memory IDLED
         if (chat := _chat_resting(store, t)): return chat

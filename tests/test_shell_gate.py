@@ -928,7 +928,7 @@ class ReadingOutside(unittest.TestCase):
             self.assertNotIn(gone2, [x for u in queue['units'] for x in u['rids']])
             self.assertNotIn(gone2, [r['ReviewId'] for r in self.s.waiting_reviews()])
             self.assertIsNone(self.s.waiting_on_owner(self.tid))
-            self.assertFalse(taskstate.waits_press(self.s, {'TaskId': self.tid, 'ReviewStatus': 'pending', 'ReviewKind': 'action'}, row=True))
+            self.assertIsNone(taskstate.his_press(self.s, self.tid))
         self.assertNotIn(gone, cards); self.assertNotIn(gone2, cards)
         self.assertIn(kept, cards); self.assertIn(both, cards); self.assertIn(allowed, cards)
 

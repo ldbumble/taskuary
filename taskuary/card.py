@@ -613,10 +613,22 @@ def _aside(store, r: dict, mark: str) -> str:
     return passed_why(store, r) or ('' if note(r) == PAGE_LEFT else 'Greyed - the chat moved past it')     # ...the page left: greyed, no why
 
 
+def on_row(store, tid) -> set:
+    """WHAT WAITS ON HIS PRESS IN TASK `tid`'S CHAT, as the ids its card row stands for (cardrow.waiting - THE ONE STATE: the reviews of the
+    pending card row, or cardqueue.LAND for the landing question's) - empty where no card waits. The header, the rail, the phone and every
+    road that lights a press read whether a card waits here, as the chat draws it; a review's own Status says what the card says, never that."""
+    from . import cardrow
+    if not tid or not (c := cardrow.waiting(store, int(tid))): return set()
+    if c['Key'].startswith('land:'): return {cq.LAND}
+    return {int(x) for x in (json.loads(c['Body'] or '{}').get('rids') or [c['Key'][2:]]) if str(x).isdigit()}
+
+
 def waiting_row(store, tid, kinds=()) -> dict | None:
-    """THE NEWEST CARD THAT STANDS FOR HIS PRESS ON TASK `tid` - a review row, or None: never one held behind another, never one the chat moved
-    past. `kinds` narrows it (('draft', 'draft_reply'): the reply). Every surface that asks whether a card waits on him asks here."""
-    return store._waiting_on_owner(int(tid), kinds) if tid else None
+    """THE NEWEST CARD THAT STANDS FOR HIS PRESS ON TASK `tid` - the review row (its words, its kind) of the card that waits in its chat
+    (on_row), or None: never one kept behind another, never one the chat moved past - their rows do not read pending. `kinds` narrows it
+    (('draft', 'draft_reply'): the reply)."""
+    rs = [r for i in sorted(on_row(store, tid) - {cq.LAND}, reverse=True) if (r := store.get_review(i)) and r['Status'] == 'pending']
+    return next((r for r in rs if not kinds or r['Kind'] in kinds), None)
 
 
 def press(store, cid, verb: str, text: str = None, **kw) -> dict:

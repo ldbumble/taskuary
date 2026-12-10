@@ -6295,7 +6295,7 @@ class SQLiteStore:
         return self._stands(self.list_reviews('pending'))
     def _stands(self, rows) -> list:
         """THE ONE RULE FOR WHAT WAITS ON HIS PRESS, over pending review rows: less any reply draft the thread has moved past
-        (proposals.written_past - the one rule the chat greys it by) and an obsolete read request. waiting_reviews (every task) and waiting_on_owner (one) read it."""
+        (proposals.written_past - the one rule the chat greys it by) and an obsolete read request. waiting_reviews (every task) reads it; one task's is its chat's card row (card.waiting_row)."""
         from . import cardqueue
         off = {}
         gone = lambda t: off[t] if t in off else off.setdefault(t, self.off_table(t))
@@ -6476,20 +6476,15 @@ class SQLiteStore:
     def pending_review(self, task_id, kind=None, live_only=True):
         """The task's newest pending review ROW, for a road that DECIDES about it - re-draft into it, answer it, retire it, dismiss it on a
         close. It is NOT what waits on his press: a draft held behind another card or one the thread moved past is still found here.
-        Whatever is SHOWN or LIT for him asks waiting_on_owner (the one rule, _stands). live_only=False reaches a row the queue hides."""
+        Whatever is SHOWN or LIT for him asks card.waiting_row (the card row of its chat). live_only=False reaches a row the queue hides."""
         q = f"SELECT rv.* {_REVIEW_FROM} WHERE rv.TaskId=? AND rv.Status='pending'"
         if kind:      q += ' AND rv.Kind=?'
         else:         q += " AND rv.Kind<>'slot'"             # a task's emails (slots.py) are never its reply
         if live_only: q += f' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING}'
         return self._one(q + ' ORDER BY rv.ReviewId DESC LIMIT 1', (task_id, kind) if kind else (task_id,))
-    def _waiting_on_owner(self, task_id, kinds=()):
-        """The newest pending row of this task that stands (_stands: never one held behind another, never one the thread moved past) - the SQL
-        under card.waiting_row, which every surface that shows or lights a card asks (the audit, 2026-11-19: the desk lit Send on a reply the
-        queue held). Read through card.py only."""
-        rows = self._rows(f"SELECT rv.* {_REVIEW_FROM} WHERE rv.TaskId=? AND rv.Status='pending' AND {_NOT_ORPHAN} AND {_VISIBLE_PENDING} "
-                          "ORDER BY rv.ReviewId DESC", (task_id,))
-        return next(iter(self._stands([r for r in rows if not kinds or r['Kind'] in kinds])), None)
-    waiting_on_owner = _waiting_on_owner        # ...the name the owner's contract and older tests read; the app asks card.waiting_row
+    def waiting_on_owner(self, task_id, kinds=()):
+        "The review row of the card that waits on his press in this task's chat: card.waiting_row, by the name older tests read."
+        from .card import waiting_row; return waiting_row(self, task_id, kinds)
     def sent_reply(self, message_id=None, task_id=None):
         """The newest reply that actually passed the send gate for this message/task.
 

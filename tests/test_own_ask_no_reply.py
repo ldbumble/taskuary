@@ -74,8 +74,9 @@ def test_a_letter_to_someone_named_with_nobody_to_answer_is_an_email_card():
     assert rv['Status'] == 'pending' and rv['DraftText'].startswith('Hi, could you match')
     d = json.loads(rv['Deliver'])
     assert d['to'] == [] and d['needs'] == 'Millstone Mills'                     # ...no address on record: the To waits for him, never invented
-    from taskuary import taskstate
-    assert taskstate.waits_press(s, s.get_task(tid)), 'the task reads "agent done" while its email waits'
+    from taskuary import chatlog, taskstate
+    chatlog.settled()
+    assert taskstate.his_press(s, tid), 'the task reads "agent done" while its email waits'
 
 
 def notice_task(s, kind='coding'):

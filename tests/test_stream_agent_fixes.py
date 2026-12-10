@@ -6,7 +6,7 @@ old, a finished turn woken again, Resume's words on a carry-on nobody pressed, "
 import json, shutil
 from unittest import mock
 
-from taskuary import agenttools, channels, config, general, hooks, ingest, outputs, proposals, server, wrapup, turnend
+from taskuary import agenttools, channels, chatlog, config, general, hooks, ingest, outputs, proposals, server, wrapup, turnend
 from taskuary.store import MemoryStore
 from test_carry_on import ingested, mail, store
 from test_freshness_walk import stamp, teams_task
@@ -351,19 +351,19 @@ def test_a_draft_the_thread_moved_past_reads_the_same_on_the_pill_the_rail_and_t
     lit = lambda: [c['status'] for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     from taskuary import funnel
     rail = lambda: [(i.get('lane'), i.get('rid')) for i in funnel.build(s)['items'] if i.get('tid') == tid and i.get('rid')]
-    assert s.waiting_on_owner(tid)['ReviewId'] == rid and taskstate.state(s, s.get_task(tid)) == 'approve' and lit() == ['pending']
+    chatlog.settled(); assert s.waiting_on_owner(tid)['ReviewId'] == rid and taskstate.state(s, s.get_task(tid)) == 'approve' and lit() == ['pending']
     assert rail() == [('approve', rid)] and [r['ReviewId'] for r in s.waiting_reviews()] == [rid]
     # his own answer on the phone, a minute ago; nothing starts (no agent may), so nothing hears it
     s.add_message({'TaskId': tid, 'ExternalId': 'me1', 'ConversationId': CONV, 'Channel': 'whatsapp', 'FromName': 'You', 'SentAt': stamp(-60),
                    'BodyText': 'yes 3pm, same room', 'Status': 'context', 'Direction': 'out'})
     assert s.get_review(rid)['Status'] == 'pending' and proposals.written_past(s, tid) == {rid}          # the agent's to decide, once it hears
-    assert s.waiting_on_owner(tid) is None and lit() == ['passed']
+    chatlog.settled(); assert s.waiting_on_owner(tid) is None and lit() == ['passed']
     assert rail() == [] and s.waiting_reviews() == []                                                    # the rail's row (and the pill that reads it), every list of what waits
     for row in (s.get_task(tid), {**s.get_task(tid), 'ReviewStatus': 'pending'}):                       # the list's row carries its ReviewStatus
         assert taskstate.state(s, row) != 'approve', taskstate.state(s, row)
     # ...and a draft written AFTER that line is its answer: lit everywhere
     new = s.add_review({'TaskId': tid, 'ConversationId': CONV, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Erin - 3pm, same room.'})
-    assert proposals.written_past(s, tid) == {rid} and s.waiting_on_owner(tid)['ReviewId'] == new
+    chatlog.settled(); assert proposals.written_past(s, tid) == {rid} and s.waiting_on_owner(tid)['ReviewId'] == new
 
 
 def test_a_strangers_message_held_behind_trust_never_takes_send_off_the_reply_that_waits(monkeypatch):
@@ -379,4 +379,4 @@ def test_a_strangers_message_held_behind_trust_never_takes_send_off_the_reply_th
     lit = lambda: [c['status'] for x in conversation.items(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert (origin.hold(s, tid) or {}).get('mids') == [mid], 'the stranger is held, by the one function that says so'
     assert proposals.written_past(s, tid) == set()
-    assert s.waiting_on_owner(tid)['ReviewId'] == rid and lit() == ['pending'] and taskstate.state(s, s.get_task(tid)) == 'approve'
+    chatlog.settled(); assert s.waiting_on_owner(tid)['ReviewId'] == rid and lit() == ['pending'] and taskstate.state(s, s.get_task(tid)) == 'approve'

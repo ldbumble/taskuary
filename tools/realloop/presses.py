@@ -94,7 +94,6 @@ class Round:
     """The presses of one moment (`db`, a snap) in work folder `work`, on the code this process imported. Each press runs on its own copy."""
     def __init__(self, db, work, answers=ANSWERS, files=None):
         self.db, self.work, self.answers, self.files, self.filed = Path(db), Path(work), tuple(answers), Path(files) if files else None, set()
-        os.environ['TASKUARY_SINK'] = '1'
         from fastapi.testclient import TestClient
         from taskuary import config, server
         self.server, self.c = server, TestClient(server.app, base_url='http://127.0.0.1')
@@ -110,9 +109,17 @@ class Round:
 
     def run(self) -> dict:
         t0, out = time.time(), []
-        with wall() as w:
-            for tid, rid in self.cards():
-                for a in self.answers: out.append(self.one(tid, rid, a))
+        # ...the sink is this round's, never the process's: a test that runs a round in-process leaves the next test's sends real
+        was = {k: os.environ.get(k) for k in ('TASKUARY_SINK', 'TASKUARY_SINK_DIR')}
+        os.environ['TASKUARY_SINK'] = '1'
+        try:
+            with wall() as w:
+                for tid, rid in self.cards():
+                    for a in self.answers: out.append(self.one(tid, rid, a))
+        finally:
+            for k, v in was.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
         return {'moment': self.db.name, 'presses': out, 'secs': round(time.time() - t0, 2),
                 'findings': [f for p in out for f in p['findings']], 'network_tried': w.tried}
 

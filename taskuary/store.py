@@ -808,7 +808,8 @@ CREATE TABLE IF NOT EXISTS shown (TaskId INTEGER, Key TEXT, Seq INTEGER, Host TE
 -- ONE LOG PER TASK (chatlog.py): each thing the chat draws, appended once, at the place it gets then (`Id`) - nothing renumbers, re-sorts or
 -- re-dates it; what can change (a turn's state, a card pressed) is updated in place (`State`, `Body`, `Rev`). Every card that waits stands
 CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT NULL, Key TEXT NOT NULL, Kind TEXT NOT NULL, Parent INTEGER,
-  At REAL NOT NULL, Src TEXT, Body TEXT NOT NULL, State TEXT, Rev INTEGER NOT NULL DEFAULT 0, View TEXT, UNIQUE(TaskId, Key));
+  At REAL NOT NULL, Src TEXT, Body TEXT NOT NULL, State TEXT, Rev INTEGER NOT NULL DEFAULT 0, View TEXT, Held TEXT, Boot TEXT, UNIQUE(TaskId, Key));
+-- ...and a card a call raised, whether that call still waits at it (`Held`: waits | answered | gone) and in which process (`Boot`) - cardrow.py
 -- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 DROP INDEX IF EXISTS one_live_card;
@@ -1527,6 +1528,11 @@ class SQLiteStore:
             # a card that is over keeps its view as it settled (card.settle): the one copy its chat draws
             if 'View' not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog)')}:
                 self.cx.execute('ALTER TABLE chatlog ADD COLUMN View TEXT')
+            # the one stored fact of a held call, on its card's row (cardrow.py); and no thread of an older process waits (cardrow.boot)
+            for c in ('Held', 'Boot'):
+                if c not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog)')}: self.cx.execute(f'ALTER TABLE chatlog ADD COLUMN {c} TEXT')
+            from . import cardrow
+            self.cx.execute('UPDATE chatlog SET Held=? WHERE Held=? AND IFNULL(Boot, "") != ?', (cardrow.GONE, cardrow.WAITS, cardrow.BOOT[0]))
             if not self.cx.execute('SELECT 1 FROM kept LIMIT 1').fetchone():         # ...and the reviews they hold, by column, from a build before it
                 self.cx.execute("INSERT OR IGNORE INTO kept SELECT CAST(j.key AS INTEGER), c.TaskId, c.Id FROM chatlog c, json_each(c.View) j "
                                 "WHERE c.Kind='card' AND c.View IS NOT NULL")

@@ -35,5 +35,5 @@ closed or live, the way on is `add_to_task` with that task, which now brings its
 - Files touching carry-on, reopening and starts (with `tests/contract` and the lock): 2,527 passed; one error, green alone.
 - Files touching peers, replies, email cards and `to_agent` (197, same extras): 6,719 passed, 6 failed - four pass alone, two are
   red on the base too (`test_origin_doors`, `test_agent_history_search`, both named in fix-owed.md).
-- `tests/test_core_simple_spec.py`: see the commit that follows this one.
+- `tests/test_core_simple_spec.py`: 87 / 87.
 - Not run: the full suite, the website, the browser walks, a live CLI or model.

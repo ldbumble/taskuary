@@ -177,7 +177,6 @@ test("a turn at work with nothing drawn yet is its dots alone", async () => {
   assert.equal(unborn({ drawn: [{ type: "said", text: "" }], t: { state: "working" } }), true, "an empty word is nothing drawn");
   assert.equal(unborn({ drawn: [{ type: "said", text: "Looking" }], t: {} }), false);
   assert.equal(unborn({ drawn: [{ type: "work", steps: [{}] }], t: {} }), false);
-  assert.equal(unborn({ drawn: [], said: "Done.", t: {} }), false);
   assert.equal(unborn({ drawn: [], marks: [{ id: "r:1" }], t: {} }), false, "a card is drawn");
   assert.equal(unborn({ drawn: [], asked: [{ q: "Which?" }], t: {} }), false);
   assert.equal(unborn({ drawn: [], t: { fail: "429" } }), false);

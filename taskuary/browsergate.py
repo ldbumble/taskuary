@@ -924,7 +924,7 @@ def covered(store, tid, pg: dict, i: int = 0, sid: str = '', act: dict = None) -
 # judge, ran under his Reddit card and was taken for its Post; the code judge, 2026-12-02: a send matched by its label, and "every covered click
 # counts" where the page named none). Every act his card covers runs; before it, what already carries the card's words is marked (sitepost.mark),
 # and after it the page is read once (went): words still in the composer - Photo, Video, a menu - put nothing up; gone from it, the post is up
-# where a new post carries them (sitepost.seen), else sent and not yet seen, its agent's check settles it (cardqueue.unfinished)
+# where a new post carries them (sitepost.seen), else sent and not yet seen, it reads posted at its agent's turn's end (cardqueue.unfinished)
 def _name(v) -> str: return re.split(r'[\\/]', str(v or ''))[-1]
 def picture(pg: dict, p: dict):
     "Did the form of page `pg` hold post `p`'s picture as it was sent? None for a post with none."
@@ -1586,28 +1586,19 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
         store.audit('task', tid, 'browser_act_refused', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what')})
         return {'performed': None, 'refused': f"{p.get('name') or p.get('site') or 'The page'} did not take it - {why}. The agent was told and goes on another way."}
     now = str(browserview.state(sid, fresh=True).get('url') or '')
-    from . import card, cardqueue, events, signin
+    from . import cardqueue, signin
     signin.acting(store, tid, sid, signin.site_of(here))
-    # ...HIS YES TO THE LAST PRESS OF A CARD HE PRESSED WAKES NOBODY (walk 23, 2026-11-25: the held Post of "Post via the browser" was approved,
-    # the X card read posted, and its agent was woken to say "Verified that the announcement was published"): the press is that card's own
-    # end, so it wakes its agent only where the card carries its `then` (card.carries_on - one rule with every press), or where the page it
-    # left is not a working one (outcome: an error status, a load that never finished). Its agent hears it with its next turn. A step held in
-    # the middle of the agent's own work on a page is no card's end: the work goes on from it, woken as ever
-    own = store.get_review(int(p['card'])) if str(p.get('card') or '').isdigit() else None
-    bad = outcome(sid, store) if own and cardqueue.handed(own) and not card.carries_on(own, store) else ''
     # ...AND WHAT THE PAGE SAYS NOW, AS EVERY ACT OF ITS BROWSER ANSWERS (webtools._look; both engines' eval round: a held Submit pressed after
     # a restart told the agent the address alone, and the portal's own reference on the page that came back was never in its words): the page a
-    # press left can be one no address brings back - the answer to a form sent
+    # press left can be one no address brings back - the answer to a form sent. The answer of the call held at it; that call gone, its one wake
     seen = _page_after(sid)
-    told = (f"The owner approved it and Taskuary ran `{p.get('command')}` in your browser. It said: {said[-300:] or 'done'}. "
-            + (f"The page now:\n{seen}" if seen else f"The page is now {now or 'unknown'}"))
-    if own and cardqueue.handed(own) and not card.carries_on(own, store) and not bad: events.note(store, tid, f'{told}.')
-    else: _tell(store, tid, f'{told}.' + (f'\n{bad}' if bad else ''), wake=True)
+    _tell(store, tid, f"The owner approved it and Taskuary ran `{p.get('command')}` in your browser. It said: {said[-300:] or 'done'}. "
+                      + (f"The page now:\n{seen}." if seen else f"The page is now {now or 'unknown'}."), wake=True)
     store.audit('task', tid, 'browser_act_done', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what'), 'command': str(p.get('command') or '')[:300],
                                                           'said': now or said[-300:]})
     overcome(store, tid, p.get('site'), f"Done on a later try: {p.get('what') or p.get('command')}", command=str(p.get('command') or ''))
     # ...and the act his earlier press handed the agent is done now its own final press has run (cardqueue.done) - a post as its page shows it
-    # (went: his card whose press failed before reads posted too); where no box held its words, sent and not yet seen, its agent's check settles it
+    # (went: his card whose press failed before reads posted too); where no box held its words, sent and not yet seen, it reads posted at its agent's turn's end
     if not p.get('signup'):
         from .proposals import is_post
         fl, ran = cardqueue.in_flight(store, tid), went(store, tid, sid, {'url': here, 'fields': p.get('fields') or []})
@@ -1657,11 +1648,9 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
     `news`: what its own work on the page brought about (a human check handed to him, a hand-over its own move closed) - nothing new from
     anyone, so it goes INTO the turn at work (steer) or nowhere: walk 7, 2026-11-23, an agent at rest was woken up to four times after a turn
     with no new input, each wake one more paragraph. Its next turn's facts carry what still waits on him, and the chat says what closed."""
-    from . import cardqueue, events, general, presswait, terminal as term, workerstate as ws
+    from . import events, general, presswait, terminal as term, workerstate as ws
     # ...A CALL HELD AT ITS CARD HEARS IT AS ITS ANSWER (agenttools.held): said, never a wake into a session busy inside that call
     if presswait.holds_task(store, tid): events.note(store, tid, text); return None
-    # ...NOR A WAKE WHILE A CARD WAITS ON HIM (locked rule 3; walk 3, F2: his I'm done woke it under a card raised again): kept, owed the one wake
-    if wake and not cardqueue.row_over(store, tid): events.note(store, tid, text, wake=True); return None
     sess = ws._live(tid)
     if sess is not None and term.stranger_now(store, tid, sess): return None
     if news:

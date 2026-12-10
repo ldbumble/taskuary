@@ -199,19 +199,16 @@ def _run(store, rid: int) -> None:
     if s.get('held'): return _left(store, rid, f"after its Post was pressed {net}'s composer still holds the words, so it may not have gone", typed=True)
     if s['up'] and went(store, rid, tid, s.get('link') or '', pic, sid): return
     # ...SENT, NOT YET SEEN ON THE SITE: its Post was pressed and the words left the composer, but the page does not show the post (a redirect to
-    # a sign-in or an error page reads so too) - its agent checks it, and its check settles it (cardqueue.unfinished)
+    # a sign-in or an error page reads so too) - its Post ran, so it reads posted at its agent's turn's end (cardqueue.unfinished)
     cq.went_up(store, store.get_review(int(rid)) or {}, '', pic, seen=False)
     _left(store, rid, "its Post was pressed and the words left the composer, but the page does not show the post", typed=True)
 
 
 def went(store, rid: int, tid: int, link: str, pic, sid: str) -> bool:
-    "Post `rid` is up on its site at `link`: its record says so, and the one wake its row is owed. False where its record did not take it."
+    "Post `rid` is up on its site at `link`: its record says so, and its press has the one wake of a press whose call is gone. False where its record did not take it."
     if not cq.went_up(store, store.get_review(int(rid)) or {}, link, pic): return False
-    from . import general
-    # ...wakes its agent only where a step follows (card.carries_on), and only once nothing of the task waits for his press (locked rule 3:
-    # a set is one action card - walk 5: X's tab went up and woke it under Bluesky, LinkedIn and Reddit still waiting); the press that ends
-    # the row is owed that one wake then (verdicts._row_ended: cardqueue.unheard)
-    if cq.row_over(store, tid): general.approved(store, tid, '', '', 'owner', review=int(rid))
+    from .verdicts import _row_ended
+    _row_ended(store, tid, 'owner', int(rid))
     return True
 
 

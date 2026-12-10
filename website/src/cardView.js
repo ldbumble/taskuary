@@ -150,9 +150,7 @@ export const rowState = (r, run) => {
 };
 export const handed = (r) => viewOf(r).state === "handed";
 
-// A REPLY'S FATE in a summary (AgentSummary): sent, not sent, or still his ("")
-export const fate = (r) => { const v = viewOf(r); return v.send === "sent" || r?.Status === "sent" ? "sent" : v.state === "pending" ? "" : "not sent"; };
-// ...and a reply whose send failed (taskLifecycle)
+// a reply whose send failed (taskLifecycle)
 export const sendFailed = (r) => viewOf(r).send === "failed";
 
 // THE FAILURE A RELOAD READS (the agent walk, 2026-11-09): the review's own record of a send that did not go (store.finish_review_delivery:

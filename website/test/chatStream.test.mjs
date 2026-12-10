@@ -169,27 +169,7 @@ test("a turn that ends on a card shows its words where it said them, the same as
   assert.equal(folding([{ type: "work", id: "w", steps: [] }]), false, "a fold of nothing he could see is no fold");
 });
 
-// IT IS EITHER SAID OR SHOWN (the owner, 2026-11-27: "it's either or to visualize or explain"): Codex ends a turn on its tools, its last
-// message empty, so what is filed as its answer is its end_turn `did` - the summary for the record. Under a view that summary said again what the
-// view showed. Shown, the turn's answer is the view; said in its own words, they stand beside it; with nothing shown the summary still answers
-test("a turn that showed a view draws no summary words under it; its own words and a turn with no view draw as before", async () => {
-  const { answerOf, turnParts } = await import("../src/chatStream.js");
-  const { MARK } = await import("../src/viewSpec.js");
-  const view = { title: "Run review", root: "t", elements: { t: { type: "table", props: { columns: ["Run", "Finding"], rows: [["Nightly", "Missed a file"]] } } } };
-  const shown = turnParts([{ type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "v1", args: view } },
-    { type: "tool_result", name: "v1", detail: { tool_call_id: "v1", result: `Shown in the owner's chat. ${MARK}${JSON.stringify(view)}` } }]);
-  const plain = turnParts([{ type: "tool_call", name: "Read", detail: { tool_call_id: "r1", args: { file_path: "/work/runs.csv" } } }]);
-  assert.ok(shown.some((p) => p.type === "view"));
-  const did = "Looked into both runs. Nightly: missed a file.", sum = { about: "Erin asked why the runs failed.", did };
-  assert.equal(answerOf({ text: did, summary: sum }, shown), "", "the summary filed as its answer is not drawn under the view");
-  assert.equal(answerOf({ text: "", summary: sum }, shown), "", "nor drawn from the summary itself");
-  // ...its own words are its said rows, drawn where they were said (one transcript, pass 4): never again as an answer, and a turn's text never
-  assert.equal(answerOf({ text: "Rerun it tonight.", summary: sum }, [...shown, { type: "said", id: "s:1", text: "Rerun it tonight." }]), "", "its own words stand beside the view, as their rows");
-  assert.equal(answerOf({ text: did, summary: sum }, plain), answerOf({ summary: sum }, plain), "no view: the summary answers, its text never drawn");
-  assert.equal(answerOf({ text: "", summary: sum }, plain), `${sum.about}\n\n${did}`);
-});
-
-// ...AND A TABLE IT SAID THAT ITS VIEW HOLDS IS A ROW OF ITS FOLD (walk 32: a view of the week's temperatures drawn, then the same rows as a
+// A TABLE IT SAID THAT ITS VIEW HOLDS IS A ROW OF ITS FOLD (walk 32: a view of the week's temperatures drawn, then the same rows as a
 // markdown table under it): folded, never deleted; its prose stands; a table of other rows, or one with no view in the turn, stands too
 test("a markdown table the turn's view already holds is folded into its steps, its other words stand", async () => {
   const { foldShown, runsOf, turnParts } = await import("../src/chatStream.js");
@@ -198,16 +178,16 @@ test("a markdown table the turn's view already holds is folded into its steps, i
   const shown = turnParts([{ type: "tool_call", name: "mcp__taskuary__show", detail: { tool_call_id: "v1", args: view } },
     { type: "tool_result", name: "v1", detail: { tool_call_id: "v1", result: `Shown in the owner's chat. ${MARK}${JSON.stringify(view)}` } }]);
   const table = "| Day | High |\n|---|---|\n| **Mon** | 13 °C |\n| Tue | 11 °C |", other = "| Site | Owner |\n| --- | --- |\n| Ledger | Erin Blake |";
-  const { parts } = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}\n\nMonday is warmest.\n\n${other}` }], "");
+  const parts = foldShown([...shown, { type: "said", id: "m1", text: `The week:\n\n${table}\n\nMonday is warmest.\n\n${other}` }]);
   assert.deepEqual(parts.filter((p) => p.type === "said").map((p) => [p.id, p.text, !!p.fold]),
     [["m1", "The week:", false], ["m1:1", table, true], ["m1:2", `Monday is warmest.\n\n${other}`, false]], "the view's rows are a row of the fold where they stood; another table stays");
   const runs = runsOf(parts);
   assert.ok(runs.filter((r) => r.fold).every((r) => r.parts.every((p) => p.type === "said")), "the table is a fold's row");
   assert.ok(!runs.some((r) => !r.fold && r.parts[0].text === table), "never drawn standing");
-  const said = (text, before = shown) => foldShown([...before, { type: "said", id: "m1", text }], "").parts.filter((p) => p.type === "said");
+  const said = (text, before = shown) => foldShown([...before, { type: "said", id: "m1", text }]).filter((p) => p.type === "said");
   const cost = { root: "t", elements: { t: { type: "table", props: { columns: ["Vendor", "Total"], rows: [["Trainly", 8060]] } } } };
   assert.deepEqual(said("| Vendor | Total |\n|---|---|\n| Trainly | $8,060 |", [{ type: "view", id: "v", spec: cost }]).map((p) => !!p.fold), [true], "a figure is its number");
-  assert.deepEqual(foldShown([{ type: "said", id: "m1", text: table }], table), { parts: [{ type: "said", id: "m1", text: table }], answer: table }, "no view: as said");
+  assert.deepEqual(foldShown([{ type: "said", id: "m1", text: table }]), [{ type: "said", id: "m1", text: table }], "no view: as said");
   // ...and its heading goes with it (walk 33, Neon: the table folded, its heading left standing alone over the next section)
   for (const h of ["### The week", "**The week**"]) {
     const got = said(`Here it is.\n\n${h}\n\n${table}\n\n### Notes\nMonday is warmest.`);
@@ -215,7 +195,7 @@ test("a markdown table the turn's view already holds is folded into its steps, i
   }
   assert.deepEqual(said(`The week is mild:\n\n${table}`).map((p) => p.text), ["The week is mild:", table], "a sentence over it is prose, and stands");
   // ...ONE FATE, DECIDED ONCE (the design judge, 2026-12-07): a table said BEFORE its view was drawn stays drawn - never folded away after
-  const early = foldShown([{ type: "said", id: "m0", text: table }, ...shown, { type: "said", id: "m1", text: table }], "").parts.filter((p) => p.type === "said");
+  const early = foldShown([{ type: "said", id: "m0", text: table }, ...shown, { type: "said", id: "m1", text: table }]).filter((p) => p.type === "said");
   assert.deepEqual(early.map((p) => [p.id, !!p.fold]), [["m0", false], ["m1:0", true]], "the one before the view stands; the one after it is the fold's");
 });
 
@@ -483,16 +463,13 @@ test("a card that waits again never drops under one raised after it (locked rule
   assert.deepEqual(ids(withCards(steps, top)), ["card:r:1", "s1", "card:r:2", "card:r:3"], "one placed before every step stays there");
 });
 
-test("the agent's words are its turn's rows, drawn once: the summary only where it said nothing, the copy all it said", async () => {
-  const { answerOf, saidOf } = await import("../src/chatStream.js");
+test("the agent's words are its turn's rows: the copy is all it said", async () => {
+  const { saidOf } = await import("../src/chatStream.js");
   // ...one transcript, pass 4: a Claude-road turn's closing words were its `text` AND its last step - drawn twice
-  const t = { id: "t:1", kind: "turn", state: "done", summary: { did: "Pushed the branch." },
+  const t = { id: "t:1", kind: "turn", state: "done",
     steps: [{ k: "tool", id: "s:1", name: "shell", status: "completed" }, { k: "said", id: "s:2", text: "The branch is on GitHub." }, { k: "said", id: "s:3", text: "Nothing is left." }] };
-  const parts = [{ type: "said", id: "s:2", text: "The branch is on GitHub." }, { type: "said", id: "s:3", text: "Nothing is left." }];
-  assert.equal(answerOf(t, parts), "", "its words are drawn as their rows, never again as an answer");
   assert.equal(saidOf(t), "The branch is on GitHub.\n\nNothing is left.");
-  assert.equal(answerOf({ ...t, steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn that said nothing: its summary");
-  assert.equal(answerOf({ ...t, text: "The branch is on GitHub.", steps: [t.steps[0]] }, []), "Pushed the branch.", "a turn's text is never drawn");
+  assert.equal(saidOf({ ...t, steps: [t.steps[0]] }), "", "a turn that said nothing copies nothing");
 });
 
 // ...A TABLE STREAMED IN ROW BY ROW IS DRAWN ONCE, WHOLE (an eval's frames, 2026-12-06: its frame grew 98 -> 134 px as each row came)

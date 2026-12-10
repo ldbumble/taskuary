@@ -47,19 +47,13 @@ def clean(text) -> str: return _clean(str(text or ''))
 
 def _cleaned(text) -> str:
     """THE AGENT'S WORDS, WITHOUT WHAT IT WROTE FOR THE APP - one function for every road's turn (a chat's answer, a quick answer, a coding
-    session's words, the turn at work): the summary block it is asked to end on (selfclose.SUMMARY_OPEN), closed or not - an opening marker
-    with no close goes to the end of the text - and the marker of a question. A turn that said nothing but the block says the block's own
-    sentence, once."""
-    from .selfclose import asked_inline, for_screen, without_summary
+    session's words, the turn at work): every marker out, a question kept as its words."""
+    from .selfclose import asked_inline, for_screen
     # ...ONE CLEANER FOR EVERY SURFACE (the agent audit, 2026-11-22: this one left a done line, a show and a tick line and a whole reply block on
     # screen - a coding turn's steps drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its own card - where for_screen took them
     # out): what of an agent's text the owner reads is selfclose.for_screen's - every marker out, a question kept as its words
     # ...the question first made its plain words (asked_inline), so the marker's own line is never wiped with the question on it
-    t = _LOCAL_LINK.sub(lambda m: m.group(1), uncited(text)); out = for_screen(asked_inline(without_summary(t))[0]).strip()
-    if out or not t.strip(): return out
-    try: j = json.loads(t[t.index('{'):t.rindex('}') + 1])
-    except ValueError: return ''
-    return str(j.get('did') or j.get('about') or '').strip() if isinstance(j, dict) else ''
+    return for_screen(asked_inline(_LOCAL_LINK.sub(lambda m: m.group(1), uncited(text)))[0]).strip()
 # ...AND NO CITATION MARKER OF ITS PROVIDER'S (his live app, 2026-12-04: an answer read "...in the subreddit's rules citeturn168469view0"): a
 # Codex/OpenAI model writes its sources as \ue200cite\ue202turn1view0\ue201 - private-use brackets round a reference to its own tool results,
 # which no screen draws and which name no address - and an older one as 【3†source】. The marker is the provider's syntax, so it is cut by its
@@ -116,28 +110,6 @@ def said_once(t: str, seen: set) -> str:
 
 
 _PARA, _RUN = re.compile(r'\n\s*\n'), 40
-_OPEN = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-_CLOSE = re.compile(r'\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-
-
-def _unsummarized(steps: list) -> list:
-    """The said steps read as the one stream they are: a summary block that opens in one and closes in a later one is cut whole. Each step
-    cleaned alone drew the block's JSON tail - '"about": ...', '_left": false}' - as the agent's words (walk 2, 2026-11-21, a Codex turn)."""
-    out, inside = [], False
-    for s in steps:
-        if s.get('k') != 'said' or not s.get('text'): out.append(s); continue
-        t, keep = str(s['text']), ''
-        while t:
-            if inside:
-                if not (m := _CLOSE.search(t)): t = ''; break
-                t, inside = t[m.end():], False
-            if (m := _OPEN.search(t)): keep, t, inside = keep + t[:m.start()], t[m.end():], True
-            else: keep, t = keep + t, ''
-        # ...and a tag cut off at a step's end opens the block the next step goes on with
-        from .selfclose import _TAG_STUB
-        if not inside and (m := _TAG_STUB.search(keep)): keep, inside = keep[:m.start()], True
-        if keep.strip(): out.append({**s, 'text': keep})
-    return out
 
 
 def unsaid(text: str, steps: list) -> str:
@@ -154,7 +126,6 @@ def _said(steps: list, body: str = '', seen: set = None) -> list:
     """A turn's steps with its words cleaned (clean) - and a step that says only what the turn's answer says, or nothing, or is machinery, left
     out; each message's opener once (said_once, `seen`: the openers the turn has said - the answer's own read against them after)."""
     out, seen = [], set() if seen is None else seen
-    steps = _unsummarized(steps)
     ps, fb = {_flat(p) for p in _PARA.split(body)}, _flat(body)
     for s in steps:
         if machinery(s): continue
@@ -167,7 +138,7 @@ def _said(steps: list, body: str = '', seen: set = None) -> list:
         # answer joined them - each paragraph drawn twice, the answer's opener cut as "said already"): a paragraph of a step the answer holds
         # - one of its paragraphs, or a longer run of its words (a message cut mid-word by a line he typed) - is left out, and is no opener seen
         if not (w := '\n\n'.join(p for p in _PARA.split(clean(s.get('text'))) if (f := _flat(p)) and not (f in ps or len(f) >= _RUN and f in fb))): continue
-        # ...and a message the turn already said, word for word, is drawn once (walk 11: one sentence sent as two messages around end_turn)
+        # ...and a message the turn already said, word for word, is drawn once (walk 11: one sentence sent as two messages)
         if (f := ' '.join(w.split())) in seen: continue
         out.append({**s, 'text': said_once(w, seen)}); seen.add(f)
     return out
@@ -391,11 +362,10 @@ START_BY_WRITING = 'Write to the agent below and it starts.'
 # ...AND A LINE THAT CANNOT REACH THE TURN AT WORK SAYS SO (design round 3, 2026-11-18: "sign up yourself" sat 13 minutes behind a turn, unsaid)
 LATER = 'This agent takes no words while it works - it reads this when its turn ends.'
 TOOK_BACK = 'Asked for the sign-in details, then took that back: a sign-in is done on the page, never in the chat.'
-def take_back(store, tid: int, said: str = None, why: str = '', since: float = 0., ahead: bool = False) -> None:
-    """AN ANSWER THAT WAS ONLY A STEP ON THE WAY IS A STEP OF THE WORK, NEVER AN ANSWER (the recorded sign-in walks, 2026-11-11): one its agent
-    is made to take back - it asked him for the password, was woken to open the sign-in page instead, and the ask stood in the chat above the
-    page it opened - and one that only handed Taskuary a sign-in the saved one then did ("once you have signed in..." over a sign-in nobody
-    was asked for; `why`: the line that says what happened instead, `since`: only an answer filed from then on). Marked by the answer's own
+def take_back(store, tid: int, why: str = '', since: float = 0., ahead: bool = False) -> None:
+    """AN ANSWER THAT WAS ONLY A STEP ON THE WAY IS A STEP OF THE WORK, NEVER AN ANSWER (the recorded sign-in walks, 2026-11-11): one that only
+    handed Taskuary a sign-in the saved one then did ("once you have signed in..." over a sign-in nobody was asked for; `why`: the line that
+    says what happened instead, `since`: only an answer filed from then on). Marked by the answer's own
     row - or, read before that row is filed, as the next answer after the newest row - and drawn by `items` as that turn's work with one
     line in place of the words, the turn that goes on under it.
     `ahead`: the answer filed from `since` on is taken back even where it is not filed yet (the next one to be), and a later call says how
@@ -408,11 +378,9 @@ def take_back(store, tid: int, said: str = None, why: str = '', since: float = 0
         rows = store.list_comments(int(tid), internal=True)
         c = next((c for c in reversed(rows) if c.get('ActorType') == ASSISTANT_TYPE), None)
         nxt = f">{max((r['CommentId'] for r in rows), default=0)}"
-        if said is None:
-            filed = bool(c) and ep(c['CreatedAt']) >= since - 1
-            if not filed and not ahead: return
-            ref = str(c['CommentId']) if filed else nxt
-        else: ref = str(c['CommentId']) if c and str(c.get('Body') or '')[:4000] == said[:4000] else nxt
+        filed = bool(c) and ep(c['CreatedAt']) >= since - 1
+        if not filed and not ahead: return
+        ref = str(c['CommentId']) if filed else nxt
         store._exec('INSERT OR IGNORE INTO heard (TaskId,Kind,Ref,At,Grp,Seq,Sid) VALUES (?,?,?,?,?,?,?)', (int(tid), 'back', ref, time.time(), 0, 0, why))
         if ahead and why: store._exec("UPDATE heard SET Sid=? WHERE TaskId=? AND Kind='back' AND (Ref=? OR (Ref LIKE '>%' AND At>=?))", (why, int(tid), ref, since - 1))
         store._exec(CHAT_MOVED, (int(tid),))
@@ -567,8 +535,8 @@ def acp_steps(updates: list) -> list:
         # ...each new step keeps its update's exact clock (`_t`, record_update): a stamp to the millisecond put the words said right after his
         # press, in the press's own millisecond, ABOVE it - the ledger's hand-over time is finer (a CI runner, 2026-11-12)
         if u.get('_t'): [x.setdefault('_t', u['_t']) for x in out[n0:]]
-    # ...AND WHAT IS SAID READS AS THE OWNER READS IT (the ACP rows, 2026-11-23: words now stream into their own row, and an agent with no
-    # end_turn tool still writes Taskuary's [[TASKUARY-...]] marks into its message): the app's own marks are cut, a mark still arriving
+    # ...AND WHAT IS SAID READS AS THE OWNER READS IT (the ACP rows, 2026-11-23: words now stream into their own row, and an agent with none of
+    # Taskuary's tools writes its [[TASKUARY-...]] marks into its message): the app's own marks are cut, a mark still arriving
     # is cut from its opening brackets, and a row left empty goes
     from .selfclose import for_screen
     from .sessionrecord import did
@@ -716,7 +684,7 @@ def flow_breaks(got: dict, was: dict = None) -> list:
     # d
     for x in xs:
         k = x['kind']
-        if (k == 'turn' and not live(x) and not (x.get('text') or x.get('steps') or x.get('cards') or x.get('fail') or x.get('summary'))
+        if (k == 'turn' and not live(x) and not (x.get('text') or x.get('steps') or x.get('cards') or x.get('fail'))
                 or k == 'line' and not (str(x.get('text') or '').strip() or x.get('files'))
                 or k == 'arrival' and not (str(x.get('words') or '').strip() or x.get('files') or x.get('head'))
                 or k in ('note', 'press') and not str(x.get('text') or '').strip()): say(f'd: {x["id"]} is drawn empty')

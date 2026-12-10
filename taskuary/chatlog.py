@@ -501,10 +501,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             from .conversation import _said
             x['steps'] = _said(x['steps'])          # ...each message's opener said once
             x.pop('text', None)
-            # ...and one taken back (took_back) says so as its step: its words and their summary are no answer
-            if any(s.get('took') for s in x['steps']): x.pop('summary', None)
-            # ...nor one filed under a card that waits (its words kept with it, waits_from): its summary would say them beside the card
-            if kept.get(r['Id']): x.pop('summary', None)
+            x.pop('summary', None)                  # ...and what a turn before 2026-12-09 kept of its end is drawn nowhere
             # ...AND ITS CARDS WHERE IT RAISED THEM (the owner, 2026-12-01: "just cards should show where the agent needs the user"), at work and
             # after alike: each after the step it came after in the log (`after`, None before them all) - nothing moves when the turn ends or
             # goes on writing under it after his press
@@ -514,15 +511,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
             x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
-            # ...and the gist of how the turn ended (`summary`, filed with its answer) is held with its words while its own card waits
-            if any(k['Id'] == w for k in ks): x.pop('summary', None)
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything) - nor yet one whose
             # every word was written under a card that waits: it stands once he settles it (waits_from)
-            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('summary') or x.get('fail')): continue
+            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
     from .origin import QUIET_LINE, quiet
@@ -625,7 +620,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         top = (store._one('SELECT MAX(At) AS a FROM chatlog WHERE TaskId=? AND Parent IS NULL', (tid,)) or {}).get('a') or 0
         have = _keys(store, tid, [f'p:{r}' for r in presses])
         presses = {r: m for r, m in presses.items() if f'p:{r}' in have or _when(m['createdAt']) >= top}
-    # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took - none, a wake of its own
+    # ...WHY A TURN BEGAN is kept on its row (data, drawn nowhere): the lines, messages and presses this hand-over took
     why = {k: [r for kk, r in new if kk == k] for k in ('line', 'mail', 'press') if any(kk == k for kk, _ in new)}
     # ...the turn his lines were heard for at a press is the one that now begins (ahead, below): it takes them already heard
     # ...AND SO IS THE PART OF A TURN THAT WENT ON UNDER HIS LINE AND DID NOTHING THERE (_goes_on; the evals' frames, 2026-12-04: a turn held at
@@ -834,46 +829,6 @@ def ran(store, tid: int) -> None:
     turnend.begin(store, tid, key, {**head, 'road': 'run', 'ended': ft['ended'], 'text': ft['text']} if ft['state'] == 'done' else {**head, 'road': 'run'}, state=ft['state'], src=f'run:{tid}')
     for i, s in enumerate(ft['steps'][skip:], skip): put(store, tid, 'step', f'{key}:s{i}', s, parent=key)
     if ft['state'] == 'done' and (t := _row(store, tid, key)): said_rest(store, tid, t['Id'], ft['text'], ft['ended'])
-
-
-@_safe
-def summarized(store, tid: int, body: str) -> None:
-    "A turn's summary (what it was about, what it did, what is left on him) filed after its answer: kept on that turn's own row."
-    try: sm = json.loads(body or '')
-    except ValueError: return
-    with store.lock:
-        t = store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND Body LIKE '%\"answer\"%' ORDER BY Id DESC LIMIT 1",
-                             (int(tid),)).fetchone()
-    if t: update(store, tid, t['Key'], summary=sm)
-
-
-KEPT_WAITS = 'w'                 # left_on_him's mark: settled as waiting, not yet said
-def left_on_him(store, tid: int, out: list, ask: dict = None, letters: str = None) -> None:
-    """"FOR YOU TO DO" IS THE TURN'S OWN, SAID ONCE AND KEPT (design round 5, I3, the owner's): whether a finished turn says what it left on him
-    (its summary's `on_you`) is settled the first read that can - its summary filed, its own question, letters and cards pressed, or his line
-    under it - and written on THAT turn's row (`on_you_kept`), never changed after: never grown above his reply, never moved to a later turn,
-    not said again where the turn before said the same. It stands at that turn's foot, under its cards."""
-    said = None
-    for i, x in enumerate(out):
-        if x['kind'] != 'turn' or x.get('state') in LIVE: continue
-        sm = x.get('summary') or {}
-        # ...A TURN THAT RAISED CARDS HAS THEM SAY WHAT IS ON HIM (DESIGN-FINAL 4b, facts from the app): each card, its "1 of 2" and its "Sent"
-        # are the app's, true as they stand - the agent's "Press Send on the notes" outlived both presses (the real-Claude walk, 2026-11-19)
-        mine = [str(s) for s in sm.get('on_you') or [] if str(s).strip()] if not sm.get('nothing_left') and not x.get('cards') else []
-        was = x.get('on_you_kept')
-        if was in (None, KEPT_WAITS):
-            waits = (ask and ask.get('turn') == x['id']) or letters == x['id'] or any(c.get('status') == 'pending' for c in x.get('cards') or [])
-            under = any(y['kind'] in ('line', 'arrival') for y in out[i + 1:])
-            if waits and not under:
-                if was is None: update(store, tid, x['id'], on_you_kept=KEPT_WAITS); x['on_you_kept'] = KEPT_WAITS      # ...this read's item as the next read's
-                continue
-            if not sm and len(out) == i + 1: continue
-            # ...SETTLED FROM WHAT IS STILL OWED (the real walk, 2026-11-19: "Press Send on the notes to Erin and Marcus" drawn under one sent and
-            # one not-sent card): a turn that waited on his press or answer left THAT on him - its cards and question say it, and once they are
-            # settled nothing of it is owed; its to-do is never drawn late over what is done
-            was = '1' if mine and mine != said and not waits and was != KEPT_WAITS else ''
-            update(store, tid, x['id'], on_you_kept=was); x['on_you_kept'] = was
-        if was and was != KEPT_WAITS: x['on_you'], said = True, mine
 
 
 @_safe
@@ -2196,7 +2151,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     `asking` (in the turn that asked), `queue` (the line of cards), `hold`, `letters` (the turn whose letter waits), `idle`
     (why nothing started), and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
     what came in under it still waits by the box (came_in writes it at the foot once nothing works)."""
-    from . import card, cardqueue, codingchat, general, origin, outputs, taskstate
+    from . import cardqueue, codingchat, general, origin, outputs, taskstate
     from .conversation import LATER, START_BY_WRITING, came, ep, stamp, _mail
     from .general import WAITING_TYPE
     task = store.get_task(tid) or {'TaskId': tid}
@@ -2246,21 +2201,9 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         # ...a plain question only: a chooser's picks and a sign-in's or a hand-over's own line are drawn whatever the turn said
         mine = not ask.get('choices') and ask.get('ask', 'question') == 'question' and said(on)
         ask = {**ask, 'turn': on['id'], **({'said': True} if at or mine else {})}
-    # ...A SUMMARY KEPT UNDER A CARD THAT WAITED DRAWS NOTHING (agenttools end_turn, `held`): its facts stay on the turn's row, its words off the chat
-    for t in turns:
-        if isinstance(t.get('summary'), dict) and t['summary'].get('held'): t['summary'] = {k: v for k, v in t['summary'].items() if k not in ('about', 'did', 'on_you', 'name')}
-    # ...AND WHAT WAITS ON HIM IS THE MOVE, ONE RULE: no Try again a turn's summary asked for stands where the move is his - under its own
-    # question (the walk, 2026-11-21: a two-way question with only "Try again" under it, which answered neither), beside a card that waits, a
-    # failed one's own Try again too (walk 28: a turn's Try again stood under a failed post, and re-ran the turn, never the post), or under a
-    # turn that left steps on him (a replay, 2026-12-09: it ended on "once you apply it, I go on", and Try again would run the blocked work again)
-    for t in turns:
-        if isinstance(sm := t.get('summary'), dict) and sm.get('retry') and ((ask or {}).get('turn') == t['id'] or any(str(o).strip() for o in sm.get('on_you') or [])
-                                                                             or card.waiting(store, tid, asks=False)):
-            t['summary'] = {k: v for k, v in sm.items() if k != 'retry'}
     # ...the turn whose letter waits for his Send (the page hangs the letters' block there), never one at work
     letters = next((x['id'] for x in reversed(turns) if x.get('state') not in LIVE
                     and any(c.get('status') == 'pending' and c.get('what') in (*DRAFTS, 'slot') for c in x.get('cards') or [])), None)
-    left_on_him(store, tid, out, ask, letters)
     lv = codingchat._live(tid)
     now = bool(at_work and pend and lv is not None and getattr(lv, 'steerable', lambda: False)())
     later = LATER if at_work and any(p['kind'] == 'line' for p in pend) and not getattr(live, 'hears_mid_turn', lambda: True)() else ''

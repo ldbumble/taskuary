@@ -984,7 +984,7 @@ def finish(store, task_id: int, rep: dict, run_id: int = None, actor: str = 'age
     # The terminal and report are already closed at this point: the task's status says so before its reply is raised - it used to
     # remain `in_progress` with no live agent while a writer drafted it. A pending review is durable, so `waiting` is honest.
     # THE CLOSE-OUT IS THE AGENT'S CARD (the owner, 2026-11-27: "only the agent raises cards"): raised here once the agent had gone, it is now
-    # its own ask (propose kind git, how merge or close - proposals.closing), told as a fact at its turn's end (end_turn: owed_closeout)
+    # its own ask (propose kind git, how merge or close - proposals.closing)
     from . import proposals
     # ...and its emails (slots.py): `done` supersedes every pending draft, so a run that leaves some owed waits instead
     from . import slots

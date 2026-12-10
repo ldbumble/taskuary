@@ -74,7 +74,7 @@ def failed(r: dict) -> bool:
 
 
 def press_failed(r: dict) -> bool:
-    """His press ran and did not go, as its agent is woken on it (general.failed): an act settled with its error, or a card still standing whose
+    """His press ran and did not go, as its agent hears it (general.wake_on_press): an act settled with its error, or a card still standing whose
     act failed or whose Send did not go, or may not have. A held step's (shellgate's FAILED / NOT_RUN) is told by its own road."""
     s = r.get('Status')
     return r.get('Kind') == 'action' and s == 'superseded' and bool(r.get('ActError')) or s == 'pending' and (
@@ -659,50 +659,6 @@ def settled(store, tid, since: str = '') -> list:
     return [{**c, 'did': did(store, c)} for c in (of_review(store, r) for r in rows if cq.in_line({**r, 'Status': 'pending', 'DecideNote': None}))]
 
 
-# A PRESS WHOSE END IS THE ACT ITSELF - A SEND - WAKES NOBODY (the owner, said ~40 times): the agent goes on where a step of its OWN follows,
-# which it gave as the card's `then` when it raised it, or where its job is still unmet (unmet). That last reads end_turn's nothing_left, whose
-# field text says met counts the press as shown: a trim of that text once made every Send wake it to say it went (d6e6a670a)
-def then_of(c) -> str:
-    "The agent's own step after his press on card `c` - a review row (NextStep) or the landing question's proposal (then) - '' for none."
-    return ' '.join(str((c or {}).get('NextStep') or (c or {}).get('then') or '').split())
-
-
-# ...AND AN ACT TASKUARY CONFIRMED NEEDS NO CHECK OF THE AGENT'S (the owner's written OK, 2026-11-25: "Yes, change the rule"): every caller is a
-# press that went - posted, sent, pushed - so a `then` that only does what that press already did is satisfied by it. Told by the card's own
-# record, never by reading the words for meaning: a `then` naming the to-do this card does (`todo`, which its press ticks - went) wakes nobody
-def carries_on(c, store=None, tid=None) -> bool:
-    """Whether his confirmed press on card `c` (a review row, or the landing question's proposal of task `tid`) wakes its agent: for a next act
-    of its own, or for the job its last turn left unmet (unmet). Asked once nothing of the task waits for his press (cardqueue.row_over)."""
-    # ...HIS ANSWERS TO ITS QUESTIONS ARE ITS TO GO ON WITH (locked rule 4: his answer reaches the agent once) - a questions card names no `then`
-    from .proposals import ASKS
-    if (c or {}).get('Kind') == 'action' and _p(c).get('action') == ASKS: return True
-    if store is not None and unmet(store, tid or (c or {}).get('TaskId')): return True
-    if not (then := then_of(c).casefold()): return False
-    if store is None or not (c or {}).get('ReviewId'): return True
-    own = [i for i in store.task_checklist(int(c['TaskId'])) if i['id'] in _todos(store, c['ReviewId'])]
-    return not any(re.search(rf'(?<!\w){re.escape(i["id"].casefold())}(?!\w)', then) or ' '.join(i['text'].split()).casefold() in then for i in own)
-
-
-# ...AND WHAT WAKES IT IS THE JOB, NOT THE CARD (the owner's written OK, 2026-12-02: "the card is not waking the agent but the job is.. if job is
-# to respond to email and it creates draft then you hit send nothing should happen after. If we went on side quest, it should go back and wake
-# up until complete"): his routine's posts were owed, he asked a side quest first, its card was pressed with no `then`, and nobody woke. The
-# turn's own stored end says whether the job is met (end_turn's nothing_left: met once the cards it raised are pressed as shown) - read, never judged
-def met(store, tid, since: str = ''):
-    "What task `tid`'s agent's last turn said of its goal (end_turn's nothing_left), since `since`: True met, False not, None unsaid."
-    from . import general
-    if not tid: return None
-    last, summ = general._last_said(store, int(tid))
-    if not isinstance(summ, dict) or not isinstance(summ.get('nothing_left'), bool) or str((last or {}).get('CreatedAt') or '') < since: return None
-    return summ['nothing_left']
-def unmet(store, tid) -> bool:
-    """Did task `tid`'s agent's last turn end with its goal not met, with no turn of it at work now? Said so by the turn (met) - or never said,
-    because a restart cut it (walk 7b, 2026-12-03: held at its card through a restart, his press then ran the act and nobody was woken - the
-    turn that was to go on with the call's answer was gone): a turn cut before its end left its job unmet (locked rules 3 and 7)."""
-    from . import general, taskstate
-    if taskstate.working(store, int(tid)): return False
-    return met(store, tid) is False or general.cut_turn(store, tid)
-
-
 FOUND_MAX = 1200                 # ...what an agent found before a card: a few sentences
 
 
@@ -755,9 +711,8 @@ def _standing(store, tid) -> tuple:
 
 
 @contextmanager
-def raising(store, tid, then, todo=None, found: str = '', sources=None):
-    """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
-    landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went).
+def raising(store, tid, todo=None, found: str = '', sources=None):
+    """Run a call that raises cards on task `tid`. `todo`: the task's to-do the cards it raised or rewrote do (went).
     `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
     put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
     card it raised."""
@@ -769,20 +724,12 @@ def raising(store, tid, then, todo=None, found: str = '', sources=None):
         if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
         elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
         for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))
-    then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
-    for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
-        # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way
-        # (workstreams.move_card) - and keeps it: cleared here, his Approve moved the task and woke nobody, the email owed (walk 25)
-        if rid not in was[0] and then_of(store.get_review(rid)): continue
-        store.set_review_next_step(rid, then)
-        if todo: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
-    if now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'then', then)
+    for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if todo else ():
+        store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
 
 
-# THE PRESS'S RECORD IS TASKUARY'S, NEVER A TURN OF THE AGENT'S (the owner: "wake only for a real next step"; walk 22, 2026-11-25: every card
-# carried `then: "mark the to-do complete"`, so every Send woke its agent to tick a box and say under the card what the card already said).
-# A card names the to-do it does as it is raised (`todo`, raising); the to-do is ticked by plain code once every card raised for it has gone -
+# THE PRESS'S RECORD IS TASKUARY'S, NEVER A TURN OF THE AGENT'S. A card names the to-do it does as it is raised (`todo`, raising); the to-do is ticked by plain code once every card raised for it has gone -
 # every kind of card, by the one door a press that went passes (verdicts.decide; cardqueue.done for an act handed to the browser)
 FULFILS = 'fulfils'
 def _todos(store, rid) -> set:

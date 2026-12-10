@@ -148,7 +148,7 @@ def _save(store, tid: int, r: dict):
     from . import chatlog                           # ...its card's row written as the record changes (chatlog._land_row), never at a read
     chatlog.advance_soon(store, int(tid))
 def keep(store, tid: int, k: str, v: str):
-    "What the landing question just raised carries from its call (card.raising): `then`, the agent's own step after his press; `found` - '' for none."
+    "What the landing question just raised carries from its call (card.raising): `found`, what its agent found before it - '' for none."
     if (r := record(store, tid)).get('proposal'):
         r['proposal'] = {**{x: y for x, y in r['proposal'].items() if x != k}, **({k: v} if v else {})}; _save(store, tid, r)
 
@@ -765,17 +765,12 @@ def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
     _save(store, tid, r)
     store.add_comment(tid, actor, 'human', said_)
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
-    # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
-    # approve the agent continues and says what it did and what the next steps are")
-    _went(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
+    # ...AND ITS AGENT HEARS IT: the answer of the call held at the question (_hand_back); that call gone, his press wakes it once, once no
+    # card of the task waits - else it is said with its next turn
+    from . import cardqueue, events
+    text = f"{said_} The owner pressed {HOW[how]} on your branch."
+    _hand_back(store, tid, text) if cardqueue.row_over(store, tid) else events.note(store, int(tid), text)
     return {'ok': True, 'how': how, 'says': said_, **extra}
-
-
-def _went(store, tid, text):
-    "What his press landed, to the agent: woken only where its proposal named a step of its own after it or its job is unmet (card.carries_on), else said in its next turn."
-    from . import card, events
-    if card.carries_on(record(store, tid).get('proposal'), store, tid): return _hand_back(store, tid, text)     # at work or at rest (general.approved)
-    events.note(store, int(tid), text)
 
 
 def _pr(store, tid, s, actor) -> dict:

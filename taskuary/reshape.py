@@ -230,17 +230,8 @@ def merge_tasks(store, src: int, dst: int, actor: str = 'owner') -> dict:
 
 
 def agent_result(store, tid) -> tuple[str, list]:
-    """What the task's agent left, as plain text: its newest turn summary (what it did, what it left on the owner), else its newest
-    answer cut short - and the words of each unsent draft. Never its transcript."""
+    "What the task's agent left, as plain text: its newest answer cut short - and the words of each unsent draft. Never its transcript."
     from . import general, verdicts
-    summ = list(general.turn_summaries(store, tid).values())
-    s = summ[-1] if summ and isinstance(summ[-1], dict) else None
-    if s:
-        from .taskstate import said, standing
-        st = standing(store, tid)                          # ...where it stands now: a press of his since is newer than those words
-        result = ' '.join(x for x in [str(s.get('did') or ''), f'Now {said(st)}.' if st['waits_on'] in ('you', 'them') else ''] if x)
-    else:
-        last = next((c for c in reversed(store.list_comments(tid, internal=True)) if c.get('ActorType') == general.ASSISTANT_TYPE), None)
-        result = str((last or {}).get('Body') or '')[:1500]
+    result = str((general._last_said(store, tid) or {}).get('Body') or '')[:1500]
     drafts = [str((store.get_review(r['rid']) or {}).get('DraftText') or '') for r in verdicts.unsent(store, tid) if r['kind'] != 'action']
     return result.strip(), [d for d in drafts if d.strip()]

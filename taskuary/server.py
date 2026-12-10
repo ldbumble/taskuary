@@ -6367,12 +6367,12 @@ class AgentFile(BaseModel): name: str; data: str = ''; attachment: int | None = 
 class AgentReplyBody(BaseModel):
     task_id: int; text: str = ''; agent: str = 'agent'; files: list[AgentFile] = []; follow_up: bool = False; to: str = ''; answers: int | None = None
     # ...who hears it, the agent's call (2026-11-06): the sender alone, or who else is copied - and its note to him (wrapup.agent_reply)
-    only: bool = False; cc: list[str] | None = None; why: str = ''; then: str | None = None; mailbox: str = ''
+    only: bool = False; cc: list[str] | None = None; why: str = ''; mailbox: str = ''
 
-def _raising(tid: int, then: str | None):
-    "`taskuary --reply/--draft --then`: the card it writes keeps the agent's own step after his press (card.raising); a tool's own call says it there."
+def _raising(tid: int):
+    "`taskuary --reply/--draft`: the card it writes is put in his chat as the agent's own call raises one (card.raising)."
     from . import card
-    return contextlib.nullcontext() if then is None else card.raising(store, tid, then)
+    return card.raising(store, tid, None)
 
 def _agent_files(files, tid: int):
     "(name, bytes[, attachment id]) of each file an agent hands over - a mail's file only when it is on this task's own mail (agenttools.mail_file)."
@@ -6396,13 +6396,13 @@ def agent_reply(body: AgentReplyBody, request: Request):
     from . import wrapup
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    with _raising(body.task_id, body.then):
+    with _raising(body.task_id):
         return wrapup.agent_reply(store, body.task_id, body.text, body.agent, files=_agent_files(body.files, body.task_id), follow_up=body.follow_up, to=body.to,
                                   answers=body.answers, only=body.only, cc=body.cc, why=body.why, mailbox=body.mailbox)
 
 class AgentDraftBody(BaseModel):
     task_id: int; text: str; to: str | list[str] = ''; subject: str = ''; slot: str = ''; agent: str = 'agent'; files: list[AgentFile] = []; cc: list[str] = []
-    mailbox: str = ''; guessed: list[str] = []; then: str | None = None; replaces: bool = False; bcc: list[str] = []
+    mailbox: str = ''; guessed: list[str] = []; replaces: bool = False; bcc: list[str] = []
 
 @app.post('/api/agent/draft')
 def agent_draft(body: AgentDraftBody, request: Request):
@@ -6412,7 +6412,7 @@ def agent_draft(body: AgentDraftBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     from . import wrapup
     files = _agent_files(body.files, body.task_id)
-    with _raising(body.task_id, body.then), store.one_poke():     # ...the card and its files wake the screen once (wrapup.agent_reply)
+    with _raising(body.task_id), store.one_poke():     # ...the card and its files wake the screen once (wrapup.agent_reply)
         out = slots.draft(store, body.task_id, body.text, body.to, body.subject, body.slot, body.agent, cc=body.cc, bcc=body.bcc, mailbox=body.mailbox, guessed=body.guessed, carries=files, replaces=body.replaces)
         if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
     return {**out, **wrapup.carries(store, out['review_id'])} if out.get('ok') and out.get('review_id') else out
@@ -7097,7 +7097,9 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     holds = any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
                 for m in ms if (n := named(m)))
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
-    try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
+    # ...and so does any call made while a card of its task waits: it waits at its call until that card is settled (agenttools.wait_turn)
+    parks = holds or any(named(m) for m in ms) and agenttools.front(store, task) is not None
+    try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if parks else None
     finally:
         if tok is not None: agenttools.GIVEN.reset(tok)
     events = lambda xs: ''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in xs)

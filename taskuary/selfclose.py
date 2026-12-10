@@ -311,7 +311,7 @@ def guidance(store) -> str:
     "What every agent is told about how to work: AGENTS.md as the owner keeps it, cut at AGENTS_CHARS - the shipped text when it is empty, never none"
     return flat(store.doc(AGENTS_DOC) or '')[:AGENTS_CHARS].strip() or ONE_SENTENCE
 # ...and the one rule beside it, which is security: a secret found in his files goes out only on his press (the walk, 2026-11-04)
-SECRET_LINE = "Your answer, steps and summary are shown and kept in logs; a login or secret from the owner's files is kept out of them, in only the draft that needs it."
+SECRET_LINE = "Your answer and steps are shown and kept in logs; a login or secret from the owner's files is kept out of them, in only the draft that needs it."
 # ...and WHERE THE OWNER CLOSES IT (no CHAT_LINE: nobody wrote in, or the owner keeps the task to finish): the agent said "I couldn't
 # close the task from here", a failure over finished work (the desktop stress test, 2026-11-03). It is told whose press the close is
 # ...and ONE ANSWER TO "DID IT CLOSE": none of an agent's steps closes the task (the owner, 2026-11-16, "straight up lying": a coding agent ran
@@ -333,75 +333,6 @@ REPLY_LINE = (f'REPLYING FOR THE OWNER: the answer the person who asked will get
               f'folder, or one under ATTACHED FILES. Who hears it is yours to decide, in the opening '
               f'marker, each optional: [[TASKUARY-REPLY answers=<the mail number it replies to, when an earlier one> only=yes (its sender '
               f'alone, nobody copied) cc="<who else is copied, instead of the thread>" why="<one line: why it goes to whom it goes>"]].')
-
-
-# ...and EVERY TURN ENDS WITH WHERE THE OWNER STANDS (Task 3.4, 2026-11-04): the general agent's one goal is to get the owner to done, so
-# each turn closes on a block the page draws as three parts - what the task wants, what the agent did, what is on the owner (the parser
-# is Task 3.5's). Not `SUMMARY:`, which the brief already uses as the task-summary label.
-SUMMARY_OPEN, SUMMARY_CLOSE = '[[TASKUARY-SUMMARY]]', '[[/TASKUARY-SUMMARY]]'
-SUMMARY_LINE = (f'ENDING EVERY TURN: {SUMMARY_OPEN}{{"name": "<the task in three to six words>", "about": "<two or three sentences: which '
-                f'conversation, who asked, for whom>", "did": "<the result itself first (the path, link, figure or name), then what you did; any '
-                f'part unmet or unchecked>", "on_you": ["<an owner-only step no card or question carries, with why>"], "nothing_left": <the goal '
-                f'is met once the cards you raised are pressed as shown>, "answer_is_result": <your words above are what was asked>, "retry": <another try may work>}}{SUMMARY_CLOSE} - valid JSON, "you" to the owner. When his newest message corrects you: '
-                f'"corrections": [{{"kind": "redraft" (his words for the draft) or "ask" (the task was misread), "review": <the draft\'s id or '
-                f'null>, "said": "<the correction, in his words>"}}], never shown.')
-_SUMMARY_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\](.*?)\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I | re.S)
-# ...and one that never closed: a live line is cut to 300-400 characters before it is drawn (agents.py), and a turn can end without
-# the closing tag - the opening tag through to the end goes, and so does a tag cut off part-way at the very end ("[[TASKUA")
-_SUMMARY_CUT = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\].*\Z', re.I | re.S)
-_SUMMARY_TAGS = re.compile(r'\[\[\s*/?\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
-_TAG_STUB = re.compile('(?:' + '|'.join(re.escape(SUMMARY_OPEN[:k]) for k in range(len(SUMMARY_OPEN) - 1, 2, -1)) + r')\s*\Z', re.I)
-def without_summary(text: str) -> str:
-    "`text` with every summary block, an unclosed one and a cut-off tag at its end taken out."
-    return _TAG_STUB.sub('', _SUMMARY_CUT.sub('', _SUMMARY_RE.sub('', str(text or ''))))
-
-
-def summary_marker(text: str, letters=()) -> tuple:
-    """(text with every summary block taken out, {about, did, on_you, nothing_left}) - the dict None when it wrote none, or none that
-    reads as JSON or says nothing. The block comes out either way, closed or not: a broken one is Taskuary's plumbing, never words for
-    the owner - unless it was all the answer said, when its words are kept without the tags. `on_you` is there only when the agent
-    gave a list: a summary without one leaves the owner's steps as they are. `letters`: the pending drafts' bodies, each of their
-    lines said as SEE_DRAFT (without_letters) before the fields are cut to size."""
-    t = str(text or ''); m = _SUMMARY_RE.search(t)
-    if not m and not _SUMMARY_CUT.search(t): return text, None
-    rest, bare = without_summary(t).strip(), lambda: (rest or _SUMMARY_TAGS.sub('', t).strip(), None)
-    if not m: return bare()
-    # ...read however the model wrapped it: Gemini and Claude behind a gateway put a ```json fence inside the tags (llm.json_of)
-    from .llm import json_of
-    try: j = json_of(m.group(1))
-    except ValueError: return bare()
-    if not isinstance(j, dict): return bare()
-    # ...cut on a sentence, never mid-word: a step cut at 200 characters read "then ask me again and." under the answer (2026-11-16)
-    from .store import ON_YOU_MAX, by_sentence
-    flat = lambda x, n: by_sentence(without_letters(' '.join(str(x or '').split()), letters), n)
-    out = {'about': flat(j.get('about'), 600), 'did': flat(j.get('did'), 600)}
-    # ...whether the job is met only as it said it: a summary silent on it is unknown, never "unmet" - that wakes its agent at his press (card.unmet)
-    if isinstance(j.get('nothing_left'), bool): out['nothing_left'] = j['nothing_left']
-    if (name := ' '.join(str(j.get('name') or '').split())[:80]): out['name'] = name
-    # ...and the agent's own say on whether its prose is the deliverable (GeneralWorkspace: agentSummary.answerShown) - kept only when it said
-    if isinstance(j.get('answer_is_result'), bool): out['answer_is_result'] = j['answer_is_result']
-    # ...and that what stopped it is worth another go: the page draws Try again under the turn (GeneralWorkspace), his press the go-ahead
-    if j.get('retry') is True: out['retry'] = True
-    # ...and that it ended under a card that waits (agenttools end_turn): kept, never drawn (chatlog.read)
-    if j.get('held') is True: out['held'] = True
-    if isinstance(j.get('on_you'), list): out['on_you'] = list(dict.fromkeys(x for x in (flat(o, ON_YOU_MAX) for o in j['on_you'] if isinstance(o, str)) if x))[:6]
-    if cs := [{'kind': c['kind'], 'review': c['review'] if isinstance(c.get('review'), int) else None, 'said': ' '.join(c['said'].split())[:1000]}
-              for c in j.get('corrections') or [] if isinstance(c, dict) and c.get('kind') in ('redraft', 'ask') and isinstance(c.get('said'), str) and c['said'].strip()]:
-        out['corrections'] = cs[:6]
-    # ...and the turn's check-back (general.CHECK_BACK_LINE): taken off the summary, never drawn
-    if isinstance(c := j.get('check_back'), dict) and isinstance(c.get('what'), str) and c['what'].strip(): out['check_back'] = c
-    return (rest, out) if out['about'] or out['did'] or out.get('on_you') else bare()
-
-
-# ...and never a second copy of the letter (the owner, 2026-11-04): what goes to the sender - a login in it above all - lives in the draft
-# only, never kept again in the summary or the On you list. A line of a pending letter found in it is said as SEE_DRAFT. Short lines
-# ("Hi Gail,") are left alone: they carry nothing a summary could leak, and swapping them would garble its own words
-SEE_DRAFT = '(see the drafted reply)'
-def without_letters(s: str, letters=()) -> str:
-    "`s` with every line (12+ characters) of the `letters` in it said as SEE_DRAFT, longest first."
-    lines = sorted({x for l in letters or () for x in (' '.join(r.split()) for r in str(l or '').splitlines()) if len(x) >= 12}, key=len, reverse=True)
-    for x in lines: s = s.replace(x, SEE_DRAFT)
-    return s
 
 
 def reply_marker(text: str) -> tuple:
@@ -552,7 +483,7 @@ def tick_markers(text: str) -> tuple:
 # ...and the question is plain words, answered in the box under it (the owner, 2026-11-03): option chips are only for a CLI's own
 # question tool or its on-screen chooser, so the line no longer offers `| choice | choice` - and one written anyway stays text.
 # ...and A QUESTION, NEVER PERMISSION (the agent walk, 2026-11-10): "cannot continue without their answer" read as leave to ask "shall I send
-# it?" over the Send card that already asks it, while the summary line said the card IS the confirmation - the two now say one thing
+# it?" over the Send card that already asks it
 ASK_MARKER = '[[TASKUARY-ASK]]'
 _ASK_RE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?\s*(.*)', re.I | re.S)
 ASK_LINE = (f'ASKING THE OWNER: {ASK_MARKER} on its own line at the end of the reply marks the question above it as one you wait on him '
@@ -612,10 +543,9 @@ def for_screen(text: str) -> str:
     once, as the answer. A CLI's final text streams in as a progress line too, so the box drew the markers and the answer twice
     (2026-10-15); a done line left in kept the last paragraph from matching the answer, so it was drawn twice again (walk 2026-10-29)."""
     # ...and no show line: its file is drawn under the answer, and left in it kept the answer drawn twice again (stress test 2026-11-02)
-    # ...and no summary block: it is the turn's three parts, drawn under the answer from the row it is filed as (Task 3.5)
-    # ...and a reply block still open - its close not streamed yet, or never written - to the end of the text, as a summary's is (walk 8,
-    # 2026-12-03: "[[TASKUARY-REPLY answers=6 only=yes ..." stood in the chat): the letter is its card's, never the chat's
-    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', without_summary(_REPLY_UNCLOSED.sub('', _REPLY_RE.sub('', without_ask(text))))))[0])[0])
+    # ...and a reply block still open - its close not streamed yet, or never written - to the end of the text (walk 8, 2026-12-03:
+    # "[[TASKUARY-REPLY answers=6 only=yes ..." stood in the chat): the letter is its card's, never the chat's
+    return unmark(show_markers(attach_markers(_DONE_LINE.sub('', _REPLY_UNCLOSED.sub('', _REPLY_RE.sub('', without_ask(text)))))[0])[0])
 
 
 _ASK_ONE = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\]\s*:?', re.I)
@@ -625,7 +555,7 @@ _ASK_TAIL = re.compile(r'\[\[\s*TASKUARY[-_ ]?ASK\s*\]\][^\n]*', re.I)          
 def ask_markers(text: str) -> tuple:
     """(cleaned reply, [(question, choices)]) - EVERY marker, in order (the owner, 2026-09-28: a regular agent's three
     questions reached the card as one; the first marker swallowed the rest as its own choices)."""
-    t = without_summary(str(text or ''))
+    t = str(text or '')
     cuts = [m for m in _ASK_TAIL.finditer(t)]
     if not cuts: return text, []
     asks, prev = [], 0
@@ -642,20 +572,18 @@ def ask_markers(text: str) -> tuple:
 
 def carried(earlier: str, last: str) -> str:
     """What the turn wrote FOR THE APP before its last message, which that message does not carry: a question (its paragraph and its marker),
-    a reply or draft block, a tick, attach, show, withdraw or done line - and its summary where the last message has none.
+    a reply or draft block, a tick, attach, show, withdraw or done line.
     The answer is the last message (acp.prompt); read off it alone, a question asked before one more tool call was never recorded, and the
     turn read "agent done" over it (the agent audit, 2026-11-22). One reader of markers (general._file) then reads them all."""
     e, out = str(earlier or ''), []
     held = lambda x: x.strip() and x.strip() not in str(last or '')
     for rx in (_REPLY_RE, _DRAFT_RE): out += [m.group(0) for m in rx.finditer(e) if held(m.group(0))]
-    if not _SUMMARY_RE.search(str(last or '')): out += [m.group(0) for m in _SUMMARY_RE.finditer(e)][-1:]
     for rx in (_ATTACH_RE, _SHOW_RE, _TICK_RE, _WITHDRAW_RE, _DONE_LINE):
         out += [m.group(0).strip() for m in rx.finditer(e) if held(m.group(0))]
     # ...a question: the marker's own line, and the paragraph above it where the marker stands bare (ASK_LINE: asked in its own words)
-    bare = without_summary(e)
-    for m in _ASK_LINE.finditer(bare):
+    for m in _ASK_LINE.finditer(e):
         asked = _ASK_ONE.sub('', m.group(0)).strip(' :\t')
-        above = '' if asked else (re.split(r'\n\s*\n', bare[:m.start()].strip()) or [''])[-1]
+        above = '' if asked else (re.split(r'\n\s*\n', e[:m.start()].strip()) or [''])[-1]
         if held(q := '\n'.join(x for x in (above, m.group(0).strip()) if x)): out.append(q)
     return '\n\n'.join(out)
 _ASK_LINE = re.compile(r'[^\n]*\[\[\s*TASKUARY[-_ ]?ASK\s*\]\][^\n]*', re.I)
@@ -670,15 +598,3 @@ def asked_inline(text: str) -> tuple:
     reply, asks = ask_markers(text)
     said = '\n\n'.join(q for q, _c in asks if q not in reply)
     return '\n\n'.join(x for x in (reply, said) if x), asks
-
-
-# WHAT end_turn SAYS FOR THE TURN'S END (the owner, 2026-11-23: "everything else the agent can do is a tool"): kept here as the summary marker the
-# one reader of a turn's end (general._file) already reads, and handed over with the answer. A second end_turn replaces the first
-_MARKS: dict = {}
-def keep_mark(tid, kind: str, line: str) -> None: _MARKS[int(tid)] = [x for x in _MARKS.get(int(tid), []) if x[0] != kind] + [(kind, line)]
-def take_marks(tid) -> str:
-    "The marks this task's tool calls left since the last take, as lines to end the answer with - '' with none."
-    return '\n\n'.join(l for _k, l in _MARKS.pop(int(tid), []))
-def summary_mark(a: dict) -> str:
-    import json
-    return f'{SUMMARY_OPEN}{json.dumps(a, ensure_ascii=False)}{SUMMARY_CLOSE}'

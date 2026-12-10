@@ -317,11 +317,6 @@ def _front(store, tid):
 def tool_call(tc: dict, ctx: dict) -> tuple:
     "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
     t, store = tool_of(tc), ctx.get('store')
-    # ...WHILE A CARD WAITS FOR HIS PRESS NOTHING RUNS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING
-    # SHOULD HAPPEN"; locked rule 3): the CLI's own command, edit or outside tool is answered that the card waits - Taskuary's own tools say it
-    # themselves (agenttools.on_him)
-    if not own_tool(t['server'] or '') and store is not None and (c := _front(store, ctx.get('task_id'))):
-        return REFUSED, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press - nothing runs until he settles it"
     if not own_tool(t['server'] or '') and theirs(store, ctx.get('task_id')): return _floor(tc, t, ctx)
     if t['server']:
         raw = _raw(tc)
@@ -426,8 +421,25 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
-    from . import acp, presswait, readgate
+    from . import acp, agenttools, presswait, readgate
+    # ...WHILE A CARD WAITS FOR HIS PRESS THE CALL WAITS AT THE CALL (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
+    # NOTHING SHOULD HAPPEN"; 2026-12-09: a permission prompt, never a refusal or a card filed behind one): the CLI's own command, edit or
+    # outside tool waits off the reader thread (acp.Later, agenttools.deciding) until that card is settled, then is decided on its own -
+    # Taskuary's own tools wait themselves (agenttools.call). A wait that ends with the card still there (its turn over) answers as one with
+    # no press does: not run
     def permit(params):
+        st, tid = ctx.get('store'), ctx.get('task_id')
+        if st is None or not str(tid or '').isdigit() or own_tool(tool_of(params.get('toolCall') or {})['server'] or ''): return decide(params)
+        if (line := agenttools.line(st, tid)).acquire(blocking=False):
+            try:
+                if not _front(st, tid): return decide(params)
+            finally: line.release()
+        def later(gone):
+            with agenttools.deciding(st, tid, gone):
+                out = acp.pick(params.get('options'), False) if _front(st, tid) else decide(params)
+            return out.run(gone) if isinstance(out, acp.Later) else out
+        return acp.Later(later)
+    def decide(params):
         tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
         tok = presswait.RAISED.set(raised := [])
         try: answer, why = tool_call(tc, c)

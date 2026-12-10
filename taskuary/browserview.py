@@ -690,7 +690,7 @@ def put_away(store, tid: int, sid: str) -> list:
 # THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
 # displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
 # while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
-# told him to look). Said here once: his view draws by it, and the browser, hand_over and end_turn answers say it. Its lifetime is its
+# told him to look). Said here once: his view draws by it, and the browser and hand_over answers say it. Its lifetime is its
 # session's - closed when the task's work is over or its agent idles out (general: never under a turn, or a step that waits on him) - never a turn's end
 def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> dict:
     """{'open', 'url', 'sid', 'waits', 'hidden', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on
@@ -1822,10 +1822,6 @@ SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`,
                "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
                # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
                + SIGNUP_LINE)
-# ...AND AN ANSWER THAT ASKED FOR ONE ALL THE SAME IS TAKEN BACK BY ITS AGENT (hooks.judge_ended; five recorded walks, 2026-11-11: with the
-# line above in its prompt an agent still fetched the form from its shell and asked the owner to paste the password, four times of five)
-ASKED_SECRET = ('TASKUARY: your last answer asked the owner for a password or other sign-in details; it is no longer shown as your answer, and '
-                'he does not paste one here. ' + SIGNIN_LINE)
 
 def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
 

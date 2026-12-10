@@ -11,7 +11,7 @@ import * as cs from "../src/chatStream.js";
 
 const rowsOf = (t, cards, live, chat = true) => {
   const base = cs.turnParts(cs.eventsOf(cs.withCards(cs.turnSteps(t), cards), live), { live });
-  const parts = (cs.calmParts || ((p) => p))(cs.foldShown(base, "", live).parts, live, chat);
+  const parts = (cs.calmParts || ((p) => p))(cs.foldShown(base, live), live, chat);
   return parts.flatMap((p) => (p.type === "work" ? p.steps.flatMap((s) => [s.id, ...(s.kids || []).map((k) => k.id)]) : p.type === "said" ? (String(p.text || "").trim() ? [p.id] : []) : [p.id]));
 };
 // ...a session as the server keeps it: each event appends a row or changes one in place (chatlog.step, chatlog.put) - never anything else

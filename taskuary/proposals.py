@@ -128,7 +128,7 @@ ACTIONS = {
     'move_profile': ('move this task to another profile', ('profile',), None),
     # THE AGENT'S QUESTIONS, ASKED TOGETHER (the owner, 2026-11-26: "one that includes interview ... and asks you questions"): raised by the
     # ask_owner door, never an agent's marker - one card holding each question with its box or its choices, his one press his answer to all of
-    # them, one question or six; its call waits for that press (agenttools.held), and its agent hears every answer once (card.carries_on)
+    # them, one question or six; its call waits for that press (agenttools.held), and his answers are that call's answer
     'questions': ('answer its questions', ('questions',), None),
     # WHAT ONLY HIS YES COULD LET THROUGH IS HIS CARD (the owner, 2026-11-30: "yes always cards"): raised by the gate that stopped it, never an
     # agent's marker - a message over Reason Network to someone not on his trusted list (reasonnet.card_for), and an outside tool's call that sends
@@ -248,7 +248,7 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
-    owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
+    owed = [r for r in cardqueue.unheard(store, tid) if r['ReviewId'] != int(rid)]         # ...the row's other presses not heard ride with it
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
     # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
     def mark(how):
@@ -829,9 +829,8 @@ def tool_words(store, p: dict) -> str:
 def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = None, unheard: bool = False) -> dict | None:
     """ONE proposal through the gate: a pending review when it validates, a recorded refusal (None) when not - its reason appended to
     `refused`, so the agent that proposed it is told why and can fix it (refusal_line). `unheard`: no answer goes back to it now (collect)."""
-    from . import card, cardqueue, trackers
-    # ...its `then`, the agent's own step after the press, is the card's (card.carries_on) - never part of what is run or compared
-    then, p = card.then_of(p), {k: v for k, v in p.items() if k != 'then'}
+    from . import cardqueue, trackers
+    p = {k: v for k, v in p.items() if k != 'then'}        # ...never part of what is run or compared
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
     skill_why = ''
@@ -1006,7 +1005,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
               f"finishing it: {'merge pull request #' + str(p.get('number')) if p['action'] == 'merge_pr' else trackers.words(p) if p['action'] == 'close_item' else 'close the issue it came from'}"
               if p.get('closeout') else p.get('title') or (f"{n} questions from the agent" if (n := len(asks_of(p))) > 1 else asks_of(p)[0]['question']) if p['action'] == ASKS       # ...its own heading: no act is proposed
               else f"the {'workflow asks' if actor == 'workflow' else 'agent proposes'} to {said}" + (f" - {cut(plain_text(p['why']), 200)}" if p.get('why') else ''))
-    rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then[:300] or None})
+    rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
     return {'reviewId': rid, 'action': p['action']}
@@ -1075,22 +1074,17 @@ def greyed_by_input(rv: dict | None) -> bool:
     return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') == SET_ASIDE
 
 
-def finished_without(store, tid: int, card: int = None) -> list:
-    """A STEP HELD IN A TURN THAT THEN FINISHED THE JOB IS NOT LEFT LIT UNDER ITS ANSWER (the owner, 2026-11-16: a research turn's PDF read-back
-    was held, it finished the report another way, and the Approve stood live under the complete answer). The turn's own word that its goal is
-    met and checked (its summary's nothing_left - no reading of it) greys the steps held in that same turn in place, with the true line.
-    AND A STEP HELD ON A CARD'S BROWSER ROAD ENDS WITH THAT ROAD (`card`, cardqueue.done - walk 24, 2026-11-25: a look at the page was held on
+def finished_without(store, tid: int, card: int) -> list:
+    """A STEP HELD ON A CARD'S BROWSER ROAD ENDS WITH THAT ROAD (`card`, cardqueue.done - walk 24, 2026-11-25: a look at the page was held on
     the way to a post, the agent went on without it, the post went up on its own Approve - and the look stayed pending on a card that read
     "Posted", with no button anywhere and the task "waiting for your input" for good). -> the review ids."""
-    from .shellgate import turn_of
     from .verdicts import pressing
-    turn, out = turn_of(store, int(tid)), []
+    out = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)):
         try: p = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): p = {}
         if pressing(r['ReviewId']): continue
-        if isinstance(p, dict) and p.get('action') in HELD_ACTS and (p.get('turn') == turn if card is None else p.get('card') == card) \
-                and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
+        if isinstance(p, dict) and p.get('action') in HELD_ACTS and p.get('card') == card and store.decide_review(r['ReviewId'], 'superseded', None, 'taskuary', note=NOT_NEEDED):
             out.append(r['ReviewId'])
     if out: store.audit('task', tid, 'cards_passed', 'taskuary', 'system', {'rids': out, 'why': NOT_NEEDED})
     return out

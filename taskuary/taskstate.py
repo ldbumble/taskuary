@@ -122,7 +122,7 @@ def browser_acts(store, tid: int) -> list:
 
 def _chat_resting(store, t: dict) -> str | None:
     "An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None."
-    from .general import ASSISTANT_TYPE, handles, is_dock
+    from .general import handles, is_dock
     if not handles(t) or is_dock(t) or t.get('Status') not in ('open', 'in_progress'): return None
     if open_question(store, t['TaskId']): return 'blocked'
     if waiting_row(store, t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
@@ -133,7 +133,7 @@ def _chat_resting(store, t: dict) -> str | None:
 # Advisor, the Assistant's facts, triage's open work and Send and close each put "who moves next" together from their own mix of status, title,
 # cards, questions, check-backs and sent mail, and drifted - "agent done" over a sent question, a brief repeating a title, a live button over a
 # question answered. Each reads this now. ONE status, "waiting for input": his - a card waiting for his press or the agent's question to him,
-# nothing else (the owner, 2026-11-25: a turn's `on_you` steps with nothing asked read "waiting for your input", walk 21) - or somebody else's (a sent mail or question awaiting their answer). Their answer or a check-back come due moves it back to the agent.
+# nothing else - or somebody else's (a sent mail or question awaiting their answer). Their answer or a check-back come due moves it back to the agent.
 def standing(store, tid, key: str = None) -> dict:
     """{waits_on: 'you'|'them'|'agent'|None, who, what: [...], since, next, closed, them, check} for task `tid` - `who` the person it waits on
     ('them'), `what` what is awaited (the cards, the question, the mail), `since` from when, `next` the check-back's time or None; `them` every
@@ -153,7 +153,7 @@ def _standing(store, tid, key: str = None) -> dict:
     out['watch'] = watch.line(store, t)          # ...what a watch on it waits for, whoever's move it is now
     cb, w = checkback.of_task(t), waiton.on_them(store, t)
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
-    if (base := key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
+    if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his to press as well (card.waiting keeps only those) - never "agent done" over it (walk 28)
     mine = [c for c in card.waiting(store, tid) if c['state'] in ('pending', 'failed') and c['what']]
@@ -163,39 +163,12 @@ def _standing(store, tid, key: str = None) -> dict:
     if what: return {**out, 'waits_on': 'you', 'what': what, 'since': min((str(c['at']) for c in mine if c.get('at')), default=None),
                      'rids': [r for c in mine for r in c['rids'] if isinstance(r, int)], 'trust': bool(mine) and mine[0]['kind'] == card.TRUST,
                      'ask': next((c['what'] for c in mine if c['kind'] == card.ANSWER), '')}
-    # ...AND A TURN THAT ENDED WITH ITS JOB UNMET, OR WITH SOMETHING OWED, IS NEVER "agent done" (the Codex walk, 2026-12-06: end_turn said
-    # nothing_left false over a reply never answered, and the header read "agent done", the rail "Finished at 10:01 PM; nothing since"): its
-    # stored end (card.met) and what is owed (agenttools.owed) - his move, with its fact. ITS STEPS IN WORDS ARE HIS ONLY WHERE NOTHING ELSE
-    # MOVES IT (the replay of real tasks, 2026-12-09: "waiting for your input" beside "Checks back Fri 9 AM", nothing asked and nothing to
-    # press): a check-back set or somebody's answer awaited is what it waits for, said below - what agenttools.unlit tells its agent
-    if base == 'agentdone' and (left := _left(store, int(tid), moves=bool(cb or w))): return {**out, 'waits_on': 'you', 'what': left}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
         return {**out, 'waits_on': 'agent', 'what': [f"{a['who']}'s reply to read"], 'since': a['answered'].get('CreatedAt')}
     if w: return {**out, 'waits_on': 'them', 'who': w[0]['who'], 'what': [x['what'] for x in w], 'since': w[0]['since']}
     return out
-
-
-def _left(store, tid: int, moves: bool = False) -> list:
-    """What an ended turn left on him: each thing owed - else, where it said its job is not met and nothing `moves` it (a check-back, an answer
-    awaited from somebody else), the steps it left him (on_you) or that fact."""
-    from . import card, general
-    from .agenttools import owed
-    unmet = not moves and card.met(store, tid) is False and not _settled_since(store, tid)
-    if (o := owed(store, tid, met=card.met(store, tid) is True)): return [x['what'] for x in o]
-    return ([str(x) for x in general._last_said(store, tid)[1].get('on_you') or [] if str(x).strip()] or ['the agent said its job is not met']) if unmet else []
-
-
-def _settled_since(store, tid: int) -> bool:
-    """Did his press or Dismiss settle a card after the turn that left its job unmet ended (walk 13: he declined the card its turn named, and
-    every surface still read the post as waiting on him)? Pressed, its agent is woken where its job is not met; dismissed, his no is told to
-    it - neither is his move any more. A card raised before that end and settled before it is not this."""
-    from . import general
-    last, _ = general._last_said(store, tid)
-    at = str((last or {}).get('CreatedAt') or '')
-    return bool(at) and bool(store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND DecidedAt IS NOT NULL AND (DecidedAt>? OR CreatedAt>=?) LIMIT 1",
-                                         (int(tid), at, at)))
 
 
 def said(st: dict) -> str:
@@ -228,7 +201,7 @@ def turn_outcome(store, tid: int) -> str | None:
     """HOW THE LAST TURN ENDED, off the stored turn - one reading for a chat at rest and one whose session is still up: 'agentdone' only for a
     turn that did the work (the Neon walk, 2026-11-19: a green "agent done" and "Finished at 11:53 PM" over a turn that failed, and over one
     that refused and left him "Enable local shell access"). A failed turn is 'stopped', its reason on it. Its card or its question to him
-    is read before it (standing), never the steps its summary listed. None: it never answered."""
+    is read before it (standing). None: it never answered."""
     from .general import ASSISTANT_TYPE, failed_line
     last = store._one('SELECT CommentId, Body FROM comment WHERE TaskId=? AND ActorType=? ORDER BY CommentId DESC LIMIT 1', (int(tid), ASSISTANT_TYPE))
     if not last: return None

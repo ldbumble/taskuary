@@ -1888,6 +1888,7 @@ def test_a_card_come_up_from_the_queue_after_the_turn_began_leaves_the_turn_whol
     chatlog.put(s, tid, 'turn', 't:1', {'started': time.time(), 'ended': None, 'text': ''}, state='working')
     rid = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Ray - call me about the Quay.', 'Reason': 'your email',
                         'Deliver': json.dumps({'channel': 'email', 'to': ['ray@northwind.example'], 'cc': [], 'subject': 'Venues'})})
+    assert chatlog.settled()                                                                 # ...the pass its raise queued is through: the worker writes nothing under the rest
     chatlog.forget(s, tid, f'r:{rid}')                                                       # ...not on his screen: it waited behind another
     s.audit('review', rid, cardqueue.QUEUED, 'taskuary', 'system', {'behind': None})        # ...which is settled now, so it comes up
     chatlog.put(s, tid, 'card', f'r:{rid}', {'id': f'r:{rid}', 'kind': 'card', 'review': rid, 'what': 'slot'}, state='pending', src=f'review:{rid}')
@@ -2212,7 +2213,8 @@ def test_a_read_and_the_rail_walk_never_wait_on_a_worker_pass(monkeypatch):
         monkeypatch.setattr(cardqueue, 'state', stalled)
         chatlog.advance_soon(s, a); assert in_pass.wait(5), 'the worker never began its pass'
         took = {}
-        for name, go in (('another task', lambda: c.get(f'/api/tasks/{b}/conversation')), ('the rail walk', lambda: c.post('/api/walk/next', json={'light': True}))):
+        for name, go in (('another task', lambda: c.get(f'/api/tasks/{b}/conversation')), ('its own task, polled', lambda: c.get(f'/api/tasks/{a}/conversation', params={'rev': 'x'})),
+                         ('the rail walk', lambda: c.post('/api/walk/next', json={'light': True}))):
             t0 = time.perf_counter(); r = go(); took[name] = round((time.perf_counter() - t0) * 1000)
             assert r.status_code == 200, (name, r.text[:200])
         print('read during a stalled pass, ms:', took)

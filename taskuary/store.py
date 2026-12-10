@@ -6224,6 +6224,8 @@ class SQLiteStore:
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
             chatlog.settle_rows(self, review['TaskId'])          # ...its row's state in this write (the one state: cardrow.waiting)
+            # ...and a card that only now has its words (a reply written a beat after it was raised) gets its row in the write that wrote them
+            if review.get('Status') == 'pending' and review.get('ReviewId'): chatlog.raise_card(self, review['TaskId'], review['ReviewId'])
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))
             from . import events                 # ...and its state, once, for the agent (events.card)
             events.card(self, review)
@@ -6247,13 +6249,16 @@ class SQLiteStore:
         fields = dict(fields)
         if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
             fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
-        with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import chatlog, presswait, turnend
-        # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row
-        # written here, by that call, in this write - the call waits at it from now on (chatlog.raise_card; cardrow)
-        if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'):
-            turnend.raising(self, fields['TaskId']); chatlog.raise_card(self, fields['TaskId'], rid)
-        self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
+        # ...A CARD AND ITS CHAT ROW ARE ONE WRITE (chatlog.raise_card; cardrow): pending at the foot, or kept behind the card that waits. One the
+        # agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row written by that
+        # call - it waits at it from now on
+        with self.one_write():
+            rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
+            if (tid := fields.get('TaskId')):
+                if (held := bool(presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or ''))): turnend.raising(self, tid)
+                chatlog.raise_card(self, tid, rid, held=held)
+            self._poke_review((tid and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both
         # directions so thread timing -- rather than worker timing -- decides whether a draft lives.

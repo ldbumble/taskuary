@@ -1920,8 +1920,7 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
     return out
 
 
-# WHAT THE WORK LEAVES OPEN THAT NO CARD ASKS YET, AS ITS TURN ENDS (the owner, 2026-11-27: "only the agent raises cards" - the merge, the issue's
-# close and the landing question stood by themselves, raised by Taskuary): facts, from the record and the checkout - the cards are the agent's
+# HIS LINE THAT SET A CARD ASIDE, FROM THE TRANSCRIPT: the fact a call held at that card is answered with (came)
 def his_line(store, tid) -> str:
     "His newest line on task `tid`, as the transcript holds it - '' for none."
     from . import chatlog
@@ -1930,26 +1929,6 @@ def his_line(store, tid) -> str:
     r = next(iter(store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line' ORDER BY Id DESC LIMIT 1", (int(tid),))), None)
     try: return str((json.loads(r['Body'] or '{}') or {}).get('text') or '').strip() if r else ''
     except ValueError: return ''
-def on_screen(store, tid) -> list:
-    """What task `tid`'s agent put on his screen since his newest line, as its transcript holds it: words by their first line, a view, files,
-    a card - [] for nothing."""
-    from . import chatlog, viewspec
-    if not str(tid or '').isdigit(): return []
-    chatlog.flush(store, tid); chatlog.logged(store, tid)
-    rows = store._rows("SELECT Kind, Body FROM chatlog WHERE TaskId=? AND Kind IN ('step', 'card') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM chatlog "
-                       "WHERE TaskId=? AND Kind='line') ORDER BY Id", (int(tid), int(tid)))
-    out = []
-    for r in rows:
-        try: b = json.loads(r['Body'] or '{}') or {}
-        except ValueError: b = {}
-        said, put = str(b.get('text') or '').strip(), str(b.get('output') or '')
-        if r['Kind'] == 'card': out.append('a card')
-        elif b.get('k') == 'said' and said: out.append(f'your words "{echo(said.splitlines()[0], 80)}"')
-        elif viewspec.MARK in put: out.append('a view')
-        elif FILES_MARK in put: out.append('files')
-    return list(dict.fromkeys(out))
-
-
 def _at(x): return str(x or '').replace('T', ' ')[:19]
 
 

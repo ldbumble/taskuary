@@ -2746,7 +2746,7 @@ def say_to_task(store, task_id: int, msg: dict, actor: str = 'router', new: bool
     not on a timeline it cannot read. Fed in seed()-sized bites (a one-shot paste drops
     bytes mid-stream), then Enter until it lands. False = no live session to tell.
     Accepts a message as a DB row (BodyText/OwnText/FromName) or an ingest dict (body/own_text/from_name).
-    `new`: not an answer but new work triage joined to the task - said as such, to the agent and on the task.
+    `new`: not an answer but new work triage joined to the task (ingest._pass_coding) - said as such, to the agent and on the task.
     What the agent gets is the sender's NEW words (triage.agent_words): never the quoted chain under them, never an address or a
     number - and a line the session never took is cleared out of its box and said as not delivered, so it waits for the owner.
     Raises origin.Refusal(STRANGER_NOW) when the task turned a stranger's under a full session (stranger_now): nothing goes in."""

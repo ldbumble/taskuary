@@ -1045,7 +1045,7 @@ def _last_said(store, tid) -> dict | None:
 # a thread's body run in a context of its own: what it sets (origin.OWNER_SPEAKS) never outlives it where a road runs it in place (Windows CI,
 # 2026-11-24: an inline thread left "his press" set, and a later turn Taskuary began on a stranger's task was not held)
 def _own_context(f): return lambda: contextvars.copy_context().run(f)
-def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False, his: bool = True, failed=None) -> bool:
+def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False) -> bool:
     """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt. True when one was started, or `said` joined one
     starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never answered counts
     too (a restart took it at its card - verdicts.told)."""
@@ -1057,7 +1057,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
     @_own_context
     def go():
         from . import origin
-        origin.OWNER_SPEAKS.set(his)            # ...his press begins it, a turn of his (send_prompt) - on this thread alone; a mail's is not `his`
+        origin.OWNER_SPEAKS.set(True)           # ...his press begins it, a turn of his (send_prompt) - on this thread alone
         try:
             ses = start_session(store, int(tid), actor=actor)
             with _WAKE_LOCK: got = _STARTING.pop(int(tid), None) or [(said or FOLLOW_UP, heard)]
@@ -1066,9 +1066,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
             with _WAKE_LOCK: _STARTING.pop(int(tid), None)
-            logger.warning(f'task {tid}: the follow-up after a press did not start - {e}')
-            if failed and not isinstance(e, Stopped): failed(e)
-            return
+            logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
         for _w, h in got:
             try: h and h()
             except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
@@ -1097,10 +1095,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
       failed (no AI connected) hid the press from every later turn (the stress round, 2026-11-18).
       WHILE A CARD OF THE TASK WAITS FOR HIS PRESS NOTHING OF TASKUARY'S STARTS A TURN (the owner, 2026-12-09): its words are an event the
       agent's next turn reads - 'kept'. `event`: a message that came in, or its own check-back come due - heard as his line is, as his
-      press (`pressed`) on a card no call waits at is.
-      AN EVENT IS TOLD, QUEUED OR STARTED, AND WHAT IS QUEUED IS A STORED ROW (the dispatch queue, Turn TURN_OWED): a chat at work that takes no words
-      mid-turn, or a full house, owes it one turn for everything that came in - 'queued' - run by the queue's drain when that turn ends or a
-      slot frees (ingest.queued_turn), and after a restart. Never a list in memory, never a thread asleep on the session."""
+      press (`pressed`) on a card no call waits at is."""
     from . import acpcoding, waitroom, workerstate as ws
     if frm not in FROM: raise ValueError(f"an input to an agent is the owner's, Taskuary's or a sender's - not {frm!r}")
     tid = int(tid)
@@ -1127,10 +1122,6 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # ...a task a stranger STARTED keeps them by the box with the rest (waitroom: held_stranger), never in a turn it would refuse - on his own
     # task one who joined never holds back Taskuary's word of his own press (the Codex walk, 2026-11-19: Push's hand-back sat unheard)
     if sess is not None and hasattr(sess, 'send_prompt') and not _asking(store, sess) and not origin.keeps_him(store, tid):
-        if event and getattr(sess, 'busy', False) is True:
-            # ...into the turn at work where its road takes words mid-turn (steer), as his own line goes; else owed to it, stored
-            if sess.steer() and not _unheard(store, tid): return 'told'
-            return _owe(store, tid)
         _next_turn(store, tid, sess, '', line.get('wait'), pressed=pressed)
         if heard: heard('told')
         return 'told'
@@ -1144,14 +1135,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         waitroom.add(store, tid, told, 'router'); events.commit(store, tid, upto)
         if heard: heard('told')
         return 'told'
-    if event and wake and t and handles(t):
-        # ...A MESSAGE OR A CHECK-BACK CARRIES A RESTING CHAT ON, a turn of Taskuary's and never his (a stranger's words stay held): queued in a
-        # full house; a start that failed is the queue's to say and count (blackboard.record_failure)
-        from . import blackboard, ingest
-        if not ingest.has_room(store): return _owe(store, tid, ingest.busy_words(store))
-        fail = lambda e: blackboard.record_failure(store, tid, e, 'assistant', label='The assistant')
-        if follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=True, his=pressed, failed=fail): return 'woke'
-    elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
+    if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
         from . import kinds
@@ -1163,16 +1147,6 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
             if heard: heard('started')
             return 'started'
     return ''
-TURN_OWED = 'carry_on'            # dispatchq.Turn: one turn owed to the task's agent for what came in while it could not take it
-def _owe(store, tid: int, why: str = '') -> str:
-    "The turn owed, written down - once, whatever else comes in before it runs. `why`: a full house, said on the task as a queued start is."
-    if why and not store.get_dispatch(tid): store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
-    store.enqueue_dispatch(tid, None, '', why or None, turn=TURN_OWED)
-    return 'queued'
-def _unheard(store, tid: int) -> bool:
-    "Is a message on the task still handed to no turn (past the cursor, not told to the turn at work)?"
-    from . import events
-    return any(e['kind'] in ('message', 'note') for e in events.pending(store, tid))
 def _asking(store, sess) -> bool:
     """Is this live run waiting on an answer of its own (an open request)? Its answer is the waiting room's to bind (waitroom._deliver). A step
     handed to the owner on its page is not one: Taskuary's words go in as its next turn and the step stays his (workerstate.page_step)."""
@@ -2611,7 +2585,7 @@ class GeneralSession(Session):
                 # ...the trace marked where they go in, before they are heard: the turn under them is what it does from here (since_heard)
                 self.trace.append(mark := sessionrecord.heard_mark())
                 # ...one hand-over, in the order it came: what stood unheard (the mail) is heard with his lines (standing), before them
-                # ...or a message alone (to_agent): a colleague's new ask on a busy task waited for a turn that never ended (walk 14)
+                # ...or a message alone (ingest._pass_general): a colleague's new ask on a busy task waited for a turn that never ended (walk 14)
                 got = take_kept(self.store, self.task_id, ids=peeked if looked else None, sid=self.sid, standing=bool(came))
                 if not (rows := new()) and not got: self.trace = [e for e in self.trace if e is not mark]; return ''
                 events.commit(self.store, self.task_id, ids=[e['id'] for e in rows])
@@ -3325,7 +3299,7 @@ class GeneralSession(Session):
         if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest
-        if starting(self.store, self.task_id) or (self.store.get_dispatch(self.task_id) or {}).get('Turn') == TURN_OWED: return 'an input is on its way'
+        if starting(self.store, self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
         # ...nor while the owner has a part on its page (a sign-in, a step handed over, a held act): the browser stays up until the agent answers
         return page_needs_owner(self.store, self.task_id)
@@ -3449,7 +3423,7 @@ class GeneralSession(Session):
 # agent comes up (the owner, 2026-11-10: "coding and general use the same code when it comes to interactions so there should be no difference").
 OPENING = turnend._BEHIND    # ...the starts this process stands behind, by the name a locked test's teardown clears (tests/contract)
 # ...AND A MAIL HANDED TO IT IS AS A TYPED LINE (the owner, 2026-11-13: "if a new message comes in, it's like typing"): a line that joined the
-# thread was handed to the chat agent at rest and waited seconds for the rest of a burst before its turn began, and
+# thread was handed to the chat agent at rest (ingest._pass_general) and waited seconds for the rest of a burst before its turn began, and
 # in between the task read "agent done", Mark done lit, over a mail owed an answer. A start like his line's, from the hand-over (turnend.start)
 starting = turnend.starting
 

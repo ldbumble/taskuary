@@ -84,10 +84,18 @@ def due(store, now: datetime = None, spawn=None) -> int:
 
 
 def fire(store, tid: int, what: str):
-    """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
-    the turn at work, or its conversation carried on."""
+    """The agent's next turn: the live session's (queued behind its turn - GeneralSession._take), else the task's conversation carried on - a
+    coding agent's by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes."""
     from . import general
-    try: return general.to_agent(store, tid, TURN.format(what=what), 'router', event=True)
+    turn = TURN.format(what=what)
+    try:
+        if not general.handles(store.get_task(int(tid)) or {}): return general.to_agent(store, tid, turn, 'router', event=True)
+        ses = general.session_for(tid)
+        if ses: return ses.send_prompt(turn, brief=True)
+        turnend.start(store, tid)
+        try: return general.start_session(store, tid, actor='router').send_prompt(turn, brief=True)
+        finally: turnend.unstart(store, tid)
+    except general.Stopped: pass
     except Exception as e:
         logger.warning(f'check-back on task {tid} not handed to its agent: {e}')
         store.add_comment(tid, 'router', 'agent', f"The check-back could not wake the agent: {_said(e)} - {general.CARRY_ON}.")

@@ -68,7 +68,7 @@ def done(store, tid: int, said: str) -> list:
     """The act a press handed to the agent, done: its own final press ran (browsergate.perform) - the oldest handed card on task `tid` settles
     with `said` as its result (_settle), and the line moves on. -> its review id, or []."""
     r = in_flight(store, tid)
-    return [r['ReviewId']] if r and _settle(store, r, {**_pressed(r)['result'], 'done': str(said or 'done')[:300]}) else []
+    return [r['ReviewId']] if r and _settle(store, r, {**_pressed(r)['result'], 'done': str(said or 'done')}) else []
 
 
 def posting(r: dict) -> bool:
@@ -460,8 +460,7 @@ def _words(r) -> str:
     # ...what he has typed into it, not pressed yet - and into one the chat moved past: what still applies is a new card, his words in it
     mine = his_words(r) if r.get('Status') in ('pending', 'held', 'superseded') else ''
     w = mine or went(r) or (went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')) or ''      # ...his own words where he changed them, sent or not
-    w = ' '.join(str(w).split())
-    return f'"{w[:300]}{"…" if len(w) > 300 else ""}"' if w else ''
+    return f'"{w}"' if (w := ' '.join(str(w).split())) else ''
 
 
 # A FAILED ACT ON A CONNECTION SAYS THAT CONNECTION AS IT STANDS (walk 31, C: a LinkedIn post failed "the session expired", and its agent handed

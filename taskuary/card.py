@@ -448,7 +448,7 @@ def drawn(r) -> dict:
     if r['Kind'] == 'action':
         try: d = json.loads(r.get('DraftText') or '{}') or {}
         except (TypeError, ValueError): d = {}
-        words = ' '.join(str((d.get('what') or d.get('command') or r.get('Reason') or '') if isinstance(d, dict) else r.get('Reason') or '').split())[:300]
+        words = ' '.join(str((d.get('what') or d.get('command') or r.get('Reason') or '') if isinstance(d, dict) else r.get('Reason') or '').split())
         # ...but an act a connector declares a card for (a post, a tracker comment) is drawn by that card (ActionCard) with its own words,
         # dismissed too: handed `was`, the page swapped it for "Not sent" over the agent's reason a beat after it said "dismissed" (2026-11-18)
         from .connectorcatalog import action_for
@@ -710,7 +710,7 @@ def sources_of(store, tid, given) -> list:
         else:
             known = _flat(memory.of_task(store, tid) + '\n' + background(store)) if known is None else known
             backed = bool(on) and _flat(on) in known
-        out.append({'claim': claim[:300], 'on': on[:300], 'backed': backed})
+        out.append({'claim': claim, 'on': on, 'backed': backed})
     return out
 def _standing(store, tid) -> tuple:
     from . import landing
@@ -730,7 +730,7 @@ def raising(store, tid, then, todo=None, sources=None):
         yield
         now = _standing(store, tid)
         for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_sources(rid, json.dumps(sources))
-    then = ' '.join(str(then or '').split())[:300]
+    then = ' '.join(str(then or '').split())
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:
         # ...a card Taskuary raised in the call's place comes with its own next act - the call itself, once his press opens the way

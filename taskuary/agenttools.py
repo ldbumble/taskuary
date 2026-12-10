@@ -1026,7 +1026,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
             has = carries(store, r['ReviewId']).get('card_attachments') if r.get('Kind') != 'action' else None
             return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
-            why = f'set aside by his line: "{echo(line, 200)}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
+            why = f'set aside by his line: "{line}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
             return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}
         if st == 'failed':
             return {'not_done': what, 'next': f'{n} stands with why it did not go, his to press again' if card.state_of(r) == 'pending' else 'propose raises what still applies as a new card'}
@@ -1044,14 +1044,12 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
                **({'not_done': '; '.join(x['not_done'] for x in no), 'next': no[0]['next']} if no else {})}
     if more: k = 'done' if got.get('done') else 'not_done'; got[k] = f'{got[k]} {more}'
     return shaped(**got, review=rid, results=results if results is not None else [json.loads(shaped(**x)) for x in each] if len(each) > 1 else None)
-ONE_FACT = 400                 # ...a done, a not-done or a way on is a fact or two - never a manual
-def fact(x) -> str:
-    "One fact of an answer: one line, at most ONE_FACT characters."
-    x = ' '.join(str(x or '').split())
-    return x if len(x) <= ONE_FACT else f'{x[:ONE_FACT - 1]}…'
+# ...WHOLE, NEVER CUT (a HIPAA AI walk, 2026-12-10: his long line answering a question card was cut near 400 characters with "…", and the agent
+# asked him again for what he had said): what he wrote and what came of his press reach the agent as they are
+def fact(x) -> str: return str(x or '').strip()
 def shaped(done: str = '', not_done: str = '', next: str = '', review=None, results: list = None) -> str:
     """A CARD CALL'S ANSWER IS ONE OBJECT OF done / not_done / next, beside only what names its record - `review`, its card's id; `results`,
-    each item's own answer (the owner's ruling, 2026-12-09: "It says duplicate things"): no other key, each a fact (fact)."""
+    each item's own answer (the owner's ruling, 2026-12-09: "It says duplicate things"): no other key, each whole (fact)."""
     return _j({**{k: fact(v) for k, v in (('done', done), ('not_done', not_done), ('next', next)) if v},
                **({'review': review} if isinstance(review, int) and not isinstance(review, bool) else {}), **({'results': results} if results else {})})
 def raised_says(store, out, rids=()) -> str:

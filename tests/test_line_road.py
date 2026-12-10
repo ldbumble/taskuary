@@ -196,3 +196,22 @@ def test_a_card_his_question_set_aside_gives_one_way_on_his_answer_first():
     [r] = s._rows('SELECT * FROM review WHERE TaskId=?', (tid,))
     got = json.loads(agenttools.came(s, [r['ReviewId']], 'He wrote: did you use the key in Downloads?'))
     assert set(got) == {'not_done', 'next', 'review'} and 'set aside by his line: "did you use the key in Downloads?"' in got['not_done'], got
+
+
+def test_his_long_line_answering_a_question_card_reaches_the_call_whole_once():
+    # live shape (a HIPAA AI walk): he answered a question card with a long typed line; the call's answer cut it near 300 characters with "…",
+    # and the agent raised a new card asking him again for what he had said
+    import json, threading
+    from taskuary import agenttools, events, presswait, proposals
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': "Today's post", 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
+    agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'What idea would you like to post about?'}]}, {})
+    [r] = proposals.asks_waiting(s, tid); rid = r['ReviewId']
+    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10})
+    th.start(); until(lambda: presswait.holding(rid), 5)
+    line = ' '.join(f'Point {i}: the team at Northwind said the review took too long because there were too many commits in one go.' for i in range(1, 9))
+    assert proposals.by_line(s, tid, line) == [rid]; th.join(10)
+    got = json.loads(agenttools.came(s, [rid], events.render(events.pending(s, tid), fresh=True)))
+    told = json.dumps(got, ensure_ascii=False)
+    assert line in got['done'] and told.count(line) == 1 and '…' not in told, got

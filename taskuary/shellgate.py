@@ -1315,10 +1315,11 @@ def _ended(store, tid, p: dict, rc, said, kept, walled: bool, log: str = '') -> 
 
 
 
-# A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"): the wall holds none of his sign-ins,
-# so a walled agent's `gh pr view` met "not logged in" and came to him as a "Run this command as you" card - a read. Its `gh` / `glab` is the gate's
-# launcher (gate.gated), which hands the line here: judged as its shell line is (a read runs, a write is his card unless his trust covers it), then
-# run here with the connected card's own key (connectorcatalog.clis) - never put in the wall, where any script could write with it
+# A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"; 2026-12-10: "a service he connected
+# is connected on every road"): the wall holds none of his sign-ins, so a walled agent's `gh pr view` met "not logged in" and came to him as a "Run
+# this command as you" card - a read. Each card's CLI (connectorcatalog.clis: gh, glab, psql, mysql, sqlcmd) is the gate's launcher (gate.gated),
+# which hands the line here: judged as its shell line is (a read runs, a write is his card unless his trust covers it), then run here with the
+# connected card's own sign-in in that one process's env - never put in the wall, where any script could write with it
 def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | None:
     "The connected card - with its secret - whose sign-in `tool` runs with for task `tid`: the one the repo's own source row names, else the first."
     from . import connectorcatalog as cat
@@ -1326,46 +1327,81 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
     spec = cat.clis().get(tool) or {}
     got = [c for c in cat.connected(store, failing=True) if c['Type'] == spec.get('type') and may_use(store, tid, c['ConnectorId'])]
     to = _to(tool, list(argv), _words(list(argv))[1]) if argv else ''
-    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got else None
+    own = repo_card(store, to if to not in ('', '?') and not to.startswith('@') else repo_of(cwd)) if got and tool in HOST_READS else None
     c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
+
+
+# ...A DATABASE CLIENT'S LINE IS THE CARD'S ONLY AS ITS CARD READS IT: its statements by its own flags and the bare flags that only shape what it
+# prints. A server, a user, a file or a setting of its own makes it his own client's - run where it was called, never with the card's password
+# (one sent to `-h` another server is his password given away). Through the connection a read runs, and every other statement waits (locked
+# rule 9; docs/AGENT-DESIGN.md: "the same database change has two answers") - a client's own command (`\!`, `!!`, `:r`) is never a read
+_CLIENT = re.compile(r'\\|!!|^\s*:', re.M)
+def _statements(spec: dict, a: list) -> list | None:
+    "The statements a database client's words carry by its `sql` flags - None where any other word names something of its own."
+    out, i = [], 0
+    while i < len(a):
+        o, eq, v = a[i].partition('=') if a[i].startswith('--') else (a[i], '', '')
+        if a[i] in spec.get('flags', ()): i += 1
+        elif o in spec['sql'] and (eq or i + 1 < len(a)): out.append(v if eq else a[i + 1]); i += 1 if eq else 2
+        else: return None
+    return out or None
+
+
+def _fill(t: str, f: dict) -> str:
+    "A card's CLI template filled from its fields - a line naming one it lacks is left out."
+    f, out = {k: v for k, v in f.items() if v not in (None, '')}, []
+    for line in str(t).split('\n'):
+        try: out.append(line.format_map(f))
+        except (KeyError, ValueError, IndexError): pass
+    return '\n'.join(out)
 
 
 def host_env(store, tid, cmd: str, cwd: str = '') -> tuple:
     "(env, the card's key) a line of a card's CLI runs in as him - his git's own let go as his_git does, the card's sign-in its only one - else (None, '')."
     from . import config, connectorcatalog as cat
-    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in HOST_READS)) and _name(a[0]) in HOST_READS), None)
-    if not argv or not (c := host_card(store, tid, (tool := _name(argv[0])), cwd, argv)) or not c.get('Secret'): return None, ''
+    clis = cat.clis()
+    argv = next((a for c in sp.walk(shell_text(str(cmd or ''))) if c and (a := launched(c, lambda t: _name(t) in clis)) and _name(a[0]) in clis), None)
+    if not argv or (spec := clis[tool := _name(argv[0])]).get('sql') and _statements(spec, [str(t) for t in argv[1:]]) is None: return None, ''
+    if not (c := host_card(store, tid, tool, cwd, argv)) or not ((key := (f := cat.fields(c)).get('password') or '') or spec.get('sql')): return None, ''
     env, why = his_git(cmd, cwd)
     if why: raise PermissionError(why)
-    spec = cat.clis()[tool]
     (own := config.home() / 'cli' / tool).mkdir(parents=True, exist_ok=True)       # ...his own config's aliases and extensions never run here
-    return {**env, spec['token']: c['Secret'], spec['config']: str(own), 'GH_PROMPT_DISABLED': '1', 'NO_COLOR': '1',
-            **({spec['host']: card_host(c)} if spec.get('host') else {})}, c['Secret']
+    for n, t in (spec.get('files') or {}).items(): (own / n).write_text(_fill(t, f), encoding='utf-8')       # ...where it connects - its key never
+    return {**env, **({spec['token']: key} if key else {}), **({spec['config']: str(own)} if spec.get('config') else {}), 'GH_PROMPT_DISABLED': '1',
+            'NO_COLOR': '1', **({spec['host']: card_host(c)} if spec.get('host') else {}),
+            **{k: v for k, t in (spec.get('env') or {}).items() if (v := _fill(t, f))}}, key
 
 
 def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
-    "{rc, out, err} of a walled agent's `gh` / `glab` line (gate's launcher): the gate's answer where it does not run, else what it said, run here."
+    """{rc, out, err} of a walled agent's line of a card's CLI (gate's launcher): the gate's answer where it does not run, else what it said, run
+    here - {own} where a database client's line is his own client's (no card, or a server of its own): the launcher runs it where it was called."""
     from . import connectorcatalog as cat, gate, redact
     from .agenttools import answer
+    from .databases import kind
     tool, a = _name(str(argv[0] if argv else '')), [str(t) for t in argv[1:]]
-    if tool not in HOST_READS or tool not in cat.clis(): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
+    if not (spec := cat.clis().get(tool)): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
     cmd = ' '.join(shlex.quote(t) for t in [tool, *a])
     if (out := gate.check(store, tid, sid, cmd, cwd)): return {'rc': 1, 'err': gate.reason(out)}
-    name = (cat.by_type(cat.clis()[tool]['type']) or {}).get('title') or tool
+    name = (cat.by_type(spec['type']) or {}).get('title') or tool
     if a[:1] == ['auth'] and a[1:2] != ['status']:
         return {'rc': 1, 'err': answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",
                                        next=f'run `{tool}` itself - Taskuary runs it with that sign-in')}
     try: env, key = host_env(store, tid, cmd, cwd)
     except PermissionError as e: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {e}', next=_way(str(e)).removeprefix('Next: '))}
+    if not env and spec.get('sql'): return {'own': True}
     if not env:
         return {'rc': 1, 'err': answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
                                        next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him")}
+    qs = _statements(spec, a) if spec.get('sql') else None
+    if qs and (k := 'send_connector' if any(_CLIENT.search(q) for q in qs) else kind({'query': '; '.join(qs)})) != 'read' and \
+            (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act(k, f'change data in {name} ({tool})', tool=tool, command=cmd)])):
+        return {'rc': 1, 'err': gate.reason(out)}
     if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}
     from . import spawn
     try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{tool}` ran past 10 minutes and was stopped'}
-    clean = lambda b: redact.secrets(text(b).replace(key, '[token]'))          # ...its key never reaches the agent, its log or the chat
+    clean = lambda b: redact.secrets(text(b).replace(key, '[token]') if key else text(b))          # ...its key never reaches the agent, its log or the chat
     store.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': cmd[:300], 'rc': r.returncode})
     return {'rc': r.returncode, 'out': clean(r.stdout), 'err': clean(r.stderr)}
 

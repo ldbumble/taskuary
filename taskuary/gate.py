@@ -607,6 +607,9 @@ def real(name: str, gate: str) -> str:
     if name == 'agent-browser':
         from . import browserview
         return browserview.program()
+    if name not in GATE:
+        import shutil
+        return shutil.which(name) or ''
     from . import agentdesktop
     return agentdesktop.path()
 
@@ -654,10 +657,12 @@ def post(cmd: str, wait: float = WAIT, mark: str = MARK, **more) -> dict:
     with urllib.request.urlopen(req, timeout=wait) as r: return json.load(r)
 
 
-def host(name: str, args: list) -> int:
-    "A card's CLI from an agent's shell: the server judges the line and runs it with the card's sign-in (shellgate.host_run) - what it said, here."
+def host(name: str, args: list) -> int | None:
+    """A card's CLI from an agent's shell: the server judges the line and runs it with the card's sign-in (shellgate.host_run) - what it said,
+    here; None where the server says the line is his own client's (a database client with no card, or naming a server of its own): it runs here."""
     try: r = post(shlex.join([name, *args]), 660, HOST, argv=[name, *args])
     except Exception as e: print(f'{name} was not run - Taskuary could not be asked ({str(e)[:160]})', file=sys.stderr); return 1
+    if r.get('own'): return None
     for k, f in (('out', sys.stdout), ('err', sys.stderr)):
         if r.get(k): f.write(r[k]); f.flush()
     return int(r.get('rc') or 0)
@@ -673,10 +678,10 @@ def main(argv: list = None) -> int:
     # THE BROWSER IS TASKUARY'S `browser` TOOL, never a shell's (the owner, 2026-11-29, after walk 27: PowerShell ate a bare @e10, agent-browser
     # answered `fill "12-3456789"` "Done", and a form went without three of its fields): an agent's shell line is answered with the tool, run never
     if name == 'agent-browser': print(shell_refused(), file=sys.stderr); return 1
-    if name not in GATE: return host(name, args)
+    if name not in GATE and (rc := host(name, args)) is not None: return rc
     exe = real(name, gate)
     if not exe: print(f'{name} is not installed on this computer.', file=sys.stderr); return 127
-    why = ask(name, args)
+    why = ask(name, args) if name in GATE else ''
     if why: print(why, file=sys.stderr); return 1
     from . import spawn
     # ...its output handed on by name: started with no console, a real program behind a .cmd wrote nothing to handles it only inherited

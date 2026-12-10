@@ -18,9 +18,8 @@ Base `origin/gap-mail` (no `origin/integrate` yet). The owner: "the original ema
 ## Tests
 `tests/test_carry_on.py::GoalTests`: a task filed from mail, three later mails (one retitling it) and his line - every turn headed
 with the goal once and each update once; the ACP and typed-CLI roads and the seed; his own words as the goal said once. Fails on the base.
-Three asserts in `tests/test_acp_coding.py` and one in `tests/test_waitroom.py` pinned a later turn's exact words: now with its goal.
-Ran: the touched modules, `tests/contract`, `test_contract_lock.py` green; `test_card_invariants.py` seeds 3, 4, 13, 14, 16, 17 red
-here and on `origin/gap-mail` alike (the base's known red).
+Four asserts (`test_acp_coding.py` x3, `test_waitroom.py`) pinned a later turn's exact words: now with its goal. Ran: touched modules,
+`tests/contract`, `test_contract_lock.py` green; `test_card_invariants.py` seeds 3, 4, 13, 14, 16, 17 red here and on the base alike.
 ## Left (honest list)
 - **Rail, header and phone do not draw it yet.** `Goal` rides every task row the server already sends, and `store.goal_of` is the one
   reader, but no `website/src` file was touched and nothing was built or recorded: they still draw `Title`. His to say whether the

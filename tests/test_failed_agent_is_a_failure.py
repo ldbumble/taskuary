@@ -64,17 +64,13 @@ class FailedAgent(unittest.TestCase):
         with mock.patch.object(general.llm_mod, 'build_llm', return_value=brain), self.assertRaises(requests.ReadTimeout): sess.send_prompt('sum it up')
         until(lambda: not sess.alive, 2)
         line = funnel.agent_story(self.s, self.tid)['line']
-        self.assertTrue(line.startswith("The AI didn't answer - trying again at "), line)
-        self.assertNotRegex(line, r'ConnectionPool|northwind|443|\(API\)')
+        self.assertIn("The AI didn't answer", line); self.assertNotRegex(line, r'ConnectionPool|northwind|443|\(API\)|trying again')
         last = general.with_failure(self.s, self.tid, general.shown_history(self.s, self.tid))[-1]
         self.assertEqual((last['role'], last.get('failed')), ('assistant', True))
-        self.assertTrue(last['content'][0]['text'].startswith("⚠ The AI didn't answer - trying again at "), last)
-        # ...and the rail's row says the same, never "Failed" or a hand that waits on him (the walk, 2026-11-22): the try is the app's move
+        self.assertTrue(last['content'][0]['text'].startswith("⚠ The AI didn't answer"), last)
+        # ...and TASKUARY STARTS NO TURN BY ITSELF (locked rule 3): nothing is queued to try again - the failed line stands, Try again his
         from taskuary import taskstate
-        row = funnel.paused_conversation(self.s, {'tid': self.tid, 'lane': 'yours', 'key': f'task:{self.tid}'})
-        self.assertTrue(taskstate.retrying(self.s, self.tid))
-        self.assertEqual((row['lane'], row.get('failed'), row.get('asking')), ('queued', None, None))
-        self.assertTrue(row['why'].startswith("The AI didn't answer - trying again at "), row['why'])
+        self.assertIsNone(self.s.get_dispatch(self.tid)); self.assertFalse(taskstate.retrying(self.s, self.tid))
 
     def test_a_run_that_broke_is_tried_again_not_made_a_new_task(self):
         def brain(system, user, **kw): raise RuntimeError('the test database was not reachable')
@@ -169,10 +165,10 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         until(lambda: not sess.alive, 2)
         return s, tid, funnel.agent_story(s, tid)['line']
 
-    def test_a_gateway_that_is_down_is_tried_again_and_never_said_as_high_demand(self):
+    def test_a_gateway_that_is_down_is_said_plainly_and_never_as_high_demand(self):
         s, tid, line = self.turn(503, b'{"error": {"message": "upstream unavailable"}}')
-        self.assertTrue(line.startswith("The AI didn't answer - trying again at "), line)
-        self.assertTrue(taskstate.retrying(s, tid))
+        self.assertIn("The AI didn't answer", line); self.assertNotIn('demand', line)
+        self.assertFalse(taskstate.retrying(s, tid))
 
     def test_a_used_up_budget_is_said_as_that_and_not_tried_again(self):
         s, tid, line = self.turn(422, b'{"error": {"message": "Budget has been exceeded! Current cost: 60.0, Max budget: 60.0", "type": "budget_exceeded"}}')

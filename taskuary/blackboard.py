@@ -376,14 +376,6 @@ def likely_overlap(store, tid: int, ps: list) -> tuple:
 
 
 _DRAINING = threading.Lock()
-MAX_ATTEMPTS = 3                 # the first try and two automatic retries (owner, PW-085)
-BACKOFF = (30, 120)              # seconds before attempt 2, then before attempt 3
-# a failure the next attempt cannot fix: configuration, a missing repository or worker, a permission
-# problem. It becomes "needs you" at once instead of burning the budget (PW-086).
-PERMANENT = ('unknown agent', 'no coding agent is set up', 'repositor', 'repo:', 'checkout', 'permission', 'not configured', 'no such', 'not found',
-             'needs a', 'pick one', 'kind must be', 'assistant view is for', 'no task ', 'not installed')   # (a stranger's refusal is a hold: record_failure)
-
-
 def live_count() -> int:
     """The sessions WORKING right now - what the agent cap is read against. One parked at its prompt, waiting on the owner's answer or an
     approval, holds no slot (the owner, 2026-11-08: "some are waiting on me and that still holds up another agent being opened?? we can't have
@@ -419,13 +411,6 @@ def subagent_count() -> int:
     return sum(len(getattr(t, 'subagents', None) or ()) for t in list(term.SESSIONS.values()) if t.alive)
 
 
-def is_permanent(err) -> bool:
-    from . import general, sandbox
-    if isinstance(err, BaseException) and any(isinstance(x, sandbox.NoWall) for x in general._chain(err)): return True      # ...no wall here (Linux): refused, never tried again
-    s = str(err or '').lower()
-    return any(k in s for k in PERMANENT)
-
-
 def _why(err, n: int = 200) -> str:
     """The reason, one line and at most n characters - cut at a sentence end, else a word, never mid-word (a start-failure note
     ended "...the reposit", the email walk 2026-10-29)."""
@@ -436,20 +421,15 @@ def _why(err, n: int = 200) -> str:
     return head[:end] if end > n // 2 else head.rsplit(' ', 1)[0].rstrip(',;:-') + '…'
 
 
-def failed_line(err, permanent: bool, tries: int = 0) -> str:
-    """What a start that gave up says, wherever it is said (the task's note, the agent step). A configuration error
-    said "Press Start now to try again" over "unknown agent: coder" - and Start fails the same way every time until
-    the agent is fixed (the owner, 2026-10-16), so a permanent one says what is wrong and that Start waits on the fix."""
-    why = _why(err) or 'no reason was given'
-    if permanent: return (f"Couldn't start: {why}. This is a setup problem, so Start fails the same way until it is fixed - "
-                          'check the agent and the repository this task uses.')
-    return f"Couldn't start{f' after {tries} tries' if tries else ''}: {why}. Press Start to try again, or Cancel."
+def failed_line(err) -> str:
+    """What a start that failed says, wherever it is said (the task's note, the agent step): what is wrong, and that Start tries again once
+    that is put right - one line for every cause, never "press Start now" over an error Start would only repeat (the owner, 2026-10-16)."""
+    return f"Couldn't start: {_why(err) or 'no reason was given'}. Start tries again once that is put right, or Cancel."
 
 
 def record_failure(store, tid: int, err, agent: str = '', label: str = 'The agent') -> dict | None:
-    """One failed start, wherever it happened - the queue drain or a direct auto-start: the attempt is
-    counted on the queue row (made if the task was not queued yet), the owner reads what happened and
-    what comes next, and the retry is scheduled rather than left to an unrelated session ending."""
+    """One failed start, wherever it happened - the queue drain or a direct auto-start: kept on the queue row (made if the task was not
+    queued yet) as failed, and the owner reads what happened and the press that tries again."""
     # ...A START A STRANGER'S WORDS MAY NOT HAVE IS HELD, NEVER FAILED (the owner, 2026-11-10: "this is also weird bug?" - "couldn't start" over
     # a monitor's task, naming a Trust press that was nowhere): the task's one hold, said once, its Trust the way on (ingest.not_started)
     from .ingest import held_start
@@ -463,15 +443,9 @@ def record_failure(store, tid: int, err, agent: str = '', label: str = 'The agen
     if general._unfinished(err):
         if not (store.get_dispatch(tid) or {}).get('Turn'): store.clear_dispatch(tid)
         return None
-    if not store.get_dispatch(tid): store.enqueue_dispatch(tid, None, agent, 'start failed - retrying')
-    row = store.dispatch_failed(tid, str(err), is_permanent(err), BACKOFF, MAX_ATTEMPTS)
-    if not row: return None
-    n, short = row['Attempts'], _why(err)
-    if row['State'] == 'failed': store.add_comment(tid, 'router', 'agent', failed_line(err, is_permanent(err), n))
-    else:
-        at = str(row.get('NextAt') or '')[11:16]
-        store.add_comment(tid, 'router', 'agent', f"{label} couldn't start: {short} - trying again {f'at {at}' if at else 'shortly'} (try {n} of {MAX_ATTEMPTS}).")
-        drain_later(store, float(row['wait']) + 0.5)
+    # ...A START THAT FAILED IS FAILED, SAID ONCE, with Start lit (locked rule 3: Taskuary starts nothing by itself - no tries on a clock)
+    if not store.get_dispatch(tid): store.enqueue_dispatch(tid, None, agent, 'start failed')
+    if (row := store.dispatch_failed(tid, str(err), True)): store.add_comment(tid, 'router', 'agent', failed_line(err))
     return row
 
 

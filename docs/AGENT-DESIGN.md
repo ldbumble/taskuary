@@ -67,7 +67,8 @@ An agent gets three things:
 3. **One sentence of its job.** Do what is asked. A step that needs his yes, or something only he can give, is an action
    card. Otherwise do not bother him.
 
-The agent decides how to do the work and how a turn ends. **The code never tells an agent how to do its job.**
+The agent decides how to do the work, and its own loop runs its turn: it works until its model stops and its last words are its
+answer. Taskuary never ends, judges, summarises or restarts a turn (the owner, 2026-12-09). **The code never tells an agent how to do its job.**
 
 The instructions are general, never custom to one owner, and one thing in them is for every agent: **accuracy**. Every
 fact and number it puts before him comes from his data or a source it checked; what it cannot check it leaves out or
@@ -97,7 +98,7 @@ Tools come in three layers, **the same on every road**: his own CLIs over MCP an
 1. **Feeding.**
    - One catalogue, a short list up front, the rest found at once - as the best harnesses defer tools behind a search (the owner,
      2026-12-09: "anything already connected the agent should know in really short list. it can look into it more what tools are
-     available if it needs it"). Whole up front: the core (CORE: show, propose, ask_owner, end_turn, find_tools, search_messages), the
+     available if it needs it"). Whole up front: the core (CORE: show, propose, ask_owner, find_tools, search_messages), the
      browser and hand_over where the task has the browser, and the tools of a connection the task is about (agenttools.own_systems).
      Everything else is one line of find_tools' `query` (agenttools.roster): each connected service with the names of its tools, and
      Taskuary's other tools by name.
@@ -125,7 +126,7 @@ Further rules for tools:
 - **The browser is a real tool**: open, read, fill, click, upload. Each act answers with what the page actually holds
   afterwards, so a field that did not take is in its answer. No driving a browser program through a shell.
 - **Where the browser stands is one fact** (`browserview.pane`, 2026-12-09): open or not, and on his screen or not. His view
-  draws by it and every browser, hand_over and end_turn answer says it; no tool claims he sees a page. The pane shows
+  draws by it and every browser and hand_over answer says it; no tool claims he sees a page. The pane shows
   while the browser is open on a page, until his Hide (kept for the task; a step handed to him is shown all the same).
   A browser lives as long as its task's work - closed with its session, never at a turn's end.
 - **What the owner is shown as done is built from records.** The agent's own words stay its own and are never
@@ -195,7 +196,10 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
   is that call's answer, once.
 - **A card the chat has moved past is over.** Greyed where it stood, never lit or posted again by any road; what still
   applies is the agent's new card, at the bottom.
-- **A failed press stays on its card** with the way past it, and its agent is woken once with what failed.
+- **A failed press stays on its card** with the way past it; what failed is the held call's answer - or, that call gone, one wake.
+- **A second call waits.** A call that arrives while a card waits - parallel calls of one response included - holds at its own call
+  until that card is settled, then is decided on its own. Nothing is refused for a waiting card or filed behind the agent's back.
+- **Bulk is one call.** Every write tool takes `items`: one card, one press, one answer listing each item's result.
 - **What the agent found rides on its card** (the owner, 2026-12-09: "yes do both"). A card holds its agent with nothing written under
   it, so every card and question call takes `found`: kept on the card's record (card.raising), drawn as the agent's words above the
   card on every surface and after a restart.
@@ -217,9 +221,10 @@ restart, bulk, every write waits, cards stay, and his edit is what goes. In shor
 2. **The agent works.** Its brain is whichever AI road is chosen. Its context and tools are as above, and it goes as far
    as it can.
 3. **It needs him.** It asks one card or one question, saying what it will do after the press.
-4. **His press.** Exactly what was shown runs, once. The card says what came of it. The agent is woken only if the card
-   carries its next step or the act failed.
-5. **The turn ends** in exactly one state: needs him, done, or working. The rail, the task header and the phone all read
+4. **His press.** Exactly what was shown runs, once. The card says what came of it. It is the held call's answer; the agent is woken
+   only where that call is gone (a restart, its process ended) - once, with what came of it.
+5. **The turn ends** when the agent's model stops, in exactly one state read from facts: a card or question waits (needs him), the
+   agent is running (working), else done. The rail, the task header and the phone all read
    the same state from one function.
 
 The Assistant and the Advisor speak on the rail and act when he asks. Inside a task, only the task's agent recommends.
@@ -319,8 +324,8 @@ His words, as he said them (spelling tidied), grouped by where they apply. Each 
   rule.." (2026-11-29)
   - A card with tabs moves on to the next tab that waits once his press settles the one shown - posted, failed or dismissed.
     Every tab stays in the row with its mark (✓, !, ✗), a click away showing what came of it; the last settled stays shown.
-  - It is one action card for waking: no press on one tab wakes the agent, posted or failed. Once every tab is settled the
-    agent is woken once, where one failed or a `then` follows (locked rules 2, 3, 8, 10).
+  - It is one action card: no press on one tab answers its call or wakes the agent, posted or failed. Once every tab is settled
+    its call is answered once, with what came of each (locked rules 2, 3, 8, 10).
   - Every sibling that waits - a tab, the next card in line, a list's row - stays drawn and reachable after any press, and the
     task reads as waiting on him while one does (tests/test_set_siblings_stay.py).
 - "Bcc them when they're outside the company or separate emails. Not hard coded. If agent not sure ask before showing the

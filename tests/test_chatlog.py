@@ -1404,6 +1404,31 @@ def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_
     assert said() == ['I’ll check the vendor sheet first.'], 'nothing else came, and the sentence is whole within a beat'
 
 
+def test_a_row_pushed_as_it_streams_never_takes_the_writers_lock(tmp_path):
+    """The walk of 2026-12-10: several agents streaming, a task's open took 3 s with nothing logged - each step pushed to the open chat was read
+    on the writer under its lock, three times a step, and every open, triage write and press queued behind them. Counted on a store on disk
+    (a memory store has one connection): another thread holds the writer's lock, and the push still reads its row."""
+    import threading
+    from taskuary import conversation
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 't.db'))
+    try:
+        tid = s.create_task({'Title': 'Vendor review for Erin', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+        conversation.hear(s, tid, turn=True)
+        chatlog.feed(s, tid, 'sid1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': 'Erin confirmed 2 p.m.'}})
+        chatlog.flush(s, tid)
+        n = s._one("SELECT Id FROM chatlog WHERE TaskId=? AND Key=?", (tid, 's:sid1:m:m1'))['Id']
+        held, go, out = threading.Event(), threading.Event(), {}
+        def sit():
+            with s.lock: held.set(); go.wait(10)
+        threading.Thread(target=sit, daemon=True).start(); assert held.wait(5)
+        t = threading.Thread(target=lambda: out.update(p=chatlog.pushed(s, tid, n)), daemon=True); t.start(); t.join(5)
+        waited = t.is_alive(); go.set(); t.join(5)
+        assert not waited, 'a pushed row waited for the writer\'s lock'
+        assert out['p']['step']['text'] == 'Erin confirmed 2 p.m.'
+    finally: s.close()
+
+
 def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_its_repeated_opener_said_once():
     """Walk 21 (S7, Codex): "I see you confirmed 2 p.m. with Erin." - a step - then the answer opening on that sentence again. A read of the turn
     said it once; the row pushed to the open chat as it streamed was read alone, and the open chat drew the sentence twice."""

@@ -7130,8 +7130,15 @@ class SQLiteStore:
         # (2026-11-09). str() as SQLite keeps it: a number written as 3 reads back '3' only through the TEXT column's affinity.
         was = self._one('SELECT Value, UpdatedBy FROM setting WHERE Name=?', (name,))
         if was is not None and was['UpdatedBy'] == actor and (was['Value'] == value or (value is not None and was['Value'] == str(value))): return
-        self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
-                   (name, value, actor, value, actor))
+        # ...ONE SETTING WRITTEN IS ONE KEPT ENTRY CHANGED (the walk of 2026-12-10: a sync's progress line, written at every phase of twenty
+        # arrivals, let the whole kept table go each time, and every reader's next setting read all of it again): where what is kept was the
+        # newest word at this write, it is still, with this one in it. Text as the column keeps it; any other value is read back
+        with self.lock:
+            got = self._kept.get('setting')
+            cur = got is not None and not self.cx.in_transaction and (value is None or isinstance(value, str)) and got[0] == (self._written(('setting',)), self._looked[1])
+            self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
+                       (name, value, actor, value, actor))
+            if cur: self._kept['setting'] = ((self._written(('setting',)), self._looked[1]), {**got[1], name: value})
         if name == 'ingest_status':
             # This setting is an ephemeral progress clock. It is intentionally absent from every
             # processing projection, so do not make it invalidate otherwise reusable DB work.

@@ -1281,19 +1281,18 @@ def pushed(store, tid: int, n: int) -> dict:
     """ONE ROW AS THE PAGE DRAWS IT, PUSHED AS IT IS WRITTEN (the owner, 2026-11-23: words stream into their row) - {turn, step}, the turn its
     row stands in and the step as a read serves it - so the open chat patches that one row in place, never waiting on its next read."""
     from .conversation import _said
-    with store.lock:
-        r = store.cx.execute('SELECT s.*, t.Key AS TurnKey FROM chatlog s JOIN chatlog t ON t.Id = s.Parent WHERE s.Id=?', (int(n),)).fetchone()
-    if not r: return {}
-    with store.lock: rs = [dict(y) for y in store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
-                                                             f"({','.join('?' * len(HIS))})) ORDER BY Id", (int(tid), *HIS)).fetchall()]
+    # ...READ AS EVERY PLAIN READ IS, OFF THE WRITER (the walk of 2026-12-10: each step an agent streamed took the writer's lock three times
+    # here, and a task's open, every triage write and every press queued behind several agents' steps)
+    if not (r := store._one('SELECT s.*, t.Key AS TurnKey FROM chatlog s JOIN chatlog t ON t.Id = s.Parent WHERE s.Id=?', (int(n),))): return {}
+    rs = store._rows(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
+                     f"({','.join('?' * len(HIS))})) ORDER BY Id", (int(tid), *HIS))
     w = waits_from(rs)[0]          # ...written under a card that waits: kept, drawn once it is settled - but the call it was raised by (_read)
     if r['Id'] > w and r['Key'] != _above(rs, w): return {}
     x = _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:
         # ...read with what its turn said before it, as a read of the turn reads it (walk 21: an opener said again drew twice in the open chat)
-        with store.lock: before = [_item(dict(k)) for k in store.cx.execute("SELECT * FROM chatlog WHERE Parent=? AND Kind='step' AND Id<? ORDER BY Id",
-                                                                           (r['Parent'], int(n))).fetchall()]
+        before = [_item(k) for k in store._rows("SELECT * FROM chatlog WHERE Parent=? AND Kind='step' AND Id<? ORDER BY Id", (r['Parent'], int(n)))]
         _said(before, seen=(seen := set()))
         if not (x := next(iter(_said([x], seen=seen)), None)): return {}
     return {'tid': int(tid), 'turn': r['TurnKey'], 'step': x}

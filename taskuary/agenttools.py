@@ -1811,7 +1811,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))[:6]
         if not qs: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
         one = lambda q: webtools.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
-                                        lambda u: webtools.fetch(store, {'url': u}))
+                                        lambda u: webtools.fetch(store, {'url': u}), harness.card_type(store, tid))
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))

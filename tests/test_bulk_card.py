@@ -418,9 +418,11 @@ def test_a_run_cut_short_by_a_restart_reads_stopped_its_agent_is_told_once_which
     assert got['done'] == '5 of 5 done' and [i for i in range(5) if f'owner{i}@cedar.example' in got['results'][i].get('done', '')] == [0, 1, 2, 3, 4], got
 
 
-def test_a_second_press_carries_on_and_the_items_statements_do_not_grow_with_the_card():
-    """THE PRESS IS O(N) (design-gaps 6: the run read its whole state for every item and wrote it whole again - N rows of JSON, N times; and
-    asked what the chat had moved past once a row): what one item costs in statements is the same on a card of 10 and a card of 200."""
+def test_what_the_run_writes_for_one_item_does_not_grow_with_the_card():
+    """THE PRESS IS O(N) (design-gaps 6: the run kept its state as one JSON setting holding every row's result, read twice and written whole
+    again for every item - N rows of JSON, N times). What the run itself writes down for one item - that item's result, the run's state - is
+    the same on a card of 10 and a card of 200, in statements and in bytes."""
+    RUNS = (' setting', 'SET Went', 'UPDATE chatlog SET Body')         # ...where a run has kept itself: the old blob, the row's result, its card row
     def per_item(n):
         s, tid = world()
         with mock.patch.object(server, 'store', s):
@@ -431,9 +433,12 @@ def test_a_second_press_carries_on_and_the_items_statements_do_not_grow_with_the
             try: st, _ = press(s, out['batch'])
             finally: chatlog.settled(30); s.cx.set_trace_callback(None)
         assert st['done'] == n, st
-        return len(seen) / n
-    small, big = per_item(10), per_item(200)
+        own = [x for x in seen if x.lstrip()[:6].upper() in ('UPDATE', 'INSERT') and any(k in x for k in RUNS)]
+        assert own, 'the run writes itself down somewhere this test knows'
+        return len(seen) / n, sum(map(len, own)) / n
+    (small, wrote), (big, wrote_big) = per_item(10), per_item(200)
     assert big <= small * 1.1, f'{small:.0f} statements an item on a card of 10, {big:.0f} on a card of 200'
+    assert wrote_big <= wrote * 1.5, f'the run wrote {wrote:.0f} bytes an item on a card of 10, {wrote_big:.0f} on a card of 200'
 
 
 def test_a_card_raised_beside_a_bulk_call_is_never_swept_onto_it():
@@ -951,7 +956,7 @@ def test_a_list_whose_first_row_he_dismissed_keeps_the_rest_lit_through_a_restar
         out = call(tid, "propose_email", items=emails(6))
         rids = [r["ReviewId"] for r in bulkcard.rows(s, out["batch"])]
         assert verdicts.decide(s, s.get_review(rids[0]), "reject")["ok"]
-        chatlog.settled(10); cardrow.reboot(s); bulkcard.cut(s); chatlog.advance(s, tid); chatlog.settled(10)
+        chatlog.settled(10); cardrow.reboot(s); chatlog.advance(s, tid); chatlog.settled(10)
         d = chatlog.serve(s, tid, "steps")
     cards = [k for x in d["items"] for k in ([x] if x["kind"] == "card" else x.get("cards") or [])]
     assert [(k["what"], k["status"], k["n"]) for k in cards] == [("batch", "pending", 6)], "the one card, still waiting"

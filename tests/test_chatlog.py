@@ -764,7 +764,7 @@ def one_call(s, tid, acts) -> list:
     with chatlog.filing(s, tid):
         for p in acts:
             ids.append(s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for', 'DraftText': json.dumps(p)}))
-            s._exec('UPDATE review SET Batch=? WHERE ReviewId=?', (key, ids[-1]))
+            s._exec('UPDATE review SET Batch=?, Form=? WHERE ReviewId=?', (key, 'tabs' if len({p.get('type') for p in acts}) > 1 else None, ids[-1]))      # ...a network each: tabs, as the call files it
     return ids
 
 

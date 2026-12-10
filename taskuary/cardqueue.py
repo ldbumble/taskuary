@@ -358,11 +358,6 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
 # A SET IS ONE ACTION CARD FOR WAKING (the owner's written OK, 2026-11-29: "it should not wake agent when you hit post on one card, because it's
 # the same as the regular rule that it's one action card that you do not move on until all 3 are either posted or errored or dismissed"): a
 # press on one tab - posted or failed - wakes nobody while another tab of it still waits; the agent hears the whole set once it is settled
-def is_tab(store, rv: dict) -> bool:
-    "Is review `rv` a tab of a set (cardrow.tabs: as its call filed it)?"
-    return bool(rv) and cardrow.tabs([rv])
-
-
 def _told(store, r: dict) -> bool:
     """Was review `r`'s agent told of his press on it (general.TOLD), since that press - or handed what came of it with a turn or as the answer of
     the call held at it (events.card_heard)? Walk 3, F3: a failure its held call was answered with read as untold, and his later Dismiss woke it."""

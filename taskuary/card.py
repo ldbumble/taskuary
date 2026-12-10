@@ -766,7 +766,8 @@ def tie(store, tid, todo: str, since: float) -> list:
     rows = store._rows("SELECT ReviewId, Batch FROM review WHERE TaskId=? AND Status IN ('pending','held') AND CreatedAt>=? ORDER BY ReviewId", (int(tid), at))
     if own := [r['ReviewId'] for r in rows if todo in _todos(store, r['ReviewId'])]: return own
     last = rows[-1] if rows else {}
-    rids = [r['ReviewId'] for r in rows if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]
+    from . import cardrow
+    rids = [r['ReviewId'] for r in cardrow.mates(last, rows)] if rows else []
     for rid in rids: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
     return rids
 

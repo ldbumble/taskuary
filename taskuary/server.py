@@ -5829,9 +5829,9 @@ def batch_run(key: str, body: BatchRunBody):
 
 @app.get('/api/reviews/batch/{key}')
 def batch_state(key: str):
-    "The run of bulk card `key` as it stands, and each of its rows as its card IS (card.view_set)."
-    from . import bulkcard, card
-    return {**bulkcard.state(store, key), 'views': card.view_set(store, bulkcard.rows(store, key))}
+    "The run of bulk card `key` as it stands (bulkcard.state); its page draws from its card's row and what is pushed, never from here."
+    from . import bulkcard
+    return bulkcard.state(store, key)
 
 @app.post('/api/reviews/batch/{key}/cancel')
 def batch_cancel(key: str):

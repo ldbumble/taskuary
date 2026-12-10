@@ -1501,7 +1501,7 @@ def _advance(store, tid: int) -> None:
     - its call is held at it (presswait), so nothing of its agent's is written under it while it waits; a card that stood is updated in place
     as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen.
     A card that is over (card.settle) is never read again: what comes of it later is a line of its own at the foot (went)."""
-    from . import cardqueue
+    from . import cardqueue, cardrow
     from .card import SETTLED_RIDS, settle as settle_card
     from .conversation import unwritten
     from .processing_unread import OWNER_ACTORS
@@ -1540,7 +1540,8 @@ def _advance(store, tid: int) -> None:
                                 (tid, *INPUTS)).fetchone()['i'] or 0
     def settle(k, r, rv):
         rids = {*(r.get('b', {}).get('rids') or ()), rv['ReviewId']}
-        rs = [y for y in by.values() if y['ReviewId'] in rids or rv.get('Batch') and y.get('Batch') == rv['Batch']]
+        rids |= {y['ReviewId'] for y in cardrow.mates(rv, by.values())}
+        rs = [y for y in by.values() if y['ReviewId'] in rids]
         settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']), past=q['past'])
     bare = _bare
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
@@ -1553,7 +1554,7 @@ def _advance(store, tid: int) -> None:
         st = _card(rv)['status']
         # ...A CARD OF MANY WAITS WHILE ANY OF ITS ROWS DOES (a set's tab or a list's row pressed by itself, 2026-11-26: its row read as its first
         # item did - dismissed - with the rest still his to press)
-        if rv.get('Batch') and st != 'pending' and any(y.get('Batch') == rv['Batch'] and y['Status'] == 'pending' for y in by.values()): st = 'pending'
+        if st != 'pending' and any(y['Status'] == 'pending' for y in cardrow.mates(rv, by.values()) if y is not rv): st = 'pending'
         # ...A CARD A LATER TURN REWROTE IN PLACE IS THE CARD OF THE TURN THAT WROTE IT (the owner's live app, 2026-11-25: "why is there text after
         # the card?"): what it said before stays where it stood, greyed - an earlier version is a row of its own, its words as he saw them (`was`) -
         # and the card is put again where the words were written. His own edit (wrapup.OWNER_SID) is not a turn's: it stays where he edited it.
@@ -1597,7 +1598,7 @@ def _advance(store, tid: int) -> None:
     # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it.
     # So does one his own mail moved past before the worker put it (q['past'], still pending): greyed where it stood, never gone
     for rid, rv in by.items():
-        if f'r:{rid}' in keys or rv['Status'] == 'pending' and rid not in q['past'] or (rv.get('Batch') and rid != min(x for x, y in by.items() if y.get('Batch') == rv['Batch'])): continue
+        if f'r:{rid}' in keys or rv['Status'] == 'pending' and rid not in q['past'] or rid != cardrow.mates(rv, by.values())[0]['ReviewId']: continue
         if cardqueue.obsolete_read(store, tid, rv): continue      # ...a held read the gate lets through now was never his to answer, answered or not
         # ...a card's own step stood on that card (settled or not - a tab of it too, kept: walk 4, the sign-in step drawn again as a card of its own
         # under the card whose last tab settled), never as one of its own
@@ -1617,7 +1618,8 @@ def _bare(c: dict) -> dict: return {k: v for k, v in c.items() if k != 'status'}
 def _card_of(rv: dict, rvs) -> dict:
     "Review `rv`'s card as its row holds it (card.drawn) - A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's, in its bulk form, `batch` and how many of `rvs` it holds."
     from .card import drawn
-    if not (b := rv.get('Batch')) or (n := sum(1 for y in rvs if y.get('Batch') == b)) < 2: return drawn(rv)
+    from . import cardrow
+    if not (b := rv.get('Batch')) or (n := len(cardrow.mates(rv, rvs))) < 2: return drawn(rv)
     return {**{k: v for k, v in drawn(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
 
 
@@ -1697,8 +1699,10 @@ class filing:
         # ...what its call raised is one card, its row written here, by that call, before it waits at it (raise_card): the rows of its first's Batch
         if raised:
             with self.store.lock:
-                b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
-            raise_card(self.store, self.k[1], raised[0], [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]])
+                rs = {r['ReviewId']: r for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
+            from . import cardrow
+            mine = {y['ReviewId'] for y in cardrow.mates(rs[raised[0]], rs.values())} if raised[0] in rs else {raised[0]}
+            raise_card(self.store, self.k[1], raised[0], [r for r in raised if r in mine])
         if not n: advance_soon(self.store, self.k[1], whole=whole)
 _RAISED: dict = {}        # (store id, task) -> the reviews a call that waits at its card raised while it filed (raise_card)
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
@@ -2003,7 +2007,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         # ...A SET OR A LIST (one call's rows, one Batch) is one card of all its rows, each with its tab's name (cardqueue.sets), never a post alone
         own = ks[c['review']].get('row') if c['review'] in ks else store.get_review(c['review'])
         if (batch := c.get('batch') or (own or {}).get('Batch')):
-            every = store.card_reviews('rv.Batch=? ORDER BY rv.ReviewId', (batch,)); rids = [r['ReviewId'] for r in every]
+            every = cardrow.members(store, batch); rids = [r['ReviewId'] for r in every]
             if tabs is None: tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, tid).values() for t in ts}
             if (rs := [r for r in every if r['ReviewId'] not in ks]): c['views'] = {str(k): v for k, v in view_set(store, rs)['rows'].items()}
             # ...and a list's run as it stands (bulkcard.state: its row's state, its counts off the rows) - what its bar draws, with no read of its own

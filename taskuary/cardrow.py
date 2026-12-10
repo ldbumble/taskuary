@@ -34,8 +34,13 @@ def row(store, tid, rid) -> dict | None:
 TABS = 'tabs'
 RUNNING, CANCELLING, STOPPED, FINISHED = 'running', 'cancelling', 'stopped', 'finished'
 def members(store, batch) -> list:
-    "The rows of the card of many `batch`, in the order its call gave them."
-    return store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (str(batch),)) if batch else []
+    "The rows of the card of many `batch`, in the order its call gave them - each as a card's review is read (store.card_reviews)."
+    return store.card_reviews('rv.Batch=? ORDER BY rv.ReviewId', (str(batch),)) if batch else []
+
+
+def mates(rv: dict, rows) -> list:
+    "The rows of review `rv`'s card among `rows`: those its call filed with it - itself alone, for a card of one."
+    return [y for y in rows if y['ReviewId'] == rv['ReviewId'] or rv.get('Batch') and y.get('Batch') == rv['Batch']]
 
 
 def tabs(rows) -> bool:

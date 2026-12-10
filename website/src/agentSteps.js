@@ -56,11 +56,6 @@ export const pageOf = (u) => {
 };
 const key = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const prog = (w) => String(w || "").split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
-// A COMMAND DRAWN AS ITSELF NAMES A FILE BY ITS NAME, AND A BLOB IT CARRIES AS "…" (walk 11: "$vendorFile = 'C:\Users\...\walk11\t..." and
-// "agent-browser eval -b QXJyYXku..." were the rows): a whole local path and an encoded script are no words of the step
-const ABS = /(?:\b[A-Za-z]:[\\/]|\\\\|~[\\/]|(?<![\w:/.-])\/(?:Users|home|tmp|var|private|mnt)\/)[^\s'"`;|,)]+/g, BLOB = /[A-Za-z0-9+/]{40,}={0,2}/g;
-export const asCode = (t) => String(t || "").replace(ABS, (p) => baseName(p) || p).replace(BLOB, "…");
-
 // ── a shell command, read the way a person skims it ─────────────────────────────────────────────
 // Split at the operators outside quotes; a segment after a pipe only filters what came before it.
 // ...and a heredoc's body is the file being written, not commands: its lines read as "and 3 more" steps, its quotes broke the split
@@ -261,7 +256,7 @@ const commandStep = (cmd, depth = 0) => {
       continue;
     }
     // ...anything else it ran is shown as the command itself (ranCmd): here it only weighs against the line's other steps - a snippet least
-    found.push({ kind: "run", summary: `Ran ${asCode(seg.text)}`, filler: !!SNIPPET[p] });
+    found.push({ kind: "run", summary: `Ran ${seg.text}`, filler: !!SNIPPET[p] });
   }
   // ...the agent's own words for the line (a wall note) say what all of it was for
   const own = found.find((s) => s.own);
@@ -293,7 +288,7 @@ const unwrap = (cmd) => {
 const ranCmd = (cmd, tool) => {
   const { text, shell } = unwrap(cmd), t = text.replace(/\r/g, "").trim(), lines = t.split("\n").filter((l) => l.trim());
   if (!t) return { kind: "run", summary: "Ran a command it did not show" };
-  if (lines.length === 1) { const code = clip(asCode(t), 80); return { kind: "run", summary: `Ran ${code}`, code }; }
+  if (lines.length === 1) return { kind: "run", summary: `Ran ${t}`, code: t };            // ...whole, as it ran: its row clamps it (agentStepRows.css)
   // ...a script fed to a program (a heredoc, a here-string piped on, `python -c "..."`) is in that program's language, and only its body counts
   const fedTo = (/^['"]@\s*\|\s*(\S+)/m.exec(t) || [])[1], first = prog(words(lines[0])[0] || ""), body = t.match(HEREDOC) || t.match(HERESTRING);
   const lang = LANG[prog(fedTo || "")] || (SNIPPET[first] && LANG[first]) || LANG[shell] || LANG[first] || LANG[key(tool)];
@@ -519,7 +514,7 @@ const agentWords = (e) => {
   // ...and a call whose title is its own command text said nothing of what it does (walk 16, Codex: rows read "$reply = @' Hi Erin ..."): ours
   const cmd = flat([d.args?.command ?? d.args?.cmd ?? ""].flat().join(" ").replace(/`/g, "")), cut = title.replace(/(…|\.\.\.)$/, "").trim();
   if (cmd && cut && cmd.startsWith(cut)) return null;
-  const kind = ACP_KIND[d.tool_kind] || ours.kind || "tool", t = asCode(title), summary = t.length > 140 ? `${t.slice(0, 139)}…` : t;
+  const kind = ACP_KIND[d.tool_kind] || ours.kind || "tool", summary = title;
   const chips = [...new Set((d.paths || []).map(baseName).filter(Boolean))].filter((b) => !summary.includes(b)).slice(0, 3);
   return { kind, summary, doing: summary, titled: true, file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };
 };

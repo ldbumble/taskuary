@@ -338,8 +338,8 @@ test("a wordless shell call says what it did, never a bare program, a number for
     "Looking into the history of the ledger totals.");
   assert.equal(said("taskuary --board"), "Read what earlier agents left on the wall");
   // ...a command with no words of its own is itself, cut at its width
-  assert.equal(said("git -c safe.directory=C:/work/ledger -C ledger fetch --no-tags origin master"), "Ran git -c safe.directory=ledger -C ledger fetch --no-tags origin master");
-  assert.equal(said("git -C .wt-ledger -c safe.directory=C:/work/ledger push origin feat:refs/heads/deploy"), "Ran git -C .wt-ledger -c safe.directory=ledger push origin feat:refs/heads/deploy");
+  assert.equal(said("git -c safe.directory=C:/work/ledger -C ledger fetch --no-tags origin master"), "Ran git -c safe.directory=C:/work/ledger -C ledger fetch --no-tags origin master");
+  assert.equal(said("git -C .wt-ledger -c safe.directory=C:/work/ledger push origin feat:refs/heads/deploy"), "Ran git -C .wt-ledger -c safe.directory=C:/work/ledger push origin feat:refs/heads/deploy");
   // ...a line count is no file
   assert.equal(said("Get-Content ledger/totals.py -TotalCount 290"), "Read totals.py");
   assert.equal(said("Get-Content ledger/totals.py -TotalCount 290\nGet-Content ledger/sql/notes.sql -TotalCount 60"), "Read totals.py and notes.sql");
@@ -348,7 +348,7 @@ test("a wordless shell call says what it did, never a bare program, a number for
   // ...a script handed to python, by a PowerShell here-string or a heredoc, is a script it ran - its lines are not commands
   assert.equal(said("@'\nfrom pathlib import Path\nimport json\nprint(1)\n'@ | python -", "PowerShell"), "Ran a Python script (3 lines)");
   assert.equal(said("python - <<'EOF'\nimport json\nprint(1)\nEOF"), "Ran a Python script (2 lines)");
-  assert.equal(said("..\\venv\\Scripts\\python.exe -u -m scripts.ledger.import_totals 'C:\\work\\totals.xlsx' --apply"), "Ran ..\\venv\\Scripts\\python.exe -u -m scripts.ledger.import_totals 'totals.xlsx' --a…");
+  assert.equal(said("..\\venv\\Scripts\\python.exe -u -m scripts.ledger.import_totals 'C:\\work\\totals.xlsx' --apply"), "Ran ..\\venv\\Scripts\\python.exe -u -m scripts.ledger.import_totals 'C:\\work\\totals.xlsx' --apply");
   assert.equal(said("python -u tools/check_totals.py --all"), "Ran python -u tools/check_totals.py --all");
   for (const c of ["git -c a=b -C x status", "python -u x.py", "git --no-pager log -5"]) assert.doesNotMatch(said(c), /^Ran (git|python)$/);
   // ...an ACP call named only by its title is the agent's own words; a helper it started, by its name
@@ -491,7 +491,7 @@ test("a command with no words of its own reads as the command itself, a script b
   assert.equal(step("python - <<'EOF'\nimport json\nprint(1)\nEOF").summary, "Ran a Python script (2 lines)");
   assert.equal(step("@'\nfrom pathlib import Path\nimport json\nprint(1)\n'@ | python -", "PowerShell").summary, "Ran a Python script (3 lines)");
   const each = "foreach ($f in Get-ChildItem *.csv) { $n = (Import-Csv $f).Count; \"$($f.Name) $n\" }";
-  assert.equal(step(ps(each)).code, `${each.slice(0, 79)}…`, "a long line, cut at its width");
+  assert.equal(step(ps(each)).code, each, "a long line, whole: its row clamps it");
   const snip = `python -c "import json; print(json.load(open('t.json'))['total'])"`;
   assert.equal(step(snip).code, snip);
   // ...never a bare program, never "a command"; the agent's own words still lead; Taskuary's own command keeps its done-wording
@@ -621,7 +621,7 @@ test("a running command's output waits behind its row, and its ending never open
 
 // A STEP ROW IS NO BUILDER WORDS (walk 11): a Codex call titled by its own command read "agent-browser click '@e79'", a base64 page script,
 // and a PowerShell line with the whole local path in it
-test("a browser call reads by what it did, a command names its files by name, and an encoded blob is no part of the row", async () => {
+test("a browser call reads by what it did, and a command is drawn as it ran - its path, its flags and what it carries, whole", async () => {
   const { turnParts } = await import("../src/chatStream.js");
   const rows = (steps) => turnParts(eventsOf(steps, false)).flatMap((p) => p.steps || []);
   const blob = "QXJyYXkuZnJvbShkb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCdhJykp";
@@ -632,7 +632,7 @@ test("a browser call reads by what it did, a command names its files by name, an
     { id: "s:x:c3", k: "tool", name: "Bash", title: path, tool_kind: "execute", args: { command: path }, status: "completed" }]);
   assert.equal(click.summary, "Clicked on the page");
   assert.equal(ev.summary, "Ran a script on the page");
-  assert.equal(ps.summary, "Ran $vendorFile = 'vendor-spend-2026.csv'");
+  assert.equal(ps.summary, `Ran ${path}`);
   // ...and a Codex script titled by its own text reads by what it is (walk 16: rows read "$reply = @' Hi Erin ...", "@' from reportlab ...")
   const [here, py, said] = rows([
     { id: "s:x:c4", k: "tool", name: "Bash", title: "$reply = @' Hi Erin, thanks '@ taskuary --reply $reply", tool_kind: "execute", args: { command: "$reply = @'\nHi Erin,\nthanks\n'@\ntaskuary --reply $reply" }, status: "completed" },
@@ -640,7 +640,11 @@ test("a browser call reads by what it did, a command names its files by name, an
     { id: "s:x:c6", k: "tool", name: "Bash", title: "taskuary --reply-not-needed 'She already answered'", tool_kind: "execute", args: { command: "taskuary --reply-not-needed 'She already answered'" }, status: "completed" }]);
   assert.deepEqual([here.summary, py.summary, said.summary], ["Drafted the reply", "Ran a Python script (2 lines)", "Said no reply is needed"]);
   for (const r of [here, py, said]) assert.doesNotMatch(r.summary, /@'|taskuary --/);
-  assert.equal(describeCall("Bash", { command: `node -e ${blob}` }).summary, "Ran node -e …");
+  assert.equal(describeCall("Bash", { command: `node -e ${blob}` }).summary, `Ran node -e ${blob}`);
+  // THE ROW'S TEXT IS THE COMMAND AS RUN (core-strip, 2026-12-10): a long path and its flags stand as typed - the row clamps it, never rewrites it
+  const long = "/home/alex/work/northwind/ledger/.venv/bin/python -u -m scripts.ledger.import_totals /home/alex/work/northwind/ledger/data/2026/totals-q4.xlsx --sheet Totals --dry-run --verbose";
+  const ran = describeCall("Bash", { command: long });
+  assert.equal(ran.summary, `Ran ${long}`); assert.equal(ran.code, long);
   assert.equal(describeCall("Bash", { command: "curl https://shop.example/home/plans" }).summary, "Read shop.example/home/plans", "an address is no local path");
 });
 

@@ -196,12 +196,11 @@ class NewestFirstTests(unittest.TestCase):
             mid = s.add_message({'TaskId': tid, 'ExternalId': f'b{n}', 'ConversationId': 'cb', 'Channel': 'email', 'Subject': 'Budget tab',
                                  'FromName': f'Sender {n}', 'FromEmail': f's{n}@northwind.example', 'SentAt': sent,
                                  'BodyText': f'Mail {n}. ' + 'detail ' * 200, 'Status': 'routed'})
-            s.cx.execute('UPDATE message SET CreatedAt=? WHERE MessageId=?', (reached, mid))
+            s._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (reached, mid))
         for n in range(1, 13): mail(n, f'2026-10-{n:02d} 09:00:00', f'2026-10-{n:02d} 09:05:00')
         s.add_transcript(tid, 'sid-1', 'worked it', agent='coding', ext_id='ext-1')
-        s.cx.execute("UPDATE transcript SET CreatedAt='2026-10-10 12:00:00' WHERE TaskId=?", (tid,))
+        s._exec("UPDATE transcript SET CreatedAt='2026-10-10 12:00:00' WHERE TaskId=?", (tid,))
         mail(13, '2026-10-09 18:00:00', '2026-10-13 08:00:00')                 # sent before the run, read in after it: still news
-        s.cx.commit()
         text = context.build(s, tid)
         self.assertIn('newest first;', text); self.assertIn('older not shown', text)
         order = [int(n) for n in __import__('re').findall(r'^--- (?:\[NEW since your last run\] )?Sender (\d+) ·', text, __import__('re').M)]

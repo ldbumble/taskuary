@@ -358,6 +358,38 @@ class TheMailboxReadTests(unittest.TestCase):
         self.assertIn('Weekly numbers 0', two); self.assertNotIn('Next page', two)
         self.assertTrue(all(u.startswith('https://graph.microsoft.com/') and '/mailFolders/sentitems/' in u for u, _ in g.calls), 'only GETs of Sent')
 
+    def test_a_mail_the_mailbox_lists_is_read_whole_by_its_id(self):
+        """The walk, 2026-12-10: two mails in his live mailbox were listed with their first words alone, nothing read one whole, and the agent
+        told him it could not tell whether they needed replies. Each listed mail carries an id, and read_message reads that mail's whole
+        body from the mailbox - bounded, going on from `start` - by the one read of a message; another profile's mailbox stays walled."""
+        from taskuary import agenttools
+        s, tid, cid = outlook_world()
+        long = 'Could you confirm the March accrual by Friday? ' + 'The detail follows. ' * 900 + 'Thanks - Erin'
+        inbox = [{'id': 'AAMk-long-graph-id-0001=', 'subject': 'Accrual to confirm', 'from': {'emailAddress': {'address': 'erin@northwind.example'}},
+                  'toRecipients': [{'emailAddress': {'address': ME}}], 'sentDateTime': '2026-12-09T15:00:00Z', 'receivedDateTime': '2026-12-09T15:00:00Z',
+                  'conversationId': 'c-acc', 'bodyPreview': long[:120], 'body': {'contentType': 'html', 'content': f'<p>{long}</p>'}}]
+        g = Graph([], inbox)
+        def get(url, headers=None, params=None, timeout=None):
+            if '/messages/AAMk-long-graph-id-0001' not in url: return g.get(url, headers, params, timeout)
+            g.calls.append((url, dict(params or {})))
+            return mock.Mock(raise_for_status=lambda: None, json=lambda: inbox[0])
+        with mock.patch('requests.get', get):
+            page = agenttools.call(s, tid, 'read_mailbox', {'folder': 'inbox'}, {})
+            mid = page.split('- mailbox [')[1].split(']')[0]
+            self.assertNotIn('Thanks - Erin', page); self.assertLess(len(mid), 16, 'an id short enough for forty on a page')
+            one = agenttools.call(s, tid, 'read_message', {'id': mid}, {})
+            self.assertIn('Could you confirm the March accrual by Friday?', one); self.assertIn('Accrual to confirm', one); self.assertIn('erin@northwind.example', one)
+            self.assertLessEqual(len(one), agenttools.CAP + 200); self.assertIn('read_message again with start=', one)
+            rest = agenttools.call(s, tid, 'read_message', {'id': mid, 'start': int(one.split('start=')[1].split('"')[0])}, {})
+            self.assertIn('Thanks - Erin', rest)
+            self.assertTrue(all(u.startswith('https://graph.microsoft.com/') for u, _ in g.calls), 'only GETs')
+            # ...an id no page gave is said, with the way on - never another mail
+            with self.assertRaises(ValueError) as e: agenttools.call(s, tid, 'read_message', {'id': 'b00000000'}, {})
+            self.assertIn('read_mailbox', str(e.exception))
+            # ...and a mailbox the task may not use is not read by an id of it
+            with mock.patch('taskuary.mailboxread.boxes', lambda store, tid=None: []), self.assertRaises(ValueError):
+                agenttools.call(s, tid, 'read_message', {'id': mid}, {})
+
     def test_a_page_token_it_never_gave_and_a_mailbox_not_connected_are_said(self):
         from taskuary import mailboxread
         s, tid, _ = outlook_world()

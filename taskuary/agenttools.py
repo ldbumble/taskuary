@@ -57,7 +57,7 @@ TOOLS = {
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
     'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
-                             "any dates, a page at a time, newest first. Each message's date, folder, sender, recipients, subject and first "
+                             "any dates, a page at a time, newest first. Each message's id, date, folder, sender, recipients, subject and first "
                              "words; each folder's count and whether more remain. Read-only.",
                      _S({'folder': {**_STR, 'description': 'inbox, sent, all (the whole mailbox) or a folder by its name; none: inbox and sent'},
                          'since': {**_STR, 'description': 'YYYY-MM-DD'}, 'until': {**_STR, 'description': 'YYYY-MM-DD, inclusive'},
@@ -66,9 +66,9 @@ TOOLS = {
                          'per': {**_INT, 'description': f'how many on a page, up to {__import__("taskuary.mailboxread", fromlist=["PER"]).PER}'},
                          'box': {**_STR, 'description': 'one mailbox by its address; none: every connected one'}}),
                      ('GET', '/api/agent/messages')),
-    'read_message': ('read', "One saved message in full - body, recipients, its thread and its attachments' ids. `id`: m1073 or 1073."
-                             " Read-only.",
-                     _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073'},
+    'read_message': ('read', "One message in full - body, recipients, a saved one's thread and attachments' ids. `id`: m1073 or 1073, or "
+                             "the id read_mailbox lists a mail of the mailbox by. Read-only.",
+                     _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073, or b3fa91c2b'},
                          'start': {'type': 'integer', 'description': "where to go on reading a long body - the answer's body_goes_on says it"}},
                         ('id',)), ('GET', '/api/agent/messages/1')),
     'read_attachment': ('read', "The text of one file of a saved message (PDF, Word, Excel, PowerPoint, text) - one it carries (`id`), or a "
@@ -1583,6 +1583,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                              per=a.get('per') or mailboxread.PER, tid=tid)
         return _out(mailboxread.says(r), fence_it=bool(r['hits']))
     if name == 'read_message':
+        from . import mailboxread
+        # ...a mail the mailbox itself listed (read_mailbox), by the id its page gave: read whole from there, by this one read of a message
+        if mailboxread.listed(a.get('id')): return _out(_fitted(mailboxread.message(store, a['id'], tid), a.get('start')), fence_it=True)
         mid = mailsearch.message_id(a.get('id'))
         m = mailsearch.message(store, mid, tid)
         if not m: raise ValueError(no_message(mid))

@@ -10,10 +10,11 @@ time: each page says how many there are and whether more remain, and the token t
 (agenttools), the Assistant's mailbox.read (concierge) and the Advisor's mailbox read (lookout) all call `read` and `says`.
 
 It never sends, moves, flags or marks anything: Graph is only GET, an IMAP folder is SELECTed read-only and fetched with BODY.PEEK.
-One hit shape for every provider: {box, folder, at, from, to, subject, conv, snippet}. A box or folder that could not be asked is said
-in `errors`, never taken as "nothing there".
+One hit shape for every provider: {id, box, folder, at, from, to, subject, conv, snippet}. A box or folder that could not be asked is said
+in `errors`, never taken as "nothing there". `id` reads that mail whole (message): the walk, 2026-12-10, listed two mails by their first
+words alone, and the agent could not tell him whether they needed replies.
 """
-import base64, email, email.utils, json
+import base64, email, email.utils, hashlib, json, re
 from datetime import date, timedelta
 from urllib.parse import quote
 from loguru import logger
@@ -25,7 +26,9 @@ ALL, BOTH = 'all', ('inbox', 'sent')
 NAMED = {'inbox': 'inbox', 'sent': 'sent', 'sent items': 'sent', 'sentitems': 'sent', 'sent mail': 'sent', 'all': ALL, 'all mail': ALL}
 GRAPH_WELL = {'inbox': 'inbox', 'sent': 'sentitems', 'drafts': 'drafts', 'archive': 'archive', 'deleted items': 'deleteditems',
               'deleteditems': 'deleteditems', 'junk email': 'junkemail', 'junkemail': 'junkemail'}
-SELECT = 'subject,from,toRecipients,sentDateTime,receivedDateTime,conversationId,bodyPreview'
+SELECT = 'id,subject,from,toRecipients,sentDateTime,receivedDateTime,conversationId,bodyPreview'
+KEPT = 20000                                                     # ...the newest of them, while this process lives
+LISTED, ID = {}, re.compile(r'\s*\[?(b[0-9a-f]{8})\]?\s*')      # the mails a page listed, by the short id it gave each: id -> (box, folder, the provider's own key)
 
 
 def boxes(store, tid=None) -> list:
@@ -90,10 +93,59 @@ def read(store, folder='', since='', until='', who='', words='', page='', per=PE
     return out
 
 
-def _hit(box, folder, at, frm, to, subject, conv, body) -> dict:
+def _hit(box, folder, at, frm, to, subject, conv, body, key='') -> dict:
+    "`key`: the provider's own id of it (Graph's id, an IMAP uid) - kept under a short id of ours, forty of which fit a page."
     text = ' '.join(str(body or '').split())
-    return {'box': box, 'folder': folder, 'at': at, 'from': frm, 'to': to, 'subject': ' '.join(str(subject or '').split()),
+    mid = 'b' + hashlib.sha1(f'{box}|{folder}|{key}'.encode()).hexdigest()[:8] if key else ''
+    if mid: LISTED[mid] = (box, folder, str(key))
+    while len(LISTED) > KEPT: LISTED.pop(next(iter(LISTED)))
+    return {'id': mid, 'box': box, 'folder': folder, 'at': at, 'from': frm, 'to': to, 'subject': ' '.join(str(subject or '').split()),
             'conv': conv or '', 'snippet': text[:SNIP] + ('…' if len(text) > SNIP else '')}
+
+
+def listed(x) -> str:
+    "The mailbox id `x` is, as a page gave it ('b3fa91c2b', '[b3fa91c2b]') - '' for anything else. Structure only."
+    m = ID.fullmatch(str(x or ''))
+    return m.group(1) if m else ''
+
+
+def message(store, mid, tid=None) -> dict:
+    """ONE MAIL OF THE MAILBOX IN FULL, by the id its page gave (`_hit`): {id, when, box, folder, from, to, subject, thread, body} - the body as
+    saved mail keeps one (channels._body). Read-only, of a mailbox the agent on task `tid` may use (boxes). An id no page of this run gave,
+    or of a mailbox not its to read, is a ValueError that says so."""
+    from .agenttools import refusal
+    box, folder, key = LISTED.get(listed(mid)) or ('', '', '')
+    c = next((c for b, c in boxes(store, tid) if b == box), None)
+    if not c: raise ValueError(refusal(f'{_clean(mid, 40)!r} is no mail a page of {TOOL} listed since Taskuary started', f'{TOOL} lists the mailbox again, each mail with its id'))
+    if c['Type'] == 'outlook':
+        import requests
+        from .channels import GRAPH, _body, _local, graph_creds, graph_token
+        cfg, sec, _ = graph_creds(store, c)
+        r = requests.get(f'{GRAPH}/users/{quote(box)}/messages/{quote(key, safe="")}', headers={'Authorization': f'Bearer {graph_token(cfg, sec)}'},
+                         params={'$select': SELECT.replace('bodyPreview', 'body,ccRecipients')}, timeout=30)
+        r.raise_for_status()
+        m = r.json() or {}
+        who = lambda k: [(x.get('emailAddress') or {}).get('address') or '' for x in m.get(k) or []]
+        return {'id': listed(mid), 'when': str(_local(m.get('sentDateTime') or m.get('receivedDateTime') or ''))[:19], 'box': box, 'folder': folder,
+                'from': ((m.get('from') or {}).get('emailAddress') or {}).get('address') or '', 'to': who('toRecipients'), 'cc': who('ccRecipients'),
+                'subject': str(m.get('subject') or ''), 'thread': str(m.get('conversationId') or ''), 'body': _body(m)}
+    from .imapmail import FETCH_BODY, _body_and_attachments, _dec, _hdr_addrs, _login, _quoted, thread_key
+    M, _user = _login(c)
+    try:
+        if M.select(_quoted(_imap_folder(M, folder)), readonly=True)[0] != 'OK': raise ValueError(f'the folder {folder!r} could not be opened')
+        typ, parts = M.uid('fetch', key, f'({FETCH_BODY})')
+        if typ != 'OK' or not parts or not isinstance(parts[0], (tuple, list)): raise ValueError(f'the mailbox no longer has that mail in {folder}')
+        msg = email.message_from_bytes(bytes(parts[0][1]))
+        return {'id': listed(mid), 'when': _when(msg), 'box': box, 'folder': folder, 'from': (_hdr_addrs(msg, 'From') or [''])[0], 'to': _hdr_addrs(msg, 'To'),
+                'cc': _hdr_addrs(msg, 'Cc'), 'subject': _dec(msg.get('Subject')), 'thread': str(thread_key(msg) or ''), 'body': str(_body_and_attachments(msg)[0] or '')[:20000]}
+    finally:
+        try: M.logout()
+        except Exception: pass
+
+
+def _when(msg) -> str:
+    try: return email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
+    except Exception: return ''
 
 
 def _in_range(at: str, q: dict) -> bool: return (not q['since'] or at[:10] >= q['since']) and (not q['until'] or at[:10] <= q['until'])
@@ -129,7 +181,7 @@ def _graph(store, c, box, folder, q, at) -> tuple:
         if not _in_range(when, q): continue
         frm = ((m.get('from') or {}).get('emailAddress') or {}).get('address') or ''
         to = [(x.get('emailAddress') or {}).get('address') or '' for x in m.get('toRecipients') or []]
-        out.append(_hit(box, folder, when, frm, to, m.get('subject'), m.get('conversationId'), m.get('bodyPreview')))
+        out.append(_hit(box, folder, when, frm, to, m.get('subject'), m.get('conversationId'), m.get('bodyPreview'), m.get('id')))
     return out, j.get('@odata.count'), str(j.get('@odata.nextLink') or '').removeprefix(GRAPH)
 
 
@@ -176,13 +228,12 @@ def _imap(store, c, box, folder, q, at) -> tuple:
         start = int(at or 0)
         out = []
         for uid in uids[start:start + q['per']]:
-            typ, parts = M.uid('fetch', uid.decode() if isinstance(uid, bytes) else str(uid), f'({FETCH_BODY})')
+            uid = uid.decode() if isinstance(uid, bytes) else str(uid)
+            typ, parts = M.uid('fetch', uid, f'({FETCH_BODY})')
             if typ != 'OK' or not parts or not isinstance(parts[0], (tuple, list)): continue
             msg = email.message_from_bytes(bytes(parts[0][1]))
-            try: when = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
-            except Exception: when = ''
-            out.append(_hit(box, folder, when, (_hdr_addrs(msg, 'From') or [''])[0], _hdr_addrs(msg, 'To'), _dec(msg.get('Subject')),
-                            str(thread_key(msg) or ''), _body_and_attachments(msg)[0]))
+            out.append(_hit(box, folder, _when(msg), (_hdr_addrs(msg, 'From') or [''])[0], _hdr_addrs(msg, 'To'), _dec(msg.get('Subject')),
+                            str(thread_key(msg) or ''), _body_and_attachments(msg)[0], uid))
         end = start + q['per']
         return out, len(uids), str(end) if end < len(uids) else ''
     finally:
@@ -191,10 +242,10 @@ def _imap(store, c, box, folder, q, at) -> tuple:
 
 
 def line(h: dict) -> str:
-    "One hit in one line: when, its folder, who wrote whom, the subject and its first words."
+    "One hit in one line: its id, when, its folder, who wrote whom, the subject and its first words."
     mine = h['folder'] == 'sent' or str(h['from']).lower() == str(h['box']).lower()
     who = f"the owner wrote to {', '.join(h['to'][:2]) or 'someone'}" if mine else f"from {h['from'] or '?'}"
-    return f"- mailbox {h['at'][:16]} [{h['folder']}] {who}: \"{h['subject'][:SHOWN[0]]}\" - {h['snippet'][:SHOWN[1]]}"
+    return f"- mailbox {'[' + h['id'] + '] ' if h.get('id') else ''}{h['at'][:16]} [{h['folder']}] {who}: \"{h['subject'][:SHOWN[0]]}\" - {h['snippet'][:SHOWN[1]]}"
 
 
 def says(r: dict) -> str:

@@ -65,8 +65,7 @@ failure; `chatlog._read` :496 takes the first two out at draw time. NOT CHANGED:
 4. **`propose`'s answer says it once.** Folding its four fields into one touches what the locked contract tests read (`says`).
 5. **A turn with no `end_turn` on that road is called silent** (read, not run): `general.said_nothing` reads only what the road handed, so
    the agent is woken with "your turn ended without a word to the owner" over words he can see. Fix 3's rule covers it; it changes who is woken.
-6. **A view said again in prose, a question in words and again on its card.** Nothing in code can tell; a model reading every turn before
-   it is drawn is his decision.
+6. **A view said again in prose, a question in words and again on its card.** No code can tell; a model reading every turn is his call.
 
 ## Not checked, and what the tests said
 

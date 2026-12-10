@@ -42,7 +42,7 @@ class AgentSendsWaitForThePress(unittest.TestCase):
                    json={'type': 'linkedin_post', 'text': 'We shipped.', 'task_id': self.tid, 'why': 'Alex asked for a launch post'})
         self.assertEqual(r.status_code, 202, r.text)
         j = r.json()
-        self.assertTrue(j['queued']); self.assertIn("owner's press", j['says'])
+        self.assertIn('waits for his press', j['not_done']); self.assertNotIn('done', j)
         self.assertEqual(self.ran, [])                                   # the upstream was never called
         rv = server.store.get_review(j['review'])
         self.assertEqual((rv['TaskId'], rv['Kind'], rv['Status']), (self.tid, 'action', 'pending'))
@@ -188,7 +188,7 @@ class AnAwsCallIsWhatItsOperationIs(unittest.TestCase):
                                     ('s3', 'generate_presigned_post', {'Bucket': 'b', 'Key': 'k'})):
             del self.calls[:]
             r = self._call(agent(self.tid), service=service, operation=op, params=params)
-            self.assertEqual(r.status_code, 202, (op, r.text)); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, (op, r.text)); self.assertTrue(r.json().get('not_done'))
             self.assertEqual(self.calls, [], op)                           # nothing ran before the press
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual([o for o, _ in self.calls], ['generate_presigned_post'])        # ...and his press runs exactly that
@@ -283,7 +283,7 @@ class AnAzureCallIsWhatItsMethodIs(unittest.TestCase):
         for method in ('PUT', 'post', 'DELETE', 'patch'):
             del self.calls[:]
             r = self._call(agent(self.tid), method=method, body=body)
-            self.assertEqual(r.status_code, 202, (method, r.text)); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, (method, r.text)); self.assertTrue(r.json().get('not_done'))
             self.assertEqual(self.calls, [], method)                       # nothing ran before the press
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual([(m, j) for m, _, j in self.calls], [('PATCH', body)])           # ...and his press runs exactly that
@@ -476,7 +476,7 @@ class AFileSavedIsAWrite(unittest.TestCase):
              mock.patch('taskuary.sharepoint.requests.put', return_value=put) as p:
             r = c.post('/api/tools/run', headers=agent(tid), json={'type': 'sharepoint_save', 'site': 'northwind.example/sites/Ops', 'task_id': tid,
                                                                    'path': 'Shared Documents/summary.md', 'text': '# Q3'})
-            self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json()['queued'])
+            self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json().get('not_done'))
             self.assertFalse(p.called, 'nothing is saved before his press')
             out = proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertIn('https://northwind.example/sites/Ops/summary.md', json.dumps(out))
@@ -523,7 +523,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
                    json={'type': 'intacct_create', 'object': 'APBILL', 'fields': {'VENDORID': 'V-PAYWORTH'}, 'task_id': self.tid})
         self.assertEqual(r.status_code, 202, r.text)
         j = r.json()
-        self.assertTrue(j['queued']); self.assertIn('read', j['says']); self.assertEqual(self.ran, [])
+        self.assertIn('read', j['not_done']); self.assertEqual(self.ran, [])
         rv = server.store.get_review(j['review'])
         self.assertEqual((rv['TaskId'], rv['Status']), (self.tid, 'pending'))
         proposals.execute(server.store, rv, 'owner')
@@ -534,7 +534,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Roles': 'report', 'Scope': ''}, 'test')
         r = c.post('/api/tools/run', headers=agent(self.tid),
                    json={'type': 'intacct_create', 'object': 'APBILL', 'fields': {'VENDORID': 'V-PAYWORTH'}, 'task_id': self.tid})
-        self.assertEqual(r.status_code, 202, r.text); self.assertIn('agent tool', r.json()['says']); self.assertEqual(self.ran, [])
+        self.assertEqual(r.status_code, 202, r.text); self.assertIn('agent tool', r.json()['not_done']); self.assertEqual(self.ran, [])
         proposals.execute(server.store, server.store.get_review(r.json()['review']), 'owner')
         self.assertEqual(len(self.ran), 1)
 
@@ -544,7 +544,7 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 0, 'Secret': 'k'}, 'test')
         with mock.patch.dict(REGISTRY, {'intacct': lambda cfg: self.ran.append(cfg) or ('1 row', 'VENDOR V-1')}):
             r = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'intacct', 'object': 'VENDOR', 'task_id': self.tid})
-            self.assertEqual(r.status_code, 202, r.text); self.assertIn('switched off', r.json()['says']); self.assertEqual(self.ran, [])
+            self.assertEqual(r.status_code, 202, r.text); self.assertIn('switched off', r.json()['not_done']); self.assertEqual(self.ran, [])
             again = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'intacct', 'object': 'APBILL', 'task_id': self.tid})
             self.assertEqual((again.status_code, again.json()['review']), (202, r.json()['review']))       # ...one card, never a pile
             self.assertIn('already up', again.json()['says'])
@@ -1013,7 +1013,7 @@ class EveryStatementIsJudgedByWhatItDoes(unittest.TestCase):
                 for q in ('DELETE FROM invoices WHERE id IN (9001, 9002);', 'update invoices set status = 1', 'SELECT 1; DROP TABLE invoices',
                           'EXPLAIN ANALYZE DELETE FROM invoices'):
                     r = self._call(t, **{k: q})
-                    self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json()['queued'], (t, k, q))
+                    self.assertEqual(r.status_code, 202, (t, k, q, r.text)); self.assertTrue(r.json().get('not_done'), (t, k, q))
                     self.assertEqual(self.ran, [], (t, k, q))
                     p = json.loads(server.store.get_review(r.json()['review'])['DraftText'])
                     self.assertEqual(p['query'], q, (t, k)); self.assertFalse(set(databases.NAMES) & set(p), (t, k))

@@ -9841,10 +9841,10 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
         q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
         if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
         store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
-        if s: return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False)), {'ok': True, 'review': q['reviewId']}))
-    return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
-                         'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
-                        status_code=202)
+        if s: return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))))
+    # ...and with no turn at work to wait in: not done - its card waits for his press, with why it is a card (the one shape, agenttools.shaped)
+    return JSONResponse(json.loads(agenttools.shaped(not_done=f"rv{q['reviewId']} waits for his press: this {why} - nothing was sent",
+                                                     next="my_task lists the task's cards and what came of each", review=q['reviewId'])), status_code=202)
 
 @app.post('/api/reports/compose')
 def report_compose(body: dict):

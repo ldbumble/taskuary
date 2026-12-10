@@ -76,7 +76,7 @@ class OnePress(unittest.TestCase):
         net = GitHubNet()
         with mock.patch.object(github.requests, 'post', net.post):
             r = c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'github_issue', 'task_id': self.tid, 'why': 'file it', **ISSUE})
-        self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json()['queued']); self.assertEqual(net.calls, [])
+        self.assertEqual(r.status_code, 202, r.text); self.assertTrue(r.json().get('not_done')); self.assertEqual(net.calls, [])
 
     def test_a_proposal_with_no_repository_is_refused_to_the_agent(self):
         r = c.post('/api/agent/propose', headers=agent(self.tid), json={'task_id': self.tid, 'action': 'run_tool', 'type': 'github_issue',

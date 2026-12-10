@@ -67,7 +67,7 @@ def test_a_card_holds_its_call_and_his_press_answers_it(tmp_path, monkeypatch):
         assert kinds(r)[-1] == 'card', kinds(r)
         r.send(h.rid)
         assert 'Tuesday at 3 works' in str(r.sent), r.sent
-        assert 'came_of_it' in h.answer()                 # ...the held call answered by his press: waited for, a slow runner wakes it a beat later
+        assert '"done"' in h.answer()                 # ...the held call answered by his press: waited for, a slow runner wakes it a beat later
         r.answer('Sent - Tuesday at 3 is confirmed with Erin.')
         assert r.quiet(label='the press was the call\'s answer: no wake'), 'a press a call waited on wakes nobody'
         assert r.wakes == 1 and r.bad == [], (r.wakes, r.bad)
@@ -81,7 +81,7 @@ def test_what_the_agent_does_after_the_press_is_the_same_turn_and_nobody_is_woke
         r.at_work()
         h = r.held('propose_reply', text='Hi Erin - Tuesday at 3 works; I am booking room 4.', after_press='book room 4 for Tuesday 3pm')
         r.send(h.rid)
-        assert 'came_of_it' in h.answer()
+        assert '"done"' in h.answer()
         r.results += [r.tool(DONE[0], **DONE[1])]
         r.answer('Sent, and room 4 is booked for Tuesday 3pm.')
         assert r.quiet(label='no wake: the call was answered') and r.wakes == 1, r.wakes

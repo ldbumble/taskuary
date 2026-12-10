@@ -1155,6 +1155,9 @@ def flush(store, tid: int) -> None:
 def opened_only(store, tid: int) -> bool:
     "Did the newest turn of task `tid` say its words only BEFORE its work (turnend.opening)?"
     return turnend.opening(_newest_steps(store, tid))
+def last_words(store, tid: int) -> str:
+    "What the newest turn of task `tid` said after its last call of work (turnend.last_words): its answer in its own words, as they streamed."
+    return turnend.last_words(_newest_steps(store, tid))
 def _newest_steps(store, tid: int) -> list:
     "The steps of task `tid`'s newest turn, its held-back words written first (flush)."
     if not store or not tid: return []

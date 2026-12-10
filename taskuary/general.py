@@ -1802,7 +1802,7 @@ def with_marks(tid, reply: str) -> str:
 def read_summary(store, tid: int, reply: str, drafted: str = '') -> tuple:
     """(the answer with its summary block read out - its `did` where nothing else was said, the summary or None), the task named as it says.
     `drafted`: a letter this answer wrote, whose lines - like every letter of the task's - are never words of the summary (without_letters)."""
-    from . import selfclose
+    from . import chatlog, selfclose
     # ...any letter of the task, not only one still pending: his line sets a waiting draft aside as it is heard (conversation.hear), and its
     # words leaked into the summary of the very turn that heard it (CI, 2026-11-12)
     letters = [drafted, *(r['DraftText'] for r in store._rows("SELECT DraftText FROM review WHERE TaskId=? AND (Status='pending' OR Kind IN ('draft_reply','draft','slot'))",
@@ -1812,10 +1812,12 @@ def read_summary(store, tid: int, reply: str, drafted: str = '') -> tuple:
     # as the answer over the card of a turn that had checked, and what it found was nowhere): a road hands over all a turn said where it said
     # nothing after its last call (acp.prompt), so the summary's `did` - an empty answer's words already - is that turn's too. By the turn's
     # own steps (chatlog.opened_only), on every road; what the opening wrote for the app (a question, a tick) is kept (selfclose.carried)
-    if summ and summ['did'] and reply:
-        from . import chatlog
-        if chatlog.opened_only(store, tid): reply = selfclose.carried(reply, '')
-    if summ and not summ.get('held'): reply = reply or summ['did']      # ...one kept under a card that waits draws nothing (agenttools end_turn)
+    if summ and summ['did'] and reply and chatlog.opened_only(store, tid): reply = selfclose.carried(reply, '')
+    # ...AND ITS ANSWER IS WHAT IT SAID, ON EVERY ROAD (the owner's live app, 2026-12-09: "It says duplicate things"): a road that hands over only
+    # what came after its last call hands nothing for a turn that answered and then called end_turn, and its `did` stood under its own answer
+    # as more words of it. What it said after its last call of work is its answer (chatlog.last_words); `did` only where it said nothing then
+    # ...one kept under a card that waits draws nothing (agenttools end_turn)
+    if summ and not summ.get('held'): reply = reply or chatlog.last_words(store, tid) or summ['did']
     if summ and summ.get('name'): _act(store, tid, 'naming the task', take_name, store, tid, summ['name'])
     return reply, summ
 def summary_ends(store, tid: int, summ, asks=()) -> None:

@@ -89,6 +89,12 @@ def opening(steps: list) -> bool:
     from .conversation import machinery
     began = next((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), None)
     return began is not None and not any(_spoken(s) for s in steps[began + 1:])
+def last_words(steps: list) -> str:
+    """What a turn of `steps` said after its last call of work (its own plumbing - its end_turn, a tick - is none): its answer in its own
+    words, wherever its end_turn came after them. '' where its work was the last thing it did: what it said between calls is no answer."""
+    from .conversation import machinery
+    last = max((i for i, s in enumerate(steps) if s.get('k') == 'tool' and not machinery(s)), default=-1)
+    return '\n\n'.join(str(s['text']).strip() for s in steps[last + 1:] if _spoken(s))
 def _spoken(s: dict) -> bool: return s.get('k') == 'said' and bool(str(s.get('text') or '').strip())
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."

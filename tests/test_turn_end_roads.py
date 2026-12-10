@@ -200,7 +200,7 @@ def test_his_stop_goes_through_the_one_road_whatever_runs_the_turn():
         assert not turnend.stop(s, tid), 'nothing at work: nothing stopped'
 
 
-def _codex_turn(said: str, after: str = '', retry: bool = False):
+def _codex_turn(said: str, after: str = '', retry: bool = False, handed: str = None):
     """A Codex chat turn as codex-acp sends it: its words (if any), its end_turn call, then (`after`) a second message of its own two seconds
     later -> (the lines the page draws for the turn, the call's answer)."""
     from taskuary import conversation
@@ -215,7 +215,8 @@ def _codex_turn(said: str, after: str = '', retry: bool = False):
     if after:
         with mock.patch('time.time', lambda t0=time.time(): t0 + 2):
             chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm2', 'content': {'type': 'text', 'text': after}})
-    turnend.file(s, tid, 'cx1', 'acp', after or said, answer=True)       # ...acp.prompt hands over what it said after its last call
+    # ...acp.prompt hands over what it said after its last call, and all it said where that is nothing (`handed`: what another road hands)
+    turnend.file(s, tid, 'cx1', 'acp', (after or said) if handed is None else handed, answer=True)
     # ...its own turn: its job unmet with nothing that moves it, its end wakes its agent once (turnend.owes) - that next turn is not this one
     t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][0]
     _codex_turn.turn = t
@@ -236,6 +237,21 @@ def test_what_the_agent_says_around_its_end_turn_is_drawn_and_its_summary_only_w
     assert told.removeprefix(agenttools.DONE).startswith('Kept.'), told
     # ...and what this turn drew before it, from the transcript (agenttools.on_screen): its words by their first line, or nothing
     assert (said[:40] in told) if said else 'Nothing of this turn is on his screen' in told, told
+
+
+def test_an_answer_said_before_end_turn_is_the_turns_answer_on_a_road_that_hands_over_nothing_after_it():
+    """THE OWNER'S LIVE APP, 2026-12-09: "It says duplicate things." A CLI's result and its Stop hook hand over only what the agent wrote after
+    its last call - nothing, for a turn that answered and then called end_turn. Read as a silent turn, its summary's `did` was filed as its
+    answer and drawn under the answer it had given: the same thing twice, in other words. What it said is its answer, on every road."""
+    lines, _ = _codex_turn(SAID, handed='')
+    assert lines == [SAID], lines
+    # ...and what it said between two calls of its work is no answer: there its summary is still his one line of what came of it
+    s = MemoryStore(); tid = Factory(s).task(title='Vendor review for Erin', kind='general', status='in_progress')
+    __import__('taskuary.conversation', fromlist=['x']).hear(s, tid, turn=True)
+    chatlog.step(s, tid, 'r1', 'm1', {'k': 'said', 'text': 'Reading the vendor notes next.'})
+    chatlog.step(s, tid, 'r1', 'c1', {'k': 'tool', 'name': 'shell', 'what': 'Read the vendor notes'}, state='completed')
+    agenttools.call(s, tid, 'end_turn', {'did': 'Payworth is the cheaper of the two.', 'nothing_left': True}, {})
+    assert turnend.file(s, tid, 'r1', 'hook', '', answer=True)['reply'] == 'Payworth is the cheaper of the two.'
 
 
 def test_end_turn_called_before_its_words_with_every_field_it_offers_is_never_refused():

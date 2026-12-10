@@ -149,7 +149,7 @@ class NextTurn(unittest.TestCase):
         tid = ingested(s, mail(), intent='reply_only')[0]['task_id']
         self.assertEqual(s.get_task(tid)['Kind'], 'reply')
         _out, spawned = ingested(s, mail(**AGAIN))
-        self.assertIn('_auto_general', [c[0][0].__name__ for c in spawned])     # agent_on_reply starts a fresh conversation...
+        self.assertIn('_auto_general', [c[0][0].__name__ for c in spawned])     # first_agent starts a fresh conversation...
         ingest._auto_general(s, tid)
         self.addCleanup(ended, tid)
         self.assertIn(ASK, self.brain.turn)                                     # ...whose source material holds the newest message

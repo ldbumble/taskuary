@@ -143,7 +143,7 @@ class TheHoldReadsTheSameOnEveryRoad(unittest.TestCase):
         why = ingest.reach_why(s, tid, msg, None, {'intent': 'task', 'kind': 'coding'}, 'coding')
         self.assertEqual((str(why), ingest.code_of(why)), (said, 'channel'))
         reply = s.create_task({'Title': 'Answer kai', 'Kind': 'reply', 'Status': 'open'}, 'triage')
-        self.assertFalse(ingest.agent_on_reply(s, reply, msg, None, {'intent': 'task', 'kind': 'coding'}, 'triage'))
+        self.assertFalse(ingest.first_agent(s, reply, msg, None, {'intent': 'task', 'kind': 'coding'}, 'triage'))
         self.assertEqual(s.list_comments(reply)[-1]['Body'], f"{ingest.NOT_STARTED} {said}")
 
 def _paged(rows, page_max=50):

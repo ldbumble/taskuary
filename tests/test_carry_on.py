@@ -189,6 +189,39 @@ class CarryOnTests(unittest.TestCase):
         _out, spawned = ingested(s, mail(**AGAIN))
         self.assertEqual(spawned, ['_auto_general'])
 
+    def test_new_work_on_a_task_no_agent_worked_starts_one_whatever_kind_triage_named(self):
+        """The walk of 2026-12-10: twenty arrivals at once, six on tasks that existed. Two closed tasks logged "reopened - new work on its thread"
+        and then nothing - no turn, no card, no word - and an open one took "I need my usage upgraded" the same way. Each was a task whose
+        reply he had sent, and triage read the new mail as work without naming an agent's kind: one road wanted the verdict to name the
+        agent, the other gave work on his list to the assistant, and between them nobody started. ONE RULE: new work on a task starts
+        (or queues) its agent - a closed or an open task, a reply's or his own row, whatever kind the verdict names."""
+        for was in ('done', 'open'):
+            for row in ('reply', 'task', 'general'):
+                for named in ('task', 'reply', None, 'general'):
+                    with self.subTest(was=was, row=row, named=named):
+                        s = store()
+                        tid = ingested(s, mail(), intent='reply_only')[0]['task_id']
+                        turnend.unstart(s, tid)
+                        s._exec("UPDATE review SET Status='approved' WHERE TaskId=?", (tid,))            # ...his reply went, the task is over
+                        s.update_task(tid, {'Status': was, 'Kind': row}, 't')
+                        with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True), \
+                             mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+                            out = ingest_message(s, mail(**AGAIN), llm=llm_says('task', kind=named))
+                        self.assertEqual(out['task_id'], tid)
+                        self.assertEqual([c[0][0].__name__ for c in spawn.call_args_list], ['_auto_general'], 'its agent is set going as it arrives')
+                        t = s.get_task(tid)
+                        self.assertEqual((t['Status'], t['Kind']), ('open', 'general'))
+                        self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)])
+
+    def test_new_work_that_may_not_start_an_agent_by_itself_says_why_in_one_line(self):
+        # ...the other half of the rule (no dead ends): a start that cannot happen now says why, on a reply's task as on any other
+        s = store(general_auto_enabled='0')
+        tid = ingested(s, mail(), intent='reply_only')[0]['task_id']
+        s.update_task(tid, {'Status': 'done'}, 't')
+        _out, spawned = ingested(s, mail(**AGAIN))
+        self.assertEqual(spawned, [])
+        self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)]), 1)
+
     def test_a_coding_task_with_no_saved_session_waits_for_the_owners_continue(self):
         s = store(); tid = finished_task(s)
         s.update_task(tid, {'Kind': 'coding'}, 't')

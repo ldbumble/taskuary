@@ -880,7 +880,7 @@ def no_lookout_on_the_advisors_clock():
 @pytest.fixture(autouse=True)
 def no_opening_carryover():
     """A start in flight is stood behind by its process (turnend.start): a reply writer's NEEDS hands the task on holding it until the start
-    lets go (ingest.agent_on_reply `opening`) - and with `_spawn` patched the start never runs, so a store the next test reads again read as live."""
+    lets go (ingest.first_agent `opening`) - and with `_spawn` patched the start never runs, so a store the next test reads again read as live."""
     turnend._BEHIND.clear(); yield; turnend._BEHIND.clear()      # ...each test starts with no task opening (a stand-in of the test before may still be)
 
 

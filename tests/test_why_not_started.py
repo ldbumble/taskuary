@@ -122,7 +122,7 @@ class WhyNotStartedTests(unittest.TestCase):
         self.assertEqual(funnel.idle_state(s, t)['kind'], 'held')
 
     def test_a_reply_held_by_the_coding_switch_clears_with_it(self):
-        # a reply owed whose verdict named the coding agent keeps its kind while that start is held (ingest.agent_on_reply)
+        # a reply owed whose verdict named the coding agent keeps its kind while that start is held (ingest.first_agent)
         from taskuary import ingest
         s = MemoryStore(); t = handed(s, who='', Kind='reply')
         s.set_setting('coding_auto_enabled', '0', 'owner')

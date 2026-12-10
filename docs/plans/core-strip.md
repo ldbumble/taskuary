@@ -27,3 +27,50 @@ Re-checked there: core-pipe already took the four prose editors (review row 4) -
 
 Kept on purpose: `presspolicy.py`, `scopes.ACTIONS`, the stranger hold, the sandbox, the send filter, every tool's `next`, add-monid's
 "$0 runs unpressed" (OK d), core-pipe's `unsaid` (identical words only).
+
+## What was built (branch `core-strip`, pushed)
+
+Net, product source (`taskuary/*.py`, templates, `website/src`) against `origin/mrg-1210`: **+363 -435 = -72**. Of that, folding `fix-roads`
+is +255 -147 (+108); the deletions themselves are about **-180**. Tests +418 -272 (fix-roads' own tests included). **This is not the
+"substantial" cut asked for**: the two largest items (the hold rebuild, the lone-line push rule) did not land - see below.
+
+| piece | deleted | lines (src) |
+|---|---|---|
+| 1 | `templates/agents.md` cut to the one sentence + accuracy + ask with a card; LOCK: its hash only | +3 -7 |
+| 1 | `general.py` `OWNER_ASK_CHARS` (his line cut at 2,000); `agents.task_context` cuts (1,500 a mail, 300 a comment) | ~-6 |
+| 2 | `general.py` `_until`, `_moved_off`, `queue_retry`'s fresh / soon / let-go; `blackboard.py` `MAX_ATTEMPTS`, `BACKOFF`, `PERMANENT`, `is_permanent` | +38 -84 |
+| 2 | `ingest.land_on`'s `talking` veto: a person's line reaches the agent; only a non-person's repeat stays quiet | (with next) |
+| 2 | `channels.py` `reread`, `reread_draft`, `answered_line`, their prompt file; `AUTO_CAP` 1500 -> 0; `CARRY_ON_PROMPT`'s coaching | +22 -78 |
+| 2 | `selfclose` `MIN_AGE` 45 s / `MIN_CHARS` 400; `agents.NO_GOES_ON` | (with next) |
+| 3 | `agenttools.SHELLS`, `drafted()` / `HALF` (a file like a draft is shown), `capabilities` "Another AI could", `hooks.DOWN`'s untrue "starts you again" | +9 -52 |
+| 3 | `origin/fix-roads` merged: the connected code host's and database's sign-in on the wall's shell road | +255 -147 |
+| 4 | `shellgate._http`: every-POST rule narrowed (OK b) - a code-host API write and a mail still wait; `_LOOP` gone | +18 -20 |
+| 4/6 | `browsergate.submits`: the guard is asked only for a press that could send a form or stands by `cc-*` fields (OK c); `_unjudged` gone | +23 -21 |
+| 5 | `chatlog.left_note` and its two string guards | +3 -27 |
+| 5 | `agentSteps.js` `asCode` (paths to base names, blobs dotted out), the 80 / 140 cuts | +3 -8 |
+
+Tests run on the merged branch: `tests/contract`, `test_contract_lock`, `test_core_simple_spec` and the touched modules' files - 2061 passed,
+4 skipped; website suite 2157 passed (on the web piece). The full suites are CI's. `taskuary/web` rebuilt and committed.
+
+## Left, and why
+
+- **Hold-at-card as one stored fact: NOT built.** A read of the row adds a statement to a press (the locked count test); a column cannot
+  cover a card with no review row; `_HELD` must stay as the waiter. `_WOKEN` is cleared by name in five locked contract files.
+- **Lone-line push rule, `use_repo`, the branches tool, the gh HTTP regex: kept.** The sign-in is still handed outside the wall, which is
+  what the lone-line rule protects; `use_repo` is pinned by `test_core_simple_spec`.
+- **"THE OWNER'S ASK" heading and the digest on a resumed session**: not traced safely in time. **Slot cap** on carry-on turns: its drain
+  is in `blackboard.py`, about six tests. **Tool rows' skimmed summaries** (`commandStep`, ~250 lines, his 11-05 / 11-19 asks) and thoughts
+  (no row exists to fold into). **120 s deadline**: patched by a contract test. Refusal cut at 1,000: keeps a forged "Next:" out.
+- Dead after this change, not yet removed: `queued.permanent` in `QueuedStart.jsx:24` / `TasksView.jsx:418`; `src != 'idle'` in `chatlog.put`.
+
+## Needs his word
+
+1. **Browser (OK c as written):** a button with nothing filled and no card fields - a one-click "Buy now" on a saved card, a "Delete account"
+   confirm, a self-saving switch - now runs unjudged. Closing it needs "this control submits" as a DOM fact (`signin.FORM`), or buttons stay judged.
+2. **`NO_GOES_ON` gone:** a loop of refusals now ends only at his Stop. Keep a bound?
+3. May the sign-in enter the wall per call (scoped to the task's repo)? Only that deletes the lone-line rule and its coaching.
+4. `_WOKEN` out of five contract files, to let the hold become a stored fact - and one more statement on a press.
+5. A rate limit no longer heals itself (Try again is his); a failed start reads one plain line, replacing the 10-16 "setup problem" wording.
+6. His own chat answer on a reply task no agent can take leaves the draft waiting (it was retired "You answered ... yourself").
+7. Installs that already stored `auto_ai_daily_calls` = 1500 keep that ceiling until it is cleared.
+8. A view of only words is still refused (pillar 6, his 11-25 complaint); a stopped coding run now says so on the rail only (`funnel.py:705`).

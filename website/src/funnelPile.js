@@ -128,6 +128,8 @@ export const walkOf = (pile) => pile?.walk || null;
 // should be the first one"). LOCKED (test/chatLayout.test.mjs)
 export const tabStop = (stops, kbd = null, cur = null) => (stops.includes(kbd) ? kbd : stops.includes(cur) ? cur : stops[0] ?? null);
 export const nextMarkerKey = (pile) => { const b = walkOf(pile)?.below; return b ? (b.startsWith("fyis:") ? b.slice(5).split(",")[0] : b) : null; };
+// ...and the row Back would bring (walk.above), a batch's last member: the one read ahead beside Next's (AssistantView warmTasks)
+export const backMarkerKey = (pile) => { const a = walkOf(pile)?.above; return a ? (a.startsWith("fyis:") ? a.slice(5).split(",").pop() : a) : null; };
 // can Next go on from here: the walk says what is below; before any walk was read, anything on the rail
 // WHAT THE VIEW ON SCREEN IS, for Back (appLinks.navTarget): a ROW of the walk - the item on the table, in view, a row of the rail (an FYI batch by
 // its rows; below the top while the walk's word catches up, there is a row above and the server says which), or the walk's end with nothing on
@@ -435,10 +437,18 @@ export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = 
   return { onIt, below };
 };
 // HOW A WALK MOVE GOES WHILE ANOTHER IS OUT (`out`: a move, a close or the Assistant's turn in flight). A ROW NAMED - a rail click, a link, a
-// name, Back - WAITS BEHIND NOTHING (the owner: "clicking on rail into other tasks and it's instant"; a real walk, 2026-12-10: every click behind
-// a move that never answered was lost): it goes "beside" what is out, holding nothing. Next, Back and a close are one at a time ("holds"), and
-// wait (null) while one is out or a chat is being swapped
-export const moveGoes = ({ key = null, out = false, resetting = false } = {}) => (resetting || (out && !key) ? null : out ? "beside" : "holds");
+// name - WAITS BEHIND NOTHING (the owner: "clicking on rail into other tasks and it's instant"; a real walk, 2026-12-10: every click behind
+// a move that never answered was lost): it goes "beside" what is out, holding nothing. Next, Back and a close are one at a time ("holds") -
+// and one PRESSED WHILE A WALK MOVE IS OUT (`walk`) IS QUEUED AND SENT AFTER IT, NEVER REFUSED (the owner, 2026-12-10: "hitting done should be
+// instant as well, basically like hitting next.."; "everything has to feel snappy and instant"): Done then Next is two moves, in the order
+// pressed. Only a chat being swapped, or the Assistant's own turn at work, takes none (null)
+export const moveGoes = ({ key = null, out = false, walk = false, resetting = false } = {}) =>
+  (resetting ? null : !out ? "holds" : key ? "beside" : walk ? "queued" : null);
+// ...THE PRESSES THAT WAIT BEHIND THE MOVE THAT IS OUT, first pressed first sent: `wait(run)` answers with what `run` did once its turn came,
+// `next()` sends the one at the head (the move that was out, as it ends), `drop()` forgets them all (a new chat: they were the old one's)
+export const moveQueue = () => { const q = [];
+  return { wait: (run) => new Promise((done, fail) => q.push(() => Promise.resolve().then(run).then(done, fail))),
+    next: () => { const f = q.shift(); if (f) f(); return !!f; }, size: () => q.length, drop: () => { q.length = 0; } }; };
 // NEW STAYS UP UNTIL WHAT IT MADE IS ON THE TABLE (the owner, 2026-11-09, said twice: "it closed the new ui, then opened the old task up with
 // dots on bottom"): New's press opens a task made a second ago, which no rail row holds yet, so nothing draws at the press (pressOnto) - put
 // down then, the card took itself away and the task it had been opened over stood under the "…" until the read landed. Held while it is the

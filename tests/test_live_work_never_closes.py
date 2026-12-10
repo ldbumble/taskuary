@@ -48,7 +48,7 @@ class LiveWork(unittest.TestCase):
         with mock.patch.object(wrapup, 'wrap', side_effect=AssertionError('a write-up ran at the close')), \
              mock.patch.object(term, 'close') as stop:
             self.assertTrue(concierge.close_task(self.s, self.tid, 'owner'))
-        stop.assert_called_once_with('run1')
+        stop.assert_called_once_with('run1', behind=True)    # ...behind the close: the row first (concierge._stop_behind)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
     def test_send_with_nothing_live_still_closes(self):

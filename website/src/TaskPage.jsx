@@ -24,7 +24,7 @@ import { RemindPicker } from "./RemindMe.jsx";
 import { steady } from "./steadyAnchor.js";
 import { onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
-import { closedBy, closedResult, pressBeat, pressOver, pressedOn } from "./pressResult.js";
+import { closedBy, closedResult, pressOver, pressSaid, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
 import { keptAgain, keptKey } from "./keptPress.js";
 import { senderName } from "./personName.js";
@@ -1056,9 +1056,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // 2026-10-01). The FYI is right; the steps between were the flicker. A delete that fails puts it back with the reason.
   // ...AND IS TAKEN BACK (the owner, 2026-10-21: act at once + Undo): the server kept the task (recentlydeleted.keep_task), and the
   // list it leaves - the rail, the Tasks list - draws "Removed <title> - Undo" (Removed.jsx UndoLine, kind "task")
-  // ...WHAT IT DID SHOWN ON IT FIRST (pressResult, the owner 2026-11-23): "Not for you - filed" on the button for a beat, then the walk moves
+  // ...WHAT IT DID SHOWN ON IT (pressResult, the owner 2026-11-23): "Not for you - filed" on the button as the walk moves, in the same beat
   const notATask = async () => {
-    await pressBeat("nat");
+    pressSaid("nat");
     onLeave?.();
     let out;
     try { out = walkLeave ? (await walkLeave("not_task"))?.left : await runOperation(api, "task.not_a_task", selected); }
@@ -1175,13 +1175,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
 
   // Closing it is this view's; what comes NEXT is the page around it (TasksView moves to the next live row, the canvas
   // walks on) - `onFinish(status, close)` runs the close itself so the list can pre-record the state it is about to see.
-  // `beaten`: the press's result was shown already
-  const finish = async (status, note, beaten = false) => {
+  const finish = async (status, note) => {
     setFinishing(true);
     // PUT DOWN AT THE PRESS (the owner, 2026-10-01: "you hit mark done it closes ... why does it take an extra second or 2?"): the
     // walk folds the task now and the close runs behind the "…"; a close that fails hands it back with the reason
-    // ...ONCE THE PRESS HAS SAID WHAT IT DID, on its own button (pressResult, the owner 2026-11-23): "Done" for a beat, then the move
-    if (!beaten) await pressBeat(note ? "close-note" : "done");
+    // ...AND DONE ASKS AT THE PRESS, as Next does (the owner, 2026-12-10: "hitting done should be instant as well, basically like hitting
+    // next.."): what it did is said on its own button (pressResult) while the walk moves - it stood there 900 ms before the close was even asked
+    pressSaid(note ? "close-note" : "done");
     closedBy(selected, note ? "close-note" : "done");
     onLeave?.();
     // the shared road (PW-215), the Wall's Close agent too (closeAgent.jsx) - on the walk's table, the walk's one close (railwalk.leave)
@@ -1218,7 +1218,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const watchLine = watching ? String(detail?.watch || "") : "";       // ...what it waits for, and when it is back (watch.line)
   const watchIt = async () => {
     const off = watching;
-    if (!off) { await pressBeat("watch"); onLeave?.(); }
+    if (!off) { pressSaid("watch"); onLeave?.(); }
     try { if (walkLeave && !off) await walkLeave("watch"); else await runOperation(api, "task.watching", selected, off ? { off: true } : {}); }
     catch (e) { const msg = opError(e, "Could not watch it - it is still here; press Watch it again."); pressOver(); setErr(msg); if (!off) onStay?.(msg); return; }
     loadDetail(selected); loadTasks(); onListChanged?.(); onChanged?.();

@@ -4173,11 +4173,10 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     leave a reply waiting for a yes), its live agent stopped, then the task itself - `status` done, or dropped for a put-down
     (Let it go, a batch folded away); `note` is the door's own line on the task. False when already closed with no draft.
     `save`: kept for its callers - nothing is written up at a close any more."""
-    # ...and a write-up running for this task (writeup.py) finishes first: a close from anywhere - the task page, the chat, an
-    # operation - never ends the session before its transcript is harvested, and lands on what the write-up left
-    from . import writeup
-    if not writeup.in_job():
-        with store.outside(): writeup.wait_for(tid)
+    # THE ROW IS CLOSED FIRST, THE AGENT'S STOP BEHIND IT (the owner, 2026-12-10: "hitting done should be instant as well, basically like
+    # hitting next.."): every write of the close is made here, and what takes seconds - a write-up still running, the agent's process let go
+    # of (2-7 s), a kept server ended - runs on a thread of its own (_stop_behind). Done inside the press, under the walk's one lock, a 3 s
+    # stop held Done 3.3 s and every Next, Back and row click pressed behind it 3 s each.
     t = store.get_task(tid) or {}
     if not t: return False
     closed = t.get('Status') in ('done', 'dropped')
@@ -4200,16 +4199,7 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     if store.task_has_tag(tid, REPLY_TAG): store.tag_task(tid, REPLY_TAG, on=False, actor=actor)     # a closed task owes nothing
     # a closed task has nobody working it: the PATCH road stops the session and this one did not, so
     # "close it" from the chat left the agent running in the checkout (2026-09-03)
-    try:
-        from . import terminal
-        s = terminal.session_for(tid, store)
-        if s and getattr(s, 'alive', False):
-            with store.outside(): terminal.close(s.sid)
-            store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
-    except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
-    # ...and what his press kept running for it (a server, serve.py) ends with it: nothing of a closed task's runs on
-    from . import serve
-    serve.stop_task(tid)
+    _stop_behind(store, tid, actor)
     if note and not closed: store.add_comment(tid, actor, 'human', note)
     if not closed: store.update_task(tid, {'Status': status}, actor)
     # ...and a start in flight for a line of his is over with it: the turn it was opening was stopped by the close, and the mark it left read
@@ -4235,6 +4225,36 @@ def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status:
     except Exception as e: logger.debug(f'the closed task did not settle its item: {e}')
     funnel.invalidate()
     return True
+
+
+def _stop_behind(store, tid: int, actor: str):
+    """What a close ends besides the row, never inside the press: the agent live on it is out of the sessions at once - nothing finds it
+    working - and its process is let go of on a thread (terminal.close, behind); what his press kept running for it (a server, serve.py)
+    ends there too. A write-up running for the task (writeup.py) finishes first, as ever: a close never ends the session before its
+    transcript is harvested - so then the whole stop waits behind it, on that thread."""
+    from . import serve, terminal, writeup
+    def stop(behind: bool):
+        try:
+            s = terminal.session_for(tid, store)
+            if s and getattr(s, 'alive', False) and terminal.close(s.sid, behind=behind):
+                store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
+        except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
+    def rest():
+        try:
+            if waits: writeup.wait_for(tid); stop(False)
+            serve.stop_task(tid)
+        except Exception as e: logger.warning(f'concierge: what {task_ref(tid)} kept running was not ended - {e}')
+        finally: _STOPPING.discard(th)
+    if not (waits := not writeup.in_job() and writeup.running(tid)): stop(True)
+    th = threading.Thread(target=rest, daemon=True, name=f'close-behind-{tid}')
+    _STOPPING.add(th); th.start()
+
+
+_STOPPING = set()       # the stops running behind a close (_stop_behind)
+def stops_settled(timeout: float = 30) -> bool:
+    "Every stop a close left running behind it has ended - what a shutdown, and a test, waits on."
+    for th in list(_STOPPING): th.join(timeout)
+    return not _STOPPING
 
 
 def close_behind(store, tid: int, actor: str = 'owner') -> bool:

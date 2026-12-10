@@ -251,7 +251,7 @@ test("the views open a task by the store's one read, and a rail read a write wok
   const rail = src("AssistantView.jsx"), page = src("TaskPage.jsx"), chat = src("GeneralWorkspace.jsx"), search = src("SearchEverything.jsx");
   assert.ok(rail.includes("onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "a row under the pointer is read ahead");
   assert.ok(rail.includes("onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "...and at a touch's press: the open is the walk's move");
-  assert.ok(rail.includes("warmTasks([nextTid, ...items") && !rail.includes("prefetchTask(api, nextTid"), "the row Next will bring is read ahead first, by the rows' one road (warmTasks reads ahead only), each time the rail is drawn");
+  assert.ok(rail.includes("warmTasks([nextTid, backTid, ...items") && !rail.includes("prefetchTask(api, nextTid"), "the row Next will bring is read ahead first, Back's second, by the rows' one road (warmTasks reads ahead only), each time the rail is drawn");
   assert.ok(search.includes("if (aheadTid) prefetchTask(api, aheadTid, true)"), "a search hit highlighted is read ahead");
   assert.ok(page.includes('if (first && ahead && openRead(id, "data")) return;'), "the view's first load is the open's read while that is the newest word");
   assert.ok(!/keepTerms|readTerms/.test(page + src("taskDetail.js")), "no list of every session is kept beside the tasks' reads");

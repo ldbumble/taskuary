@@ -1650,7 +1650,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // `chat`: the Assistant's chat read behind the rail (the tab coming up, a reload he asked for). A RAIL READ A WRITE WOKE IS THE RAIL'S ALONE
   // (reloadFor; the walk of 2026-12-10): every agent's every write, and the read behind each task opened, read the whole chat again - its
   // history, its AIs, the walk's place - waiting out the rail's build first. The chat is read when the chat moves (chat-changed, its own lines)
-  const loadPile = useCallback(async (force = false, chat = true) => {
+  // `wait`: the read must hold a write of his own, so it waits for the build that has it (the server's `force`). A read a write of somebody
+  // else woke never waits behind a build (funnel.pile `wait`): it is answered with the rail last built, and that build's end wakes it again
+  const loadPile = useCallback(async (force = false, chat = true, wait = force) => {
     if (resettingRef.current) return;
     if (pileFlight.current) {
       if (force) { pileForcePending.current = true; pileChatPending.current ||= chat; }
@@ -1672,7 +1674,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const ask = async (since) => (!since && early && await early) || (await api.get("/api/funnel/pile", { params: {
         ...(requestedCurrentKey ? { current: requestedCurrentKey } : {}),
         fyi: fyiWant.current,
-        ...(force ? { force: 1 } : {}),
+        ...(force && wait ? { force: 1 } : {}),
         ...(since ? { since } : {}),
       } })).data;
       // ...said against a rail this page no longer holds, it is read whole
@@ -1928,8 +1930,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const stale = () => !coveredByReload(meta, forcedLoadStartedAt.current) && !covers(pileSeen.current.seq, meta);
     if (!stale()) return;
     const flight = pileFlight.current;
-    if (!flight) { loadPile(true, false); return; }
-    flight.catch(() => {}).then(() => { if (stale() && !resettingRef.current) loadPile(true, false); });
+    if (!flight) { loadPile(true, false, false); return; }
+    flight.catch(() => {}).then(() => { if (stale() && !resettingRef.current) loadPile(true, false, false); });
   }, [loadPile]);
   useEffect(() => {
     if (!active) return undefined;

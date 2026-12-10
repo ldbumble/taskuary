@@ -440,7 +440,6 @@ SOURCE_MAILS, SOURCE_CHARS = 8, 4_000
 STRANGER_CHARS = 30_000          # one message in a stranger's file, read whole by a session with no read_message to open the rest (2026-11-17)
 TURNS, TURN_CHARS = 30, 4_000
 READ_WHOLE = 'read_message (or `taskuary --message ID`) reads any mail in full, search_messages (`taskuary --search`) finds the rest'
-OWNER_ASK_CHARS = 2_000          # the owner's words at the head of the prompt (_prompt): the whole of them, short of a pasted essay
 MAX_REPLY_TOKENS = 8_000
 DOCK_REPLY_TOKENS = 3_000       # a one-item walkthrough should answer quickly, not write an essay
 # NO WAIT LIMIT ON A TURN BEHIND A TURN (the owner, 2026-11-05: talking to the agent while it works, several messages at once): a message
@@ -2107,7 +2106,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     k = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].get('ActorType') == ASSISTANT_TYPE), -1)
     at = next((i for i in range(len(rows) - 1, k, -1) if rows[i].get('ActorType') == USER_TYPE and not is_brief(rows[i])), len(rows) - 1)
     last = rows[at] if rows else {}
-    ask = _cut(line(last), OWNER_ASK_CHARS) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
+    ask = line(last) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
     # ...and a turn Taskuary started - a sender's new line, a press, a check-back come due - is headed as Taskuary's, never the owner's (the
     # agent map, 2026-11-10: "THE OWNER'S ASK" stood over "These are their words, not the owner's")
     lead = ("TASKUARY'S WORDS ON THIS TURN - not the owner's" if is_brief(last) else "THE OWNER'S ASK - what they want done") + ' about the task and the material below'

@@ -54,6 +54,7 @@ def test_empty_inventory_reports_uncatalogued_raw_entities_without_allocating(tm
     store = SQLiteStore(str(tmp_path / 'empty-gaps.db'))
     task_id = seed_four_entity_kinds(store)[0]
     from taskuary import chatlog
+    assert chatlog.settled(30)               # ...and the seed's own pass (its task judged - origin.judge) landed first: a write of the seeding
     chatlog.advance(store, task_id)          # ...the seed's own card, put by the log's worker (advance_soon) - a write of the seeding, not the read
     before = dump_owner_tables(store)
 
@@ -162,7 +163,9 @@ def test_display_cache_ignores_terminal_tail_ticks_but_not_waiting_transitions(t
     store = SQLiteStore(str(tmp_path / 'display-worker-cache.db'))
     task = store.create_task({'Title': 'Live worker'}, 'fixture')
     add_message(store, task=task, subject='Live worker message')
-    store.reconcile_processing_membership()
+    # ...reconciled once the chat log's worker has judged the task its mail queued (origin.judge writes it a beat later)
+    from taskuary import chatlog
+    assert chatlog.settled(30); store.reconcile_processing_membership()
     first_worker = [{'taskId': task, 'agent': 'coding', 'waiting': False,
                      'tail': ['first frame'], 'phase': 'working'}]
     next_frame = [{'taskId': task, 'agent': 'coding', 'waiting': False,

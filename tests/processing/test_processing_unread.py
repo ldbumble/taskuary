@@ -651,7 +651,9 @@ def test_a_keyed_lookup_finds_the_card_the_whole_build_finds_and_cards_nothing_e
     shown = add(store, 'Shown already')
     old = add(store, 'Ancient', sent='2020-01-01 09:00:00')
     store._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', ('2020-01-01 09:00:00', old))
-    store.reconcile_processing_membership()
+    # ...reconciled once the chat log's worker has judged the task its mail queued (origin.judge writes it a beat later)
+    from taskuary import chatlog
+    assert chatlog.settled(30); store.reconcile_processing_membership()
     funnel.settle(store, f'msg:{shown}', 'surfaced', read=True)
     carded, orig = [], processing_unread.card_for
     monkeypatch.setattr(processing_unread, 'card_for', lambda s, item, *a, **k: carded.append(item['item_id']) or orig(s, item, *a, **k))

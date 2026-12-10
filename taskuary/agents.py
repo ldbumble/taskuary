@@ -1608,7 +1608,10 @@ def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
     """What a kept connection was opened with: a different command, folder, environment's names, options or mode is a new one (clipool._sig).
     ...AND THE TOOLS ITS TASK HAD FOUND (his live log, 2026-11-30: a resumed Codex conversation never listed Taskuary's tools again on their
     list_changed - six turns of run_system, read_attachment and my_task found by find_tools and answered "is not a function"): the next turn
-    after a find opens it again, and the opening lists them (agenttools.found_on)."""
+    after a find opens it again, and the opening lists them (agenttools.found_on). KEPT ON PURPOSE (the review, 2026-12-10, asked for no
+    reopening): a session's own client is what refuses a name it never listed, before Taskuary's door - which runs any tool by its name -
+    is reached, so on a road that does not list again this opening is the only way a found tool is ever called by its name; until it,
+    find_tools' `run` runs it. Whether a session listed again is known only to its client."""
     from .agenttools import found_on
     tid = str((env or {}).get('TASKUARY_TASK') or '')
     return (tuple(launch['cmd']), str(cwd or ''), hash(tuple(sorted(env))), json.dumps(launch['meta'], sort_keys=True, default=str), launch['mode'],

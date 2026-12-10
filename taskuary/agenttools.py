@@ -515,13 +515,17 @@ def shape(a, deep: int = 3):
     if isinstance(a, dict): return {str(k)[:40]: shape(v, deep - 1) for k, v in list(a.items())[:30]} if deep else f'object({len(a)})'
     if isinstance(a, list): return [shape(v, deep - 1) for v in a[:12]] + ([f'+{len(a) - 12} more'] if len(a) > 12 else []) if deep else f'list({len(a)})'
     return a if isinstance(a, (bool, int, float)) or a is None else f'text({len(str(a))})'
+# ...AND WORDS FIND EVERY TOOL THAT FITS THEM, THE BEST WHOLE AND THE REST BY NAME (the owner, 2026-12-09: "It says it can't do something but
+# it can" - the best four of Taskuary's and eight operations, the ones that only read first, were all a search answered: asked for a write,
+# it could hear eight reads and conclude there was none). No cut hides a tool: past WHOLE each is one name of a line, at most MORE of them
+WHOLE, MORE = 4, 30
 def found(query, names: dict) -> list:
-    "The tools of `names` ({name: description}) that `query` asks for: by name, else by most of its words in a name and description (at most 4)."
+    "The tools of `names` ({name: description}) that `query` asks for, the best first: by name, else by its words in a name and description."
     q = str(query or '').strip().lower()
     if q in names: return [q]
     ws = [w for w in re.findall(r'[a-z0-9_]+', q) if len(w) > 2]
     score = lambda n: sum((w in n) * 3 + (w in str(names[n]).lower()) for w in ws)
-    return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)][:4]
+    return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)]
 def nearest(name, names) -> str:
     "' (the closest: a, b)' - the names of `names` nearest `name`, '' for none."
     import difflib
@@ -557,14 +561,17 @@ def find(store, tid, query, skip=()) -> str:
             # ...and what is connected under his other profile is found where it is said (workstreams.elsewhere: list_systems names it)
             if 'list_systems' in own: own['list_systems'] += ' ' + __import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    hits = found(q, own)
-    typed = list(dict.fromkeys([*named, *(n for n in hits if n not in TOOLS), *(systemtools.search(q, cards) if cards else ())]))
+    fit, ops = found(q, own), systemtools.search(q, cards) if cards else []
+    hits = fit[:WHOLE]
+    typed = list(dict.fromkeys([*named, *(n for n in hits if n not in TOOLS), *ops[:2 * WHOLE]]))
     hits = [n for n in hits if n in TOOLS]
+    rest = [n for n in dict.fromkeys([*fit[WHOLE:], *ops[2 * WHOLE:]]) if n not in typed][:MORE]
     from .guides import GUIDES, read
     schema = lambda n: (f"{n}: {(e := entry(n, cards))['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}\n"
                         f"Example: {n} {json.dumps(example(n), ensure_ascii=False)}")
     parts = ([schema(n) for n in hits] + ([read(q.lower())] if hits == [q.lower()] and q.lower() in GUIDES else []) + ['\n'.join(heads)]
-             + [schema(n) for n in typed] + _kept(store, tid, q, skip))
+             + [schema(n) for n in typed] + ([f"Also fit, by name (each runs by its name; find_tools hands one whole): {', '.join(rest)}"] if rest else [])
+             + _kept(store, tid, q, skip))
     note_found(tid, [n for n in [*hits, *typed] if n not in listed and n not in CORE])
     if store is not None and 'list_systems' in hits:
         from .docsync import agent_systems
@@ -1756,7 +1763,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         lost = '; '.join(f'{q!r}: {why}' for q, (_, why) in zip(qs, got) if why)
         if not (went := [(q, r) for q, (r, why) in zip(qs, got) if not why]): raise ValueError(f'no search went - {lost}')
         return answer(done=_out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in went), fence_it=True), not_done=lost and f'these searches failed - {lost}',
-                      next=lost and 'search those again, or tell the owner they could not be searched')
+                      next=lost and 'search those again')
     if name == 'run_system':
         typed, a = a.get(TYPED) if _typed(a.get(TYPED)) else '', {k: v for k, v in a.items() if k != TYPED}
         tok = AS_TYPED.set(typed)
@@ -2566,7 +2573,9 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         asked = bare(name)
         if name not in skip:
             try: name, args = aliased(name, args)
-            except ValueError: pass
+            # ...arguments that are no object are said as that, as any tool's are - never as a tool that is not there
+            except ValueError as e:
+                with door('tool'): return ok({'content': [{'type': 'text', 'text': failed(asked, e)}], 'isError': True})
         VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
@@ -2626,7 +2635,7 @@ def reply(name: str, go, args: dict = None) -> tuple:
     if caught and TOOLS.get(name, ('',))[0] != 'propose':
         where = ', '.join(dict.fromkeys(f"{x['host']} ({x.get('held') or x.get('why')})" for x in caught))
         return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
-                               'what came back was a stand-in, not the answer', next='go on without it, and tell the owner it could not be read'), True
+                               'what came back was a stand-in, not the answer', next='go on with what does not hang on it - it reaches its service outside a captured run'), True
     if err is not None: return failed(name, err, args), True
     if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
     return said, False
@@ -2723,12 +2732,13 @@ def steps_of(said: str) -> tuple:
 
 def no_tool(name, store=None, tid=None, skip=()) -> str:
     """A name that is no tool of this task, said by every door (rpc, the card's relay): the closest names it has (nearest), and where its tools
-    are. One of Taskuary's its harness refused as not listed yet (relay: walk 29, C - "unsupported call: calendar" read as no tool, and the
-    agent said his calendar was not connected) did not run, and is there."""
+    are. One of Taskuary's that its harness's own client would not pass on (relay: walk 29, C - "unsupported call: calendar" read as no tool,
+    and the agent said his calendar was not connected) is said as that, with the call that runs it now: at Taskuary's own door every tool of
+    the catalogue runs by its name, listed or not (rpc)."""
     from .docsync import tool_cards
     from .systemtools import names
     if (b := bare(name)) not in skip and (b in TOOLS or _typed(b)):
-        return refusal(f"{echo(b)} did not run - it is Taskuary's, but the session had not listed it yet", f'find_tools {{"query": "{b}", "run": {{its arguments}}}} runs it now')
+        return refusal(f"{echo(b)} is Taskuary's tool - this session's own client did not pass the call on, so nothing ran", f'find_tools {{"query": "{b}", "run": {{its arguments}}}} runs it now')
     return refusal(f"there is no tool named {echo(name)} on this task{nearest(b, [*(n for n in TOOLS if n not in skip), *names(tool_cards(store, tid) if store else ())])}",
                    see=('find_tools', 'names the ones you have, by what they do'), door='tool')
 
@@ -2750,8 +2760,8 @@ def fields_of(name: str) -> set:
 def failed(name: str, e: Exception, a: dict = None) -> str:
     "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
-    inside = lambda what: refusal(f'{_came_as(name, a) or name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
-                                  'not be read' if reads(name, a) else 'my_task shows what came of it; do not call it again')
+    inside = lambda what: refusal(f'{_came_as(name, a) or name} failed inside Taskuary - {what}; your call was not at fault', 'it only reads, so it changed nothing: call it again, '
+                                  'or go on with what does not hang on it' if reads(name, a) else'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
         k = e.args[0] if e.args else '?'
@@ -2770,8 +2780,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     # ...AND NEVER THE CALL IT REFUSED AS THE WAY ON (walk 2b, 2026-12-07: read_message refused, "Next: call read_message {"id": ...}" - a loop):
     # a door's FORBIDDEN (403: who or what it is, never how it was asked) is not made right by sending it again, so its step is the way past it
     if not step and known and getattr(e, 'status_code', None) == 403:
-        step = ('go on without it, and tell the owner what could not be read' if reads(name, a)
-                else 'go on with what does not hang on it - the same call is answered the same')
+        step = 'go on with what does not hang on it - the same call is answered the same'
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
                  step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
                                  if known and isinstance(a, dict) else None))

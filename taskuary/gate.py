@@ -478,7 +478,19 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
         if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
         return out
-    return permit
+    # ...AND A CHECK OF TASKUARY'S OWN THAT BREAKS SAYS SO (the owner, 2026-12-09: "It says it can't do something but it can" - a rule that
+    # raised, or a wait for his press that raised, was the adapter's bare "User refused permission", so the agent told him he had said no):
+    # still a no - an error is no yes - logged, and heard as Taskuary's own with the way on, by the one road every no takes (_no)
+    def sure(go, params):
+        try: out = go()
+        except Exception as e:
+            tc = params.get('toolCall') or {}
+            cmd = str(_raw(tc).get('command') or '') if isinstance(_raw(tc).get('command'), str) else ''
+            logger.warning(f"acp permission: Taskuary's own check of {cmd[:200] or tc.get('title') or 'a tool call'} failed, so it is refused - {e!r}")
+            return _no(params, str(tc.get('toolCallId') or ''), held, told, ctx, f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, "
+                       f"not the owner's: its check failed ({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
+        return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
+    return lambda params: sure(lambda: permit(params), params)
 
 
 def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:

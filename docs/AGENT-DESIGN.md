@@ -111,9 +111,10 @@ Tools come in three layers, **the same on every road**: his own CLIs over MCP an
    - The core's size has a test cap, and so has the whole list on a task with ten connections.
 2. **Discovery.**
    - `find_tools` with a name or `select:a,b` hands those tools whole at once (from what is kept, under 50 ms) and lists them from then
-     on (tools/list_changed); words find tools, services not connected and their way in, his skills and routines.
-   - A tool called by its name runs without a find, and is listed from then on; where a road does not list again, `find_tools` with
-     `run` runs it. A name that is no tool is answered with the closest ones.
+     on (tools/list_changed); words find every tool that fits - the best whole, the rest by name, a write where its words put it and
+     never behind the reads (2026-12-10) - and services not connected with their way in, his skills and routines.
+   - A tool called by its name runs without a find, listed or not, and is listed from then on; where a road's own client will not pass
+     an unlisted name on, `find_tools` with `run` runs it. A name that is no tool is answered with the closest ones.
 3. **Results.** Every tool answers in one shape - a card's call exactly `done` / `not_done` / `next`, its card's `review` and, for a
    call of many, each item's own `results`; a fact or two each, no coaching and no recap of his screen (2026-12-09):
    - **done:** what Taskuary itself recorded happened. Facts from its records, never an echo of the claim. A raise is never "done".

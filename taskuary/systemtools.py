@@ -126,12 +126,13 @@ def entry(name: str, cards=()) -> dict:
             'annotations': ANNOTATIONS['propose' if writes(name) else 'reach'], '_meta': {'anthropic/alwaysLoad': True}}
 
 
-def search(q: str, cards, most: int = 8) -> list:
+def search(q: str, cards, most: int = 40) -> list:
     """The modelled operations `q` asks for on `cards` - by name whole, else by its words in an operation's name (every word, then most of
-    them), the ones that only read first - at most `most`. [] where no card of `cards` is a modelled one."""
+    them, the shortest name first: a write stands where its words put it, never behind the reads) - at most `most`. [] where no card of
+    `cards` is a modelled one."""
     have = {t for _, kinds in cards for t in kinds if t in MODELLED}
     if not have or not (ws := [w for w in re.findall(r'[a-z0-9]+', str(q or '').lower()) if len(w) > 2 and w not in have]): return []
     if known(n := str(q or '').strip().lower()) and type_of(n) in have: return [n]
     score = lambda n: sum(w in n for w in ws)
-    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), writes(n), len(n)))
+    hits = sorted((n for n, (t, _) in _modelled().items() if t in have and 2 * score(n) > len(ws)), key=lambda n: (-score(n), len(n)))
     return hits[:most]

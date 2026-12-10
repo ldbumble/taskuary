@@ -156,6 +156,17 @@ def test_a_modelled_cards_operations_are_tools_found_by_words_each_with_its_mode
     assert err and name == 'aws_ce_get_cost_and_usage' and args['Granularity'] == 'DAILY' and args['Metrics'] == ['UnblendedCost'] and 'service' not in args, said
 
 
+def test_a_search_that_names_a_write_finds_the_write_never_only_the_reads_before_it(monkeypatch):
+    """The owner, 2026-12-09: "It says it can't do something but it can". A search answered eight operations, the ones that only read first:
+    on a large model "delete branch" could answer eight reads and no write. A write stands where its words put it, and no cut of eight
+    hides it: every operation that fits is in the answer, the best first."""
+    reads = {f'aws_repo{i}_list_branch_delete_markers': ('aws', f'repo{i}.list') for i in range(9)}
+    monkeypatch.setattr(systemtools, '_modelled', lambda: {**reads, 'aws_codecommit_delete_branch': ('aws', 'codecommit.delete_branch')})
+    monkeypatch.setattr(systemtools, 'writes', lambda n: n == 'aws_codecommit_delete_branch')
+    got = systemtools.search('delete branch', [({'ConnectorId': 1}, ('aws',))])
+    assert got[0] == 'aws_codecommit_delete_branch' and set(got) == {*reads, 'aws_codecommit_delete_branch'}, got
+
+
 def test_find_tools_reads_a_services_model_once_and_answers_from_what_is_kept(s, tid):
     """His profile, 2026-12-09: find_tools took tens of seconds - each operation it named opened a new botocore session and parsed its whole
     service model again. Three finds naming eight EC2 operations read EC2's model once; a find again reads none."""

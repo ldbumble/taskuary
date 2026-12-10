@@ -2140,6 +2140,41 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
         out = relay._refusals({'input': [{'type': 'function_call_output', 'output': 'unsupported call: mcp__taskuary__mssql'}]}, got)['input'][0]['output']
         self.assertIn('find_tools {"query": "mssql", "run":', out); self.assertNotIn('no tool named', out)
 
+    def test_no_door_says_a_tool_did_not_run_because_it_was_not_listed(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can". Every tool of the catalogue runs by its name at Taskuary's door,
+        found or not, listed or not; arguments that are no object are said as that; and the one call Taskuary never saw - a harness's own
+        client refusing the name - is said as that fact with the call that runs it now, never "the session had not listed it yet"."""
+        from taskuary import relay
+        sql = self.s.get_connector_by_type('mssql')['ConnectorId']
+        self.s.save_connector({'ConnectorId': sql, 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+        self.assertFalse({'mssql', 'person'} & set(agenttools.found_on(self.tid)), 'nothing found, nothing listed')
+        with mock.patch.object(agenttools, '_call', side_effect=lambda st, tid, n, a, doors, skip=(): json.dumps({'ran': n})):
+            for name, args in (('mssql', {'query': 'SELECT 1'}), ('person', {'name': 'Gail Moreno'})):
+                text, err = tool(self.tid, name, **args); self.assertFalse(err, text)
+        res = rpc(self.tid, 'tools/call', {'name': 'mssql', 'arguments': 'SELECT 1'}).json()['result']
+        said = res['content'][0]['text']
+        self.assertTrue(res['isError'] and said.startswith(agenttools.NOT_DONE) and 'one JSON object' in said, said)
+        out = relay._refusals({'input': [{'type': 'function_call_output', 'output': 'unsupported call: mcp__taskuary__mssql'}]}, [])['input'][0]['output']
+        for x in (said, out): self.assertNotIn('listed', x); self.assertNotIn('no tool named', x)
+        self.assertIn("this session's own client did not pass the call on", out)
+
+    def test_words_find_every_tool_that_fits_the_best_whole_and_the_rest_by_name(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can". Words found the best four tools and no more, so a write that
+        fit them fifth was not in the answer at all. Every tool that fits is: the best whole, each other by its name - which runs by that
+        name, and find_tools hands whole - on one bounded line."""
+        from taskuary import docsync, systemtools
+        for c in self.s.list_connectors():
+            if docsync._kinds(c): self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+        cards = docsync.tool_cards(self.s, self.tid)
+        fits = [n for n in systemtools.names(cards) if 'invoice' in n or 'invoice' in systemtools.spec(n)[0].lower()]
+        self.assertTrue(len(fits) > agenttools.WHOLE and any(systemtools.writes(n) for n in fits), fits)
+        said = agenttools.find(self.s, self.tid, 'invoice')
+        self.assertEqual([n for n in fits if n not in said], [], 'every tool that fits is in the answer')
+        whole, _, more = said.partition('Also fit, by name')
+        self.assertIn('\nIts input: ', whole); self.assertTrue(more and len(more.split(', ')) <= agenttools.MORE, more)
+        self.assertLessEqual(len(said), agenttools.CAP)
+        self.assertFalse(set(more.split(': ', 1)[1].split(', ')) & agenttools.found_on(self.tid), 'a name is no listing: the list grows by what was handed whole')
+
     def test_a_find_is_an_instant_read(self):
         "The replay's find_tools took 5.7 s a call: it reads only what is kept, with several connections on - well under 50 ms, a select too."
         for t in ('mssql', 'quickbooks', 'github', 'linkedin', 'aws'):

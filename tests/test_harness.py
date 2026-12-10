@@ -478,8 +478,8 @@ def test_a_cards_codex_is_handed_a_prefixed_tool_name_as_taskuary_lists_it_and_i
     out, n, model = relay.masked(body.encode(), {})
     said = json.loads(out)['input'][1]['output']
     assert n and model == 'm' and said.startswith(agenttools.NOT_DONE) and 'unsupported' not in said
-    # ...one of Taskuary's own is said as there, not listed yet - never "no tool named calendar" (walk 29: "calendar tools are not connected")
-    assert 'no tool named' not in said and "it is Taskuary's" in said and f'{agenttools.NEXT_STEP}find_tools {{"query": "calendar", "run": {{its arguments}}}} runs it now' in said, said
+    # ...one of Taskuary's own is said as there, the call its own client did not pass on - never "no tool named calendar" (walk 29: "calendar tools are not connected")
+    assert 'no tool named' not in said and "is Taskuary's tool" in said and 'listed' not in said and f'{agenttools.NEXT_STEP}find_tools {{"query": "calendar", "run": {{its arguments}}}} runs it now' in said, said
     body = body.replace('mcp__taskuary__calendar', 'not_a_tool')
     said = json.loads(relay.masked(body.encode(), {})[0])['input'][1]['output']
     assert 'no tool named' in said and f'{agenttools.NEXT_STEP}find_tools' in said, said

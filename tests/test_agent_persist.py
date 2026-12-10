@@ -21,7 +21,6 @@ def task(s): return s.create_task({'Title': 'Renewal with Northwind', 'Kind': 'g
 
 def answered(s, tid, did, on_you=()):
     cid = s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, f'{did} ' + 'detail ' * 400)
-    s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'about': 'the renewal', 'did': did, 'on_you': list(on_you), 'nothing_left': False}))
     return cid
 
 
@@ -48,7 +47,7 @@ def test_a_long_task_is_compacted_and_still_names_its_earlier_decisions():
         user = general._prompt(s, tid)[1]
     assert 'EARLIER IN THIS CONVERSATION, COMPACTED' in user
     assert 'Go with the three-year term, not the two.' in user                                  # the owner's decision
-    assert 'C:/tasks/renewal/terms.docx' in user and 'confirm the 6% uplift with Erin Blake' in user      # ...what was done, what was left
+    assert 'C:/tasks/renewal/terms.docx' in user                                             # ...what it answered
     assert user.rstrip().endswith('Where did we land?')
     assert len(user) <= 30_000 + 200
     # ...nothing new is stored, and nothing goes around LEARNED.md: the chat keeps every turn, compaction is only what the model reads
@@ -118,23 +117,7 @@ def test_the_draft_written_out_whole_goes():
 
 
 # ── the agent says whether its words are the result ─────────────────────────────────────────
-def test_answer_is_result_rides_the_summary_only_when_said():
-    block = lambda **kw: f"{selfclose.SUMMARY_OPEN}{json.dumps({'about': 'a', 'did': 'b', **kw})}{selfclose.SUMMARY_CLOSE}"
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=True)}')[1]['answer_is_result'] is True
-    assert selfclose.summary_marker(f'The list.\n{block(answer_is_result=False)}')[1]['answer_is_result'] is False
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block(answer_is_result="yes")}')[1]
-    assert 'answer_is_result' not in selfclose.summary_marker(f'The list.\n{block()}')[1]
-
-
 # ── a nothing-new turn is one line (the owner, 2026-11-06) ────────────────────────────────────
-def test_a_one_line_turn_files_its_line_alone_and_the_agent_is_told_it_may():
-    said = f"Ray thanked you.\n{selfclose.SUMMARY_OPEN}{json.dumps({'did': 'Ray thanked you.', 'about': '', 'on_you': []})}{selfclose.SUMMARY_CLOSE}"
-    rest, out = selfclose.summary_marker(said)
-    assert rest == 'Ray thanked you.' and out['did'] == 'Ray thanked you.' and out['about'] == '' and out['on_you'] == []
-    # ...the model judges it, never a list of words to match - and how short its turn is, is its own (no scripted "ONE line")
-    assert 'thanked' not in selfclose.SUMMARY_LINE
-
-
 # ── a refusal says why, and what to do next ─────────────────────────────────────────────────
 def test_a_refused_proposal_tells_the_agent_why_and_the_next_move():
     from taskuary import proposals

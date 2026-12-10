@@ -58,7 +58,7 @@ class World:
     def __init__(self, path):
         self.s = SQLiteStore(str(path)); self._on = mock.patch.object(server, 'store', self.s); self._on.start()
         self.s.set_setting('chatlog_backup', 'a new database: nothing from before the log to copy', 'owner')      # ...so its chat is the log's from its first read
-        general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
+        general._WOKEN.clear(); browsergate.HANDS.clear()
         self.tid = self.s.create_task({'Title': 'Posts about the ledger portal', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Posts about the ledger portal', 'FromName': 'You', 'BodyText': ASK, 'Status': 'routed'})
         for k in ('linkedin', 'x', 'bluesky'):
@@ -69,7 +69,7 @@ class World:
         self.woken, self.net, self.seen = [], LinkedIn(), set()
 
     def close(self):
-        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); selfclose._MARKS.clear(); general._WOKEN.clear(); browsergate.HANDS.clear()
+        self._on.stop(); shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); general._WOKEN.clear(); browsergate.HANDS.clear()
 
     # ── the agent ──
     def agent(self, name, **args):
@@ -370,16 +370,6 @@ def test_a_card_with_tabs_is_one_card_for_waking_heard_once_when_every_tab_is_se
     more = w.one_call([{'network': n, 'text': f'The ledger portal has a new export ({n}).'} for n in NETS]); w.says('Three more.'); w.woken.clear()
     assert w.press(more[0])['ok'] and w.press(more[1], 'reject')['ok'] and w.press(more[2], 'reject')['ok']
     assert w.woken == [], 'a set settled with nothing failed and nothing to follow wakes nobody'
-
-
-def test_a_card_with_tabs_and_its_job_unmet_wakes_the_agent_once_when_every_tab_is_settled(w):
-    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is". A post of a set, its turn ended with the job unmet:
-    no tab's press wakes it while another waits; the last settled - a Dismiss - wakes it once, for the job."""
-    ids = a_set(w); w.says('Three posts are set up.')
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Three posts are set up.', 'on_you': [], 'nothing_left': False}))
-    assert w.press(ids[0])['ok'] and w.woken == [], 'a tab posted while two wait'
-    assert w.press(ids[1], 'reject')['ok'] and w.woken == []
-    assert w.press(ids[2], 'reject')['ok'] and len(w.woken) == 1, 'every tab settled, the job unmet: woken once'
 
 
 def test_an_act_that_needs_the_agent_after_his_press_is_its_own_card_queued_behind_the_set_never_a_tab(w):

@@ -26,7 +26,6 @@ def s(monkeypatch):
 def agent_task(s, kind='general', summary=None, title='Post the safety numbers'):
     tid = s.create_task({'Title': title, 'Kind': kind, 'Status': 'in_progress'}, 't')
     s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Wrote the post.')
-    if summary is not None: s.add_comment(tid, 'assistant', general.SUMMARY_TYPE, json.dumps(summary))
     return tid
 
 

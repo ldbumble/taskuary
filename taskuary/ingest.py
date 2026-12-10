@@ -3052,7 +3052,7 @@ def _replan_pass(store, tid, msg: dict, turn: str):
     if general.handles(store.get_task(tid) or {}): _pass_general(store, tid, msg, turn)
     else:
         if isinstance(mid := msg.get('message_id'), int): _typing_turn(tid, mid)
-        general.to_agent(store, tid, turn, arrived=True)
+        general.to_agent(store, tid, turn, event=True)
 
 
 def _replan_general(store, tid, turn: str, mails=()):
@@ -3120,7 +3120,7 @@ def _continue_coding(store, tid, said: str = ''):
         row, why = _resumable_coding(store, tid)
         if not row: raise RuntimeError(why)
         if (store.get_task(tid) or {}).get('Status') not in ('open', 'waiting', 'in_progress'): store.update_task(tid, {'Status': 'in_progress'}, 'router')
-        general.to_agent(store, tid, '\n\n---\n\n'.join(x for x in (carry_on_turn(store, tid), said) if x), 'router', arrived=True)
+        general.to_agent(store, tid, '\n\n---\n\n'.join(x for x in (carry_on_turn(store, tid), said) if x), 'router', event=True)
     except Exception as e:
         logger.warning(f'coding carry-on failed for task {tid}: {e}')
         store.add_comment(tid, 'router', 'agent', f"The coding agent couldn't reopen its session by itself: {_said(e)} - Continue picks it up.")

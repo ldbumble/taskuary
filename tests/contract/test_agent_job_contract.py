@@ -60,12 +60,12 @@ class World:
         for m in getattr(self, '_on', []): m.stop()
         self._on = [mock.patch.object(server, 'store', self.s)]
         for m in self._on: m.start()
-        general._WOKEN.clear(); selfclose._MARKS.clear(); browsergate.HANDS.clear()
+        general._WOKEN.clear(); browsergate.HANDS.clear()
     restart = open
 
     def close(self):
         for m in self._on: m.stop()
-        shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); selfclose._MARKS.clear(); general._WOKEN.clear(); browsergate.HANDS.clear()
+        shutil.rmtree(outputs.folder(self.tid), ignore_errors=True); general._WOKEN.clear(); browsergate.HANDS.clear()
 
     def picture(self, name='portal.png'): (outputs.folder(self.tid) / name).write_bytes(PNG); return name
 
@@ -126,11 +126,6 @@ class World:
         while time.time() < end and len(self.woken) <= n: time.sleep(.02)
     def told(self): return events.take(self.s, self.tid)[0]
     def waits_on(self): return taskstate.standing(self.s, self.tid)['waits_on']
-    def ends_turn(self):
-        "The turn's end as its one reader files it: each question the agent asked by its tool becomes his open question."
-        _said, asks = selfclose.ask_markers(selfclose.take_marks(self.tid))
-        for q, ch in asks: ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.request_id_for(q), text=q, choices=ch, source='api')
-        return [q for q, _ in asks]
     def questions(self): return [r for r in ws.status(self.s, self.tid)['requests'] if r.get('ask') == 'question']
 
 
@@ -334,50 +329,6 @@ def test_his_no_on_a_letter_that_would_move_the_task_moves_nothing(w):
 
 # ── 3. WAKE: only where a step of the agent's own follows, or its job is unmet ────────────────────────────────────────────────────────
 
-def _ended(w, met):
-    "Its turn's end as filed: where the task stands, `met` its nothing_left - the job met once the cards it raised are pressed as shown."
-    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Set up for your press.')
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Set up for your press.', 'on_you': [], 'nothing_left': met}))
-
-
-def test_a_side_quest_pressed_with_its_job_unmet_wakes_the_agent_once_to_go_back_to_the_job(w):
-    """The owner's written OK, 2026-12-02: "the card is not waking the agent but the job is .. If we went on side quest, it should go back and
-    wake up until complete." Today's posts were the job; he asked a side quest first, its card was raised and the turn ended with the posts
-    not done. His press - no `then`, no call waiting - wakes the agent once, told what came of it."""
-    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
-    _ended(w, False)
-    w.press(rid)
-    assert len(w.woken) == 1 and f'rv{rid}' in w.told(), 'the job is unmet: his press wakes the agent once, with what came of it'
-
-
-def test_a_reply_whose_send_is_the_whole_job_wakes_nobody(w):
-    """The owner, 2026-12-02: "if job is to respond to email and it creates draft then you hit send nothing should happen after." Its turn
-    ended met - met once its card is pressed as shown - so his Send is the job's end."""
-    from taskuary import outbound
-    w.s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 'owner')
-    said, err = w.agent('propose', kind='email', to=['erin@northwind.example'], subject='Portal', text='Hi Erin - live Monday. Alex')
-    rid = json.loads(said)['review_id']
-    _ended(w, True)
-    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': ['erin@northwind.example']}), \
-         mock.patch.object(outbound, 'send_block', return_value=''), w.wakes():
-        assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve'}).json()['ok']
-    assert w.woken == [], 'the Send was the job: nothing after it'
-
-
-def test_his_no_wakes_nobody_even_with_the_job_unmet(w):
-    "His no is told as his at the agent's next turn (locked rule 3) - an unmet job does not make his Dismiss a wake."
-    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
-    _ended(w, False)
-    assert w.press(rid, 'reject')['ok'] and w.woken == []
-
-
-def test_a_then_with_the_job_unmet_wakes_the_agent_once_not_twice(w):
-    rid, _ = w.post('linkedin', 'The portal is live.', then='reply to Gail that it is posted')
-    _ended(w, False)
-    w.press(rid); time.sleep(.3)
-    assert len(w.woken) == 1, 'its `then` and its unmet job are one wake'
-
-
 def test_a_press_wakes_the_agent_only_if_the_card_has_a_then(w):
     """The owner, said some forty times: a press whose end is the act itself wakes nobody; with no unmet job said (_ended), the agent goes on
     only where it named its own step after the press when it raised the card."""
@@ -457,9 +408,8 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
     chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
     said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('second.png'))]); grows()
     assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), said
-    said, err = w.agent('end_turn', did='Made the clip.', nothing_left=False); grows()          # ...its end kept, whether its job is met with it
-    assert 'Kept; card' in said and 'nothing drawn' in said and ask.waits(), said
-    selfclose.take_marks(w.tid)
+    said, err = w.agent('end_turn', did='Made the clip.'); grows()          # ...no such tool: a turn ends when its model stops
+    assert err and ask.waits(), said
     said, err = w.agent('propose', kind='post', network='linkedin', text='The portal is live.'); grows()      # ...a card: kept behind the one that waits
     assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
     assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
@@ -626,7 +576,7 @@ def test_his_one_press_on_a_post_card_is_his_yes_for_the_sites_post_of_exactly_h
     assert card.lines(w.s, w.tid)[0]['line'] == 'the X post is posted - the agent is checking it went', 'posted, and its agent checks it went'
     time.sleep(1.1)                                                     # ...its turn ends after the Post, by the store's clock (seconds)
     w.s.audit('review', rid, general.TOLD, 'taskuary')
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Posted it and saw it up', 'nothing_left': True}))
+    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Posted it and saw it up.')
     cardqueue.turn_over(w.s, w.tid)
     assert cardqueue.in_flight(w.s, w.tid) is None and card.of_review(w.s, w.s.get_review(rid))['state'] == 'done', 'its agent ended with it met: done'
 
@@ -654,7 +604,7 @@ def test_a_turn_that_ends_over_a_post_it_was_handed_and_did_not_put_up_fails_it_
     over a handed card not done fails that card where it stands, with why and Try again, and the task waits on him."""
     rid, _ = w.post('x', 'Invoices in one place - live Monday.')
     with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
-    w.s.add_comment(w.tid, 'assistant', general.SUMMARY_TYPE, json.dumps({'did': 'Opened X.', 'on_you': ['attach the video, then press Post'], 'nothing_left': False}))
+    w.s.add_comment(w.tid, 'assistant', general.ASSISTANT_TYPE, 'Opened X. Attach the video, then press Post.')
     ws.record(w.s, w.tid, 'run1', 'turn_end', text='Opened X.', source='api')
     r = w.s.get_review(rid)
     assert r['Status'] == 'superseded' and r['ActError'] and proposals.retryable(w.s, r), r

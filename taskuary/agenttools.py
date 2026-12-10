@@ -1726,7 +1726,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:
             return answer(not_done=f'the level stays {now} - the owner set it himself', next='go on at this level')
         return answer(done=f'This task is {want} work from its next turn on.')
-    if name == 'check_back': return _j(doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or '')))
+    if name == 'check_back':
+        r = doors['check_back'](tid, str(a.get('when') or ''), str(a.get('what') or ''))
+        return answer(done=f"{'This check-back was already set' if r.get('already') else 'The check-back is set'} for {r.get('when') or r.get('at')} ({r.get('at')}): {r.get('what')}",
+                      next='go on; another check_back replaces this one', data={})
     if name == 'todos': return _j(doors['todos'](tid, a))
     if name == 'remind': return _j(doors['remind'](tid, str(a.get('when') or '')))
     if name == 'new_task': return _j(doors['new_task'](tid, a))

@@ -1109,7 +1109,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None) -> b
 # at once after another. Every input to a task's agent now goes through to_agent: who it is from, what it is, and whether to wake it now
 FROM = ('owner', 'taskuary', 'sender')
 def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, frm: str = 'taskuary', files=None, wake: bool = True,
-             start: bool = False, request: str = None, owner: str = None, pressed: bool = False, arrived: bool = False, **line):
+             start: bool = False, request: str = None, owner: str = None, pressed: bool = False, event: bool = False, **line):
     """THE ONE ROAD AN INPUT TAKES TO TASK `tid`'S AGENT. `frm` says who it is from:
     - 'owner': his words. `request` - an ask's id, or 'open' for the newest one - makes them its answer (workerstate.answer); else they are his
       line (take_line: kept, heard, its turn begun now - `line` is take_line's own: line_id, wait, a chat's pick); `wake=False` keeps them for
@@ -1122,7 +1122,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
       `heard(how)` runs once the words are with the agent - for a wake, only once its turn began: marked told before the start, a wake that
       failed (no AI connected) hid the press from every later turn (the stress round, 2026-11-18).
       WHILE A CARD OF THE TASK WAITS FOR HIS PRESS NOTHING OF TASKUARY'S STARTS A TURN (the owner, 2026-12-09): its words are an event the
-      agent's next turn reads - 'kept'. `arrived`: a message that came in, handed over as a mail is - heard as his line is."""
+      agent's next turn reads - 'kept'. `event`: a message that came in, or its own check-back come due - heard as his line is."""
     from . import acpcoding, waitroom, workerstate as ws
     if frm not in FROM: raise ValueError(f"an input to an agent is the owner's, Taskuary's or a sender's - not {frm!r}")
     tid = int(tid)
@@ -1145,7 +1145,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # itself there, by its card's event: `said` '' wakes the agent on what happened alone
     if said: events.note(store, tid, said)
     from .agenttools import front
-    if not arrived and front(store, tid): return 'kept'
+    if not event and front(store, tid): return 'kept'
     # ...a task a stranger STARTED keeps them by the box with the rest (waitroom: held_stranger), never in a turn it would refuse - on his own
     # task one who joined never holds back Taskuary's word of his own press (the Codex walk, 2026-11-19: Push's hand-back sat unheard)
     if sess is not None and hasattr(sess, 'send_prompt') and not _asking(store, sess) and not origin.keeps_him(store, tid):

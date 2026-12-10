@@ -102,10 +102,8 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'mcp__taskuary__no_such_tool')
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE) and f'\n{agenttools.NEXT_STEP}find_tools' in text, text)
         self.assertEqual(agenttools.aliased('mcp__taskuary__propose_reply', {})[0], 'propose')      # ...an old name, prefixed, too
-        self.assertEqual(agenttools.LATE, ('end_turn', 'check_back'))
-        trace = [{'type': 'tool_call', 'name': 'taskuary_end_turn', 'detail': {'args': {'about': 'x'}}}]
-        with mock.patch.object(agenttools, '_call') as made: agenttools.made_late(self.s, self.tid, trace, set())
-        self.assertEqual(made.call_args[0][2], 'end_turn')
+        text, err = tool(self.tid, 'mcp__taskuary__end_turn', did='x')              # ...gone with the turn's ritual: no such tool
+        self.assertTrue(err and 'no tool named' in text, text)
 
     def test_it_speaks_mcp_and_lists_its_tools_with_their_marks(self):
         r = rpc(self.tid, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't'}}).json()
@@ -380,14 +378,13 @@ class TheServer(unittest.TestCase):
         self.assertTrue(agenttools.url(1).split(':', 2)[2].split('/', 1)[1].startswith('api/'))   # under /api: token and origin gates apply
 
     def test_a_strangers_session_has_what_it_is_told_and_shows_only_its_own_tasks_files(self):
-        """His live app (0.4.7.1): a stranger's Codex chat, told to hand its file over with show and end with end_turn, had neither and told
-        him so. The owner, 2026-12-05 ("Add all three"): show, ask_owner and end_turn - show only a file of the task's own folders, nothing
-        else widened."""
+        """His live app (0.4.7.1): a stranger's Codex chat, told to hand its file over with show, had none and told him so. The owner,
+        2026-12-05: show and ask_owner - show only a file of the task's own folders, nothing else widened."""
         from taskuary import outputs
         theirs = self.s.create_task({'Title': 'Look at this', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
         st = {'X-Taskuary-Token': guard.stranger_token(SRV, theirs)}
         names = {t['name'] for t in rpc(theirs, 'tools/list', headers=st).json()['result']['tools']}
-        self.assertEqual(names, {'remind', 'check_back', 'propose', 'show', 'ask_owner', 'end_turn'})
+        self.assertEqual(names, {'remind', 'check_back', 'propose', 'show', 'ask_owner'})
         call = lambda n, **a: rpc(theirs, 'tools/call', {'name': n, 'arguments': a}, headers=st).json()['result']
         # ...a file of the owner's elsewhere - another task's outputs, the shared scratch, the temp folder - is never put before him
         out = outputs.folder(theirs); out.mkdir(parents=True, exist_ok=True)
@@ -400,7 +397,6 @@ class TheServer(unittest.TestCase):
         r = call('show', files=[str(config.home())]); self.assertTrue(r['isError'], r)        # ...nor a folder listed
         (out / 'brief.md').write_text('# The brief')
         r = call('show', files=[str(out / 'brief.md')]); self.assertFalse(r['isError'], r)
-        r = call('end_turn', name='A look at the brief', did='Wrote the brief.', nothing_left=True); self.assertFalse(r['isError'], r)
         # ...the same files any session of his may show: the owner's own session is not kept to the task's folders
         self.assertFalse(tool(self.tid, 'show', files=[str(others[0])])[1])
 
@@ -1801,9 +1797,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.s, self.tid, self.mid = world()
         self.p = mock.patch.object(server, 'store', self.s); self.p.start()
 
-    def tearDown(self):
-        from taskuary import selfclose
-        selfclose.take_marks(self.tid); self.p.stop()
+    def tearDown(self): self.p.stop()
     def cards(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending' ORDER BY ReviewId", (self.tid,))
     def listed(self): return {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
 
@@ -1829,7 +1823,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
 
     def test_what_the_listing_leaves_out_is_still_read_by_its_card(self):
         """The tool budget (2026-11-28): fields that alias a listed one or are Taskuary's own default are read, never listed. A routine's
-        instructions are its card's `text`; a setting card takes its `changes`; a turn's end still sets its check-back."""
+        instructions are its card's `text`; a setting card takes its `changes`."""
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
         self.s.save_source({'Channel': 'report', 'Address': 'Social posts', 'Owner': 'owner', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
         said, err = tool(self.tid, 'propose', kind='routine', routine='Weekly vendor check', text='List the vendors whose invoices are late.', daily_at='07:00')
@@ -1838,8 +1832,6 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertEqual((p['action'], p['title']), ('save_routine', 'Weekly vendor check')); self.assertIn('invoices are late', json.dumps(p))
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}])
         self.assertFalse(err, said); self.assertEqual(json.loads(self.cards()[-1]['DraftText'])['action'], 'settings')
-        said, err = tool(self.tid, 'end_turn', did='Set up.', nothing_left=False, check_back={'when': 'tomorrow 9am', 'what': 'see if the vendors answered'})
-        self.assertFalse(err, said); self.assertNotIn('could not', said.lower())
 
     def test_a_routine_is_changed_or_made_by_one_call_naming_it(self):
         cfg = {'type': 'agent', 'access': 'write', 'title': 'Social posts', 'flow': [{'id': 's1', 'kind': 'agent', 'label': 'Write', 'prompt': 'Write the posts.'}]}
@@ -1973,7 +1965,7 @@ CORE_CHARS, DESC_CHARS = 9_150, 450      # ...the four whole and end_turn, under
 CORE_CHARS = 9_550
 # ...and what a card's claims about him rest on (`sources`; the replays, 2026-12-09: a role and a video nothing backed): +200
 CORE_CHARS = 9_750
-WHOLE = {'show', 'propose', 'ask_owner', 'end_turn', 'find_tools', 'search_messages'}      # ...the turn's end too: the locked agents.md names it
+WHOLE = {'show', 'propose', 'ask_owner', 'find_tools', 'search_messages'}
 _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False))
 
 
@@ -2218,7 +2210,7 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
     BAD = [('browser', {}, '`act` was not given'), ('browser', {'act': 'jump', 'url': 'https://video.example'}, "`act` 'jump' is not one of open, read"),
            ('browser', {'act': 'fill', 'fields': [{'ref': 'e1'}]}, 'entry 1 of `fields` has no `text`'), ('tick', {}, '`item` was not given'),
            ('mcp__taskuary__tick', {}, '`item` was not given'), ('hand_over', {}, '`what` was not given'), ('find_tools', {}, '`query` was not given'),
-           ('end_turn', {'did': 'Read it', 'nothing_left': {'yes': 1}}, '`nothing_left` is a yes/no'), ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
+           ('search_messages', {'limit': 'lots'}, '`limit` is a number'),
            ('ask_owner', {'questions': ['What is the plate number?']}, 'each of `questions` is an object')]
 
     def test_every_bad_shape_is_answered_at_once_with_what_is_wrong_and_all_the_tool_takes(self):
@@ -2794,19 +2786,3 @@ class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
         self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)
 
 
-def test_a_thank_you_that_came_in_mid_turn_is_told_and_the_agents_end_stands():
-    "A sender's acknowledgement arrives while the agent works; it reads it as needing no answer and ends: kept, told once, no new turn woken."
-    from taskuary import general, turnend, workerstate
-    s = MemoryStore()
-    tid = s.create_task({'Title': 'Upload the files', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
-    s.add_comment(tid, 'owner', general.USER_TYPE, 'tell Ray the files go up tonight')
-    workerstate.record(s, tid, 'r1', 'working')
-    for t in ('comment', 'worker_event'): s._exec(f'UPDATE {t} SET CreatedAt=? WHERE TaskId=?', ('2026-12-08 09:00:00', tid))
-    mid = s.add_message({'TaskId': tid, 'ExternalId': 'ack-1', 'ConversationId': 'c-r', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
-                         'Subject': 'Re: Files', 'FromName': 'Ray Colton', 'FromEmail': 'ray@vendor.example', 'SentAt': '2026-12-08 09:05:00',
-                         'BodyText': 'Great, thanks - will wait to hear from you.', 'Status': 'routed'})
-    summ = {'did': 'Told Ray; his thank-you needs no answer.', 'nothing_left': True}
-    said = agenttools.call(s, tid, 'end_turn', summ, {}).removeprefix(agenttools.DONE)
-    assert said.startswith('Kept') and said.count(f"Ray Colton's mail m{mid}") == 1, said
-    with mock.patch.object(general, 'to_agent') as wake: assert turnend.owes(s, tid, summ) is False
-    wake.assert_not_called()

@@ -67,9 +67,9 @@ def due(store, now: datetime = None, spawn=None) -> int:
     n = 0
     for t in store._rows("SELECT TaskId, Status, Kind, CheckBackWhat FROM task WHERE IFNULL(CheckBackAt,'')<>'' AND CheckBackAt<=?", (_stamp(now),)):
         tid = t['TaskId']
-        if t.get('Status') == 'dropped' or not general.handles(t):
+        if t.get('Status') == 'dropped':
             store.update_task(tid, {'CheckBackAt': '', 'CheckBackWhat': ''}, 'assistant'); continue
-        if not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
+        if general.handles(t) and not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
         if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
         # ...AND NEVER WHILE A CARD OF THE TASK WAITS FOR HIS PRESS (the owner, 2026-11-26: nothing of the agent's comes after a card until he has
         # approved or denied it): due again at the next tick, and spoken once nothing waits
@@ -84,10 +84,12 @@ def due(store, now: datetime = None, spawn=None) -> int:
 
 
 def fire(store, tid: int, what: str):
-    """The agent's next turn: the live session's (queued behind its turn - GeneralSession._take), else the task's conversation carried on."""
+    """The agent's next turn: the live session's (queued behind its turn - GeneralSession._take), else the task's conversation carried on - a
+    coding agent's by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes."""
     from . import general
     turn = TURN.format(what=what)
     try:
+        if not general.handles(store.get_task(int(tid)) or {}): return general.to_agent(store, tid, turn, 'router', event=True)
         ses = general.session_for(tid)
         if ses: return ses.send_prompt(turn, brief=True)
         turnend.start(store, tid)

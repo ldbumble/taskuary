@@ -1,5 +1,5 @@
 # gap-bulk: a bulk run on its card's row (design-gaps 6, 2026-12-10)
-Base `origin/card-row` 7eb5b19 (rebased once). Branch `gap-bulk`.
+Base `origin/card-row` ccc3088 (rebased twice). Branch `gap-bulk`.
 ## Fixed
 - **The run is stored once.** Where it stands (running | cancelling | stopped | finished, its process and id) is `Body.run` of its card's
   chat row (`cardrow.run` / `run_set`); what it did with each item is that item's review row (`review.Went`: ok | left | why not). Every
@@ -29,11 +29,9 @@ functions cost more than the blob freed).
 - `website/test/bulkCard.test.mjs`: the bar follows pushes with 0 reads and 0 task re-reads; `newest`. `tests/test_card_invariants.py`
   (not locked): its bulk hooks follow the stored run.
 ## Left
-- **Seed 40 is not fixed; it needs the owner's word.** Its cause (card-row.md): `line > bulk > dismiss > restart` - `conversation.hear`
-  sets aside every card pending at the hear, so the list raised after his unheard line goes dark at the restart. Hearing by the line's own
-  time fixes it but breaks the locked `test_his_line_over_a_step_handed_to_him_on_a_page...` and the owner-ruled Hillside case (2026-11-16:
-  a draft written by a turn that never read his line IS set aside at the hear). Tried, reverted. A list with its first row dismissed and
-  no unheard line stays lit through a restart on card-row already (checked at 100 rows).
+- **Seed 40 was not a bulk bug and is card-row's fix, not this branch's** (`ccc3088`: his line greys nothing raised after it). Its cause:
+  `line > bulk > dismiss > restart` - the hear set aside every card pending at the hear. My own try at it broke a locked case and was
+  taken back (two commits that cancel out). A list with its first row dismissed and no unheard line stayed lit on card-row already.
 - **A second O(N^2) outside the run**: each sent letter rewrites the task's whole `Checklist` (a to-do a letter): 83 KB an item at 100.
 - `cardqueue._turn` still keys a card by its `Batch`. `GET /api/reviews/batch/{key}` stays for three locked tests. The run is still carried
   by a thread of the app (its truth no longer lives there). Unticked rows still live only in the page (a column and a route of their own - not small). No on-screen recording was made.

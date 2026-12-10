@@ -253,3 +253,14 @@ def test_the_live_shape_a_reply_raised_after_a_line_and_a_read_stands_after_its_
         assert not m.bad, '\n'.join(m.bad)
         k = len(m.execs)
         assert m.press(c['rid']).get('ok') and len(m.execs) == k + 1 and norm(m.execs[-1]) == norm(m.cards[c['rid']]['went']), 'his Send sends exactly what was shown, once'
+
+
+def test_another_process_opening_the_file_ends_no_wait(tmp_path):
+    "A `taskuary` command an agent runs opens the same file under another boot: a call waiting at its card still waits - only the app's own start marks older waits gone."
+    from taskuary.store import SQLiteStore
+    a = SQLiteStore(str(tmp_path / 'taskuary.db')); tid = a.create_task({'Title': 'Reply to Erin', 'Kind': 'general', 'Status': 'in_progress'}, 't')
+    a.cx.execute("INSERT INTO chatlog (TaskId, Key, Kind, State, Held, Boot, Body, At) VALUES (?, 'r:1', 'card', 'pending', ?, ?, '{}', 1)", (tid, cardrow.WAITS, cardrow.BOOT[0])); a.cx.commit()
+    was = cardrow.BOOT[0]; cardrow.BOOT[0] = 'another-process'
+    try: SQLiteStore(str(tmp_path / 'taskuary.db'))
+    finally: cardrow.BOOT[0] = was
+    assert a._one("SELECT Held FROM chatlog WHERE Key='r:1'")['Held'] == cardrow.WAITS

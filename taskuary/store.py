@@ -1531,8 +1531,6 @@ class SQLiteStore:
             # the one stored fact of a held call, on its card's row (cardrow.py); and no thread of an older process waits (cardrow.boot)
             for c in ('Held', 'Boot'):
                 if c not in {r[1] for r in self.cx.execute('PRAGMA table_info(chatlog)')}: self.cx.execute(f'ALTER TABLE chatlog ADD COLUMN {c} TEXT')
-            from . import cardrow
-            self.cx.execute('UPDATE chatlog SET Held=? WHERE Held=? AND IFNULL(Boot, "") != ?', (cardrow.GONE, cardrow.WAITS, cardrow.BOOT[0]))
             if not self.cx.execute('SELECT 1 FROM kept LIMIT 1').fetchone():         # ...and the reviews they hold, by column, from a build before it
                 self.cx.execute("INSERT OR IGNORE INTO kept SELECT CAST(j.key AS INTEGER), c.TaskId, c.Id FROM chatlog c, json_each(c.View) j "
                                 "WHERE c.Kind='card' AND c.View IS NOT NULL")

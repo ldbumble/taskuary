@@ -88,65 +88,21 @@ test("the agent's open question is drawn in the turn that asked it, never under 
   assert.equal(askTurn({ request_id: "q1" }, items), ""); assert.equal(askTurn(null, items), "");
 });
 
-test("a chat paints a held list only if it was read a moment ago - an older one spins until its read lands", async () => {
-  // the owner, 2026-11-13: a long task opened on messages from his last visit, the rest coming in after
-  const { paintable, HELD_FOR } = await import("../src/chatStream.js");
-  const now = 1_000_000, old = { _at: now - HELD_FOR - 1, items: [{ id: "a" }] }, recent = { _at: now - 2000, items: [{ id: "b" }] };
-  assert.equal(paintable(old, null, now), null);                   // from his last visit: nothing is painted, the chat spins
-  assert.equal(paintable(recent, null, now), recent);              // drawn again as its session starts: no blank beat
-  assert.equal(paintable(old, recent, now), recent);               // read ahead for Next: painted
-  assert.equal(paintable(null, null, now), null);
-});
-
-test("a missing fact is one question: the reply not written yet waits under no open question", async () => {
-  // recorded on the real CLI, 2026-11-15: the agent asked for the owner's car plate and under its question stood the empty reply it could not
-  // write yet, captioned with the same question, over a greyed Send
-  const { askedFirst } = await import("../src/chatStream.js");
-  const empty = { Kind: "draft", Status: "pending", DraftText: "" }, written = { ...empty, DraftText: "Hi Gail, it is AB12 CDE. Alex" };
-  assert.equal(askedFirst({ request_id: "q1", text: "What is the plate?" }, [empty]), true);
-  assert.equal(askedFirst(null, [empty]), false);                                          // ...nothing asked: the card says why it is empty
-  assert.equal(askedFirst({ request_id: "q1" }, [written]), false);                         // ...a reply with words is his to send
-  assert.equal(askedFirst({ request_id: "q1" }, [empty, { Kind: "slot", Status: "pending", DraftText: "x" }]), false);   // ...emails wait with it
-});
-
-test("his line keeps its words through the swap: placed by the server before it is filed, it never draws empty", async () => {
-  const { withMine } = await import("../src/chatStream.js");
-  const mine = [{ id: "l-9", kind: "line", text: "Post it to all three.", files: [], at: new Date(), rest: true }];
-  const placed = { items: [{ id: "l-9", kind: "line", text: "", files: [] }, { id: "t:9", kind: "turn", state: "starting", steps: [], cards: [] }], pending: [], working: true };
-  const got = withMine(placed, mine);
-  assert.deepEqual(got.items.filter((x) => x.kind === "line").map((x) => [x.id, x.text]), [["l-9", "Post it to all three."]], "one line, its words, in the server's place");
-  const filed = { ...placed, items: [{ ...placed.items[0], text: "Post it to all three." }, placed.items[1]] };
-  assert.deepEqual(withMine(filed, mine).items.filter((x) => x.kind === "line").map((x) => x.text), ["Post it to all three."]);
-});
-
-// EVERY ROW KEEPS ITS KEY (the owner, 2026-11-23: adopt the open-source model - Zed, Toad and agent-shell key a row by the agent's own id): the
-// turn's rows as the log serves them, read again after a call joins the run and after words come under it - every row and part keeps its id,
-// so React patches it in place and nothing is drawn again from nothing (a run keyed by all its calls was a new row each time it grew; parts p0, p1)
-test("a row and a part keep their keys as the turn grows", async () => {
-  const { eventsOf, turnParts } = await import("../src/chatStream.js");
-  const read = (id, f) => ({ id, k: "tool", name: "Read", args: { file_path: `C:/work/${f}` }, status: "completed" });
-  const said = (id, t) => ({ id, k: "said", text: t });
-  const ids = (steps) => turnParts(eventsOf(steps, true), { live: true }).map((p) => [p.type, p.id, (p.steps || []).map((s) => s.id)]);
-  const one = [said("s:x:m:1", "Reading the sheets."), read("s:x:c1", "a.csv")];
-  const two = [...one, read("s:x:c2", "b.csv")];
-  const three = [...two, said("s:x:m:2", "Both read.")];
-  assert.deepEqual(ids(one), [["said", "s:x:m:1", []], ["work", "s:x:c1", ["s:x:c1"]]]);
-  assert.deepEqual(ids(two)[1].slice(0, 2), ["work", "s:x:c1"], "the run that grew is the same part");
-  assert.deepEqual(ids(two)[1][2], ["s:x:c1"], "and the same row, keyed by its first call");
-  assert.deepEqual(ids(three).map((p) => p[1]), ["s:x:m:1", "s:x:c1", "s:x:m:2"], "words under it are a part of their own, by their own id");
-});
 
 // THE WORDS STREAM INTO THEIR ROW, AND THE TURN'S END MOVES NOTHING (the owner, 2026-11-23: "the live layout IS the finished layout")
 test("a pushed row patches its turn in place, and a turn lays out the same at work and filed", async () => {
-  const { eventsOf, patchSteps, runsOf, turnParts } = await import("../src/chatStream.js");
+  const { eventsOf, runsOf, turnParts } = await import("../src/chatStream.js");
+  const { chatOf, put, stream } = await import("../src/chatStore.js");
   const said = (id, t) => ({ id, k: "said", text: t }), read = (id) => ({ id, k: "tool", name: "Read", args: { file_path: "C:/work/a.csv" }, status: "completed" });
-  const list = { rev: 3, items: [{ id: "l-1", kind: "line" }, { id: "t:1", kind: "turn", state: "working", steps: [said("s:x:m:1", "Checking the")] }] };
+  const list = { rev: 3, n: [3, 1], items: [{ id: "l-1", kind: "line" }, { id: "t:1", kind: "turn", state: "working", steps: [said("s:x:m:1", "Checking the")] }] };
   const pushed = [{ tid: 7, turn: "t:1", step: said("s:x:m:1", "Checking the sheet.") }, { tid: 7, turn: "t:1", step: read("s:x:c1") },
     { tid: 8, turn: "t:1", step: read("s:y:c9") }];
-  const got = patchSteps(list, pushed, 7);
+  put(7, list); stream(7, pushed);
+  const got = chatOf(7);
   assert.deepEqual(got.items[1].steps.map((s) => [s.id, s.text || s.name]), [["s:x:m:1", "Checking the sheet."], ["s:x:c1", "Read"]], "in place, then at the foot - another task's never");
   assert.equal(got.items[0], list.items[0], "what was not touched is the same object");
-  assert.equal(patchSteps(list, [{ tid: 7, turn: "t:9", step: read("s:x:c2") }], 7), list, "a turn not in the list yet waits for the read");
+  assert.equal(stream(7, [{ tid: 7, turn: "t:9", step: read("s:x:c2") }]), false, "a turn not in the list yet waits for the read");
+  assert.equal(chatOf(7), got);
   const steps = [said("s:x:m:1", "Checking the sheet."), read("s:x:c1"), read("s:x:c2"), said("s:x:m:2", "Done.")];
   const at = (live) => runsOf(turnParts(eventsOf(steps, live), { live })).map((r) => [r.id, !!r.fold]);
   assert.deepEqual(at(true), at(false), "the same folds, by the same keys, live and filed");

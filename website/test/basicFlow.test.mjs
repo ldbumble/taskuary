@@ -3,18 +3,20 @@
 // corpora build); the page must not undo it with its own caches or its own lines. Invented people only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flowBreaks, newerList, waitingChips, withMine } from "../src/chatStream.js";
+import { flowBreaks, waitingChips, withMine } from "../src/chatStream.js";
+import { chatOf, put } from "../src/chatStore.js";
 
 const mail = { id: "m:1", kind: "arrival", words: "Can you make Thursday?" };
 const answer = { id: "t:m:1:0", kind: "turn", state: "done", text: "Drafted a yes.", steps: [], cards: [{ id: "r:1", review: 1, status: "pending" }] };
 
-test("back on a task, the list asked last is drawn - never an older one over it", () => {
-  const left = { items: [mail, answer], working: false, _at: 1000 };
-  const ahead = { items: [mail, { ...answer, cards: [{ id: "r:1", review: 1, status: "passed" }] }, { id: "l-2", kind: "line", text: "try now" }], working: true, _at: 2000 };
-  assert.equal(newerList(left, ahead), ahead);
-  assert.equal(newerList(ahead, left), ahead);
-  assert.equal(newerList(null, left), left);
-  assert.deepEqual(flowBreaks(newerList(left, ahead), left), []);
+test("back on a task, the newest answer in the server's order is drawn - never an older one over it, whichever landed last", () => {
+  const left = { items: [mail, answer], working: false, n: [4, 10] };
+  const ahead = { items: [mail, { ...answer, cards: [{ id: "r:1", review: 1, status: "passed" }] }, { id: "l-2", kind: "line", text: "try now" }], working: true, n: [5, 11] };
+  for (const [tid, order] of [[901, [left, ahead]], [902, [ahead, left]]]) {
+    for (const d of order) put(tid, d);
+    assert.equal(chatOf(tid), ahead);
+  }
+  assert.deepEqual(flowBreaks(ahead, left), []);
 });
 
 test("his line sent at rest stands over the turn it began, even when the read already has that turn starting", () => {

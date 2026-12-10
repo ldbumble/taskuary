@@ -3192,9 +3192,9 @@ class ViaBrowserBody(BaseModel):
 @app.post('/api/reviews/{rid}/via-browser')
 def post_via_browser(rid: int, body: ViaBrowserBody):
     "A post card's Post via the browser: proposals.via_browser - with the card's view as it now stands (card.view)."
-    from . import card, proposals
+    from . import card, chatlog, proposals
     out = proposals.via_browser(store, rid, body.final_text, ACTOR, body.fields)
-    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
+    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
 
 @app.post('/api/tasks/{task_id}/again')
@@ -5733,8 +5733,9 @@ def review_detach(rid: int, name: str):
 def decide(rid: int, body: DecideBody):
     "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
     out = press_review(store, rid, body)
-    from . import card
-    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
+    from . import card, chatlog
+    # ...and its card's row as the chat now serves it, under the task's `n` (chatlog.pressed_row): the page settles that row and reads nothing again
+    if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
 
 

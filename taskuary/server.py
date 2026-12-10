@@ -691,8 +691,9 @@ async def token_gate(request: Request, call_next):
     # a deny list left /api/operations running review.approve for it under a path nobody had named.
     scope = guard.scope_of(cfg['server'], request.headers)
     if scope == guard.AGENT:
-        why = guard.denied(request.method, request.url.path) or guard.unproven(cfg['server'], request.headers, request.method, request.url.path) or await run_in_threadpool(
-            guard.agent_read_denied, cfg['server'], request.headers, request.method, request.url.path, _stranger_file_task, store.get_setting('assistant_dock_task_id'))
+        # ...a read alone asks the store whose it is, and on a thread: the dock's setting was read on the loop for an agent's every call
+        why = guard.denied(request.method, request.url.path) or guard.unproven(cfg['server'], request.headers, request.method, request.url.path) or request.method in guard.READS and await run_in_threadpool(
+            lambda: guard.agent_read_denied(cfg['server'], request.headers, request.method, request.url.path, _stranger_file_task, store.get_setting('assistant_dock_task_id')))
         if why:
             logger.warning(f'agent refused {request.method} {request.url.path} - {why}')
             return JSONResponse({'detail': f'agents cannot do this: {why}. Ask the owner - it is '
@@ -7036,7 +7037,11 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     from . import agenttools
     try: msg = await request.json()
     except ValueError: return JSONResponse({'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'not JSON'}}, status_code=400)
-    if not task or not store.get_task(task):
+    # ...NOTHING OF A CALL READS THE STORE ON THE LOOP (the walk of 2026-12-10: page reads took 1-3 s with no cause logged while agents
+    # worked - each of their calls read its task, its card's road and its task's line here, on the loop every answer goes out by): what a
+    # call needs known before it runs is read on the tools' threads (off), as the call itself is
+    off = lambda f, *a: asyncio.get_running_loop().run_in_executor(_TOOL_POOL, contextvars.copy_context().run, f, *a)
+    if not task or not await off(store.get_task, task):
         return JSONResponse({'jsonrpc': '2.0', 'id': (msg or {}).get('id') if isinstance(msg, dict) else None,
                              'error': {'code': -32602, 'message': 'this server answers for one task: /api/mcp?task=<id>'}}, status_code=404)
     if not guard.owns_task(cfg['server'], request.headers, task):
@@ -7073,7 +7078,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         out = agenttools.call(store, task, name, args, doors, skip)
         return out.body.decode() if isinstance(out, JSONResponse) else out
     from . import harness
-    skip = () if harness.on_card(store, task) else ('web_search',)       # ...the web through the card, only for its harness CLI (harness.py)
+    skip = () if await off(harness.on_card, store, task) else ('web_search',)       # ...the web through the card, only for its harness CLI (harness.py)
     # ...a stranger's session is served the owner's harmless tools and nothing else (agenttools.STRANGER_TOOLS)
     if guard.scope_of(cfg['server'], request.headers) == guard.STRANGER:
         skip = tuple(n for n in agenttools.TOOLS if n not in agenttools.STRANGER_TOOLS)
@@ -7096,8 +7101,8 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
     # ...and any call made while a card of its task waits: it waits at its own call until that card is settled (agenttools.in_line)
-    holds = any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
-                for m in ms if (n := named(m))) or any(map(named, ms)) and agenttools.busy(store, task) and agenttools.turn(store, task) is not None
+    holds = await off(lambda: any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
+                for m in ms if (n := named(m))) or any(map(named, ms)) and agenttools.busy(store, task) and agenttools.turn(store, task) is not None)
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
@@ -7120,7 +7125,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
             yield events([*told, *work.result()])
         resp = StreamingResponse(beats(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache'})
         return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, not ok))
-    out = await (work if work is not None else asyncio.get_running_loop().run_in_executor(_TOOL_POOL, contextvars.copy_context().run, go))
+    out = await (work if work is not None else off(go))
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     resp = Response(status_code=202) if not out else Response(events([*told, *out]), media_type='text/event-stream') \
         if told and streams else JSONResponse(out if isinstance(msg, list) else out[0])

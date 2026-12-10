@@ -88,6 +88,27 @@ class HookOffLoopTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200); self.assertLess(took, 1.0)
         self.assertTrue(in_flight); self.assertEqual(out, {'bound': True, 'sid': 'run1'})
 
+    def test_an_agents_tool_call_reads_nothing_of_the_store_on_the_loop(self):
+        """The walk of 2026-12-10: with several agents at work a settings read took a second and a task's open three, no cause logged - every
+        call of theirs read its task, its card's road and its task's line ON the loop, before its own work went to a thread. Counted, never timed."""
+        import httpx
+        from taskuary import guard
+        on, read = [], type(self.s)._read
+        def spied(st, q, p=()):
+            if on_loop(): on.append(q)
+            return read(st, q, p)
+        cfg = server.cfg['server']
+        hdr = {'X-Taskuary-Token': cfg['agent_token'], guard.TASK_HDR: guard.task_proof(cfg, self.tid)}
+        t = httpx.ASGITransport(app=server.app)
+        async def call(name):
+            r = await t.handle_async_request(httpx.Request('POST', f'http://testserver/api/mcp?task={self.tid}', headers=hdr, json={
+                'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {'query': 'email'} if name == 'find_tools' else {}}}))
+            await r.aread(); return json.loads(r.content)
+        async def main(): return [await call(n) for n in ('find_tools', 'my_task')]
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(type(self.s), '_read', spied): outs = asyncio.run(main())
+        self.assertTrue(all('result' in o for o in outs), outs)
+        self.assertEqual(on, [], 'an agent\'s tool call read the store on the event loop')
+
     def test_hooks_from_one_session_apply_in_arrival_order(self):
         "Earlier hooks are made SLOWER, so any pool would let a later one overtake; one worker never does."
         seen = []

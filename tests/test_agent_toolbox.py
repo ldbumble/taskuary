@@ -1850,7 +1850,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         with mock.patch.dict(REGISTRY, {'linkedin_post': lambda cfg: ('posted', '')}):
             said, err = tool(self.tid, 'run_system', type='linkedin_post', text='We shipped.', after_press='reply to Gail that it is up')
         self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
-        self.assertIn('woken when he presses it', said)
+        self.assertNotIn('woken when', said); self.assertEqual(self.cards()[0]['NextStep'], 'reply to Gail that it is up')
 
     def test_a_system_cards_words_are_said_once_never_as_text_beside_the_query_they_repeat(self):
         """The visual check, 2026-12-01 (Claude): a DELETE's SQL came as `text` and as `query` - drawn in the card's box, as a Query row and in
@@ -1950,9 +1950,9 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], subject='Calendar off')
         self.assertFalse(err, said); self.assertIn('`subject`', said); self.assertIn('not used', said); self.assertEqual(len(self.cards()), 1)
 
-    def test_a_card_with_a_step_after_his_press_says_when_it_wakes(self):
+    def test_a_step_named_after_his_press_is_kept_on_the_card_and_the_answer_says_nothing_of_a_wake(self):
         said, err = tool(self.tid, 'propose', kind='setting', changes=[{'name': 'calendar_enabled', 'value': '0'}], after_press='tell Gail the calendar is off')
-        self.assertFalse(err, said); self.assertIn('woken when he presses it', said)
+        self.assertFalse(err, said); self.assertNotIn('woken when', said); self.assertEqual(self.cards()[0]['NextStep'], 'tell Gail the calendar is off')
 
 
 # THE CORE, SMALL AND WHOLE, ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them";

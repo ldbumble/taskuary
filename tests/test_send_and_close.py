@@ -94,9 +94,9 @@ class Server(unittest.TestCase):
         from taskuary import general, verdicts
         ses = term.SESSIONS['g1'] = SimpleNamespace(sid='g1', task_id=self.tid, alive=True, mode='assistant', busy=False, started=1)
         woke = []
-        def wake(store, tid, *a, **k): woke.append(tid); ses.busy = True; return 'told'
+        def wake(store, rv, *a, **k): woke.append(rv['TaskId']); ses.busy = True; return 'told'
         def job(store, tid, **k): ses.alive = False; concierge.close_task(store, tid, k['actor'])       # ...the write-up's own close
-        with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch.object(general, 'approved', wake), mock.patch('taskuary.writeup.start', job):
+        with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch.object(verdicts, 'told', wake), mock.patch('taskuary.writeup.start', job):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
             self.assertTrue(out['shut']['closed']); self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
             self.assertEqual(woke, [], 'an agent the close stops is not woken to be stopped')
@@ -115,18 +115,18 @@ class Server(unittest.TestCase):
         term.SESSIONS['g1'] = SimpleNamespace(sid='g1', task_id=self.tid, alive=True, mode='assistant', busy=True, started=1)
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), mock.patch('taskuary.writeup.start'), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(verdicts, 'told', lambda store, rv, *a, **k: woke.append(rv['TaskId']) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
         self.assertEqual((out['shut']['closed'], out['shut']['kept_open'], woke), (True, [], []), 'a press that closes the task wakes nobody')
 
     def test_kept_open_is_said_once_in_words_and_its_agent_hears_the_send(self):
-        """What still waits for his own press keeps it open - another email the task owes - said once; the agent hears the send with that one,
-        the row's last (the owner, 2026-11-23: cardqueue.row_over)."""
+        """What still waits for his own press keeps it open - another email the task owes - said once; no turn starts under it: the agent hears the send with that
+        one's press (verdicts.told)."""
         from taskuary import general, verdicts
         self.s.add_review({'TaskId': self.tid, 'Kind': 'slot', 'DraftText': 'Hello Gail', 'Status': 'pending', 'Deliver': '{"to": ["gail@northwind.example"]}'})
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(general, 'to_agent', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner', closes=True)
             again = concierge.close_after_send(self.s, self.tid, 'owner')
         why = 'an email this task owes still waits for your Send'
@@ -139,7 +139,7 @@ class Server(unittest.TestCase):
         from taskuary import general, verdicts
         woke = []
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT), \
-             mock.patch.object(general, 'approved', lambda store, tid, *a, **k: woke.append(tid) or 'told'):
+             mock.patch.object(verdicts, 'told', lambda store, rv, *a, **k: woke.append(rv['TaskId']) or 'told'):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve', None, None, 'owner')
         self.assertNotIn('shut', out); self.assertEqual((self.s.get_task(self.tid)['Status'], woke), ('open', [self.tid]))
 

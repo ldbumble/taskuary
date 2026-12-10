@@ -3,12 +3,12 @@ approval cards it can hold up writing until that's clear then move on" - "dont' 
 an email to Send, an act to Approve (a push, a PR, a post, a SQL write, a held step), a calendar answer, the landing question - stands where it
 was raised, each with its own press. The call that raised it is held at it (presswait), and every card queues (state - the owner, 2026-12-02:
 "never 2 cards waiting"): one waits on his screen, the next is kept and drawn at the foot once it is settled. A card his press handed to the agent is the agent's to finish (handed);
-the agent hears a press through the call held at its card, or once no card of the task waits (row_over) where a step of its own follows, and
-at once where a press failed. HIS NO NEVER WAKES IT (the owner, 2026-11-26): it is recorded on its card and is that card's event
+the agent hears a press through the call held at its card, or - that call gone - by one wake with what came of it (verdicts.told).
+HIS NO NEVER WAKES IT (the owner, 2026-11-26): it is recorded on its card and is that card's event
 (events.card), told as his own with the agent's next turn. A press never sends or closes another card; nothing goes without its own press.
 
 Plain code, read wherever a card is drawn, listed or told: the chat's list (chatlog.advance), the page's detail (server.task_detail), what
-waits on the owner (card.waiting), and what its agent hears (agenttools, events.py, general.approved/failed)."""
+waits on the owner (card.waiting), and what its agent hears (agenttools, events.py, verdicts.told)."""
 import json, time, weakref
 
 LAND = 'land'                   # the landing question (landing.record): a card with no review row
@@ -225,25 +225,24 @@ def _land(store, tid: int) -> dict | None:
     return {'rids': [LAND], 'rows': [], 'at': ep(q.get('first') or q['at']), 'done': ep(went) if went >= q['at'] else None, 'how': q.get('how')}
 
 
-# PRESSES IN A ROW WAKE THE AGENT ONCE (the owner, 2026-11-23; walk 6: told "you hear how they went once the last is pressed", it was woken by
-# every Send and wrote one line each, saying what the card's own Sent already said). Each press is recorded on its card; the agent is woken
-# when nothing waits any more, or at once by a press that fails (general.failed). THE ONE ANSWER to "is the row finished"
-def row_over(store, tid: int, but: int = None) -> bool:
+# DOES ANYTHING ON THE TASK WAIT FOR HIS PRESS: what no turn of Taskuary's own starts under (general.to_agent) and no check-back speaks under
+def row_over(store, tid: int, but=()) -> bool:
     """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
-    whose press runs now (verdicts.pressing) is that press's. `but`: the card just pressed - a send that failed stands on it, still his."""
+    whose press runs now (verdicts.pressing) is that press's. `but`: the cards just pressed - a send that failed stands on one, still his."""
     from .verdicts import pressing
+    but = set((but,) if isinstance(but, int) else but or ())
     # ...no row of it pending and no landing question open: nothing to read the line for (the code judge, 2026-12-03: ~30 reads of every Send)
-    if not store._one("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending' AND ReviewId<>?", (int(tid), int(but or 0)))             and ((l := _land(store, tid)) is None or l['done'] is not None):
+    if not any(r['ReviewId'] not in but for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))) \
+            and ((l := _land(store, tid)) is None or l['done'] is not None):
         return True
-    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) and r['ReviewId'] != but for r in _waits(u)) for u in state(store, tid)['units'])
+    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) and r['ReviewId'] not in but for r in _waits(u)) for u in state(store, tid)['units'])
 
 
-def unheard(store, tid: int) -> list:
-    "His yeses on cards of the line gone since task `tid`'s agent last answered that it was never woken on (general.TOLD), oldest first."
-    from .general import TOLD, _last_answer
-    told = lambda r: store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r['DecidedAt']))
-    return [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('approved','edited') AND DecidedAt>=? ORDER BY ReviewId",
-                                   (int(tid), _last_answer(store, int(tid)) or '')) if in_line({**r, 'Status': 'pending', 'DecideNote': None}) and not told(r)]
+def own(r: dict) -> bool:
+    """Was card `r` raised by a call of its task's agent, read off its record: an act not a routine's run's (`flow_run`), words its agent wrote
+    (wrapup.agent_drafted) - never triage's or his own reply, which no call ever waited at."""
+    from .wrapup import agent_drafted
+    return '"flow_run"' not in str(r.get('DraftText') or '') if r.get('Kind') == 'action' else agent_drafted(r)
 
 
 def called(store, r: dict) -> str:
@@ -354,18 +353,16 @@ def unfinished(store, tid: int, ended: bool = False) -> list:
     """Each card on task `tid` his press handed to its agent - told of it (or its run `ended`: a start that failed told it nothing), and no
     step of it waiting on him - that its turn ended with not done: failed on its card, with why and Try again lit (proposals.retryable), so
     the task waits on him. -> their ids."""
-    from .card import met
     from .proposals import FAILED_NOTE
     steps = {_p(r).get('card') for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
     out = []
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited') ORDER BY ReviewId", (int(tid),)):
         if not handed(r) or posting(r) or not (ended or _told(store, r)) or r['ReviewId'] in steps: continue
-        # ...ITS ACT RAN AND ITS AGENT CHECKED IT (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
-        # a turn that ends with its goal met (end_turn nothing_left), after the act its press covered (browsergate.covered: `acted`) or its Post
-        # pressed on the card and not yet seen (sitepost), settles it done - the agent's check; a post the page showed is settled already (went_up)
+        # ...ITS ACT RAN AND ITS AGENT'S TURN ENDED (the owner, 2026-12-02: "if something errored it it should continue. otherwise just end yes"):
+        # a turn that ends, its run not failed, after the act its press covered (browsergate.covered: `acted`) or its Post pressed on the card
+        # and not yet seen (sitepost) settles it done; a post the page showed is settled already (went_up)
         got = _pressed(r).get('result') or {}
-        if got.get('acted') and not ended and met(store, tid, got['acted']) is True:
-            went_up(store, r, got.get('url') or '', got.get('picture')); continue
+        if got.get('acted') and not ended: went_up(store, r, got.get('url') or '', got.get('picture')); continue
         if store.review_unhanded(r['ReviewId'], 'superseded', UNFINISHED, FAILED_NOTE):
             store._exec('UPDATE review SET ActRetry=1 WHERE ReviewId=?', (r['ReviewId'],)); store._review_changed(r['ReviewId']); out.append(r['ReviewId'])
     return out
@@ -384,19 +381,6 @@ def _told(store, r: dict) -> bool:
     from .general import TOLD
     return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], TOLD, r.get('DecidedAt') or ''))) \
         or bool(r.get('TaskId')) and card_heard(store, r['TaskId'], r['ReviewId'])
-
-
-def unheard_failures(store, tid: int) -> list:
-    """Task `tid`'s cards whose press failed while another card still waited - and the tabs of its sets he pressed for the browser (handed) while
-    another tab did - since its agent last answered, the agent not yet told (general.TOLD): each owed to the one wake once nothing waits, oldest
-    first. (walk 36: X's Post via the browser woke the agent with Reddit's tab still waiting; the real-data walk, 2026-12-08: a failed post woke
-    it with two separate cards still waiting, and it wrote under them)"""
-    from .card import failed
-    from .general import _last_answer
-    tabs = {r['ReviewId']: r for rs in sets(store, tid).values() for t in rs if (r := store.get_review(t['rid'])) and (failed(r) or handed(r)) and not _told(store, r)}
-    more = {r['ReviewId']: r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='superseded' AND DecidedAt>=?", (int(tid), _last_answer(store, int(tid)) or ''))
-            if r['ReviewId'] not in tabs and failed(r) and not _told(store, r)}
-    return [x for _, x in sorted({**tabs, **more}.items())]
 
 
 def tab(store, r: dict) -> str:

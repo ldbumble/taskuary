@@ -128,7 +128,7 @@ ACTIONS = {
     'move_profile': ('move this task to another profile', ('profile',), None),
     # THE AGENT'S QUESTIONS, ASKED TOGETHER (the owner, 2026-11-26: "one that includes interview ... and asks you questions"): raised by the
     # ask_owner door, never an agent's marker - one card holding each question with its box or its choices, his one press his answer to all of
-    # them, one question or six; its call waits for that press (agenttools.held), and its agent hears every answer once (card.carries_on)
+    # them, one question or six; its call waits for that press (agenttools.held), and its agent hears every answer once (verdicts.told)
     'questions': ('answer its questions', ('questions',), None),
     # WHAT ONLY HIS YES COULD LET THROUGH IS HIS CARD (the owner, 2026-11-30: "yes always cards"): raised by the gate that stopped it, never an
     # agent's marker - a message over Reason Network to someone not on his trusted list (reasonnet.card_for), and an outside tool's call that sends
@@ -248,11 +248,10 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
-    owed = [r for r in cardqueue.unheard_failures(store, tid) if r['ReviewId'] != int(rid)]
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
     # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
     def mark(how):
-        for x in (int(rid), *(r['ReviewId'] for r in owed)): store.audit('review', int(x), general.TOLD, actor, 'system', {'task': tid, 'how': how})
+        store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': tid, 'how': how})
         store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
     # ...AND A CALL OF ITS AGENT THAT WAITS AT THIS CARD IS ANSWERED WITH IT, NOBODY WOKEN (locked rule 3; the replay, 2026-12-09: the held call
     # was let go by the press's first write with "Handing it over", went on to its next card, and what Taskuary could not do came 25 s later
@@ -830,7 +829,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     """ONE proposal through the gate: a pending review when it validates, a recorded refusal (None) when not - its reason appended to
     `refused`, so the agent that proposed it is told why and can fix it (refusal_line). `unheard`: no answer goes back to it now (collect)."""
     from . import card, cardqueue, trackers
-    # ...its `then`, the agent's own step after the press, is the card's (card.carries_on) - never part of what is run or compared
+    # ...its `then`, the agent's own step after the press, is the card's record (card.then_of) - never part of what is run or compared
     then, p = card.then_of(p), {k: v for k, v in p.items() if k != 'then'}
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
@@ -1132,7 +1131,7 @@ def bears(store, r: dict, m: dict | None, reach=None) -> bool:
     bears on every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved
     on..") - and what still applies is a new card of its agent's. His own mail is his answer: it bears on a card to someone it went to, or on
     one written on its own thread. Anybody else's message never does (the owner, 2026-12-03): it waits by the box while the card waits, the
-    card goes on his press as shown, and its agent hears it once the card is settled (ingest.asked, verdicts._row_ended). The chat's log
+    card goes on his press as shown, and its agent hears it once the card is settled (ingest.asked, verdicts.told). The chat's log
     reads the same rule off its rows (chatlog.HIS). Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
     if not m.get('Own'): return False

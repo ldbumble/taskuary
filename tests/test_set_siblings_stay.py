@@ -4,7 +4,8 @@ One invariant over every card that has siblings - a set under tabs, separate cal
 after the press every sibling that waits is still in the page's read with its tab, still drawn (the set's one card, or the next card in view),
 and the task reads as waiting on him while any does. And a set is ONE action card for waking (the owner's written OK, 2026-11-29: "it should
 not wake agent when you hit post on one card ... you do not move on until all 3 are either posted or errored or dismissed"): no press on one
-tab wakes its agent; once every tab is settled it is woken once, where one failed or a step of its own follows. A post through the browser is
+tab wakes its agent; once every tab is settled it is woken once with what came of the tabs he pressed, no call of it waiting at the card
+(the owner, 2026-12-09: a press is its call's answer; only a call that is gone is woken for, once). A post through the browser is
 never a tab (the owner's written OK, 2026-12-04): it is its own card, so no tab here is handed to the agent.
 
 Through the real tools and routes (the contract world: stand-ins for LinkedIn, X and Bluesky, all connected). Invented people only."""
@@ -88,12 +89,12 @@ def test_every_sibling_still_stands_and_waits_after_a_press_on_one_tab(w, shape)
 
 
 @pytest.mark.parametrize('shape', ['a post that fails', 'post'])
-def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_and_only_where_one_failed(w, shape):
+def test_the_set_wakes_its_agent_once_when_its_last_tab_settles_went_or_failed(w, shape):
     ids = a_set(w); w.says('Three posts are set up below.')
     press(w, ids[1], 'reject'); press(w, ids[2], 'reject')
     assert w.woken == [], 'nothing wakes while a tab still waits'
     SHAPES[shape][0](w, ids)
-    assert len(w.woken) == (1 if 'fails' in shape else 0), w.woken
+    assert len(w.woken) == 1, w.woken
     cardqueue._SEEN.clear()
     assert cardqueue.row_over(w.s, w.tid) and [r[:2] for r in drawn(w.read())] == [('card', ids[0])]
 
@@ -145,16 +146,17 @@ def test_his_no_on_the_tabs_left_wakes_nobody_where_the_failed_tab_was_already_i
     assert w.woken == [], f'his no woke the agent: {w.woken}'
 
 
-def test_his_done_on_a_page_waits_for_the_card_that_waits_and_wakes_the_agent_once_it_is_settled(w):
+def test_his_done_on_a_page_starts_no_turn_under_a_card_that_waits_and_is_told_with_the_next_turn(w):
     """Walk 3, F2 (2026-12-03): with a four-tab card raised again waiting, his I'm done on a page woke the agent - "Thinking..." drawn under the
-    card. A wake starts only once every card of the task that waits is settled (locked rule 3): then once, with what he did on the page."""
+    card. No turn of Taskuary's own starts while a card of the task waits (general.to_agent): what he did on the page is the task's event,
+    and his no on the cards wakes nobody - its next turn is told all of it."""
     from taskuary import browsergate
     ids = w.one_call([{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'x', 'bluesky')])
     w.says('Three posts are set up below.')
     with w.wakes(): browsergate._tell(w.s, w.tid, 'The owner pressed I\'m done on the page.', wake=True)
     assert w.woken == [], f'woken under a card that waits: {w.woken}'
     for i in ids: press(w, i, 'reject')
-    assert len(w.woken) == 1 and "I'm done" in w.told(), (w.woken, w.told())
+    assert w.woken == [] and "I'm done" in w.told(), (w.woken, w.told())
 
 
 def test_a_tabs_try_again_refused_before_it_ran_is_handed_on_and_its_card_no_longer_waits(w):

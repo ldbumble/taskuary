@@ -2511,7 +2511,7 @@ def asked(store, tid) -> str:
     if taskstate.standing(store, tid).get('ask'): return reason('asked')
     # ...NOR WHILE A CARD OF ITS AGENT'S WAITS FOR HIS PRESS (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-03: what
     # comes in then is a pending input by the box, as his own line is, and "once the card is settled it enters the transcript in its place
-    # and the agent hears it" - verdicts._row_ended). A CALL HELD AT THE CARD TOO (walk 42: passed into that turn, the mail was drawn under the
+    # and the agent hears it" - verdicts.told). A CALL HELD AT THE CARD TOO (walk 42: passed into that turn, the mail was drawn under the
     # card that waited, and Claude CLI was woken by it): the held call's answer carries it once the card is settled (agenttools.wait_for)
     return reason('card') if chatlog.card_waits(store, tid) else ''
 

@@ -400,7 +400,9 @@ def test_his_press_on_the_agent_s_card_wakes_it_though_a_stranger_wrote_on_his_t
     sess = SimpleNamespace(sid='run1', task_id=t, alive=True, waiting=lambda: False,
                            send_prompt=lambda text, **kw: told.append(origin.OWNER_SPEAKS.get()))
     with mock.patch('taskuary.workerstate._live', return_value=sess):
-        assert general.approved(s, t, 'Send', 'the reply was sent', review=rid) == 'told'
+        s.update_review_draft(rid, 'Please send the order form.', None, by='agent:claude')         # ...its agent's own letter, no call waiting at it
+        from taskuary import verdicts
+        assert verdicts.told(s, s.get_review(rid)) == 'told'
         until(lambda: told, 5)
     assert told == [True], 'the wake is his press, a turn of his'
     with pytest.raises(origin.RefusedForStranger): general.GeneralSession(s, t).send_prompt('The thread moved.', as_owner=False)

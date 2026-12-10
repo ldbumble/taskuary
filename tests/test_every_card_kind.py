@@ -5,8 +5,9 @@ Whatever a card carries - an act Taskuary knows (every proposals.ACTIONS entry),
 that scopes.ACTIONS does not call a read), a letter, a bulk card, the landing question, a post put up through the browser, a step handed to
 him on a page - it goes the same way:
 
-    raised -> drawn as ONE card with its press -> his press executes it once -> its outcome stands on the card -> the agent is woken only
-    where the card carries its own next step (`then`); a press whose execution FAILS stays on its card with why, and wakes its agent once.
+    raised -> drawn as ONE card with its press -> his press executes it once -> its outcome stands on the card -> the call that waits at it
+    is answered with it; where no call waits (here: its call is gone) its agent is woken once with what came of it, a step named after the
+    press (`then`) or none; a press whose execution FAILS stays on its card with why, and is told the same way.
 
 THE KINDS ARE READ OFF THE CODE, NEVER LISTED: a new action or executor added later is a new case here by itself. Each kind's far side is
 stood in at the one seam its press runs through (proposals._run for an act, reports.REGISTRY for an executor, outbound.send_out for a
@@ -101,14 +102,13 @@ def _filled(a: str) -> dict:
 
 @pytest.mark.parametrize('a', ACTS)
 @pytest.mark.parametrize('then', ['', 'tell Erin it is done'])
-def test_every_act_is_drawn_pressed_once_says_what_it_did_and_wakes_only_for_its_then(w, a, then):
+def test_every_act_is_drawn_pressed_once_says_what_it_did_and_its_agent_hears_it_once_with_a_then_or_none(w, a, then):
     ran = []
     with mock.patch.object(proposals, 'validate', return_value=(True, '')), mock.patch.object(pagestep, 'sync'), \
          mock.patch.object(proposals, '_run', side_effect=lambda *x, **k: ran.append(1) or {'done': True}):
         rid = w.act(_filled(a), then)
         # ...a held step's own gate tells its agent what it ran (perform), so its press goes through no wake of its own here
-        # ...and his answers to its questions are always its agent's to go on with (card.carries_on)
-        w.lifecycle(rid, ran, wakes=1 if (then or a == proposals.ASKS) and a not in proposals.HELD_ACTS else 0)
+        w.lifecycle(rid, ran, wakes=0 if a in proposals.HELD_ACTS else 1)
 
 
 @pytest.mark.parametrize('a', ACTS)
@@ -151,7 +151,7 @@ def test_every_write_on_a_connector_waits_as_one_card_and_its_press_runs_it_once
          mock.patch.object(reports, 'resolve_cfg', side_effect=lambda store, cfg: dict(cfg)), mock.patch.object(reports, 'checked', side_effect=lambda store, p: p):
         rid = w.act(_write(w, t))
         assert not ran, 'it ran before his press'
-        w.lifecycle(rid, ran, wakes=0)
+        w.lifecycle(rid, ran, wakes=1)
 
 
 @pytest.mark.parametrize('t', WRITES)
@@ -163,12 +163,13 @@ def test_every_write_that_its_system_refuses_stays_on_its_card_and_wakes_its_age
 
 # ── the kinds that are no act of a catalogue: a letter, many of one, the work's own question, the browser's road, his step on a page ──────
 def _letter(w, to='erin@northwind.example', then='') -> int:
-    return w.s.add_review({'TaskId': w.tid, 'Kind': 'slot', 'Status': 'pending', 'DraftText': 'Hi Erin - the October close is done. Alex', 'NextStep': then or None,
-                           'Reason': 'assistant wrote this email', 'Deliver': json.dumps({'channel': 'email', 'to': [to], 'subject': 'October close'})})
+    rid = w.s.add_review({'TaskId': w.tid, 'Kind': 'slot', 'Status': 'pending', 'NextStep': then or None,
+                          'Reason': 'assistant wrote this email', 'Deliver': json.dumps({'channel': 'email', 'to': [to], 'subject': 'October close'})})
+    w.s.update_review_draft(rid, 'Hi Erin - the October close is done. Alex', None, by='agent:assistant'); return rid          # ...its agent wrote it
 
 
 @pytest.mark.parametrize('then', ['', 'file her answer'])
-def test_a_letter_is_drawn_sent_once_and_wakes_only_for_its_then(w, then):
+def test_a_letter_is_drawn_sent_once_and_its_agent_hears_it_once_with_a_then_or_none(w, then):
     sent = []
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(k.get('to')) or {'channel': 'email', 'to': k.get('to') or []}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
@@ -179,7 +180,7 @@ def test_a_letter_is_drawn_sent_once_and_wakes_only_for_its_then(w, then):
         assert out.get('ok') and len(sent) == 1, out
         assert w.cards()[rid]['status'] in ('approved', 'edited', 'sent')
         w.press(rid, text='Hi Erin - the October close is done. Alex')
-        assert len(sent) == 1 and len(w.woken) == (1 if then else 0), w.woken
+        assert len(sent) == 1 and len(w.woken) == 1, w.woken
 
 
 def test_a_letter_that_does_not_go_stays_on_its_card_and_wakes_its_agent_once(w):
@@ -204,7 +205,7 @@ def test_a_bulk_card_is_one_card_whose_one_press_does_every_row_once(w):
         assert (st['done'], st['failed']) == (3, 0) and len(sent) == 3, st
         try: bulkcard.run(w.s, key, wait=True)
         except ValueError: pass
-        assert len(sent) == 3 and not w.woken, 'pressed again, nothing more went; all went, nobody woken'
+        assert len(sent) == 3 and len(w.woken) == 1, 'pressed again, nothing more went; no call waits at it, so its agent hears the run once'
 
 
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
@@ -745,8 +746,8 @@ def test_a_held_calls_answer_whose_request_dropped_reaches_the_agent_once(w, gon
 
 
 
-def test_the_landing_question_wakes_its_agent_only_where_its_proposal_named_a_step_after_it(w):
-    for then, woken in (('', 0), ('check the deploy is live', 1)):
+def test_the_landing_question_no_call_waits_at_is_handed_back_with_a_step_named_after_it_or_none(w):
+    for then, woken in (('', 1), ('check the deploy is live', 1)):
         w.woken.clear()
         landing._save(w.s, w.tid, {'proposal': {'how': 'merge', **({'then': then} if then else {})}})
         with mock.patch('taskuary.waitroom.deliver', return_value={}), mock.patch.object(general, 'at_work', return_value=False), \

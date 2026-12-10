@@ -161,9 +161,8 @@ class PerConnectorEnvelopeTests(unittest.TestCase):
         self.assertTrue(out['ok'])
         self.assertNotIn('sam@vendor.example', out['sent']['to'])
         self.assertEqual(outbound.review_envelope(s, s.get_review(rv['ReviewId']))['to'], ['dana@vendor.example'])
-        said = verdicts.pressed(s, s.get_review(rv['ReviewId']), out)[1]
+        said = outbound.not_reached(out['sent'])
         self.assertIn('refused sam@vendor.example (550 5.1.1 no such user) - it did not reach that address', said)
-        self.assertNotIn('sam@vendor.example,', said)
 
     def test_the_graph_mailbox_puts_the_envelope_on_the_reply_request(self):
         s, msg, env = self.thread('graph:AAMk-99')

@@ -806,14 +806,16 @@ def test_a_routine_runs_email_to_an_address_its_agent_chose_is_a_card_and_nothin
 
 
 # THE AGENT HEARS WHICH EMAIL WENT (the stress round, 2026-11-18): with two emails out, a Send told it "the message was sent" - no card, no
-# person - while a No names the card and whom it was to. One sentence says a card, for the yes as for the no
+# person - while a No names the card and whom it was to. One sentence says a card, for the yes as for the no: its event (events.card)
 def test_the_agent_is_told_which_of_its_emails_went(s):
+    from taskuary import events
     tid = typed(s, FOUR[:2]); a, b = draft(s, tid, 0), draft(s, tid, 1)
+    for r in (a, b): s.update_review_draft(r, 'Tab is fine.', None, by='agent:assistant')      # ...its agent wrote them
     told = []
-    with mock.patch('taskuary.general.approved', lambda st, t, press, what, *x, **k: told.append(what)):
-        assert approve(s, a)['ok'] and told == [], 'a card still stands behind it: the row is not over (cardqueue.row_over)'
+    with mock.patch('taskuary.general.to_agent', lambda st, t, said='', *x, **k: told.append(events.take(st, t)[0]) or 'told'):
+        assert approve(s, a)['ok'] and told == [], 'a card still stands behind it: no turn starts under a card that waits (cardqueue.row_over)'
         assert approve(s, b)['ok']
-    assert len(told) == 1 and told[0].startswith(f'rv{b} (the email to ray@northwind.example) was sent'), told
+    assert len(told) == 1 and f'Card rv{b} (the email to ray@northwind.example)' in told[0] and f'Card rv{a} ' in told[0], told
 
 def test_the_agent_on_a_routine_run_is_told_its_email_went_not_that_it_waits(s):
     # a routine run's agent drafted to Ray: the email went at once, and its tool still answered that the card "waits and nothing went" -

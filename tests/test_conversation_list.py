@@ -1306,9 +1306,9 @@ class TheList(unittest.TestCase):
         self.assertEqual(verdicts.in_words({'skill': 'vendor-review', 'path': '/home/alex/notes/vendor-review.md', 'steps': [1, 2]}),
                          'skill: vendor-review, path: vendor-review.md')                    # words: no JSON, no folder of his
         rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'write skill',
-                                 'NextStep': 'tell Gail it is up'})          # ...a step of its own follows his press (card.carries_on)
+                                 'NextStep': 'tell Gail it is up'})          # ...its agent's own card, no call waiting at it (verdicts.told)
         self.s.decide_review(rid, 'approved', '{}', 'owner')          # ...the press: its card's event is what the woken turn is told
-        self.assertTrue(general.approved(self.s, self.tid, 'Approve', 'write skill - skill: vendor-review', review=rid))
+        self.assertTrue(verdicts.told(self.s, self.s.get_review(rid)))
         self.at_work()
         self.say('And tell Gail.', 'l-two', wait=False)
         def check():

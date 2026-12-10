@@ -327,41 +327,41 @@ def test_his_no_on_a_letter_that_would_move_the_task_moves_nothing(w):
     assert not send.called and workstreams.of_task(w.s, w.tid) == 'northwind'
 
 
-# ── 3. WAKE: only where a step of the agent's own follows, or its job is unmet ────────────────────────────────────────────────────────
+# ── 3. WAKE: a press is its call's answer; only a call that is gone is woken for, once (the owner, 2026-12-09) ───────────────────────────
 
-def test_a_press_wakes_the_agent_only_if_the_card_has_a_then(w):
-    """The owner, said some forty times: a press whose end is the act itself wakes nobody; with no unmet job said (_ended), the agent goes on
-    only where it named its own step after the press when it raised the card."""
-    quiet, _ = w.post('linkedin', 'The portal is live.')
-    w.press(quiet)
-    assert w.woken == [], 'a press with no `then` wakes nobody'
-    step, _ = w.post('linkedin', 'A second post about the portal.', then='reply to Gail that it is posted')
-    assert card.carries_on(w.s.get_review(step))
-    w.press(step)
-    assert len(w.woken) == 1, 'a card with `then` wakes its agent once'
-    assert w.net.posted == ['The portal is live.', 'A second post about the portal.']
+def test_a_press_on_a_card_no_call_waits_at_wakes_the_agent_once_with_what_came_of_it(w):
+    """The owner, 2026-12-09: Taskuary never judges whether a turn finished, and never starts one for a step the agent named. The call that
+    raised this card is over (its turn ended, the app restarted): his press runs the card and wakes its agent once, told what came of it."""
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    w.press(rid); time.sleep(.3)
+    assert len(w.woken) == 1 and f'rv{rid}' in w.told(), 'the call is gone: his press wakes the agent once, with what came of it'
+    assert not w.press(rid)['ok'] and len(w.woken) == 1, 'pressed again, nothing more'
 
 
-def test_its_next_act_is_named_after_press_and_a_saved_sessions_then_is_the_same(w):
-    """The owner, 2026-11-27 ("yes do all 10"): `then` was read as "then, once they reply" and woke the agent at his Send with nothing to do.
-    The field is named for when it runs, and the answer says so; a saved session's `then` is the same field."""
-    rid, said = w.post('linkedin', 'The portal is live.', after_press='reply to Gail that it is posted')
-    assert card.carries_on(w.s.get_review(rid)) and 'woken when he presses it' in said, said
-    w.press(rid)
-    assert len(w.woken) == 1, 'its next act wakes it once'
+def test_his_no_wakes_nobody(w):
+    "His no is told as his at the agent's next turn (locked rule 3): his Dismiss is never a wake."
+    rid, _ = w.post('linkedin', 'A note on the ledger portal skill.')
+    assert w.press(rid, 'reject')['ok'] and w.woken == []
 
 
-def test_a_press_taskuary_confirmed_wakes_nobody_for_a_then_that_only_does_what_the_press_did(w):
-    """The owner, 2026-11-25 ("Yes, change the rule"): a press whose act Taskuary confirmed went needs no check of the agent's. A `then` that
-    names the to-do the card does - which its press ticks - is satisfied by the press; a `then` that is a real next act still wakes it."""
+def test_its_next_act_named_at_the_raise_is_kept_on_the_card_and_decides_no_wake(w):
+    """`after_press` (a saved session's `then` is the same field) is the agent's own word of what it does next, kept on the card's record. It
+    wakes nobody: the call held at the card goes on with the press as its answer, in its own turn."""
+    for name in ('after_press', 'then'):
+        post = w.held('propose', kind='post', network='linkedin', text=f'The portal is live ({name}).', **{name: 'reply to Gail that it is posted'})
+        assert card.then_of(w.s.get_review(post.rid)) == 'reply to Gail that it is posted'
+        assert w.press(post.rid)['ok']
+        said, err = post.answer()
+        assert not err and 'woken' not in said and w.woken == [], said
+
+
+def test_the_to_do_a_card_does_is_ticked_by_its_press_never_by_a_turn(w):
+    "The press's record is Taskuary's: the to-do its card names is ticked as the press goes, the call held at it answered - nobody woken."
     todo = w.s.merge_task_checklist(w.tid, ['Post the portal announcement'], 'agent')[0]['id']
-    rid, _ = w.post('linkedin', 'The portal is live.', todo=todo, then=f'mark to-do {todo} (Post the portal announcement) done')
-    w.press(rid)
-    assert w.woken == [] and w.net.posted == ['The portal is live.'], 'the confirmed post is the whole of its `then`'
-    assert next(i['done'] for i in w.s.task_checklist(w.tid) if i['id'] == todo), 'the press ticked the to-do itself'
-    nxt, _ = w.post('linkedin', 'A second post about the portal.', todo=todo, then='reply to Gail that it is posted')
-    w.press(nxt)
-    assert len(w.woken) == 1, 'a next act of its own wakes it once'
+    post = w.held('propose', kind='post', network='linkedin', text='The portal is live.', todo=todo)
+    assert w.press(post.rid)['ok'] and w.net.posted == ['The portal is live.']
+    post.answer()
+    assert w.woken == [] and next(i['done'] for i in w.s.task_checklist(w.tid) if i['id'] == todo), 'the press ticked the to-do itself'
 
 
 def test_a_send_with_no_then_wakes_nobody_and_never_answers_the_agents_question(w):
@@ -672,19 +672,17 @@ def test_working_files_are_not_drawn_in_the_chat_and_a_cards_picture_is_drawn_on
 # ── 7. A RESTART between the card and the press keeps all of it ───────────────────────────────────────────────────────────────────────
 
 def test_a_restart_between_the_card_and_the_press_keeps_the_card_its_then_and_the_question(w):
-    """Nothing that waits on him lives in memory: the app stopped and started again, the card still stands as it was raised and his press
-    runs exactly it, once, its `then` still waking the agent - no call waits on it any more. The agent's question stands across a restart the
-    same, and his answer reaches the agent once."""
-    quiet, _ = w.post('linkedin', 'The portal is live.')
+    """Nothing that waits on him lives in memory: the app stopped and started again, the card still stands as it was raised - the step its
+    agent named after it on its record - and his press runs exactly it, once; no call waits on it any more, so its agent is woken once with
+    what came of it. The agent's question stands across a restart the same, and his answer reaches the agent once."""
     step, _ = w.post('linkedin', 'A second post about the portal.', then='reply to Gail that it is posted')
     before = w.proposal(step)
     w.restart()
-    assert [r['ReviewId'] for r in w.cards()] == [quiet, step] and w.proposal(step) == before
-    w.press(quiet)
-    assert w.woken == [] and w.net.posted == ['The portal is live.']
+    assert [r['ReviewId'] for r in w.cards()] == [step] and w.proposal(step) == before
+    assert card.then_of(w.s.get_review(step)) == 'reply to Gail that it is posted'
     w.press(step)
-    assert len(w.woken) == 1 and w.net.posted == ['The portal is live.', 'A second post about the portal.']
-    assert not w.press(step)['ok'] and len(w.net.posted) == 2
+    assert len(w.woken) == 1 and w.net.posted == ['A second post about the portal.']
+    assert not w.press(step)['ok'] and len(w.net.posted) == 1 and len(w.woken) == 1
     w.woken.clear()
     w.agent('ask_owner', question='Which customers may the next post name?')
     w.restart()

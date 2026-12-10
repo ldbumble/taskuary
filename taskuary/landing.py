@@ -767,15 +767,8 @@ def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
     # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
     # approve the agent continues and says what it did and what the next steps are")
-    _went(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
+    _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     return {'ok': True, 'how': how, 'says': said_, **extra}
-
-
-def _went(store, tid, text):
-    "What his press landed, to the agent: woken only where its proposal named a step of its own after it or its job is unmet (card.carries_on), else said in its next turn."
-    from . import card, events
-    if card.carries_on(record(store, tid).get('proposal'), store, tid): return _hand_back(store, tid, text)     # at work or at rest (general.approved)
-    events.note(store, int(tid), text)
 
 
 def _pr(store, tid, s, actor) -> dict:

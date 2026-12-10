@@ -216,14 +216,11 @@ def body(rv: dict, answer: str) -> dict:
 
 
 def expect_wakes(st, rv: dict, answer: str) -> int:
-    """How many times locked rule 3 wakes the agent for `answer` on a card no call waits on, read off the stored facts: his no - never; an act
-    that failed - once; else once where the card carries its `then` (NextStep), it is a questions card, or the agent's last turn said its job is
-    not met (end_turn's nothing_left false) - else never. A card of the task still waiting after it holds every wake (Round.one)."""
-    if answer == 'dismiss': return 0
-    if answer == 'fails': return 1
-    if _act(rv) == 'questions' or str(rv.get('NextStep') or '').strip(): return 1
-    from taskuary import card
-    return int(card.met(st, rv['TaskId']) is False)
+    """How many times locked rule 3 wakes the agent for `answer` on a card no call waits on, read off the stored facts: his no - never; his
+    yes, went or failed - once, where a call of its agent raised the card (cardqueue.own) - else never. A card of the task still waiting
+    after it holds every wake (Round.one)."""
+    from taskuary import cardqueue
+    return 0 if answer == 'dismiss' else int(cardqueue.own(rv))
 
 
 def drawn(conv: dict, rid: int) -> dict | None:

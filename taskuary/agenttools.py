@@ -1241,12 +1241,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
     elif makes_good(name): _FAILED.pop((id(store), int(tid)), None)
     if not acts(name) or not isinstance(out, str): return out
-    # ...AND WHEN ITS STEP AFTER HIS PRESS WAKES IT, SAID AS IT STANDS (the design audit, 2026-11-27: `then: "When Gail and Ray reply ..."` ran
-    # at his Send, waking the agent with nothing to do): a wait on other people reads wrong here at once
-    if isinstance(got, dict) and got.get('ok') and str(then or '').strip():
-        got = {**got, 'after_press': f"You are woken when he presses it (once every card of this task that waits is settled), to: {' '.join(str(then).split())}. "
-                                     f"What the press itself did - went, or failed and why - Taskuary tells you then; a failure wakes you even with no after_press."}
-        out = _j(got)
     if apart and isinstance(got, dict) and got.get('ok'):
         got = {**got, 'apart': f"The email named {apart} outside parties, so it stands as {apart} letters, one to each with the same words - none sees "
                                "another's address; the owner's own people are on each as you put them."
@@ -1273,7 +1267,7 @@ TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'typ
 for _t in TOOLS.values():
     if _t[0] == 'propose':
         # ...NAMED FOR WHEN IT RUNS (the design audit, 2026-11-27: `then` read as "then, once they reply"): `then` is still read, for a saved session
-        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press (a wait: check_back)'}
+        _t[2]['properties']['after_press'] = {'type': 'string', 'description': 'your next act at his press, kept on the card'}
         _t[2]['properties']['todo'] = {'type': 'string', 'description': "the to-do this card does; his press ticks it"}
         _t[2]['properties'].setdefault('items', ITEMS)           # ...and one act for many, on every tool that raises a card (_card_call)
 # ...AND WHAT THE AGENT FOUND RIDES ON THE CARD THAT HOLDS IT (the owner's written OK, 2026-12-09: "yes do both"; the replays: an agent read

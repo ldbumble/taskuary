@@ -494,7 +494,7 @@ def test_a_bulk_card_that_waited_its_turn_then_stood_and_went_stays_where_it_sto
         bulk = call(tid, 'propose_email', items=emails(5))
     first = bulkcard.rows(s, bulk['batch'])[0]['ReviewId']
     send = mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []})
-    with send, mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(general, 'approved', lambda *a, **k: 'woke'):
+    with send, mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(verdicts, 'told', lambda *a, **k: 'woke'):
         assert verdicts.decide(s, s.get_review(note), 'approve')['ok']
     next_second(); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Sent to Gail; the letters are next.')
     assert chat_cards(s, tid)[first] == ('batch', 'pending'), 'its turn came'
@@ -617,15 +617,15 @@ def test_a_card_next_in_line_names_its_person_not_their_address():
         assert cardqueue.what(s, u) == 'the email to Erin Blake'
 
 
-def test_a_bulk_run_that_all_went_wakes_nobody_and_one_with_a_failure_wakes_its_agent_once():
-    """The owner, 2026-11-25: his approval "sends it without further triggering the agent unless it fails of course or there are next steps".
-    Ten issues closed: the agent is woken by nothing and hears the run in its next turn; a run where one was refused wakes it once, with why."""
+def test_a_bulk_run_no_call_waits_at_wakes_its_agent_once_all_gone_or_one_failed():
+    """The owner, 2026-12-09: a press is its call's answer; where that call is gone the agent is woken once with what came of it. Five issues
+    closed by one press, no call waiting at the card: one wake, with the whole run; a run where one was refused the same, with why."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': n} for n in range(1, 6)])
     told, woke = [], []
     with mock.patch.object(github.requests, 'patch', GitHub().patch): press(s, out['batch'], told=told, woke=woke)
-    assert woke == [] and len(told) == 1 and '5 done, 0 failed' in told[0], (told, woke)
+    assert len(woke) == 1 and len(told) == 1 and '5 done, 0 failed' in told[0], (told, woke)
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose', action='run_tool', type='github_close', repo=REPO, why='stale', items=[{'number': n} for n in range(6, 9)])
     told, woke = [], []

@@ -144,10 +144,6 @@ def stopped_turn(store, tid: int) -> dict | None:
     c = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None)
     body = str((c or {}).get('Body') or '').rstrip()
     return c if c and (failed_line(body)[1] or body.endswith((CUT, CUT_ON))) else None
-def cut_turn(store, tid: int) -> bool:
-    "Did a restart cut a turn of task `tid` that its agent has not been told of yet - its `stopped` event (file_turn) still owed to it?"
-    from . import events
-    return any(e['kind'] == 'stopped' and e.get('cut') for e in events.pending(store, tid))
 def keep_cut_turns(store) -> list:
     "Every turn a restart cut, filed on its open task: [task ids]."
     from . import sessionrecord
@@ -1051,12 +1047,7 @@ def _last_answer(store, tid: int) -> str:
                at("SELECT MAX(CreatedAt) AS at FROM worker_event WHERE TaskId=? AND Kind='turn_end'"))
 # ...and one a restart cut while it ran (verdicts.cut_acts): it MAY have gone - never "nothing of it was done", never done again unasked
 ACT_CUT = 'Cut short when Taskuary restarted while this ran - it may have been done. Check before pressing it again.'
-# A PRESS ON A CARD WHOSE `then` NAMES THE AGENT'S OWN NEXT STEP WAKES IT, ONCE (card.carries_on): a press is otherwise a line it hears with
-# the owner's next one
-# ...AND A PRESS ON A CARD IS SAID BY ITS CARD (the owner's rules, part 4: "a card says what it did, never repeated as a chat line"): woken by
-# Send, the agent wrote "Your email to Erin has been sent" under the card reading Sent - told to say in a line what the press did (NEXT, the
-# browser's word, where no card shows it)
-# ...AND WHAT THE PRESS DID IS ITS CARD'S EVENT (events.card): the wake carries no words of its own
+# WHAT A PRESS DID IS ITS CARD'S EVENT (events.card): the wake of a press whose call is gone (verdicts.told) carries no words of its own
 FOLLOW_UP = ''
 _WOKEN: set = set()
 # ...AND WHAT IS SAID WHILE THAT WAKE IS STILL STARTING RIDES IN IT (the held-steps round, 2026-11-18): two cards pressed a few seconds apart on a
@@ -1064,18 +1055,19 @@ _WOKEN: set = set()
 # "No agent is running on this task to tell" while one was starting, and the turn that started answered past the press, so it was never said
 _STARTING: dict = {}                     # task -> [(words, heard)] for the wake now starting
 _WAKE_LOCK = threading.Lock()
-def _last_said(store, tid) -> tuple:
-    "(the agent's newest answer comment on task `tid` | None, None) - the pair its readers still take; a turn files no summary beside its answer."
-    return next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None), None
+def _last_said(store, tid) -> dict | None:
+    "The agent's newest answer comment on task `tid`, or None."
+    return next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == ASSISTANT_TYPE), None)
 
 
 # a thread's body run in a context of its own: what it sets (origin.OWNER_SPEAKS) never outlives it where a road runs it in place (Windows CI,
 # 2026-11-24: an inline thread left "his press" set, and a later turn Taskuary began on a stranger's task was not held)
 def _own_context(f): return lambda: contextvars.copy_context().run(f)
-def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None) -> bool:
+def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False) -> bool:
     """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt - once per answer. True when one was started, or
-    `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed."""
-    last = _last_said(store, tid)[0]
+    `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never
+    answered counts too (a restart took it at its card - verdicts.told): once, until it answers."""
+    last = _last_said(store, tid) or cut and {'CommentId': -int(tid)}
     if not last: return False
     with _WAKE_LOCK:
         if last['CommentId'] in _WOKEN:
@@ -1163,12 +1155,13 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         waitroom.add(store, tid, told, 'router'); events.commit(store, tid, upto)
         if heard: heard('told')
         return 'told'
-    if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke'))): return 'woke'
+    if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
         from . import kinds
         from .server import _start_new_task
-        events.commit(store, tid, events.top(store, tid))      # ...its first turn is begun on them: said there, not again in its brief
+        if said: events.commit(store, tid, events.top(store, tid))      # ...its first turn is begun on them: said there, not again in its brief; with no
+        # words of its own (a press and what came of it - verdicts.told) the events are what its brief tells it, so they stay past its cursor
         k = str(t.get('Kind') or '').lower()
         if _start_new_task(tid, k if k in kinds.AGENT else 'general', said, '')['started']:
             if heard: heard('started')
@@ -1205,44 +1198,7 @@ def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = Fals
     th = threading.Thread(target=go, daemon=True, name=f'told-{tid}'); th.start()
     if wait: th.join(30)
 TOLD = 'told_agent'          # audit on a review: its agent was woken on the press
-def approved(store, tid: int, press: str, what: str, actor: str = 'owner', review: int = None) -> str:
-    """Wake task `tid`'s agent on the approval that went, as `to_agent` wakes it: 'told', 'woke' or ''. What went is its card's event
-    (events.card), said once in the turn this wakes - or, where nothing wakes, in the agent's next turn."""
-    # ...A PRESS WAKES ITS AGENT ONLY WHERE THERE IS A NEXT STEP (the owner, 2026-11-22: "only wake agent where there is next steps"): woken by
-    # every Send, it said "I've sent the email to Gail" under the card that already read Sent. One that said nothing comes after the press hears
-    # it in its next turn, the card's event still past its cursor
-    # ...and words he SENT are said by their card (a reply, a mail, a post): at work or at rest, the agent hears them in its next turn unless it
-    # said a step follows - one at work was handed the Send by the waiting room as it stopped, and answered it under the card (2026-11-25).
-    # A step follows only where the card's own `then` names one, or the job its last turn left unmet (card.carries_on) - the same on every
-    # road, and after a restart
-    from . import card
-    rv = store.get_review(int(review)) if review else None
-    # ...AT WORK OR AT REST (the owner, 2026-11-25: "the approval by the user sends it without further triggering the agent unless it fails of
-    # course or there are next steps"): an act's press told an agent at work as its next turn; it hears the card's event with its next line
-    if not card.carries_on(rv, store): return ''
-    # ...WHAT WENT IS ITS CARD'S EVENT (events.card, written as the store wrote the card): this only wakes the agent to hear it
-    mark = review and (lambda how: store.audit('review', int(review), TOLD, actor, 'system', {'task': int(tid), 'how': how}))
-    return to_agent(store, tid, '', actor, heard=mark, pressed=True)
-# A PRESS THAT FAILED IS HANDED BACK AT ONCE (the owner, 2026-11-16: "we can't have an agent asking to do something then it does nothing or
-# errors out, at least hand back to agent so we are not left hanging"): an approved INSERT failed on its card, the task sat on "waiting on you",
-# and its agent heard of it only with the owner's next line. Woken as a yes that went wakes it (approved), its card's event saying what failed
 AGENT_TOLD = 'The agent was told and goes on from there.'
-def failed(store, tid: int, review: int, actor: str = 'owner', also=()) -> str:
-    """Hand task `tid`'s agent the press on `review` that failed: 'told', 'woke' or '' - said once, as `approved` marks it. `also`: the other
-    failed cards held while another card still waited (cardqueue.unheard_failures) - told in the same one wake."""
-    from . import card
-    r = store.get_review(int(review))
-    if not r or not card.press_failed(r): return ''
-    rs = [r, *(x for x in also if x['ReviewId'] != r['ReviewId'])]
-    heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how, 'failed': True}) for x in rs]
-    got = to_agent(store, tid, '', actor, pressed=True, heard=heard)
-    if got: card.told_failed(store, rs)
-    return got
-def hands_over(store, tid: int, rs: list, actor: str = 'owner') -> str:
-    """Wake task `tid`'s agent once on the presses `rs` that handed it work (a set's tabs he pressed for the browser, their words already its
-    events - proposals.via_browser): 'told', 'woke' or '' - each marked told, as `approved` marks it."""
-    heard = lambda how: [store.audit('review', int(x['ReviewId']), TOLD, actor, 'system', {'task': int(tid), 'how': how}) for x in rs]
-    return to_agent(store, tid, '', actor, pressed=True, heard=heard)
 def last_turn_began(store, tid: int) -> str | None:
     """When the turn task `tid`'s agent last answered BEGAN - the owner's line or Taskuary's brief it answered, or its start on the worker record,
     where a coding turn begun on a mail keeps it (no brief is filed for one); None before any answer."""

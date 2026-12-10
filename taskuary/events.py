@@ -341,8 +341,6 @@ def audited(store, et: str, eid, action: str, actor: str, detail) -> None:
     add(store, eid, 'press', what=general.PRESSES[action](d))
 
 
-def note(store, tid: int, text: str, wake: bool = False) -> int | None:
-    """Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing. `wake`: one that wakes it, kept while a
-    card waits on him - owed the one wake once nothing does (verdicts._row_ended)."""
-    return add(store, tid, 'note', text=str(text or '').strip(), **({'wake': True} if wake else {})) if str(text or '').strip() else None
-def wake_owed(store, tid: int) -> bool: return any(e['kind'] == 'note' and e.get('wake') for e in pending(store, tid))
+def note(store, tid: int, text: str) -> int | None:
+    "Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing."
+    return add(store, tid, 'note', text=str(text or '').strip()) if str(text or '').strip() else None

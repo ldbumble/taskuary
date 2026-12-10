@@ -1622,7 +1622,7 @@ class SQLiteStore:
             if 'Versions' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Versions TEXT')
             # ...and WHY THE CHAT MOVED PAST IT, said once as it is set aside, from the one input that did it (proposals.aside)
             if 'AsideWhy' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN AsideWhy TEXT')
-            # ...and THE AGENT'S OWN STEP AFTER HIS PRESS (`then`, card.raising): his press wakes it only where there is one (general.carries_on).
+            # ...and THE AGENT'S OWN STEP AFTER HIS PRESS (`then`, card.raising), on the card's record.
             # A card left pending under a turn whose summary said `after_press: send` keeps that, once
             if 'NextStep' not in rvcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN NextStep TEXT')

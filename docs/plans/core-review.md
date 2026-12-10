@@ -87,3 +87,27 @@ it does not touch, deleting the judge makes one root worse, one symptom is not t
 13. **Reproduce "agent done over a question" as a failing test before calling it fixed.** It was not traced.
 14. **Keep the line for cards no call raised, keep `then`, keep the owed fact as state** - what the locked rules still stand on.
 15. **Blocking needs its plumbing first**: the wait outside the 120 s deadline, a keepalive on every road, twenty calls held at once.
+
+## RULINGS ON THE ADDITIONS (lead, 2026-12-10, for the core-acp builder - read and apply)
+
+The owner, tonight: "No extra machinery if it's not needed"; "Always ask yourself will this be a better assistant, more robust - handle
+more cases and not crazy design that will make things load slowly. Keep the append only chat design and never go backwards";
+"performance is a symptom of good design ... no duplicate code or dumb design looping, calling things not needed".
+
+- **(1) YES.** Merge `origin/audit-cant-but-can` (10197c52f, 2007c7ad5) into core-acp. Also take `origin/audit-dupes`'s roots (its
+  `found`/`did` drawn-twice fixes) where they still apply after end_turn is gone.
+- **(2) YES**, one lock per task around check-and-file.
+- **(3) YES - this is the real fix for the false issue.** A call that waited behind a card that was dismissed, failed or set aside is
+  answered "not done: the card before it was dismissed - call again if it still applies", and is never filed.
+- **(4) YES.** A raise never reads `done`/`ok: true` on any door; "waits for his press" is its own answer shape.
+- **(5) NO.** The owner, verbatim, to "stopped, did not say it finished" with Continue lit: "we should never ever have that. It's a f***
+  assistant ... that's bad design." Delete the judge; add no stopped state. A turn that ends on intent is a symptom of what pushed it
+  off its loop (a hold, a refusal, coaching); the walk will show any left and they get fixed at that cause.
+- **(6) YES**, (7) YES, (10) YES, (13) YES.
+- **(8) NO** (machinery). One command with many targets is already one act; agents get a bulk-capable write tool.
+- **(9) NO.** While a card waits nothing runs (rule 3 stands); the waiting call blocks, it is not refused.
+- **(11) YES:** `found` goes as a separate field; the agent's words above the card are the one place.
+- **(12) YES:** every surviving start is one of the real events (his line, press whose call is gone, new mail, its own check_back /
+  background job, its card's `then`); the rest go. `to_agent` itself refuses while a card of the task waits.
+- **(14) YES**, keep `then` and the line for cards no call raised. "Owed" is not a state the owner sees.
+- **(15) YES**, the wait lives outside the 120 s deadline with keepalive on every road incl. OpenCode; a test with 20 held calls.

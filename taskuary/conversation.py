@@ -115,7 +115,7 @@ def said_once(t: str, seen: set) -> str:
     seen.add(lead); return t
 
 
-_PARA, _RUN = re.compile(r'\n\s*\n'), 40
+_PARA = re.compile(r'\n\s*\n')
 _OPEN = re.compile(r'\[\[\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
 _CLOSE = re.compile(r'\[\[\s*/\s*TASKUARY[-_ ]?SUMMARY\s*\]\]', re.I)
 
@@ -150,23 +150,18 @@ def unsaid(text: str, steps: list) -> str:
     return text if len(ps) == len(all_) else '\n\n'.join(ps)
 
 
-def _said(steps: list, body: str = '', seen: set = None) -> list:
-    """A turn's steps with its words cleaned (clean) - and a step that says only what the turn's answer says, or nothing, or is machinery, left
-    out; each message's opener once (said_once, `seen`: the openers the turn has said - the answer's own read against them after)."""
+def _said(steps: list, seen: set = None) -> list:
+    """A turn's steps with its words cleaned (clean) - and a step that says nothing, or is machinery, left out; each message's opener once
+    (said_once, `seen`: the openers the turn has said)."""
     out, seen = [], set() if seen is None else seen
-    steps = _unsummarized(steps)
-    ps, fb = {_flat(p) for p in _PARA.split(body)}, _flat(body)
-    for s in steps:
+    for s in _unsummarized(steps):
         if machinery(s): continue
         # ...A MODEL'S PRIVATE REASONING IS NO STEP (the owner, 2026-11-23: "it has to say what is actually going on" - "Locating account menu",
         # "Awaiting final approval" stood in italics among what it did): the chat shows what happened and what the agent said; its own notes stay in
         # its record (sessionrecord), and the one being written is the working line's while it is the newest thing (chatlog._now `thinking`)
         if s.get('k') == 'thought': continue
         if s.get('k') != 'said': out.append(s); continue
-        # ...WHAT THE ANSWER SAYS IS THE ANSWER'S, drawn once (design round 6, D2: on the Claude CLI a turn's messages streamed as steps and the
-        # answer joined them - each paragraph drawn twice, the answer's opener cut as "said already"): a paragraph of a step the answer holds
-        # - one of its paragraphs, or a longer run of its words (a message cut mid-word by a line he typed) - is left out, and is no opener seen
-        if not (w := '\n\n'.join(p for p in _PARA.split(clean(s.get('text'))) if (f := _flat(p)) and not (f in ps or len(f) >= _RUN and f in fb))): continue
+        if not (w := '\n\n'.join(p for p in _PARA.split(clean(s.get('text'))) if _flat(p))): continue
         # ...and a message the turn already said, word for word, is drawn once (walk 11: one sentence sent as two messages around end_turn)
         if (f := ' '.join(w.split())) in seen: continue
         out.append({**s, 'text': said_once(w, seen)}); seen.add(f)

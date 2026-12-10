@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import origin, senders
+from taskuary import chatlog, origin, senders
 from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore
 
@@ -41,10 +41,12 @@ def test_a_teams_sender_from_another_tenant_is_placed_by_the_chat_s_members():
     member = {'tenant': 'tenant-sister', 'email': 'ethan@sister.example'}
     with mock.patch('taskuary.channels.teams_member', return_value=member) as ask:
         assert senders.trust_org(s, t, 'owner') == {'domain': 'sister.example', 'tenant': 'tenant-sister'}
+        assert chatlog.settled(10)        # ...the judging its writes queued (origin.judge on the chat log's worker) is through before the count
         asked = ask.call_count        # (the hold's sender and the press both read the member - channels.teams_member keeps it, one call to Teams)
         # a colleague of theirs in another chat, recorded with their tenant at ingest: trusted without asking anyone
         other = _task(s, **{**line, 'FromEmail': 'teams:bbbb-2', 'MailMetaJson': json.dumps({'tenant': 'tenant-sister'})})
         assert origin.of_task(s, other)[0] == 'trusted'
+        assert chatlog.settled(10)
     assert ask.call_count == asked
 
 

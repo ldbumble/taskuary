@@ -29,6 +29,9 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn, turnend
+# ...and on Windows the wall's module, whose Walled subclasses subprocess.Popen as it is imported: imported first inside a test (sandbox.stamp
+# on a connector started ahead), it subclassed the suite's guard - a function - and every start ahead died "function() argument 'code'"
+if os.name == 'nt': from taskuary import sandbox_win as _sandbox_win  # noqa: F401
 # ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
 # the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
 # never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start

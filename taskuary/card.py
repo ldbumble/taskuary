@@ -758,14 +758,14 @@ def _standing(store, tid) -> tuple:
 def raising(store, tid, then, todo=None, found: str = '', sources=None):
     """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
     landing question's too. Read back by `carries_on`, after a restart as before it. `todo`: the task's to-do those cards do (went).
-    `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
-    put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
+    `found`: what its agent found before the call and its turn has not said (chatlog.unsaid_by: said above the card, it stood there twice), kept
+    on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
     card it raised."""
     from . import chatlog, landing
     was = _standing(store, tid)
     with chatlog.filing(store, tid):
         yield
-        now, found = _standing(store, tid), str(found or '').strip()[:FOUND_MAX]
+        now, found = _standing(store, tid), chatlog.unsaid_by(store, tid, str(found or '').strip())[:FOUND_MAX]
         if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
         elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
         for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))

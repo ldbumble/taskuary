@@ -749,16 +749,22 @@ def _answer_turn(store, tid: int, cid: int):
                                                        (int(tid), f'%"comment-{int(cid)}"%')) if json.loads(r['Body'] or '{}').get('answer') == f'comment-{int(cid)}'), None)
 
 
-def said_rest(store, tid: int, turn: int, text: str, at: float = None) -> None:
-    """THE AGENT'S WORDS HAVE ONE WRITER (one transcript, pass 4; AGENT-MATRIX flaw 9): what streamed is turn row `turn`'s steps; of the words it
-    ended with (`text`: an answer filed, a run's last words) only what they did not say is written - once, now, as its own step at the turn's foot
-    (`said:<turn>`; a road that streams none: all of it). A read never works it out again. Written where a card waits too: kept there with the
-    rest of the turn, under the card (waits_from)."""
+def unsaid_by(store, tid: int, text, turn: int = None) -> str:
+    """THE AGENT'S WORDS HAVE ONE WRITER (one transcript, pass 4; AGENT-MATRIX flaw 9): what streamed is its turn's steps, and of words it hands
+    over whole - the answer a turn ended with, what it `found` before a card (card.raising) - only what turn row `turn` (none: the one at work,
+    its road's words written first) has not said is `text`'s to add. '' for a turn whose answer was taken back."""
     from .conversation import unsaid
-    if not str(text or '').strip(): return
+    if turn is None: flush(store, tid); logged(store, tid); turn = (open_turn(store, tid) or {}).get('Id')
+    if turn is None or not str(text or '').strip(): return str(text or '')
     with store.lock: said = [json.loads(r['Body'] or '{}') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='step'", (int(turn),))]
-    if any(s.get('took') for s in said): return
-    if (rest := unsaid(str(text), said)).strip(): put(store, tid, 'step', f'said:{int(turn)}', {'k': 'said', 'text': rest}, parent=int(turn), at=at)
+    return '' if any(s.get('took') for s in said) else unsaid(str(text), said)
+
+
+def said_rest(store, tid: int, turn: int, text: str, at: float = None) -> None:
+    """What a turn's last words (`text`: an answer filed, a run's last words) add to what it streamed (unsaid_by; a road that streams none: all
+    of it), written once, now, as its own step at the turn's foot (`said:<turn>`) - a read never works it out again. Written where a card waits
+    too: kept there with the rest of the turn, under the card (waits_from)."""
+    if (rest := unsaid_by(store, tid, text, turn)).strip(): put(store, tid, 'step', f'said:{int(turn)}', {'k': 'said', 'text': rest}, parent=int(turn), at=at)
 
 
 def said_old(cx) -> None:

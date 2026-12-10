@@ -789,6 +789,30 @@ def test_what_the_agent_found_is_drawn_above_the_card_that_holds_it_from_the_car
     assert not t.is_alive()
 
 
+def test_what_the_agent_found_and_already_said_above_its_card_is_never_drawn_twice():
+    """THE OWNER'S LIVE APP, 2026-12-09: "It says duplicate things." An agent says what it found as it works, then raises its card with the same
+    words as `found` - drawn as its words above the card, right under the line that had just said them. Its words have one writer: the card
+    keeps of `found` only what its turn has not said - all of it where it said nothing, none where it said it all."""
+    from taskuary import presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
+    turnend.begin(s, tid, 't:1', {'started': time.time(), 'text': ''})
+    chatlog.step(s, tid, 'run1', 'm-1', {'k': 'said', 'text': FOUND})          # ...said as it worked, on its road's own stream
+    post = lambda name, **a: c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                                                                  'params': {'name': name, 'arguments': a}}).json()['result']
+    more = 'Paula Vance set the last one up in March.'
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None):
+        for found, kept in ((FOUND, None), (f'{FOUND}\n\n{more}', more)):
+            t = threading.Thread(target=lambda: post('ask_owner', questions=[{'question': 'Which account do the payouts go to?'}], found=found), daemon=True); t.start()
+            try:
+                [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+                assert until(lambda: [x['review'] for x in _cards(s, tid) if x.get('status') == 'pending'] == [rv['ReviewId']]), 'the card is drawn'
+                assert s.get_review(rv['ReviewId'])['Found'] == kept, 'the card keeps only what its turn has not said'
+                assert [x.get('found') for x in _cards(s, tid) if x['review'] == rv['ReviewId']] == [kept], 'and his chat draws no line twice'
+            finally: sess.alive = not post('ask_owner', withdraw=True); t.join(10); sess.alive = True
+            assert not t.is_alive()
+
+
 def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
     from taskuary import presswait, terminal as term
     s, tid = world()

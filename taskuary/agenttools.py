@@ -1871,7 +1871,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview
-        return _j(browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or '')))
+        was = set(_waiting(store, tid))
+        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''))
+        return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])
     if name == 'sign_form':
         out = doors['sign'](tid, a)
         return out['says'] if out.get('says') else _j(out)

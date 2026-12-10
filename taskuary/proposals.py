@@ -1050,7 +1050,7 @@ def retire_skill_cards(store) -> int:
 # old news once you move on to next one"). ONE RULE, every card kind and every agent: a card waiting for the owner's press is live from the turn
 # that raised it until the conversation moves on - the owner's next line on the task, or the agent's next turn begun for anything but that
 # card's own press. Then it is settled as passed: kept where it stood as its record, never pressable again, and its agent told once
-# (cardqueue.screen) that it was greyed; what still applies its agent raises as a new card under the newest line (the owner, 2026-11-30:
+# (cardqueue.cards) that it was greyed; what still applies its agent raises as a new card under the newest line (the owner, 2026-11-30:
 # "it's not reposted. You can never even relight an action card once we are past it by next turn") - so nothing live ever sits above his newest line
 # (the owner, 2026-11-23). Each kind had its own road or none: a held step went past only on a pty's prompt hook, a page hand-over on the
 # owner's words, and a proposal, a post or an agent's routine stayed pressable for ever under turns that had moved on.
@@ -1099,7 +1099,7 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
     """A CARD THE CHAT MOVED PAST IS SET ASIDE FOR GOOD AS ITS AGENT HEARS THE INPUT (the owner, 2026-11-16, said ~20 times: "The second a new
     prompt comes in, from manual or email, it should gray out the action card but never move"): every card older than an input that bears on it
     (`_older`, `bears` - one rule, every kind) stays where it stood, greyed, and its agent is told it was set aside because the chat moved on
-    (cardqueue.screen - never that he declined); what still applies is a new card of its agent's, never this one again. From the moment
+    (cardqueue.cards - never that he declined); what still applies is a new card of its agent's, never this one again. From the moment
     the input came in until then every surface already reads it greyed (written_past). Every road hears an input through conversation.hear,
     which calls this. `before`: when his own line came (every card, and the landing question); `mails`: the messages heard, as (when it
     joined, its row) - each greys only the cards it bears on; `said`: his line, as (when he typed it, its words). Each card keeps why, from the

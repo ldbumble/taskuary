@@ -81,7 +81,7 @@ class World:
         said, err = self.agent('propose', kind='post', network=network, text=text, **more)
         try: got = json.loads(said)
         except ValueError: got = {}
-        return (got.get('review') if got.get('ok') and not err else None), said
+        return (got.get('review') if not err else None), said
 
     def cards(self, status='pending'):
         return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status=? ORDER BY ReviewId", (self.tid, status))
@@ -163,7 +163,7 @@ def test_a_post_on_a_connected_network_is_one_card_whose_press_goes_through_the_
     p = w.proposal(rid)
     assert (p['type'], p['text'], p['image']) == ('linkedin_post', 'The Northwind ledger portal is live Monday.', 'portal.png')
     assert w.card(rid)['connect'] is None, 'a connected card carries no Connect'
-    assert 'connected account' in said and 'browser' not in json.loads(said)['cards_stand_as'][0]
+    assert json.loads(said).get('not_done') and 'done' not in json.loads(said), 'raised, waiting: never done'
     assert w.waits_on() == 'you'
 
 
@@ -173,7 +173,6 @@ def test_a_post_on_a_network_not_set_up_is_its_card_with_connect_and_the_browser
     rid, said = w.post('x', 'Invoices in one place: the Northwind ledger portal is live Monday.')
     assert rid and [r['ReviewId'] for r in w.cards()] == [rid]
     assert w.card(rid)['connect']['label'].startswith('Connect X')
-    assert 'Post via the browser' in said
     with w.wakes(), mock.patch.object(inboxes, '_x_post', side_effect=AssertionError("X's API was called for a network not set up")):
         out = c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()
         again = c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()
@@ -213,7 +212,7 @@ def test_a_field_the_card_does_not_draw_is_ignored_never_a_refusal(w):
     """The design: "harmless extra fields are ignored". The live agent's LinkedIn post carried a field its card has none for, and the whole card was refused. What
     the card does not draw is left off it - neither shown nor run."""
     said, err = w.agent('propose', kind='act', action='run_tool', type='linkedin_post', text='The portal is live.', mood='upbeat', hashtags=['ledger'])
-    assert not err and json.loads(said)['ok'], said
+    assert not err and json.loads(said).get('review'), said
     [rv] = w.cards(); p = json.loads(rv['DraftText'])
     assert p['text'] == 'The portal is live.' and 'mood' not in p and 'hashtags' not in p
 
@@ -306,8 +305,8 @@ def test_a_letter_from_his_other_profiles_mailbox_is_one_card_that_says_it_moves
     from taskuary import outbound, workstreams
     box = _two_profiles(w)
     said, err = w.agent('propose', kind='email', to=['gail@harbor.example'], subject='Flour', text='Hi Gail - 20 bags, as usual. Alex', **{'from': box})
-    got = json.loads(said); assert not err and got['ok'], said
-    rid = got['review_id']
+    got = json.loads(said); assert not err and got.get('review'), said
+    rid = got['review']
     assert [r['Kind'] for r in w.s._rows("SELECT Kind FROM review WHERE TaskId=? AND Status='pending'", (w.tid,))] == ['slot'], 'one card, never a move card'
     drawn = next(r for r in c.get('/api/reviews?status=pending', headers=OWNER).json()['data'] if r['ReviewId'] == rid)
     assert drawn['From'] == box and drawn['Moves'] == {'from': 'Northwind', 'to': 'Harbor Bakery'}, drawn
@@ -321,7 +320,7 @@ def test_a_letter_from_his_other_profiles_mailbox_is_one_card_that_says_it_moves
 def test_his_no_on_a_letter_that_would_move_the_task_moves_nothing(w):
     from taskuary import outbound, workstreams
     box = _two_profiles(w)
-    rid = json.loads(w.agent('propose', kind='email', to=['gail@harbor.example'], subject='Flour', text='Hi Gail - 20 bags. Alex', **{'from': box})[0])['review_id']
+    rid = json.loads(w.agent('propose', kind='email', to=['gail@harbor.example'], subject='Flour', text='Hi Gail - 20 bags. Alex', **{'from': box})[0])['review']
     with mock.patch.object(outbound, 'send_out') as send, w.wakes():
         assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).json()['ok']
     assert not send.called and workstreams.of_task(w.s, w.tid) == 'northwind'
@@ -486,7 +485,7 @@ def test_a_step_handed_to_him_on_a_page_shows_his_step_and_his_done_wakes_the_ag
     page = {'open': True, 'url': 'https://pay.vendor.example/checkout'}
     with mock.patch.object(browserview, 'state', return_value=page), mock.patch.object(browsergate, 'page_error', return_value=''):
         said, err = w.agent('hand_over', what='tick the "I am not a robot" box')
-        assert not err and json.loads(said)['ok'], said
+        assert not err and json.loads(said).get('review'), said
         step = browserview.handing(w.s, w.tid)
         assert 'tick the "I am not a robot" box' in step['Text'] and 'vendor.example' in step['Text']
         assert w.waits_on() == 'you'
@@ -516,7 +515,7 @@ def test_a_connected_services_sign_in_is_his_step_where_reading_needs_it(w):
     page = {'open': True, 'url': 'https://www.linkedin.com/uas/login'}
     with mock.patch.object(browserview, 'state', return_value=page), mock.patch.object(browsergate, 'page_error', return_value=''):
         said, _ = w.agent('hand_over', what='sign in to LinkedIn so I can read your recent posts')
-    assert json.loads(said)['ok'], said
+    assert json.loads(said).get('review'), said
     assert browserview.handing(w.s, w.tid)
 
 
@@ -532,8 +531,7 @@ def test_a_service_taskuary_reads_itself_is_read_with_its_tool_and_its_sign_in_i
                 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=c1&redirect_uri=https%3A%2F%2Foutlook.office.com%2Fmail%2F'):
         with mock.patch.object(browserview, 'state', return_value={'open': True, 'url': url}), mock.patch.object(browsergate, 'page_error', return_value=''):
             said, _ = w.agent('hand_over', what='sign in to Outlook so I can read your Sent folder')
-        got = json.loads(said)
-        assert got['ok'] is False and 'is connected' in got['why'] and 'read_mailbox' in got['why'], said
+        assert _ and 'is connected' in said and 'read_mailbox' in said, said
         assert browserview.handing(w.s, w.tid) is None, f'nothing is put to him: {url}'
 
 
@@ -547,12 +545,12 @@ def test_where_a_network_is_not_connected_its_card_comes_first_and_its_sign_in_a
                                                                                              text='Sign in to x.com to continue', source='api') and {'site': 'x.com'}), \
          mock.patch.object(signin, 'shows_signin', return_value=True):
         said, _ = w.agent('hand_over', what='sign in to X', site='x.com')
-        assert json.loads(said)['ok'] is False and 'card' in json.loads(said)['why'], said
+        assert _ and 'card' in said, said
         assert browserview.handing(w.s, w.tid) is None, 'nothing is put to him before the card'
         rid, _ = w.post('x', 'Invoices in one place - live Monday.')
         with w.wakes(): assert c.post(f'/api/reviews/{rid}/via-browser', headers=OWNER, json={'final_text': 'Invoices in one place - live Monday.'}).json()['ok']
         said, _ = w.agent('hand_over', what='sign in to X', site='x.com')
-        assert json.loads(said)['ok'], f'after his press the sign-in is his step: {said}'
+        assert json.loads(said).get('review'), f'after his press the sign-in is his step: {said}'
         assert browserview.handing(w.s, w.tid)
         # ...ON THAT CARD, as its next step (the owner, 2026-11-27: "yes do all 10"), never a card of its own in the line
         pagestep.sync(w.s, w.tid)
@@ -721,15 +719,15 @@ def test_a_bulk_approval_does_every_item_with_one_press_exactly_as_shown_and_onc
     said, err = w.agent('propose', kind='post', network='linkedin', items=[{'text': t} for t in posts])
     assert not err, said
     out = json.loads(said)
-    assert out['ok'] and out['on_the_card'] == 6, out
+    assert len(out['results']) == 6 and not out.get('done'), out
     assert len(w.cards()) == 6 and len({r['Batch'] for r in w.cards()}) == 1, 'six acts, one card'
     assert w.net.calls == []
     with mock.patch.multiple(linkedin.requests, get=w.net.get, post=w.net.post, put=w.net.put), w.wakes():
-        r = c.post(f"/api/reviews/batch/{out['batch']}/run", headers=OWNER, json={})
+        r = c.post(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}/run", headers=OWNER, json={})
         assert r.status_code == 200, r.text
         end = time.time() + 20
-        while time.time() < end and c.get(f"/api/reviews/batch/{out['batch']}", headers=OWNER).json().get('state') != 'finished': time.sleep(.05)
-        again = c.post(f"/api/reviews/batch/{out['batch']}/run", headers=OWNER, json={})
+        while time.time() < end and c.get(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}", headers=OWNER).json().get('state') != 'finished': time.sleep(.05)
+        again = c.post(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}/run", headers=OWNER, json={})
         w.settle()
     assert w.net.posted == posts, 'each item went exactly as shown, in order'
     assert again.status_code == 409 and len(w.net.posted) == 6, 'pressed again, nothing more goes'
@@ -754,15 +752,15 @@ def test_one_call_for_three_people_is_one_card_that_sends_all_three_on_one_press
     said, err = w.agent('propose', kind='email', items=LETTERS)
     assert not err, said
     out = json.loads(said)
-    assert out['ok'] and out['on_the_card'] == 3 and out.get('batch'), out
+    assert len(out['results']) == 3 and not out.get('done'), out
     waiting = [x for x in card.waiting(w.s, w.tid, asks=False, trust=False)]
     assert len(waiting) == 1 and len(waiting[0]['rids']) == 3, 'three letters, ONE card on his screen'
     sent = []
     with _mail(sent), w.wakes():
-        assert c.post(f"/api/reviews/batch/{out['batch']}/run", headers=OWNER, json={}).status_code == 200
+        assert c.post(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}/run", headers=OWNER, json={}).status_code == 200
         end = time.time() + 20
-        while time.time() < end and c.get(f"/api/reviews/batch/{out['batch']}", headers=OWNER).json().get('state') != 'finished': time.sleep(.05)
-        again = c.post(f"/api/reviews/batch/{out['batch']}/run", headers=OWNER, json={})
+        while time.time() < end and c.get(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}", headers=OWNER).json().get('state') != 'finished': time.sleep(.05)
+        again = c.post(f"/api/reviews/batch/{w.s.get_review(out['review'])['Batch']}/run", headers=OWNER, json={})
     assert [(to, sub) for to, sub, _ in sent] == [([x['to']], x['subject']) for x in LETTERS], sent
     assert all(x['text'] in body for x, (_, _, body) in zip(LETTERS, sent)), 'each went with the words it was shown with'
     assert again.status_code == 409 and len(sent) == 3
@@ -774,7 +772,7 @@ def test_versions_of_one_thing_are_one_card_and_only_the_one_he_picks_goes(w):
     into its box, and nothing of the others goes."""
     yes, no = 'Hello Erin - yes, Thursday works. Alex', 'Hello Erin - thank you, but I cannot make Thursday. Alex'
     said, err = w.agent('propose', kind='email', to='erin@cedar.example', subject='Thursday', versions=[{'label': 'Yes', 'text': yes}, {'label': 'Decline', 'text': no}])
-    assert not err and json.loads(said)['ok'], said
+    assert not err and json.loads(said).get('review'), said
     [rv] = w.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind<>'action'", (w.tid,))
     assert not rv['Batch'] and [v['label'] for v in json.loads(rv['Versions'])] == ['Yes', 'Decline'], 'one card, each version on it by its label'
     assert len(card.waiting(w.s, w.tid, asks=False, trust=False)) == 1
@@ -787,7 +785,7 @@ def test_versions_of_one_thing_are_one_card_and_only_the_one_he_picks_goes(w):
 def test_three_separate_calls_are_three_cards_in_line_one_at_a_time(w):
     """...and "if separate emails need to be sent they should come one after another": a call each is a card each - one in front of him, the
     others behind it, each sent by its own press."""
-    rids = [json.loads(w.agent('propose', kind='email', **x)[0])['review_id'] for x in LETTERS]
+    rids = [json.loads(w.agent('propose', kind='email', **x)[0])['review'] for x in LETTERS]
     assert len(set(rids)) == 3 and not w.s._rows('SELECT 1 FROM review WHERE TaskId=? AND Batch IS NOT NULL', (w.tid,))
     line = card.waiting(w.s, w.tid, asks=False, trust=False)
     assert [x['rids'] for x in line] == [[r] for r in rids] and [x['front'] for x in line] == [True, False, False]

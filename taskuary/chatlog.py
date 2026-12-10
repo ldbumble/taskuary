@@ -1631,7 +1631,7 @@ def _advance(store, tid: int) -> None:
         # under the card whose last tab settled), never as one of its own
         if (cd := cardqueue._p(rv).get('card')) and (cd in by or f'r:{cd}' in keys or store._one('SELECT 1 AS x FROM kept WHERE ReviewId=?', (int(cd),))): continue
         # ...ONE QUEUED THAT NEVER CAME TO HIS SCREEN IS NEVER DRAWN - set aside, taken back or replaced while it waited, it was never his to see,
-        # and nothing is drawn above his newest line (the owner, 2026-12-02: "everything should queue"); its agent is told (cardqueue.screen)
+        # and nothing is drawn above his newest line (the owner, 2026-12-02: "everything should queue"); its agent is told (cardqueue.cards)
         wt = cardqueue.waited(store, tid, rid)
         if wt and rv.get('DecidedBy') not in OWNER_ACTORS: continue
         c = _card(rv) if rv['Status'] != 'pending' else {**_card(rv), 'status': 'passed'}       # ...moved past, as a row that stood reads (above)

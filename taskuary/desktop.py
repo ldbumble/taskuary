@@ -476,10 +476,11 @@ def save_download(url: str, folder: Path = None) -> dict:
 
 
 def mic_allowed(kind, uri) -> bool:
-    "Is this WebView2 permission ask the microphone, for the app's own page on this computer?"
+    """Is this WebView2 permission ask the microphone - or the clipboard a right-click in a terminal pane pastes (terminalInput.wirePaste) -
+    for the app's own page on this computer?"""
     from urllib.parse import urlsplit
     host = (urlsplit(str(uri or '')).hostname or '').lower()
-    return str(kind).split('.')[-1] == 'Microphone' and (host == 'localhost' or host == '::1' or host.startswith('127.'))
+    return str(kind).split('.')[-1] in ('Microphone', 'ClipboardRead') and (host == 'localhost' or host == '::1' or host.startswith('127.'))
 
 def allow_microphone() -> bool:
     """THE WINDOW'S OWN PAGE MAY HEAR THE MICROPHONE (the owner, 2026-11-09: "press the mic ... no words show up"). pywebview leaves

@@ -45,5 +45,5 @@ Each fix has a test that failed on the old code. Nothing an agent is told grew; 
 
 ## Tests
 Related files with `tests/contract`, `tests/test_contract_lock.py` and `tests/test_core_simple_spec.py`: 2,391 passed. Every test file
-that touches a reply or an email card (88 files): 2,683 passed after the closed-task case above. Not run: the full suite, the website,
+that touches a reply or an email card (80 files): 2,683 passed after the closed-task case above. Not run: the full suite, the website,
 a live walk. The package grew by about 30 lines net (the check, the wait); the fixes for 5 and 6 delete more than they add.

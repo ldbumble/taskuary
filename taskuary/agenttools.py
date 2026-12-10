@@ -242,8 +242,8 @@ TOOLS = {
     # ...ONE TAKE-BACK TOOL, AND THE CARD IS ITS `card` ON EVERY TOOL (the card-tool design, 2026-11-27, the owner's OK): reply_not_needed was
     # this with no card, and the same card was `which`, `replaces`, `card` or `review` by the tool - the old names are still read (aliased)
     'withdraw_draft': ('own', "Take back something you set up here that has not gone out - a reply no longer needed (someone else answered, "
-                              "the owner already did), an email, a post, another proposal. `card`: its id or who it was to, as the screen "
-                              "fact names it (a card of many: 'rv1 + rv2'); none for the reply. `why`: one line on what changed. It is kept "
+                              "the owner already did), an email, a post, another proposal. `card`: its id or who it was to, as my_task "
+                              "lists it (a card of many: 'rv1 + rv2'); none for the reply. `why`: one line on what changed. It is kept "
                               "under Not sent with the owner's Bring it back; what already went is never touched. A new card IN PLACE of "
                               "another is the new one's `replaces` - one call, one Send left.",
                        _S({'why': _STR, 'card': _STR}, ('why',)), ('POST', '/api/agent/withdraw-draft')),
@@ -258,8 +258,7 @@ TOOLS = {
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, a payment, a "
-                         "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page; you "
-                         "are told when it is done.",
+                         "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page.",
                   _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'}},
                      ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
@@ -269,7 +268,7 @@ TOOLS = {
                          "signature\"} (the words by a flat form's line) or {\"page\": 1, \"box\": [x, y, width, height]} (points from the"
                          " bottom left); `date`: true writes today's date beside it, or a field name. The signed copy lands in your "
                          "folder and shows in the chat; the reply carries it in `attach`. With no signature saved, nothing is signed"
-                         " and his card asking for one goes up; you are woken to sign once he saves it.",
+                         " and his card asking for one goes up.",
                   _S({'attachment': _INT, 'file': _STR, 'fields': {'type': 'object', 'additionalProperties': True},
                       'sign': {'type': 'object', 'properties': {'field': _STR, 'near': _STR, 'page': _INT,
                                                                  'box': {'type': 'array', 'items': {'type': 'number'}}}},

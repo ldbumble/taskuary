@@ -21,7 +21,6 @@ once it is trusted inside the TUI - which a pty never can be - so the session's 
 import json, os, re, subprocess, threading, time
 from pathlib import Path
 from loguru import logger
-from . import shipped
 
 HOOKED = ('claude', 'codex', 'devin', 'copilot')
 MARK = '/api/hooks/claude'

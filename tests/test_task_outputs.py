@@ -461,7 +461,7 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
     wrote into it. Plain code over the folders: no per-task rule."""
     def setUp(self):
         import time
-        from taskuary import general
+        from taskuary import events
         self.s, self.t0 = MemoryStore(), time.time() - 1
         self.pack = self.s.create_task({'Title': 'Build the Q3 board pack', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
         self.research = self.s.create_task({'Title': 'Compare print vendors', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
@@ -470,7 +470,8 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
         self.book = outputs.folder(self.pack) / 'Q3 board pack working.xlsx'; _book(self.book)
         (outputs.folder(self.pack) / 'Q3 board report.pdf').write_bytes(b'%PDF-1.4 headcount 212')
         self.told = []
-        p = mock.patch.object(general, 'to_agent', lambda store, tid, said, actor='owner', heard=None: self.told.append((tid, said)) or 'told')
+        # ...an event its next turn reads (events.note): no turn is started for it (the owner, 2026-12-09)
+        p = mock.patch.object(events, 'note', lambda store, tid, said, **k: self.told.append((tid, said)) or 1)
         p.start(); self.addCleanup(p.stop)
 
     def turn(self, tid, *cmds):

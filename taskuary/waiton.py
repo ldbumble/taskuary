@@ -10,7 +10,6 @@ read as fyi woke the task and reached no agent). Anybody else writing on the thr
 """
 from datetime import datetime
 
-from loguru import logger
 
 
 def _now(): return datetime.now().strftime('%Y-%m-%d %H:%M:%S')

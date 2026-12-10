@@ -19,7 +19,7 @@ from taskuary.testing import Factory
 # case -> (taskstate's key, the rail's lane, the agent step's story) - the task's State is taskstate.status, one dict every reader shows (the
 # fold, 2026-12-02); a WhatsApp reply nothing here can send reads "draft to copy" (unsendable), under the rail's approve lane
 WANT = {'finished-reply': ('unsendable', 'approve', 'finished'), 'finished': ('agentdone', 'yours', 'finished'),
-        'failed': ('stopped', 'stopped', 'failed'), 'stopped': ('saved', 'saved', 'left'), 'no-hook-exit': ('stopped', 'stopped', 'left')}
+        'failed': ('stopped', 'stopped', 'failed'), 'stopped': ('saved', 'saved', 'left'), 'no-hook-exit': ('agentdone', 'yours', 'finished')}
 
 
 class FinishedAgentOneStateTests(unittest.TestCase):

@@ -231,10 +231,16 @@ class TaskState:
         return workerstate.newest(self.store, self.tid, self.__dict__.get('events'), kinds, skip)
     @cached_property
     def end(self):
-        "How its last run ENDED, by its own word (workerstate.ended) - read off the events when a rule has them in hand already."
-        return workerstate.ended(self.store, self.tid, evs=self.__dict__.get('events'))
+        """How its last run ENDED, by its own word (workerstate.ended) - read off the events when a rule has them in hand already. A SESSION THAT
+        ENDED AND SAID NOTHING OF HOW, ITS RECORD KEPT, FINISHED (the owner, 2026-12-09, of "stopped - did not say it finished": "we should
+        never ever have that"): nothing live, no failure and no stop on record - a chat's own rest is read by its turns (_chat_resting), and
+        one that idled out waits as it did live."""
+        from .general import handles
+        return workerstate.ended(self.store, self.tid, evs=self.__dict__.get('events')) or (
+            'finished' if self.transcript and str(self.t.get('Assignee') or '').startswith('agent:') and not handles(self.t) and workerstate._live(self.tid) is None
+            and (self.last() or {}).get('Kind') != 'idled' else None)
     @cached_property
-    def finished(self) -> bool: return funnel.session_finished(self.store, self.tid, self.events)
+    def finished(self) -> bool: return self.end == 'finished' or funnel.session_finished(self.store, self.tid, self.events)
     @cached_property
     def failed(self): return funnel.run_failed(self.store, self.tid, st=self)
     # ...and ITS LIVE SESSION, read as the page reads it (info) when the caller holds none: the rail and the story read a coding agent parked over
@@ -363,8 +369,6 @@ class TaskState:
         if end == 'finished': return 'approve' if waiting_row(store, tid) else (turn_outcome(store, tid) or 'agentdone')     # a post or an act left for your press
         if end: left = 'stopped'
         if left: return left
-        # ...and an agent's session that ended, its record kept, is done - whatever it said or did not say of its job (the owner, 2026-12-09)
-        if str(t.get('Assignee') or '').startswith('agent:') and self.transcript: return turn_outcome(store, tid) or 'agentdone'
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
         # waits on you, and a turn that asked nothing is done for now. Read off the task's saved record, never the in-memory IDLED
         if (chat := _chat_resting(store, t)): return chat

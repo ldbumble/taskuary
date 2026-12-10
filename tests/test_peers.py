@@ -152,15 +152,16 @@ class AddToTask(unittest.TestCase):
 
     def tearDown(self): self.p.stop()
 
-    def test_the_note_and_its_file_land_on_the_task_he_named_and_wake_its_agent(self):
-        from taskuary import outputs
-        with mock.patch('taskuary.general.to_agent', return_value='woke') as to:
+    def test_the_note_and_its_file_land_on_the_task_he_named_as_an_event_its_agents_next_turn_reads(self):
+        "No turn is started for another agent's note (the owner, 2026-12-09: only his line, his press, a message or its own check-back starts one)."
+        from taskuary import events, outputs
+        with mock.patch('taskuary.general.to_agent') as to:
             out = peers.send(self.s, self.a, task_ref(self.b), 'Payworth sent the signed quote', ['quote.pdf'], wake=True)
-        self.assertEqual(out['to'], [task_ref(self.b)]); self.assertIn('woken', out['says'])
+        self.assertEqual(out['to'], [task_ref(self.b)]); self.assertIn('reads it at its next turn', out['says']); to.assert_not_called()
         copy = outputs.folder(self.b) / 'quote.pdf'
         self.assertEqual(copy.read_bytes(), b'%PDF-1.4 quote')
-        (_s, tid, said), = [c.args for c in to.call_args_list]
-        self.assertEqual(tid, self.b); self.assertIn('Payworth sent the signed quote', said); self.assertIn(str(copy), said)
+        said = events.take(self.s, self.b)[0]
+        self.assertIn('Payworth sent the signed quote', said); self.assertIn(str(copy), said)
         self.assertEqual(self.s.peer_notes(self.b), [], 'heard once - never again at its next turn')
         [row] = self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='arrival'", (self.b,))
         self.assertIn(f'From the agent of {task_ref(self.a)}', row['Body']); self.assertIn('Payworth sent the signed quote', row['Body'])

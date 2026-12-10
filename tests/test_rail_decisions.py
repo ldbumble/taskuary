@@ -123,10 +123,10 @@ class NextLeavesAStoppedAgentInTasksTests(unittest.TestCase):
         settle(); s.activate_processing_reads(fixed_now=ago(0), live_state=[]); settle()
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             first = concierge.surface(s, llm=lambda *a, **k: 'never')
-            self.assertEqual((first['item']['lane'], first['item']['tid']), ('stopped', t))
+            self.assertEqual((first['item']['lane'], first['item']['tid']), ('yours', t))           # ...a session that ended is over: done, his to read
             railwalk.next(s, first['item']['key'])
             now = [(i['lane'], bool(i.get('surfaced')), i['actionable']) for i in rail(s) if i.get('tid') == t]
-            self.assertEqual(now, [('stopped', False, True)], 'in its place, no Passed band')
+            self.assertEqual(now, [('yours', False, True)], 'in its place, no Passed band')
             self.assertEqual(railwalk.start(s)['item']['tid'], t)
 
 
@@ -150,7 +150,7 @@ class AStopAfterNextIsYoursTests(unittest.TestCase):
                 s.add_worker_event({'TaskId': t, 'Sid': 's1', 'Kind': 'turn_end', 'Text': 'Done - one question for you.'})
             funnel.invalidate()
             now = [(i['lane'], bool(i.get('surfaced')), i['actionable']) for i in rail(s) if i.get('tid') == t]
-            self.assertEqual(now, [('stopped', False, True)], 'in Your task')
+            self.assertEqual(now, [('yours', False, True)], 'in Your task')
 
 
 class UrgentStaysInPlaceTests(unittest.TestCase):

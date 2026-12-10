@@ -690,7 +690,7 @@ def put_away(store, tid: int, sid: str) -> list:
 # THE ONE FACT OF A TASK'S BROWSER: OPEN OR NOT, AND ON HIS SCREEN OR NOT (the owner, 2026-12-09: "Make the thing work before we worry about
 # displaying it" - an agent said "I opened the page, it's waiting for you to sign in" over nothing on his screen: his view drew the page only
 # while a step waited on him, every answer said "on his screen" whatever it drew, and the turn's end closed the browser seconds after the agent
-# told him to look). Said here once: his view draws by it, and the browser, hand_over and end_turn answers say it. Its lifetime is its
+# told him to look). Said here once: his view draws by it, and the browser and hand_over answers say it. Its lifetime is its
 # session's - closed when the task's work is over or its agent idles out (general: never under a turn, or a step that waits on him) - never a turn's end
 def pane(store, tid, sid: str = '', ask=..., acts=None, fresh: bool = False) -> dict:
     """{'open', 'url', 'sid', 'waits', 'hidden', 'shown'} of task `tid`'s browser (session `sid`, else its live run's). `waits`: he has a part on

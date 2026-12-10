@@ -869,3 +869,32 @@ def test_only_the_one_creator_writes_a_card_row():
     writes = [(f.name, m.group(0)) for f in pathlib.Path(proposals.__file__).parent.glob('*.py')
               for m in re.finditer(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+review\b|_insert\(\s*'review'", f.read_text())]
     assert writes == [('store.py', "_insert('review'")], writes
+
+
+# ── A CALL HELD AT A CARD WAITS FOR WHAT SETTLES IT, NEVER LOOKS FOR IT ────────────────────────────────────────────────────────────────────
+# (the owner, 2026-12-10: "performance is a symptom of good design - no duplicate code or dumb design looping, calling things not needed"):
+# an agent's call can wait at its card for hours, twenty at once, and each asked the task's whole card line again twice a second
+def _held_world():
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import Call, World as Held
+    return Held(), Call
+def test_twenty_held_calls_read_nothing_while_nothing_moves_and_his_press_answers_each_at_once():
+    from taskuary import agenttools, presswait
+    w, Call = _held_world()
+    with w:
+        a = w.letter(); ra = a.card()
+        calls = [Call(w, lambda: w.tool('my_task')) for _ in range(20)]
+        assert ra and until(lambda: len(presswait._ON.get((id(w.s), w.tid), ())) == 21, 20), 'the twenty calls do not wait behind its card'
+        time.sleep(.3)                                                     # ...each has had its first look
+        looks, reads = [], []
+        front, read = agenttools.front, w.s._read
+        with mock.patch.object(agenttools, 'front', lambda *x, **k: looks.append(1) or front(*x, **k)), \
+             mock.patch.object(w.s, '_read', lambda *x, **k: reads.append(x[0]) or read(*x, **k)):
+            time.sleep(1.0)                                                # ...twenty beats of the old wait (the Held world's SETTLE_EVERY)
+            assert not looks and not reads, f'{len(looks)} looks at the card line and {len(reads)} reads by calls that only wait: {reads[:2]}'
+        # ...and the press is what lets each go: with no beat left to find it by, every call is answered as it lands
+        with mock.patch.object(presswait, 'SETTLE_EVERY', 45.0):
+            time.sleep(.2)                                                 # ...every wait is on the long beat now
+            w.press(ra)
+            assert a.answer(10), 'the call at the card was not answered by its press'
+            said = [x.answer(10) for x in calls]
+        assert all('The launch moved' in x and not x.startswith('ERROR') for x in said), [x[:200] for x in said if 'The launch moved' not in x][:2]

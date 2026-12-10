@@ -1732,15 +1732,18 @@ def watch(store, tid: int, sid: str, rid: str, conn=None, every: float = PRESS_E
         if conn is None: c.close()
 
 
-def _close(store, tid: int, rid: str, said: str, by: str = 'owner') -> dict | None:
-    "Close the hand-over ONCE - the watch and the owner's words may race - and record its answer. What it was, or None if it was closed already."
-    from . import workerstate as ws
+def _close(store, tid: int, rid: str, said: str, by: str = 'owner', tell=None) -> dict | None:
+    """Close the hand-over ONCE - the watch and the owner's words may race - and record its answer. What it was, or None if it was closed already.
+    `tell(h)`: what its agent is told of it. Where a call of it is held at the step's card that is the call's answer, so it is noted BEFORE
+    the ask closes (as signin._continue): the close lets the call go at once, and it has it (`told` on what is returned)."""
+    from . import events, presswait, workerstate as ws
     req = next((r for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
     with _HANDS_LOCK: h = HANDS.pop(rid, None)
     if not h and not req: return None
     h = h or {'sid': str(req['Sid']), 'site': 'the page'}
     from . import browserview
     browserview.keep_soon(h['sid'])                         # a step through on the page - a code, a check: what it set is kept now
+    if req and tell and presswait.holds_task(store, tid): events.note(store, tid, tell(h)); h = {**h, 'told': True}
     if req: ws.record(store, tid, h['sid'], 'answered', request_id=rid, text=said, source=by)
     return h
 
@@ -1816,7 +1819,14 @@ def done(store, tid: int, rid: str) -> bool:
     # ...HIS PRESS IS SAID BY ITS CARD (the owner's rules, part 4; 2026-11-27: "if you write something it's not the card, not below it"): the step's
     # card reads Done, and "You pressed I'm done on <site>" stood under it - the row names the card, as a card's own act does (proposals.execute)
     card = {'review': c} if (c := pagestep.card_id(store, tid, rid)) else {}
-    h = _close(store, tid, rid, 'Try again' if lost else browserview.TURN_DONE)
+    def say(h):
+        if lost: return (f"The page you handed the owner ({h.get('what') or 'a step on it'}, on {h['site']}) closed before it could be done there, so Taskuary "
+                         f"cannot tell whether it was. They pressed {buttons.label('try_again')}; the page was at {browserview.last_page(tid) or 'its address'}.")
+        # ...ON THE TAB IT WAS HANDED OVER ON (the owner, 2026-11-15): he may have shown another tab meanwhile, and the agent's next command works
+        # the tab shown - so the browser goes back to the step's own tab before the agent is told to look
+        if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
+        return pressed_done(h.get('what'), shows=shows(h['sid']))
+    h = _close(store, tid, rid, 'Try again' if lost else browserview.TURN_DONE, tell=say)
     # ...A PRESS ON A HAND-OVER ALREADY CLOSED IS STILL HIS PRESS (walk 5, 2026-11-19: "I'm done" left no line and nothing moved for a minute -
     # the watch had closed the hand-over a beat before): a line in his voice, and the agent told to look and go on - never a press into nothing
     if not h:
@@ -1825,18 +1835,11 @@ def done(store, tid: int, rid: str) -> bool:
         store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': 'the page', 'btn': '', 'by': 'done', **card})
         _tell(store, tid, f"The owner pressed {browserview.TURN_DONE} on the page.", wake=True)
         return True
-    if lost:
-        store.audit('task', tid, 'browser_act_not_pressed', 'owner', 'human', {'site': h['site'], 'why': 'the page had closed'})
-        url = browserview.last_page(tid) or 'its address'
-        _tell(store, tid, f"The page you handed the owner ({h.get('what') or 'a step on it'}, on {h['site']}) closed before it could be done "
-                          f"there, so Taskuary cannot tell whether it was. They pressed {buttons.label('try_again')}; the page was at {url}.", wake=True)
-        return True
-    # ...ON THE TAB IT WAS HANDED OVER ON (the owner, 2026-11-15): he may have shown another tab meanwhile, and the agent's next command works
-    # the tab shown - so the browser goes back to the step's own tab before the agent is told to look
-    if h.get('tab'): browserview.switch_tab(h['sid'], h['tab'])
-    _DONE_AT[int(tid)] = time.time()
-    store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
-    _tell(store, tid, pressed_done(h.get('what'), shows=shows(h['sid'])), wake=True)
+    if lost: store.audit('task', tid, 'browser_act_not_pressed', 'owner', 'human', {'site': h['site'], 'why': 'the page had closed'})
+    else:
+        _DONE_AT[int(tid)] = time.time()
+        store.audit('task', tid, 'browser_act_pressed', 'owner', 'human', {'site': h['site'], 'btn': '', 'by': 'done', **card})
+    if not h.get('told'): _tell(store, tid, say(h), wake=True)
     return True
 
 

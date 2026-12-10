@@ -845,7 +845,7 @@ def in_line(store, tid, at, what: str = 'the call', files: bool = True, wait: bo
                 if ahead() is None: break
                 lk.release(); got = False; continue
             if not wait: yield None; return
-            if not files: STOP.wait(presswait.SETTLE_EVERY)
+            if not files and lk.acquire(timeout=presswait.SETTLE_EVERY): lk.release()     # ...until the call raising one has: woken by its leaving
             waited = True
             if STOP.is_set() or gone() or end is not None and time.time() > end: yield stopped(); return
         # ...every card it waited behind, and every one raised on the task while it waited, as each ended

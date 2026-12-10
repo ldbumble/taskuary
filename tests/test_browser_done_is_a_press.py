@@ -410,7 +410,7 @@ class DoneIsAPress(unittest.TestCase):
                     mock.patch.object(chat, 'steer', lambda said=None: steered.append(said) or True, create=True), \
                     mock.patch.object(chat, 'send_prompt', lambda *a, **k: steered.append(a), create=True):
                 self.assertTrue(signin._continue(self.s, self.tid, 'signin:vendor.example', 'vendor.example', 'owner'))
-        finally: done.set(); th.join(5)
+        finally: done.set(); presswait.moved(); th.join(5)
         self.assertEqual(steered, [], 'nothing steered into the turn whose call is held')
         self.assertTrue(any(e['kind'] == 'note' and signin.DONE in str(e) for e in events.pending(self.s, self.tid)), 'said with the call\'s answer')
 

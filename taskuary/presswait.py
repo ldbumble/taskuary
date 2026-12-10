@@ -11,7 +11,7 @@ A waiter lost - a restart, a hook that gave up - leaves the card as it stands, d
 through perform, as before, and the agent is woken once with what came of it. The same call made again (a retried call after a restart) waits
 on that standing card again (`new` with its token): its press is then that call's answer, never a replay beside it.
 """
-import contextvars, threading, uuid
+import contextvars, threading, time, uuid
 
 _W: dict = {}
 _LOCK = threading.Lock()
@@ -79,6 +79,33 @@ def _rid(token):
     return c, (r or {}).get('ReviewId')
 
 
+# A HELD CALL IS WOKEN BY WHAT SETTLES ITS CARD, NEVER LOOKS FOR IT (the owner, 2026-12-10: "no duplicate code or dumb design looping, calling
+# things not needed"; a call can wait at its card for hours, twenty at once, and each read its task's whole card line twice a second): his
+# press, his no, his line, a card set aside or taken back and its turn's end each say the task changed where they are written (store._poke
+# 'task-changed', the page's own wake-up) - that is `moved`, and a call looks again only then. Between them a waiting call reads nothing:
+# each beat (SETTLE_EVERY) it asks only whether its own turn is still on, which is its session's to know and written nowhere.
+_MOVE, _MOVES = threading.Condition(), {}                 # (store id, task id) -> how often it moved; '*': no task named
+def moved(store=None, tid=None, landed: bool = True) -> None:
+    """Task `tid` of `store` changed: every call held on it looks again - every held call, where no task is named. `landed` False: said from
+    inside a transaction, so the look it wakes may not see the write yet - it is said once more a beat later, where a call waits at all."""
+    k = (id(store), int(tid)) if store is not None and str(tid or '').isdigit() else '*'
+    with _MOVE:
+        _MOVES[k] = _MOVES.get(k, 0) + 1; _MOVE.notify_all()
+        again = not landed and bool(_ON)
+    if again: t = threading.Timer(SETTLE_EVERY, moved, (store, tid)); t.daemon = True; t.start()
+def _mark(at) -> tuple:
+    "Where the task a call is held on stands (`at`: store, task id - None: a call no task is known for, woken by any): what `moved` changes."
+    return (_MOVES.get((id(at[0]), int(at[1])), 0), _MOVES.get('*', 0)) if at else sum(_MOVES.values())
+def _until_moved(at, was, gone=None, end=None, also=None) -> bool:
+    "Wait until the task `at` has moved past mark `was`, or `also()` says so: True - False once the wait is over (its turn gone, shutdown, `end` past)."
+    from .workerstate import STOP
+    on = lambda: _mark(at) != was or bool(also and also())
+    while True:
+        with _MOVE:
+            if on() or _MOVE.wait(SETTLE_EVERY) and on(): return True
+        if STOP.is_set() or (gone and gone()) or (end is not None and time.time() > end): return False
+
+
 def wait(token: str, timeout: float = None, gone=None) -> tuple:
     """(answer, said): APPROVED or DISMISSED with his words, or (None, '') when the wait ended with no press (timeout, shutdown) - the card
     then stays, and his press runs the step later (perform). `gone()` true ends it the same way: the call's session or turn is over. Its
@@ -93,13 +120,11 @@ def wait(token: str, timeout: float = None, gone=None) -> tuple:
     at, rid = _rid(token)
     _on_(at, rid, 1)
     try:
-        step, left = 1.0, timeout
-        while not w['ev'].wait(step if left is None else min(step, max(left, 0))):
-            if STOP.is_set() or (gone and gone()): return None, ''
+        end = None if timeout is None else time.time() + timeout
+        while not w['ev'].is_set():
+            was = _mark(at)
             if (why := _passed(token)): return DISMISSED, why
-            if left is not None:
-                left -= step
-                if left <= 0: return None, ''
+            if not _until_moved(at, was, gone, end, w['ev'].is_set): return None, ''
         return w['answer'], w['said']
     finally:
         _on_(at, rid, -1)
@@ -118,6 +143,7 @@ def release(token, answer: str, said: str = '') -> bool:
         if not w or not w['live'] or w['ev'].is_set(): return False        # ...nobody waits now: the card is deferred
         w['answer'], w['said'] = answer, said
         w['ev'].set(); _ANSWERED.add(str(token))
+    with _MOVE: _MOVE.notify_all()                                  # ...the call waiting on it looks up now (_until_moved's `also`)
     return True
 def answered(token) -> bool:
     "Has his press already answered the call that waited on this token? (its card's row may not be marked yet)"
@@ -157,7 +183,7 @@ def let_go(rids) -> None:
 def land(tid) -> str:
     "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
     return f'land:{int(tid)}'
-SETTLE_EVERY = 0.5
+SETTLE_EVERY = 0.5               # seconds between a held call's looks at whether its own turn is still on - all it does while it waits
 HOLD_MAX = None                  # seconds a card call is held at most - none: his press may come days later (the tests cap it, conftest)
 def capped(timeout):
     "Every wait for his press, a held call's or a tool's: as asked, no longer than HOLD_MAX where one is set (the tests' safety net only)."
@@ -193,7 +219,6 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None, on=None) -> b
     call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on.
     `at` (store, task id): the task whose turn is held at them - its row says so while this waits (_on_). `on`: the card ahead of a call that
     raised none (agenttools.in_line: `rids` empty) - its turn's row names it, and its press is still nobody's answer but its own call's."""
-    import time
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _LOCK:
@@ -203,13 +228,14 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None, on=None) -> b
     try:
         timeout = capped(timeout)
         end = None if timeout is None else time.time() + timeout
-        while not settled():
+        while True:
+            was = _mark(at)                                        # ...read before the look: a move during it is never missed
+            if settled(): return True
             if end is not None and time.time() > end:
                 from loguru import logger; logger.warning(f'presswait: the hold on cards {rids} ran out after {timeout:.0f}s')
                 return False
             if STOP.is_set() or (gone and gone()): return False
-            STOP.wait(SETTLE_EVERY)
-        return True
+            _until_moved(at, was, gone, end)
     finally:
         _on_(at, on, -1)
         with _LOCK:

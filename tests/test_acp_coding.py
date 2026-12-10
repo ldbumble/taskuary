@@ -433,7 +433,7 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set), daemon=True); th.start()
     assert until(lambda: presswait.holding(rid), 5)
     try: assert t.idle_why() == 'a call of it waits for his press' and general.idle_sweep() == [] and t.alive
-    finally: done.set(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')
+    finally: done.set(); presswait.moved(); th.join(5); s.decide_review(rid, 'rejected', None, 'owner')
     said_before, sid = [c['Body'] for c in s.list_comments(tid)], t.sid
     assert general.idle_sweep() == [tid]
     assert not t.alive and t.sid not in terminal.SESSIONS and acpcoding.idled(tid, s)

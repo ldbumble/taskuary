@@ -1101,7 +1101,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             proposals.settle(store, rv, verb, actor)
             return {'ok': True, 'status': VERB2STATUS[verb], 'sent': None, 'send_error': None}
         finally:
-            if rid not in _TELLING: _RUNNING.discard(rid)
+            if rid not in _TELLING:
+                from . import presswait
+                _RUNNING.discard(rid); presswait.moved(store, rv.get('TaskId'))     # ...its press is over: the call held at its card looks now
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):

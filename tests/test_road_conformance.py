@@ -306,7 +306,7 @@ def _by_a_tool(s, tid, rid, gone):
     from taskuary import presswait
     done = threading.Event()
     th = threading.Thread(target=lambda: presswait.hold([rid], done.is_set, gone=gone, at=(s, tid)), daemon=True); th.start()
-    return th, done.set
+    return th, lambda: (done.set(), presswait.moved(s, tid))     # ...a press says its task changed (store._poke), which is what lets the call go
 def _by_its_token(s, tid, rid, gone):
     "A CLI's own call held through its card's token (the hook, the ACP gate, the API loop: presswait.wait)."
     from taskuary import presswait

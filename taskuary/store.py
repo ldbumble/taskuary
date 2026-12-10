@@ -2703,6 +2703,13 @@ class SQLiteStore:
             held[key] = (kinds, payload)
             return
         try:
+            # ...and a call of its agent held at a card of that task looks again now (presswait.moved): his press, his no, his line, a card
+            # set aside and its turn's end are each written through here, so nothing held ever looks for them
+            if 'task-changed' in kinds:
+                from . import cardqueue, presswait
+                cardqueue.moved(self); presswait.moved(self, payload.get('task_id'), landed=not self.cx.in_transaction)
+        except Exception as e: logger.warning(f'a held call was not told its task changed - {e}')
+        try:
             # The Assistant pile is expensive to assemble, so its normal reads use a long cache.
             # Any durable feed/task change invalidates that cache before the websocket wakes the
             # views: new provider messages stay immediate without every open tab rebuilding it.

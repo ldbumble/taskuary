@@ -4233,10 +4233,10 @@ def _stop_behind(store, tid: int, actor: str):
     the stop that waited closed the new agent on an open task (the review, 2026-12-10)."""
     from . import serve, terminal, writeup
     s = terminal.session_for(tid, store)
+    said = lambda: store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')    # ...once it has (terminal.close)
     def stop(behind: bool):
         try:
-            if s and getattr(s, 'alive', False) and terminal.close(s.sid, behind=behind):
-                store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
+            if s and getattr(s, 'alive', False): terminal.close(s.sid, behind=behind, then=said)
         except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
     def rest():
         try:

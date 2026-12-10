@@ -152,3 +152,46 @@ def test_a_stop_that_waited_behind_a_write_up_never_stops_the_agent_of_a_task_he
     harvested.set()
     assert concierge.stops_settled(15)
     assert not stopped and terminal.SESSIONS.get(now.sid) is now and now.alive, f'the stop of a close he took back ended {stopped} on an open task'
+
+
+def test_a_stop_that_failed_is_owed_and_tried_again_and_the_task_says_stopped_only_once_it_is(desk, monkeypatch):
+    """The agent's process did not let go at the close (its close raised): nothing says "Stopped the agent" of a process still running,
+    the stop stays owed (terminal.OWED), the next sweep of the sessions tries it again, and the task says it once - when it is true."""
+    s, *_ = desk
+    tid = _open_keys(s, 3)[1][1]
+    tries = []
+    def close():
+        tries.append(1)
+        if len(tries) == 1: raise OSError('the process would not end')
+    agent = SimpleNamespace(sid='will-not-end', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=close)
+    monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent); monkeypatch.setattr(terminal, 'OWED', {}, raising=False)
+    said = lambda: [r['Body'] for r in s._rows('SELECT Body FROM comment WHERE TaskId=?', (tid,)) if r['Body'].startswith('Stopped the agent')]
+    assert concierge.close_task(s, tid, 'owner') and s.get_task(tid)['Status'] == 'done' and agent.sid not in terminal.SESSIONS
+    assert concierge.stops_settled(15) and _until(lambda: tries), 'the stop was tried behind the close'
+    assert _until(lambda: getattr(terminal.OWED.get(agent.sid), 'failed', False)) and not said(), 'a stop that failed is owed, and nothing says it stopped'
+    terminal.reap()
+    assert _until(lambda: not terminal.OWED and said()) and len(tries) == 2 and len(said()) == 1, 'the next sweep ended it, and only then is it said - once'
+    terminal.reap(); terminal.end_owed(every=True)
+    assert len(tries) == 2 and len(said()) == 1, 'a stop that is done is tried and said no more'
+
+
+def test_a_quit_while_a_stop_is_owed_ends_it_before_the_app_goes(desk, monkeypatch):
+    "A close whose stop failed, then Quit: the orderly shutdown ends what is still owed - its process is not left running behind the app."
+    s, *_ = desk
+    tid = _open_keys(s, 3)[1][1]
+    tries = []
+    def close():
+        tries.append(1)
+        if len(tries) == 1: raise OSError('the process would not end')
+    agent = SimpleNamespace(sid='owed-at-quit', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=close)
+    monkeypatch.setattr(terminal, 'SESSIONS', {agent.sid: agent}); monkeypatch.setattr(terminal, 'OWED', {}, raising=False)
+    assert concierge.close_task(s, tid, 'owner') and _until(lambda: getattr(terminal.OWED.get(agent.sid), 'failed', False))
+    try: terminal.shutdown_sessions()
+    finally: terminal.CLOSING.clear()
+    assert len(tries) == 2 and not terminal.OWED
+
+
+def _until(ok, secs=5):
+    end = time.time() + secs
+    while not ok() and time.time() < end: time.sleep(0.02)
+    return ok()

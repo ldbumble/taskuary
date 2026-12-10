@@ -8,6 +8,7 @@ Windows uses ConPTY via pywinpty; POSIX uses the stdlib pty module.
 """
 import functools, json, logging, os, re, shutil, subprocess, threading, time, uuid
 from collections import deque
+from types import SimpleNamespace
 from datetime import datetime
 from loguru import logger
 
@@ -2998,20 +2999,38 @@ def live_sessions(tail=3, details=True):
     with bb.one_status(): return [_info(t, tail, details) for t in list(SESSIONS.values()) if t.alive]     # ...one git status a checkout (listing)
 
 
+OWED = {}       # sid -> a close not yet done: on its thread, or `failed` - its process may still run - and tried again (reap, shutdown)
+def _end(sid, raises: bool = False) -> bool:
+    if not (o := OWED.get(sid)): return True
+    try: o.t.close()
+    except Exception as e:
+        o.failed = True; logger.log('WARNING' if raises or not o.again else 'DEBUG', f'session {sid} did not close - it is tried again: {e}')
+        if raises: raise
+        return False
+    if OWED.pop(sid, None) and o.then: o.then()
+    return True
+
+
 def close(sid, behind: bool = False, then=None):
     """End session `sid`: out of SESSIONS at once, so nothing finds it working any more. `behind`: its process let go of on a thread of its
-    own (2-7 s, the load run 2026-11-24: Not a task waited it out inside the press), then `then()`."""
+    own (2-7 s, the load run 2026-11-24: Not a task waited it out inside the press). `then()` once it HAS ended, never before: a close
+    that raised is owed (OWED) and tried again, and nothing says stopped of a process still running."""
     t = SESSIONS.pop(sid, None)
-    if t:
-        t.on_purpose = True                   # the pump's end must not release the task under whoever closed it
-        if not behind: t.close()
-        else:
-            def go():
-                try: t.close()
-                except Exception as e: logger.warning(f'session {sid} did not close cleanly: {e}')
-                if then: then()
-            threading.Thread(target=go, daemon=True, name=f'close-{sid}').start()
-    return bool(t)
+    if not t: return False
+    t.on_purpose = True                       # the pump's end must not release the task under whoever closed it
+    OWED[sid] = SimpleNamespace(t=t, then=then, failed=False, again=False)
+    if not behind: return _end(sid, raises=True)
+    threading.Thread(target=_end, args=(sid,), daemon=True, name=f'close-{sid}').start()
+    return True
+
+
+def end_owed(every: bool = False):
+    "The closes that failed, tried again behind the caller; `every` (the app is closing): each one still owed, here and now."
+    for sid, o in list(OWED.items()):
+        if every:
+            try: _end(sid)
+            except Exception as e: logger.debug(f'session {sid}: what followed its close failed - {e}')
+        elif o.failed: o.failed, o.again = False, True; threading.Thread(target=_end, args=(sid,), daemon=True, name=f'close-{sid}').start()
 
 
 SAVED = 'session:saved'          # the owner ended the session and its result is written (Stop and save) - not "left"
@@ -3214,6 +3233,7 @@ CLOSING = threading.Event()     # the app is closing: a chat turn its close cuts
 def shutdown_sessions():
     """Close every in-memory agent session during an orderly application shutdown."""
     CLOSING.set()
+    end_owed(every=True)            # a session a close took out of SESSIONS and has not ended yet goes with the app too
     sessions = list(SESSIONS.items())
     for sid, session in sessions:
         try:
@@ -3248,10 +3268,11 @@ KEEP_DEAD = 600     # an exited session stays listed this long so you can still 
 
 def reap():
     """Drop long-finished sessions nobody is watching (a fresh exit stays readable). The
-    transcript was filed when the pty ended, so what is dropped here is only the bytes."""
+    transcript was filed when the pty ended, so what is dropped here is only the bytes. And a close that failed is tried again (OWED)."""
     for sid in [s for s, t in list(SESSIONS.items())
                 if not t.alive and not t.subs and time.time() - (t.ended or 0) > KEEP_DEAD]:
         SESSIONS.pop(sid, None)
+    end_owed()
 
 
 def listing(details=True):

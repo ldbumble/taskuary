@@ -43,6 +43,7 @@ class TheStages(unittest.TestCase):
 class ATaskReadFromItsRows(unittest.TestCase):
     def test_a_mail_owed_a_reply_then_drafted_then_closed(self):
         s = MemoryStore(); t = task(s); m = mail(s, t)
+        s.remember_trust('', 'marcus@northwind.example', 'you vouched for them')     # ...a stranger's reply is held for his Trust (taskstate._press)
         self.assertEqual(stages.of_task(s, s.get_task(t)), 'to_reply')
         s.add_review({'TaskId': t, 'MessageId': m, 'Kind': 'reply', 'DraftText': 'Thursday works.', 'Status': 'pending'})
         self.assertEqual(stages.of_task(s, s.get_task(t)), 'to_send', 'its pending review read from the store')

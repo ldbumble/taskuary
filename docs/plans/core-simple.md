@@ -3,7 +3,6 @@
 The owner's ruling, 2026-12-09: "It says things but doesn't do them. It says duplicate things. It says it can't do something but it can.
 For approval to delete something it asks 20 times." - "we should never ever have that ... that's bad design." - "yes remove all of it."
 Branch `core-simple`, on `origin/merge-1209`. The independent spec is [core-simple-spec.md](core-simple-spec.md).
-
 ## What was deleted
 
 Taskuary ran the agent's turn from outside it. That second system is gone, on every road (an AI card over ACP, Claude and Codex CLI):
@@ -54,8 +53,7 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
 
 - **One hold, every road**: `agenttools.deciding` / `wait_turn` / `at_once`, called by the tool door (`agenttools.call`: MCP, relayed
   MCP, the API card's harness), the ACP permission (`gate.answerer`) and the CLI hook (`hooks.browser`). No road has its own adapter.
-- **One wake**: `general.wake_on_press`, from `verdicts._row_ended`, only once no card of the task waits.
-- **One end**: `turnend.file(...) -> {end: needs_him | done, filed, cards, reply}` on every wire.
+- **One wake**: `general.wake_on_press`, from `verdicts._row_ended`, only once no card of the task waits. **One end**: `turnend.file` -> `{end: needs_him | done, ...}`.
 - **One answer**: `{done | not_done + next, review, batch, results[]}`; nothing beside them longer than 80 characters.
 - **Bulk**: `items` on typed connector tools, `run_system`, `propose` (any kind, `command` included) -> `bulkcard`, one press.
 
@@ -66,8 +64,8 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
 - The independent spec `tests/test_core_simple_spec.py`: 87 of 87 on cli, acp, api, coding (one line of it changed: its own temp
   folder is named after the test and holds "end_turn"; the folder name is taken out before the prompt is read).
 - Website: 2,143 of 2,143; the build passes. A CLI in a pane has no scriptable stand-in: the hook road's contract tests cover it, the spec cannot.
-- Four real bugs fixed on the way: a card's row filed before its words (a fast press refused as empty); a press read as "no call waits"
-  after it settled its card (the call answered and a turn woke beside it); "went to" a recipient the server refused; a retried call raising a twin card.
+- Real bugs fixed on the way: a card's row filed before its words; a press read as "no call waits" after it settled its card;
+  "went to" a recipient the server refused; a retried call raising a twin card.
 - Full pytest (`python -m pytest -q -n 4`): **17,699 passed, 15 failed, 91 skipped, 27 xfailed**. All 15 failures fail the same way on
   `origin/merge-1209` untouched (13 in `test_core_scenarios.py`, one each in `test_big_task_opens_fast.py` and `test_origin_doors.py`);
   none is new. The base itself: 17,814 passed, 33 failed, 1 error - 19 of its failures pass here now.

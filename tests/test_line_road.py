@@ -208,7 +208,7 @@ def test_his_long_line_answering_a_question_card_reaches_the_call_whole_once():
     tid = s.create_task({'Title': "Today's post", 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
     agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'What idea would you like to post about?'}]}, {})
     [r] = proposals.asks_waiting(s, tid); rid = r['ReviewId']
-    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10})
+    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10, 'at': (s, tid)})
     th.start(); until(lambda: presswait.holding(rid), 5)
     line = ' '.join(f'Point {i}: the team at Northwind said the review took too long because there were too many commits in one go.' for i in range(1, 9))
     assert proposals.by_line(s, tid, line) == [rid]; th.join(10)

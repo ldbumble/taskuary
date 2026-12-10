@@ -758,8 +758,9 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         if went:
             try: card.went(store, rv)
             except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: it went, and its to-do was not ticked - {e}")
-        # ...and the card settled - pressed and gone or failed, his no - its row says answered: the call at it hears that, no later press is a call's
-        now = store.get_review(rid) if tid and rid else None
+        # ...and a card settled with no call at it - pressed and gone or failed, his no - reads answered from this write on: the wake below is its
+        # once. One a call waits at is written by that call as it leaves with what came of it (presswait), a command his press started run to its end
+        now = store.get_review(rid) if tid and rid and not held else None
         if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid)
     # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
     # his press is in
@@ -807,11 +808,11 @@ def told(store, rv: dict, actor: str = 'owner', held: bool = False) -> str:
     nobody. What came in under the card (ingest.asked: kept by the box while it waited) is heard then too, as mail is - `held`, a call
     waited at the card as he pressed, it is that mail alone: the agent's next turn, behind the one his press let go on.
     -> 'told' / 'woke' / 'started' / ''."""
-    from . import card, cardqueue, events, general, proposals
+    from . import card, cardqueue, events, general, presswait, proposals
     tid, rid = int(rv['TaskId']), int(rv['ReviewId'])
     # ...a card of the task still waits (the one just pressed may stand with its failure): nothing starts under it, and nothing more is read
     if not cardqueue.row_over(store, tid, [rid]): return ''
-    if held: return general.to_agent(store, tid, '', actor, event=True) if events.came_under(store, tid) else ''
+    if held or presswait.holding(rid, (store, tid)): return general.to_agent(store, tid, '', actor, event=True) if events.came_under(store, tid) else ''
     # ...the cards whose newest state no turn was handed yet (the task's events past its cursor): his yes on them, went or failed, is what is owed
     new = sorted({int(e['rid']) for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid')})
     rs = store._rows(f"SELECT * FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(new))}) ORDER BY ReviewId", (tid, *new)) if new else []

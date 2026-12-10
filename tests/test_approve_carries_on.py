@@ -668,7 +668,8 @@ class AFailedSendIsHandedBack(unittest.TestCase):
              mock.patch('taskuary.outbound.send_block', return_value=''):
             out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
             self.assertTrue(out.get('ok'), out); woke.assert_not_called()
-        self.assertEqual(cardrow.held(self.s, self.tid, self.rid), cardrow.ANSWERED, 'his press wrote it answered, in the write that settled the card')
+        self.assertTrue(presswait.hold([self.rid], lambda: self.s.get_review(self.rid)['Status'] != 'pending', at=at), 'its hold, begun after the press, is answered at once')
+        self.assertEqual(cardrow.held(self.s, self.tid, self.rid), cardrow.ANSWERED, 'and the call that heard it wrote so on the row')
         self.assertFalse(presswait.holding(self.rid, at), 'the call answered, nothing waits at its card')
 
     def test_a_call_held_at_a_reply_whose_send_failed_is_let_go_at_once_with_why(self):

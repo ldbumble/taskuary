@@ -43,7 +43,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(writeup, '_folder', lambda store: str(tmp_path))
     closed, order = [], []
     def transcript_for(store, tid): order.append('harvest'); return SESSION, 'coding', f'sid-{tid}'
-    def close(sid): order.append('close'); closed.append(sid); return True
+    def close(sid, behind=False, then=None): order.append('close'); closed.append(sid); return True
     stack = [mock.patch('taskuary.terminal.transcript_for', transcript_for), mock.patch('taskuary.terminal.close', close),
              mock.patch('taskuary.terminal.session_for', lambda tid, *_: None), mock.patch('taskuary.llm.build_llm', return_value=brain)]
     for p in stack: p.start()
@@ -86,13 +86,16 @@ def test_stop_and_save_in_the_background_leaves_what_it_left(world):
     assert rows(s) == today and (s.get_task(tid) or {}).get('Status') != 'done'
 
 
-def test_a_close_pressed_during_the_write_up_waits_for_it_and_the_task_ends_closed_with_its_report(world):
+def test_a_close_pressed_during_the_write_up_never_cuts_it_short_and_the_task_ends_closed_with_its_report(world):
+    # ...the press itself no longer waits (the owner, 2026-12-10: "hitting done should be instant"): the row closes at once, and the
+    # session is ended behind it, after the harvest (concierge._stop_behind)
+    from taskuary import concierge
     make, order = world
     s, tid = make(); c = TestClient(server.app)
     c.post(f'/api/tasks/{tid}/wrap', json={'close': False, 'no_reply': True, 'background': True, 'then_close': True})
     op = c.post('/api/operations', json={'kind': 'task.complete', 'target': tid, 'params': {}}).json()     # Mark done from elsewhere, at once
     c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
-    assert not writeup.running(tid), 'the second close waited for the write-up'
+    assert writeup.wait_for(tid, 30) and concierge.stops_settled(), 'the write-up ran to its end under the close'
     assert order.index('harvest') < order.index('close'), 'the session was harvested before anything closed it'
     assert (s.get_task(tid) or {}).get('Status') == 'done'
     assert any(str(x.get('Body') or '').startswith(wrapup.REPORT) for x in s.list_comments(tid)), 'the report was kept'

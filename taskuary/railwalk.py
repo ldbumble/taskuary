@@ -432,22 +432,23 @@ def next(store, from_key: str = None, actor: str = 'owner', press: str = None, r
     new below, the same end answer and no new line. `read`: rows the owner was reading on a page over the table (the Reports page, 2026-10-30)."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        # ...its writes one transaction (_one); the answer's own reads (the walk beside it, _answer) come after its commit
+        # ...its writes one transaction (_one); the rail it stands on is read before it - never built under the writer's lock - and the
+        # answer's own reads (the walk beside it, _answer) come after its commit, as does a walk that starts at the top instead
+        # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
+        rows = list(rows) if rows is not None else _rows(store)
         with _one(store, llm): out = _next(store, from_key, actor, read, llm, effect, rows)
-        return _remember(press, out if isinstance(out, dict) else _answer(store, *out))
+        return _remember(press, start(store, actor, llm=llm) if out is None else _answer(store, *out))
 
 
 def _next(store, from_key, actor, read, llm, effect, rows):
-    "`next`'s move: (the walk's state, the rail with the move in it, what it says) - or the whole answer, where the walk started instead."
-    # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
-    st, rows = state(store), (list(rows) if rows is not None else _rows(store))
+    "`next`'s move: (the walk's state, the rail with the move in it, what it says) - None where the walk starts at the top instead."
+    st = state(store)
     frm = from_key or st.get('on')
-    if not frm and not st.get('ended'):
-        return start(store, actor, llm=llm)
+    if not frm and not st.get('ended'): return None
     place = (_tuple(st.get('first')), _tuple(st.get('last'))) if not frm else place_of(store, frm, st, rows)
     if place is None or place[1] is None:
         logger.debug(f'railwalk: {frm} has no place - the walk starts at the top')
-        return start(store, actor, llm=llm)
+        return None
     dock = _dock(store, actor)
     gone = _effect(store, st, rows, frm, actor, dock) if effect and frm else []
     for k in read or ():
@@ -477,12 +478,13 @@ def back(store, from_key: str = None, actor: str = 'owner', press: str = None) -
     no read, no mark, no badge (rule 3; the owner, 2026-10-30: "if you click back it's not read only next"). At the top, nothing moves."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        with _one(store): out = _back(store, from_key, actor)
+        rows = _rows(store)
+        with _one(store): out = _back(store, from_key, actor, rows)
         return _remember(press, _answer(store, *out))
 
 
-def _back(store, from_key, actor):
-    st, rows = state(store), _rows(store)
+def _back(store, from_key, actor, rows):
+    st = state(store)
     frm = from_key or st.get('on')
     ln = line(rows)
     if not frm and st.get('ended') and st.get('last'): n = _above(ln, _tuple(st['last']), inclusive=True)

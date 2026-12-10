@@ -182,6 +182,8 @@ def test_the_windows_own_page_hears_the_microphone_without_webview2s_pop_up():
     from unittest import mock
     assert desktop.mic_allowed('Microphone', 'http://127.0.0.1:50066/') and desktop.mic_allowed('CoreWebView2PermissionKind.Microphone', 'http://localhost:8000/x')
     assert not desktop.mic_allowed('Camera', 'http://127.0.0.1:1/') and not desktop.mic_allowed('Microphone', 'https://vendor.example/')
+    # ...and the clipboard: a right-click in a terminal pane pastes it, with no pop-up asking at every launch
+    assert desktop.mic_allowed('CoreWebView2PermissionKind.ClipboardRead', 'http://127.0.0.1:50066/') and not desktop.mic_allowed('ClipboardRead', 'https://vendor.example/')
     class EdgeChrome:
         def on_webview_ready(self, sender, args): pass
     ec = types.SimpleNamespace(EdgeChrome=EdgeChrome)

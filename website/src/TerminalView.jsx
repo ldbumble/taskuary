@@ -17,7 +17,7 @@ import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { BORDER, CATPPUCCIN, FAINT, XTERM_THEME, mono } from "./theme.jsx";
 import { MicButton } from "./ui.jsx";
 import { adoptPtyGeometry, canRevealTerminal, changedTerminalSize, holdTerminalHeight, safeTerminalRows, usableTerminalBox } from "./terminalSizing.js";
-import { pastedImageFiles, pastedImagePrompt, pastedLine } from "./terminalInput.js";
+import { wirePaste } from "./terminalInput.js";
 import { terminalOutputBatcher } from "./terminalOutput.js";
 import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
@@ -135,7 +135,7 @@ const keptCap = () => {
 const makeTerm = (readOnly) => {
   const term = new Terminal({ fontSize: savedSize(), fontFamily: TERM_FONT, fontWeightBold: 600,
     theme: THEMES[savedTheme()], cursorBlink: !readOnly, cursorStyle: "bar", scrollback: 10000,
-    disableStdin: readOnly,
+    disableStdin: readOnly, rightClickSelectsWord: false,      // a right-click pastes (wirePaste), on a Mac too
     allowProposedApi: true, drawBoldTextInBrightColors: false, letterSpacing: 0, lineHeight: leading(savedSize()) });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -403,26 +403,9 @@ function liveSession(sid, readOnly) {
   // the wheel first (xterm consumes it before this fires); this only swallows the leftovers.
   const trap = (e) => e.preventDefault();
   el.addEventListener("wheel", trap, { passive: false });
-  // xterm forwards text paste through onData, but clipboard images have no text for it to send.
-  // Save each image on this task and type the returned local paths into the CLI's own prompt.
-  const pasteImages = async (e) => {
-    const files = pastedImageFiles(e.clipboardData);
-    // ...AND ONE LINE OF TEXT GOES IN AS TYPED (the owner's live app, 2026-12-07: Claude's sign-in said "Paste code here", he pasted, nothing
-    // came): a CLI that turned bracketed paste on gets xterm's paste wrapped in its markers, and Windows' pseudo-console drops them with the text.
-    // Keys always arrive - a code, a token, a password is one line; text of many lines keeps the paste
-    const line = pastedLine(e.clipboardData);
-    if (!files.length && line && !readOnly) { e.preventDefault(); e.stopPropagation(); send({ type: "in", data: line }); term.focus(); return; }
-    if (!files.length) return;
-    e.preventDefault();
-    try {
-      const paths = [];
-      for (const file of files) paths.push((await api.post(`/api/terminals/${sid}/image`, file,
-        { headers: { "Content-Type": file.type } })).data.path);
-      send({ type: "in", data: pastedImagePrompt(paths) });
-    } catch { /* leave the current prompt untouched when an upload is rejected */ }
-    term.focus();
-  };
-  el.addEventListener("paste", pasteImages, true);       // capture before xterm discards a file-only paste
+  // his paste, by every key and the right-click, and a pasted picture (terminalInput.wirePaste)
+  const unpaste = readOnly ? null : wirePaste({ term, el, send, upload: async (file) =>
+    (await api.post(`/api/terminals/${sid}/image`, file, { headers: { "Content-Type": file.type } })).data.path });
   // ...and the scrollbar only shows when there is genuinely something behind it: a TUI in the
   // alternate buffer scrolls ITSELF (the wheel is forwarded to it), so xterm's own bar would be
   // a full-height slider that drags nothing.
@@ -475,7 +458,7 @@ function liveSession(sid, readOnly) {
     if (disposed) return;
     disposed = true; s.alive = false; unbind(); unhold();
     clearTimeout(bail); cancelAnimationFrame(revealFrame); output.dispose();
-    el.removeEventListener("wheel", trap); el.removeEventListener("paste", pasteImages, true);
+    el.removeEventListener("wheel", trap); unpaste?.();
     input?.dispose(); d1.dispose(); d2.dispose(); ws.close(); term.dispose(); el.remove();
   };
   return s;

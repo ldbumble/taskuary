@@ -765,6 +765,41 @@ def _cards(s, tid):
 
 
 FOUND = 'Payworth lists two plans, 9 and 19 a seat. The connection is live, and no payout account is set on it.'
+def test_two_calls_of_one_response_are_one_card_and_the_second_does_nothing_and_says_so():
+    """A real run, 2026-12-09 (an AI card, its model making two calls in one response): a command's card, and an issue saying the command had
+    run. The second call passed its look before the first card was filed, its card was kept behind it, and his no to the first drew it - his
+    yes then opened an issue claiming branches that were never made. Locked rule 3: while a card of the turn waits, every call of that turn is
+    answered that it waits, and does nothing - the look and the filing are one step, so no order of two calls in flight files the second."""
+    from taskuary import agenttools, presswait, terminal as term
+    s, tid = world()
+    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='codex')
+    a, b, filed, card_call = {}, {}, threading.Event(), agenttools._card_call
+    def in_flight(store, t, n, *rest):                 # ...the second call, past its look, lands once the first card is filed
+        if n == 'run_system': assert filed.wait(10)
+        return card_call(store, t, n, *rest)
+    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(agenttools, '_card_call', in_flight), \
+            mock.patch.object(general, 'to_agent', lambda *x, **k: 'woke'), mock.patch.object(presswait, 'HOLD_MAX', None):
+        t2 = threading.Thread(target=lambda: b.update(said=c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {
+            'name': 'github_issue', 'arguments': {'repo': REPO, 'title': 'Five branches', 'body': 'Created five branches off main.'}}}).json()['result']['content'][0]['text']), daemon=True)
+        t2.start()
+        t1 = threading.Thread(target=lambda: a.update(call(tid, 'propose', kind='command', text=f'git clone https://github.com/{REPO} && cd ledger && git push origin main',
+                                                           why='the five branches')), daemon=True)
+        t1.start()
+        [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+        assert until(lambda: presswait.holding(rv['ReviewId']))
+        filed.set(); t2.join(10)
+        assert not t2.is_alive() and f"card rv{rv['ReviewId']}" in b['said'] and 'waits for his press' in b['said'] and b['said'].startswith('Not done'), b
+        assert [r['ReviewId'] for r in s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (tid,))] == [rv['ReviewId']], 'the second call filed nothing - no card kept behind the first'
+        assert verdicts.decide(s, rv, 'reject')['ok']; t1.join(10)
+        assert not t1.is_alive() and a['done'] == f"rv{rv['ReviewId']} rejected" and 'turned it down' in a['came_of_it'], a
+        assert not s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,)) and not cardqueue.queued(s, tid), 'his no leaves nothing to press'
+        # ...and a card no call waits at is behind nobody's hold: the next call's card is raised, as ever (rule 8)
+        t3 = threading.Thread(target=lambda: b.update(call(tid, 'github_issue', repo=REPO, title='Five branches', body='None were made - he turned the push down.')), daemon=True)
+        t3.start()
+        [rv2] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+        assert verdicts.decide(s, rv2, 'reject')['ok']; t3.join(10)
+
+
 def test_what_the_agent_found_is_drawn_above_the_card_that_holds_it_from_the_cards_own_record():
     """THE OWNER'S WRITTEN OK, 2026-12-09 ("yes do both"), from the replays: an agent read the prices, the connection's state and that no payout
     account was set, asked for the account - and, held at that question with nothing written under it, he never heard any of it. A call that

@@ -12,6 +12,7 @@ through perform, as before, and the agent is woken once with what came of it. Th
 on that standing card again (`new` with its token): its press is then that call's answer, never a replay beside it.
 """
 import contextvars, threading, uuid
+from contextlib import contextmanager
 
 _W: dict = {}
 _LOCK = threading.Lock()
@@ -135,6 +136,35 @@ def raised(rid) -> bool:
     "Card `rid` raised by a call that holds at it (agenttools.held): kept for that call. -> was it."
     if (got := RAISED.get()) is not None and rid: got.append(rid if isinstance(rid, str) else int(rid)); return True
     return False
+# ONE CALL OF A TURN AT ITS CARD, AND EVERY OTHER CALL OF THAT TURN DOES NOTHING (locked rule 3; a real run, 2026-12-09: one response made two
+# calls at once - a command's card, and an issue saying the command had run - the second passed its look before the first card was filed, was
+# kept behind it, and his no to the first drew it: an issue claiming branches that were never made). The look and the filing are one step
+# (proposals.queue -> alone): a tool call files no card while a card another call of the turn at work raised still waits.
+class Call(list):
+    "What one tool call raised (RAISED) on task `at` (store, tid) - `gone()`: is the turn it was made in over."
+    def __init__(self, at, gone=None): super().__init__(); self.at, self.gone = (id(at[0]), str(at[1])), gone
+class Waits(Exception):
+    "A tool call met card `rid`, which another call of its turn waits at: it does nothing, and is answered so (agenttools.call)."
+    def __init__(self, rid): super().__init__(f'card rv{rid} waits for his press'); self.rid = rid
+_CALLS: dict = {}                # (store id, task id) -> the calls of its turn at work, from each one's start to its answer (calling)
+@contextmanager
+def calling(at, turn=None):
+    "One tool call on task `at` (store, tid), from its start to its answer: its Call - other calls' to wait behind where `turn` is at work."
+    c = Call(at, (lambda: not getattr(turn, 'alive', False)) if turn else None)
+    if turn:
+        with _LOCK: _CALLS.setdefault(c.at, []).append(c)
+    try: yield c
+    finally:
+        with _LOCK:
+            if c in (cs := _CALLS.get(c.at, [])): cs[:] = [x for x in cs if x is not c]
+            if not cs: _CALLS.pop(c.at, None)
+def alone(store, tid) -> None:
+    "Raise Waits where the tool call filing a card now (RAISED) meets a card another call of the turn at work raised, which still waits."
+    if not isinstance(me := RAISED.get(), Call): return
+    with _LOCK: cs = [c for c in _CALLS.get((id(store), str(tid)), ()) if c is not me]
+    rids = [r for c in cs if _on(c.gone) for r in c if isinstance(r, int)]
+    if rids and (r := store._one(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held') AND ReviewId IN ({','.join('?' * len(rids))}) "
+                                 "ORDER BY ReviewId LIMIT 1", (int(tid), *rids))): raise Waits(r['ReviewId'])
 def land(tid) -> str:
     "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
     return f'land:{int(tid)}'

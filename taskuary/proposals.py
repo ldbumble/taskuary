@@ -1006,7 +1006,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
               f"finishing it: {'merge pull request #' + str(p.get('number')) if p['action'] == 'merge_pr' else trackers.words(p) if p['action'] == 'close_item' else 'close the issue it came from'}"
               if p.get('closeout') else p.get('title') or (f"{n} questions from the agent" if (n := len(asks_of(p))) > 1 else asks_of(p)[0]['question']) if p['action'] == ASKS       # ...its own heading: no act is proposed
               else f"the {'workflow asks' if actor == 'workflow' else 'agent proposes'} to {said}" + (f" - {cut(plain_text(p['why']), 200)}" if p.get('why') else ''))
-    rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then[:300] or None})
+    # ...A TOOL CALL FILES NO CARD WHILE ANOTHER CALL OF ITS TURN WAITS AT ONE (presswait.alone; locked rule 3): the look and the filing are one step
+    from . import presswait
+    with store.lock:
+        presswait.alone(store, task_id)
+        rid = store.add_review({'TaskId': task_id, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p), 'Reason': reason, 'NextStep': then[:300] or None})
     store.audit('review', rid, 'proposed', actor, detail={'action': p['action']})
     logger.info(f'task {task_id}: proposal queued - {p["action"]} (rv{rid})')
     return {'reviewId': rid, 'action': p['action']}

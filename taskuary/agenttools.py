@@ -720,32 +720,37 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         me = a[TYPED] if n == 'run_system' and isinstance(a, dict) and a.get(TYPED) else n
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             return answer(done=f'{me} - {usage(me)}', next=f'call {me} with what you need')
-        if n != 'end_turn' and (c := on_him(store, tid, n, a)):
-            return answer(not_done=f"{me} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
-                          next='what came of it is the answer of the call that raised it, or comes as your next turn')
+        if n != 'end_turn' and (c := on_him(store, tid, n, a)): return card_waits(me, c)
         was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
         from . import presswait
-        holds, tok = holder(store, tid, n), presswait.RAISED.set(raised := [])
-        go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
-        try:
-            try: out = go()
-            except Exception as e:
-                # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
-                # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
-                # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
-                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
-                if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
-                    raise ValueError(f'{failed(n, e, a)} {said}') from e
-                raised.clear(); out = go()
-            if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
-        except ValueError as e:
-            _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
-            raise
-        finally: presswait.RAISED.reset(tok)
-        # ...and an act refused before it is made good by it, as the tick after it reads (makes_good): one rule, said the same at the turn's end
-        if (ref := _REFUSED.get((id(store), str(tid)))): [ref.pop(k, None) for k in [n, *(k for k in list(ref) if makes_good(n) and acts(k))]]
-        if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
-        return answered(out) if was is None else pictured(store, tid, out, was)
+        with presswait.calling((store, tid), holds := holder(store, tid, n)) as raised:
+            tok = presswait.RAISED.set(raised)
+            go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
+            try:
+                try: out = go()
+                except Exception as e:
+                    # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
+                    # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
+                    # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
+                    if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
+                    if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
+                        raise ValueError(f'{failed(n, e, a)} {said}') from e
+                    raised.clear(); out = go()
+                if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
+            # ...A CALL IN FLIGHT AS ANOTHER OF ITS TURN FILED ITS CARD files none and does nothing (presswait.alone): said as on_him says it
+            except presswait.Waits as w: return card_waits(me, front(store, tid) or {'id': f'rv{w.rid}', 'what': ''})
+            except ValueError as e:
+                _REFUSED.setdefault((id(store), str(tid)), {})[n] = (time.time(), ' '.join(str(e).removeprefix(NOT_DONE).split()))
+                raise
+            finally: presswait.RAISED.reset(tok)
+            # ...and an act refused before it is made good by it, as the tick after it reads (makes_good): one rule, said the same at the turn's end
+            if (ref := _REFUSED.get((id(store), str(tid)))): [ref.pop(k, None) for k in [n, *(k for k in list(ref) if makes_good(n) and acts(k))]]
+            if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
+            return answered(out) if was is None else pictured(store, tid, out, was)
+def card_waits(me: str, c: dict) -> str:
+    "The one answer of a call made while card `c` waits for his press: nothing of it was done."
+    return answer(not_done=f"{me} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
+                  next='what came of it is the answer of the call that raised it, or comes as your next turn')
 
 
 # A CALL THAT PUTS SOMETHING TO HIM WAITS FOR HIM (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
@@ -761,8 +766,9 @@ def on_him(store, tid, name: str, args=None):
     WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): the card in front of the line holds every call - a read, a file shown, a command,
     a page - which is answered that the card waits and does nothing. Only a call about its cards goes on (ON_CARDS): a card, kept behind the one
     that waits and drawn at the foot once that is settled (cardqueue.state; locked rule 8: every card queues), a take-back, a tick held at its
-    card, and the turn's end, kept and drawn nothing - a question waits like the rest (locked rule 4: no card waits beside one). On a road whose calls
-    block it is never met - Codex among them, its tools called directly (harness.DIRECT)."""
+    card, and the turn's end, kept and drawn nothing - a question waits like the rest (locked rule 4: no card waits beside one). A card held by
+    a call of the turn at work lets no other call of that turn file one behind it (presswait.alone, at the filing): two calls of one response
+    meet it on every road, Codex among them."""
     takes_back = isinstance(args, dict) and bool(args.get('withdraw'))       # ...a question taken back is a take-back (ask_owner withdraw)
     return None if name in ON_CARDS or takes_back or TOOLS.get(name, ('',))[0] == 'propose' else front(store, tid)
 def front(store, tid):

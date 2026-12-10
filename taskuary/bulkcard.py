@@ -164,18 +164,13 @@ def _said(v: dict | None, why: str) -> str:
 
 
 def told(store, key: str, st: dict, actor: str = 'owner') -> str:
-    "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line."
-    from . import general
-    def heard(how):
-        for rid in st.get('rows', {}): store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': st['tid'], 'how': how, 'batch': key})
-    # ...an event on the task (general.to_agent -> events.note), with each card's own state beside it (events.card)
+    """The whole run is one fact on its task (events.note), told once. A run a call of its agent waits on is that call's answer, its rows'
+    events (agenttools.held); one whose call is gone wakes its agent once, by the one wake for such a press (general.wake_on_press)."""
+    from . import events, general, presswait
     if not st.get('tid'): return ''
-    # ...WOKEN ONLY WHERE SOMETHING FAILED OR ITS CARD NAMES A NEXT STEP (the owner, 2026-11-25: his approval "sends it without further
-    # triggering the agent unless it fails of course or there are next steps") - general.approved's rule; else it is said in its next turn
-    from . import card, events, presswait
     rs = rows(store, key)
-    # ...and a run a call of its agent waits on is that call's answer, its rows' events (agenttools.held): said, never a wake
     if any(presswait.holding(r['ReviewId']) for r in rs): return ''
-    if not any(v not in ('ok', 'left') for v in st.get('rows', {}).values()) and not any(card.carries_on(r, store) for r in rs):
-        events.note(store, int(st['tid']), summary(store, key, st)); return ''
-    return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard)
+    events.note(store, int(st['tid']), summary(store, key, st))
+    if (how := next((h for r in rs if (h := general.wake_on_press(store, int(st['tid']), r['ReviewId']))), '')):
+        for rid in st.get('rows', {}): store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': st['tid'], 'how': how, 'batch': key})
+    return how

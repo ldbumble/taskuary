@@ -486,3 +486,12 @@ test("a turn still writing holds back the table its words end in, and draws it w
   assert.equal(whole("Here it is.\n\n### By month", true), "Here it is.", "a heading the words end in is not drawn until what is under it is known");
   assert.equal(whole("Here it is.\n\n### By month\n\n| Month |", true), "Here it is.");
 });
+
+// A CHAT STORED BEFORE THE AGENT'S OWN LOOP RAN THE TURN may hold an `mcp__taskuary__end_turn` call and a `summary` on its turn: neither is drawn
+test("an old turn's end_turn call and its summary are not drawn", async () => {
+  const { turnParts, eventsOf, turnSteps, foldShown } = await import("../src/chatStream.js");
+  const t = { id: "t:1", kind: "turn", state: "done", summary: { about: "Erin asked for the totals.", did: "Sent them.", nothing_left: true },
+    steps: [{ k: "said", id: "s:1", text: "The totals are in the sheet." }, { k: "tool", id: "s:2", name: "mcp__taskuary__end_turn", args: { did: "Sent them.", nothing_left: true }, output: "ok", status: "completed" }] };
+  const parts = foldShown(turnParts(eventsOf(turnSteps(t), false), { live: false }));
+  assert.deepEqual(parts.map((p) => [p.type, p.text]), [["said", "The totals are in the sheet."]]);
+});

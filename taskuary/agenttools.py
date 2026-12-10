@@ -1138,7 +1138,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     # ...an email's to-do IS the line it fills (`slot` folded into `todo`, the card-tool design 2026-11-27; `slot` still read for a saved session)
     if todo and name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and not args.get('slot'): args = {**args, 'slot': str(todo).strip().strip('[]')}
     try:
-        with (card.raising(store, tid, None, todo, found, sources) if cards else contextlib.nullcontext()):
+        with (card.raising(store, tid, todo, found, sources) if cards else contextlib.nullcontext()):
             if raises and isinstance((args or {}).get('items'), list):
                 from . import chatlog
                 with chatlog.filing(store, tid): out = _many(store, tid, name, args, doors)
@@ -1170,9 +1170,9 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
 # by its own door, as one call would; the rows share one Batch, which the line of cards and the chat hold as ONE card with one press
 ITEMS = {'type': 'array', 'items': {'type': 'object'},
          'description': "one act for many: each item this tool's fields, those beside it shared - ONE card, one press"}
-# ...on the one review tool (an email, a post, a close, a SQL write, an API call) - an invite answers one meeting, the landing question is one
-# per checkout
-TOOLS['propose'][2]['properties']['items'] = ITEMS
+# ...on every tool that raises a card for his press (an email, a post, a close, a SQL write, an invite, a share), as on a connection's own (systemtools)
+for _t in TOOLS.values():
+    if _t[0] == 'propose': _t[2]['properties']['items'] = ITEMS
 TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
                                                  'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex woke at every Send to tick a box and say it went): the press's record is
@@ -1449,8 +1449,8 @@ def _searched(one, q: str) -> tuple:
 
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
-    # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
-    if typed and isinstance(a.get('items'), list) and __import__('taskuary.systemtools', fromlist=['writes']).writes(typed): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
+    # ...and a write to many (`items`: its tool's, systemtools.taken, or run_system's own) is propose's one list card, each item filed by propose's own door (_many)
+    if isinstance(a.get('items'), list) and __import__('taskuary.systemtools', fromlist=['writes']).writes(str(typed or a.get('type'))): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
     r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
     r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
     # ...A WRITE IS THE CARD propose RAISES, ON ITS ROAD (the design audit, 2026-11-27: run_system filed the same card around propose's rules -

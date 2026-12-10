@@ -229,7 +229,7 @@ def tool_of(tc: dict) -> dict:
 
 _LEAD = ('command', 'file_path', 'path', 'url', 'query', 'pattern', 'title', 'subject', 'name', 'description', 'prompt')
 def call_words(name, args=None) -> str:
-    """A TOOL CALL IN PLAIN WORDS - the one naming every card, line and record of a call uses (walk 35: "Mcp__taskuary__end_turn {"name": ...}"
+    """A TOOL CALL IN PLAIN WORDS - the one naming every card, line and record of a call uses (walk 35: "Mcp__taskuary__... {"name": ...}"
     titled a card): a shell line is the line it runs; any other call its tool's own name in words, the server it is on where that is not
     Taskuary's, and the one field a person reads first - a draft by what it is - never its raw arguments."""
     import re
@@ -436,7 +436,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
             finally: line.release()
         def later(gone):
             with agenttools.deciding(st, tid, gone):
-                out = acp.pick(params.get('options'), False) if _front(st, tid) else decide(params)
+                out = acp.pick(params.get('options'), False) if gone() or _front(st, tid) else decide(params)
             return out.run(gone) if isinstance(out, acp.Later) else out
         return acp.Later(later)
     def decide(params):

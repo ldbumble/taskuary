@@ -146,7 +146,7 @@ def brief(defn: dict, trigger: str, when: str, context: dict = None) -> str:
     if defn.get('steps'): lines.append('STEPS (the saved skill):\n' + defn['steps'].strip())
     # ...AND NO RULE OF THE CODE'S (his live app, 2026-11-25: a routine for posts on X, Reddit and LinkedIn, LinkedIn alone named, was told
     # it "may write to the connected systems this workflow names ... anything outside them waits for the owner", and its "Say --done with
-    # your result" - a command gone since end_turn - and it wrote three posts as prose, no card to press). What an act may do is the gates':
+    # your result" - a command long gone - and it wrote three posts as prose, no card to press). What an act may do is the gates':
     # every one waits as a card for his press, whatever this brief says. The run is told the routine's own words and its facts
     # the sign-in the owner typed by hand on an earlier run is in the profile this browser restores
     # (browserview.RESTORE_KEY), so the job starts signed in for as long as the site lets it

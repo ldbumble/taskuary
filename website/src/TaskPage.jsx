@@ -2305,7 +2305,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     return () => window.removeEventListener("tq-agent-ask", on);
   });
   // THE CHAT'S CARDS - the hand-off, a failed write-up, the invite, the emails owed, the draft and the drafts beside it with their Sends, what
-  // went out, the proposals - drawn once, in the agent's newest summary (AgentSummary's Next steps) or under the chat's thread
+  // went out, the proposals - drawn once, under the chat's thread
   // ...an act with its card (a post, a tracker comment) is drawn in the turn that set it up (GeneralWorkspace, ActionCard) - never here again
   // ...EVERY REVIEW IS ONE CARD FROM ONE PRODUCER (cardNodes; the owner, 2026-12-06: one card, one producer - eight lists each made nodes of a
   // review by a test of their own, and one the page's two reads disagreed on for a beat stood twice): what it is - a turn's held steps as one

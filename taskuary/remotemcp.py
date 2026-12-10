@@ -103,9 +103,12 @@ def rpc(store, tid: int, t: str, m, run) -> dict | None:
         except (oauth.OAuthError, RuntimeError, OSError, ValueError) as e: return no(-32002, f'{name}: {e}')
         except Exception as e: return no(-32002, f'{name} did not list its tools ({str(e)[:200]})')
     if meth != 'tools/call': return no(-32601, f'{meth} is not served here')
-    if (w := agenttools.on_him(store, tid, 'run_system')):
-        return said(agenttools.answer(not_done=f"{p.get('name')} - not done: card {w['id']} ({w['what'] or 'a card'}) waits for his press",
-                                      next='what came of it is the answer of the call that raised it, or comes as your next turn'), True)
+    # ...a call made while a card of its task waits, waits at the call, then is decided on its own (agenttools.wait_turn)
+    holds = agenttools.holder(store, tid, 'run_system')
+    agenttools.wait_turn(store, tid, (lambda: not holds.alive) if holds else None)
+    if (w := agenttools.front(store, tid)):
+        return said(agenttools.answer(not_done=f"{p.get('name')} - not run: card {w['id']} ({w['what'] or 'a card'}) still waits for his press",
+                                      next='call it again once he has settled it'), True)
     try: connection(store, c['ConnectorId'])            # ...a sign-in that lapsed and would not renew is said with its fix, never made his card
     except oauth.OAuthError as e: return said(agenttools.answer(not_done=f"{p.get('name')} - not run: {e}", next=f'his press of Sign in on its card (Connections -> {name}) signs Taskuary in again'), True)
     try: r = run({'type': 'mcp', 'connector_id': c['ConnectorId'], 'tool': str(p.get('name') or ''), 'tool_args': p.get('arguments') or {}, 'task_id': tid})

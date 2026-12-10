@@ -1,7 +1,6 @@
 # gap-small: gap 9's small ones and the dead-code list (2026-12-10)
 
 Base `origin/card-row` at `b4d28ce8e`. Net without the built page: 20 files, +166 -211. Three of five items done; (a) and (b) are NOT built.
-
 ## Fixed
 - **(c) Trust starts the agent or says why, by one road.** `server._trust_start` is the one answer for the task pressed and for every
   other task the trust released: how it started, or one line of what the press changed and what still holds the task. A press that left
@@ -33,11 +32,9 @@ Base `origin/card-row` at `b4d28ce8e`. Net without the built page: 20 files, +16
 - `flowBreaks`, `forgetStatuses`: test-only, in files gap-page rewrites (`chatStream.js`, `basicFlow.test.mjs`); left to that branch.
 - `cardrow.boot`: no longer a duplicate (the store's constructor stopped marking boots in `b4d28ce8e`). `browserview.HINT`: already gone.
   `bulkcard.BOOT`: gap-bulk's.
-- The stranger floor (`gate._floor`) still reads the door and the wall in its own order (its floor check sits between them).
 
 ## Tests
 - Touched modules: trust, stranger, phone, origin, acp road and coding, shell gate, presspolicy, approval corpus, browser gate, api, road
   conformance, run-another - pass. Website: 2154 pass, built, `taskuary/web` committed.
 - `tests/contract` + lock + invariants: 1091 pass; `test_card_invariants` seed 16 fails (I3, header working over `cardrow.waiting=r:4`)
-  - on `origin/card-row` unchanged too. Seed 15 failed once under `-n 4` and passes alone.
-- `tests/test_chatservers.py::MattermostTests::test_the_window_is_milliseconds...` failed once; not checked against the base.
+  - on `origin/card-row` unchanged too; seed 15 failed once under `-n 4`, passes alone. One Mattermost window test failed once, unchecked.

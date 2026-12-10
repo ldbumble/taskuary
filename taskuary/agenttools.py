@@ -1277,7 +1277,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if len(items) > 500: raise ValueError(f'{len(items)} items is past what one card holds (500) - split them, or narrow the list')
     key, top = bulkcard.new_key(), (store._one('SELECT MAX(ReviewId) AS m FROM review') or {}).get('m') or 0
     said_top = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
-    refused, went, held, mine, says, roads, tags = [], [], [], [], [], [], {}
+    refused, went, held, mine, says, roads, tags, came = [], [], [], [], [], [], {}, AS_TYPED.get()
     # ...AN ACT WHOSE PRESS NEEDS ITS AGENT AFTER IT IS ITS OWN CARD (cardqueue.needs_agent; the owner's written OK, 2026-12-04): the acts that
     # finish on the card are filed first - they are the set - and each one his press hands on is filed after them, its own card queued behind
     from . import cardqueue, proposals
@@ -1289,7 +1289,9 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
         # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
         tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
         try: out = _call(store, tid, name, {**base, **it}, doors)
-        except Exception as e: refused.append(f'{tag}: {failed(name, e, {**base, **it})}'); continue
+        # ...its step the call of the tool it came in as - a system's own (AS_TYPED), as that tool's one call is answered
+        except Exception as e:
+            refused.append(f"{tag}: {failed('run_system', e, {k: v for k, v in {**base, **it}.items() if k != 'kind'}) if came else failed(name, e, {**base, **it})}"); continue
         # ...a door that answers {ok: false, why} filed nothing either: the item was dropped unsaid, and an all-refused run read "ONE card"
         try: got = out if isinstance(out, dict) else json.loads(out.body if hasattr(out, 'body') else out)
         except (TypeError, ValueError): got = None
@@ -1325,7 +1327,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
             store._exec("DELETE FROM comment WHERE TaskId=? AND CommentId>? AND ActorType='agent'", (int(tid), said_top))
         return _j({'ok': False, 'why': f"nothing was raised - {len(refused)} of the {len(items)} in this set {'was' if len(refused) == 1 else 'were'} refused: "
                                        + ' | '.join(one_line(x) for x in refused),
-                   'fix': f'fix each one named and call {name} again with the whole set: it stands as one card', 'refused': refused})
+                   'fix': f'fix each one named and call {came or name} again with the whole set: it stands as one card', 'refused': refused})
     stand = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending' AND ReviewId IN ({','.join('?' * len(mine))})",
                                                 (int(tid), *mine))] if mine else []
     mine = [r for r in stand if r > top]
@@ -1521,6 +1523,8 @@ def _end_check(store, tid: int, cb, doors: dict, skip=()) -> str:
 
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
+    # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
+    if typed and isinstance(a.get('items'), list) and __import__('taskuary.systemtools', fromlist=['writes']).writes(typed): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
     r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
     r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
     # ...A WRITE IS THE CARD propose RAISES, ON ITS ROAD (the design audit, 2026-11-27: run_system filed the same card around propose's rules -

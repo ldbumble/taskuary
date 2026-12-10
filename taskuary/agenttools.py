@@ -725,8 +725,13 @@ def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
     was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
     from . import presswait
-    tok = presswait.RAISED.set(raised := [])
+    tok = presswait.RAISED.set(raised := presswait.Holds() if holds else [])
     go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
+    try: return _held_at(store, tid, n, a, holds, raised, go, tok, was)
+    finally: presswait.let_go(raised)
+def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
+    "_in_line's call made (`go`) and waited at the cards it raised (`raised`), answered with what came of them."
+    from . import presswait
     try:
         try: out = go()
         except Exception as e:
@@ -736,7 +741,7 @@ def _in_line(store, tid, n, a, doors, skip, holds) -> str:
             if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
             if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
                 raise ValueError(f'{failed(n, e, a)} {said}') from e
-            raised.clear(); out = go()
+            presswait.let_go(raised); raised.clear(); out = go()
         if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
     finally: presswait.RAISED.reset(tok)
     if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that

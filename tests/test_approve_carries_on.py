@@ -656,6 +656,24 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         [n] = self.s.waiting_notes(self.tid)
         self.assertIn(words(self.s, self.rid), n['Note']); self.assertEqual(events.take(self.s, self.tid)[0], '', 'told once')
 
+    def test_a_press_that_lands_before_the_raising_call_holds_is_still_that_calls_answer(self):
+        """The black-box spec, 2026-12-10 (a coding session): his press landed between the card's filing and the call's own hold beginning,
+        found no call waiting, and woke the agent with what the call was then answered - told twice, a turn begun by itself. A call that
+        will hold waits at its card from its filing; one that will not (no turn at work) never does."""
+        from taskuary import presswait
+        for holds, kind in ((True, presswait.Holds), (False, list)):
+            tok = presswait.RAISED.set(mine := kind())
+            try:
+                self.assertTrue(presswait.raised(self.rid)); self.assertEqual(presswait.holding(self.rid), holds)
+                with mock.patch.object(general, 'to_agent') as woke, mock.patch.object(verdicts, 'context_moved', return_value=(False, None)), \
+                     mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}), \
+                     mock.patch('taskuary.outbound.send_block', return_value=''):
+                    if holds:
+                        out = verdicts.decide(self.s, self.s.get_review(self.rid), 'approve')
+                        self.assertTrue(out.get('ok'), out); woke.assert_not_called()
+            finally: presswait.RAISED.reset(tok); presswait.let_go(mine)
+            self.assertFalse(presswait.holding(self.rid), 'the call over, nothing waits at its card for it')
+
     def test_a_call_held_at_a_reply_whose_send_failed_is_let_go_at_once_with_why(self):
         """The real-AI walk, 2026-12-08: the agent's propose was held at its reply card; his Send was refused by the channel, the card kept its
         error and its Send again - and the call stayed held, the turn "working" for eight minutes, nobody told (locked rule 2: what cannot

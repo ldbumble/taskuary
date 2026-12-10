@@ -596,11 +596,12 @@ def test_a_thread_joining_under_a_card_that_waits_arrives_as_every_input_its_his
 def test_a_thread_joined_line_a_log_still_holds_becomes_the_arrival_it_stood_for_in_its_place():
     "The road the owner's 2026-12-02 ruling deleted left \"<name>'s thread joined\" rows in kept logs: each is its newest message, the rest its chain."
     s, tid = world()
-    mids = [s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
-                           'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'}) for i in range(2)]
-    chatlog.put(s, tid, 'line', 'l-1', {'text': 'Check what Ray sent', 'at': 100.0})
-    at = chatlog.put(s, tid, 'arrival', f'j:{mids[1]}', {'thread': {'name': 'Ray Colton', 'n': 2, 'earlier': 2, 'mids': mids},
-                                                          'head': "Ray Colton's thread joined (2 messages, 2 earlier)", 'who': 'Ray Colton', 'words': ''})
+    with chatlog.filing(s, tid):      # ...as the kept log held it: its line written before any pass put those messages in on their own
+        mids = [s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
+                               'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'}) for i in range(2)]
+        chatlog.put(s, tid, 'line', 'l-1', {'text': 'Check what Ray sent', 'at': 100.0})
+        at = chatlog.put(s, tid, 'arrival', f'j:{mids[1]}', {'thread': {'name': 'Ray Colton', 'n': 2, 'earlier': 2, 'mids': mids},
+                                                              'head': "Ray Colton's thread joined (2 messages, 2 earlier)", 'who': 'Ray Colton', 'words': ''})
     came = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival']
     assert [(x['id'], x.get('head'), [e['mid'] for e in x['earlier']]) for x in came] == [(f'm:{mids[1]}', None, mids[:1])], came
     assert s._rows('SELECT Id FROM chatlog WHERE Key=?', (f'm:{mids[1]}',))[0]['Id'] == at, 'in its place'
@@ -758,13 +759,13 @@ def test_the_held_step_of_a_cards_browser_road_is_drawn_on_that_card_as_its_next
 
 
 def one_call(s, tid, acts) -> list:
-    "The acts one call raised together (its `items`): their rows share a Batch, as agenttools files them - one card."
-    from taskuary import bulkcard
+    "The posts one call raised together (its `networks`): their rows share a Batch and read as tabs, as agenttools._many files them - one card."
+    from taskuary import bulkcard, cardrow
     key, ids = bulkcard.new_key(), []
     with chatlog.filing(s, tid):
         for p in acts:
             ids.append(s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'the post you asked for', 'DraftText': json.dumps(p)}))
-            s._exec('UPDATE review SET Batch=? WHERE ReviewId=?', (key, ids[-1]))
+            s._exec('UPDATE review SET Batch=?, Form=? WHERE ReviewId=?', (key, cardrow.TABS, ids[-1]))
     return ids
 
 

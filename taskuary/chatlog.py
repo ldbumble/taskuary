@@ -1385,11 +1385,14 @@ def _chain(store, ms: list, foot: float) -> list:
 
 def _unjoin(store, tid: int, rows: list) -> None:
     """A "<name>'s thread joined" line a log still holds (the road the owner's 2026-12-02 ruling deleted) becomes the arrival it stood for, in its
-    place: its newest message, the rest its chain - one whose messages have all left the task goes."""
+    place: its newest message, the rest its chain - one whose messages have all left the task goes. EACH MESSAGE IS IN THE CHAT ONCE: one the
+    log already holds on its own (a pass wrote it in before the line was turned - the row's new key was taken, and every read of the task
+    failed on it) is not the row's to say again, and a row with none left goes."""
     from .conversation import _mail
     ms = {x['MessageId']: x for x in _mail(store, tid)}
     for r in rows:
-        got = [ms[m] for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or [] if m in ms]
+        have = mail_in(store, tid)                             # ...read per row: the row before this one may have just become one of them
+        got = [ms[m] for m in (json.loads(r['Body'] or '{}').get('thread') or {}).get('mids') or [] if m in ms and f'm:{m}' not in have]
         if not got: forget(store, tid, r['Key']); continue
         (x, b), = _chain(store, got, float('inf'))
         with store.lock:

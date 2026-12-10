@@ -607,6 +607,26 @@ def test_a_thread_joined_line_a_log_still_holds_becomes_the_arrival_it_stood_for
     assert s._rows('SELECT Id FROM chatlog WHERE Key=?', (f'm:{mids[1]}',))[0]['Id'] == at, 'in its place'
 
 
+def test_a_thread_joined_line_whose_message_the_log_also_holds_on_its_own_is_never_that_message_twice():
+    """A kept log that holds the "thread joined" row AND the arrival of the message it stands for (a pass wrote the message in on its own
+    before the line was turned): the row cannot take a key the log already holds - every read of the task failed on it. Each message is in
+    the chat once: the row becomes what the chat does not hold yet, and one with nothing left to say goes."""
+    s, tid = world()
+    with chatlog.filing(s, tid):
+        mids = [s.add_message({'TaskId': tid, 'ExternalId': f'ray-{i}', 'Channel': 'email', 'FromName': 'Ray Colton', 'FromEmail': 'ray@northwind.example',
+                               'ToEmail': 'alex@northwind.example', 'Subject': 'Ledger totals', 'BodyText': f'Ledger note {i}. Ray', 'Status': 'routed'}) for i in range(3)]
+        chatlog.put(s, tid, 'line', 'l-1', {'text': 'Check what Ray sent', 'at': 100.0})
+        join = lambda ms: {'thread': {'name': 'Ray Colton', 'n': len(ms), 'earlier': len(ms), 'mids': ms}, 'head': "Ray Colton's thread joined", 'who': 'Ray Colton', 'words': ''}
+        at = chatlog.put(s, tid, 'arrival', f'j:{mids[1]}', join(mids[:2]))
+        chatlog.put(s, tid, 'arrival', f'm:{mids[1]}', {'mid': mids[1], 'who': 'Ray Colton', 'words': 'Ledger note 1. Ray'})
+        chatlog.put(s, tid, 'arrival', f'm:{mids[2]}', {'mid': mids[2], 'who': 'Ray Colton', 'words': 'Ledger note 2. Ray'})
+        chatlog.put(s, tid, 'arrival', f'j:{mids[2]}', join(mids[1:]))
+    came = [x for x in chatlog.read(s, tid)['items'] if x['kind'] == 'arrival']
+    assert sorted(x['id'] for x in came) == sorted(f'm:{m}' for m in mids) and not any(x.get('head') or x.get('earlier') for x in came), came
+    assert s._rows('SELECT Id FROM chatlog WHERE Key=?', (f'm:{mids[0]}',))[0]['Id'] == at, 'what the chat did not hold, in the row\'s place'
+    assert not s._rows("SELECT 1 FROM chatlog WHERE TaskId=? AND Key LIKE 'j:%'", (tid,)), 'and the row with nothing left to say is gone'
+
+
 def _rv(s, tid, mid=None, act=None, text='Hi Gail, you are invited. Alex'):
     import json
     if act: return s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': f'held before it ran: {act}',

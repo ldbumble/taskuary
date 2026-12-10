@@ -712,6 +712,22 @@ def _post_with_closeout(store, closeout: dict, reply: dict, text: str, actor: st
 
 
 # ...ONE OF A BULK CARD'S ROWS (bulkcard.run): its agent hears the whole run once, at its end - never once a row
+def settle(store, rid, status, final, by, note=None, **kw) -> bool:
+    """A CARD SETTLED BY NO PRESS ON IT - set aside, replaced, taken back, ended upstream, its task closed or folded away - BY THE PRESS'S OWN
+    RULE (_pressed), in one write: its review decided (store.decide_review, as given), the call held at it answered with why, and where none
+    waits its row reads answered. Nobody is woken: what came of it is its card's event, heard with its agent's next turn. -> was it decided."""
+    from . import card, cardrow, presswait, proposals
+    with store.one_write():
+        if not store.decide_review(rid, status, final, by, note, **kw): return False
+        if not (tid := (rv := store.get_review(rid) or {}).get('TaskId')): return True
+        # ...a hook's held step waits on its card's token, which only a release ends (presswait.wait: a close, a fold or an upstream end left
+        # it waiting at a decided card for good); an agent's own call reads the store as it stands (presswait.hold)
+        why = proposals.passed_why(store, rv) if proposals.passed(rv) or card.closed_with(rv) else note
+        presswait.release(proposals._draft(rv).get('wait'), presswait.DISMISSED, why or 'the chat moved past its card')
+        if not presswait.holding(rid, (store, tid)): cardrow.answer(store, tid, rid)
+    return True
+
+
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 

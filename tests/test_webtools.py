@@ -1,3 +1,4 @@
+import pytest
 """The web and the browser as Taskuary's own tools (webtools.py): a page read as text, the search road, the `browser` tool's acts."""
 import json, threading, unittest
 from pathlib import Path
@@ -110,23 +111,43 @@ class NoPageOpenTests(unittest.TestCase):
 
 def test_a_hipaa_cards_search_that_fails_is_said_with_why_and_the_way_on_never_searched_past_the_card():
     """The owner, 2026-12-10: on a HIPAA card the search is the card's own scrubbed one. Where it fails, the words never go to a connected
-    search card nor to a public results page - the tool says not done, the card's own reason, and the way on. Any other card falls back as before."""
-    from taskuary import agenttools
+    search card nor to a public results page - the tool says not done, the card's own reason, and the way on. Any other card falls back as before.
+    ...BY EVERY DOOR, AND WITH NO CALLER TELLING IT SO (the review, 2026-12-10: the stop hung on a `kind` its caller handed in - a caller that
+    did not know the task's card, a results page fetched, a search card called by its own tool, and a card's Codex started with no card named
+    each went past it). The one answer that was there (suggest.hipaa) is asked at each door."""
+    from taskuary import agenttools, harness
     s = MemoryStore()
     s.save_connector({'Type': 'brave_search', 'Name': 'Search', 'Active': 1, 'Secret': 'k'}, 't')
     def spent(q): raise RuntimeError("HIPAA AI's monthly budget is used up - it answers again when the budget resets or is raised")
     brain, system, fetch = mock.Mock(search=spent), mock.Mock(return_value='card results'), mock.Mock(return_value='PAGE x\nresults')
+    # ...no HIPAA card on: its search card, and with none the results page, as before
+    assert webtools.search(s, 1, 'copper', brain, system, fetch) == 'card results'
+    assert webtools.search(MemoryStore(), 1, 'copper', brain, system, fetch) == 'PAGE x\nresults'
+    assert fetch.call_args[0][0].startswith(webtools.SEARCH_PAGE)
+    system.reset_mock(); fetch.reset_mock()
+    cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'Active': 1, 'Secret': 'k'}, 't')
     for b, why in ((brain, 'monthly budget is used up'), (None, 'no web search of its own')):
-        try: webtools.search(s, 1, 'copper price per pound', b, system, fetch, 'hipaa_ai'); raise AssertionError('it answered as if it had searched')
+        try: webtools.search(s, 1, 'copper price per pound', b, system, fetch); raise AssertionError('it answered as if it had searched')
         except ValueError as e: said = agenttools.failed('web_search', e, {'query': 'copper price per pound'})
         assert said.startswith(agenttools.NOT_DONE) and why in said, said
         step = said.split(agenttools.NEXT_STEP, 1)[1]
-        assert 'model' in step and 'search service' in step and 'browser' in step, said
+        assert 'model' in step and 'browser' in step, said
     system.assert_not_called(); fetch.assert_not_called()
-    # ...and another card is unchanged: its search card, and with none the results page
-    assert webtools.search(s, 1, 'copper', brain, system, fetch, 'openrouter') == 'card results'
-    assert webtools.search(MemoryStore(), 1, 'copper', brain, system, fetch) == 'PAGE x\nresults'
-    assert fetch.call_args[0][0].startswith(webtools.SEARCH_PAGE)
+    # ...a results page is not fetched for it, whoever asks
+    with mock.patch('taskuary.linkdocs.read', side_effect=AssertionError('the words left for a results page')) as read:
+        with pytest.raises(ValueError, match='nothing was searched'): webtools.fetch(s, {'url': webtools.SEARCH_PAGE + 'copper+price'})
+    # ...and a search card called by its own tool, or through run_system, is not asked
+    ran = mock.Mock(return_value={'ok': True, 'headline': 'x', 'output': 'card results'})
+    tid = s.create_task({'Title': 'look something up'}, 't')
+    for name, a in (('run_system', {'type': 'brave_search', 'query': 'copper price'}), ('run_system', {'type': 'tavily', 'query': 'copper price'})):
+        with pytest.raises(ValueError, match='nothing was searched'): agenttools.call(s, tid, name, a, {'tool_run': ran})
+    ran.assert_not_called()
+    # ...and a Codex started for a task whose road is a card never searches live, with no card handed in
+    s.save_session(tid, f'connector:{cid}', 'hydrogen', '', 'k')
+    with mock.patch.object(harness, '_task_card', return_value={'ConnectorId': cid, 'Type': 'hipaa_ai'}):
+        assert 'web_search="disabled"' in agenttools.session_args(s, 'codex', tid) and 'web_search="live"' not in agenttools.session_args(s, 'codex', tid)
+    assert 'web_search="live"' in agenttools.session_args(s, 'codex', s.create_task({'Title': 'his own Codex'}, 't')), 'his own sign-in searches itself, as before'
+    assert not hasattr(webtools, 'OWN_SEARCH_ONLY'), 'one answer to "is this HIPAA" (suggest.hipaa)'
 
 
 def test_a_search_engine_page_read_as_the_fallback_is_its_results_never_its_menu():

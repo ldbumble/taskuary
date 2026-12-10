@@ -313,7 +313,6 @@ def _task_card(store, tid) -> dict | None:
 
 
 def on_card(store, tid) -> bool: return _task_card(store, tid) is not None
-def card_type(store, tid) -> str: return str((_task_card(store, tid) or {}).get('Type') or '')
 
 
 def searcher(store, tid):

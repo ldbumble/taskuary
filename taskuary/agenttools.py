@@ -1605,6 +1605,9 @@ def _searched(one, q: str) -> tuple:
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
+    from . import webtools
+    # ...and a search card is no way round the HIPAA card's own scrubbed search, by its own tool or by run_system (webtools.hipaa_only)
+    if a.get('type') in webtools.SEARCHERS: webtools.hipaa_only(store, f"{a['type']} was not asked")
     if typed and isinstance(a.get('items'), list) and __import__('taskuary.systemtools', fromlist=['writes']).writes(typed): return _card_call(store, tid, 'propose', {**a, 'kind': 'system'}, doors, skip)
     r = doors['tool_run']({**a, 'task_id': tid, '_hand': True})
     r = json.loads(r.body) if hasattr(r, 'body') else r                 # a 202 (queued) comes back as a response
@@ -1811,7 +1814,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         qs = list(dict.fromkeys(q for q in [str(a.get('query') or '').strip(), *(str(x).strip() for x in a.get('queries') or [])] if q))[:6]
         if not qs: raise ValueError(wrong(name, '`query` was not given', a, 'query'))
         one = lambda q: webtools.search(store, tid, q, harness.searcher(store, tid), lambda x: _call(store, tid, 'run_system', x, doors, skip),
-                                        lambda u: webtools.fetch(store, {'url': u}), harness.card_type(store, tid))
+                                        lambda u: webtools.fetch(store, {'url': u}))
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
@@ -2809,7 +2812,8 @@ def session_args(store, cli: str, task_id, argv: list = (), card=None) -> list:
     """What a TRUSTED session on `cli` is launched with: Taskuary's server added, and the owner's own MCP tools that send left out
     (sendfilter) - unless its own --settings carry the gate (hooks.carries_gate), where each call of one is his card instead. Claude and Codex today; every other CLI keeps today's shell verbs until its flags are proven. Never for a stranger's
     session (its own reviewer mode and --strict-mcp-config), and never twice.
-    ...and a Codex is told whether the web is its own to search - `card`, the AI card whose harness it is, where it is not (harness.own_search)."""
+    ...and a Codex is told whether the web is its own to search - `card`, the AI card whose harness it is, where it is not (harness.own_search);
+    with none handed in, the card the task's saved road runs on (harness._task_card) - a card's start never defaults to live."""
     if not str(task_id or '').isdigit(): return []
     from . import hooks, sendfilter
     try:
@@ -2821,7 +2825,8 @@ def session_args(store, cli: str, task_id, argv: list = (), card=None) -> list:
         if cli == 'codex':
             from . import harness
             if any(f'mcp_servers.{SERVER}.' in str(x) for x in argv): return sendfilter.codex_args(store)
-            return codex_args(task_id, relays(store, task_id)) + harness.search_args(card) + sendfilter.codex_args(store)
+            # ...whose search this start's is, from the task's own road where no card was handed in: a card's Codex never starts searching live
+            return codex_args(task_id, relays(store, task_id)) + harness.search_args(card or harness._task_card(store, task_id)) + sendfilter.codex_args(store)
     except Exception as e: raise unwired(cli, e) from e
     return []
 

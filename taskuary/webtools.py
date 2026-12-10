@@ -293,24 +293,29 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
 
 SEARCH_PAGE = 'https://html.duckduckgo.com/html/?q='   # a results page that reads as text with no script and no sign-in
 
-# ON A HIPAA CARD THE SEARCH IS THE CARD'S OWN, OR NONE (the owner, 2026-12-10): what its agent asks goes out scrubbed through its own gateway
-# (llm._Scrubbed) - a search card or a public results page would carry the same words past it, so neither is its fallback
-OWN_SEARCH_ONLY = ('hipaa_ai',)
+# WITH HIPAA AI ON THE SEARCH IS THE CARD'S OWN, OR NONE (the owner, 2026-12-10): what its agent asks goes out scrubbed through its own gateway
+# (llm._Scrubbed) - a search card or a public results page would carry the same words past it, so neither is its fallback, by any door: this
+# search's fallback, a results page fetched (fetch), a search card called by its own tool (hipaa_only). ONE ANSWER to "is this HIPAA", the one
+# that was there (suggest.hipaa: HIPAA AI is his engine - "then nothing he types goes to a hosted service"), asked of the store at each door,
+# never handed in by a caller who may not know the task's card: unasked is shut
+def hipaa_only(store, what: str, why: str = '') -> None:
+    "Refuse `what` - a search that would leave past the scrubbed gateway - while HIPAA AI is his engine (suggest.hipaa): not done, why, the way on."
+    from .suggest import hipaa
+    if not hipaa(store): return
+    raise ValueError(refusal(f"{what} - nothing was searched: HIPAA AI is on, and only its own scrubbed web search is used with it" + (f' ({why})' if why else ''),
+                             'pick a model on the HIPAA AI card that searches, or open the page in the browser'))
 
-def search(store, tid: int, q: str, brain, system, fetch, kind: str = '') -> str:
+def search(store, tid: int, q: str, brain, system, fetch) -> str:
     """The model's OWN web search (llm `search`, each provider's own); a connected search card where the card has none or refuses it; and
     with neither, a search engine's plain results page read as web_fetch reads any page - never a failure handed back and no browser
     opened (the owner, 2026-11-20: a HIPAA AI card's every search came back "could not search the web"). ONE ROAD for this loop's
     web_search and the tool server's (agenttools: an API card's agent on its harness CLI): `system(card)` runs a search card, `fetch(url)` a page.
-    `kind`: the task's card's type - one of OWN_SEARCH_ONLY stops at its own search: not done, the card's own reason, and the way on."""
+    With HIPAA AI on it stops at its own search (hipaa_only): not done, the card's own reason, and the way on."""
     why = 'its model has no web search of its own'
     if callable(getattr(brain, 'search', None)):
         try: return _cut(brain.search(q))
         except Exception as e: why = str(getattr(e, 'detail', None) or e).strip() or why; logger.info(f'webtools: task {tid} native search refused - {why}')
-    if kind in OWN_SEARCH_ONLY:
-        from .llm import card_name
-        raise ValueError(refusal(f"{card_name(kind)}'s own web search did not answer - {why}; nothing was searched, and no other search is used on this card",
-                                 'pick a model on its card that searches, connect a search service the card\'s rules allow, or open the page in the browser'))
+    hipaa_only(store, "this task's AI card's own web search did not answer", why)
     cards = [c for c in store.list_connectors() if c['Type'] in SEARCHERS and c['Active'] and c.get('HasSecret')]
     if cards: return system({'type': cards[0]['Type'], 'connector_id': cards[0]['ConnectorId'], 'query': q})
     from urllib.parse import quote
@@ -335,6 +340,7 @@ def fetch(store, a: dict) -> str:
     "A page or document as text, by the road a linked document takes (linkdocs): its own charset, a sheet as its rows, a Google or SharePoint file through its card."
     from . import linkdocs
     u = _url(a.get('url'))
+    if u.startswith(SEARCH_PAGE.split('?')[0]): hipaa_only(store, 'a search engine\'s results page was not fetched')
     d = linkdocs.classify(u)
     if not d: raise ValueError(f'{u} is not a page or document that reads as text (a picture, a script) - open it in the browser to see it')
     got = linkdocs.read(store, d, auto=False, full=True)

@@ -544,3 +544,100 @@ def test_two_mails_of_one_poll_are_typed_into_a_coding_session_in_the_order_they
     finally: turnend.unstart(s, tid)
     assert typed == ['The first mail.', 'The second mail.']
     assert not ingest._TYPING
+
+
+# ONE ROAD, ONE STORED QUEUE (design gap 7): a mail reaches its task's agent by general.to_agent alone, which tells it, queues it on the stored
+# dispatch row, or starts it - whatever triage called the line. What the old roads did: a list in memory and a thread asleep on `busy`
+def Chat(s, tid, busy=False):
+    "A chat agent's live session: at work or at rest, each turn it is handed kept with what that turn is told (the events past its cursor)."
+    from taskuary import events
+    ses = mock.Mock(busy=busy, alive=True, sid='sid1', turns=[], task_id=tid)
+    def turn(text, **kw):
+        told, upto = events.take(s, tid)
+        ses.turns.append(told); events.commit(s, tid, upto)
+    ses.steer.return_value, ses.send_prompt.side_effect = False, turn
+    return ses
+
+
+def worked_task(s):
+    tid = finished_task(s); s.update_task(tid, {'Status': 'open'}, 't')
+    from taskuary import events
+    events.commit(s, tid, events.top(s, tid))          # its agent has answered everything on it so far
+    return tid
+
+
+def settled(f, secs=5.0):
+    import time
+    end = time.time() + secs
+    while time.time() < end and not f(): time.sleep(.02)
+    return f()
+
+
+MORE = {**AGAIN, 'external_id': 'x9', 'body': 'And the third site too, please.', 'sent_at': '2026-10-28 10:01'}
+
+
+class OneRoadTests(unittest.TestCase):
+    def live(self, ses):
+        from taskuary import workerstate as ws
+        return mock.patch.object(general, 'session_for', return_value=ses), mock.patch.object(ws, '_live', return_value=ses)
+
+    def test_two_mails_in_one_poll_during_a_turn_then_a_restart_start_one_turn_carrying_both(self):
+        from taskuary import blackboard
+        s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)
+        a, b = self.live(ses)
+        with a, b:
+            _o, spawned = ingested(s, mail(**AGAIN))
+            _o, spawned2 = ingested(s, mail(**MORE), intent='fyi')
+        self.assertEqual((spawned, spawned2, ses.turns), ([], [], []), 'nothing waits in memory, and nothing is told over the turn at work')
+        self.assertEqual(s.get_dispatch(tid)['Turn'], general.TURN_OWED, 'the turn owed is a stored row')
+        # ...the app restarts before that turn ends: no session, no thread - only the store
+        fresh = Chat(s, tid)
+        with mock.patch.object(general, 'start_session', return_value=fresh) as start:
+            blackboard.drain(s)
+            self.assertTrue(settled(lambda: fresh.turns))
+            blackboard.drain(s)
+        self.assertEqual((start.call_count, len(fresh.turns)), (1, 1), 'exactly one turn starts')
+        self.assertIn(AGAIN['body'], fresh.turns[0]); self.assertIn(MORE['body'], fresh.turns[0])
+        self.assertIsNone(s.get_dispatch(tid))
+
+    def test_a_follow_up_triage_read_as_an_fyi_on_a_working_task_reaches_its_agent(self):
+        from taskuary import blackboard
+        s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)
+        a, b = self.live(ses)
+        with a, b:
+            out, _ = ingested(s, mail(**MORE), intent='fyi')
+            self.assertEqual((out['status'], out['task_id']), ('filed', tid))
+            self.assertEqual(s.get_dispatch(tid)['Turn'], general.TURN_OWED)
+            blackboard.drain(s)
+            self.assertEqual(ses.turns, [], 'passed by while its turn works')
+            ses.busy = False                                # ...the turn ends: its end drains the queue (blackboard.freed)
+            blackboard.drain(s)
+            self.assertTrue(settled(lambda: ses.turns))
+        self.assertEqual(len(ses.turns), 1); self.assertIn(MORE['body'], ses.turns[0])
+        self.assertIsNone(s.get_dispatch(tid))
+        self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith('Started')], 'it waited for no slot: nothing to say')
+
+    def test_a_line_on_a_resting_agent_is_told_at_once_whatever_triage_called_it(self):
+        s = store(); tid = worked_task(s); ses = Chat(s, tid)
+        a, b = self.live(ses)
+        with a, b:
+            ingested(s, mail(**MORE), intent='fyi')
+            self.assertTrue(settled(lambda: ses.turns))
+        self.assertIn(MORE['body'], ses.turns[0]); self.assertIsNone(s.get_dispatch(tid))
+
+    def test_a_strangers_mail_is_still_held(self):
+        s = store(); tid = worked_task(s); ses = Chat(s, tid, busy=True)
+        a, b = self.live(ses)
+        with a, b: out, spawned = ingested(s, mail(**STRANGER), wrote=False)
+        self.assertEqual((out['task_id'], spawned, ses.turns), (tid, [], []))
+        self.assertIsNone(s.get_dispatch(tid), 'no turn is owed for a line that waits for his Trust')
+        self.assertTrue(any("Sam Rook's new message was not passed to the agent" in c['Body'] and 'waits for you' in c['Body'] for c in s.list_comments(tid)))
+
+    def test_a_check_back_come_due_takes_the_same_road(self):
+        from taskuary import checkback
+        s = store(); tid = worked_task(s); ses = Chat(s, tid)
+        a, b = self.live(ses)
+        with a, b:
+            checkback.fire(s, tid, 'whether the export landed')
+            self.assertTrue(settled(lambda: ses.turns))
+        self.assertIn('whether the export landed', ses.turns[0])

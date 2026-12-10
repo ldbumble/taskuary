@@ -495,10 +495,13 @@ def drain(store):
         qs.sort(key=lambda q: -(rank.aged(q['Value'], q.get('CreatedAt')) if q.get('Value') is not None else 0.5))
         for q in qs:
             if q.get('State') == 'failed' or not _due(q, now) or q['TaskId'] in _STARTING: continue   # exhausted, backing off, or starting now
-            if not has_room(store): return                                        # a capacity wait is not an attempt (PW-086)
             t = store.get_task(q['TaskId']) or {}
             from . import general
-            # ...a queued TURN is a stopped agent's next one (ingest.queue_turn): a task waiting on someone still hears it, and an
+            # ...A TURN OWED TO AN AGENT AT WORK IS ITS OWN TURN'S END'S TO RUN (general.to_agent): it holds the session already, so it waits
+            # for no room and is passed by while that turn works - the turn's end drains again (freed)
+            if q.get('Turn') and general.at_work(store, q['TaskId']): continue
+            if not (q.get('Turn') and general.session_for(q['TaskId'])) and not has_room(store): return      # a capacity wait is not an attempt (PW-086)
+            # ...a queued TURN is a stopped agent's next one (general.to_agent): a task waiting on someone still hears it, and an
             # assistant the owner opened meanwhile takes it next - only a coding session already open makes it moot
             if t.get('Status') not in ('open', 'in_progress', *(('waiting',) if q.get('Turn') else ())) or (_occupied(q['TaskId']) and not (q.get('Turn') and general.handles(t))):
                 store.clear_dispatch(q['TaskId']); continue
@@ -525,6 +528,7 @@ def _started(store, q, said) -> None:
         said[0] = True
     b = q.get('BehindTaskId')         # history now: likely overlap is advisory and rides into the briefing at startup (PW-171)
     store.clear_dispatch(q['TaskId'])
+    if q.get('Turn') and not q.get('Reason'): return          # a turn owed behind its own agent's turn waited for no slot: nothing to say
     store.add_comment(q['TaskId'], 'router', 'agent', 'Started - ' + ('it was waiting behind ' + task_ref(b) + ' for likely overlap, which no longer holds work back.'
                                                                       if b else 'an agent slot freed up and it was next in line.'))
 
@@ -538,7 +542,9 @@ def _start_queued(store, q, t, done, said):
         went = True
         if turn:
             from .ingest import queued_turn
-            queued_turn(store, tid, turn, q.get('Brief') or '')
+            # ...told or woken, its row is through; still owed (its agent took another turn meanwhile), the row stays as it is
+            if (how := queued_turn(store, tid, q.get('Brief') or '')) == 'queued': return
+            if not how: store.clear_dispatch(tid); return
         elif general.handles(t):
             from .ingest import _start_general
             # a queued GENERAL task opens its assistant session, not a CLI (PW-069). Its failure is counted and

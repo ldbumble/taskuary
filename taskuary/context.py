@@ -104,7 +104,7 @@ def _found(store, query: str, items: list, k: int = FOUND) -> list:
 def search_past(store, tid: int, query: str) -> dict:
     """{'hub': [...], 'tasks': [...], 'repos': [...]} - the owner's past work that bears on `query`: Hub notes whole, open and closed tasks
     with how each ended and where it was worked, and his repositories - of `tid`'s profile alone (workstreams.sees)."""
-    from . import handbook, workstreams
+    from . import handbook, taskstate, workstreams
     from .repochoice import known
     hub = store.lore_posts(limit=store.LORE_POOL, sort='top') if handbook.enabled(store) else []
     by_hub = {f"lore:{p['LoreId']}": p for p in hub}
@@ -115,7 +115,7 @@ def search_past(store, tid: int, query: str) -> dict:
     by_repo = {f"repo:{r['repo']}": r for r in repos}
     def task(t):
         worked = _REPO_TAG.search(str(t.get('Tags') or ''))
-        return {'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'status': t.get('Status') or '',
+        return {'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'status': t.get('Status') or '', **taskstate.now(store, t['TaskId']),      # ...as it stands now, beside how it ended
                 'when': str(t.get('ClosedAt') or t.get('UpdatedAt') or '')[:10], **({'worked_in': worked.group(1)} if worked else {}),
                 **({'ended': _short(e, FOUND_CHARS)} if (e := _report(store, t['TaskId'])) else {})}
     return {'hub': [{'id': p['LoreId'], 'topic': p.get('Topic') or '', 'title': p.get('Title') or '', 'says': p.get('Body') or ''}

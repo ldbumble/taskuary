@@ -579,6 +579,19 @@ def status_of(store, tid) -> dict | None:
     return statuses(store, [tid]).get(int(tid))
 
 
+def now(store, tid) -> dict:
+    """TASK `tid` AS IT STANDS NOW, AS DATA, for a reader told of a task it is not on (search_tasks, search.outcomes) - the walk, 2026-12-10: a
+    reply sent days before was told him as "waiting for approval", its agent's old words read as its state. `state`: the one status every
+    surface draws (status_of); `working`: its agent at work; `waiting`: each card that waits on him, with its words, and `went`: the last that
+    went, with what came of it (cardqueue.cards - the records); `went_at`: when anything of his last went from it (went)."""
+    from . import cardqueue
+    st, cs = status_of(store, tid) or {}, cardqueue.cards(store, tid)
+    says = lambda c: c['what'] + (f" - {c['result']}" if c.get('result') else '')
+    return {k: v for k, v in (('state', st.get('word')), ('working', st.get('working')),
+                              ('waiting', [says(c) for c in cs if c['state'] in ('pending', 'queued', 'failed')]),
+                              ('went', next((says(c) for c in reversed(cs) if c['state'] == 'done'), '')), ('went_at', went(store, tid).get('at'))) if v}
+
+
 def _status(store, t: dict, k: str, queued) -> dict:
     from . import lanes, waiton
     from .general import handles, is_dock

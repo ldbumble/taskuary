@@ -570,6 +570,46 @@ class TheServer(unittest.TestCase):
         text, _ = tool(self.tid, 'search_tasks', query=f'TQ-{self.tid:04d}')
         self.assertIn('Brief Alex before the renewal call', text)
 
+    def test_search_tasks_answers_each_task_as_it_stands_now_and_no_words_are_his_open_tasks(self):
+        """The walk, 2026-12-10 (his line: "go through this morning with me, and tell me what still needs me"): a reply sent days before on a task
+        long done was told him as "already waiting for approval" - its agent's last words, served as what the task settled; a task whose reply
+        waited on him read "open" and was left out. A task found is answered as it stands now, by the status every surface draws
+        (taskstate.status_of) and its cards' own records - and with no words, every open task of his is, in one call."""
+        from taskuary import general, taskstate
+        s = self.s
+        def task(title, who, mail, text, said):
+            tid = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+            mid = s.add_message({'TaskId': tid, 'ExternalId': title, 'ConversationId': title, 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                                 'FromName': who, 'FromEmail': mail, 'Subject': title, 'BodyText': 'Can you confirm?', 'SentAt': '2026-12-07 09:00:00', 'Status': 'routed'})
+            rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': text})
+            s.add_comment(tid, 'agent', general.ASSISTANT_TYPE, said)
+            return tid, rid
+        sent, rid = task('Trainly seats for the spring', 'Gail Moreno', 'gail@vendor.example', 'Yes - forty seats, confirmed.',
+                         'The reply to Gail is drafted and waiting for your approval.')
+        s.decide_review(rid, 'approved', 'Yes - forty seats, confirmed.', 'owner'); s.mark_delivery(rid, 'sent')
+        s.update_task(sent, {'Status': 'done'}, 'owner')
+        waits, _ = task('Payroll accruals month', 'Erin Blake', 'erin@northwind.example', 'They post in November.', 'I looked up the posting month.')
+        read = lambda **a: (lambda text: json.loads(text[text.index('['):text.rindex(']') + 1]) if '[' in text else [])(tool(self.tid, 'search_tasks', **a)[0])
+        for q in (f'TQ-{sent:04d}', 'Trainly seats'):
+            text, _ = tool(self.tid, 'search_tasks', query=q)
+            hit = next(h for h in read(query=q) if h['type'] == 'task')
+            self.assertEqual(hit['state'], taskstate.status_of(s, sent)['word'], 'the status every surface draws')
+            self.assertIn('Sent the reply to gail@vendor.example', hit['went']); self.assertIn('forty seats', hit['went']); self.assertTrue(hit['went_at'])
+            self.assertNotIn('waiting', hit)
+            # ...and its agent's old words are dated and said beside how it stands, never alone as what it settled
+            for line in (l for l in text.splitlines() if 'waiting for your approval' in l):
+                self.assertIn('Sent the reply to gail@vendor.example', line); self.assertIn(f'TQ-{sent:04d} (done', line); self.assertIn(', said 20', line)
+        self.assertIn('waiting for your approval', text, 'its ending is still found by its words')
+        hit = next(h for h in read(query='accruals') if h['type'] == 'task')
+        self.assertEqual(hit['state'], taskstate.status_of(s, waits)['word'])
+        self.assertEqual(len(hit['waiting']), 1); self.assertIn('They post in November.', hit['waiting'][0]); self.assertIn('erin@northwind.example', hit['waiting'][0])
+        self.assertNotIn('went', hit)
+        # ...no words: his open tasks, each as it stands - what needs him is one call, the done one not among them
+        for a in ({}, {'query': ''}):
+            got = read(**a)
+            self.assertEqual([h['ref'] for h in got], [f'TQ-{waits:04d}'], a)
+            self.assertIn('They post in November.', got[0]['waiting'][0])
+
     def test_person_knowledge_and_calendar_answer_in_words(self):
         text, err = tool(self.tid, 'person', name='gail@northwind.example')
         self.assertFalse(err, text); self.assertIn('Renewal terms', text)

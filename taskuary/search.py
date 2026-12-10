@@ -123,7 +123,7 @@ def _task_why(t: dict, words, mail: list) -> str:
 DONE_TODAY, N_DONE = 'done:today', 40
 
 
-def _tasks(store, q: str, words, status: str = '', today: bool = False) -> tuple:
+def _tasks(store, q: str, words, status: str = '', today: bool = False, n: int = None) -> tuple:
     ts = store.list_tasks('done' if today else None, q=q, shown=True)
     if status: ts = [t for t in ts if _fold(t.get('Status')).startswith(status)]
     if today:
@@ -134,7 +134,7 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False) -> tuple
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
     ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
     ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
-    top, mail = ts[:N_DONE if today else N_TASKS], {}
+    top, mail = ts[:n or (N_DONE if today else N_TASKS)], {}
     for r in store._rows(f"SELECT TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink, Direction FROM message WHERE TaskId IN "
                          f"({','.join('?' * len(top))})", [t['TaskId'] for t in top]) if top else []:
         mail.setdefault(r['TaskId'], []).append(r)
@@ -457,14 +457,14 @@ def walled(store, reader):
     return lambda h: workstreams.sees(store, reader, h['tid']) if h.get('tid') else ok(store.get_message(h['mid']) or {}) if h.get('mid') else True
 
 
-def everything(store, q: str, reader=None) -> dict:
+def everything(store, q: str, reader=None, n: int = None) -> dict:
     """The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it
-    has, unless it asked for it by its ref."""
-    got, ok, mine = _everything(store, q), walled(store, reader), named(q)
+    has, unless it asked for it by its ref. `n`: how many tasks, where not the box's own few."""
+    got, ok, mine = _everything(store, q, n), walled(store, reader), named(q)
     return {**got, 'hits': [h for h in got['hits'] if ok(h) and (h.get('tid') in mine or str(h.get('tid') or '') != str(reader))]} if reader else got
 
 
-def _everything(store, q: str) -> dict:
+def _everything(store, q: str, n: int = None) -> dict:
     toks = str(q or '').split()
     # a task's status is asked for by name - `status:open` - and never matched as a word (store._search_where `shown`)
     status = next((_fold(t[7:]) for t in toks if _fold(t).startswith('status:') and len(t) > 7), '')
@@ -474,7 +474,7 @@ def _everything(store, q: str) -> dict:
     if not words and not status and not today: return {'q': q, 'hits': [], 'totals': {}, 'capped': False}
     # +1 (555) 010-0123 is one phone number, not four words to find in a body
     if wanames.is_phone_query(rest): words = [wanames.digits(rest)]
-    tasks, n_tasks = _tasks(store, rest, words, status, today)
+    tasks, n_tasks = _tasks(store, rest, words, status, today, n)
     if status or today: return {'q': q, 'hits': tasks, 'totals': {'task': n_tasks}, 'capped': False}
     chat, n_chat = _chat(store, words, {t['tid'] for t in tasks})
     msgs, totals, capped = _messages(store, words, _wa_ids(store, rest))
@@ -518,8 +518,11 @@ def outcomes(store, words, skip=None, limit: int = N_OUTCOMES, loose: bool = Fal
         n = sum(w in text for w in ws)
         if n >= need: best[r['TaskId']] = (n, r, said)
     top = sorted(best.values(), key=lambda x: (-x[0], -x[1]['CommentId']))[:limit]
+    # ...EACH AS IT STANDS NOW, ITS ENDING DATED (the walk, 2026-12-10: "the reply is waiting for your approval", a task's last words, was read
+    # as its state days after that reply went): `now` is taskstate.now, `when` the day those words were said
+    from .taskstate import now
     return [{'tid': r['TaskId'], 'ref': task_ref(r['TaskId']), 'title': r.get('Title') or '', 'status': r.get('Status') or '',
-             'when': str(r.get('ClosedAt') or r.get('CreatedAt') or '')[:10],
+             'when': str(r.get('CreatedAt') or '')[:10], 'now': now(store, r['TaskId']),
              'settled': said[:OUTCOME_CHARS] + ('…' if len(said) > OUTCOME_CHARS else '')} for _, r, said in top]
 
 
@@ -527,4 +530,5 @@ def says_outcomes(hits: list) -> str:
     "The outcomes as an agent reads them: one line each, the task first - '' with none."
     if not hits: return ''
     return ("WHAT EARLIER TASKS SETTLED (each one's own ending - what it found and did):\n"
-            + '\n'.join(f"- {h['ref']} ({h['status']}, {h['when']}) {h['title']}: {h['settled']}" for h in hits))
+            + '\n'.join(f"- {h['ref']} ({'; '.join(x for x in (h['status'], *h['now'].get('waiting', ()), h['now'].get('went')) if x)}) {h['title']}, "
+                        f"said {h['when']}: {h['settled']}" for h in hits))

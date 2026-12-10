@@ -7719,13 +7719,11 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # NEXT TURNS BLUE AS SOON AS THE MOVE SAVES (the owner, 2026-11-06, revising 11-03's "Next greys until the move lands"): `light` asks
     # for no rail but the cached one when nothing moved - Next waited ~0.5 s on a rebuild the move had just made stale
     from . import funnel, railwalk
-    if body.light: along = along and funnel.warm(store)
-    pile = _pile_along(fyi=body.fyi, force=False, since=body.since) if along else None
-    # ...and no rail riding, the walk's word is whole without it: the row below too (railwalk.peek, off the rows the move held), so a second
-    # press draws its row at once and Next hides on the last one, before the rail behind lands
-    if (body.light or not pile) and isinstance(out.get('walk'), dict):
-        try: out = {**out, 'walk': {**out['walk'], **railwalk.peek(store, ACTOR)}}
-        except Exception as e: logger.debug(f'the walk peek did not ride along: {e}')
+    # NO PRESS BUILDS THE RAIL (the owner, 2026-12-10: "next and back buttons on tasks still takes a good 5 seconds"): the cached rail rides
+    # only while nothing moved under it, from every press; else none does and the page reads it behind the answer. A Back or a Done whose
+    # answer built it waited 0.2-0.7 s on the count tests' desk, 2-60 s on a real home. The walk's word is whole without it: where it
+    # stands, the row above and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
+    pile = _pile_along(fyi=body.fyi, force=False, since=body.since) if along and funnel.warm(store) else None
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
     # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
@@ -7756,7 +7754,7 @@ def walk_next(body: RailWalkBody = None):
     body = body or RailWalkBody()
     # ...his press answers off the rail it knows, as a close does (railwalk._known): an agent at work writes every few seconds, so the cache
     # was empty at almost every Next and the press built the whole rail first (~2 s, 2026-12-03). The page reads the rail behind the answer
-    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store) if body.light else None)
+    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store))
     except ValueError as e: raise HTTPException(422, _refused(e))
     return _walk_answer(out, body)
 

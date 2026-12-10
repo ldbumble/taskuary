@@ -138,7 +138,7 @@ def test_no_road_lists_end_turn_or_a_field_of_its_ritual(road, tmp_path, monkeyp
         assert not [t['name'] for t in listed if t['name'] in GONE], [t['name'] for t in listed]
         ritual = {t['name']: sorted(set(t['inputSchema'].get('properties') or {}) & set(RITUAL)) for t in listed}
         assert not {k: v for k, v in ritual.items() if v}, ritual
-        told = given + '\n'.join(r.systems)
+        told = (given + '\n'.join(r.systems)).replace(tmp_path.name, '')      # ...pytest names this test's own folder after it: a path, not a word of the brief
         assert 'end_turn' not in told, f'the agent is still told of end_turn: ...{told[max(0, told.find("end_turn") - 200):][:400]}'
         r.answer('Done.')
 
@@ -512,7 +512,7 @@ def test_a_check_back_it_set_itself_wakes_it(road, tmp_path, monkeypatch):
         assert no_turn_starts(r, 2.0) and len(r.prompts) == 1, 'not before it is due'
         from datetime import datetime, timedelta
         from taskuary import checkback
-        checkback.due(r.s, now=datetime.now() + timedelta(days=2, minutes=5))       # ...the clock's own tick, two days on
+        checkback.due(r.s, now=datetime.now() + timedelta(days=3))       # ...the clock's own tick, past the morning two days on whatever the hour is now
         given = r.at_work()
         assert 'see whether Paula answered about Friday' in given, given[-600:]
         r.answer('No answer from Paula yet.')

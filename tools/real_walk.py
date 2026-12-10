@@ -43,7 +43,11 @@ KINDS = ('duplicate', 'cant-claim', 'false-claim', 'card-mismatch', 'words-aroun
 
 
 def _rw(f, p, e): os.chmod(p, stat.S_IWRITE); f(p)          # ...a git pack is read-only: a delete that skips it leaves his secrets behind
-def rm(p): shutil.rmtree(p, onerror=_rw) if Path(p).is_dir() else Path(p).unlink(missing_ok=True)
+def rm(p):
+    "Folder or file `p` gone, a read-only one too (a killed run's .git/objects: WinError 5 on Windows) - made writable as it is met."
+    if Path(p).is_dir(): shutil.rmtree(p, onerror=_rw); return
+    try: Path(p).unlink(missing_ok=True)
+    except PermissionError: _rw(os.unlink, p, None)
 def env_home(out): os.environ['TASKUARY_HOME'] = str(Path(out, 'home'))      # ...never his: an import of taskuary reads its home at once
 def db(out, ro=True): return sqlite3.connect(f'file:{Path(out, "home", "taskuary.db").as_posix()}{"?mode=ro" if ro else ""}', uri=True)
 def _j(s):

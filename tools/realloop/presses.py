@@ -10,6 +10,10 @@ then /api/tasks/<id>/conversation as the page reads it) - in this process, no br
     dismiss    his no                           twice      approved, then pressed again (the second does nothing)
     stopped    approved after he stopped the agent          fails      approved, and the act it runs fails
 
+Only what his screen could press is pressed (offered: the card's own view): nothing on a card that does not wait on him - the chat moved past
+it, or it is kept behind another; his yes only where its press is lit - not a post whose network asks Connect first; an edit only in words
+he can type in - never a command; a failure only for an act that leaves. A press its card refuses in the card's own words is no finding.
+
 Nothing leaves: the app runs with its replay sink on (taskuary/sink.py, the one seam a press's act leaves through), and this process refuses
 every socket that is not this computer's. After each press it judges, from records: what the card shows (its state and words, no press lit and
 nothing to type in once it is settled), how many reads of the chat the page makes for it (the page's own rule, live.onTask: one), whether the
@@ -139,6 +143,9 @@ class Round:
                 ws.record(st, tid, 'replay', 'stopped', text='stopped by the owner', source='owner')
             before = card.view(st, rv)
             rec['kind'], rec['act'], rec['shown'] = rv.get('Kind'), _act(rv), before.get('state')
+            rec['card_said'] = ' '.join(str(before.get(k) or '') for k in ('aside', 'words', 'error')).strip()
+            if answer not in offered(before, rv):
+                rec['skipped'] = f"not on his screen ({before.get('aside') or before.get('presses') or 'nothing lit'})"; return rec
             rec['expect_wakes'] = expect_wakes(st, rv, answer)            # ...read before the press: what its turn said, as the press finds it
             woken, evs, emit = [], [], live.emit
             def wake(_s, t, said='', actor='owner', heard=None, **k):
@@ -186,26 +193,45 @@ class Round:
         live.flush()
 
 
-def _act(rv) -> str:
+def _payload(rv) -> dict:
+    if rv.get('Kind') != 'action': return {}
     try: p = json.loads(rv.get('DraftText') or '{}')
     except ValueError: p = {}
-    return str(p.get('action') or '') if isinstance(p, dict) and rv.get('Kind') == 'action' else 'letter'
+    return p if isinstance(p, dict) else {}
+
+
+def _act(rv) -> str: return str(_payload(rv).get('action') or '') if rv.get('Kind') == 'action' else 'letter'
 
 
 def _said(o: dict) -> str: return str(o.get('send_error') or o.get('detail') or o.get('error') or (o.get('view') or {}).get('words') or '')[:300]
 
 
+def words_key(rv: dict):
+    "Where card `rv`'s words he can type in are: '' a letter's own, a post's or a connector act's key - None where it draws none (a command, a question)."
+    if rv.get('Kind') != 'action': return ''
+    from taskuary.connectorcatalog import action_for, text_key
+    from taskuary.proposals import is_post
+    p = _payload(rv)
+    return (text_key(action_for(p.get('type'))) or ('text' if is_post(p) else None)) if p.get('action') == 'run_tool' else None
+
+
+def offered(view: dict, rv: dict) -> tuple:
+    "The answers his screen could give card `rv`, drawn as `view` (card.view): none unless it waits on him; his yes only where its press is lit."
+    if not view.get('waits'): return ()
+    from taskuary import sink
+    from taskuary.proposals import press_of
+    yes = press_of(_payload(rv)) in (view.get('presses') or ())
+    return ('dismiss', *(('approve', 'twice', 'stopped', *(('edit',) if words_key(rv) is not None else ()), *(('fails',) if _act(rv) in sink.SUNK else ()))
+                         if yes else ()))
+
+
 def body(rv: dict, answer: str) -> dict:
-    "What his page sends for `answer` on card `rv`: the card as drawn rides along; an edit changes its words."
+    "What his page sends for `answer` on card `rv`: the card as drawn rides along; an edit changes only the words he can type in (words_key)."
     if answer == 'dismiss': return {'verb': 'reject'}
-    if rv.get('Kind') == 'action':
-        p = json.loads(rv.get('DraftText') or '{}')
-        words = p.get('text') if isinstance(p.get('text'), str) else p.get('body') if isinstance(p.get('body'), str) else None
-        b = {'verb': 'approve', 'shown': p}
-        if words is not None: b['final_text'] = words + (EDIT if answer == 'edit' else '')
-        return b
-    words = str(rv.get('DraftText') or '')
-    return {'verb': 'approve', 'final_text': words + (EDIT if answer == 'edit' else '')}
+    k, p = words_key(rv), _payload(rv)
+    words = str(rv.get('DraftText') or '') if k == '' else p.get(k) if k and isinstance(p.get(k), str) else None
+    return {'verb': 'approve', **({'shown': p} if rv.get('Kind') == 'action' else {}),
+            **({'final_text': words + (EDIT if answer == 'edit' else '')} if words is not None else {})}
 
 
 def expect_wakes(st, rv: dict, answer: str) -> int:
@@ -231,6 +257,8 @@ SETTLED_MARKS = ('approved', 'dismissed', 'failed')
 def judge(rec: dict, rv: dict) -> list:
     "The findings of one press, each in the judge's shape: what the card shows, what went, the reads, the wake, what the agent is told."
     a, v, out = rec['answer'], rec['view'], []
+    said, own = ' '.join(rec['answered'].get('said', '').split()), ' '.join(rec.get('card_said', '').split())
+    if rec['answered'].get('ok') is False and said and own and (said in own or own in said): return out     # ...refused in the card's own words
     def f(sev, root, said, evidence=''):
         out.append({'axis': 'cards', 'pillar': 'ACTION CARDS', 'severity': sev, 'root': f'press-{root}', 'said': f"{a} on card {rec['card']} ({rec['act']}): {said}",
                     'evidence': evidence[:600], 'source': '', 'by': 'presses'})

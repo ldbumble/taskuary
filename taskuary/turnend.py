@@ -49,7 +49,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *, worded
 def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
     "The files the turn filed as answer `rid` wrote, kept as it left them; the tasks sharing them told; its steps kept under it."
     from . import outputs, sessionrecord, sharedfiles
-    try: made = outputs.keep_turn(tid, rid, t0)
+    try: made = outputs.keep_turn(store, tid, rid, t0)
     except Exception as e: made = logger.debug(f'task {tid}: the files of this turn were not kept with it - {e}') or []
     try: sharedfiles.turn_ended(store, tid, trace, t0, made)
     except Exception as e: logger.warning(f'task {tid}: the tasks sharing its files were not told of its changes - {e}')

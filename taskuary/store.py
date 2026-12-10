@@ -772,6 +772,10 @@ CREATE TABLE IF NOT EXISTS connector (ConnectorId INTEGER PRIMARY KEY, Type TEXT
   Scope TEXT);
 -- every write to the connectors, from any process, moves its generation (the writer's marks): list_connectors keeps its read until it moves
 CREATE TABLE IF NOT EXISTS change_gen (Tbl TEXT PRIMARY KEY, Gen INTEGER NOT NULL DEFAULT 0);
+-- WHICH TURN MADE A FILE (outputs.keep_turn): one row for each version a turn of the task's agent wrote - what it said (Hash), how it stood
+-- (Size, Mtime) and whether its copy was kept. Written as the turn ends; the newest turn's row is the file as it is now
+CREATE TABLE IF NOT EXISTS task_file (TaskId INTEGER NOT NULL, Path TEXT NOT NULL, Turn INTEGER NOT NULL, Size INTEGER, Mtime REAL, Hash TEXT,
+  Kept INTEGER DEFAULT 0, PRIMARY KEY (TaskId, Path, Turn));
 INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('connector', 0);
 CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT, Description TEXT, UpdatedBy TEXT);
 CREATE TABLE IF NOT EXISTS deleted (DeletedId INTEGER PRIMARY KEY, Kind TEXT, Title TEXT, DataJson TEXT, DeletedAt REAL, KeepUntil REAL);
@@ -1189,6 +1193,7 @@ CHAT_INPUTS = (
     ('chatlog', '{r}.TaskId', ''), ('comment', '{r}.TaskId', ''), ('review', '{r}.TaskId', ''), ('message', '{r}.TaskId', ''),
     ('route', '{r}.TaskId', ''), ('kept', '{r}.TaskId', ''), ('task', '{r}.TaskId', ''),
     ('worker_event', '{r}.TaskId', ''), ('origin_hold', '{r}.TaskId', ''), ('audit', '{r}.EntityId', "{r}.EntityType='task'"),
+    ('task_file', '{r}.TaskId', ''),
     ('setting', 'CAST(substr({r}.Name, 9) AS INTEGER)', "{r}.Name LIKE 'landing:%'"),
 )
 # ...and WHAT A TASK'S AGENT HEARD (the heard ledger) moves its name once a write, by this statement in the one module that writes it

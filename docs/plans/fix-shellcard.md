@@ -31,7 +31,6 @@ door (`/api/mcp` held call, his page's press route, a stand-in runner), then fix
   presspolicy, floor, card kinds: 1,881 passed; 51 more files on the gate or card events: 2,267 passed, 2 failed in the parallel run that
   pass alone and on the base (shared state across workers). Package: +76 / -32 lines - it did not delete more than it added.
 - Not run: the full suite, the website suite (no website file changed), the browser walks, a live CLI or model.
-
 ## Questions for the owner
 1. **His card still reads "The press failed - ... Nothing of <it> was done"** over a command that ran and exited non-zero (it may have
    done half). Its agent is now told the truth; the card's own sentence is yours to change - say "ran and failed" there too?

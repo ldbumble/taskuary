@@ -752,10 +752,9 @@ def stands(store, tid, sid: str = "", **k) -> str:
 
 
 def says(p: dict) -> str:
-    "The fact `pane` read, as its agent is answered it - '' with no browser open."
+    "The fact `pane` read, as one state field of the browser tool's answer - '' with no browser open."
     if not p.get('open'): return ''
-    if p.get('shown'): return "This task's browser is on his screen, beside the chat."
-    return f"This task's browser is NOT on his screen{': he hid it' if p.get('hidden') else ''} (a step of his on its page is put in front of him by hand_over)."
+    return f"on_his_screen: {'true' if p.get('shown') else 'false (he hid it)' if p.get('hidden') else 'false'}"
 
 
 def tidy_soon(store, tid: int, sid: str) -> None:
@@ -1091,7 +1090,7 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
 HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; `site`: the domain, for a sign-in) is for a step on a page only "
              "the owner can do - a sign-in or a code you cannot type, an \"I'm not a robot\" check, paying, a fact only he knows: Taskuary "
              "signs in by itself where it can, else hands him one card on that tab, and tells you when it is done. ")
-HANDED = 'Handed to the owner as one card: "{what}". {page} That tab is his until he presses I\'m done; you are told then.'
+HANDED = 'Handed to the owner as one card: "{what}". That tab is his until he presses I\'m done.'
 SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab; you are told when it is in.'
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
@@ -1174,7 +1173,7 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     from . import pagestep, presswait
     pagestep.sync(store, tid)
     presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
-    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page', page=stands(store, tid, sid))}
+    return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
 
 
 def page_url(sid: str) -> str:

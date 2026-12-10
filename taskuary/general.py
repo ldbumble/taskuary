@@ -278,7 +278,7 @@ def made_line(tid: int) -> str:
     from . import outputs
     try: made = sorted(p.name for p in outputs.folder(int(tid)).iterdir() if p.is_file())
     except OSError: made = []
-    return f"What this task already made is in its outputs folder - {', '.join(made[:20])}: build on it, never make it again." if made else ''
+    return f"What this task already made is in its outputs folder - {', '.join(made[:20])}." if made else ''
 def retry_ask(tid: int) -> str:
     "RETRY_ASK, with what the task already made (made_line)."
     return ' '.join(x for x in (RETRY_ASK, made_line(tid)) if x)

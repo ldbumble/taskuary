@@ -1224,7 +1224,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
         args = {**{k: v for k, v in args.items() if k != 'items'}, **args['items'][0]}
     if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)):
         raise ValueError(refusal(f'not ticked: {bad} failed in this turn', 'tick it once that is done'))
-    from . import card, cardqueue
+    from . import card
     # ...AND A TICK BESIDE A CARD THAT WAITS WAITS WITH IT (card.tie): it ticks as his press goes, never on his no
     if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
                                                                              for i in store.task_checklist(int(tid))) \
@@ -1649,7 +1649,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...AND ALL ITS FILES AND EVERY CARD IT HAD, its words with it (the real-AI walk, 2026-12-08: both roads told him a draft and a sheet the
         # task's own earlier turns had handed over did not exist - this listed his ask's files alone, and the turn's head only cards since its last
         # answer): the files every surface lists (task_files), with the agent's path to each
-        fs, cards = task_files(store, tid), cardqueue.screen(store, tid, whole=True)
+        fs, cards = task_files(store, tid), cardqueue.cards(store, tid)
         return _out(_j({'task': t.get('Title'), 'summary': t.get('Summary'), 'status': t.get('Status'), 'done_when': t.get('DoneWhen'),
                         'checklist': items, **({'files': fs} if fs else {}), **({'cards': cards} if cards else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
     if name == 'search_tasks':
@@ -1834,10 +1834,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         qs = [q for q in (a.get('questions') if isinstance(a.get('questions'), list) else [{'question': a.get('question'), 'choices': a.get('choices')}]) if isinstance(q, dict)]
         p, why = proposals.asks_card(a.get('question') if isinstance(a.get('questions'), list) else '', qs)
         if not p: raise ValueError(wrong(name, why, a, 'questions'))
-        if not proposals.queue(store, int(tid), p, 'agent', refused=(miss := [])):
+        if not (got := proposals.queue(store, int(tid), p, 'agent', refused=(miss := []))):
             raise ValueError(refusal(miss[0] if miss else 'the card could not be raised', 'go on with what does not hang on his answers'))
-        n = len(p[proposals.ASKS])
-        return f"Asked - {'your question stands' if n == 1 else f'your {n} questions stand'} as one card in his chat; {'his answer comes' if n == 1 else 'his answers come'} to you once."
+        return raised_says(store, {'ok': True, 'review': got['reviewId']})
     if name == 'skills':
         from . import skills
         return _out(skills.lookup(store, store.get_task(tid), str(a.get('skill') or '')))

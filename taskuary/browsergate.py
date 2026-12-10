@@ -1155,7 +1155,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})
         from .selfclose import CARD_TAIL
-        return _deny(f"{HELD}: {v['what']} ({v['why']}). {CARD_TAIL}" + stands(store, tid))
+        return _deny(f"{HELD}: {v['what']} ({v['why']}). {CARD_TAIL}")
     if (browserview.ENDED_ON.get(str(sid)) or ('',))[0] == 'failed': browserview.ended_on(sid)     # it went on past the failure
     VISITED.setdefault(str(sid), set()).update(_site(d) for d in dests(cmd))
     # ...and a press that went to a site is the agent's own act there: a code that site mails now comes back to it (signin.acting), and a
@@ -1305,15 +1305,6 @@ def did_of(output) -> str:
     if not ws: return ''
     head = ', then '.join([ws[0], *(w[:1].lower() + w[1:] for w in ws[1:2])])
     return head + (f', and {len(ws) - 2} more' if len(ws) > 2 else '')
-
-
-def stands(store, tid) -> str:
-    """WHAT STANDS AFTER A HOLD, AS EVERY CARD TOOL SAYS IT (agenttools._card_call's your_cards - cardqueue.screen): the agent reads its cards from
-    the record, never from its own memory of what it raised."""
-    from . import cardqueue
-    try: line = cardqueue.screen(store, int(tid))
-    except Exception: return ''
-    return '\n' + line if line else ''
 
 
 def goes_to(cmd: str):

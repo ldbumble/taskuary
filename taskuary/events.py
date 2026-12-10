@@ -103,11 +103,7 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     upto = top(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
     rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
-    # ...and under whatever is new, where the task's job stands (taskstate.job): one fact of the task, on every road a turn is told by
-    if (told := render(rows[-FRESH_N:] if fresh else rows, fresh)):
-        from . import taskstate
-        told = '\n\n'.join(x for x in (told, taskstate.job(store, tid, told)) if x)
-    return told, upto
+    return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 
 
@@ -177,7 +173,7 @@ def _one(e) -> str:
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
-        return '\n'.join(x for x in (f"Your last turn stopped before it answered ({_flat(e.get('why'), 300)}); what it was answering is still owed.",
+        return '\n'.join(x for x in (f"Your last turn stopped before it answered ({_flat(e.get('why'), 300)}).",
                                      f"What it did before it stopped:\n{e['did']}" if e.get('did') else '', e.get('made') or '') if x)
     return f"Taskuary: {e.get('text') or ''}"
 

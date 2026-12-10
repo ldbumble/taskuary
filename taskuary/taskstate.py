@@ -64,9 +64,6 @@ def went(store, tid: int) -> dict:
     return {'at': a, 'reply': bool(sent.get('MessageId') or sent.get('AnswersMid'))} if a >= b else {'at': b, 'reply': bool(own['re'])}
 
 
-def job(*a, **k): return ''       # ...gone with the turn's ritual (2026-12-09); events.take's call goes at the merge, and this line with it
-
-
 def open_question(store, tid: int) -> dict | None:
     """THE AGENT'S OPEN QUESTION, AS SAVED WITH THE TASK (the owner, 2026-11-07: an idled-out agent's question vanished from the chip, the rail
     and the Assistant though nobody answered it): its run's own recorded ask, open until the owner speaks - whether its process is alive or

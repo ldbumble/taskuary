@@ -27,8 +27,6 @@ import { acted, announce, useLit, useVerbs } from "./actionRow.js";
 import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
-import ApprovalInterrupt from "./ApprovalInterrupt.jsx";
-import { interruptOf, resolveInterrupt } from "./approvalInterrupt.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
 import { failLine, landed, landedSend, press } from "./press.js";
 import { openAppLink } from "./appLinks.js";
@@ -199,8 +197,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   // ...a pick's press that failed is pressed again by his next pick (questionsCard.pickSends)
   useEffect(() => { if (err || sendErr) picks.current.again(); }, [err, sendErr]);
   // ...and after a reload the review says so itself (savedSendFailure) - until he presses again: never closed away (locked rule 2)
-  const [interrupt, setInterrupt] = useState(null); // PW-239: the click that did not send
-  const [compare, setCompare] = useState(null);     // the refreshed draft, shown beside the owner's edit
   // A NEW DRAFT UNDER THE OPEN CARD IS SHOWN (editAfterRefile, 2026-11-04): the Assistant's rewrite landed and an emptied box stayed empty,
   // Send grey, under "✓ Rewritten" - the edit followed the card, not the draft it was made on. Another review in the same card starts from its own.
   const filed = reviewText(r), was = useRef({ rid: r.ReviewId, filed });
@@ -211,7 +207,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...BUT NEVER OVER WORDS HE TYPED (the owner, 2026-11-26): they stay in the box whatever is filed under them - the server writes no draft
     // over words it holds for him, so a new draft here is one he asked for himself (Redraft, a rewrite: his words taken back there), or one
     // filed in the moment before his keystrokes were saved, which keeps them
-    const keep = !!interrupt || compare?.reviewId === r.ReviewId || unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
+    const keep = unsaved(r.ReviewId) || !!String(heldWords(r.OwnerEdit)).trim();
     const now = editAfterRefile({ text, keep });
     if (now == null && text != null) hold(r, { text: null });
     setTextNow(now);
@@ -333,8 +329,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       // NO ANSWER IN A MINUTE is not "nothing was sent": the server may be sending still. The card reads the review again and its
       // its delivery draws Sending… or Check delivery (cardView.deliveryState) - the check it already has, not a line of ours
       if (!data) { if (out.kind === "unknown") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
-      const it = interruptOf(data, r.ReviewId);
-      if (it) { setInterrupt(it); onChanged?.(); setBusy(false); return; }
       // DECIDED ALREADY - answered in the chat itself (channels.retire_draft_answered_elsewhere), or by another window - is not a
       // delivery problem: it read "The reply was not sent ... correct the delivery problem" over a reply the owner had sent in Teams
       if (data.already) { onChanged?.(); setBusy(false); return; }
@@ -618,11 +612,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* WHY IT IS LIT, BESIDE IT (the owner, 2026-10-28): the Advisor's reason, said where its button is lit */}
         {why && String(lit || "").startsWith(`${r.ReviewId}:`) && <Typography component="span" data-tq-lit-why="" variant="body2"
           sx={{ alignSelf: "center", color: "var(--tq-link, #55697a)", fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere" }}>{why}</Typography>}</>}
-      before={<>{!shut && <>
-        <ApprovalInterrupt it={interrupt} onResolve={(choice) => {
-          const res = resolveInterrupt(interrupt, choice, { [r.ReviewId]: value });
-          setText(res.edits[r.ReviewId] ?? value); setCompare(res.compare); setInterrupt(null);
-        }} /></>}
+      before={<>
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", display: "block", mb: 0.5 }}>{proposal.context}</Typography>
@@ -648,15 +638,6 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
         {/* what the one word does HERE - the buttons never change, this line does; it stays as the card settles (one shell: the same rows) */}
         {thenSaid && <Typography data-tq-then-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{thenSaid}</Typography>}
       </>}>
-      {!shut && compare?.reviewId === r.ReviewId && <Box sx={{ mt: 0.75, border: "1px solid var(--tq-border, #d2d6cf)", borderRadius: 1.5, px: 1.25, py: 0.75, bgcolor: PANEL2 }}>
-        <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", fontWeight: 600, display: "block" }}>
-          Refreshed draft - written after the new message. Your edit stays in the box above.</Typography>
-        <Typography variant="body2" sx={{ color: INK, whiteSpace: "pre-wrap", fontSize: 12.5, mt: 0.5 }}>{compare.refreshed || "(no refreshed draft)"}</Typography>
-        <Box sx={{ display: "flex", gap: 0.75, mt: 0.75 }}>
-          <Button size="small" variant="outlined" disabled={off || delivery.frozen || !compare.refreshed} onClick={() => { setText(compare.refreshed); setCompare(null); }}>Use the refreshed draft</Button>
-          <Button size="small" sx={{ color: DIM }} onClick={() => setCompare(null)}>Keep mine</Button>
-        </Box>
-      </Box>}
     </ReviewCard>
   );
 }

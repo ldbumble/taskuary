@@ -9,7 +9,7 @@ import { savedEdit } from "./heldEdits.js";
 //   ok       it landed
 //   partial  it landed, and what rode with it did not (a close-out went, its reply was refused): `why` says so
 //   already  decided elsewhere - another window, the chat itself. Nothing failed; the card reads the review again
-//   stale    the thread moved under a reply and nothing was sent (approvalInterrupt.interruptOf reads `data`)
+//   stale    the thread moved under a reply and nothing was sent: `why` is what arrived, and what is written for it is a new card
 //   blanks   a blank the server found in the words
 //   refused  not now - a close-out its repository's state refuses - with what fits instead (`data.offers`)
 //   failed   it answered, and `why` is its reason

@@ -186,8 +186,8 @@ PRESS_WAIT = 604800
 # ...AND A GATE THAT DID NOT ANSWER SAYS SO IN TASKUARY'S WORDS, STILL HOLDING (walk 35, D10: a CLI that outlived the server's restart had its
 # hook fail, and told the owner the hook's raw address). Where curl gets no answer the hook prints the decision Taskuary left for that case:
 # the step is refused - fail closed, as before - with what happened and the way on, and no command or address reaches the agent
-DOWN = ('This step did not run: Taskuary, which checks each step before it runs, gave no answer - it may be restarting. Try the step once '
-        'more; if it fails again, end your turn: Taskuary starts you again once it is back.')
+DOWN = ('This step did not run: Taskuary, which checks each step before it runs, gave no answer - it may be restarting. Try the step '
+        'again.')
 _DOWN = {'PreToolUse': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': DOWN},
          'PermissionRequest': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': DOWN}}}
 def down_file(event: str = 'PreToolUse', home: str = None) -> str:

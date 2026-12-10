@@ -49,8 +49,6 @@ SETTING = 'agent_self_close'      # '1' (default) on, '0' off. A legacy 'ask' re
 # With the tag on, `declare` refuses - the agent's word is filed on the task, the session stays at
 # its prompt, and the owner keeps completion. The seed (STAY_LINE) tells the agent exactly that.
 STAY_TAG = 'stay:open'
-MIN_AGE = 45.0                    # seconds a session must have lived before it may close itself
-MIN_CHARS = 400                   # ...and printed. A session that produced nothing did nothing.
 _DONE = set()                     # task ids a self-close has already run for, this process
 _LOCK = threading.Lock()
 
@@ -88,12 +86,6 @@ def blocked(store, tid: int, term=None) -> str:
         # road must not close a run that is still waiting to be let through
         req = ws.asking_of(store, term)
         if req and req['kind'] == 'approval_needed': return f'a pending approval is open: {req["text"][:160]}'
-        age = time.time() - (getattr(term, 'started_ts', 0) or 0)
-        if getattr(term, 'started_ts', 0) and age < MIN_AGE: return f'the session is younger than {int(MIN_AGE)}s'
-        # ...both are a TERMINAL's: a CLI that just started has printed its banner and nothing else. An API conversation's turn
-        # is a whole answer, and a short one is still an answer - a W-9 reply drafted in 188 characters was refused its own
-        # [[TASKUARY-DONE]], silently, while a longer answer to the same kind of job closed (walk 2026-10-21)
-        if getattr(term, 'started_ts', 0) and getattr(term, 'n', 0) < MIN_CHARS: return 'the session has barely printed anything'
         # A QUESTION THE RUN ITSELF RAISED and nobody has answered: one the agent asked through its CLI's question tool or a
         # [[TASKUARY-ASK]] marker (both recorded as requests by hooks/general). Not the words on its screen - a line ending in "?" read
         # as a question and refused an agent's own --done (2026-10-11: "everything should be ai").

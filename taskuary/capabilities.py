@@ -148,10 +148,7 @@ def fact(store, hands: str, pick: str = '') -> str:
     """WHAT THIS AGENT CAN DO HERE, in one block: `hands` 'all' (a shell and files) or 'look' (reads only); the AIs the owner could hand it
     to instead, from his own menu. Said where every turn's late facts are (general), so a change - a switch flipped, an AI connected -
     reaches a conversation under way."""
-    others = other_ais(store, pick)
-    out = [FACT_HEAD, f'- {HANDS[hands]}',
-           f"- Another AI could do this task: {', '.join(others)} - he picks it in the Agent menu on this task." if others else
-           '- No other AI is connected here.']
+    out = [FACT_HEAD, f'- {HANDS[hands]}']
     # ...and no hints at settings or at a tool it was not asked to use (walk 9, 2026-11-23: "propose save_routine" and "Developer mode is off
     # ([Settings](#...))" on every task, whatever it was): a routine is its tool's own description, found when the work wants one
     return '\n'.join(out)

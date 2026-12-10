@@ -135,7 +135,7 @@ class ApiWorkerSignals(unittest.TestCase):
             sess = general.GeneralSession(self.s, self.tid)
         self.assertIs(selfclose.blocked(self.s, self.tid, sess), '')
         sess.n = 10
-        self.assertEqual(selfclose.blocked(self.s, self.tid, sess), '', 'printed length is a terminal gate, not an answer\'s')
+        self.assertEqual(selfclose.blocked(self.s, self.tid, sess), '', 'what it printed, or how long it lived, is no gate on its own done')
 
     def test_a_plain_reply_ends_the_turn_and_is_no_hand_raise(self):
         sess, _ = self.turn('Acme is cheaper; Globex ships faster.')

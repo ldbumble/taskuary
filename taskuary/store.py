@@ -5325,10 +5325,17 @@ class SQLiteStore:
         q, p = 'SELECT * FROM brainroute WHERE At>=?', [since]
         if task_id is not None: q, p = q + ' AND TaskId=?', p + [int(task_id)]
         return self._rows(q + ' ORDER BY Id DESC LIMIT ?', p + [int(limit)])
-    def brain_paces(self, since: str, limit: int = 20000) -> list:
-        "Each route row's time and calls since `since`, newest first - only what aiusage.pace reads, never the reason or the words."
-        return self._rows('SELECT Id, At, Job, TaskId, Pick, Model, Ran, Tier, Ms, Calls, Sid, FellFrom FROM brainroute WHERE At>=? ORDER BY Id DESC LIMIT ?',
-                          (since, int(limit)))
+    def brain_fell(self, since: str, jobs) -> list:
+        """Each task's newest run row since `since` (a `jobs` row with a model and no session), where another model answered it (FellFrom) -
+        what aiusage.pace reads, in one statement: never a week of rows made into dicts (20,000 of them on every rail read, his live app 2026-12-10)."""
+        q = ','.join('?' * len(jobs))
+        return self._rows(f"SELECT Id, TaskId, Pick, Model, Ran, FellFrom FROM brainroute WHERE Id IN (SELECT MAX(Id) FROM brainroute WHERE At>=? AND IFNULL(Sid,'')='' "
+                          f"AND Job IN ({q}) AND (IFNULL(Ran,'')<>'' OR IFNULL(Model,'')<>'') GROUP BY TaskId) AND IFNULL(FellFrom,'')<>''", (since, *jobs))
+    def brain_usual(self, since: str, pick, model) -> str:
+        "The model that answered `model` on `pick` last since `since` on a row that never fell back - '' when none did."
+        r = self._one("SELECT Ran FROM brainroute WHERE At>=? AND IFNULL(Sid,'')='' AND Pick IS ? AND Model IS ? AND IFNULL(Ran,'')<>'' AND IFNULL(FellFrom,'')='' "
+                      'ORDER BY Id DESC LIMIT 1', (since, pick, model))
+        return str((r or {}).get('Ran') or '')
     def brain_route_of_session(self, sid: str):
         return self._one('SELECT * FROM brainroute WHERE Sid=? ORDER BY Id DESC LIMIT 1', (str(sid),))
     # ── how hard a task's work is, and what data it carries (triage's judgements; brainroute reads them) ────────

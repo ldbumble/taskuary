@@ -99,24 +99,25 @@ PACE_SINCE, PACE_EVERY = timedelta(days=7), 20     # ...the week fell_from reads
 _PACES = weakref.WeakKeyDictionary()
 
 
-def _paces(store) -> list:
+def _paces(store) -> dict:
+    "{task: its newest run row that another model answered} - read once a PACE_EVERY."
     got = _PACES.get(store)
     if got and time.time() - got[0] < PACE_EVERY: return got[1]
-    rows = [r for r in store.brain_paces((datetime.now() - PACE_SINCE).strftime('%Y-%m-%d %H:%M:%S')) if not r.get('Sid')]
+    since = (datetime.now() - PACE_SINCE).strftime('%Y-%m-%d %H:%M:%S')
+    rows = {r['TaskId']: {**r, 'since': since} for r in store.brain_fell(since, RUN_JOBS)}
     _PACES[store] = (time.time(), rows)
     return rows
 
 
 def pace(store, tid) -> str:
-    "'' or the line saying another model took the newest step of task `tid`'s agent (fell_from) - from its route rows alone."
-    try: rows = _paces(store)
+    "'' or the line saying another model took the newest step of task `tid`'s agent - from its route rows alone."
+    try: mine = _paces(store).get(int(tid))
     except Exception as e:
         logger.debug(f'aiusage: the route rows were not read - {e}'); return ''
-    mine = next((r for r in rows if r.get('TaskId') == int(tid) and r.get('Job') in RUN_JOBS and (r.get('Ran') or r.get('Model'))), None)
-    return fell_from(rows, mine) if mine else ''
+    return fell_from(store, mine) if mine else ''
 
 
-def fell_from(rows: list, mine: dict) -> str:
+def fell_from(store, mine: dict) -> str:
     """'' or the line saying another model answered route row `mine`'s newest call ("Neon did not answer - Hydrogen took this step"; the owner,
     2026-12-04: "If it errors out, agent says so and moves on to Hydrogen"). Its row keeps the model asked for once one fell back (FellFrom) and the
     model that answered last (Ran); the model that usually answers that ask is the one asked by name, else - an alias the gateway resolves - the
@@ -124,8 +125,9 @@ def fell_from(rows: list, mine: dict) -> str:
     from .llm import _FAMILY, _model_id, took_line
     asked, ran = str(mine.get('FellFrom') or ''), str(mine.get('Ran') or '')
     if not asked or not ran: return ''
-    usual = asked if _FAMILY.search(_model_id(asked)) else next(
-        (str(r['Ran']) for r in rows if r.get('Pick') == mine.get('Pick') and r.get('Model') == mine.get('Model') and r.get('Ran') and not r.get('FellFrom')), '')
+    if _FAMILY.search(_model_id(asked)): usual = asked
+    elif 'usual' in mine: usual = mine['usual']
+    else: usual = mine['usual'] = store.brain_usual(mine.get('since') or '', mine.get('Pick'), mine.get('Model'))
     if not usual or _model_id(usual) == _model_id(ran): return ''
     return took_line(usual, ran)
 

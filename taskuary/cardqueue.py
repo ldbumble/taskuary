@@ -149,8 +149,10 @@ def in_flight(store, tid: int) -> dict | None:
 def obsolete_read(store, tid, review) -> bool:
     """Hide obsolete requests to read an already allowed folder. Keep successful approvals in the history."""
     from . import readgate
+    from .readonce import kept
+    # ...once a page read for each card: a task's open asked it of every card three times over (its reviews, the line, the chat's pass)
     return (bool(tid) and review['Kind'] == 'action' and review['Status'] not in ('approved', 'edited')
-            and readgate.opened(store, tid, _p(review)))
+            and kept(('obsolete_read', id(store), review['ReviewId'], review.get('DraftText')), lambda: readgate.opened(store, tid, _p(review))))
 
 
 def in_line(r: dict) -> bool:

@@ -556,9 +556,12 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
     """{tid: status} of `tasks` (ids, or the rows the caller holds), each the one object every surface draws (status), read once until its
     task moves. `observed`: the live sessions where the caller holds them (funnel.observe), else each is read here; `queued`: the dispatch
     rows by task where held."""
+    from .readonce import once
     kept, top = _kept(store)
     out, rows = {}, {int(x['TaskId'] if isinstance(x, dict) else x): x if isinstance(x, dict) else None for x in tasks}
-    with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
+    # ...ONE READ OF WHAT EVERY TASK ASKS THE SAME (readonce): the rail's states asked the never-places, the open places and every checkout again
+    # for each task with a held read on it (readgate.opened) - 11,600 resolves on a rail of 1,500 (his live app, 2026-12-10)
+    with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()), once():
         for tid, t in rows.items():
             live = next((o for o in observed if o.get('taskId') == tid), None) if observed is not None else _session(tid)
             sig = _moment(store, tid, live)

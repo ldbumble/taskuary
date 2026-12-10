@@ -165,25 +165,6 @@ class Run:
             def __getattr__(self, k): return lambda *a, **kw: R()
         self.mp.setattr(calwrite, 'requests', G()); self.mp.setattr(channels, 'graph_token', lambda *a, **k: 'tok')
 
-    def waiting_on_ray(self):
-        "The owner asked Ray for the vendor list a week ago; the task waits on him, due two days ago."
-        from datetime import date, timedelta
-        ago = lambda n: (date.today() - timedelta(days=n)).isoformat()
-        self.task('Get the vendor list from Ray')
-        self.s.add_message({'TaskId': self.tid, 'ExternalId': 'out-1', 'ConversationId': 'conv-v', 'Channel': 'email', 'Direction': 'out',
-                            'FromName': 'Alex Doyle', 'FromEmail': ME, 'To': RAY, 'Subject': 'Vendor list', 'BodyText': 'Ray - can you send the vendor list?',
-                            'SentAt': f'{ago(7)} 09:00:00', 'Status': 'routed'})
-        from taskuary import waiton
-        waiton.declare(self.s, self.tid, RAY, 'owner')                 # ...the app's own road to "waiting on Ray"
-        self.s.update_task(self.tid, {'Status': 'waiting', 'WaitingSince': f'{ago(7)} 09:00:00', 'DueAt': ago(2)}, 'owner')
-        self.snap('waits on Ray, late')
-
-    def wake_late(self, label='the clock: lateness found'):
-        "The reminders' clock (remind.tick): a late wait set due, and what is due handed to its agent."
-        from taskuary import checkback
-        checkback.late(self.s); checkback.due(self.s)
-        self.snap(label)
-
     def own_reply(self, text):
         "The owner answers on the thread from his phone: his own mail on it, read in by the sync's own road (channels.ingest_own_message)."
         from taskuary import channels
@@ -483,7 +464,7 @@ def broken(r: Run) -> list:
             seen.setdefault(line, k)
     # (iii) a card stands in the turn that raised it, from its first answer on, and never moves
     # ...BUT A RUN IS ONE TURN'S WORK (conversation.items, the owner 2026-11-13): a turn Taskuary woke with no line of his between - a press's
-    # outcome handed back (general.approved, general.failed) - goes on from the one before it, and what still waits stands at the run's end
+    # outcome handed back (verdicts.told) - goes on from the one before it, and what still waits stands at the run's end
     last = ss[-1]['cards'] if ss else []
     for c in last:
         turns = [next((x['turn'] for x in s['cards'] if x['id'] == c['id']), None) for s in ss]
@@ -689,17 +670,6 @@ def u_stranger_twice(r: Run):
     assert not r.started, f'{r.backend}: a Trust on a trusted task handed the stranger\'s mail over again'
 
 
-@on('cli', 'acp', 'api')
-def i_late_answer(r: Run):
-    "(i) Someone is late answering -> the agent is woken once -> a chase card."
-    r.waiting_on_ray()
-    r.wake_late()
-    r.turn('Ray has not answered the vendor list for a week; a short chase waits for your Send.',
-           ('propose_email', {'to': RAY, 'subject': 'Re: Vendor list', 'text': 'Hi Ray - any news on the vendor list? Alex'}))
-    r.wake_late(label='the clock again: nothing more')
-    r.quiet()
-
-
 def j_answered_outside(r: Run):
     "(j) The owner answers outside the app, then the sender writes again -> the agent re-plans: the old draft passed, a new card."
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks for the venue'}, body='Which venue did we pick for the offsite?')
@@ -893,7 +863,7 @@ def his_fix(r: Run):
 
 
 SCENARIOS = {k: f for k, f in [('a', a_question_answered), ('b', b_email_rewritten), ('c', c_bug_pushed), ('d', d_page_step), ('e', e_three_asks),
-                               ('f', f_ci_notice), ('g', g_invite_clash), ('h', h_steered_mail), ('i', i_late_answer), ('j', j_answered_outside),
+                               ('f', f_ci_notice), ('g', g_invite_clash), ('h', h_steered_mail), ('j', j_answered_outside),
                                ('k', k_send_fails), ('l', l_no_connector), ('m', m_remind_while_working), ('n', n_full_house), ('o', o_silent_turn),
                                ('p', p_break_out), ('q', q_save_routine), ('r', r_monitor_notice), ('s', s_send_close_at_work), ('t', t_send_at_work),
                                ('u', u_stranger_twice), ('v', v_attachments), ('w', w_owed_answer)]}

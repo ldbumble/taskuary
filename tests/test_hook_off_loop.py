@@ -105,8 +105,12 @@ class HookOffLoopTests(unittest.TestCase):
                 'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': {'query': 'email'} if name == 'find_tools' else {}}}))
             await r.aread(); return json.loads(r.content)
         async def main(): return [await call(n) for n in ('find_tools', 'my_task')]
-        with mock.patch.object(server, 'store', self.s), mock.patch.object(type(self.s), '_read', spied): outs = asyncio.run(main())
+        from taskuary import redact
+        scrubbed, scrub_all = [], redact.scrub_all
+        def scrub(*a, **k): scrubbed.append(on_loop()); return scrub_all(*a, **k)
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(type(self.s), '_read', spied), mock.patch.object(redact, 'scrub_all', scrub): outs = asyncio.run(main())
         self.assertTrue(all('result' in o for o in outs), outs)
+        self.assertTrue(scrubbed and not any(scrubbed), '...and its answer is scrubbed off the loop too')
         self.assertEqual(on, [], 'an agent\'s tool call read the store on the event loop')
 
     def test_hooks_from_one_session_apply_in_arrival_order(self):

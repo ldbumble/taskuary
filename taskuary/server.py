@@ -727,11 +727,15 @@ async def _scrubbed(resp):
     "A session's answer with its words scrubbed - JSON and text only, whole; a file's bytes and a stream go as they are."
     if not str(resp.headers.get('content-type') or '').split(';')[0].strip().lower() in _WORDS: return resp
     from . import redact
-    body = b''.join([c async for c in resp.body_iterator]).decode('utf-8', 'surrogateescape')
-    # ...JSON by its strings, never its text: `password=` takes to the next space, and across a closing quote it broke the answer
-    try: out = json.dumps(redact.scrub_all(json.loads(body)), ensure_ascii=False, separators=(',', ':')) if 'json' in resp.headers.get('content-type', '') else redact.scrub(body)
-    except ValueError: out = redact.scrub(body)
-    out = out.encode('utf-8', 'surrogateescape')
+    raw, is_json = b''.join([c async for c in resp.body_iterator]), 'json' in resp.headers.get('content-type', '')
+    def scrub():
+        body = raw.decode('utf-8', 'surrogateescape')
+        # ...JSON by its strings, never its text: `password=` takes to the next space, and across a closing quote it broke the answer
+        try: out = json.dumps(redact.scrub_all(json.loads(body)), ensure_ascii=False, separators=(',', ':')) if is_json else redact.scrub(body)
+        except ValueError: out = redact.scrub(body)
+        return out.encode('utf-8', 'surrogateescape')
+    # ...on the tools' threads, never the loop: every answer an agent reads - a long mail, a search - was parsed, scrubbed and written again there
+    out = await asyncio.get_running_loop().run_in_executor(_TOOL_POOL, scrub)
     return Response(out, status_code=resp.status_code, headers={k: v for k, v in resp.headers.items() if k.lower() != 'content-length'},
                     background=getattr(resp, 'background', None))
 

@@ -52,6 +52,18 @@ def test_a_wake_starts_one_turn_per_answer():
         assert not general.follow_up(s, tid), 'once per turn'
 
 
+def test_a_turn_cut_twice_before_any_answer_is_woken_by_each_cards_press():
+    """The black-box spec, 2026-12-10: a restart took the agent's first turn at its card, his press woke it (follow_up's `cut`) - and the mark
+    of that wake stood for the task until an answer came. A turn cut again under its next card (or the next store's task of that number, in
+    one process) was then woken by no press at all: "turn 1 never started"."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Tell Paula the launch moved', 'Kind': 'general', 'Status': 'in_progress'}, 'owner')
+    with mock.patch.object(general, 'start_session') as go, mock.patch.object(general.threading, 'Thread') as th:
+        th.side_effect = lambda target, **kw: mock.Mock(start=target)
+        assert not general.follow_up(s, tid), 'no answer and no cut turn: nothing to carry on'
+        assert general.follow_up(s, tid, cut=True) and go.return_value.send_prompt.call_count == 1
+        assert general.follow_up(s, tid, cut=True) and go.return_value.send_prompt.call_count == 2, 'its turn over with no answer, the next press wakes it again'
+
+
 def test_an_agents_email_draft_with_no_mailbox_lights_nothing():
     """A bare review row has no Channel: the mail it answers says it is email, and no mailbox is connected - the card says Connect email."""
     s = MemoryStore(); tid = agent_task(s, {'about': 'Erin asked', 'did': 'Drafted the answer'})

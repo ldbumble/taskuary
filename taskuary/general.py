@@ -1065,7 +1065,8 @@ def _own_context(f): return lambda: contextvars.copy_context().run(f)
 def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False) -> bool:
     """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt - once per answer. True when one was started, or
     `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never
-    answered counts too (a restart took it at its card - verdicts.told): once, until it answers."""
+    answered counts too (a restart took it at its card - verdicts.told): once, until the turn it starts is over - one cut again under its
+    next card is woken by that card's press again (kept until "it answers", a second cut turn's press woke nobody for the life of the app)."""
     last = _last_said(store, tid) or cut and {'CommentId': -int(tid)}
     if not last: return False
     with _WAKE_LOCK:
@@ -1086,6 +1087,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         except Exception as e:
             with _WAKE_LOCK: _STARTING.pop(int(tid), None)
             _WOKEN.discard(last['CommentId']); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
+        finally: _WOKEN.discard(-int(tid))
         for _w, h in got:
             try: h and h()
             except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')

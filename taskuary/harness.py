@@ -157,7 +157,6 @@ def look_all_soon(store) -> None:
 _FAULT: dict = {}                      # card -> (what it said, the binary it said it of): a binary changed since (an update) is asked again
 _UNREAD: dict = {}                     # card -> what its Codex said of the settings Taskuary wrote for it (row)
 _READ: dict = {}
-WHY: dict = {}                         # task -> why its engine is not ready, as its line said it (general.wait_for_setup; peers.stuck_why)
 WAITING: dict = {}                     # task -> card (or a CLI of his, by name), for a task queued on its engine (NotReady): started when it is ready (ready_again)
 
 
@@ -296,9 +295,13 @@ def ready_again(store, name: str):
             except Exception: continue
             if harness_of(cfg, t) != name: continue
             fault(cid)
-        WAITING.pop(tid, None); WHY.pop(tid, None)
+        WAITING.pop(tid, None)
         from . import general
-        general.again(store, tid)             # ...the press that mended it is what its turn waited for
+        if (q := store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
+            from datetime import datetime
+            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
+    from . import blackboard
+    blackboard.drain_later(store, 0.5)
 
 
 def _task_card(store, tid) -> dict | None:

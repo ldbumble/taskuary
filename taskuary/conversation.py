@@ -49,12 +49,12 @@ def _cleaned(text) -> str:
     session's words, the turn at work): the summary block a turn from before 2026-12-09 ended on (selfclose.without_summary), closed or not - an opening marker
     with no close goes to the end of the text - and the marker of a question. A turn that said nothing but the block says the block's own
     sentence, once."""
-    from .selfclose import for_screen
+    from .selfclose import asked_inline, for_screen, without_summary
     # ...ONE CLEANER FOR EVERY SURFACE (the agent audit, 2026-11-22: this one left a done line, a show and a tick line and a whole reply block on
     # screen - a coding turn's steps drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its own card - where for_screen took them
     # out): what of an agent's text the owner reads is selfclose.for_screen's - every marker out, a question kept as its words
     # ...the question first made its plain words (asked_inline), so the marker's own line is never wiped with the question on it
-    t = uncited(text); out = for_screen(t).strip()
+    t = uncited(text); out = for_screen(asked_inline(without_summary(t))[0]).strip()
     if out or not t.strip(): return out
     try: j = json.loads(t[t.index('{'):t.rindex('}') + 1])
     except ValueError: return ''

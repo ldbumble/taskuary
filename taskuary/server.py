@@ -1458,6 +1458,7 @@ def _queued_info(q):
     """The card's hover text for a held-back dispatch: what it waits for, and why."""
     if not q: return None
     from . import sandboxsetup
+    from .general import RETRY_TURN
     b = q.get('BehindTaskId')
     return {'behind': task_ref(b) if b else None, 'value': q.get('Value'), 'why': q.get('Why'),
             'behindTitle': (store.get_task(b) or {}).get('Title') if b else None,
@@ -1465,6 +1466,8 @@ def _queued_info(q):
             # the retry budget (PW-085..087): waiting | retrying | failed, how many tries, the last error and the next one
             # ...its last error in his words (say.plain): the raw text stays on the queue row, where the start and its retries read it
             'state': q.get('State') or 'waiting', 'attempts': int(q.get('Attempts') or 0), 'lastError': _sayer().plain(q.get('LastError'), 'start'), 'nextAt': q.get('NextAt'),
+            # ...a turn Taskuary tries again by itself (general.queue_retry): its failed turn's own line in the chat says it, with Cancel there
+            'retryTurn': q.get('Turn') == RETRY_TURN,
             # ...and every start here waits on Setup's Agent sandbox step while the wall is not up: the page lights the move to that step
             'setup': sandboxsetup.waits()}
 
@@ -3194,7 +3197,7 @@ def try_again(task_id: int):
     """TRY AGAIN IS A PRESS (the owner, 2026-11-22: "yes fix" - it sent "Try again." as his own line): the agent is told he pressed it, on the one
     road a press takes (to_agent), and the button says what became of it. -> {ok, how} - never ok where nothing was started or told."""
     from . import general
-    how = general.again(store, task_id, ACTOR)
+    how = general.to_agent(store, task_id, general.AGAIN_PRESS + ' ' + general.made_line(task_id), ACTOR, start=True)
     return {'ok': bool(how), 'how': how} if how else {'ok': False, 'why': 'The agent could not be started - check that an AI is connected in Settings.'}
 
 class ViewAnswerBody(BaseModel):

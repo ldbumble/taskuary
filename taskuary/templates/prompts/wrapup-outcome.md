@@ -1,0 +1,2 @@
+
+Also give "outcome": "did_work|elsewhere" and "elsewhere": "..." in the same JSON. outcome is elsewhere when the session concluded that the work it was asked for is real but is not in the code it was opened in - it lives in another repository or codebase and has to be done there; anything else is did_work. The elsewhere field then names the repository the session said the work is likely in, as it wrote it, or "" when it could not tell; for did_work it is "".

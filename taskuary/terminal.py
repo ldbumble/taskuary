@@ -1265,6 +1265,10 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     # One scrub for BOTH roads: the prompt is about to go either into argv (seed_argv) or be
     # typed into the pane, and either way it reaches the CLI's provider. See redact.py.
     seed = redact.scrub(paragraphs(seed_fn(cwd))) if (seed_fn and agent) else None
+    # A CODEX WITH NONE OF TASKUARY'S TOOLS ASKS IN WORDS (the owner, 2026-09-28: "you can't do this for codex"): told the marker, its Stop hook
+    # reads it (hooks._events). One with them asks through ask_owner only - told both, it asked twice (selfclose.asks_in_words)
+    from . import selfclose as _sc
+    if seed and _sc.asks_in_words(cli_named(profile, argv), mode): seed = f'{seed}\n\n{_sc.ASK_LINE}'
     # ...kept as sent, so the record can tell Taskuary's instructions from what the owner typed into the pane (sessionrecord.keep_seed)
     if seed and task_id:
         from . import sessionrecord as _sr
@@ -2431,7 +2435,7 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             # line said once, Set up the way on - never a failed start, and never a try on a backup brain, which waits for the same wall
             from . import sandboxsetup
             if (w := sandboxsetup.held(e)):
-                said = general.queue_retry(store, tid, e, w, agent)
+                said = general.queue_retry(store, tid, e, w, turn=None, agent=agent)
                 store.add_comment(tid, 'router', 'agent', said)
                 raise RuntimeError(said) from e
             if i + 1 >= len(chain) or not hub_agents.availability_failure(e): raise

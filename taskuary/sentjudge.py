@@ -83,20 +83,35 @@ def _item(store, m: dict, open_: list, later: list, work: list = ()) -> str:
     return '\n'.join(out)
 
 
+def _check_what(store, m: dict, what, due) -> str:
+    return f"the promise to {store.promisee(m) or 'them'} to {what or 'follow up'}, due {due}: see whether it has gone out"
+
 def keep_on(store, tid: int, m: dict, what: str, due, why: str):
     """THE OWNER'S OWN PROMISE STAYS ON THE TASK IT BELONGS TO - never a second task for one job. Two roads end here: a mail sent from
     the mail app that the judge read as part of open work (2026-10-26), and a reply sent FROM an open task (the owner, 2026-11-10: it
     "stays on the task it was sent from", a check-back there - the reply to a colleague's ask had become a second task on the rail
     beside the ask it answered, with the same thing owed on both). Its day is the task's due day (the owner, 2026-10-26: "if date
     promised then due date otherwise just a note"), never pushing an earlier one out, which the owner or the sender set for a reason.
-    NO CHECK-BACK IS SET FOR ITS AGENT (design-gaps 5): a check-back is the agent's own to set, and one it never set woke it."""
-    from . import remind
+    With a day and an agent on the task, that agent looks that morning whether it went (checkback.py - one line, said by set_check);
+    never over a check-back the agent set itself, and never on a stranger's task (checkback's rule)."""
+    from . import checkback, general, origin, remind
     t = store.get_task(tid) or {}
     cur = str(t.get('DueAt') or '')[:10]
     sets = bool(due) and (not cur or due < cur)
     if sets: remind.set_due(store, tid, due, 'promise')
+    if due and general.handles(t) and not checkback.of_task(t) and origin.of_task(store, tid)[0] != 'stranger':
+        try: checkback.set_check(store, tid, due, _check_what(store, m, what, due), 'promise'); return
+        except ValueError as e: logger.debug(f'sentjudge: no check-back for the promise on task {tid} - {e}')    # its day is already gone
     said = (f" by {due} - set as this task's due date" if sets else f" by {due} - the task stays due {cur}, the earlier day" if due else '')
     store.add_comment(tid, 'promise', 'agent', f"You told {store.promisee(m) or 'them'} you would {what or 'follow up'}{said}. Kept on this task, {why}.")
+
+
+def kept_done(store, mid: int):
+    "A promise kept_on a task was delivered: the check-back set for it there has nothing left to look for (one the agent set is its own)."
+    from . import checkback
+    m, v = store.get_message(mid) or {}, store.sent_verdict(mid) or {}
+    t = store.get_task(m['TaskId']) if m.get('TaskId') else None
+    if (c := checkback.of_task(t)) and c['what'] == _check_what(store, m, v.get('What'), v.get('Due'))[:checkback.WHAT_CHARS]: checkback.cancel(store, t['TaskId'], 'promise')
 
 
 def _ask(llm, items: list) -> list:
@@ -153,7 +168,7 @@ def judge(store, llm=None, days: int = DAYS) -> int:
                 else: store.task_for_promise(m['MessageId'], what, _date(v.get('due')))    # the owner's own word is their task, with its day (spec 2026-10-12)
             for pid in v.get('delivers') or []:
                 if str(pid) not in opened: continue                                        # only a promise it was shown
-                store.deliver_promise(opened[str(pid)], m['MessageId'])
+                store.deliver_promise(opened[str(pid)], m['MessageId']); kept_done(store, opened[str(pid)])
             n += 1
         return n
 

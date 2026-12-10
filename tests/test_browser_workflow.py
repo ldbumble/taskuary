@@ -76,6 +76,15 @@ class BrowserJobRepeatsTests(unittest.TestCase):
         self.assertNotIn('BROWSER:', session.send_prompt.call_args[0][0])
 
 
+class AskMarkerIsNotProseTests(unittest.TestCase):
+    def test_the_marker_comes_out_of_what_the_owner_reads(self):
+        said = ('The login page is open.\n\n'
+                '[[TASKUARY-ASK]] Have you signed in successfully? | Signed in | Login failed')
+        self.assertEqual(selfclose.without_ask(said), 'The login page is open.')
+        self.assertEqual(selfclose.ask_markers(said)[1], [('Have you signed in successfully?', ['Signed in', 'Login failed'])])
+        self.assertEqual(selfclose.without_ask('nothing to strip'), 'nothing to strip')
+
+
 class ABrowserJobNeedsHandsTests(unittest.TestCase):
     """A browser is driven from a shell, and only a CLI has one. The repeat run opened its browser,
     read its brief, and answered "opening the secure area cannot be done from here" - it had been

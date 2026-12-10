@@ -664,12 +664,17 @@ def idle_state(store, tid, st=None) -> dict:
     # read "nothing has started it" - only the Tasks list showed the queue
     q = store.get_dispatch(tid) or {}
     from . import general
+    if q.get('Turn') == general.RETRY_TURN and general.at_work(store, tid): q = {}        # ...its try is at work now: said as live, below
     if q:
         err = ' '.join(str(q.get('LastError') or '').split()).rstrip('.')[:160]
         short = err.split(': ', 1)[0] if len(err) > 60 else err
         if q.get('State') == 'failed':
             return out('failed', failed_line(err or 'the start failed') + old,
                        f"couldn't start: {short or 'the start failed'}")
+        # ...the AI's own try again (general.queue_retry): what is wrong and when, as the newest failed try's line says it
+        if q.get('Turn') == general.RETRY_TURN:
+            said = general.retry_said(err or 'The AI could not answer', q.get('NextAt'), tid)
+            return out('retrying', said, said[:1].lower() + said[1:].rstrip('.'))
         if q.get('State') == 'retrying':
             at = str(q.get('NextAt') or '')[11:16]
             return out('retrying', f"Couldn't start yet ({err or 'no reason given'}) - trying again {f'at {at}' if at else 'shortly'}." + old,
@@ -970,6 +975,12 @@ def paused_conversation(store, item: dict, st=None) -> dict:
     tid = item.get('tid')
     if not tid or item.get('lane') == 'working': return item
     from . import taskstate
+    # ...A TRY TASKUARY MAKES BY ITSELF IS ITS MOVE (the walk, 2026-11-22: the row read "Failed" and "waiting on you" with the hand while the
+    # header said trying again): the row says the queue's own sentence (idle_state), the one the task page says
+    if taskstate.retrying(store, tid):
+        said = idle_state(store, tid)
+        return item | {'kind': 'agent', 'key': f'agent:{tid}', 'lane': 'queued', 'agent': 'assistant', 'mode': 'assistant', 'retrying': True,
+                       'why': said.get('line') or lanes.hint('retrying')}
     st = st or taskstate.task_state(store, tid=tid)
     task = st.t
     if task.get('Status') not in ('open', 'waiting', 'in_progress') or not store.saved_session(tid): return item

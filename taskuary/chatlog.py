@@ -438,21 +438,15 @@ def _logged(store, tid: int) -> None:
 
 
 def steps_of(store, tid: int, sid: str, steps: list) -> None:
-    """A CLI log's steps (sessionrecord: Claude's, Codex's, Copilot's, Gemini's): a tool call's row is keyed by the CLI's OWN id for that call,
-    anything else by its place in the log - which only grows. What this process has written is noted only AFTER its row is (design-gaps 8: noted
-    first, a write that failed was never tried again), and a process that begins anew reads which rows the log already holds, so a log cut
-    mid-way and read again from its start writes the rows the unbroken read does - a call kept by its place before 2026-12-10 stays there."""
-    f = _feeds(store).get((int(tid), f'log:{sid}'))
-    if f is None:
-        with store.lock: have = {r['Key'] for r in store.cx.execute("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='step' AND Key LIKE ?", (int(tid), f's:{sid}:log:%'))}
-        f = _feeds(store).setdefault((int(tid), f'log:{sid}'), {'wrote': {}, 'placed': have})
+    """A CLI log's steps (sessionrecord: Claude's, Codex's, Copilot's, Gemini's) by their place in its log - which only grows, so a place is a
+    step's for good: new ones appended, changed ones in place."""
+    f = _feeds(store).setdefault((int(tid), f'log:{sid}'), {'wrote': {}})
     for i, s in enumerate(steps):
         if s.get('k') in ('you', 'brief'): continue
         x, ref = one_step(s), f'log:{i}'
-        if s.get('k') == 'tool' and s.get('id') and f's:{sid}:{ref}' not in f.get('placed', ()): ref = f"call:{s['id']}"
         if f['wrote'].get(ref) == (j := json.dumps(x, sort_keys=True, default=str)): continue
-        step(store, tid, sid, ref, x, state=x.get('status'))
         f['wrote'][ref] = j
+        step(store, tid, sid, ref, x, state=x.get('status'))
 
 
 # ...BUILT ONCE PER NAME (stamp): a task opened again with nothing written since is the chat it was - its ~1,700 rows were read and their 13 MB

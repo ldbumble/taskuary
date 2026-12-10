@@ -609,6 +609,13 @@ class TheList(unittest.TestCase):
         steps = conversation.acp_steps([said('I searched by name '), upd, said('and did not find one.')])
         self.assertEqual([s['text'] for s in steps if s['k'] == 'said'], ['I searched by name and did not find one.'])
 
+    def test_one_cleaner_reads_every_turn_the_owner_sees(self):
+        """The agent audit, 2026-11-22: clean left a done line, a show and a tick line and a whole reply block on screen - a coding turn's steps
+        drew "[[TASKUARY-DONE]] Fixed the build" and the letter above its card - and wiped a question written on its marker's own line."""
+        t = ('[[TASKUARY-DONE]] Fixed the build\n[[TASKUARY-SHOW: C:/x/chart.png]]\n[[TASKUARY-TICK: 3]]\nHere it is.\n'
+             '[[TASKUARY-REPLY]]Hi Ray - done.[[/TASKUARY-REPLY]]\nWhich branch?\n[[TASKUARY-ASK]]')
+        self.assertEqual(conversation.clean(t), 'Here it is.\nHi Ray - done.\nWhich branch?')     # ...a reply block's letter is its words (2026-12-10)
+        self.assertEqual(conversation.clean('[[TASKUARY-ASK]] Which day? | Mon | Tue'), 'Which day?', 'its choices are its buttons, not its words')
 
     def test_a_models_own_citation_markers_never_reach_his_screen(self):
         """His live app, 2026-12-04: a Codex turn's answer read "...the subreddit's rules citeturn168469view0" - the provider's citation marker,
@@ -843,6 +850,21 @@ class TheList(unittest.TestCase):
             self.assertTrue(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': '  ', **said}), said)
         self.assertFalse(conversation.unwritten({'Kind': 'draft', 'Status': 'pending', 'DraftText': 'Friday works. Alex'}))
 
+    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
+    def test_a_missing_fact_is_one_question_with_no_empty_reply_card_under_it(self):
+        """Recorded on the real CLI, 2026-11-15: a sender asked for the owner's car plate. The agent could not find it and asked - and under
+        its question stood the reply card it could not write yet, captioned with the same question, an empty box over a greyed Send. The
+        owner's rule: a missing fact is ONE question in the task. While the agent waits on his answer its unwritten reply is not drawn; his
+        answer's turn writes it, and then it is a card."""
+        self.brain.said[1] = 'The plate is nowhere in your mail.\n\n[[TASKUARY-ASK]] What is the plate number of the car you will bring?'
+        self.say('Have a look.', 'l-one'); self.rest()
+        rid = self.s.add_review({'TaskId': self.tid, 'MessageId': self.s.list_messages(self.tid)[0]['MessageId'], 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
+                                 'Reason': 'needs a reply: a question for you'})
+        cards = lambda got: [c['review'] for x in got['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+        got = self.list()
+        self.assertTrue(got['asking'] and got['asking'].get('said'), got['asking'])
+        self.assertEqual(cards(got), [], 'the question is the one thing asked: no empty reply card under it')
+        self.assertTrue(self.s.get_review(rid)['Status'] == 'pending' and not self.s.get_review(rid).get('DraftNeeds'))   # ...owed still, and nothing written on it
 
     def test_a_reply_card_he_writes_past_greys_in_its_place_at_once_and_the_new_turns_card_comes_when_it_ends(self):
         """The owner's live task on 0.3.11.50, 2026-11-12 ("it shows ... on top of new prompt and action card is not greyed out ... the email
@@ -1535,6 +1557,26 @@ class TheList(unittest.TestCase):
         # ...one the turn did not say - a sign-in it waits on, a step handed over - is the page's own line still
         with mock.patch('taskuary.taskstate.asking', return_value={**ask, 'text': 'Sign in to the portal to continue', 'ask': 'signin'}): self.assertNotIn('said', self.list()['asking'])
 
+    @mock.patch.object(general, 'REPLY_TOOL_CLIS', ())         # ...a session with none of Taskuary's tools asks with the marker
+    def test_an_open_question_stands_in_the_turn_that_asked_it_and_never_follows_the_chat_s_foot(self):
+        """Recorded on the real CLI, 2026-11-13: the agent asked which city, the sender wrote again, and the turn that mail woke answered
+        without asking again. The question - still open, nobody had answered - was drawn a second time under the new turn, as a line of
+        the chat's foot, and again under the next: an item pinned at the bottom that left the turn it had stood under. The list names the
+        turn that asked (`turn`), whose words hold it (`said`): the page draws it there, once."""
+        self.brain.said[1] = 'I could not find where the offsite is.\n\n[[TASKUARY-ASK]] Which city should the offsite be in?'
+        self.brain.said[2] = 'Noted: parking for 15 cars. I still need the city before I can name venues.'
+        self.say('Suggest two.'); self.rest()
+        got = self.list(); asked = next(x for x in got['items'] if x['kind'] == 'turn')
+        self.assertEqual((got['asking']['turn'], got['asking'].get('said')), (asked['id'], True), got['asking'])
+        next_second()
+        self.say('One more thing - it needs parking for 15 cars.', wait=True); self.rest()
+        with mock.patch('taskuary.taskstate.asking', return_value={k: v for k, v in got['asking'].items() if k not in ('turn', 'said')}): now = self.list()
+        turns = [x for x in now['items'] if x['kind'] == 'turn']
+        self.assertEqual(len(turns), 2, self.kinds(now))
+        self.assertEqual((now['asking']['turn'], now['asking'].get('said')), (asked['id'], True), now['asking'])       # where it was asked, not the newest
+        # ...and one no turn's words hold (a CLI's own question tool, a step handed over) is still placed in the turn it was raised in
+        with mock.patch('taskuary.taskstate.asking', return_value={**got['asking'], 'text': 'Pick one', 'choices': ['Mill', 'Quay'], 'turn': None, 'said': None}): tool = self.list()['asking']
+        self.assertEqual((tool['turn'], tool.get('said')), (asked['id'], None), tool)
 
     def test_the_agents_markers_never_reach_the_list(self):
         block = f'[[TASKUARY-SUMMARY]]{{"about": "", "did": "Looked at both.", "on_you": []}}'

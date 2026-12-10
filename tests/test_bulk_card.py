@@ -948,19 +948,22 @@ def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_
     assert (st['done'], st['failed'], st['left']) == (4, 1, 0) and len(told) == 1 and '4 done, 1 failed' in told[0], (st, told)
 
 
-def test_a_list_whose_first_row_he_dismissed_keeps_the_rest_lit_through_a_restart():
-    """The invariants run, seed 40: a bulk card, its first row dismissed by itself, then a restart - the rows still waiting were set aside. The
-    card is all its rows (cardrow.members): while one waits it waits, whatever its first row came to, in this process or the next."""
+def test_a_line_typed_before_a_list_was_raised_never_sets_its_rows_aside_when_it_is_heard_after_a_restart():
+    """The invariants' seed 40 (line > bulk > dismiss > restart): his line was typed BEFORE the list card was raised, so it greys nothing
+    newer than itself (proposals.written_past) - but the hear, at the restart, set aside every card pending at the hear, by the hear's time:
+    the 99 rows still lit went dark. A line passes what stood when he typed it, at the hear as on the screen."""
     s, tid = world()
     with mock.patch.object(server, "store", s):
-        out = call(tid, "propose_email", items=emails(6))
+        general.wait_line(s, tid, "and copy Paula on the last one", line_id="l-before")
+        s._exec("UPDATE comment SET CreatedAt='2026-11-16 09:00:00' WHERE LineId='l-before'")        # ...typed a while before the card
+        out = call(tid, "propose_email", items=emails(100))
         rids = [r["ReviewId"] for r in bulkcard.rows(s, out["batch"])]
         assert verdicts.decide(s, s.get_review(rids[0]), "reject")["ok"]
-        chatlog.settled(10); cardrow.reboot(s); chatlog.advance(s, tid); chatlog.settled(10)
-        d = chatlog.serve(s, tid, "steps")
-    cards = [k for x in d["items"] for k in ([x] if x["kind"] == "card" else x.get("cards") or [])]
-    assert [(k["what"], k["status"], k["n"]) for k in cards] == [("batch", "pending", 6)], "the one card, still waiting"
-    assert [s.get_review(r)["Status"] for r in rids[1:]] == ["pending"] * 5 and not proposals.written_past(s, tid), "none of the rest was set aside"
+        assert not proposals.written_past(s, tid), "typed before the card: it greys nothing on his screen"
+        chatlog.settled(10); cardrow.reboot(s); bulkcard.cut(s)
+        conversation.hear(s, tid, ["l-before"], turn=True)                                             # ...the turn the restart begins hears his line
+        chatlog.advance(s, tid); chatlog.settled(10)
+    assert [s.get_review(r)["Status"] for r in rids[1:]] == ["pending"] * 99, "none of the rest was set aside"
     views = card.view_set(s, bulkcard.rows(s, out["batch"]))["rows"]
-    assert [views[r]["state"] for r in rids[1:]] == ["pending"] * 5, "each still lit"
+    assert {views[r]["state"] for r in rids[1:]} == {"pending"}, "each still lit"
     assert (cardrow.waiting(s, tid) or {}).get("Key") == f"r:{rids[0]}", "and it is the card that waits on him"

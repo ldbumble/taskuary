@@ -1,5 +1,4 @@
 # gap-review: the five gap branches, checked against their own claims
-
 Read-only, 2026-12-10. Each branch forks from card-row `b4d28ce`; its head is now `7eb5b19` (old card roads
 deleted, invariants grown to 60 seeds). Per branch: its new tests run on the old tree and the branch, the locked
 suites (tests/contract, test_contract_lock, test_card_invariants) run on the branch, the diff read. No branch

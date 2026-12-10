@@ -189,12 +189,11 @@ def failed_line(body: str) -> tuple:
 
 
 # A PROVIDER THAT CANNOT ANSWER NOW IS ONE STATE, SAID ONCE (rule 4; locked rule 3: Taskuary starts no turn by itself): read off the failure's
-# type, never its words, the failed turn says one plain line where it failed, with its Try again. Only a start that waits on his setup (its
-# wall, its AI card's harness) is kept in the start queue (queue_retry; blackboard.drain -> retry_turn) and goes once that is up.
-RETRY_TURN = 'retry'
-RETRY_WAITS = (60, 120, 300, 600, 600, 600)
+# type, never its words, the failed turn says one plain line where it failed, with its Try again. A turn that waits on his setup (its wall,
+# its AI card's harness) says that and is started by the press that mends it (wait_for_setup; again) - never by a clock, never on words of
+# Taskuary's own (the owner, 2026-12-10: "yes remove both").
 AGAIN_PRESS = 'The owner pressed Try again under your last turn, which stopped part-way.'
-RETRY_ASK = "Taskuary is trying your last turn again by itself: the AI could not answer it then."
+RETRY_WAITS = (60, 120, 300, 600, 600, 600)
 DOWN = ('The AI is over its limit', 'The AI stopped before it answered', "The AI didn't answer", "The AI couldn't be reached")
 def provider_down(e) -> str:
     """The plain words for an AI that could not answer now - over its limit, not answering, stopped before its answer - else ''.
@@ -222,29 +221,31 @@ def waits_for_setup(e) -> str:
     "Why a start waits on something his setup clears - its wall (sandboxsetup.held) or its AI card's harness (harness.NotReady) - else ''."
     from . import harness, sandboxsetup
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
-def queue_retry(store, tid: int, e, why: str, turn: str = RETRY_TURN, agent: str = 'assistant') -> str:
-    """A START THAT WAITS FOR HIS SETUP (waits_for_setup), kept in the start queue (Turn RETRY_TURN) -> the one line the chat holds. Only that
-    waits: an AI that could not answer is never tried again by Taskuary (locked rule 3) - its line stands with Try again. `turn` None: a
-    coding session's start, which the drain starts again (terminal.start_on_task) - its row the start queue's own, `agent` its role."""
-    from datetime import datetime, timedelta
-    from . import blackboard, harness, sandboxsetup
-    q = store.get_dispatch(tid) or {}
-    n = min(1 if q.get('Turn') != turn or q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1, len(RETRY_WAITS))
-    # ...A TASK WAITING ON ITS CARD'S HARNESS: its press on the card starts it (harness.ready_again), and its line says so
-    new = False
+def wait_for_setup(store, tid: int, e) -> None:
+    "A CHAT'S TURN THAT WAITS ON HIS SETUP (waits_for_setup): kept as waiting on it, so the press that mends it starts it (harness.ready_again, sandboxsetup.ready_again -> again)."
+    from . import harness, sandboxsetup
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
         new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid
-    # ...one that waits for its wall: tried on the clock, and at once at his Set up (sandboxsetup.ready_again)
+        if new:
+            from . import peers
+            peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
     if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid))
+def again(store, tid: int, actor: str = 'owner') -> str:
+    "HIS PRESS THAT TRIES A STOPPED TURN AGAIN - Try again under it, or the Set up / Install it waited on: told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
+    return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
+def queue_retry(store, tid: int, e, why: str, agent: str) -> str:
+    """A CODING SESSION'S START THAT WAITS FOR ITS WALL, kept in the start queue, which starts it again (terminal.start_on_task) on the clock
+    and at once at his Set up (sandboxsetup.ready_again) -> the one line the chat holds. `agent`: its role."""
+    from datetime import datetime, timedelta
+    from . import blackboard, sandboxsetup
+    q = store.get_dispatch(tid) or {}
+    n = min(1 if q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1, len(RETRY_WAITS))
+    sandboxsetup.WAITING.add(int(tid))
     wait = RETRY_WAITS[n - 1]
     at = datetime.now() + timedelta(seconds=wait)
-    store.enqueue_dispatch(tid, None, agent, why, turn=turn)
-    store._exec("UPDATE dispatchq SET Turn=?, Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?",
-                (turn, n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
+    store.enqueue_dispatch(tid, None, agent, why)
+    store._exec("UPDATE dispatchq SET Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?", (n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, wait + 0.5)
-    if card and new:
-        from . import peers
-        peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
     return retry_said(why, at, tid)
 def retry_said(why: str, at, tid=None) -> str:
     """One line, every surface: what is wrong and when it is tried again - or, for a task waiting on its AI card's harness (harness.WAITING),
@@ -259,18 +260,6 @@ def retry_said(why: str, at, tid=None) -> str:
     day = '' if at.date() == datetime.now().date() else at.strftime(' on %a %d %b')
     from .timewords import clock
     return f"{why} - trying again at {clock(at)}{day}."
-def retry_turn(store, tid: int) -> bool:
-    "The queued try (queue_retry), run now: Taskuary's word to the agent, never a line in his name. The row goes when a turn answers (_file)."
-    t = store.get_task(tid) or {}
-    if not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting'): store.clear_dispatch(tid); return False
-    if at_work(store, tid): return False
-    turnend.start(store, tid)
-    def go():
-        try: start_session(store, tid, actor='router').send_prompt(retry_ask(tid), as_owner=False)
-        except Exception as e: logger.info(f'task {tid}: the try again by itself did not answer - {e}')
-        finally: turnend.unstart(store, tid)
-    threading.Thread(target=go, daemon=True, name=f'retry-{tid}').start()
-    return True
 def made_line(tid: int) -> str:
     """WHAT THE TASK ALREADY MADE, for a turn that goes on from one cut or failed - a fresh conversation never saw its files (the walk, 2026-11-22:
     a deck's retry built a .pptx over the .html its first try had made; after a restart, "carry on" redid every search). '' when nothing."""
@@ -278,12 +267,6 @@ def made_line(tid: int) -> str:
     try: made = sorted(p.name for p in outputs.folder(int(tid)).iterdir() if p.is_file())
     except OSError: made = []
     return f"What this task already made is in its outputs folder - {', '.join(made[:20])}." if made else ''
-def retry_ask(tid: int) -> str:
-    "RETRY_ASK, with what the task already made (made_line)."
-    return ' '.join(x for x in (RETRY_ASK, made_line(tid)) if x)
-def let_go_retry(store, tid: int) -> None:
-    "A turn answered, or failed some other way: the queued try is no longer owed."
-    if (store.get_dispatch(tid) or {}).get('Turn') == RETRY_TURN: store.clear_dispatch(tid)
 def say_failure(store, tid: int, trace: list, why: str, down: bool = False, drawn: bool = True) -> None:
     """A failed turn filed where it happened (file_turn) - EACH TRY ITS OWN DATED LINE (design round 5, I3: "trying again at 5:11" was
     rewritten to "5:24" in place, and each try's working bubble went with it - the history no longer said what happened). A line once said is
@@ -1606,39 +1589,7 @@ def report_note(store, tid: int, lead: str = ''):
     return store.add_comment(tid, 'assistant', 'agent', f'{wrapup.REPORT}\n{body}')
 
 
-def _own_file(raw: str, paths: list, tid: int = None):
-    """The file a chat named, if it may: its own working folders (where a CLI brain's hands write - this task's scratch, never another's:
-    walk 9, 2026-11-23), a task's outputs (one task's deliverable is another's to send - sharedfiles) or a file this turn was handed. A path an
-    injected mail talks the model into naming - a key file, another task's attachments - is not."""
-    from . import config, outputs
-    from .browserview import downloads
-    roots = ([outputs.work_folder(tid), config.home() / 'scratch' / 'outputs', outputs.turns_folder(tid), downloads()] if str(tid or '').isdigit()
-             else [config.home() / 'scratch'])
-    roots, handed = [Path(r).resolve() for r in roots], {str(Path(p).resolve()) for p in paths or []}
-    try: p = Path(raw).expanduser().resolve()
-    except (OSError, ValueError): return None
-    return p if str(p) in handed or any(p.is_relative_to(r) for r in roots) else None
-
-
-def _show_files(store, tid: int, named: list):
-    """Each file a chat with no tool named to show (selfclose.SHOW_LINE), on `show`'s own road (agenttools.show_files): drawn in the chat at
-    this step (chatlog.shown); one that cannot be shown says why on the task instead of vanishing."""
-    from . import agenttools, chatlog
-    why = []
-    try: said = agenttools.show_files(store, tid, named, why)
-    except ValueError: said = ''
-    for w in why: store.add_comment(tid, 'assistant', 'agent', w)
-    if said: chatlog.shown(store, tid, said)
-
-
-# A FILE IS SAID BY ITS NAME, never the path the agent wrote (the overnight run, 2026-11-03): "Not attached to the reply - C:\Users\...\files\
-# vendors-2026.txt: only a file from the working folder ..." stood on the task, a machine's line in the owner's view
 def file_name(raw) -> str: return re.split(r'[\\/]', str(raw or '').strip().rstrip('\\/'))[-1] or 'A file'
-
-
-def _letters(store, tid: int) -> dict:
-    "{review id: its words} of the cards waiting on task `tid` - what a turn compares to know the letters it wrote itself."
-    return {r['ReviewId']: str(r.get('DraftText') or '') for r in store._rows("SELECT ReviewId, DraftText FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))}
 
 
 def _act(store, tid: int, what: str, f, *a, default=None, **k):
@@ -1664,20 +1615,6 @@ def file_answer(store, tid: int, answer: str) -> int:
             if rv and str(rv.get('DraftText') or '').strip(): store.snap_draft(int(rv['ReviewId']), rid)
         except Exception as e: logger.debug(f'task {tid}: the turn draft was not kept with it - {e}')
     return rid
-
-
-def _files_to_attach(store, tid: int, named: list, paths: list) -> list:
-    """The (name, bytes) of each file the chat named to send (_own_file - the reply goes to someone outside); the task
-    says why one was refused."""
-    out = []
-    for raw in named or []:
-        p = _own_file(raw, paths, tid)
-        if p is None:
-            store.add_comment(tid, 'assistant', 'agent', f"{file_name(raw)} was not attached to the reply - only a file from the agent's own folder, "
-                              'or one that came with this task, can go with it.'); continue
-        try: out.append((p.name, p.read_bytes()))
-        except OSError: store.add_comment(tid, 'assistant', 'agent', f'{file_name(raw)} was not attached to the reply - it could not be read.')
-    return out
 
 
 def earlier_mail(store, tid: int) -> str:
@@ -1821,24 +1758,6 @@ def _md(at, clock=False) -> str:
     except ValueError: return ''
     from .timewords import clock as said
     return f'{d.month}/{d.day}' + (f' {said(d)}' if clock else '')
-
-
-# A SESSION WITH NONE OF TASKUARY'S TOOLS (a CLI other than Claude or Codex, one set to look things up only, an AI card that takes none, a
-# stranger's session): what the others do by a tool call it writes as a mark in its answer, and each mark's grammar is its tool description
-def marker_lines(store, tid: int, hands: bool, cli: bool) -> str:
-    from . import selfclose as sc, slots, origin
-    t = store.get_task(tid) or {}
-    setup, stranger = t.get('SourceRef') in ('connector:setup', SETUP_REF), origin.of_task(store, tid)[0] == 'stranger'
-    # ...a reply where someone can read one, and an email where nobody wrote in (walk 34: a stranger-road task on Taskuary's own words, the
-    # reply its only letter, kept a letter to a supplier as a hidden result)
-    lone = wrapup.no_correspondent(store, tid)
-    owed = bool(store.list_messages(tid)) and not setup and not lone
-    from .terminal import TICK_LINE
-    out = ["YOU HAVE NONE OF TASKUARY'S TOOLS IN THIS SESSION - what the others set up by a tool, you write as a mark in your answer:",
-           *([sc.REPLY_LINE] if owed else []), *([sc.DRAFT_LINE] if not setup and (not stranger or lone) or slots.all_(store, tid) else []),
-           sc.WITHDRAW_LINE, sc.ASK_LINE, *([sc.SHOW_LINE] if cli and hands else []),
-           *([TICK_LINE if hands else sc.TICK_CHAT_LINE] if store.task_checklist(tid) else [])]
-    return '\n'.join(out)
 
 
 def _prompt(store, tid: int) -> tuple[str, str]:
@@ -2450,9 +2369,7 @@ class GeneralSession(Session):
         if back and back != self.pick and not brainroute.down(self.store, back): to, model, line = back, None, f'{say(back)} is on again - the agent runs on it.'
         elif (on := getattr(self, 'back_on', '')) and on == self.pick: self.back_on, to, model, line = '', on, self.model, f'{say(on)} is on again - the agent runs on it.'
         elif back and back != self.pick and self.pick and not getattr(self, 'told', False):
-            # ...a conversation that opened on the stand-in says so at its first turn - unless the failure that queued this try already did
-            self.told, q = True, self.store.get_dispatch(self.task_id) or {}
-            if q.get('Turn') == RETRY_TURN and say(self.pick) in str(q.get('LastError') or ''): return
+            self.told = True               # ...a conversation that opened on the stand-in says so at its first turn
             to, model, line = self.pick, self.model, f'Running on {say(self.pick)} - {say(back)} {brainroute.down(self.store, back)}.'
         elif (no := brainroute.down(self.store, self.pick)):
             r = brainroute.choose(self.store, 'general', self.store.get_task(self.task_id), want_pick=self.pick)
@@ -2744,7 +2661,6 @@ class GeneralSession(Session):
         from . import clipool; self.warm_ = clipool.is_live(self.keep())      # its CLI was already open at the start of this turn: the audit says so
         was = self.trace, self.trace_revision, self.last
         t0 = time.time(); self._turn_trace(t0)
-        self.words_at = _letters(self.store, self.task_id)      # ...what each card said as the turn began: the ones it writes are its own (_file)
         self.busy, self.last = True, t0
         try: carried_on(self.store, self.task_id)
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
@@ -2916,17 +2832,10 @@ class GeneralSession(Session):
             told = not is_dock(self.store.get_task(self.task_id)) and _origin_of(self.store, self.task_id) != 'stranger'
             if told and run.startswith('cli:'): late.append(capabilities.fact(self.store, 'all' if hands else 'look', self.pick))
             # ...ITS TOOLS ARE HOW IT ACTS (agenttools.wired: Claude and Codex on any road, every other CLI over ACP's mcpServers, with hands, on
-            # the owner's task): each says how it is used. A session with none of Taskuary's tools writes its acts as marks in its answer instead
-            # (marker_lines) - its only road
+            # the owner's task): each says how it is used. A session with none of Taskuary's tools answers in its words, and its words are its answer
             from .agenttools import STRANGER_CLIS, wired
             cli_ = _cli_of_pick(self.store, run)
             tooled = hands and (cli_ in STRANGER_CLIS if _origin_of(self.store, self.task_id) == 'stranger' else wired(cli_))
-            # ...and one launched to read only has its card tool where its CLI is wired for it (agenttools.card_argv)
-            carded = tooled or (run.startswith('cli:') and cli_ in REPLY_TOOL_CLIS)
-            markers = '' if carded or is_dock(self.store.get_task(self.task_id)) else marker_lines(self.store, self.task_id, hands, run.startswith('cli:'))
-            # ...and only what it was told is read off its answer as its acts (_file): words are no question from a session with ask_owner
-            self.worded = bool(markers)
-            if self.worded: system = f'{system}\n\n{markers}'
             # ...HIS SYSTEMS ARE FOUND ON DEMAND where the session has the tool for it (list_systems; walk 9, 2026-11-23: the Company Hub's
             # seven tools and its authority rule rode every task, whatever it was) - said here only to a session with no tools to ask with
             if hands and not tooled:
@@ -3090,7 +2999,7 @@ class GeneralSession(Session):
             # ...A TURN STOPPED WHILE ITS BRAIN WAS ANSWERING IS STOPPED: a CLI is killed under it, an AI card's one call cannot be - its answer
             # came back after the x or Remind me and was filed as the turn (the audit, 2026-11-10). Stopped, as the CLI's is
             if cancel.is_set(): raise Stopped('stopped')
-            return self._file(reply, paths, t0, browser_tools, browser_offer)
+            return self._file(reply, t0, browser_tools, browser_offer)
         except Exception as e:
             stopped = cancel.is_set() or getattr(self, 'closing', False)
             from .clipool import PartWay, TimedOut
@@ -3120,15 +3029,11 @@ class GeneralSession(Session):
             if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady) and not isinstance(x.cid, str)), None)):
                 said = harness.said(self.store, nr.cid, nr.why, harness.CHAT)
             # ...AN AI THAT COULD NOT ANSWER NOW says so once, in plain words, with Try again - Taskuary starts no turn by itself (locked rule 3);
-            # only a start that waits on his setup (its wall, its card's harness) is kept in the queue (queue_retry)
+            # one that waits on his setup (its wall, its card's harness) says that, and the press that mends it starts it (wait_for_setup)
             down = '' if quiet else provider_down(cause)
-            try:
-                if down and waits_for_setup(cause): said = queue_retry(self.store, self.task_id, cause, down)
-                else:
-                    let_go_retry(self.store, self.task_id)
-                    # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
-                    if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
-            except Exception as skipped: logger.warning(f'task {self.task_id}: the try again was not queued - {skipped}')
+            if down and waits_for_setup(cause): said = down.rstrip('.') + '.'; wait_for_setup(self.store, self.task_id, cause)
+            # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
+            elif down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
             self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
@@ -3206,9 +3111,8 @@ class GeneralSession(Session):
         self.ending = True
         threading.Timer(0.1, self.close, kwargs=kw).start()
 
-    def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
-        """File one turn's answer: the markers a chat with no tool writes read and acted on, then its end filed as every road's (turnend.file)."""
-        let_go_retry(self.store, self.task_id)     # ...the AI answered: no try is owed any more (queue_retry)
+    def _file(self, reply: str, t0: float, browser_tools: bool = False, browser_offer: bool = False) -> str:
+        """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
         # said on the task as its own line, where it happened
         act = lambda what, f, *a, default=None, **k: _act(self.store, self.task_id, what, f, *a, default=default, **k)
@@ -3218,56 +3122,6 @@ class GeneralSession(Session):
         from . import handbook as hub
         if hub.enabled(self.store) and reply:
             reply = act('saving to the Hub', hub.publish_assistant_entries, self.store, self.task_id, reply, 'assistant', default=reply) or 'Saved to the Hub.'
-        from . import selfclose
-        reply, named = selfclose.attach_markers(reply)
-        who = selfclose.reply_who(reply)        # ...who hears it, as the marker says (2026-11-06)
-        # ...and a draft it takes back (selfclose.LATEST_LINE): first, so a corrected reply in the same answer is the one left standing
-        reply, wds = selfclose.withdraw_markers(reply)
-        # ...NEVER THE LETTER THIS TURN WROTE (walk 8, 2026-11-20): the marker it ended with, meant for "the earlier draft", never takes back its own
-        was = getattr(self, 'words_at', None)
-        mine = {k for k, v in _letters(self.store, self.task_id).items() if v and was is not None and was.get(k) != v}
-        for which, wd in wds:
-            from . import verdicts
-            hit = str(which or '').casefold().removeprefix('rv')
-            if hit.isdigit() and int(hit) in mine:
-                logger.info(f'task {self.task_id}: rv{hit} was not withdrawn - this turn wrote it'); continue
-            got = act('taking back a draft', verdicts.withdraw, self.store, self.task_id, wd or 'the newest message changed what is owed', 'assistant', which,
-                      keep=next(iter(mine), 0) if len(mine) == 1 else 0, default={'ok': False, 'why': 'it raised'})
-            if not got.get('ok'): logger.info(f"task {self.task_id}: {which or 'the draft'} was not withdrawn - {got.get('why')}")
-        reply, drafted = selfclose.reply_marker(reply)
-        reply, showing = selfclose.show_markers(reply)
-        if showing: act('showing its files', _show_files, self.store, self.task_id, showing)
-        files = act('attaching its files', _files_to_attach, self.store, self.task_id, named, paths, default=[])
-        if drafted or files:
-            out = act('saving the reply it wrote', wrapup.agent_reply, self.store, self.task_id, drafted or '', 'assistant', files=files, sid=self.sid,
-                      **(who if drafted else {}), default={'ok': False, 'why': 'it raised'})
-            if not out.get('ok'): logger.info(f"assistant reply draft not saved on task {self.task_id}: {out.get('why')}")
-            for w in out.get('not_attached') or []: self.store.add_comment(self.task_id, 'assistant', 'agent', f'Not attached to the reply - {w}')
-        reply, drafts = selfclose.draft_markers(reply)
-        if drafts:
-            from . import slots
-            for attrs, body in drafts:
-                out = act('saving an email it wrote', slots.draft, self.store, self.task_id, body, attrs.get('to', ''), attrs.get('subject', ''), attrs.get('slot', ''),
-                          'assistant', default={'ok': False, 'why': 'it raised'})
-                if not out.get('ok'): logger.info(f"assistant email draft not saved on task {self.task_id}: {out.get('why')}")
-                elif out.get('to_missing'):            # ...an event: its next turn hears it once (events.py)
-                    from . import events
-                    events.note(self.store, self.task_id, f"the email you drafted{' to ' + attrs['to'] if attrs.get('to') else ''} has no address: {out['to_missing']}")
-        reply, ticks = selfclose.tick_markers(reply)          # the to-dos it finished, on the road `taskuary --tick` takes
-        none_said = ''
-        if ticks:
-            from .store import agent_tick
-            for i in ticks:
-                if (err := (act('ticking a to-do', agent_tick, self.store, self.task_id, i, default=(None, None)) or (None, None))[1]): logger.info(f'assistant tick {i} on task {self.task_id} refused: {err[1]}')
-            none_said = 'Ticked what is done.'
-        # TASKUARY-PROPOSE: a write it may not make by itself (a read-level connection) waits on the task for the owner (wrapup.finish)
-        from . import proposals
-        if proposals.MARK in reply and self.store.get_setting('proposals_enabled', '1') == '1':
-            miss = []
-            try: proposals.collect(self.store, self.task_id, reply, 'assistant', miss)
-            except Exception as e: logger.warning(f'proposal collection failed for task {self.task_id}: {e}')
-            # ...and an answer that was only the mark never says "it waits for your yes" over one that was refused (its next turn hears why)
-            reply, none_said = proposals.strip(reply).strip(), (f'What I proposed was not put on a card: {miss[0]}' if miss else 'Proposed - it waits on the task for your yes.')
         # the page the turn ended on is where a restarted session's browser reopens (browserview.keep_page)
         if browser_tools:
             from . import browserview
@@ -3279,16 +3133,11 @@ class GeneralSession(Session):
                 if browser_offer and st.get('open'):
                     self.store.tag_task(self.task_id, browserview.WANTS, actor='assistant'); self.browser_wanted = True
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
-        reply, closing = selfclose.chat_marker(reply)
-        got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, self.trace, none_said=none_said,
-                           worded=getattr(self, 'worded', False), closing=closing, answer=True, t0=t0, wire=self.wire())
+        got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, self.trace, answer=True, t0=t0, wire=self.wire())
         reply = got['reply']
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',
                          {'provider': self.provider, 'model': self.ran(), 'chars': len(reply), 'took': round(time.time() - t0), 'warm': bool(getattr(self, 'warm_', False))})
         self._out(f'\x1b[1;32massistant>\x1b[0m {reply}\r\n\r\n')
-        # ...a closing marker it writes anyway is read and dropped, never acted on: only the owner closes (2026-11-05) - the agent RECOMMENDS closing
-        if closing is not None and (self.store.task_detail(self.task_id) or {}).get('messages'):
-            logger.info(f'task {self.task_id}: its agent said it was done - the task stays open for the owner to close')
         return reply
 
     def trust_moved(self) -> bool:

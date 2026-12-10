@@ -67,10 +67,6 @@ EMAIL = ('This is EMAIL. Use the greeting STYLE.md specifies. Do NOT write a sig
          "owner's signature is added under your text. Nothing else ceremonial. Write PLAIN TEXT, as a person types an email: "
          'no Markdown at all - no **bold**, no # headings, no tables - even when what you were given is written that way; a list '
          'is plain lines, each starting with "- ".')
-# ...the signature is never the writer's to write: Taskuary puts the owner's block on every email itself (the owner, 2026-10-16:
-# "it should not be based on prompt but hardcoded to emails"; 2026-10-28: "It should use the default signature always") - asked
-# to sign "as STYLE.md says" with nothing saved, a STYLE.md without a sign-off line sent replies out with no signature at all
-EMAIL_SIGNED = EMAIL
 
 
 def email_rule(store, mailbox: str = None) -> str:
@@ -93,8 +89,6 @@ FEEDBACK = ('FEEDBACK: asked for your thoughts, feedback, a review or a yes on s
             f'Where it cannot be judged without something you do not have, the answer is exactly {NEEDS} and one line, for your own '
             'eyes, on what is missing.\n')
 
-SUBSTANCE = 400          # the sender's own words (or a readable file) long enough that there is something in front of the writer
-FEEDBACK_TOKENS = 700    # a few specific points need more room than a two-line answer
 
 
 class NotDrafted(RuntimeError):
@@ -117,17 +111,11 @@ ASKED = ('\nThe owner opened this reply themselves: they want to answer this thr
 # reply that says a file rides with it with this line; it is taken off the draft and kept on the review (store.FilesPromised), and
 # the card says so when nothing is attached - or, on a chat, that the message cannot carry one.
 FILES = 'FILES PROMISED:'
-FILES_RULE = (f'If your reply tells them a file is attached, enclosed or sent with it, end with one more line: {FILES} and the names of '
-              'those files, comma-separated (or "unnamed" when it names none). That line is for the owner and is never sent. Leave it '
-              'out when the reply promises no file - a file mentioned for any other reason is no promise.' + chr(10))
 # WHY THE REPLY SAYS WHAT IT SAYS is the writer's one line for the owner: what it read in the mail and why the reply answers so. Taken off the
 # draft like FILES, kept on the review (store.DraftWhy), never sent.
 WHY = 'WHY:'
-WHY_RULE = (f'End your reply with a blank line and then one more line for the owner, never sent: {WHY} <one or two sentences on what you read and why the reply says this>' + chr(10))
 
 
-class NoReply(Exception):
-    """The writer read the thread and the result and said no answer is owed."""
 
 
 DONE = ('The work this thread asked for is FINISHED - the complete result below says what was done. '
@@ -149,8 +137,6 @@ def written_as_chat(channel) -> bool:
     drafted as a letter - "Sincerely," and the owner's name - because only five chat apps were listed here and
     every other channel fell through to email (the owner, 2026-09-25: "a chat does not have that")."""
     return str(channel or '').strip().lower() != 'email'
-REPLY_TOKENS = 300          # ordinary reply-only mail should remain quick and short
-COMPLETE_REPLY_TOKENS = 1200  # completed multi-item work must have room to answer every item
 
 _COMMENT = re.compile(r'<!--.*?-->', re.S)
 _TEMPLATE_LINES = re.compile(r'^.*(not generated yet|Write your own rules here).*$', re.M)
@@ -181,11 +167,6 @@ def style_feedback(store, note: str, actor: str = 'owner') -> bool:
     return True
 
 
-def mailbox_in(m) -> str | None:
-    """The mailbox an email came in on (its SourceName) - None for anything else, or for mail the owner sent."""
-    m = m or {}
-    if str(m.get('Channel') or '').lower() != 'email' or m.get('Direction') == 'out': return None
-    return m.get('SourceName') if '@' in str(m.get('SourceName') or '') else None
 
 
 def signature_for(store, mailbox: str = None) -> str:
@@ -348,32 +329,7 @@ def strip_signoff(text: str, own=()) -> str:
     return '\n'.join(lines).strip()
 
 
-def replies_block(store, task_id: int) -> str:
-    """What has actually gone back on this task, and what came in since - FACTS, beside an agent's account of its work. The
-    assistant ended a turn with "the short reply to them is still waiting for your approval"; nothing was waiting (the last
-    reply had gone the day before, and two people had written since asking for more), and the writer, reading only the agent's
-    word, decided nothing needed to go back - three closes in a row (the owner, 2026-10-14)."""
-    sent = store._one("SELECT DecidedAt, COALESCE(FinalText, DraftText) AS Text FROM review WHERE TaskId=? AND Kind<>'action' "
-                      "AND Status IN ('approved','edited','sent') ORDER BY DecidedAt DESC LIMIT 1", (task_id,))
-    waiting = store._one("SELECT COUNT(*) AS n FROM review WHERE TaskId=? AND Kind<>'action' AND Status IN ('pending','held') "
-                         "AND COALESCE(DraftText,'')<>''", (task_id,)) or {}
-    since = (sent or {}).get('DecidedAt') or ''
-    came = [m for m in store.list_messages(task_id) if m.get('Direction') != 'out' and m.get('Status') not in ('context', 'skipped')
-            and str(m.get('CreatedAt') or m.get('SentAt') or '') > since] if since else []
-    lines = [f"the last reply went out {since}: {' '.join(str(sent.get('Text') or '').split())[:240]}" if sent else 'no reply has gone out on this task yet',
-             f"{waiting.get('n') or 0} drafted reply waiting for the owner's approval right now"]
-    if came: lines.append('written since that reply, by: ' + ', '.join(dict.fromkeys(str(m.get('FromName') or m.get('FromEmail')) for m in came)))
-    return '\n\n--- REPLIES ON THIS TASK (facts from the hub - they outrank anything above about what was or was not sent)\n' + '\n'.join(f'- {x}' for x in lines)
 
-
-def files_block(store, mids) -> str:
-    """WHAT THE FILES THEY SENT SAY, newest message first, so a draft can quote the clause or the total instead of promising
-    to look at the attachment. One budget for the thread (attachtext.MESSAGE_CHARS): the oldest files are the ones cut."""
-    from . import attachtext
-    try: got = [e for mid in mids for e in attachtext.of_message(store, mid)]
-    except Exception as e: logger.debug(f'responder: attachment text skipped - {e}'); return ''
-    b = attachtext.block(got, '--- THE FILES ATTACHED on this thread, newest first')
-    return f'\n\n{b}' if b else ''
 
 def _ask(llm, system, user, max_tokens, images=None):
     """The writer's call, with the thread's pictures when there are any. A brain that takes no images (a CLI that reads text
@@ -426,220 +382,9 @@ def files_said(out: str) -> tuple:
     return body.rstrip(), [] if said.strip('"').lower() in ('', 'unnamed') else [n.strip() for n in said.split(',') if n.strip()]
 
 
-def _to_cc(store, m: dict) -> str:
-    """The message's To and Cc lines BY NAME, the owner marked "you", and which line the owner is on - who a question was put
-    to is the writer's to see (2026-10-22). They went in as raw addresses: a name is what "Erin, can you..." is read against,
-    and an address never belongs in a prompt (triage.addressed_to_you)."""
-    import json
-    from .ingest import own_addresses, names_on_thread
-    from .triage import addressed_to_you
-    try: r = json.loads(m.get('RecipientsJson') or '{}') or {}
-    except ValueError: return ''
-    me, msg = own_addresses(store), {'conversation_id': m.get('ConversationId'), 'subject': m.get('Subject')}
-    def who(xs):
-        xs = [str(x).strip().lower() for x in xs or [] if x]
-        ns = ['you' if x in me else n for x, n in zip(xs, names_on_thread(store, msg, xs))]
-        return ', '.join(ns[:8]) + (f' and {len(ns) - 8} more' if len(ns) > 8 else '')
-    out = ''.join(f"{k}: {who(r.get(f))}\n" for k, f in (('To', 'to'), ('Cc', 'cc')) if r.get(f))
-    how = addressed_to_you({'to': r.get('to'), 'cc': r.get('cc'), 'source_name': m.get('SourceName')}, me)
-    where = {'to': 'on the To line', 'cc': 'only copied (Cc)', 'not named': 'on neither line - it reached a mailbox you read'}.get(how)
-    return out + (f'You are: {where}\n' if out and where else '')
-
-
-def task_ideas(store, t: dict) -> list:
-    """The Advisor ideas this task rests on: the one it was made from (SourceRef assistant:idea:<n>) and the newest still open about it."""
-    from .origin import _idea
-    src = _idea(store, str(t.get('SourceRef') or ''), 'assistant:idea:')
-    rows = store._rows("SELECT * FROM idea WHERE json_extract(ActionJson, '$.tid')=? AND Status='open' ORDER BY IdeaId DESC LIMIT 3", (t['TaskId'],))
-    return ([('the idea this task was made from', src)] if src else []) + [('an open idea about it', i) for i in rows if not src or i['IdeaId'] != src['IdeaId']]
-
-
-def known_block(store, t: dict) -> str:
-    """WHAT TASKUARY ALREADY KNOWS about a task no agent has worked (the owner, 2026-11-03: "draft reply even without agent worked based
-    off of the advisor ideas or response"): its ask and To do, and the Advisor ideas it rests on. Reply always drafts now
-    (ccc4d83ca), so a task with no agent result drafted from the thread alone. All of it is Taskuary's own reading, as trusted as the least
-    trusted thing it rests on (origin.of_task) - so it is fenced and labelled evidence, never instructions; the model weighs it."""
-    import json as _j
-    from .terminal import fence, FENCE_LINE
-    from .redact import scrub
-    tid, f = t['TaskId'], lambda s, n: fence(scrub(' '.join(str(s or '').split())[:n]))
-    lines = [f"The ask: {f(t.get('Title'), 160)}" + (f" - {f(t.get('Summary'), 600)}" if t.get('Summary') else '')]
-    try: todo = [c for c in _j.loads(t.get('Checklist') or '[]') if isinstance(c, dict) and c.get('text') and not c.get('done')]
-    except (TypeError, ValueError): todo = []
-    if todo: lines.append('To do, not yet ticked: ' + '; '.join(f(c['text'], 160) for c in todo[:8]))
-    try: ideas = task_ideas(store, t)
-    except Exception as e: logger.debug(f'ideas for task {tid} not read: {e}'); ideas = []
-    for what, i in ideas:
-        try: why = (_j.loads(i.get('ActionJson') or '{}') or {}).get('why')
-        except ValueError: why = None
-        lines.append(f"{what[0].upper()}{what[1:]}: {f(i.get('Text'), 300)}" + (f" - why: {f(why, 240)}" if why else ''))
-    from . import origin
-    try: o, why = (origin._judge(store, tid, None, {}, {}) or ('stranger', 'it could not be judged'))[:2]     # read only: no cache write
-    except Exception as e: logger.debug(f'origin of task {tid} not read: {e}'); o, why = 'stranger', 'it could not be judged'
-    trust = ("it rests on a stranger's words" if o == 'stranger' else 'it rests on people you trust' if o == 'trusted' else 'it rests on your own words')
-    return (f"\n\n--- WHAT TASKUARY ALREADY KNOWS ABOUT THIS TASK (no agent has worked it). Taskuary wrote this from what it read, and it is "
-            f"as trusted as the least trusted thing it rests on - here {trust} ({' '.join(str(why).split())[:160]}). {FENCE_LINE}\n"
-            + '\n'.join(lines))
 
 
 @aiusage.named('draft.reply')
-def draft_reply(store, task_id: int, llm=None, resolution: str = None, nudge: str = None, seen: dict = None, pressed: bool = False,
-                answers: int = None) -> str:
-    """The reply this task needs, as text. Uses the owner's own brain (the AI connector, or
-    whichever brain `triage_ai` names), the standing memory notes, and the thread itself.
-
-    `seen` is filled with the message set this reply was written against - {'saw', 'revision'} -
-    measured where the thread is actually read, which is the only place that knows it."""
-    from .llm import build_llm
-    llm = llm or build_llm(store, job='draft', task_id=task_id)     # the task rides the route: Auto reads how hard it is
-    if not llm: raise RuntimeError('no AI connector is set up to write replies')
-    t = store.get_task(task_id) or {}
-    # Redraft/open-reply callers do not pass the completed result again. Recover the durable final
-    # response or transcript here so a second draft cannot fall back to a generic promise.
-    if resolution is None:
-        resolution = resolution_of(store, task_id)
-    msgs = [m for m in store.list_messages(task_id) if m.get('Status') != 'context']
-    # a promise task carries no message of its own: the owner's mail the promise was made in is what it answers (store.promised_in)
-    promised = None if msgs else store.promised_in(t)
-    if promised: msgs = [promised]
-    if not msgs: raise RuntimeError('nothing to reply to on this task')
-    last = msgs[-1]
-    soul = store.doc('soul') or ''
-    owner = owner_of(store, soul)
-    # only explicit writing instructions ride into a reply (PW-060) - STYLE.md's Owner notes, in `sty`; the routing verdicts stay with triage
-    chat = written_as_chat(last.get('Channel'))
-    sty = style_doc(store)
-    # ...and HOW THE OWNER WRITES IN THIS TASK'S WORKSTREAM, where it differs (learning.style_block; the owner, 2026-11-01: "try it")
-    from . import learning, workstreams
-    if sty and (wsb := learning.style_block(store, workstreams.of_task(store, task_id), task_id)): sty += wsb
-    box = mailbox_in(next((m for m in reversed(msgs) if m.get('Direction') != 'out'), last))
-    # The 60-word rule is useful for ordinary mail, but destructive for a completed eight-part
-    # request. DONE supplies its own completeness/shape rules, so do not put BREVITY in conflict.
-    length_rule = '' if resolution else BREVITY
-    system = (SYSTEM.format(owner=owner) + signature_line(store) + length_rule + (CHAT if chat else email_rule(store, box)) + '\n'
-              + (OWNER_SAYS if nudge else DONE if resolution else NOT_YET + FEEDBACK) + FILES_RULE + WHY_RULE
-              # every block below describes YOU. They are written in the third person because
-              # the same documents serve agents working FOR the owner - said once, here, so the
-              # model does not read its own biography as notes about somebody else.
-              + (f"\n\nYOUR OWN document - your voice, your rules, your responsibilities. Where it "
-                 f"says you work for {owner}, it is addressing an agent on other tasks; on this "
-                 f"one it is describing you:\n{soul[:SOUL_CHARS]}" if soul else '')
-              + (f'\n\nYour own style, distilled from mail you have actually sent - write like '
-                 f'this:\n{sty[:STYLE_CHARS]}' if sty else ''))
-    if pressed and not nudge: system += ASKED
-    # LEARNED.md is triage's document (PW-058): what deserves a task is not how to write a reply
-    system += voice_line(store, [last.get('FromEmail')])
-    from .triage import sender_body, EXCHANGE_BUDGET
-    # the writer reads the same assembled conversation triage reads (PW-054): the whole chain, history
-    # included, cleaned and de-quoted under one budget, with the cut said out loud - not the last six
-    # messages chopped at 4,000 characters each and nothing said about the rest
-    from .ingest import exchange_lines
-    lines = exchange_lines(store, {'conversation_id': last.get('ConversationId'), 'subject': last.get('Subject'), 'sent_at': None})
-    thread = '\n\n'.join(lines) if lines else f"--- {last.get('FromName') or last.get('FromEmail')} · {last.get('SentAt')} · {last.get('Channel')}\n{sender_body(str(last.get('BodyText') or ''), last.get('OwnText'), budget=EXCHANGE_BUDGET)[0]}"
-    # WHAT THE MODEL READ, stamped where it was read. Taken by the caller before this function was
-    # entered, it named the thread as it stood while the job was still QUEUED - so a line that landed
-    # in the seconds before the writer ran, and that the writer then answered, counted as unseen and
-    # marked the draft behind (TQ-0665). Everything below this point - the calendar, the model, the
-    # signature - happens after the reading, and a line landing there IS genuinely unseen.
-    if seen is not None:
-        from . import operations
-        seen['saw'], seen['revision'] = store.last_inbound_on_task(task_id) or promised, operations.message_revision(store, task_id)
-    # the mail that holds the ask is the one answered (triage's thread reading) - its sender, its To and Cc; none, and the newest inbound as always
-    ask = (answers and store.get_message(answers)) or last
-    asked = (answers and store.get_message(answers)) or next((m for m in reversed(msgs) if m.get('Direction') != 'out'), last)
-    user = f"Subject: {last.get('Subject') or t.get('Title') or ''}\nFrom: {ask.get('FromName')} <{ask.get('FromEmail')}>\n{_to_cc(store, ask)}\n{thread}"
-    # ...said as what it is: the message above is the owner's own, and the reply is the one that keeps its promise to whom it went
-    if promised: user += (f"\n\n--- WHAT THIS REPLY IS FOR: the last message above is YOUR OWN, to {store.promisee(promised) or 'them'}. "
-                          f"{t.get('Summary') or ''} This reply is the message that keeps that promise to them.")
-    # THE PICTURES THEY SENT, seen (the owner, 2026-10-15: "is it not seeing the full message? the image is there higher up the
-    # chat"). Triage saw them on arrival; the writer, later, read the thread as text, where a picture is "(sent ad.jpg)" - and
-    # drafted "send me the image you mean" to someone who had. The newest ones on the task ride with the call, as triage's do.
-    from .llm import readable_images
-    images = readable_images(store, [m['MessageId'] for m in reversed(msgs)])
-    if images: user += f'\n\n--- THE PICTURES THEY SENT on this thread ({len(images)}, newest first) are attached.'
-    files = files_block(store, [m['MessageId'] for m in reversed(msgs)])
-    user += files
-    # ...and with no agent's result, what Taskuary already knows about the task stands in for it (known_block)
-    if not resolution and not promised: user += known_block(store, t)
-    if resolution: user += f'\n\n--- WHAT WAS DONE (your source of truth; the sender has not seen it)\n{resolution}'
-    user += replies_block(store, task_id)
-    if nudge: user += f'\n\n--- WHAT THE OWNER WANTS THIS REPLY TO SAY (it outranks everything above)\n{nudge}'
-    from . import calendar as cal
-    calendar = cal.context_for(store)     # "Tuesday at 1 works" only if Tuesday at 1 is free
-    from . import knowledge
-    system += calendar + history_block(store, last) + knowledge.block(store, f"{last.get('Subject') or ''} {thread}")
-    if calendar:   # said on the task, so the Review row can be trusted on what the draft knew
-        store.add_comment(task_id, 'responder', 'agent', 'Checked your calendar before drafting'
-                          + (' - it could not be read, so the draft does not promise a time.' if 'COULD NOT READ' in calendar else '.'))
-    has = bool(files) or len(sender_body(str(asked.get('BodyText') or ''), asked.get('OwnText'))[0]) >= SUBSTANCE
-    out, files, why = _answer(llm, system, user, COMPLETE_REPLY_TOKENS if resolution else FEEDBACK_TOKENS if has else REPLY_TOKENS, images,
-                         guard=not nudge, sig=signature_for(store, box))
-    if seen is not None: seen['files'], seen['why'] = files, why
-    # THE WRITER SAID NOTHING GOES BACK - with its NO_REPLY token, and only that. A sign-off word list used to decide that
-    # "Thanks,\nAlex" was nothing and put the draft down, when a thank-you can be the whole real reply (the owner,
-    # 2026-10-11: "everything should be ai"). A reply the owner asked for (nudge) is theirs to want: never dropped, it fails.
-    if out.strip().strip('.').upper() == NO_REPLY:
-        if nudge or pressed: raise RuntimeError('the AI wrote no reply to what you asked for - try Redraft with more to go on')
-        raise NoReply(out)
-    # the owner's own signature with nothing above it is no draft at all - never an email of one signature to six people
-    # (2026-10-08) - but it is not the writer's "no reply" either, so it FAILS (Redraft) rather than closing anything
-    body, sig = out.rstrip(), signature_for(store, box).strip()
-    if sig and body.endswith(sig) and not body[:-len(sig)].strip():
-        raise RuntimeError('the AI wrote only your signature - try Redraft with more to go on')
-    return (strip_signoff(out, own_lines(store)) or out) if chat else out    # never strip a reply down to nothing
-
-
-def draft_for_review(store, task_id: int, review_id: int, llm=None, resolution: str = None, nudge: str = None, pressed: bool = False) -> str:
-    """Write the draft and park it on its review, ready for approve / edit / no-reply."""
-    # what this wording is ABOUT is fixed WHERE THE THREAD IS READ (PW-048, TQ-0665): a line that
-    # lands during generation was not in its input, so it is never labelled as seen - the draft is
-    # marked behind instead. One that landed while the job was merely queued was read, and is.
-    from . import operations
-    # the writer says what it read (below); this is what to assume if it says nothing - the older,
-    # stricter reading, so a caller that replaces draft_reply cannot quietly switch the guard off
-    seen = {'saw': store.last_inbound_on_task(task_id) or store.promised_in(store.get_task(task_id)),
-            'revision': operations.message_revision(store, task_id)}
-    from . import wrapup
-    ans = wrapup.answers_for(store, task_id, (seen['saw'] or {}).get('MessageId'))     # the mail holding the ask, when triage read one
-    try: text = draft_reply(store, task_id, llm, resolution, nudge, seen, pressed, answers=ans)
-    except NoReply:
-        # ...carried out, and said: the empty draft is put down as no reply, never left on the card as an email of one signature - and
-        # the task STAYS OPEN with the writer's why (selfclose.nothing_left): the owner's No reply closes a task, the writer's never does
-        from . import selfclose, verdicts
-        rv = store.get_review(review_id)
-        # a draft already waiting (a new mail joined the thread and this was the redraft) is never deleted: it is put down as
-        # not needed, with the writer's WHY, and kept under Not sent (verdicts.not_needed)
-        if rv and rv.get('Status') == 'pending' and str(rv.get('DraftText') or '').strip() and not resolution:
-            verdicts.not_needed(store, task_id, seen.get('why') or 'the thread no longer asks you for a reply', 'drafter')
-            logger.info(f'redraft for task {task_id}: the writer says no reply is owed now; the draft is marked not needed')
-            return ''
-        if rv and rv.get('Status') in ('pending', 'held'):
-            store.decide_review(rv['ReviewId'], 'no_reply', None, 'responder', 'the reply writer found nothing needs to go back')
-            store.audit('review', rv['ReviewId'], 'no_reply', 'responder', detail={'kind': rv.get('Kind'), 'closed': False})
-            selfclose.nothing_left(store, task_id, 'responder', seen.get('why') or 'from what was done, nothing needs to go back to the sender')
-        logger.info(f'no reply for task {task_id}: the writer said nothing needs to go back')
-        return ''
-    saw, revision = seen['saw'], seen['revision']
-    if ans: store.set_review_answers(review_id, ans)
-    if seen.get('why'): store.set_review_why(review_id, seen['why'])
-    tgt = (ans and store.get_message(ans)) or saw
-    if saw and str(saw.get('Channel') or '').lower() == 'email':
-        # the signature rides in the draft the owner reviews, once (PW-065); the recipients it will go to are pinned
-        # with it, Reply all by default (PW-063/064) - an envelope the owner already set is kept
-        text = signed(text, signature_for(store, mailbox_in(saw)), own_names(store))
-        from . import outbound as _ob
-        if not store.review_envelope(review_id):
-            env = _ob.reply_envelope(store, tgt)
-            if env: store.set_review_envelope(review_id, env)
-    store.update_review_draft(review_id, text, None, files=seen.get('files'))
-    if saw: store.pin_review_context(review_id, saw['MessageId'], revision)
-    if operations.message_revision(store, task_id) != revision:
-        store.mark_review_stale(review_id)
-        logger.info(f'draft for task {task_id} is behind the thread already - a line landed while it was written')
-    logger.info(f'drafted reply for task {task_id} ({len(text)} chars)')
-    return text
-
-
 def resolution_of(store, task_id: int):
     """The complete durable work result, if a coding session closed this task.
 
@@ -680,56 +425,3 @@ def resolution_of(store, task_id: int):
         return ('COMPLETE WORK SESSION TRANSCRIPT (the final response is near the end):\n'
                 + str(transcript['Text']).strip() + beside)
     return report
-
-
-@aiusage.named('draft.reply')
-def draft_for_message(store, m: dict, review_id: int, llm=None, instruction: str = None) -> str:
-    """A reply for a message with NO task behind it - chatter that just deserves an answer.
-    Same voice, same rules, same channel-awareness; the context is the message itself."""
-    from .llm import build_llm
-    from .triage import sender_body, EXCHANGE_BUDGET
-    llm = llm or build_llm(store, job='draft', task_id=m.get('TaskId'))
-    if not llm: raise RuntimeError('no AI connector is set up to write replies')
-    soul = store.doc('soul') or ''
-    owner = owner_of(store, soul)
-    chat = written_as_chat(m.get('Channel'))
-    sty = style_doc(store)
-    from . import learning, workstreams
-    if sty and (wsb := learning.style_block(store, workstreams.of_message(store, m))): sty += wsb
-    system = (SYSTEM.format(owner=owner) + signature_line(store) + BREVITY + (CHAT if chat else email_rule(store, mailbox_in(m))) + '\n' + NOT_YET + FEEDBACK + FILES_RULE + WHY_RULE
-              # every block below describes YOU. They are written in the third person because
-              # the same documents serve agents working FOR the owner - said once, here, so the
-              # model does not read its own biography as notes about somebody else.
-              + (f"\n\nYOUR OWN document - your voice, your rules, your responsibilities. Where it "
-                 f"says you work for {owner}, it is addressing an agent on other tasks; on this "
-                 f"one it is describing you:\n{soul[:SOUL_CHARS]}" if soul else '')
-              + (f'\n\nYour own style, distilled from mail you have actually sent - write like '
-                 f'this:\n{sty[:STYLE_CHARS]}' if sty else ''))
-    system += voice_line(store, [m.get('FromEmail')])                # explicit writing instructions are STYLE.md's Owner notes (PW-060)
-    user = (f"Subject: {m.get('Subject') or ''}\nFrom: {m.get('FromName')} <{m.get('FromEmail')}>\n\n"
-            f"{sender_body(str(m.get('BodyText') or ''), m.get('OwnText'), budget=EXCHANGE_BUDGET)[0]}")
-    from . import calendar as cal
-    calendar = cal.context_for(store)
-    from . import knowledge
-    system += calendar + history_block(store, m) + knowledge.block(store, f"{m.get('Subject') or ''} {m.get('BodyText') or ''}")
-    # the owner's words on what to say: "ask whether the office reopens Tuesday" reached this road and was dropped, so the
-    # draft answered the FYI instead ("Noted on Monday's closure", 2026-10-06)
-    if instruction: user += '\n\n--- ' + instruction
-    # ...and the picture on THIS message, seen - the same as draft_reply's thread pictures
-    from .llm import readable_images
-    images = readable_images(store, [m['MessageId']]) if m.get('MessageId') else []
-    if images: user += f"\n\n--- The picture{'s' if len(images) > 1 else ''} they sent with it {'are' if len(images) > 1 else 'is'} attached: look at {'them' if len(images) > 1 else 'it'}."
-    files = files_block(store, [m['MessageId']]) if m.get('MessageId') else ''
-    user += files
-    has = bool(files) or len(sender_body(str(m.get('BodyText') or ''), m.get('OwnText'))[0]) >= SUBSTANCE
-    out, files, why = _answer(llm, system, user, FEEDBACK_TOKENS if has else REPLY_TOKENS, images, guard=not instruction,
-                         sig=signature_for(store, mailbox_in(m)))
-    out = chat_said(store, out) if chat else signed(out, signature_for(store, mailbox_in(m)), own_names(store))
-    if not chat and not store.review_envelope(review_id):
-        from . import outbound as _ob
-        env = _ob.reply_envelope(store, m)
-        if env: store.set_review_envelope(review_id, env)
-    store.update_review_draft(review_id, out, None, files=files)
-    if why: store.set_review_why(review_id, why)
-    store.update_review_message(review_id, m['MessageId'])
-    return out

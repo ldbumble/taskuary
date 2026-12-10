@@ -1837,6 +1837,7 @@ class SQLiteStore:
                              ('Brief', 'TEXT'),         # what a general start was to be asked (ingest._auto_general), kept for the drain
                              ('Turn', 'TEXT')):         # a stopped agent's next turn waiting for a slot, not a fresh start (ingest.queue_turn)
                 if col not in qcols: self.cx.execute(f'ALTER TABLE dispatchq ADD COLUMN {col} {typ}')
+            self.cx.execute("DELETE FROM dispatchq WHERE Turn='retry'")      # a try Taskuary once queued for itself (gone 2026-12-10): never read as a turn's words
             have = {r[1] for r in self.cx.execute('PRAGMA table_info(connector)')}
             if 'Roles' not in have: self.cx.execute('ALTER TABLE connector ADD COLUMN Roles TEXT')
             # left NULL on purpose: scopes.scope_of falls back to the type's default, so an

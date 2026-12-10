@@ -297,11 +297,7 @@ def ready_again(store, name: str):
             fault(cid)
         WAITING.pop(tid, None)
         from . import general
-        if (q := store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
-            from datetime import datetime
-            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
-    from . import blackboard
-    blackboard.drain_later(store, 0.5)
+        general.again(store, tid)             # ...the press that mended it is what its turn waited for
 
 
 def _task_card(store, tid) -> dict | None:

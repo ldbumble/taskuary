@@ -186,9 +186,12 @@ def _newest(ms: list, ok: set) -> dict: return next((m for m in ms if m['Message
 
 
 def _person(store, mid) -> str:
-    "Who wrote a message, as one key - their address, else their name."
-    m = store.get_message(mid) if mid else None
-    return str((m or {}).get('FromEmail') or (m or {}).get('FromName') or '').strip().lower()
+    """Who wrote a message, as one key - their address, else the one their name finds (people.keys: a chat line's name and a mail's address are
+    one person - the walk, 2026-12-10: the reply owed her chat line and the agent's reply to her mail stood as two cards), else their name."""
+    from .people import keys
+    m = (store.get_message(mid) if mid else None) or {}
+    a = str(m.get('FromEmail') or m.get('FromName') or '').strip().lower()
+    return a if '@' in a else next((k for k in sorted(keys(store, m.get('FromName'))) if '@' in k), a)
 
 
 def people_named(store, task_id: int) -> list:
@@ -672,11 +675,14 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # an EARLIER SESSION'S draft is not rewritten into this one: it is closed as superseded, its words kept, and this is a new review
     sid = str(sid or _sid_now(store, task_id) or '') or None
     if sid and held and stale_draft(store, held, sid): supersede(store, held, agent); held = {}
-    live = None if held else (store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False))
-    # ...and a reply pending to SOMEONE ELSE is theirs: rewriting it into this letter took the one to them off the table (2026-11-02)
+    # ...THE REPLY PENDING TO THIS PERSON - the agent's own, else the one triage owed them, written or not (the walk, 2026-12-10: the newest
+    # alone was read, so a letter to someone else left the reply owed standing without words beside the agent's): one pending to SOMEONE ELSE
+    # is theirs - rewriting it into this letter took the one to them off the table (2026-11-02)
     # ...measured by whom it ANSWERS: a later line from someone else re-pins its MessageId to the newest message, and the night run (2026-11-09)
     # left two "3pm works for me" drafts to Ray because Omar's "3?" had moved the first one's pin
-    if live and (to_mid := live.get('AnswersMid') or live.get('MessageId')) and _person(store, to_mid) != _person(store, mid): live = None
+    live = None if held else next((r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind IN ('draft_reply','draft') "
+                                                          'ORDER BY Kind DESC, ReviewId DESC', (task_id,))
+                                   if not (to_mid := r.get('AnswersMid') or r.get('MessageId')) or _person(store, to_mid) == _person(store, mid)), None)
     if sid and live and stale_draft(store, live, sid): supersede(store, live, agent); live = None
     # ...and one an EARLIER TURN left is that turn's answer: a different letter now is this turn's own draft, the old one superseded
     # ...and so is one no turn of the agent's wrote (triage's, the quick drafter's): rewritten in place, the new letter's card stood at that old

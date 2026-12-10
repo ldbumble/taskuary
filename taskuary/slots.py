@@ -27,14 +27,15 @@ def clean(outputs) -> list:
     out = []
     for o in outputs if isinstance(outputs, (list, tuple)) else []:
         if not isinstance(o, dict): continue
-        to, about, kind = ' '.join(str(o.get('to') or '').split())[:200], ' '.join(str(o.get('about') or '').split())[:200], o.get('kind') or 'email'
+        # ...whole: a list of addresses cut at a length sent to half an address (the owner's live card, 2026-12-10: the tenth address cut to two letters)
+        to, about, kind = ' '.join(str(o.get('to') or '').split()), ' '.join(str(o.get('about') or '').split())[:200], o.get('kind') or 'email'
         if not to or kind not in KINDS: continue
         name, to = split(to) if kind == 'email' else (' '.join(str(o.get('name') or '').split())[:120], to)
         # `by: agent` - an address the agent added on its own: never swept up by Approve all (a prompt-injected agent
         # must not get an email out under one bulk press)
         verb = 'Email' if kind == 'email' else f'Message on {CHAT_NAMES[kind]}'
         out.append({'text': f'{verb} {name or to}' + (f' - {about}' if about else ''),
-                    'out': {'kind': kind, 'to': to, 'subject': str(o.get('subject') or '')[:200], **({'name': name} if name else {}),
+                    'out': {'kind': kind, 'to': to, 'subject': str(o.get('subject') or ''), **({'name': name} if name else {}),
                             **({'by': 'agent'} if o.get('by') == 'agent' else {})}})
     return out
 

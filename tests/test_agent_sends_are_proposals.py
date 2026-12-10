@@ -1064,3 +1064,10 @@ def test_no_connector_executor_runs_what_the_rulebook_holds():
     finally:
         for cid in made: s._exec('DELETE FROM connector WHERE ConnectorId=?', (cid,))      # ...gone: a probe github card stood for github in test_api
     assert bad == [], f'these executors ran a call the rulebook holds for his press: {bad}'
+
+
+def test_a_long_list_of_addresses_reaches_the_card_whole():
+    from taskuary import slots
+    to = ', '.join(f'person.number{i}@northwind.example' for i in range(12))
+    out = slots.clean([{'kind': 'email', 'to': to, 'subject': 'S' * 300}])[0]['out']
+    assert out['to'].endswith('person.number11@northwind.example') and len(out['subject']) == 300

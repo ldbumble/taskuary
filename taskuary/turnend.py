@@ -66,15 +66,15 @@ def owes(store, tid: int, summ) -> bool:
     again wakes nobody, and the task reads waiting on him with it (taskstate._left). `summ`: its end_turn's, whose job met excuses a set-aside card."""
     import hashlib
     from . import agenttools, events, general
-    # ...AND A JOB IT SAID IS UNMET WITH NOTHING THAT MOVES IT (the replay of real tasks, 2026-12-09: nothing_left false, its steps left on him
-    # only as words - no card, question or check-back - and its turn read done, nothing lit and nothing running): agenttools.unlit's fact, the
-    # same way - once for the steps it left him, so the same end again wakes nobody and the task reads waiting on him (taskstate._left)
+    # ...AND ONLY WHAT IS OWED, NEVER A JOB IT SAID IS UNMET WITH ITS STEPS LEFT ON HIM (a real run on an AI card, 2026-12-09: the agent could not
+    # reach what he asked for, said what it found, and ended nothing_left false with three steps on him; told so in end_turn's answer and then
+    # woken with the same fact, nothing new heard, it asked him the same three things again - its words, its question's `found` and the question,
+    # in a second turn on a session opened again): that end is told once, in its own call's answer (agenttools.unlit), and the task reads
+    # waiting on him with its steps (taskstate._left) - nothing new came in, so nobody is woken
     summ = summ if isinstance(summ, dict) else {}
-    o = [x['fact'] for x in agenttools.owed(store, tid, met=summ.get('nothing_left') is True)]
-    said = '\n'.join(o) or (summ.get('nothing_left') is False and agenttools.unlit(store, tid).strip())
+    said = '\n'.join(x['fact'] for x in agenttools.owed(store, tid, met=summ.get('nothing_left') is True))
     if general.is_dock(store.get_task(tid)) or not said: return False
-    key = said + ('' if o else json.dumps(summ.get('on_you') or [], ensure_ascii=False))
-    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
+    if events.add(store, tid, 'note', key=f"owed:{hashlib.sha1(said.encode('utf-8')).hexdigest()[:16]}", text=said, wake=True) is None: return False
     start(store, tid)               # ...its turn's row goes straight on to the wake's, starting: never a beat at rest between the two, on any road
     try: ok = bool(general.to_agent(store, tid, '', 'taskuary', pressed=True))
     except Exception as e: ok = logger.warning(f'task {tid}: what it owes did not wake its agent - {e}') or False

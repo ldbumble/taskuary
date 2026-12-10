@@ -134,21 +134,34 @@ def test_a_turn_that_ends_over_a_card_he_wrote_past_wakes_its_agent_once_with_it
 
 
 @pytest.mark.parametrize('road', list(ROADS))
-def test_a_turn_that_ends_its_job_unmet_with_nothing_lit_is_never_done_on_every_road(road):
-    """The replay of real tasks, 2026-12-09: end_turn said nothing_left false and left its steps on him only as words (a form only the sender
-    had) - no card, no question, no check-back - and its turn ended "done": nothing lit and nothing running. Every road's end wakes it once
-    with that fact; the same end again wakes nobody, and the task reads waiting on him."""
-    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor form for Erin', kind='general', status='in_progress')
+def test_a_turn_that_ends_its_job_unmet_with_its_steps_on_him_ends_once_on_every_road(road):
+    """A real run on an AI card, 2026-12-09: his one line asked for work the agent could not reach (a repository its token does not see). It
+    said what it found, then ended nothing_left false with three steps on him - told in that call's answer that nothing moves the job on. About
+    three seconds later, nothing new heard, Taskuary woke it with the same fact: a second turn began, its session opened again, and it asked him
+    the same three things as a question - the facts three times on his screen. In that order on every road: the end is told once, in its own
+    call's answer; the turn ends, nobody is woken, no turn begins under it, and the task waits on him with the steps it left."""
+    from taskuary import taskstate
+    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Fix the ledger export', kind='general', status='in_progress')
+    s.update_task(tid, {'OriginBase': 'owner'}, 't')
     outputs.folder(tid).mkdir(parents=True, exist_ok=True); selfclose._MARKS.clear()
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'fix the failing export in northwind/ledger'); chatlog.logged(s, tid)
+    steps = ['Give the token access to northwind/ledger - it cannot see the repository', 'Or name a checkout of it on this computer',
+             'Then say go - nothing was changed']
+    said = 'I could not reach northwind/ledger:\n- the token does not see it\n- no checkout of it is on this computer\n- nothing was changed'
     told, ends, real = [], [], turnend.file
     def spy(*a, **k): ends.append((r := real(*a, **k))['end']); return r
     with mock.patch.object(general, 'to_agent', lambda st, t, said='', actor='owner', heard=None, **k: told.append(t) or 'woke'), \
          mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False):
-        for _ in range(2):
-            selfclose.keep_mark(tid, 'summary', selfclose.summary_mark({'did': 'Read her mail.', 'nothing_left': False,
-                                                                        'on_you': ['the signed form - only Erin has it']}))
-            ROADS[road](s, tid, 'The form is still with Erin.', [])
-    assert ends[0] == 'working' and told == [tid], (road, ends, told)
+        chatlog.step(s, tid, 'run1', 'm-1', {'k': 'said', 'text': said})           # ...its closing words first, then its end_turn - the order it ran in
+        kept = agenttools.call(s, tid, 'end_turn', {'did': 'Could not reach the repository.', 'nothing_left': False, 'on_you': steps}, {})
+        assert kept.count('nothing moves it on') == 1, 'told once, with the way on, in the answer of the call that ended it'
+        ROADS[road](s, tid, said, [])
+        time.sleep(.1)                                                              # ...the wake came a beat after the end
+    assert told == [] and ends == ['done'], (road, 'nothing new was heard: nobody is woken, and the turn is over', ends, told)
+    assert not chatlog._live(s, tid), 'no turn stands at work or on its way under the one that ended'
+    assert not [e for e in s._rows("SELECT * FROM event WHERE TaskId=?", (tid,)) if str(e.get('Key') or '').startswith('owed:')], 'no wake is kept to fire later'
+    st = taskstate.standing(s, tid, 'agentdone')                                    # ...at rest it is never "agent done": his move, with the steps it left him
+    assert st['waits_on'] == 'you' and st['what'] == steps, st
 
 
 def test_a_cut_turn_is_one_record_on_every_road():
@@ -216,7 +229,6 @@ def _codex_turn(said: str, after: str = '', retry: bool = False):
         with mock.patch('time.time', lambda t0=time.time(): t0 + 2):
             chatlog.feed(s, tid, 'cx1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm2', 'content': {'type': 'text', 'text': after}})
     turnend.file(s, tid, 'cx1', 'acp', after or said, answer=True)       # ...acp.prompt hands over what it said after its last call
-    # ...its own turn: its job unmet with nothing that moves it, its end wakes its agent once (turnend.owes) - that next turn is not this one
     t = [x for x in chatlog.read(s, tid, 'summary')['items'] if x['kind'] == 'turn'][0]
     _codex_turn.turn = t
     return [x['text'] for x in t['steps'] if x['k'] == 'said'] + ([t['tail']] if t.get('tail') else []), told

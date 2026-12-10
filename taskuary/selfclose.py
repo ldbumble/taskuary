@@ -292,7 +292,7 @@ def card_said(out: dict, files=()) -> str:
 # ...THE ONE WAY AN AGENT ASKS HIS YES (the owner, 2026-11-23: "Ask them to approve by using action cards. That's it." - 26 orders to stop, end
 # the turn or never ask had piled up, one per bug, and an agent he had told twice to post stopped on "Awaiting final approval"): the card is
 # the ask, and the job goes on - every gate's refusal ends with this, and nothing else tells an agent to stop
-CARD_TAIL = 'It is one action card on this task, waiting for his press.'
+CARD_TAIL = 'It is an action card on this task now, the owner\'s to press.'
 # THE ONE SENTENCE AN AGENT IS TOLD (the owner, 2026-11-23: "code should never tell an agent what to do ... don't bother users unless we need
 # them for approval to send email, login to something") - and the second beside it ("for everyone, in the agents' instructions"): what reads
 # faster as a picture is shown as one, compact, in the flow of the chat. Everything else an agent gets is context and tools.

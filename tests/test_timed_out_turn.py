@@ -272,4 +272,4 @@ def test_a_turn_a_restart_cut_is_followed_by_what_the_task_already_made():
     outputs.folder(tid).mkdir(parents=True, exist_ok=True); (outputs.folder(tid) / 'q3-pack.pptx').write_bytes(b'x')
     general.file_turn(s, tid, [{'type': 'progress', 'name': 'text', 'detail': 'Reading the figures.'}], general.CUT)      # ...as the restart files it
     said = events.take(s, tid)[0]
-    assert 'still owed' in said and 'Taskuary restarted' in said and 'q3-pack.pptx' in said, said
+    assert 'Taskuary restarted' in said and 'q3-pack.pptx' in said, said

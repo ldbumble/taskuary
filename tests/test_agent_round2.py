@@ -198,7 +198,7 @@ class StoppedTurnTests(unittest.TestCase):
         general.file_turn(s, tid, trace, general.FAILED_MARK + 'it stopped')
         from taskuary import events
         facts = events.take(s, tid)[0]                 # ...the stopped turn is an event: the next turn is told it, once
-        self.assertIn('still owed', facts); self.assertIn('erin.test@mail.example', facts)
+        self.assertIn('stopped before it answered', facts); self.assertIn('erin.test@mail.example', facts)
         self.assertIn('agent-browser signup', sessionrecord.account(trace))
 
 

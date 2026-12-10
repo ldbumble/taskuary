@@ -492,7 +492,7 @@ def lifecycle(w: World):
     w.press(letter['ReviewId'])
     assert until(lambda: w.calls('propose'), 20), f'{w.road}: the held propose never answered after his press'
     [went] = w.calls('propose')
-    assert not went['error'] and f"rv{letter['ReviewId']} approved" in went['answer'], f'{w.road}: its answer is not what came of his press: {went}'
+    assert not went['error'] and json.loads(went['answer']).get('review') == letter['ReviewId'] and 'Sent the email' in json.loads(went['answer']).get('done', ''), f'{w.road}: its answer is not what came of his press: {went}'
     # ...ask_owner: exactly one question card, held until his answer, which is the call's answer
     assert until(lambda: len(w.cards()) == 2 and w.cards()[1]['Status'] == 'pending', 20), f'{w.road}: no question card: {w.cards()}'
     time.sleep(1)       # the sleep is the point: a call that does not hold answers within it

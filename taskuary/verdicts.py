@@ -766,7 +766,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # ...THE ONE RULE OF A PRESS AND ITS AGENT (the owner, 2026-12-09; told): a card a call of its agent waits on is that call's answer
     # (presswait.holding) - nobody is woken; one whose call is gone wakes it once with what came of it, went or failed alike
     from . import demo, proposals, shellgate
-    if QUIET.get() or held or not rv.get('TaskId'): return out
+    if QUIET.get() or not rv.get('TaskId'): return out
     actor = a[2] if len(a) > 2 else kw.get('actor', 'owner')
     yes = verb_in in ('approve', 'edit', 'merge_anyway')
     if went:
@@ -789,24 +789,26 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # ...a held step's own road tells its agent (shellgate.perform, browsergate.perform), a held turn's steps once for all (approve_steps)
     if not done or demo.enabled() or shellgate._batch.get() is not None or went and proposals._action(rv) in proposals.HELD_ACTS: return out
     try:
-        if told(store, rv, actor) and not went: out['told'] = True
+        if told(store, rv, actor, held) and not went: out['told'] = True
     except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: its agent was not told what came of the press - {e}")
     return out
 
 
 YES = ('approved', 'edited', 'sent')
-def told(store, rv: dict, actor: str = 'owner') -> str:
+def told(store, rv: dict, actor: str = 'owner', held: bool = False) -> str:
     """HIS PRESS ON A CARD WHOSE CALL IS GONE WAKES ITS AGENT ONCE, WITH WHAT CAME OF IT (the owner, 2026-12-09) - a restart, its process ended,
     its turn over: the card's own event (events.card), a yes that went and one that failed alike, as the call would have been answered. A card
     a call still waits at is that call's answer, and one no call of an agent raised (cardqueue.own: mail's reply, his own, a routine's)
     never had a call: nobody is woken. No turn starts under a card that still waits (general.to_agent): the press that leaves none waiting -
     a set's last tab, the last card in line, his no among them - starts the one turn, told every press not yet heard; his no alone wakes
-    nobody. What came in under the card (ingest.asked: kept by the box while it waited) is heard then too, as mail is.
+    nobody. What came in under the card (ingest.asked: kept by the box while it waited) is heard then too, as mail is - `held`, a call
+    waited at the card as he pressed, it is that mail alone: the agent's next turn, behind the one his press let go on.
     -> 'told' / 'woke' / 'started' / ''."""
     from . import card, cardqueue, events, general, presswait, proposals
     tid, rid = int(rv['TaskId']), int(rv['ReviewId'])
     # ...a card of the task still waits (the one just pressed may stand with its failure): nothing starts under it, and nothing more is read
-    if presswait.holding(rid) or not cardqueue.row_over(store, tid, [rid]): return ''
+    if not cardqueue.row_over(store, tid, [rid]): return ''
+    if held or presswait.holding(rid): return general.to_agent(store, tid, '', actor, event=True) if events.came_under(store, tid) else ''
     # ...the cards whose newest state no turn was handed yet (the task's events past its cursor): his yes on them, went or failed, is what is owed
     new = sorted({int(e['rid']) for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid')})
     rs = store._rows(f"SELECT * FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(new))}) ORDER BY ReviewId", (tid, *new)) if new else []

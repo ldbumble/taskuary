@@ -881,9 +881,12 @@ def left_note(store, tid: int, at_work: bool) -> None:
     """A CODING RUN THAT LEFT WITHOUT FINISHING SAYS SO IN ITS CHAT, WHERE IT HAPPENED (no dead ends - the owner's rule 4): the task's own idle
     sentence (funnel.idle_state, the one its rail row reads) appended once under the turn it left after, and kept there when the run is taken up
     again - a later leaving is a line of its own under its own turn."""
-    from . import codingchat, funnel, general, taskstate
+    from . import codingchat, funnel, general, taskstate, terminal
     task = store.get_task(int(tid)) or {}
     if at_work or codingchat._live(int(tid)) or general.handles(task) or task.get('Status') in ('done', 'dropped'): return
+    # ...NOR A TURN ITS RELEASE HAS STILL TO SAY (terminal.release_task: still in progress, its run's last word `working`): a restart cut it, and
+    # its release says so under it (general.say_cut) - read before that, it said "left without finishing" there too, the cut said twice (CI)
+    if task.get('Status') == 'in_progress' and terminal._turn_cut(store, int(tid)): return
     t = _newest_turn(store, tid)
     st = taskstate.task_state(store, tid=int(tid))
     if st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return

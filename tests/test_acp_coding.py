@@ -758,6 +758,8 @@ def test_a_held_step_he_asks_the_coding_agent_about_greys_in_place_and_is_held_a
 def _restart(s, tid, t):
     "Taskuary goes away under a session and comes back: nothing of the session's own endings runs, and start-up repairs what it left."
     t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
+    # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
+    until(lambda: not t.in_turn); chatlog.settled()
     terminal.recover_after_restart(s); general.keep_cut_turns(s)
 
 

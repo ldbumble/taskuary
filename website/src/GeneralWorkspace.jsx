@@ -16,7 +16,7 @@ import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
 import { aheadChat, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
-import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
+import { chatOf, hear, land, painted, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
@@ -322,11 +322,8 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // ONE COPY, IN THE SERVER'S ORDER (chatStore): every answer of a task's chat - this view's read, the open's, one read ahead, a start's - lands
 // in the one store, which a lower `n` never replaces; this view draws that copy and holds none of its own
 const READS = new Map();      // ...the read of each task's list on its way (singleFlight.latest)
-// ...WHAT A CHAT MAY PAINT BEFORE ITS OWN READ LANDS (the owner, 2026-11-13: a long task opened on messages from his last visit - "if you need
-// time to load full convo then just spin, don't open with weird data"): the copy held, while the socket has said nothing of its task since it
-// was asked (taskDetail.unmoved) or it was asked a moment ago; else the chat spins until its read lands
-export const HELD_FOR = 15000;
-const paints = (tid) => { const l = chatOf(tid), at = askedAt(tid); return l && (unmoved(tid, at) || Date.now() - at < HELD_FOR) ? l : null; };
+// ...what it may paint before its own read lands (chatStore.painted): the copy held, while the socket has said nothing of its task since
+const paints = (tid) => painted(tid, unmoved);
 // ONE READER OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not be? Do this and lock this forever please"):
 // the chat's transcript and everything it stands on - the agent's state, its pick, what it holds (`chat`) - are one answer (server _chat_read),
 // read here alone, woken by one listener, named by one `rev`. `busy`: a start the page knows of before the list says it works

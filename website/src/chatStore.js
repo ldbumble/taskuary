@@ -13,6 +13,12 @@ export const newer = (a, b) => !b || (!!a && (a[0] !== b[0] ? a[0] > b[0] : a[1]
 export const chatOf = (tid) => HELD.get(idOf(tid)) || null;
 // ...when the answer held was asked: what a first paint asks of it (GeneralWorkspace `paints`), never what picks between two answers
 export const askedAt = (tid) => ASKED.get(idOf(tid)) || 0;
+// WHAT A CHAT MAY PAINT BEFORE ITS OWN READ LANDS (the owner, 2026-11-13: a long task opened on messages from his last visit - "if you need
+// time to load full convo then just spin, don't open with weird data"): the copy held, while the socket has said nothing of its task since it
+// was asked (`unmoved`: taskDetail's) or it was asked a moment ago; else nothing - the chat spins until its read lands
+export const HELD_FOR = 15000;
+export const painted = (tid, unmoved = () => false, now = Date.now()) => { const l = chatOf(tid), at = askedAt(tid);
+  return l && (unmoved(tid, at) || now - at < HELD_FOR) ? l : null; };
 export const hear = (tid, f) => { const id = idOf(tid), s = EARS.get(id) || new Set(); EARS.set(id, s); s.add(f); return () => { s.delete(f); }; };
 const set = (id, d) => { HELD.set(id, d); (EARS.get(id) || []).forEach((f) => f(d)); };
 const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);

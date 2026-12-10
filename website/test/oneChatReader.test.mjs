@@ -127,3 +127,28 @@ test("whatever order reads land in, the rows drawn only grow and keep their orde
   }
   forget(7);
 });
+
+// ...AND EVERY ROW THE SERVER SERVES AS WAITING IS A CARD WITH ONE LIT PRESS (design gap 2: "a waiting state with no button" - a served pending
+// card could draw nothing). The chat as the real routes serve it with a post waiting (fixtures/servedPendingCard.json: written by the python
+// world - his line, the agent's turn, its card `waits`, `component` act) is mounted as it is: each waiting row draws exactly one card that
+// waits, with exactly one press that does the act, lit
+test("every served row that waits draws exactly one card with one lit press", async () => {
+  const { readFileSync } = await import("node:fs");
+  const served = JSON.parse(readFileSync(new URL("./fixtures/servedPendingCard.json", import.meta.url), "utf8"));
+  const waits = served.items.flatMap((x) => (x.kind === "card" ? [x] : x.cards || [])).filter((k) => k.waits);
+  assert.equal(waits.length, 1, "the fixture serves one row that waits");
+  const { mount } = await page();
+  forget(7);
+  globalThis.__READ = (u, p) => Promise.resolve({ data: p.rev && p.rev === served.rev ? { rev: served.rev, same: true } : served });
+  const v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Announce the ledger portal" });
+  try {
+    await wait(700);
+    for (const k of waits) {
+      const cards = [...v.el.querySelectorAll(`[data-tq-review-card="${k.review}"][data-tq-act-state="waiting"]`)];
+      assert.equal(cards.length, 1, `row r:${k.review} waits: one card that waits is drawn - ${cards.length}; drawn: ${[...new Set(v.el.innerHTML.match(/data-tq-[a-z-]+="[^"]*"/g) || [])].slice(0, 40).join(" ")}`);
+      const lit = [...cards[0].querySelectorAll("button:not([disabled])")].filter((b) => /^Post\b/.test(b.textContent.trim()));
+      assert.equal(lit.length, 1, `...with one lit press - ${[...cards[0].querySelectorAll("button")].map((b) => `${b.textContent.trim()}${b.disabled ? " (off)" : ""}`).join(" | ")}`);
+    }
+    assert.equal(v.el.querySelectorAll('[data-tq-act-state="waiting"]').length, waits.length, "and nothing else waits on the page");
+  } finally { v.end(); forget(7); }
+});

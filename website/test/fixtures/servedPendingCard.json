@@ -1,0 +1,203 @@
+{
+ "rev": "1.16.9..~a6949f8665cdcb10",
+ "n": [
+  16,
+  1796940090135
+ ],
+ "items": [
+  {
+   "at": "2026-12-10 22:01:30",
+   "text": "Post that the ledger portal is live, then tell Erin.",
+   "files": [],
+   "id": "l-1",
+   "kind": "line"
+  },
+  {
+   "started": 1796940090.7952178,
+   "ended": null,
+   "ahead": true,
+   "why": {
+    "line": [
+     "l-1"
+    ]
+   },
+   "id": "t:1796940090798187604",
+   "kind": "turn",
+   "state": "done",
+   "at": 1796940090.7952178,
+   "steps": [],
+   "cards": [
+    {
+     "id": "r:1",
+     "kind": "card",
+     "review": 1,
+     "what": "action",
+     "at": "2026-12-10 22:01:30",
+     "was": {
+      "text": "the agent proposes to post to LinkedIn"
+     },
+     "rids": [
+      1
+     ],
+     "call": null,
+     "after": null,
+     "status": "pending",
+     "stands": true,
+     "aside": "Not sent - you wrote \"{line}\" after it",
+     "waits": true,
+     "view": {
+      "id": "rv1",
+      "state": "pending",
+      "verb": null,
+      "words": "Waiting for his press: post to LinkedIn.",
+      "mark": "",
+      "error": "",
+      "url": "",
+      "presses": [
+       "approve"
+      ],
+      "waits": true,
+      "lit": true,
+      "aside": "",
+      "doubt": false,
+      "send": "",
+      "post": ""
+     },
+     "row": {
+      "ReviewId": 1,
+      "TaskId": 1,
+      "Kind": "action",
+      "DraftText": "{\"visibility\": \"PUBLIC\", \"publish\": \"now\", \"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"The ledger portal is live.\", \"connector_id\": 35, \"network\": \"LinkedIn\"}",
+      "Status": "pending",
+      "Reason": "the agent proposes to post to LinkedIn",
+      "CreatedAt": "2026-12-10 22:01:30",
+      "After": 1
+     },
+     "rows": [],
+     "post": {
+      "ReviewId": 1,
+      "Status": "pending",
+      "CreatedAt": "2026-12-10 22:01:30",
+      "DecidedAt": null,
+      "Reason": "the agent proposes to post to LinkedIn",
+      "OwnerEdit": null,
+      "Versions": null,
+      "ActError": null,
+      "DecideNote": null,
+      "post": {
+       "visibility": "PUBLIC",
+       "publish": "now",
+       "action": "run_tool",
+       "type": "linkedin_post",
+       "text": "The ledger portal is live.",
+       "connector_id": 35,
+       "network": "LinkedIn"
+      },
+      "ActRetry": null,
+      "network": "LinkedIn",
+      "as": "Alex Doyle",
+      "connect": null
+     },
+     "component": "act"
+    }
+   ],
+   "folded": 0,
+   "level": "summary"
+  }
+ ],
+ "level": "summary",
+ "pending": [],
+ "needsOwner": false,
+ "page": null,
+ "now": false,
+ "later": "",
+ "dropped": [],
+ "working": false,
+ "started": null,
+ "asking": null,
+ "asked": {},
+ "live": null,
+ "letters": null,
+ "idle": null,
+ "queue": {
+  "sets": {}
+ },
+ "hold": null,
+ "ran": true,
+ "chat": {
+  "messages": [
+   {
+    "id": "comment-1",
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Post that the ledger portal is live, then tell Erin."
+     }
+    ],
+    "createdAt": "2026-12-10 22:01:30",
+    "line": "l-1"
+   }
+  ],
+  "cards": [
+   {
+    "ReviewId": 1,
+    "Status": "pending",
+    "CreatedAt": "2026-12-10 22:01:30",
+    "DecidedAt": null,
+    "Reason": "the agent proposes to post to LinkedIn",
+    "OwnerEdit": null,
+    "Versions": null,
+    "ActError": null,
+    "DecideNote": null,
+    "post": {
+     "visibility": "PUBLIC",
+     "publish": "now",
+     "action": "run_tool",
+     "type": "linkedin_post",
+     "text": "The ledger portal is live.",
+     "connector_id": 35,
+     "network": "LinkedIn"
+    },
+    "ActRetry": null,
+    "network": "LinkedIn",
+    "as": "Alex Doyle",
+    "connect": null,
+    "view": {
+     "id": "rv1",
+     "state": "pending",
+     "verb": null,
+     "words": "Waiting for his press: post to LinkedIn.",
+     "mark": "",
+     "error": "",
+     "url": "",
+     "presses": [
+      "approve"
+     ],
+     "waits": true,
+     "lit": true,
+     "aside": "",
+     "doubt": false,
+     "send": "",
+     "post": ""
+    },
+    "after": null
+   }
+  ],
+  "waiting": [],
+  "demo": false,
+  "earlier": [],
+  "outputs": [],
+  "turnOutputs": [],
+  "providers": [],
+  "defaultPick": "",
+  "starting": false,
+  "asking": null,
+  "browserActs": [],
+  "needsOwner": false,
+  "page": null,
+  "thread": null,
+  "session": null,
+  "rev": "a6949f8665cdcb10"
+ }
+}

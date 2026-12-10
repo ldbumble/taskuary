@@ -4,7 +4,7 @@
 // never lights the card again. Invented people only (Erin Blake).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOf, forget, land, put, settle, waiting } from "../src/chatStore.js";
+import { chatOf, forget, HELD_FOR, land, painted, put, settle, waiting } from "../src/chatStore.js";
 import { press } from "../src/press.js";
 
 const mail = { id: "m:1", kind: "arrival", who: "Erin Blake", words: "Is the portal live?" };
@@ -61,4 +61,16 @@ test("a press that failed, or one on a chat the page does not hold, settles noth
   const o = await press(api, 4, { verb: "approve" });
   assert.equal(o.kind, "error"); assert.ok(!o.settled);
   assert.equal(settle({ task: 8, review: 9, view: view({ waits: false }), waits: false, status: "approved", n: [2, 5] }), false);
+});
+
+test("a chat paints the copy held only if it was asked a moment ago or nothing was written since - an older one spins until its read lands", () => {
+  // the owner, 2026-11-13: a long task opened on messages from his last visit, the rest coming in after
+  forget(7);
+  const now = 1_000_000, d = read([3, 100], [mail]);
+  assert.equal(painted(7, () => false, now), null, "nothing held: it spins");
+  put(7, d, now - 2000);
+  assert.equal(painted(7, () => false, now), d, "asked a moment ago: drawn again as its session starts, no blank beat");
+  assert.equal(painted(7, () => false, now + HELD_FOR), null, "from his last visit, and the socket cannot say nothing moved: it spins");
+  assert.equal(painted(7, (tid, at) => tid === 7 && at === now - 2000, now + HELD_FOR), d, "...but the socket says nothing was written since it was asked: it stands");
+  forget(7);
 });

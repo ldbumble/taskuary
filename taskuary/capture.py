@@ -30,6 +30,7 @@ SLACK_READ = re.compile(r'^/api/(conversations\.(history|replies|list|info|membe
 VIA = contextvars.ContextVar('capture_via', default='')     # the request of the page that led to it (server.token_gate)
 BOTO = contextvars.ContextVar('capture_aws', default=None)  # the AWS call under way (_aws): {'read': aws.is_read of it, 'held': the rows caught under it}
 UNDER = contextvars.ContextVar('capture_under', default=None)   # the rows caught under one agent's tool call (agenttools.reply): its answer says so
+GATED = contextvars.ContextVar('capture_gated', default=False)  # a program line the gate already let go (run_): its process is not gated twice
 CAUGHT, PASSED = [], []                                     # this process's own book, beside the log
 _N, _LOCK, _AI = itertools.count(1), threading.Lock(), set()
 
@@ -511,15 +512,20 @@ def _programs():
     from . import frozen, shellgate
     P = subprocess.Popen if isinstance(subprocess.Popen, type) else frozen._POPEN      # ...the class, where a test's guard stands in its name
     def ex(self, args, executable, *a, _f=P._execute_child, **k):
-        if (why := outward(args)):
+        if (why := outward(args)) and not GATED.get():
             line = ' '.join(map(str, args)) if not isinstance(args, str) else args
             cwd = a[3] if len(a) > 3 else k.get('cwd')
             if gate('program', '', 'RUN', line, '', why, remote=remote_of(args, cwd))[0] is not None: args, executable = [sys.executable, '-c', 'pass'], None
         return _f(self, args, executable, *a, **k)
     _put(P, '_execute_child', ex)
-    # ...a step his press runs, as it was held (shellgate.perform's runner) or a walled push run as him (run_): never run, said as done
-    def run_(p, cwd='', timeout=300, env=None):
-        record('program', '', 'RUN', ' '.join(map(str, p.get('argv') or [])) or str(p.get('command') or ''), '', 'a step his press runs'); return 0, ''
+    # ...a step his press runs, as it was held (shellgate.perform's runner) or a walled push run as him (run_): through the one gate - to a test
+    # repo it runs and answers what git said (the walk 2026-12-10: five branches "done" that never reached the test repo); else never run, said as done
+    def run_(p, cwd='', timeout=300, env=None, _f=shellgate.run_):
+        argv = [str(x) for x in p.get('argv') or []]; line = ' '.join(argv) or str(p.get('command') or '')
+        if gate('program', '', 'RUN', line, '', 'a step his press runs', remote=remote_of(line, cwd))[0] is not None: return 0, ''
+        t = GATED.set(True)
+        try: return _f(p, cwd, timeout, env)
+        finally: GATED.reset(t)
     _put(shellgate, 'run_', run_)
     def perform(store, tid, p, run=None, _f=shellgate.perform): return _f(store, tid, p, run=lambda argv, cwd: run_({'argv': argv}, cwd))
     _put(shellgate, 'perform', perform)

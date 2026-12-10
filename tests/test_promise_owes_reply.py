@@ -6,7 +6,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from taskuary import concierge, funnel, responder, server, wrapup
+from taskuary import concierge, funnel, server, wrapup
 from taskuary.store import MemoryStore
 
 OWN = 'alex@northwind.example'
@@ -39,16 +39,6 @@ def test_the_agents_reply_is_queued_to_whom_the_promise_was_made():
         env = s.review_envelope(rv['ReviewId'])
         assert (env['to'], env['cc']) == (['erin@vendor.example'], ['ray@northwind.example'])     # the original's To and Cc, never the owner
     finally: wrapup.REFRESH = prev
-
-
-def test_the_writer_answers_the_promise_and_pins_its_envelope():
-    s = MemoryStore()
-    tid, sent, _ = _promise(s)
-    rid = s.add_review({'TaskId': tid, 'MessageId': sent, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'test'})
-    seen = {}
-    responder.draft_for_review(s, tid, rid, llm=lambda system, user, **k: (seen.update(user=user), 'Hi Erin - here are the IPs.')[1])
-    assert 'YOUR OWN, to Erin Blake' in seen['user'] and 'send the source IPs' in seen['user']
-    assert s.review_envelope(rid)['to'] == ['erin@vendor.example']
 
 
 def test_the_task_page_answers_them_and_the_reply_lands_on_the_promise_task():

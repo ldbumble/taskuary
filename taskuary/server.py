@@ -34,7 +34,7 @@ from . import policy as policy_engine
 from . import reshape
 from . import terminal as hub_term
 from .wrapup import PAUSE_MARKER, REPORTS, pause_note, reply_target, wrap as end_task
-from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, responder, signatures, waitroom
+from . import aisetup, assistant, demo, deps, learning, memory, operations, outbound, skills, rank, signatures, waitroom
 from . import live as live_bus, pressroad
 from . import processing_all
 from . import shipped
@@ -5766,47 +5766,30 @@ def press_review(st, rid: int, body: DecideBody):
         # judge, 2026-12-03: a Send's poll was 73 of its statements, and a sync behind refused his press)
         rv, moved, latest = stands(st, rv)             # ...an agent's card goes on this press, as shown
         if moved:
-            # The click does not send (PW-239): the context materially changed - a new inbound line, a triage
-            # update - so the owner is interrupted with what arrived. Their own edit is kept for comparison, the
-            # draft is refreshed from the current context, and the refreshed draft needs its own yes.
+            # THE CLICK DOES NOT SEND (PW-239): the thread moved, so he is shown what arrived - his own words kept in his box (locked rule 11).
+            # NOTHING REWRITES THE DRAFT HERE (the owner, 2026-12-10: "yes remove both"): a rewrite is the task's agent's, raised as its own new
+            # card beside his. This card is pinned to the thread he has now been shown, so his next press sends exactly what it shows.
             yours = str(body.final_text or '').strip()
-            # ...AND STAY IN ITS BOX (the owner, 2026-11-26): the draft written for what arrived is offered beside them, never put over them
             mine = bool(yours) and yours != str(rv.get('DraftText') or '').strip()
             if mine:
                 from .store import his_edit
                 st.hold_review_edit(rid, {**his_edit(rv), 'text': yours})
             if mine and rv.get('TaskId'):
                 st.add_comment(rv['TaskId'], ACTOR, 'human', f'Your edited reply, kept for comparison - the thread moved before it was sent:\n{yours[:4000]}')
-            # ...only a reply no agent wrote, on a task no agent worked, is ever here (an agent's went on the press, above)
-            draft = None
-            try:
-                draft = (responder.draft_for_review(st, rv['TaskId'], rid, pressed=True)
-                         if rv.get('TaskId') else responder.draft_for_message(st, latest, rid))
-            except Exception as e:
-                logger.warning(f'could not refresh stale review {rid}: {e}')
-            now = st.get_review(rid) or rv
-            # ...and said truthfully: nothing went, and - where the refreshed draft answers someone else now - to whom it goes
-            them = lambda r: str((st.get_message(r.get('MessageId')) or {}).get('FromEmail') or '').lower() if r.get('MessageId') else ''
-            nm = st.get_message(now.get('MessageId')) if now.get('MessageId') else None
-            moved_to = (nm.get('FromName') or nm.get('FromEmail') or '') if nm and them(now) != them(rv) else ''
+            if rv.get('TaskId'): st.pin_review_context(rid, rv['MessageId'], operations.message_revision(st, rv['TaskId']))
+            elif latest: st.pin_review_context(rid, latest['MessageId'], rv.get('ContextRevision'))
             triage = ''
             if rv.get('TaskId'):
                 notes = [c for c in st.list_comments(rv['TaskId']) if str(c.get('Actor') or '').lower() == 'triage']
                 triage = str(notes[-1].get('Body') or '')[:600] if notes else ''
             return {'ok': False, 'status': 'pending', 'sent': None, 'stale': True,
-                    'draft': draft,
                     'interrupt': {'title': 'A new message arrived. Review it before sending.',
                                   'latest': ({'MessageId': latest.get('MessageId'), 'FromName': latest.get('FromName'), 'FromEmail': latest.get('FromEmail'),
                                               'SentAt': latest.get('SentAt'), 'preview': str(latest.get('BodyText') or '')[:1500]} if latest else None),
-                                  'triage': triage, 'yours': yours or None, 'refreshed': draft},
+                                  'triage': triage, 'yours': yours or None},
                     'send_error': ('New messages arrived after this draft. Nothing was sent. '
-                                      # ...his own words stay in the box: the draft written for what arrived is offered beside them, never over them
-                                   + ('Your words are kept as you wrote them' + (' - a draft for what arrived is shown beside them' if draft else '')
-                                      + '; review and approve again.' if mine
-                                      # ...said only where a draft was written over the old one: a refresh that did not land is not one
-                                      else 'I refreshed it with the latest context' + (f' - it now answers {moved_to}' if moved_to else '')
-                                      + '; review it and approve again.' if draft and str(now.get('DraftText') or '') != str(rv.get('DraftText') or '')
-                                      else f"Press {buttons.label('redraft')} to write it with the latest context before approving."))}
+                                   + ('Your words are kept as you wrote them; review and approve again.' if mine
+                                      else f"Press {buttons.label('redraft')} to have it written with the latest context, or approve it as it stands."))}
     # ...ITS CARD DRAWN ONCE, AS THE PRESS LEFT IT (chatlog.filing): its claim, its send and its settle each moved the card, and the chat's worker
     # drew it once, twice or three times between them - a Send cost 315 to 377 statements, run to run
     from .chatlog import filing

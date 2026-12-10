@@ -33,22 +33,22 @@ def _loaded():
 
 
 class PromptMapTests(unittest.TestCase):
-    def test_all_three_prompts_are_shown_and_every_block_names_its_source(self):
+    def test_both_prompts_are_shown_and_every_block_names_its_source(self):
         s, _tid = _loaded()
         out = promptmap.render(s)
-        for heading in ('1. TRIAGE', '2. THE REPLY WRITER', '3. THE CODING AGENT'):
+        for heading in ('1. TRIAGE', '2. THE CODING AGENT'):
             self.assertIn(heading, out)
         # a block with no provenance is the thing this exists to replace
         blocks = out.count('┌─ ')
         self.assertEqual(blocks, out.count('│  source: '))
-        self.assertGreater(blocks, 8)
+        self.assertGreater(blocks, 5)
         self.assertIn('characters', out)          # the size of each block, so bloat is visible
 
     def test_the_real_document_text_is_in_it_attributed_to_the_right_document(self):
         s, _tid = _loaded()
         out = promptmap.render(s)
-        for mark, doc in (('SOULMARK', 'SOUL.md'), ('STYLEMARK', 'STYLE.md')):        # CODING.md no longer rides the seed (2026-11-23)
-            self.assertIn(mark, out, f'{doc} text never appears')
+        # CODING.md no longer rides the seed (2026-11-23); STYLE.md was the reply writer's, and a reply is its task's agent's now (2026-12-10)
+        self.assertIn('SOULMARK', out, 'SOUL.md text never appears'); self.assertNotIn('REPLY WRITER', out)
         # the block header naming the doc must come BEFORE its text, or the map attributes wrongly
         self.assertLess(out.index('SOUL.md'), out.index('SOULMARK'))
         self.assertIn('NOTEMARK', out)                       # standing notes are shown too - a general one in the memory in use

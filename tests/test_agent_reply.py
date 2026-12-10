@@ -50,9 +50,7 @@ class AgentReplyTests(NoHook):
     def test_finishing_keeps_it_and_no_second_model_redrafts(self):
         s = MemoryStore(); tid, _ = task_with(s)
         wrapup.agent_reply(s, tid, OWN, 'coding')
-        with mock.patch('taskuary.responder.draft_for_review') as redraft:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertTrue(out['drafting'])
         rvs = s.list_reviews('pending')
         self.assertEqual(len(rvs), 1); self.assertEqual(rvs[0]['DraftText'], OWN)
@@ -61,9 +59,7 @@ class AgentReplyTests(NoHook):
     def test_without_one_no_writer_drafts_it_and_it_waits_owed(self):
         """The owner, 2026-11-10: "no more triage creates draft. agent should be doing it" - at a run's end too."""
         s = MemoryStore(); tid, _ = task_with(s)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.') as redraft:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        redraft.assert_not_called()
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertEqual((out['drafting'], s.list_reviews('pending')), (True, []))     # ...nor is an empty card put up for it (2026-11-27)
 
     def test_a_reply_that_already_went_out_is_not_put_back_on_the_table(self):
@@ -311,9 +307,7 @@ class SaidOnceTests(NoHook):
         s.add_comment(tid, 'owner', general.USER_TYPE, 'Fix the export and answer Dana')
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Fixed. The reply to Dana is saved.')
         wrapup.agent_reply(s, tid, OWN, 'assistant')
-        with mock.patch('taskuary.responder.draft_for_review') as redraft:
-            wrapup.wrap(s, tid, close=True, actor='assistant')
-        redraft.assert_not_called()
+        wrapup.wrap(s, tid, close=True, actor='assistant')
         self.assertEqual(self.notes(s, tid, 'is being written'), [])
         self.assertEqual(len(self.notes(s, tid, 'Closed out the assistant conversation')), 1)
 

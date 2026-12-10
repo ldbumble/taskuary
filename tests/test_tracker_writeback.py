@@ -101,9 +101,8 @@ def finish(s, tid, ask=True):
         assert not r.json()['result']['isError'], r.text
     prev, wrapup.REFRESH = wrapup.REFRESH, None
     try:
-        with mock.patch('taskuary.responder.draft_for_review', return_value='unused'):
-            return wrapup.finish(s, tid, {'summary': SUMMARY, 'outcome': 'did_work'},
-                                 None, 'general')
+        return wrapup.finish(s, tid, {'summary': SUMMARY, 'outcome': 'did_work'},
+                             None, 'general')
     finally: wrapup.REFRESH = prev
 
 

@@ -62,21 +62,6 @@ class DocsReachThePromptTests(unittest.TestCase):
         self.assertFlows(seen['p'], [MARK['triage'], MARK['soul'], MARK['job'], MARK['learned'], NOTE],
                          forbid=[MARK['coding'], MARK['style']])
 
-    def test_both_reply_paths_get_soul_style_and_writing_notes(self):
-        """PW-058/060: a reply is written from SOUL (identity), STYLE (voice) and explicit writing instructions - and the owner's
-        memory in use as a task reads it (memory.for_task, one road: what he said and what he confirmed)."""
-        s = seeded()
-        tid = _task(s, 'reply', 'Can you confirm the date?')
-        seen = {}
-        responder.draft_reply(s, tid, llm=lambda sysm, usr, **k: (seen.update(p=sysm + usr), 'ok')[1])
-        self.assertFlows(seen['p'], [MARK['soul'], MARK['style'], WNOTE], forbid=[MARK['coding'], MARK['job']])
-        mid = s.add_message({'ExternalId': 'r2', 'Channel': 'email', 'Subject': 'quick question',
-                             'FromEmail': 'a@b.com', 'BodyText': 'Can you confirm the date?', 'Status': 'filed'})
-        rid = s.add_review({'MessageId': mid, 'Kind': 'draft', 'Status': 'pending'})
-        seen2 = {}
-        responder.draft_for_message(s, s.get_message(mid), rid,
-                                    llm=lambda sysm, usr, **k: (seen2.update(p=sysm + usr), 'ok')[1])
-        self.assertFlows(seen2['p'], [MARK['soul'], MARK['style'], WNOTE], forbid=[MARK['coding']])
 
     def test_the_coding_agent_gets_the_notes_and_no_rule_document(self):
         """The notes are the part that was missing: an agent was handed the operator rules and

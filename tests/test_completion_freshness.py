@@ -63,23 +63,6 @@ class FreshnessTests(NoHook):
         rv = s.list_reviews('pending')[0]
         self.assertEqual(rv['Stale'], 0); self.assertEqual(s.get_task(tid)['Status'], 'waiting')
 
-    def test_an_issue_the_owner_opened_is_owed_no_reply_and_a_github_comment_is_not_a_letter(self):
-        """An issue opened from the connector's own account came back with a reply drafted to its author - the owner -
-        written as email, "Sincerely," and a name (2026-09-25). Their own ask gets no draft; anyone else's comment on
-        GitHub is drafted like a chat: no greeting, no sign-off."""
-        from taskuary import responder
-        s = MemoryStore()
-        s.save_connector({'Type': 'github', 'Name': 'GitHub', 'ConfigJson': '{"login": "alexdoyle"}', 'Active': 1}, 't')
-        tid = s.create_task({'Title': 'Split long replies', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
-        s.add_message({'TaskId': tid, 'ExternalId': 'gh:northwind/portal#7', 'ConversationId': 'gh:northwind/portal#7', 'Channel': 'github',
-                       'SourceName': 'northwind/portal', 'Subject': 'Split long replies', 'FromName': 'alexdoyle',
-                       'FromEmail': 'alexdoyle@users.noreply.github.com', 'SentAt': '2026-09-06 09:00:00', 'BodyText': 'Split them.', 'Status': 'routed'})
-        with mock.patch('taskuary.responder.draft_for_review') as wd:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        wd.assert_not_called(); self.assertFalse(out['drafting'])
-        self.assertTrue(any('You opened this yourself' in c['Body'] for c in s.list_comments(tid)))
-        self.assertTrue(responder.written_as_chat('github') and responder.written_as_chat('discord'))
-        self.assertFalse(responder.written_as_chat('email'))
 
     def test_an_answer_the_owner_already_sent_from_the_mail_client_means_no_reply_is_drafted(self):
         s = MemoryStore(); tid, mid = task_with(s)
@@ -89,9 +72,9 @@ class FreshnessTests(NoHook):
                                'BodyText': 'Done - the export is fixed.', 'Status': 'context', 'Direction': 'out'})
             return {'polled': True, 'newer': False, 'added': 1}
         wrapup.REFRESH = poll
-        with mock.patch('taskuary.responder.draft_for_review') as wd, mock.patch.object(outbound, 'reply_to_message') as send:
+        with mock.patch.object(outbound, 'reply_to_message') as send:
             out = wrapup.finish(s, tid, REP, None, 'coding')
-        wd.assert_not_called(); send.assert_not_called()
+        send.assert_not_called()
         self.assertEqual((out['drafting'], out['freshness']), (False, 'answered'))
         self.assertEqual(s.list_reviews('pending'), []); self.assertEqual(s.get_task(tid)['Status'], 'done')
         self.assertTrue(any('already answered' in (c.get('Body') or '') for c in s.list_comments(tid)))
@@ -114,8 +97,7 @@ class FreshnessTests(NoHook):
     def test_a_refresh_that_fails_leaves_the_draft_visibly_unresolved(self):
         s = MemoryStore(); tid, mid = task_with(s); owed(s, tid, mid)
         wrapup.REFRESH = refresh_that(error='I could not refresh email: token expired')
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.'):
-            out = wrapup.finish(s, tid, REP, None, 'coding')
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertEqual((out['drafting'], out['freshness']), (True, 'unresolved'))
         rv = s.list_reviews('pending')[0]
         self.assertEqual(rv['Stale'], 1)                                                   # Send waits for a refresh
@@ -124,8 +106,7 @@ class FreshnessTests(NoHook):
 
     def test_no_refresh_hook_means_the_freshness_is_unchecked_not_fresh(self):
         s = MemoryStore(); tid, mid = task_with(s); owed(s, tid, mid)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.'):
-            out = wrapup.finish(s, tid, REP, None, 'coding')
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertEqual(out['freshness'], 'unchecked'); self.assertEqual(s.list_reviews('pending')[0]['Stale'], 0)
 
 
@@ -156,15 +137,13 @@ class CompletionScopeTests(NoHook):
                 messages = [s.get_message(mid), s.get_message(other)]
                 receipts = s.funnel_states()
                 wrapup.REFRESH = refresh_that(newer=False)
-                with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.') as draft, \
-                     mock.patch.object(outbound, 'reply_to_message') as send:
+                with mock.patch.object(outbound, 'reply_to_message') as send:
                     result = wrapup.finish(s, tid, REP)
                 self.assertTrue(result['drafting'])
                 self.assertEqual(result['message_id'], mid)
                 self.assertEqual(s.get_task(tid)['Status'], 'waiting')
                 self.assertEqual((s.get_review(rid)['Status'], s.get_review(rid)['MessageId']), ('pending', mid))
                 self.assertEqual(s.get_review(rid)['DraftText'], 'Retained draft')
-                draft.assert_not_called()
                 send.assert_not_called()
                 self.assertEqual([s.get_message(mid), s.get_message(other)], messages)
                 self.assertEqual(s.funnel_states(), receipts)
@@ -180,12 +159,12 @@ class CompletionScopeTests(NoHook):
             'Channel': 'email', 'SourceName': 'ME@NORTHWIND.EXAMPLE', 'FromEmail': 'me@northwind.example',
             'SentAt': '2026-09-06 11:00:00', 'BodyText': 'Done.', 'Status': 'context', 'Direction': 'out'})
         wrapup.REFRESH = refresh_that(newer=False)
-        with mock.patch('taskuary.responder.draft_for_review') as draft, mock.patch.object(outbound, 'reply_to_message') as send:
+        with mock.patch.object(outbound, 'reply_to_message') as send:
             result = wrapup.finish(s, tid, REP)
         self.assertEqual((result['drafting'], result['freshness']), (False, 'answered'))
         self.assertEqual(s.get_task(tid)['Status'], 'done')
         self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
-        draft.assert_not_called(); send.assert_not_called()
+        send.assert_not_called()
 
     def test_foreign_store_refresh_stays_unresolved_without_touching_the_server_store(self):
         from taskuary import server
@@ -199,7 +178,7 @@ class CompletionScopeTests(NoHook):
         wrapup.REFRESH = server._refresh_for_finish
         with mock.patch.object(server, 'store', owned), \
              mock.patch.object(server, '_refresh_chat_context') as refresh, \
-             mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.'), \
+             \
              mock.patch.object(outbound, 'reply_to_message') as send:
             result = wrapup.finish(foreign, tid, REP)
         refresh.assert_not_called(); send.assert_not_called()
@@ -226,8 +205,7 @@ class ResultAndReviewTests(NoHook):
     def test_the_saved_result_survives_a_failed_draft_which_stays_retryable(self):
         s = MemoryStore(); tid, mid = task_with(s); owed(s, tid, mid)
         s.add_comment(tid, 'coding', 'agent', 'REPORT: fixed the export')                 # the result, saved before finish
-        with mock.patch('taskuary.responder.draft_for_review', side_effect=RuntimeError('no AI connector is set up to write replies')):
-            out = wrapup.finish(s, tid, REP, None, 'coding')
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertTrue(out['drafting'])
         rv = s.list_reviews('pending')[0]
         self.assertFalse((rv.get('DraftText') or '').strip())                            # empty draft: "Draft with AI" retries it
@@ -253,17 +231,16 @@ class UnsupportedSendTests(NoHook):
     def test_a_github_reply_is_raised_for_his_send(self):
         # ...GitHub replies go on his Send since 2026-11-25 (his press is the yes; no switch gates them)
         s = MemoryStore(); tid, mid = task_with(s, 'github'); owed(s, tid, mid)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.') as wd, mock.patch.object(outbound, 'reply_to_message') as send:
+        with mock.patch.object(outbound, 'reply_to_message') as send:
             out = wrapup.finish(s, tid, REP, None, 'coding')
-        wd.assert_not_called(); send.assert_not_called()                                 # the reply owed is raised, its agent's to write
+        send.assert_not_called()                                 # the reply owed is raised, its agent's to write
         self.assertEqual((out['drafting'], out['message_id'], out['can_send']), (True, mid, True))
         rv = s.list_reviews('pending')[0]
         self.assertEqual(rv['MessageId'], mid); self.assertEqual(s.get_task(tid)['Status'], 'waiting')
 
     def test_a_channel_switched_off_by_the_owner_drafts_too(self):
         s = MemoryStore(); s.set_setting('reply_channels', 'email', 't'); tid, mid = task_with(s, 'slack'); owed(s, tid, mid)
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed.'):
-            out = wrapup.finish(s, tid, REP, None, 'coding')
+        out = wrapup.finish(s, tid, REP, None, 'coding')
         self.assertEqual((out['drafting'], out['can_send']), (True, False)); self.assertEqual(len(s.list_reviews('pending')), 1)
 
     def test_a_runs_end_raises_no_reply_owed_of_its_own(self):
@@ -275,9 +252,8 @@ class UnsupportedSendTests(NoHook):
 
     def test_a_report_row_still_drafts_nothing_because_nobody_sent_it(self):
         s = MemoryStore(); tid, mid = task_with(s, 'report')
-        with mock.patch('taskuary.responder.draft_for_review') as wd:
-            out = wrapup.finish(s, tid, REP, None, 'coding')
-        wd.assert_not_called(); self.assertEqual((out['drafting'], out['can_send']), (False, False)); self.assertEqual(s.get_task(tid)['Status'], 'done')
+        out = wrapup.finish(s, tid, REP, None, 'coding')
+        self.assertEqual((out['drafting'], out['can_send']), (False, False)); self.assertEqual(s.get_task(tid)['Status'], 'done')
 
 
 if __name__ == '__main__':

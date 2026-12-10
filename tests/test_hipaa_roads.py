@@ -189,18 +189,6 @@ def jobs_on(s, cid, *slots, mode='fixed'):
     s.set_setting('ai_route_mode', mode, 'owner')
 
 
-class DraftRoad(unittest.TestCase):
-    "(c) The reply a task needs, written by the card the drafting job rides (blank = triage's)."
-    def test_a_reply_is_drafted_on_each_model(self):
-        from taskuary import responder
-        for model in (FLASH, SONNET):
-            s = MemoryStore(); fx = Factory(s); jobs_on(s, card(s, model), 'triage_ai')
-            tid = fx.task(title='Census report', kind='task'); fx.message(task_id=tid, subject='Census report', body_text='Can you send it by Friday?')
-            with Gateway(lambda b: 'Hi Erin, I will send it Friday.\n\nAlex') as g: out = responder.draft_reply(s, tid)
-            self.assertIn('send it Friday', out, model)
-            self.assertEqual(g.said()['model'], model)
-
-
 SUMMARY = ('I compared the two vendors: Payworth is cheaper.\n[[TASKUARY-SUMMARY]]{"about": "Erin asked which payroll vendor to keep.", '
            '"did": "Payworth is 2 dollars a head cheaper than Trainly.", "on_you": ["Pick one"], "nothing_left": false, "answer_is_result": true}'
            '[[/TASKUARY-SUMMARY]]')

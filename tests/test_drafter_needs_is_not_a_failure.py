@@ -4,7 +4,7 @@ drew a red app failure cut mid-word at 240/300 characters, and the Advisor lit "
 The writer is the owner's own press now (Draft with AI / Redraft): nothing drafts at arrival - the reply is the task's agent's."""
 from unittest import mock
 
-from taskuary import responder, rulebook
+from taskuary import rulebook
 from taskuary.store import MemoryStore, by_sentence
 from taskuary.testing import Factory
 
@@ -20,8 +20,7 @@ def reply_with_needs(s, said=LONG):
                     body='Why did the October total go up?')
     rid = f.review(tid, mid)
     from taskuary import server
-    with mock.patch.object(server, 'store', s), mock.patch.object(server, '_refresh_chat_context'), \
-         mock.patch.object(responder, 'draft_for_review', side_effect=lambda *a, **k: responder._answer(lambda *a, **k: said, 's', 'u', 100)):
+    with mock.patch.object(server, 'store', s), mock.patch.object(server, '_refresh_chat_context'):
         assert server.draft_review(rid)['ok'] is False            # the owner pressed Draft with AI: the writer said what it needs
     return tid, rid
 

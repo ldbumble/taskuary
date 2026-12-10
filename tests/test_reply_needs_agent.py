@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import general, ingest, responder, senders, taskstate, turnend
+from taskuary import general, ingest, senders, taskstate, turnend
 from taskuary.ingest import ingest_message
 from taskuary.store import MemoryStore
 
@@ -146,12 +146,6 @@ def handed(s, tid, wrote=True):
          mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
         went = ingest.reply_to_agent(s, tid)
     return s.list_reviews('pending'), [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list], went
-
-
-def test_the_writer_is_told_never_to_promise_and_to_say_needs():
-    "The owner's own Draft with AI press still reaches the writer: its rule stands."
-    assert 'only promises to answer later is never sent' in responder.NOT_YET and responder.NEEDS in responder.NOT_YET
-    assert 'you will pick it up' not in responder.NOT_YET
 
 
 def test_a_reply_owed_starts_the_general_agent_and_leaves_no_draft():
@@ -388,7 +382,6 @@ def test_a_reply_owed_on_a_general_task_with_a_conversation_already_starts_nothi
     with mock.patch.object(general, 'history', return_value=[{'role': 'user', 'content': 'earlier'}]):
         _rv, spawned, went = handed(s, tid)
     assert not went and spawned == [] and not s.task_has_tag(tid, ingest.REPLY_TAG) and not turnend.starting(s, tid)
-
 
 
 def test_a_start_that_fails_before_it_opens_lets_the_hold_go():

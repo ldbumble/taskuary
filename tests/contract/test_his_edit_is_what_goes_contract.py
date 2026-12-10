@@ -398,18 +398,22 @@ def _thread(s):
 
 
 @pytest.mark.parametrize('edited', [True, False])
-def test_a_draft_refreshed_under_his_send_is_said_only_where_one_was_written_and_never_over_his_words(edited):
+def test_the_thread_moved_under_his_send_nothing_goes_nothing_is_written_over_the_card_and_his_next_press_sends_what_it_shows(edited):
+    """The owner, 2026-12-10: "yes remove both" - no side model redrafts under his Send. The card answers what changed; a rewrite is the
+    task's agent's, raised as its own new card beside his (rule 11: only something new may bring the agent's rewrite, as a new card)."""
     s = MemoryStore(); rid, sent = _thread(s), []
     def reply(*a, **k): sent.append(str((a, k))); return {'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}
     press = lambda **body: c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'approve', **body}).json()
-    with mock.patch.object(server, 'store', s), mock.patch('taskuary.responder.draft_reply', return_value='Both months are attached.'),          mock.patch('taskuary.outbound.reply_to_message', side_effect=reply):
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model writes under his Send')), \
+         mock.patch('taskuary.outbound.reply_to_message', side_effect=reply):
         out = press(final_text=HIS if edited else 'Here they are.')
         rv = s.get_review(rid)
         assert out.get('stale') and not sent, out
+        assert rv['DraftText'] == 'Here they are.' and 'refreshed' not in out['send_error'] and not out['interrupt'].get('refreshed'), 'no draft was written over the card'
+        assert 'September too' in out['interrupt']['latest']['preview'], 'the card answers what changed'
         if edited:
-            assert rv['DraftText'] == 'Here they are.' and his_words(rv) == HIS, 'no draft was written over his words'
-            assert 'Your words are kept' in out['send_error'] and 'refreshed it' not in out['send_error'], out['send_error']
-            assert out['interrupt']['yours'] == HIS and 'Both months' in out['interrupt']['refreshed'], 'the new draft is offered beside his, his to take'
+            assert his_words(rv) == HIS and 'Your words are kept' in out['send_error'], out['send_error']
+            assert out['interrupt']['yours'] == HIS
             assert press().get('ok') and HIS.split('\n')[0] in sent[0], sent
         else:
-            assert 'Both months' in rv['DraftText'] and 'I refreshed it' in out['send_error'], (rv['DraftText'], out['send_error'])
+            assert press(final_text='Here they are.').get('ok') and 'Here they are.' in sent[0], 'shown what arrived, his next press sends what the card shows'

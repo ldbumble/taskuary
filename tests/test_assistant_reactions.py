@@ -380,22 +380,6 @@ class WrongThreadTests(unittest.TestCase):
             out = self._reply_on_the_financials_thread(s)
         self.assertEqual((out['status'], out['task_id']), ('attached', fin))
 
-    def test_the_reply_a_task_drafts_is_written_from_that_tasks_own_thread(self):
-        from taskuary import responder
-        s = store()
-        fin, pcc = self._two_tasks(s)
-        s.update_task(fin, {'Status': 'done'}, 'owner')
-        with mock.patch.object(ingest, '_spawn'):
-            self._reply_on_the_financials_thread(s)
-        seen = {}
-        def llm(system, user, **kw):
-            seen['user'] = user
-            return 'Gail, attached is the Payworth sample.'
-        with mock.patch('taskuary.calendar.context_for', return_value=''):
-            text = responder.draft_reply(s, pcc, llm=llm)
-        self.assertIn('Payworth', seen['user'])
-        self.assertNotIn('Paul Rivera', seen['user'])                        # the other thread is not in this draft's context
-        self.assertIn('Payworth', text)
 
     def test_the_newest_session_is_what_was_done_when_an_agent_ran_twice(self):
         from taskuary import responder
@@ -1605,8 +1589,7 @@ class ApiActionsTests(unittest.TestCase):
         tid = out['task_id']
         # wrapping up needs a transcript to turn into the report - that IS the ending
         s.add_transcript(tid, 's1', 'agent: fixed the export and deployed.', 'coding', 'C:/repo')
-        with mock.patch('taskuary.responder.draft_for_review', return_value='Fixed - shipping tonight.'):
-            r = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})
+        r = c.post(f'/api/tasks/{tid}/wrap', json={'close': True})
         self.assertEqual(r.status_code, 200, r.text)
         t = s.get_task(tid)
         self.assertIn(t['Status'], ('done', 'waiting'))                      # closed, or waiting on the reply it drafted

@@ -5,7 +5,7 @@ import json, unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from taskuary import calendar as cal, responder
+from taskuary import calendar as cal
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -21,18 +21,6 @@ class NoWordListTests(unittest.TestCase):
     def test_there_is_no_word_list(self):
         self.assertFalse(hasattr(cal, 'SCHEDULING') or hasattr(cal, 'about_time'))
 
-    def test_a_reply_to_one_message_sees_the_calendar_whatever_words_it_uses(self):
-        for body in ('Are you around on the 14th for a quick sync?', 'Does Oct 22 at noon work?', 'Can we push to the 3rd?'):
-            s = MemoryStore()
-            mid = s.add_message({'ExternalId': 'n1', 'Channel': 'email', 'Subject': 'Quick one', 'FromEmail': 'erin@northwind.example',
-                                 'FromName': 'Erin Blake', 'SentAt': '2026-10-11 09:30:00', 'Status': 'new', 'BodyText': body})
-            rid = s.add_review({'MessageId': mid, 'Kind': 'draft', 'Status': 'pending'})
-            seen = {}
-            def llm(sys_, usr_, **k): seen['sys'] = sys_; return 'The 14th at 10 I am in board prep - 11 works.'
-            cal._REPLY.update(at=0.0, data=None)
-            with mock.patch('taskuary.calendar.agenda', return_value=self.AG):
-                responder.draft_for_message(s, s.get_message(mid), rid, llm=llm)
-            self.assertIn('YOUR CALENDAR', seen['sys'], body); self.assertIn('Board prep', seen['sys'], body)
 
     def test_drafts_share_one_calendar_read_so_attaching_it_costs_no_call_per_draft(self):
         s = MemoryStore()

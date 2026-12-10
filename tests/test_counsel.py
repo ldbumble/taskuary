@@ -6,7 +6,7 @@ import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from taskuary import counsel, ingest, responder
+from taskuary import counsel, ingest
 from taskuary.store import MemoryStore
 
 ME, DANA, LEE = 'owner@ours.com', 'dana@vendor.com', 'lee@ours.com'
@@ -108,19 +108,6 @@ class IngestRoadTests(unittest.TestCase):
                                     'from_email': LEE, 'from_name': 'Lee', 'source_name': ME, 'sent_at': _ago(), 'invite': True}, llm=llm)
         self.assertEqual(out['status'], 'filed'); self.assertEqual(calls, [])                 # no verdict to ask for
         self.assertIn('calendar invite', s.feed(limit=3)[0]['RouteReason'])
-
-class ResponderHistoryTests(unittest.TestCase):
-    def test_a_reply_draft_knows_what_the_sender_asked_last_week(self):
-        s = _store()
-        s.save_doc('soul', 'You work for **Dana Whitfield** (owner@ours.com).', 't')
-        _mail(s, DANA, 'Vendor portal access', 'Can someone reset my portal login?', days=6, conv='c2')
-        tid = s.create_task({'Title': 'Ledger question', 'Kind': 'reply', 'Status': 'open'}, 't')
-        _mail(s, DANA, 'Q3 ledger', 'When can you sign the ledger?', days=0, conv='c1', tid=tid, status='routed')
-        seen = {}
-        def llm(system, user, max_tokens=None, **k): seen['system'] = system; return 'Friday works - I will send it then.'
-        responder.draft_reply(s, tid, llm=llm)
-        self.assertIn('WHAT YOU ALREADY KNOW', seen['system']); self.assertIn('portal login', seen['system'])
-        self.assertNotIn('When can you sign the ledger', seen['system'].split('WHAT YOU ALREADY KNOW')[1])   # the thread itself is not repeated as history
 
 
 if __name__ == '__main__': unittest.main()

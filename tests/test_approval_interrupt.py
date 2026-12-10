@@ -38,8 +38,7 @@ SENT = {'channel': 'email', 'to': ['dana@vendor.example'], 'cc': []}
 
 class InterruptTests(unittest.TestCase):
     def approve(self, s, rid, text):
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.responder.draft_reply', return_value='Both months are attached.'), \
-             mock.patch('taskuary.outbound.reply_to_message', return_value=SENT) as send:
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.outbound.reply_to_message', return_value=SENT) as send:
             data = TestClient(server.app).post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': text, 'note': None}).json()
         return data, send
 
@@ -54,9 +53,10 @@ class InterruptTests(unittest.TestCase):
         self.assertEqual(it['latest']['MessageId'], later); self.assertIn('September too', it['latest']['preview'])
         self.assertIn('covers September', it['triage'])                                  # the relevant triage change, shown
         self.assertEqual(it['yours'], 'Here it is - my edited version.')                  # the owner's edit, kept for comparison
-        self.assertIn('Both months', it['refreshed'])                                     # the refreshed draft, needing its own yes
+        # ...and nothing is written over the card (the owner, 2026-12-10: "yes remove both"): a rewrite is its task's agent's own new card
+        self.assertNotIn('refreshed', it); self.assertNotIn('draft', data)
         rv = s.get_review(rid)
-        self.assertEqual((rv['Status'], rv['MessageId']), ('pending', later))
+        self.assertEqual((rv['Status'], rv['MessageId'], rv['DraftText']), ('pending', first, 'Here it is.'))
         self.assertTrue(any('my edited version' in (c['Body'] or '') for c in s.list_comments(tid)))   # not discarded
 
     def test_on_a_task_an_agent_worked_nothing_is_rewritten_and_the_agent_is_never_told_he_pressed_redraft(self):
@@ -68,8 +68,7 @@ class InterruptTests(unittest.TestCase):
         s = MemoryStore(); tid, first, rid = thread(s)
         s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'I found the August export.')
         arrives(s, tid)
-        with mock.patch.object(general, 'to_agent', return_value='told') as told, \
-             mock.patch('taskuary.responder.draft_for_review', side_effect=AssertionError('a side model rewrote the agent\'s card')):
+        with mock.patch.object(general, 'to_agent', return_value='told') as told:
             data, send = self.approve(s, rid, 'Here it is - my edited version.')
         self.assertTrue(data['ok'], data); send.assert_called_once()
         self.assertEqual(s.get_review(rid)['FinalText'], 'Here it is - my edited version.', 'his words are what went')
@@ -96,9 +95,9 @@ class InterruptTests(unittest.TestCase):
         data, _ = self.approve(s, rid, 'Here it is.')
         self.assertTrue(data['stale'])
         arrives(s, tid, body='And October.', at='2026-09-06 10:45:00')                     # it moved again before the second look
-        data2, send = self.approve(s, rid, data['interrupt']['refreshed'])
-        self.assertTrue(data2['stale']); send.assert_not_called()
-        data3, send3 = self.approve(s, rid, data2['interrupt']['refreshed'])               # the reviewed, current draft goes out
+        data2, send = self.approve(s, rid, 'Here it is.')
+        self.assertTrue(data2['stale']); send.assert_not_called(); self.assertIn('And October', data2['interrupt']['latest']['preview'])
+        data3, send3 = self.approve(s, rid, 'Here it is.')                                 # shown all that arrived, his press sends what the card shows
         self.assertTrue(data3['ok']); send3.assert_called_once()
 
     def test_the_reviewed_draft_goes_out_on_a_machine_whose_clock_moves_between_presses(self):

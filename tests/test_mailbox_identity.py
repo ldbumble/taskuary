@@ -33,33 +33,11 @@ def asked_on(s, box, title='Budget numbers'):
     return tid, mid
 
 
-def test_a_card_signature_wins_and_a_blank_one_keeps_the_global(s):
-    assert responder.signature_for(s, CT) == 'Alex Doyle\nContoso board'
-    assert responder.signature_for(s, NW) == responder.signature_for(s) == 'Alex Doyle\nNorthwind'
-    assert responder.signature_for(s, 'who@else.example') == 'Alex Doyle\nNorthwind'      # no card sends as it
-    assert responder.email_rule(s, CT) == responder.EMAIL_SIGNED
-
-
-def test_a_card_signature_alone_still_tells_the_writer_not_to_sign(s):
-    s.set_setting('email_signature', '', 'owner')
-    assert responder.email_rule(s, CT) == responder.EMAIL_SIGNED and responder.email_rule(s, NW) == responder.EMAIL
-
-
 def test_the_task_mailbox_is_where_its_mail_came_in(s):
     tid, _ = asked_on(s, CT)
     assert outbound.task_mailbox(s, tid) == CT
     mine = Factory(s).task(title='Mine', source='manual')
     assert outbound.task_mailbox(s, mine) is None                                    # nothing came in by mail
-
-
-def test_a_reply_draft_is_signed_for_the_mailbox_it_answers(s):
-    tid, mid = asked_on(s, CT)
-    rid = Factory(s).review(tid, mid, kind='draft_reply')
-    with mock.patch('taskuary.calendar.context_for', return_value=''), mock.patch('taskuary.knowledge.block', return_value=''):
-        text = responder.draft_for_review(s, tid, rid, llm=lambda *a, **k: 'Hi Paula,\n\nThe numbers are attached.')
-    assert text.endswith('Alex Doyle\nContoso board') and 'Northwind' not in text
-
-
 
 
 def test_the_from_picker_starts_on_the_tasks_mailbox(s):
@@ -86,7 +64,6 @@ def test_the_box_shows_the_sending_mailboxs_signature_and_a_saved_edit_stays_as_
     try: r = TestClient(server.app).patch(f'/api/reviews/{rid}', json={'body': 'Hi Paula,\n\nDone.'})
     finally: server.store = old
     assert r.json()['draft'] == 'Hi Paula,\n\nDone.'
-
 
 
 def test_two_mailboxes_on_one_sign_in_sign_as_themselves(s):

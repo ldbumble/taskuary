@@ -62,7 +62,6 @@ or late call was decided by the executor's line (`agenttools.reads` -> `systemto
   nothing were connected.
 
 ## What needs his OK (written, not built)
-
 1. **A read on a card set to read Authority.** Running an `mcp`/`graphql` read there with no card changes what he
    presses on a connection he restricted (locked rule 9 names "the executor's line in `scopes.ACTIONS`").
 2. **`show` of a file outside the task's folders** is refused "only a file in your task's outputs folder ... can be

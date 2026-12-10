@@ -37,5 +37,4 @@ New or rewritten onto the one road: `tests/test_carry_on.py` and the fold, quick
 ## Left
 - `ingest._start_general` still opens a fresh task's first session itself (old line 3701). Not a straight fold with `to_agent(start=True)`:
   that one goes through the owner's dispatch door (`server.dispatch_task`: his kind, model, refusals as HTTP), this one is the unattended
-  start with its own gates, brief and failure count. Folding them is a change to both doors.
-- A coding agent is told a mail in words (`replan_turn`) by the waiting room, a chat by its events: a coding task keeps no cursor per turn.
+  start with its own gates, brief and failure count. Folding them is a change to both doors. A coding agent is still told a mail in words (`replan_turn`) by the waiting room.

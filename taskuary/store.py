@@ -5926,6 +5926,9 @@ class SQLiteStore:
         elif line_id and task_id:
             from . import chatlog
             chatlog.filed(self, task_id, line_id, {'Body': body, 'ActorType': actor_type, 'CreatedAt': at, 'Files': fj})
+        if actor == 'owner' and task_id:              # ...his line moves the chat past a card that waits: its row says so in this write
+            from . import chatlog
+            chatlog.settle_rows(self, task_id)
         elif actor_type == 'assistant_user' and is_owner(actor) and task_id:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it
@@ -6215,6 +6218,7 @@ class SQLiteStore:
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
+            chatlog.settle_rows(self, review['TaskId'])          # ...its row's state in this write (the one state: cardrow.waiting)
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))
             from . import events                 # ...and its state, once, for the agent (events.card)
             events.card(self, review)
@@ -6242,8 +6246,7 @@ class SQLiteStore:
         from . import chatlog, presswait, turnend
         # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row
         # written here, by that call, in this write - the call waits at it from now on (chatlog.raise_card; cardrow)
-        if (got := presswait.RAISED.get()) is not None: getattr(presswait, 'raised', got.append)(rid)
-        if (got is not None or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'):
+        if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'):
             turnend.raising(self, fields['TaskId']); chatlog.raise_card(self, fields['TaskId'], rid)
         self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while

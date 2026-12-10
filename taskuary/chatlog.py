@@ -1632,6 +1632,24 @@ def _card_of(rv: dict, rvs) -> dict:
     return {**{k: v for k, v in drawn(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
 
 
+def settle_rows(store, tid: int) -> None:
+    """WHAT SETTLES A CARD WRITES ITS ROW'S STATE IN THAT SAME WRITE (store._poke_review: his press, his no, a take-back; store.add_comment: his
+    line that moves the chat past it - proposals.written_past): the row reads as its reviews stand now, never a beat later by the worker -
+    which still keeps its view (card.settle) and brings the next of the line to the foot (_advance)."""
+    with store.lock:
+        cs = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),)).fetchall()
+        if not cs: return
+        from .proposals import written_past
+        past = written_past(store, int(tid))
+        for c in cs:
+            b = json.loads(c['Body'] or '{}')
+            rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
+            if not rs or b.get('step') is not None: continue
+            live = [r for r in rs if r['Status'] == 'pending']
+            st = 'passed' if live and all(r['ReviewId'] in past for r in live) else None if live else _card_of(rs[0], rs)['status']
+            if st and st != 'pending' and _update(store, tid, dict(c), st, {}): store.cx.commit()
+
+
 def raise_card(store, tid: int, rid, rids=None) -> bool:
     """THE CARD'S ROW IS WRITTEN BY THE CALL THAT RAISES IT, AS IT RAISES IT (docs/plans/card-core-verdict.md; the owner, 2026-12-10: "I need
     this built once and for all"): in the open turn, after the step of its call - by the log's order, under the store's lock, never placed
@@ -1643,12 +1661,6 @@ def raise_card(store, tid: int, rid, rids=None) -> bool:
     with _SOON_LOCK:
         if k in _FILING: _RAISED.setdefault(k, []).append(rid); return False        # ...one call filing its card of many: put once filed whole
     with store.lock:
-        # ...as each card stands NOW: one he just settled reads so before this one is judged against it - its row a beat behind its review
-        # (the worker's pass) left this one unput, with no call on it
-        for c in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (tid,)).fetchall():
-            b = json.loads(c['Body'] or '{}')
-            rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
-            if rs and b.get('step') is None and not any(r['Status'] == 'pending' for r in rs) and (st := _card_of(rs[0], rs)['status']) != 'pending': _update(store, tid, dict(c), st, {})
         if cardrow.waiting(store, tid) or _row(store, tid, f'r:{int(rid)}'): return False
         by = {r['ReviewId']: r for r in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(rs))})", rs)} if (rs := [int(x) for x in rids or [rid]]) else {}
         if not (rv := by.get(int(rid))) or rv['Status'] != 'pending' or not cardqueue.in_line(rv): return False
@@ -1977,7 +1989,8 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01; the 8-move replay, 2026-12-09): by the card's own row
     # (cardrow.waiting - the one state every surface reads), never worked out again from what this process holds - the turn stays one row,
     # drawn and said as waiting; its call's answer puts it back at work in place
-    if at_work and call_waits(store, tid):
+    from . import cardrow
+    if at_work and cardrow.waiting(store, tid):
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

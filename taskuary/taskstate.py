@@ -476,9 +476,8 @@ def ran_on(tid) -> dict | None:
 def owes_him(store, tid) -> bool:
     """DOES TASK `tid` WAIT ON HIM NOW - a card of his that waits for his press on any road (card.waiting: a held shell or ACP permission card
     among them), a call held at one, the agent's ask or his step on a page (general.needs_him)? Then it is his move, whatever runs beside it."""
-    from . import cardrow
-    from .general import needs_him
-    return cardrow.waiting(store, int(tid)) is not None or bool(needs_him(store, tid))
+    from . import cardrow, pagestep
+    return cardrow.waiting(store, int(tid)) is not None or bool(pagestep.front(store, tid))
 
 
 def working(store, tid, session: dict = None) -> bool:

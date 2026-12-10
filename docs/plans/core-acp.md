@@ -4,7 +4,6 @@ Branch `core-acp` on `origin/merge-1209`, 2026-12-10, under the owner's ruling o
 fast-forward; `origin/core-simple-spec` and `origin/core-review` (its additions and rulings) are folded in.
 
 ## What was deleted
-
 - **The end_turn ritual**: the tool, its spec and handler, the summary marks and `assistant_summary` rows, every reader of `nothing_left` /
   `on_you` / `did` / `retry` / `held`, "you did:" history lines (a turn's answer comment now), "For you to do", `store.set_on_you`.
 - **Turns Taskuary started by itself**: `hooks.judge_ended` and its prompt, `woke_for_silence` / `could_not` / `WAKE` / `SILENT`,
@@ -20,7 +19,6 @@ fast-forward; `origin/core-simple-spec` and `origin/core-review` (its additions 
   `turnend`, `presswait`, `cardqueue` and `selfclose` each still carry the cards and the one wait.
 
 ## What replaced it (no new queue, scheduler, state machine or wake path)
-
 1. **The turn**: ends when the model stops; its last words are its answer. State from facts: a card / question / sign-in waits -> on him; a
    turn at work -> working; else done (`lanes.json`: `agentdone`, `chat_done` no longer read "on you").
 2. **The wait** (`agenttools.in_line`, one function for the MCP door, `gate.answerer`'s `acp.Later`, Claude's hook, the vendor-MCP door): a call
@@ -34,7 +32,6 @@ fast-forward; `origin/core-simple-spec` and `origin/core-review` (its additions 
   a gate that breaks says why; "agent done over a question card" reproduced and fixed at two causes.
 
 ## The rules as rewritten (every changed sentence)
-
 - **CLAUDE.md rule 2**: "its agent is woken then with what is left and why" -> "the call that waits at its card is answered with what is left
   and why - where no call waits, its agent is woken then, once". "its turn ending with its goal met settles it done" -> "its turn ending, its
   run not failed, settles it done; a run that failed or was stopped fails it on its card".
@@ -54,20 +51,16 @@ fast-forward; `origin/core-simple-spec` and `origin/core-review` (its additions 
 - docs/AGENT-DESIGN.md pillars 1, 3, 4, 5 and the flow follow.
 
 ## Dropped because it needed machinery
-
 - Merging N separate shell calls of one response into one card (also the reviewer's ruling 8): one command line with many targets is one card;
   five separate `rm` calls are five cards, one after another.
 - Re-attaching an identical `propose` to its own standing card after a restart (the shell road does; `propose`'s same-words check runs only
   after filing): it can raise a twin after his approve.
 - Reopening a kept ACP conversation only where needed after `find_tools`; the 'ahead' placeholder turn row (it draws a real start).
-- `/api/agent/propose`'s own JSON (`ok`, `queued`, `says`) is unchanged for `cli.py`; the tool road reshapes it.
 
 ## Lost with the summary (fed only by end_turn)
-
 The agent naming a task; chat corrections feeding learning; a wait ending when its answer was read; a PR left open said at the turn's end.
 
 ## Questions for the owner
-
 1. **A second call behind a card you dismissed is answered "not done" and raises nothing** (Claude Code cancels the siblings of a rejected
    call; this is what stops the issue that claimed branches a dismissed push never made). The brief said "decided on its own". Keep?
 2. **A press that went, on a card whose call is gone, wakes the agent once - even for a plain Send.** That is design point 5 as written; it
@@ -77,7 +70,6 @@ The agent naming a task; chat corrections feeding learning; a wait ending when i
 5. Your line typed while a card's call waits is that call's not-done answer and the same turn carries on. Right, or its own turn?
 
 ## Tests
-
 - `tests/test_core_simple_spec.py`: 87 / 87 serially on all four roads (two of its lines changed: its folder's name read as a word of the
   brief; a check-back's hour).
 - Targeted set after the last merge (spec, contract, scenarios, cards, bulk, toolbox, ACP coding): 2,160 passed; website 2,142 passed.

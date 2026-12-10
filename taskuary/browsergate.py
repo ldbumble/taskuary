@@ -588,7 +588,7 @@ def page(sid: str) -> dict:
     form = signin.form_state(sid) if rc == 0 else {}         # ...and whether a password box of it holds one (pw): an account's form
     pg = _PAGES[str(sid)] = {'url': url, 'open': bool(st.get('open')), 'elements': snap[:SNAP_MAX] if rc == 0 else '',
                              'fields': signin.form_fields(sid, form), 'pw': bool(form.get('pw')), 'name': signin.site_name(url, sid) if url else '',
-                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or ''), 'form': bool(form), 'pay': bool(form.get('pay'))}
+                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or ''), 'pay': bool(form.get('pay'))}
     return pg
 
 
@@ -749,18 +749,18 @@ def follows(act: dict, pg: dict) -> bool:
     return act.get('verb') == 'find' and i >= 0 and a[i + 1:i + 3] == ['role', 'link'] and i + 3 < len(a) and a[i + 3] == 'click'
 
 
-# ONLY A PRESS THAT SENDS A FORM OR TOUCHES PAYMENT FIELDS IS THE GUARD'S (the owner, 2026-12-10: "clicks, scrolls, typing run at once"), by facts
-# of the page: a button or Enter/Space where a box is filled, words are written or a password stands; any click or key by a card's boxes (cc-*)
+# ONLY A BUTTON PRESS OR A PRESS BY PAYMENT FIELDS IS THE GUARD'S (the owner, 2026-12-10: "clicks, scrolls, typing run at once" - "check any button
+# press"), by facts of the page: a control its snapshot calls a button (a <button>, an input of type submit or button, role=button), Enter or Space,
+# or any click or key by a card's boxes (cc-*); a link, a field or another key runs at once
 PRESSES, SENDS = frozenset('click dblclick press keyboard keydown keyup focus drag mouse find'.split()), re.compile(r'(^|\+)(numpad)?(enter|return|space| )$', re.I)
 def submits(act: dict, pg: dict) -> bool:
-    "Could this act send a form or touch payment fields? False only on facts: a click or a key on a page read through, with nothing there for it to send."
+    "Could this act press a button, send a form or touch payment fields? False only on facts: a link, a key no Enter or Space, a control no button."
     v = act.get('verb')
     if v not in PRESSES or pg.get('pay'): return True
     if follows(act, pg): return False
     if not pg.get('elements'): return True
-    if (role := control(act, pg).get('role', '').lower()) and role != 'button': return False
     if v in KEYS and (ks := [t for t in _own_args(act.get('args') or [])[1:] if not t.startswith('-')]) and not any(SENDS.search(t) for t in ks): return False
-    return not pg.get('form') or bool(pg.get('pw') or pg.get('typed') or pg.get('fields'))
+    return (control(act, pg).get('role') or 'button').lower() == 'button'
 
 
 def timed(go, wait: float, late: list) -> list:

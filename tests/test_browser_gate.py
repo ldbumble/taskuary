@@ -226,14 +226,13 @@ class Judging(unittest.TestCase):
             with verdict(sure): self.assertFalse(one(self.s, bg.acts(cmd)[0], sw, Brain(None))['hold'], cmd)
         with verdict(unsure): self.assertTrue(one(self.s, self.act, {'url': CHECKOUT}, Brain(None))['hold'])
 
-    def test_only_a_press_that_sends_a_form_or_touches_payment_fields_reaches_the_guard(self):
+    def test_only_a_button_press_or_a_press_by_payment_fields_reaches_the_guard(self):
         """The owner, 2026-12-10: the guard model judges only a press that submits a form or touches payment fields - a click, a key or a
         choice with nothing to send runs at once, no model asked. Facts of the page (its snapshot's roles, what its form holds), read by code;
         where the press could send something, an unsure, failed or missing verdict still holds it."""
         snap = '- link "Docs" [ref=e3]\n- tab "Billing" [ref=e5]\n- button "Next page" [ref=e8]\n- combobox "Plan" [ref=e9]'
-        empty = {'url': CHECKOUT, 'elements': snap, 'form': True, 'fields': []}
-        plain = ('agent-browser click @e8', 'agent-browser click @e5', 'agent-browser click @e3', 'agent-browser dblclick @e8',
-                 'agent-browser press Enter', 'agent-browser press Tab', 'agent-browser select @e9 "Pro"', 'agent-browser fill @e9 "x"')
+        empty = {'url': CHECKOUT, 'elements': snap, 'fields': []}
+        plain = ('agent-browser click @e5', 'agent-browser click @e3', 'agent-browser press Tab', 'agent-browser select @e9 "Pro"', 'agent-browser fill @e9 "x"')
         calls = []
         with answers({'big': True, 'kind': 'money'}, calls=calls):
             for cmd in plain: self.assertFalse(one(self.s, bg.acts(cmd)[0], empty, Brain(None))['hold'], cmd)
@@ -244,7 +243,9 @@ class Judging(unittest.TestCase):
         pay = {**empty, 'pay': True}
         for pg, cmd in ((filled, 'agent-browser click @e8'), (filled, 'agent-browser press Enter'), (filled, 'agent-browser keyboard press Control+Enter'),
                         (pay, 'agent-browser click @e8'), ({**empty, 'pw': True}, 'agent-browser find role button click --name Go'),
-                        ({'url': CHECKOUT, 'elements': snap}, 'agent-browser click @e8'), (empty, 'agent-browser eval "document.forms[0].submit()"')):
+                        ({'url': CHECKOUT, 'elements': snap}, 'agent-browser click @e8'), (empty, 'agent-browser eval "document.forms[0].submit()"'),
+                        # ...and any button press, a form filled or not (the owner, 2026-12-10: "check any button press")
+                        (empty, 'agent-browser click @e8'), (empty, 'agent-browser dblclick @e8'), (empty, 'agent-browser press Enter')):
             for v in ({'irreversible': False, 'sure': False}, RuntimeError('unreachable')):
                 with verdict(v): self.assertTrue(one(self.s, bg.acts(cmd)[0], pg, Brain(None))['hold'], (cmd, v))
             with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertTrue(one(self.s, bg.acts(cmd)[0], pg)['hold'], cmd)

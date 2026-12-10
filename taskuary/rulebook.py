@@ -237,7 +237,7 @@ def state(store, item: dict, verbs: list) -> tuple:
     if watch.watching(t) and not waiting_row(store, t['TaskId']): return 'watching', {'back': (b := watch.back_when(t))[:1].upper() + b[1:]}
     # THE WRITER SAID WHAT IT NEEDS (store.set_review_draft_needs): no failure - the work is an agent's, so Continue the one that worked it,
     # else Send to agent. Its reason is on the card already, so nothing is said (walk 2026-10-29: it lit "New task to fix this")
-    if draft_needs(store, it) or reply_unwritten(store, it): return 'needs_agent', {}
+    if draft_needs(store, it) or tid and taskstate.owed(t, taskstate.state(store, t)): return 'needs_agent', {}
     # A DASHBOARD's refresh lands under Reports like a report run and Next walks past it (the owner, 2026-10-23): looked at, never acted
     # on - so silent, Next lit. Its Share (and a report's) is on the row for the Advisor to SEE, never the move a rule lights: sending a
     # result somewhere is the owner's own idea, not the obvious next step
@@ -661,13 +661,6 @@ def draft_needs(store, item) -> str:
     """What the reply writer said it NEEDS on the item's pending review, with no draft on it - '' when it drafted, or never said."""
     return str(_unwritten(store, item).get('DraftNeeds') or '').strip()
 
-
-# A REPLY OWED THAT NOTHING HAS WRITTEN is the task's agent's to write (ingest.reply_to_agent; the owner, 2026-11-10: "no more triage
-# creates draft. agent should be doing it"). Where its agent did not start by itself - the setting, a stranger held - the move is the
-# owner's Send to agent, as it was when the old writer said what it needed
-def reply_unwritten(store, item) -> bool:
-    r = _unwritten(store, item)
-    return r.get('Kind') == 'draft' and not str(r.get('FinalText') or '').strip()
 
 
 

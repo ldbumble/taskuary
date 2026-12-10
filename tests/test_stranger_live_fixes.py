@@ -477,6 +477,8 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
                    'FromEmail': 'erin@northwind.example', 'ToEmail': 'alex@northwind.example', 'Subject': 'Your review of the tool?',
                    'BodyText': 'Hi Alex, could you send me your review? Erin', 'Status': 'routed'})
     s.add_comment(t, 'assistant', 'agent', 'Sent Erin the review.')
+    from taskuary import general
+    s.add_comment(t, 'assistant', general.ASSISTANT_TYPE, 'Sent Erin the review.')         # ...its agent's turn, ended: "agent done"
     s.update_task(t, {'Status': 'done'}, 'owner')
     llm = lambda *a, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'asks for the pricing sheet', 'asks_owner': True, 'sender_class': 'person'})
     with mock.patch.object(ingest, '_spawn'):
@@ -486,6 +488,12 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
     assert r['task_id'] == t and s.get_task(t)['Status'] not in ('done', 'dropped'), 'reopened on its thread'
     c = TestClient(server.app)
     assert c.get(f'/api/tasks/{t}').json()['origin'].get('held') is True
+    # ...AND ITS STATE READS THE HOLD ITS CHAT DRAWS (the walk, 2026-12-10: the header read "agent done" over "You have not trusted ... yet"):
+    # only he can move it, so it is held with Trust in front, on the header, the list and where it stands alike - one fact (origin.hold)
+    from taskuary import card, chatlog, taskstate
+    assert 'You have not trusted Paula Vance' in chatlog._serve(s, t)['hold']['line']
+    assert taskstate.state(s, s.get_task(t)) == 'held' and taskstate.status_of(s, t)['key'] == 'held'
+    assert card.front(s, t)['kind'] == card.TRUST and taskstate.standing(s, t)['waits_on'] == 'you'
     handed = []; monkeypatch.setattr(ingest, 'thread_moved', lambda st, tid, msg, mid, *a, **k: handed.append(mid) or True)
     op = c.post('/api/operations', json={'kind': 'task.trust', 'target': t, 'params': {}})
     assert op.status_code == 200, op.text
@@ -493,6 +501,7 @@ def test_trust_on_a_closed_task_a_stranger_reopened_hands_the_agent_what_was_hel
     assert out.status_code == 200 and out.json().get('status') != 'error', out.text
     assert (out.json().get('outcome') or {}).get('started') == 'handed' and handed == [r['message_id']], out.text
     assert origin.hold(s, t) is None and not c.get(f'/api/tasks/{t}').json()['origin'].get('held')
+    assert taskstate.state(s, s.get_task(t)) != 'held' and not card.waiting(s, t)
 
 
 # ── A STRANGER'S PULL REQUEST IS READ WITH NO HANDS BEFORE HIS TRUST (the owner, 2026-12-05: "i want it to tell me if there is something risky

@@ -113,7 +113,7 @@ class GithubIngestTests(unittest.TestCase):
         with mock.patch('taskuary.ingest._spawn'):
             out = ingest_message(s, dict(ask), llm=reply_llm)
         self.assertEqual(out['status'], 'created')
-        self.assertEqual(s.get_task(out['task_id'])['Kind'], 'reply'); self.assertIsNotNone(s.pending_review(out['task_id']))
+        self.assertEqual(s.get_task(out['task_id'])['Kind'], 'reply'); self.assertTrue(s.task_has_tag(out['task_id'], 'reply-owed'))
         self.assertNotIn('GitHub replies are off', s.feed()[0]['RouteReason'])      # ...and nothing stands between it and his Send
         s2 = self._store(True)
         self.assertEqual(ingest_message(s2, dict(ask), llm=reply_llm)['status'], 'created')
@@ -1488,8 +1488,8 @@ class ApiTests(unittest.TestCase):
 
     def test_reclassifying_to_reply_routes_the_task_into_review(self):
         """"This is not a coding task" - the mail asked for FILES, not a fix, and triage sent an
-        agent at it. Switching the kind to reply is the correction: a draft review appears, the
-        way the question would have been handled at triage."""
+        agent at it. Switching the kind to reply is the correction: a reply is owed on the task, the
+        way the question would have been handled at triage - its fact, never a card nobody wrote."""
         tid = c.post('/api/tasks', json={'Title': 'PTO true up', 'Kind': 'coding'}).json()['taskId']
         server.store.add_message({'TaskId': tid, 'ExternalId': 'graph:KIND1', 'Channel': 'email',
                                   'FromEmail': 'gw@corp.com', 'BodyText': 'can you send me the PTO files for July?',
@@ -1497,14 +1497,12 @@ class ApiTests(unittest.TestCase):
         r = c.patch(f'/api/tasks/{tid}', json={'Kind': 'reply'})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(c.get(f'/api/tasks/{tid}').json()['task']['Kind'], 'reply')
-        pend = [x for x in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if x['TaskId'] == tid]
-        self.assertEqual(len(pend), 1)
-        self.assertIn('a question, not work to do', pend[0]['Reason'])
-        # saying it twice must not stack a second review
+        pend = lambda: [x for x in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if x['TaskId'] == tid]
+        self.assertEqual(pend(), []); self.assertTrue(server.store.task_has_tag(tid, 'reply-owed'))
+        # saying it twice stacks nothing
         c.patch(f'/api/tasks/{tid}', json={'Kind': 'general'})
         c.patch(f'/api/tasks/{tid}', json={'Kind': 'reply'})
-        pend = [x for x in c.get('/api/reviews', params={'status': 'pending'}).json()['data'] if x['TaskId'] == tid]
-        self.assertEqual(len(pend), 1)
+        self.assertEqual(pend(), []); self.assertTrue(server.store.task_has_tag(tid, 'reply-owed'))
         self.assertEqual(c.patch('/api/tasks/999999', json={'Kind': 'reply'}).status_code, 404)
 
     def test_reclassifying_a_machines_notice_to_reply_opens_no_reply_owed_and_says_why(self):

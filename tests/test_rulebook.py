@@ -214,7 +214,7 @@ def test_a_finished_agent_whose_reply_asked_them_reads_the_wait_as_its_header_do
     s._exec("UPDATE message SET CreatedAt=? WHERE MessageId=?", (at(h=2), m))
     s._exec("UPDATE task SET AskedWatch='reply', AskedSeenMid=?, AskedWatchAt=? WHERE TaskId=?", (m, at(h=1), t))     # ...his Send, after her mail
     it = {'key': f'agent:{t}', 'kind': 'agentdone', 'lane': 'done', 'tid': t}
-    with mock.patch('taskuary.origin.keeps_him', return_value=None):         # ...a colleague, no hold
+    with mock.patch('taskuary.origin.hold', return_value=None):              # ...a colleague, no hold
         assert taskstate.standing(s, t)['waits_on'] == 'them', taskstate.standing(s, t)
         assert rulebook.facts(s, it, _verbs('close', 'chase'))['state'] == 'waiting'
 

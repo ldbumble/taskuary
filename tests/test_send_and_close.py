@@ -6,6 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from taskuary.testing import reply_card
 from taskuary import buttons, concierge, funnel, operations, rulebook, terminal as term, toolcatalog
 from tests import test_assistant_router as desk, test_chat_proposals as phone
 import pytest
@@ -174,7 +175,7 @@ class Assistant(unittest.TestCase):
 
     def test_the_phone_offers_both_and_asks_yes_or_no_for_send_and_close(self):
         s = phone.store(); out = phone.arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=phone.brain('reply_only', None))
-        rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
+        rv = reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
         item = phone.pile(s)[0]
         with concierge.delivering(concierge.PHONE):
             verbs = [c['verb'] for c in concierge.chips_for(s, item)]
@@ -188,7 +189,7 @@ class Assistant(unittest.TestCase):
 
     def test_the_phones_plain_send_still_leaves_it_open(self):
         s = phone.store(); out = phone.arrive(s, subject='Where is the July invoice?', body='Can you send it?', llm=phone.brain('reply_only', None))
-        rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
+        rv = reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
         p = phone.say(s, 'send it', key=phone.pile(s)[0]['key'], model='CALL: {"kind": "approve", "params": {}}')['proposal']
         self.assertNotIn('close', p['params'])
         with mock.patch('taskuary.outbound.reply_to_message', return_value=SENT): phone.run(s, p)
@@ -220,7 +221,7 @@ class PhonePin(unittest.TestCase):
     def test_a_draft_rewritten_after_the_phone_showed_it_is_not_sent_by_send_and_close_either(self):
         from taskuary import remote_assistant as ra
         s = phone.store(); out = phone.arrive(s, subject='Where is the August invoice?', body='Can you send it?', llm=phone.brain('reply_only', None))
-        rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
+        rv = reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
         item = phone.pile(s)[0]
         pin = ra._pinned(s, item, 'send_close')
         self.assertIn('shown', pin)

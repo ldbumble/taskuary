@@ -143,4 +143,4 @@ class ClosedStepQuestionTests(unittest.TestCase):
             s, g, ids, c = self.step()
             ingest_one(s, mail(verdict(intent='reply_only', asks_owner=asks, serves={'task': g, 'step': ids[2], 'done': False}), subject='Which file?'))
             self.assertEqual(s.get_task(c)['Status'], st)
-            self.assertEqual(bool(s.pending_review(c)), asks)
+            self.assertEqual(s.task_has_tag(c, 'reply-owed'), asks)       # a reply owed: the task's fact

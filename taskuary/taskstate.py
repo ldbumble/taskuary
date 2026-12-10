@@ -587,6 +587,9 @@ def _status(store, t: dict, k: str, queued) -> dict:
     # ...AND A TURN TASKUARY TRIES AGAIN BY ITSELF IS ITS OWN, NEVER HIS (the judge's look, 2026-11-20: "agent waiting on you" over a turn the queue
     # was about to try again): while the try is queued (general.queue_retry) the task reads trying again
     if k not in ('working', 'approve') and retrying(store, t['TaskId']): return {**words('retrying'), 'spins': False}
+    # ...A REPLY OWED THAT NOBODY IS WRITING is the task's own fact (triage's mark, ingest.REPLY_TAG), on a task still his: never a card
+    # with no words filed to say so (the walk, 2026-12-10: it stood beside the agent's own card, "reply owed" over a reply ready to send)
+    if owed(t, k): return {**words('owed'), 'spins': False}
     w = waiting_row(store, t['TaskId']) if k == 'approve' else None
     if w and w.get('Kind') in ('draft', 'draft_reply') and not str(w.get('FinalText') or w.get('DraftText') or '').strip(): return {**words('owed'), 'spins': False}
     # ...and it is the FRONT card that waits (cardqueue): a held step or an act at the front waits on him, never "ready to send" over a reply
@@ -613,6 +616,12 @@ def _status(store, t: dict, k: str, queued) -> dict:
         if k in CHAT_READY: out = {**out, 'word': lanes.word('chat_ready'), 'hint': lanes.hint('chat_ready'), 'mark': lanes.MARK.get('chat_ready', '')}
         elif k in CHAT_DONE: out = {**words('chat_done'), 'spins': False}
     return out
+
+
+def owed(t: dict, key: str) -> bool:
+    "A reply is owed on task `t` (ingest.REPLY_TAG) and it is his - no agent on it, no card, nothing sent: `key` its state."
+    from .ingest import REPLY_TAG
+    return key == 'yours' and REPLY_TAG in [x.strip() for x in str((t or {}).get('Tags') or '').split(',')]
 
 
 def column(key: str) -> str | None:

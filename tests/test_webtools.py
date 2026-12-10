@@ -108,6 +108,27 @@ class NoPageOpenTests(unittest.TestCase):
         ran.assert_not_called(); judged.assert_not_called()
 
 
+def test_a_hipaa_cards_search_that_fails_is_said_with_why_and_the_way_on_never_searched_past_the_card():
+    """The owner, 2026-12-10: on a HIPAA card the search is the card's own scrubbed one. Where it fails, the words never go to a connected
+    search card nor to a public results page - the tool says not done, the card's own reason, and the way on. Any other card falls back as before."""
+    from taskuary import agenttools
+    s = MemoryStore()
+    s.save_connector({'Type': 'brave_search', 'Name': 'Search', 'Active': 1, 'Secret': 'k'}, 't')
+    def spent(q): raise RuntimeError("HIPAA AI's monthly budget is used up - it answers again when the budget resets or is raised")
+    brain, system, fetch = mock.Mock(search=spent), mock.Mock(return_value='card results'), mock.Mock(return_value='PAGE x\nresults')
+    for b, why in ((brain, 'monthly budget is used up'), (None, 'no web search of its own')):
+        try: webtools.search(s, 1, 'copper price per pound', b, system, fetch, 'hipaa_ai'); raise AssertionError('it answered as if it had searched')
+        except ValueError as e: said = agenttools.failed('web_search', e, {'query': 'copper price per pound'})
+        assert said.startswith(agenttools.NOT_DONE) and why in said, said
+        step = said.split(agenttools.NEXT_STEP, 1)[1]
+        assert 'model' in step and 'search service' in step and 'browser' in step, said
+    system.assert_not_called(); fetch.assert_not_called()
+    # ...and another card is unchanged: its search card, and with none the results page
+    assert webtools.search(s, 1, 'copper', brain, system, fetch, 'openrouter') == 'card results'
+    assert webtools.search(MemoryStore(), 1, 'copper', brain, system, fetch) == 'PAGE x\nresults'
+    assert fetch.call_args[0][0].startswith(webtools.SEARCH_PAGE)
+
+
 def test_a_search_engine_page_read_as_the_fallback_is_its_results_never_its_menu():
     """A forced fallback, 2026-11-22: half of the results page handed the agent was the engine's sixty regions and time filters, and the cut
     fell on the results. What is read starts at the first result - its title, its address, its summary."""

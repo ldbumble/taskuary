@@ -37,3 +37,5 @@ Details: `tools/realloop/README.md`, "Side by side". The Taskuary side runs wher
 - (e) A long ask ("realistic video generation") matches loosely and gets names, not the card; `no_tool` (an unknown tool name) points to
   `find_tools` and does not call `way_on` itself. `find_tools`, a read, can now draw one Connect view - his to veto.
 - `tools/realloop/presses.py` calls `general._WOKEN`, gone on card-row: two tests in `test_realloop_presses.py` fail there, untouched here.
+- A HIPAA card's `web_search` stops at the card's own scrubbed search (`webtools.OWN_SEARCH_ONLY`; the catalogue marks no card HIPAA, so the
+  fact is its type): where that fails, no search card and no results page - not done, the card's reason, and the way on. Other cards unchanged.

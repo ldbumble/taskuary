@@ -238,7 +238,7 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
         # ...THE CALL THAT RAISED A CARD READS ABOVE IT, HOWEVER LATE ITS ROAD REPORTS IT (the owner's live app, 2026-12-07, Codex over ACP: its
         # tool ran and raised the card before the adapter told of the call, which stood under the card - "shouldn't this be on top of card??"):
         # the card a call waits at that names no call yet takes this one, by key (cardrow.raised)
-        elif (c := _uncalled(store, tid, step)):
+        elif (c := _uncalled(store, tid, step, state)):
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', c['Parent'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
             _update_(store, tid, c, None, {'call': key, 'after': key}); store.cx.commit(); n = cur.lastrowid
@@ -280,9 +280,9 @@ def _raises(step: dict) -> bool:
     return step.get('k') == 'tool' and (acts(n := aliased(str(step.get('name') or ''), {})[0]) or n in ('ask_owner', 'hand_over'))
 
 
-def _open_call(step: dict) -> bool:
-    "Is `step` a tool call still open - no answer yet, neither done nor failed?"
-    return step.get('k') == 'tool' and step.get('status') not in ('completed', 'failed') and not (step.get('output') or step.get('out'))
+def _open_call(step: dict, state=None) -> bool:
+    "Is `step` (its row's `state`) a tool call still open - no answer yet, neither done nor failed?"
+    return step.get('k') == 'tool' and not {step.get('status'), step.get('state'), state} & {'completed', 'failed'} and not (step.get('output') or step.get('out'))
 
 
 def _call_of(store, turn: int, token: bool = False) -> str | None:
@@ -290,16 +290,16 @@ def _call_of(store, turn: int, token: bool = False) -> str | None:
     CLI's own call the gate holds - any open call) with no card on it yet, by the log's order. None: its road has not told of it (_uncalled).
     Under the store's lock."""
     taken = {json.loads(r['Body'] or '{}').get('call') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='card'", (int(turn),))}
-    rs = [(r['Key'], json.loads(r['Body'] or '{}')) for r in store.cx.execute("SELECT Key, Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),))]
-    return next((k for k, b in rs if k not in taken and _open_call(b) and _raises(b)), None) or \
-        (next((k for k, b in rs if k not in taken and _open_call(b)), None) if token else None)
+    rs = [(r['Key'], json.loads(r['Body'] or '{}')) for r in store.cx.execute("SELECT Key, Body, State FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),))
+          if r['Key'] not in taken and _open_call(json.loads(r['Body'] or '{}'), r['State'])]
+    return next((k for k, b in rs if _raises(b)), None) or (rs[0][0] if token and rs else None)
 
 
-def _uncalled(store, tid: int, step: dict):
+def _uncalled(store, tid: int, step: dict, state=None):
     """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the card that waits in task `tid`'s chat whose row names no call yet (cardrow.waiting) -
     `step`, an open call that raises one, is it. None otherwise. Under the store's lock."""
     from . import cardrow
-    if not _open_call(step) or not (c := cardrow.waiting(store, tid)) or c['Parent'] is None: return None
+    if not _open_call(step, state) or not (c := cardrow.waiting(store, tid)) or c['Parent'] is None: return None
     b = json.loads(c['Body'] or '{}')
     return c if not b.get('call') and (_raises(step) or b.get('token')) else None
 
@@ -1643,6 +1643,12 @@ def raise_card(store, tid: int, rid, rids=None) -> bool:
     with _SOON_LOCK:
         if k in _FILING: _RAISED.setdefault(k, []).append(rid); return False        # ...one call filing its card of many: put once filed whole
     with store.lock:
+        # ...as each card stands NOW: one he just settled reads so before this one is judged against it - its row a beat behind its review
+        # (the worker's pass) left this one unput, with no call on it
+        for c in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (tid,)).fetchall():
+            b = json.loads(c['Body'] or '{}')
+            rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
+            if rs and b.get('step') is None and not any(r['Status'] == 'pending' for r in rs) and (st := _card_of(rs[0], rs)['status']) != 'pending': _update(store, tid, dict(c), st, {})
         if cardrow.waiting(store, tid) or _row(store, tid, f'r:{int(rid)}'): return False
         by = {r['ReviewId']: r for r in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(rs))})", rs)} if (rs := [int(x) for x in rids or [rid]]) else {}
         if not (rv := by.get(int(rid))) or rv['Status'] != 'pending' or not cardqueue.in_line(rv): return False

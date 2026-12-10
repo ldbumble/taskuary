@@ -68,7 +68,7 @@ def _marked(store, tid, rid) -> bool:
 def _waiter(at, rids, gone):
     "One call's wait at the cards `rids` of task `at` (store, tid): counted, and as it leaves each row says what became of it - `heard[0]`: answered, else gone."
     from . import cardrow
-    ks, heard = [cardrow.key(r) for r in rids] if at else [], [False]
+    ks, heard = [cardrow.key(r) for r in rids] if at else [], [False]          # ...where each waiter stands: its card's own key
     with _LOCK:
         _N[0] += 1
         for k in ks: _HELD.setdefault(k, []).append((at[0], int(at[1]), gone))
@@ -79,9 +79,9 @@ def _waiter(at, rids, gone):
             for k in ks:
                 if (me := (at[0], int(at[1]), gone)) in (ws := _HELD.get(k, [])): ws.remove(me)
                 if not ws: _HELD.pop(k, None)
-        for k in ks:
+        for k, r in zip(ks, rids):
             if _mine(*at, k): continue                              # ...another waiter of the same call stands there still (the hook and the ACP gate)
-            try: (cardrow.answer if heard[0] else cardrow.gone)(*at, k)
+            try: (cardrow.answer if heard[0] else cardrow.gone)(*at, r)
             except Exception as e:
                 from loguru import logger; logger.warning(f'presswait: the end of the wait at {k} was not written on its card - {e}')
 def holding(rid=None, at=None) -> bool:
@@ -94,9 +94,9 @@ def holding(rid=None, at=None) -> bool:
         with _LOCK: ats = {(id(s), t): (s, t) for s, t, _g in _HELD.get(cardrow.key(rid), ())} if rid else {}
         return any(holding(rid, a) for a in ats.values())
     store, tid = at[0], int(at[1])
-    for k in [cardrow.key(rid)] if rid else [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND Held=? AND Boot=?", (tid, cardrow.WAITS, cardrow.BOOT[0]))]:
-        if not cardrow.holding(store, tid, k): continue
-        if (gs := _mine(store, tid, k)) and not any(_on(g) for g in gs): cardrow.gone(store, tid, k); continue
+    for r in [rid] if rid else [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND Held=? AND Boot=?", (tid, cardrow.WAITS, cardrow.BOOT[0]))]:
+        if not cardrow.holding(store, tid, r): continue
+        if (gs := _mine(store, tid, cardrow.key(r))) and not any(_on(g) for g in gs): cardrow.gone(store, tid, r); continue
         return True
     return False
 

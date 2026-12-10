@@ -22,7 +22,7 @@ def test_his_line_under_a_card_a_call_waits_on_reaches_the_agent_whole():
                                                         {'question': 'Which tone?', 'choices': ['Plain', 'Playful']}]}, {})
     [r] = proposals.asks_waiting(s, tid)
     rid = r['ReviewId']
-    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10})
+    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10, 'at': (s, tid)})
     th.start()
     for _ in range(100):
         if presswait.holding(rid): break

@@ -72,9 +72,8 @@ or late call was decided by the executor's line (`agenttools.reads` -> `systemto
    to see on the card as well as the agent's.
 
 ## Lines
-
-Code: +38 / -25 in 4 files (`agenttools.py`, `outputs.py`, `peers.py`, `server.py`). Tests: +57 / -7 in 3 files.
-The code adds more than it deletes: `outputs.at` and `outputs.not_taken` are new, and replace four callers' own words.
+Code: +38 / -25 in 4 files (`agenttools.py`, `outputs.py`, `peers.py`, `server.py`); tests: +57 / -7 in 3 files. The code
+adds more than it deletes: `outputs.at` and `outputs.not_taken` are new, and replace four callers' own words.
 
 Four tests, each failing on the old code, in `test_agent_toolbox.py` (2), `test_task_outputs.py`, `test_workstreams.py`.
 Run green: those files, `tests/contract/`, `test_contract_lock.py`, `test_peers.py`, `test_slim_prompt.py`,

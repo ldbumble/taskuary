@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { onLive, holdLive, connect, liveUp, taskIdsOf, touches, __testFanout, __testReset } from "../src/live.js";
 
 function FakeWS(url) {
@@ -286,4 +287,41 @@ test("the chat reads its task by the one task road, never a listener of its own 
   const src = (await import("node:fs")).readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /onLive\(\s*\[?[^)]*"task-changed"/, "every task-changed read of the chat goes through onTask");
   assert.equal((src.match(/onTask\([^)]*"task-changed"/g) || []).length, 1, "one listener wakes its one list - the agent's state rides in it (server _chat_read)");
+});
+
+// THE LOAD WALK (2026-12-10): a page just loaded heard the socket's hello as "everything moved" and asked every read of its start again
+test("a page's first hello wakes nobody where every read began under the socket; an older read, an unstamped hello or a socket back does", async () => {
+  const { __testOldest } = await import("../src/liveSeq.js");
+  const { asked, answered } = await import("../src/wrote.js");
+  const src = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
+  assert.ok(src.indexOf("holdLive();") > 0 && src.indexOf("holdLive();") < src.indexOf("root.render("), "the socket is held before anything draws or reads");
+  assert.ok(!/holdLive/.test(readFileSync(new URL("../src/TaskHubPage.jsx", import.meta.url), "utf8")), "...in one place");
+  const run = (oldest, hellos, w = {}) => withSocket(() => {
+    Object.assign(globalThis, w); __testOldest(oldest);
+    const seen = [];
+    onLive(["feed-changed"], (ev) => seen.push(ev.type));
+    for (const h of hellos) FakeWS.instances[0].onmessage({ data: JSON.stringify(h) });
+    delete globalThis.__tqSeq;
+    return seen;
+  });
+  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }]), [], "every read began after the socket came up: nothing is read again");
+  assert.deepEqual(await run(41, [{ type: "hello", seq: 41 }]), [], "...or with nothing written between");
+  assert.deepEqual(await run(40, [{ type: "hello", seq: 41 }]), ["hello"], "a read older than a write the socket never told of");
+  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: 40 }), ["hello"], "...the rail's, asked before the bundle ran");
+  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: null }), ["hello"], "...or not back yet: where it began is not known");
+  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: 41 }), []);
+  assert.deepEqual(await run(44, [{ type: "hello" }]), ["hello"], "an unstamped hello is never covered");
+  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }, { type: "hello", seq: 41 }]), ["hello"], "a socket that came back is news: what it missed carries no stamp");
+  // ...and it is judged once the reads on their way are back - one of them may be the older one
+  await withSocket(() => {
+    __testOldest(44);
+    const seen = [];
+    onLive(["feed-changed"], (ev) => seen.push(ev.type));
+    asked();
+    FakeWS.instances[0].onmessage({ data: JSON.stringify({ type: "hello", seq: 41 }) });
+    assert.deepEqual(seen, []);
+    __testOldest(40); answered();
+    assert.deepEqual(seen, ["hello"], "the read that was out began before the socket");
+  });
+  __testOldest(Infinity);
 });

@@ -6,7 +6,7 @@ import { keepDetail } from "./apiError.js";
 import { staleToken, UNLINKED_EVENT } from "./unlinked.js";
 import { record, recordAction } from "./lastError.js";
 import { answered, asked, movesSync, noteWrite, noteSetup } from "./wrote.js";
-import { TAB } from "./liveSeq.js";
+import { TAB, sawRead } from "./liveSeq.js";
 import { FYI_HEADER, fyiBatch } from "./fyiBatch.js";
 import { PREFER, hear, isPress, pressed, working } from "./pressRoad.js";
 const api = axios.create({ baseURL: "" });
@@ -34,7 +34,7 @@ const later = (r) => Promise.race([pressed(r.data.press), new Promise((_, no) =>
   record(e);
   return Promise.reject(keepDetail(e));
 }, () => Promise.reject(new axios.AxiosError(`timeout of ${r.config.timeout}ms exceeded`, "ECONNABORTED", r.config, r.request)));
-api.interceptors.response.use((r) => { answered(); wrote(r.config); noteSetup(r.config); return working(r) ? later(r) : r; }, (e) => {
+api.interceptors.response.use((r) => { sawRead(r); answered(); wrote(r.config); noteSetup(r.config); return working(r) ? later(r) : r; }, (e) => {
   answered(); wrote(e?.config);
   const stale = staleToken(e, localStorage);
   if (stale === "renewed") { if (!window.__tqRenewing) { window.__tqRenewing = true; window.location.reload(); } }

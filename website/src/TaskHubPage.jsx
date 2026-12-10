@@ -6,7 +6,7 @@ import { Badge, Box, Button, CircularProgress, IconButton, ListItemIcon, ListIte
   useMediaQuery } from "@mui/material";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
-import { holdLive, onLive } from "./live.js";
+import { onLive } from "./live.js";
 import { ThemeToggle } from "./AppThemeProvider.jsx";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GridViewIcon from "@mui/icons-material/GridViewOutlined";
@@ -389,7 +389,6 @@ export default function TaskHubPage() {
     try { if (sessionStorage.getItem("tq-demo-opened")) return; sessionStorage.setItem("tq-demo-opened", "1"); } catch { /* no storage: open it */ }
     ask(report ? { kind: "report", sid: report } : { kind: "task", tid });
   }, [demo?.opens?.tid, demo?.opens?.report, ask]);
-  useEffect(() => holdLive(), []);
   const [selectedTask, setSelectedTask] = useState(null);
   // the one "Report this bug" popup: any screen asks for it through REPORT_EVENT (bugReportOpen.js)
   const [bug, setBug] = useState(null);

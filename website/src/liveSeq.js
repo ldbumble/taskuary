@@ -14,3 +14,10 @@ export const seqOf = (res) => { const v = res?.headers?.["x-taskuary-seq"]; retu
 export const covers = (seen, meta) => meta?.seq != null && seen != null && seen >= meta.seq;
 // what an answer's own writes were stamped (server live.wrote), as a wake-up's meta: null where it does not say, which is never covered
 export const wroteBy = (answer) => ({ seq: Number.isFinite(answer?.wrote) ? answer.wrote : null });
+// THE OLDEST READ THIS PAGE HOLDS: the lowest stamp any answer came with (api.js) - and the rail's that index.html asked before the bundle
+// ran (`__tqSeq`: null until it answers, which covers nothing). A socket whose first hello is stamped no later was up before every one of
+// them began: what was written since came by push, and nothing is read again for it (live.js)
+let low = Infinity;
+export const sawRead = (res) => { const s = seqOf(res); if (s != null) low = Math.min(low, s); };
+export const oldestRead = (w = globalThis) => ("__tqSeq" in w ? (w.__tqSeq == null ? null : Math.min(low, w.__tqSeq)) : low);
+export const __testOldest = (v) => { low = v; };

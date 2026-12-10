@@ -249,7 +249,7 @@ test("the views open a task by the store's one read, and a rail read a write wok
   const rail = src("AssistantView.jsx"), page = src("TaskPage.jsx"), chat = src("GeneralWorkspace.jsx"), search = src("SearchEverything.jsx");
   assert.ok(rail.includes("onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "a row under the pointer is read ahead");
   assert.ok(rail.includes("onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}"), "...and at a touch's press: the open is the walk's move");
-  assert.ok(rail.includes("if (nextTid) prefetchTask(api, nextTid, true)"), "the row Next will bring is read ahead, not opened, each time the rail is drawn");
+  assert.ok(rail.includes("warmTasks([nextTid, ...items") && !rail.includes("prefetchTask(api, nextTid"), "the row Next will bring is read ahead first, by the rows' one road (warmTasks reads ahead only), each time the rail is drawn");
   assert.ok(search.includes("if (aheadTid) prefetchTask(api, aheadTid, true)"), "a search hit highlighted is read ahead");
   assert.ok(page.includes('if (first && ahead && openRead(id, "data")) return;'), "the view's first load is the open's read while that is the newest word");
   assert.ok(!/keepTerms|readTerms/.test(page + src("taskDetail.js")), "no list of every session is kept beside the tasks' reads");
@@ -259,4 +259,26 @@ test("the views open a task by the store's one read, and a rail read a write wok
   assert.ok(!/loadPile\(true, false\)/.test(rail.match(/const reloadFor = useCallback[^]*?\}, \[loadPile\]\);/)[0]), "no read a wake starts asks to wait");
   assert.ok(rail.includes("...(force && wait ? { force: 1 } : {}),"), "...and only a read that must hold his own write is sent as one that waits");
   assert.ok(rail.includes("if (chat && !(await readChat(epoch))) return;"), "...and the rail read chains the chat only where its caller asks");
+});
+
+// THE LOAD WALK (2026-12-10): the first rows were read ahead in the same beat as the rail, the chat and the bar - each answer 350 ms where
+// alone it is 20, on a home whose first screen took 5.7 s. A row nobody pressed is read once nothing the screen asked for is on its way
+test("no row is read ahead beside a read the screen asked for: the read-ahead starts as the last of them lands", async () => {
+  const { __testReset } = await import("../src/live.js");
+  const { feedTasks, warmTasks } = await import("../src/taskDetail.js");
+  const { asked, answered } = await import("../src/wrote.js");
+  const prev = globalThis.WebSocket;
+  globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
+  forgetTasks();
+  const calls = [], api = fake(calls), off = feedTasks(api);
+  try {
+    asked(); asked();                              // the rail and the chat, on their way
+    warmTasks([4, 5]);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(calls, [], "nothing beside them");
+    answered();
+    assert.deepEqual(calls, [], "one is still out");
+    answered();
+    assert.deepEqual(calls, ["/api/tasks/4/open"], "the last one back: the first row, at once");
+  } finally { off(); forgetTasks(); __testReset(); globalThis.WebSocket = prev; }
 });

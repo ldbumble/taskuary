@@ -202,7 +202,11 @@ const skillRows = (k) => [
 // ...and the skill's SKILL.md as the press saves it (proposals.carried: its box in `texts`), drawn while it waits - a card without it showed the
 // skill's name and files but not the words its Approve saves
 const skillBox = (p) => (Array.isArray(p?.texts) ? { texts: p.texts } : {});
-export const proposalPresentation = (review) => {
+// A CARD'S BOX IS ITS OWN WORDS, NEVER AN EMPTY ONE (the owner, 2026-12-10, on a skill change drawn as its marked words over an empty box: "card
+// for edit should not have box"): where its words stand in their own boxes (texts), or it has none he could change, it draws no other
+const boxed = (review, p) => (!p || p.bare != null ? p : { ...p, bare: !!p.texts?.length || (!!p.readOnly && !reviewText(review).trim()) });
+export const proposalPresentation = (review) => boxed(review, present(review));
+const present = (review) => {
   if (review?.Kind !== "action") return null;
   const proposal = proposalFrom(review);
   const co = CLOSEOUT[proposal?.action];
@@ -524,7 +528,6 @@ export const proposalPresentation = (review) => {
     busyLabel: "running…",
     rejectLabel: "Dismiss",
     readOnly: true,
-    bare: !reviewText(review).trim(),
   };
 };
 

@@ -28,3 +28,12 @@ test("a routine that carries the skill it uses says this one press adds it - and
     texts: [{ key: "skill", label: "The skill user-review", was: "", now: SKILL.text }] }));
   assert.equal(boxed.texts[0].now, SKILL.text, "the skill the routine's press adds is on its card too");
 });
+
+// THE OWNER, 2026-12-10, on a skill change drawn as its marked words over an empty box: "card for edit should not have box". A card's words in
+// their own boxes (texts) are its only box; a card with no words he could change draws none; one with words, or his to write, keeps its box.
+test("a card never draws an empty box: its words in their own boxes are its box, and none where it has no words", () => {
+  const ch = card({ action: "add_skill", adds_skill: { ...SKILL, into: "user-review" }, texts: [{ key: "skill", label: "The skill user-review", was: "List.\n", now: SKILL.text }] });
+  assert.equal(proposalPresentation(ch).bare, true, "a skill change's words are its marked box - no second, empty one under it");
+  assert.equal(proposalPresentation(card({ action: "deploy_site" })).bare, true, "a held act with no words draws no box");
+  assert.equal(proposalPresentation(card({ action: "comment_issue", repo: "northwind/portal", text: "Fixed in the next build." })).bare, false, "words he can change keep their box");
+});

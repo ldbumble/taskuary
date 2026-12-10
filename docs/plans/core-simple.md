@@ -19,7 +19,7 @@ Taskuary ran the agent's turn from outside it. That second system is gone, on ev
   "Queued, not on his screen" answers.
 - **Coaching in answers**: `KEPT`, `shown`, `says`, `your_cards`, `cards_stand_as`, `came_of_it`, "You are woken when...", the screen head's advice.
 
-Net, against `origin/merge-1209`: **186 files, +2,990 / -6,601 (net -3,611)**. `taskuary/` -1,194 (agenttools -282, general -239,
+Net, against `origin/merge-1209`: **about 190 files, +3,000 / -6,600 (net -3,600)**. `taskuary/` -1,194 (agenttools -282, general -239,
 hooks -93, selfclose -84, chatlog -77, card -68); `website/` -473; `tests/` -2,095 with the new pins counted in. Eleven files deleted
 (the judge prompt, five contract files, four test files, one web test). `turnend.py`, `presswait.py`, `cardqueue.py` and `selfclose.py`
 remain, smaller: they hold what lives - the turn's row, the hold at a card, the cards of other roads, the responder's "nothing to do".
@@ -66,7 +66,9 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
 - The independent spec `tests/test_core_simple_spec.py`: 87 of 87 on cli, acp, api, coding (one line of it changed: its own temp
   folder is named after the test and holds "end_turn"; the folder name is taken out before the prompt is read).
 - Website: 2,143 of 2,143; the build passes.
-- Full pytest: see the last section.
+- Full pytest (`python -m pytest -q -n 4`): **17,699 passed, 15 failed, 91 skipped, 27 xfailed**. All 15 failures fail the same way on
+  `origin/merge-1209` untouched (13 in `test_core_scenarios.py`, one each in `test_big_task_opens_fast.py` and `test_origin_doors.py`);
+  none is new. The base itself: 17,814 passed, 33 failed, 1 error - 19 of its failures pass here now.
 
 ## Found on the way (real bugs, fixed at the source)
 

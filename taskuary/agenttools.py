@@ -1007,10 +1007,10 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     def one(r) -> dict:
         st, n = 'failed' if card.press_failed(r) else card.state_of(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
-        if st in ('pending', 'pressed'): return {'not_done': f'{n} waits for his press - nothing of it went', 'next': lists}
+        if st in ('pending', 'pressed'): return {'not_done': f'{n} waits for his press - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
             why = f'set aside by his line: "{echo(line, 200)}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
-            return {'not_done': f'{n} was never answered ({why}) - nothing of it went', 'next': 'propose raises what still applies as a new card'}
+            return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}
         if st == 'failed':
             return {'not_done': what, 'next': f'{n} stands with why it did not go, his to press again' if card.state_of(r) == 'pending' else 'propose raises what still applies as a new card'}
         if st == 'withdrawn' or st == 'done' and card.VERBS.get(r.get('Status')) == 'no':
@@ -1037,10 +1037,11 @@ def shaped(done: str = '', not_done: str = '', next: str = '', review=None, resu
     each item's own answer (the owner's ruling, 2026-12-09: "It says duplicate things"): no other key, each a fact (fact)."""
     return _j({**{k: fact(v) for k, v in (('done', done), ('not_done', not_done), ('next', next)) if v},
                **({'review': review} if isinstance(review, int) and not isinstance(review, bool) else {}), **({'results': results} if results else {})})
-def raised_says(store, out) -> str:
+def raised_says(store, out, rids=()) -> str:
     """WHAT A CARD CALL ANSWERS WHERE NO PRESS OF HIS WAS WAITED FOR (no live turn holds it: the REST door, a restart), in the one shape - a
     raise never reads done (the review, 2026-12-09: `ok: true` over a card nobody had pressed read as an act that went): its card as its
-    record stands (came) - one that waits is not done; an act that ran with no card is done, in its own words."""
+    record stands (came) - one that waits is not done; an act that ran with no card is done, in its own words. `rids`: the cards the call
+    raised or changed, where its answer names none (a card of many); what it refused of them is said beside them."""
     try: got = json.loads(out) if isinstance(out, str) and out.lstrip()[:1] == '{' else out
     except ValueError: got = None
     if not isinstance(got, dict): return out
@@ -1050,8 +1051,8 @@ def raised_says(store, out) -> str:
     if got.get('ok') is False:
         raise ValueError(refusal(str(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'no card was raised'),
                                  str(got.get('fix') or 'go on with what does not hang on it')))
-    if rid is None: return shaped(done=got.get('says') or got.get('shown') or holds(got))
-    return came(store, [rid], '')
+    if not (rids := [rid] if rid is not None else sorted(rids)): return shaped(done=got.get('says') or got.get('shown') or holds(got))
+    return came(store, rids, f"Not raised: {'; '.join(map(str, no))}" if isinstance(no := got.get('refused'), list) and no else '')
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -1121,8 +1122,8 @@ def card_pictures(store, tid, rids) -> tuple:
 def pictured(store, tid, out, was: dict) -> str:
     "A card call's answer in the one shape (raised_says), with the pictures of each card it raised or changed riding on it."
     now = _waiting(store, tid)
-    pics, _ = card_pictures(store, tid, [r for r, v in now.items() if was.get(r) != v])
-    text = raised_says(store, out)
+    pics, _ = card_pictures(store, tid, raised := [r for r, v in now.items() if was.get(r) != v])
+    text = raised_says(store, out, raised)
     if not pics or not isinstance(text, str): return answered(text)
     o = Pictured(text); o.pictures = tuple((m, b) for m, b, _ in pics)
     return o

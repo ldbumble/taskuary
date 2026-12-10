@@ -86,9 +86,10 @@ class World:
 
     def one_call(self, items, **more):
         "ONE call carrying a set (`items`). -> the review ids it filed, in the order given."
+        was = {r['ReviewId'] for r in self.s._rows('SELECT ReviewId FROM review WHERE TaskId=?', (self.tid,))}
         out = self.agent('propose', kind='post', items=items, **more)
-        assert out['ok'] and out.get('batch'), out
-        return [r['ReviewId'] for r in self.s._rows('SELECT ReviewId FROM review WHERE Batch=? ORDER BY ReviewId', (out['batch'],))]
+        assert out.get('not_done') and not out.get('done'), f'a card nobody pressed is not done: {out}'
+        return [r['ReviewId'] for r in self.s._rows('SELECT ReviewId FROM review WHERE TaskId=? AND Batch IS NOT NULL ORDER BY ReviewId', (self.tid,)) if r['ReviewId'] not in was]
 
     def says(self, words):
         "Its answer, filed as a turn's is - and the turn's end."
@@ -400,9 +401,9 @@ def test_an_act_that_needs_the_agent_after_his_press_is_its_own_card_queued_behi
     are ONE card with a tab each; Reddit is its own card, kept behind it, the agent told exactly that. Settled, the set never comes back; his
     press on Reddit's card hands it to the agent at once, once."""
     out = w.agent('propose', kind='post', items=[{'network': n, 'text': f'The ledger portal is live ({n}).'} for n in ('linkedin', 'reddit', 'bluesky')])
-    assert out['ok'] and out['own_cards'] == ['reddit'] and 'reddit' in out['shown'] and 'its own card' in out['shown'], out
+    assert len(out['results']) == 3 and all(x.get('not_done') for x in out['results']), f'answered with each card it raised, none of them done: {out}'
     tabs_of = lambda got: [[t['name'] for t in ts] for ts in got['queue']['sets'].values()]
-    s = [r['ReviewId'] for r in w.s._rows('SELECT ReviewId FROM review WHERE Batch=? ORDER BY ReviewId', (out['batch'],))]
+    s = [r['ReviewId'] for r in w.s._rows('SELECT ReviewId FROM review WHERE TaskId=? AND Batch IS NOT NULL ORDER BY ReviewId', (w.tid,))]
     rd = next(r for r in w.waiting() if r not in s)
     assert rd > max(s) and w.s.get_review(rd)['Batch'] is None, 'its own card, filed after the set'
     w.says('Three posts are set up.')

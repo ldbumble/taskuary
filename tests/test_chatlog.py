@@ -2113,20 +2113,20 @@ def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb
     assert [p for p in passes if p[0] == tid] == [(tid, True)], f'one press ran the worker {passes}'
 
 
-def test_a_coding_turn_the_restart_cut_is_said_once_never_again_as_a_run_that_left():
-    """CI, 2026-12-09: a restart cut a coding turn and said so under it ("Cut short when Taskuary restarted."); the pass at rest the release
-    queued then wrote "ran on this and left without finishing it" under the same turn - the same fact twice. A run that left with no cut says it."""
+def test_a_run_that_ended_is_over_and_taskuary_says_nothing_of_its_job_under_it():
+    """The owner, 2026-12-09, of "ran on this and left without finishing it": "we should never ever have that". A coding run that stopped, and one
+    a restart cut, are at rest with no note of Taskuary's under them - the cut's own line is the one thing said, once."""
     from taskuary import general
     from taskuary.sessionrecord import NOTE_ACTOR
     from taskuary.store import MemoryStore
     from taskuary.testing import Factory
     def notes(cut):
         s = MemoryStore(); tid = Factory(s).task('Comment the totals function', kind='coding')
-        s.add_transcript(tid, 'run1', 'Working on it.', 'claude', '')
+        s.update_run(s.start_run(tid, 'codex', 'Comment the totals function', 'owner'), {'Status': 'stopped'}, finished=True)
         if cut: s.add_comment(tid, NOTE_ACTOR, general.ASSISTANT_TYPE, general.CUT_ON.strip('_'))
-        chatlog.left_note(s, tid, False)
+        chatlog.rest(s, tid)
         return [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='note'", (tid,))]
-    assert [k for k in notes(True) if k.startswith('n:left')] == []
+    assert notes(False) == [] and len(notes(True)) == 1
 
 
 def test_the_status_and_the_drawn_cards_agree_on_a_task_a_strangers_words_hold():

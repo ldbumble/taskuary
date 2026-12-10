@@ -143,6 +143,9 @@ class ReindexTests(unittest.TestCase):
         self.s.update_task(tid, {'TrustedThrough': mid}, 'owner')      # a sender he trusts: a stranger's words reach no agent (origin.withheld)
         self.assertIn('policy.docx', agents.task_context(self.s, tid))
         self.assertIn('policy.docx', context.build(self.s, tid))
+        # ...and the task's mail and thread reach its agent whole: what a long letter ends on is in its material
+        self.s.update_message_body(mid, 'x ' * 2000 + 'the deposit was 1,250'); self.s.add_comment(tid, 'owner', 'human', 'y ' * 400 + 'pay it Friday')
+        ctx = agents.task_context(self.s, tid); self.assertIn('the deposit was 1,250', ctx); self.assertIn('pay it Friday', ctx)
 
 
 class SharePointWalkTests(unittest.TestCase):

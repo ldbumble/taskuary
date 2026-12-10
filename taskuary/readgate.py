@@ -1,16 +1,18 @@
-"""AN AGENT ASKS BEFORE IT READS OUTSIDE ITS WORK (the owner, 2026-11-15: "for all agents they should ask before acting like all other actions
-that ask for permissions").
+"""AN AGENT READS HIS FILES AS HE DOES, AND NEVER HIS SECRETS (the owner, 2026-12-10, of the same agent alone in a terminal finding a file of his
+outside the task's folder where Taskuary's did not: "it should be at least as good"; the locked rule 9: a read runs with no card).
 
-Every agent - general or coding, on every brain - reads freely in its own work area: the folder it works in (a coding agent's checkout, a
-general agent's scratch folder), the task's outputs folder, the files that came on the task's own mail, and the temp folder where a CLI
-keeps its scratchpad. A read or a listing anywhere else is held as any other gated step is (shellgate.check: the task's Approve card) -
-never a new kind of prompt. Approved, the folder is every agent's from then on (sandboxsetup.let_in: kept, and the wall opened for it). Taskuary's own home and the places sign-ins are kept (floor.kept_secret - the same
-rule a web report runs under) are never read by an agent, not even on a yes.
+A read or a listing of his own files - in the task's work area or anywhere outside it - runs, on every road, whatever This computer's switch
+says: a read is never a card. What stays shut is the never-list, exactly as it was: Taskuary's own home and the places sign-ins are kept
+(floor.kept_secret - the same rule a web report runs under) are never read by an agent, not even on a yes, and a folder that holds one is never
+read whole - its names may be listed (`ls ~`, `find ~ -name x`, `rg --files ~`, the LS tool), its files never read through (`grep -r ~`).
+A WRITE outside the work area is judged here too, by the one rulebook (presspolicy): it runs while This computer is on and is his card while it
+is off; a file of his written over, a later session's settings and a write at a path nobody can read wait either way. The one card a read can
+still come to is the operating system's own refusal (refused: a folder of his the wall agents run in does not reach - his yes opens it to every
+agent, sandboxsetup.let_in).
 
 What is read is found by structure, never by words: a file tool's own path argument (Read, Glob, Grep, LS, an ACP call's locations, the
 API road's file tools), and in a shell line every argument that is a path - drive-rooted, ~ or a home variable, or climbing out with `..`.
-A path built from a variable this cannot read is held, as an unreadable delete is. Programs' own folders (Program Files, the system's,
-Python's) are no one's files and pass.
+Programs' own folders (Program Files, the system's, Python's) are no one's files: read freely, never written.
 """
 import os, posixpath, re, sys, tempfile, time, weakref
 from pathlib import Path
@@ -59,11 +61,19 @@ class Ran(str): pass
 LIST_TOOLS = ('LS', 'Glob')
 def listed(paths): return [Listed(p) if isinstance(p, str) else p for p in paths]
 # ...the programs that list names, and those that only filter the names piped to them: a line of these alone reads no file's contents
-_LISTS = {'ls', 'dir', 'tree', 'du', 'stat', 'find', 'get-childitem', 'gci', 'get-item', 'gi', 'test-path', 'resolve-path', 'realpath', 'pwd'}
-_NAMES = {'', '=', 'head', 'tail', 'sort', 'uniq', 'wc', 'grep', 'egrep', 'fgrep', 'findstr', 'where-object', 'where',
+_LISTS = {'ls', 'dir', 'tree', 'du', 'stat', 'find', 'fd', 'fdfind', 'get-childitem', 'gci', 'get-item', 'gi', 'test-path', 'resolve-path', 'realpath', 'pwd'}
+_NAMES = {'', '=', 'head', 'tail', 'sort', 'uniq', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'findstr', 'where-object', 'where',
           '?', 'select-object', 'select', 'sort-object', 'measure-object', 'measure', 'format-table', 'ft', 'format-list', 'fl', 'out-string',
           'more', 'less', 'cut', 'tr', 'echo', 'write-output', 'write-host', 'cd', 'chdir', 'set-location', 'sl', 'pushd', 'popd', 'true'}
 _RUNS_ON = ('-exec', '-execdir', '-ok', '-okdir')            # find's own way of reading what it found
+# ...AND THE SEARCHERS' OWN WAYS OF LISTING NAMES (the side-by-side, 2026-12-10: the plain CLI found his file with `rg --files ~ | rg -i budget`;
+# here that line was refused as a read of his sign-ins, the home folder holding them): `rg --files` prints names and opens no file, and `fd`
+# finds by name - but for its own -x, which runs a program on what it found
+_FD_RUNS = ('-x', '--exec', '-X', '--exec-batch')
+def _lists(tool: str, w: list) -> bool:
+    "Does this program, called with words `w`, only list names - never open what it names?"
+    if tool == 'rg': return '--files' in w
+    return tool in _LISTS and not any(x in (_FD_RUNS if tool in ('fd', 'fdfind') else _RUNS_ON) for x in w)
 WROTE: dict = {}
 def wrote(tid, paths) -> None:
     "Note the folders task `tid`'s agent wrote files in (its file tools' own paths)."
@@ -283,7 +293,7 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     `replaces`: the call writes a whole file (Write) - one that is already there outside the work area is written over.
     WHAT WAITS IS THE RULEBOOK'S (presspolicy, the owner 2026-11-30 #1: reading or writing outside the task's folders RUNS): every path is one
     act - a read, a write, a file written over, a later session's settings, a path nobody can read until it runs - and only what decide() holds
-    is returned as held."""
+    is returned as held. A READ IS NEVER HELD FOR WHERE IT IS (the owner, 2026-12-10): outside the work area it runs, This computer on or off."""
     if not paths: return [], ''
     from . import floor
     mine, nev, sids = own(store, tid, cwd, wrote=not replaces), _never(), () if write else _sids(store, tid)
@@ -313,14 +323,14 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         if isinstance(raw, Whole): whole.add((folder, n))
         if isinstance(raw, Ran): ran.add(folder)
     over = lambda f, ns: write and any(os.path.isfile(os.path.join(f, n)) for n in ns if n and (replaces or (f, n) in whole))
-    # ...outside the task's folders it runs while This computer is on, and is his card while it is off (presspolicy.outside)
+    # ...outside the task's folders a read runs - never a card; a write runs while This computer is on, and is his card while it is off (presspolicy.outside)
     out += [pp.act('unknown', f'{_said(f, ns, verb)} with a program it reads from a variable', tool=verb, where=f, folder=f) if f in ran else
-            ask(f, ns, write, 'overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local' if write else 'read')) for f, ns in held.items()]
+            ask(f, ns, write, 'overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local') if write else 'read') for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
     named = ', '.join(dict.fromkeys(' '.join(str(u).split())[:60] for u in unread or () if str(u).strip()))
     # ...a read at a path nobody can read runs as any read does; a write there may be over anything - it waits (unknown)
-    if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read'),f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
+    if blind: out.append(pp.act('unknown' if write else 'read', f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
 
@@ -561,7 +571,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             for l, _ in sp.inner(w): out += command_paths(l, here, env, made, writes, unread)
             continue
         cd, named = tool in ('cd', 'chdir', 'set-location', 'sl', 'pushd'), len(out)
-        lists = tool in _LISTS and not any(x in _RUNS_ON for x in w)
+        lists = _lists(tool, w)
         reads = reads or not (lists or tool in _NAMES)
         shot = (a := _head(w)) is not None and next((x.lower() for x in a if not x.startswith('-')), '') == 'screenshot'
         if a is not None and types(a): continue                 # ...words typed into a page's box are text, never a path (browsergate.types)

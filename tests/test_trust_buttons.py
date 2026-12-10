@@ -278,3 +278,26 @@ def test_trusted_once_is_never_asked_again_for_that_person_on_any_channel(ch):
             mid = s.add_message(row(task, i, n))
             assert origin.of_message(s, s.get_message(mid), {}, {})[0] != 'stranger', (ch, n, task)
     assert not origin.hold(s, t) and not origin.hold(s, t2)
+
+
+def test_what_his_trust_opened_the_read_tool_reads__one_fact_of_what_is_kept_from_the_agent():
+    """The walk of 2026-12-10: a task read "You trusted the sender", nothing held and no Trust lit - and read_message in its session answered
+    "from someone the owner has not vouched for ... not read here". Two readings of one fact: the page and every hand-over to the agent
+    read the task's hold (origin.withheld); the read tool judged each line again by itself, and called a report of Taskuary's own on the
+    task a stranger's - handed to the agent in its turn, refused to it when it asked, with no Trust anywhere to press. One reading: what
+    the hold keeps from the agent is what the read tool keeps, a held line before his press and nothing after it, the task open or closed."""
+    from taskuary import agenttools, server
+    s, v, m, ingest = _thread_of_three()
+    with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn'), mock.patch.object(server, '_trusted_starts', return_value=''):
+        t = ingest.ingest_message(s, m('p-1', *THREE[0], 'Could you send me the plans?'), llm=v)['task_id']
+        first = s.list_messages(t)[-1]['MessageId']
+        assert agenttools.unvouched(s, t, {'id': first}) and first in origin.withheld(s, t), 'held for a stranger: kept from the agent, by both'
+        _trust(s, t)
+        report = s.add_message({'TaskId': t, 'Channel': 'report', 'Status': 'routed', 'FromName': 'Weekly spend', 'Subject': 'Weekly spend',
+                                'BodyText': 'Spend is up 4% on last week.', 'Direction': 'in'})
+        assert not origin.hold(s, t) and report in {x['MessageId'] for x in origin.heard(s, t, s.list_messages(t))}, 'nothing held; its agent is handed it'
+        for closed in (False, True):
+            if closed: s.update_task(t, {'Status': 'done'}, 'owner')
+            for x in s.list_messages(t):
+                assert agenttools.unvouched(s, t, {'id': x['MessageId']}) == (x['MessageId'] in origin.withheld(s, t)), (closed, x['Channel'])
+        assert not agenttools.unvouched(s, t, {'id': 'not-a-message'}) and not agenttools.unvouched(s, t + 1, {'id': first}), 'never another task\'s'

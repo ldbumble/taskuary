@@ -201,7 +201,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
     # ...a recipient with no words is no email (the owner, 2026-11-10: "it created reply with nothing in it ... if you have nothing to reply just
     # ask what should i reply?"): nothing is filed, and the agent is told its two ways on
     if not text: return {'ok': False, 'why': NO_WORDS}
-    from .wrapup import blank_why
+    from .wrapup import blank_why, theirs
     if agent != 'owner' and (why := blank_why(text, store)): return {'ok': False, 'why': why}       # a blank left to fill is no letter (wrapup.blanks)
     mailbox = str(mailbox or '').strip()
     if mailbox:
@@ -248,6 +248,7 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if channel == 'email' and '@' in to and not is_address(to):
             return {'ok': False, 'why': f"{to} is not an email address - `to` is a list of them, one to an entry. Nothing was drafted."}
     want = ' '.join(str(to or '').split()).casefold()
+    if channel == 'email' and agent != 'owner' and (no := theirs(store, tid, to=want)): return no
     # A GUESS WHERE HIS MAIL KNOWS THE COMPANY IS NOT MADE (the owner, 2026-11-17: an email to a made-up address at a bank bounced while the
     # bank's contact had written three months before - "give it tool to search emails"): refused before anything stands, with the people at
     # that company his mail knows, so the agent drafts to one of them or asks him. A company his mail never saw still takes a marked guess

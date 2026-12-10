@@ -2,7 +2,7 @@
 this closes the loop: the transcript becomes the report, the reply the sender gets is the agent's
 (written in the run, or asked of it at the end), and the task waits on you to send it.
 """
-import json, re, threading
+import json, re, threading, time
 from loguru import logger
 from . import aiusage, card as cards
 from . import shipped
@@ -186,9 +186,12 @@ def _newest(ms: list, ok: set) -> dict: return next((m for m in ms if m['Message
 
 
 def _person(store, mid) -> str:
-    "Who wrote a message, as one key - their address, else their name."
-    m = store.get_message(mid) if mid else None
-    return str((m or {}).get('FromEmail') or (m or {}).get('FromName') or '').strip().lower()
+    """Who wrote a message, as one key - their address, else the one their name finds (people.keys: a chat line's name and a mail's address are
+    one person - the walk, 2026-12-10: the reply owed her chat line and the agent's reply to her mail stood as two cards), else their name."""
+    from .people import keys
+    m = (store.get_message(mid) if mid else None) or {}
+    a = str(m.get('FromEmail') or m.get('FromName') or '').strip().lower()
+    return a if '@' in a else next((k for k in sorted(keys(store, m.get('FromName'))) if '@' in k), a)
 
 
 def people_named(store, task_id: int) -> list:
@@ -504,6 +507,7 @@ def joined(store, tid: int, mid) -> list:
     from .conversation import hear
     from .reshape import bring
     from .senders import hand_over
+    placed(store, mailsearch.message_id(mid))
     put = bring(store, int(tid), [m['id']], 'the mail its agent wrote the reply to', 'agent') if (m := mailsearch.message(store, mid, tid)) else []
     hand_over(store, int(tid), put, 'agent')
     # ...and heard as it is placed, at this step: no arrival by the box, drawn at the foot under later lines when the turn ends (walk 2b)
@@ -517,16 +521,42 @@ def joined(store, tid: int, mid) -> list:
 # limit on the card as its note). A reply stands on the task that holds its message (processing_membership: one parent), so it says which.
 def not_answered_here(store, task_id: int, mid) -> str:
     "'' where a reply on task `task_id` may answer message `mid` - else what is so of it, and what does work."
-    from .store import task_ref
     m, email = store.get_message(mid) or {}, 'an email to them from this task is kind email with `to`'
     if not m or m.get('Channel') == 'assistant': return f'there is no message m{mid} - nothing was saved. `answers` is the id of a message someone sent, as read_message shows it.'
     if m.get('Status') in ('context', 'skipped') or str(m.get('Direction') or 'in') == 'out' or from_owner(store, m):
         return f"m{mid} is the owner's own line or a copy of one, not a message someone sent him - nothing was saved. `answers` is one that came in; {email}."
     if not m.get('TaskId'): return f'm{mid} is not placed yet - triage is still reading it; nothing was saved. The same call answers it once it is.'
-    if m['TaskId'] != task_id:
-        return (f"m{mid} is on {task_ref(m['TaskId'])}, not this task - nothing was saved. A reply on its thread is that task's card: add_to_task "
-                f"hands its agent your words; {email}.")
     return ''
+
+
+# A LETTER TO SOMEONE ANOTHER TASK OWES ITS ANSWER IS THAT TASK'S CARD, BY WHATEVER KIND IT IS ASKED (the walk, 2026-12-10: refused a reply to a
+# mail that is a task of its own - "an email to them from this task is kind email with `to`" - his opening task's agent raised the email, and
+# two letters to one sender waited on two tasks): ONE answer for a reply to the mail (`m`) and an email to its sender alone (`to`, slots.draft)
+def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
+    "{} unless message `m`, or the newest mail from `to` that no answer of his followed, is on another task - then its refusal: where, and the way on."
+    from .store import task_ref
+    from .workstreams import of_task
+    if m is None:
+        ts = [t['TaskId'] for t in store.live_tasks_from_sender(to)]
+        if int(task_id) in ts: return {}                       # ...their mail is on this task too: its own reply road answers them
+        m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
+                  and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
+    if not m or m['TaskId'] == int(task_id): return {}
+    at = f"m{m['MessageId']} is on {task_ref(m['TaskId'])}"
+    # ...a task that is over owes nobody a card: its line is answered from here, by an email
+    if (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'):
+        return {'ok': False, 'why': f'{at}, which is closed, not this task - nothing was saved', 'fix': 'an email to them from this task is kind email with `to`'}
+    return {'ok': False, 'why': f"{at}, not this task, and a letter to its sender is that task's card - nothing was saved",
+            'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
+
+
+PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)
+def placed(store, mid) -> None:
+    """A MAIL TRIAGE IS STILL READING IS WAITED FOR, as a call waits at a card (the walk, 2026-12-10: "m12 is not placed yet ... The same call
+    answers it once it is" came back at once, and the mail was placed seconds later)."""
+    from .workerstate import STOP
+    end = time.time() + PLACE_MAX
+    while (store.get_message(mid) or {}).get('Status') == 'triaging' and time.time() < end and not STOP.wait(.25): pass
 
 
 def agent_reply(store, *a, **k) -> dict:
@@ -569,6 +599,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         try: joined(store, task_id, answers)
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
+        if (no := theirs(store, task_id, store.get_message(answers))): return no
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
@@ -648,11 +679,14 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # an EARLIER SESSION'S draft is not rewritten into this one: it is closed as superseded, its words kept, and this is a new review
     sid = str(sid or _sid_now(store, task_id) or '') or None
     if sid and held and stale_draft(store, held, sid): supersede(store, held, agent); held = {}
-    live = None if held else (store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False))
-    # ...and a reply pending to SOMEONE ELSE is theirs: rewriting it into this letter took the one to them off the table (2026-11-02)
+    # ...THE REPLY PENDING TO THIS PERSON - the agent's own, else the one triage owed them, written or not (the walk, 2026-12-10: the newest
+    # alone was read, so a letter to someone else left the reply owed standing without words beside the agent's): one pending to SOMEONE ELSE
+    # is theirs - rewriting it into this letter took the one to them off the table (2026-11-02)
     # ...measured by whom it ANSWERS: a later line from someone else re-pins its MessageId to the newest message, and the night run (2026-11-09)
     # left two "3pm works for me" drafts to Ray because Omar's "3?" had moved the first one's pin
-    if live and (to_mid := live.get('AnswersMid') or live.get('MessageId')) and _person(store, to_mid) != _person(store, mid): live = None
+    live = None if held else next((r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind IN ('draft_reply','draft') "
+                                                          'ORDER BY Kind DESC, ReviewId DESC', (task_id,))
+                                   if not (to_mid := r.get('AnswersMid') or r.get('MessageId')) or _person(store, to_mid) == _person(store, mid)), None)
     if sid and live and stale_draft(store, live, sid): supersede(store, live, agent); live = None
     # ...and one an EARLIER TURN left is that turn's answer: a different letter now is this turn's own draft, the old one superseded
     # ...and so is one no turn of the agent's wrote (triage's, the quick drafter's): rewritten in place, the new letter's card stood at that old

@@ -6806,7 +6806,7 @@ def agent_repos(task_id: int, request: Request, query: str = ''):
     _owner_history(request, task_id)
     return {'data': repochoice.find(store, query), 'folders': repochoice.folders(store)}
 
-class AgentLandBody(BaseModel): task_id: int; how: str; why: str = ''; deploy: str = ''
+class AgentLandBody(BaseModel): task_id: int; how: str; why: str = ''
 
 @app.post('/api/agent/propose-land')
 def agent_propose_land(body: AgentLandBody, request: Request):
@@ -6814,7 +6814,7 @@ def agent_propose_land(body: AgentLandBody, request: Request):
     from . import landing
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    try: return landing.propose(store, body.task_id, body.how, body.why, deploy=body.deploy)
+    try: return landing.propose(store, body.task_id, body.how, body.why)
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.get('/api/tasks/{tid}/landing')
@@ -7075,7 +7075,7 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
              'share': lambda tid, a: agent_share(AgentShareBody(**{**a, 'task_id': tid}), request),
              'note_peers': lambda tid, to, text, files=(), wake=False: agent_note_peers(AgentNoteBody(task_id=tid, to=to, text=text, files=list(files), wake=wake), request),
              'note_lead': lambda tid, text, refs: agent_note_lead(AgentLeadBody(task_id=tid, text=text, refs=refs), request),
-             'propose_land': lambda tid, how, why, deploy='': agent_propose_land(AgentLandBody(task_id=tid, how=how, why=why, deploy=deploy), request),
+             'propose_land': lambda tid, how, why: agent_propose_land(AgentLandBody(task_id=tid, how=how, why=why), request),
              'use_repo': lambda tid, target, why: agent_use_repo(AgentUseRepoBody(task_id=tid, path_or_name=target, why=why), request)}
     def run(name, args):
         with agenttools.door('tool'): return _run(name, args)       # ...the door is known before any check below can refuse

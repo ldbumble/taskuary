@@ -506,3 +506,31 @@ def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path)
         assert [u['rids'] for u in cardqueue.state(s2, w.tid)['units']] == [[a], [b]] and cardqueue.queued(s2, w.tid) == {b}
         assert drawn(w.read()) == [('card', a, 'pending')]
 
+
+
+def test_the_agents_reply_is_the_reply_triage_owed_and_no_card_without_words_stands_beside_it():
+    """The walk of 2026-12-10: one task held a pending `draft` with no words (the reply triage owed, pinned to a chat line) and the agent's own
+    pending reply beside it - written to the same person's mail, or while a letter to someone else stood. The reply its agent writes is the
+    one owed: one card, with its words."""
+    from taskuary import ingest, wrapup
+    msg = lambda s, tid, n, **kw: s.add_message({'TaskId': tid, 'ExternalId': f'x{n}', 'ConversationId': f'cx{n}', 'Subject': 'Friday', 'SentAt': f'2026-12-10 09:0{n}:00',
+                                                 'BodyText': 'Does Friday at 10 work?', 'Status': 'routed', **kw})
+    cards = lambda s, tid: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (tid,))
+    # ...owed to her chat line, written to her mail
+    s = MemoryStore(); tid = task(s)
+    chat = msg(s, tid, 1, Channel='whatsapp', FromName='Gail Moreno', FromEmail='')
+    msg(s, tid, 2, Channel='email', FromName='Gail Moreno', FromEmail='gail@northwind.example')
+    ingest.owe_reply(s, tid, chat, 'asks about Friday')
+    out = wrapup.agent_reply(s, tid, 'Hi Gail, Friday at 10 works.', to='gail@northwind.example')
+    assert out.get('ok'), out
+    got = cards(s, tid)
+    assert len(got) == 1 and got[0]['DraftText'] and got[0]['ReviewId'] == out['review_id'], [dict(r) for r in got]
+    # ...and owed to Gail while a letter to Erin stands: Erin's, and the agent's to Gail - never a third without words
+    s = MemoryStore(); tid = task(s)
+    erin = msg(s, tid, 1, Channel='email', FromName='Erin Blake', FromEmail='erin@northwind.example')
+    gail = msg(s, tid, 2, Channel='email', FromName='Gail Moreno', FromEmail='gail@northwind.example')
+    assert wrapup.agent_reply(s, tid, 'Hi Erin, the numbers are attached.', answers=erin).get('ok')
+    ingest.owe_reply(s, tid, gail, 'asks about Friday')
+    assert wrapup.agent_reply(s, tid, 'Hi Gail, Friday at 10 works.', answers=gail).get('ok')
+    got = cards(s, tid)
+    assert [(bool(r['DraftText']), r['MessageId']) for r in got] == [(True, erin), (True, gail)], [dict(r) for r in got]

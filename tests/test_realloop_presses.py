@@ -36,8 +36,8 @@ class Net:
         for p in self._p: p.stop()
 
 
-def _world(s, met=True):
-    "One task its agent worked: an email card and a post card raised by separate calls, its turn ended saying whether its job is met (`met`)."
+def _world(s):
+    "One task its agent worked: an email card and a post card raised by separate calls."
     tid = s.create_task({'Title': 'Tell Erin the portal is live', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     s.add_message({'TaskId': tid, 'ExternalId': 'own-1', 'Channel': 'own', 'Subject': 'Portal', 'FromName': 'You', 'BodyText': 'Tell Erin and post it.', 'Status': 'routed'})
     s.save_connector({'Type': 'imap', 'Name': 'Northwind mail', 'Active': 1, 'ConfigJson': json.dumps({'address': 'alex@northwind.example'})}, 'owner')
@@ -68,17 +68,33 @@ def test_a_replay_presses_each_card_with_each_answer_and_the_chat_is_read_once_p
     assert not got['findings'], json.dumps(got['findings'], indent=1)
 
 
+def test_a_press_refused_because_his_later_line_set_the_card_aside_is_right_never_a_finding(tmp_path):
+    """The walk of 2026-12-10: a card his later line moved past was pressed by the round, refused as locked rules 4 and 10 say (no press of it
+    runs), and counted three times - not done as pressed, nothing went, nobody woken. Refused is the rule: nothing went, nobody was woken."""
+    db = tmp_path / 'moment.db'
+    s = SQLiteStore(str(db))
+    with mock.patch.object(server, 'store', s):
+        tid, ids = _world(s)
+        general.wait_line(s, tid, 'Hold on - make it Tuesday.', line_id='l-tuesday')
+    got = presses.Round(db, tmp_path / 'work').run()
+    pressed = [p for p in got['presses'] if not p.get('skipped')]
+    assert pressed and all(p['answered']['passed'] and not p['woken'] and not p['sink'] for p in pressed), got['presses']
+    assert not got['findings'], json.dumps(got['findings'], indent=1)
+    # ...and one that sent something all the same is a finding
+    assert {f['root'] for f in presses.judge({**pressed[0], 'sink': [{'review': pressed[0]['card'], 'outcome': 'went', 'what': {}}]})} == {'press-aside'}
+
+
 def test_the_round_says_what_a_bad_press_did():
     "A settled card still lit, two wakes for one press, three reads, a second press that went again, an edit that did not go: each a finding."
     rec = {'answer': 'twice', 'card': 5, 'act': 'run_tool', 'view': {'state': 'done', 'mark': 'approved', 'words': 'Approved.', 'error': '', 'waits': True, 'lit': True,
            'presses': ['approve']}, 'drawn': {'status': 'approved'}, 'reads': 3, 'woken': [{'said': ''}, {'said': ''}], 'expect_wakes': 0, 'told': '',
            'sink': [{'review': 5, 'outcome': 'went', 'what': {}}], 'second': {'ok': True, 'sink': 1, 'woken': 0}, 'answered': {}}
-    roots = {f['root'] for f in presses.judge(rec, {'NextStep': ''})}
+    roots = {f['root'] for f in presses.judge(rec)}
     assert roots == {'press-settled', 'press-wake', 'press-reads', 'press-twice'}, roots
     edit = {**rec, 'answer': 'edit', 'view': {**rec['view'], 'waits': False, 'lit': False}, 'reads': 1, 'woken': [], 'second': None,
             'sink': [{'review': 5, 'outcome': 'went', 'what': {'text': 'The ledger portal is live.'}}]}
-    assert {f['root'] for f in presses.judge(edit, {})} == {'press-edit'}
-    assert {f['root'] for f in presses.judge({**edit, 'answer': 'approve', 'drawn': None}, {})} == {'press-vanished'}
+    assert {f['root'] for f in presses.judge(edit)} == {'press-edit'}
+    assert {f['root'] for f in presses.judge({**edit, 'answer': 'approve', 'drawn': None})} == {'press-vanished'}
 
 
 def test_the_chat_is_read_as_the_page_reads_it():

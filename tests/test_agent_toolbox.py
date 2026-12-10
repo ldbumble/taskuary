@@ -2770,3 +2770,75 @@ class ARefusedBreakOutNamesTheFieldItsDoorTakes(TheServer):
         self.assertTrue(err, said); self.assertIn('t-none: not on this task', said)
 
 
+
+
+def _on_her_own_task(s):
+    "Gail's mail on a task of its own, whose agent owes her its answer."
+    theirs = s.create_task({'Title': 'Gail asks for the renewal terms', 'Kind': 'reply', 'Status': 'in_progress'}, 'triage')
+    mid = s.add_message({'TaskId': theirs, 'ExternalId': 'g2', 'ConversationId': 'conv-g2', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                         'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Subject': 'Renewal terms?', 'BodyText': 'Can you send me the terms?',
+                         'SentAt': '2026-12-10 09:00:00', 'Status': 'routed'})
+    return theirs, mid
+def test_a_letter_to_a_thread_another_task_holds_is_that_tasks_card_by_whatever_kind_it_is_asked():
+    """The walk of 2026-12-10 (20 arrivals, "go through it with me"): his opening task's reply to a sender whose mail is a task of its own was
+    answered four times "a reply on its thread is that task's card ... an email to them from this task is kind email with `to`" - so it raised
+    the email, and two letters to one person waited on two tasks. One answer for every letter kind: where it is, and add_to_task."""
+    from taskuary.store import task_ref
+    s, tid, _ = world(); theirs, mid = _on_her_own_task(s)
+    with mock.patch.object(server, 'store', s):
+        for kind, more in (('reply', {'answers': mid}), ('email', {'to': ['gail@northwind.example'], 'subject': 'Renewal terms'}),
+                           ('email', {'to': 'Gail Moreno <gail@northwind.example>', 'subject': 'Renewal terms'})):
+            said, err = tool(tid, 'propose', kind=kind, text='Hi Gail, the terms are attached.', **more)
+            assert err and task_ref(theirs) in said and 'add_to_task' in said.split(agenttools.NEXT_STEP)[-1], (kind, said)
+            assert 'kind email' not in said, f'{kind}: no way round is offered - {said}'
+        assert not s._rows('SELECT 1 FROM review WHERE TaskId=?', (tid,)), 'nothing was filed on his task'
+        # ...a letter to her and others is another letter, and one to someone no task owes an answer goes as it did
+        for to in (['gail@northwind.example', 'erin@northwind.example'], ['erin@northwind.example']):
+            said, err = tool(tid, 'propose', kind='email', to=to, subject='Agenda', text='Hi, the agenda for Friday is the renewal.')
+            assert not err, said
+            s.decide_review(s._rows('SELECT MAX(ReviewId) r FROM review WHERE TaskId=?', (tid,))[0]['r'], 'rejected', None, 'owner')
+        # ...and once his answer went on her thread, nothing is owed there: an email to her from here is his to ask
+        s.add_message({'TaskId': theirs, 'ExternalId': 'g3', 'ConversationId': 'conv-g2', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                       'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'Subject': 'Re: Renewal terms?', 'BodyText': 'Attached.',
+                       'SentAt': '2026-12-10 10:00:00', 'Status': 'context', 'Direction': 'out'})
+        said, err = tool(tid, 'propose', kind='email', to=['gail@northwind.example'], subject='One more thing', text='Hi Gail, one more thing on Friday.')
+        assert not err, said
+
+
+def test_a_reply_to_a_mail_triage_is_still_reading_waits_until_it_is_placed():
+    """The same walk: "m12 is not placed yet - triage is still reading it; nothing was saved" came back at once, and the mail was placed seconds
+    later. The call waits for the placement (bounded), then answers by where the mail is."""
+    import threading
+    s, tid, _ = world()
+    mid = s.add_message({'TaskId': None, 'ExternalId': 'g4', 'ConversationId': 'conv-g4', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                         'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'Subject': 'Friday', 'BodyText': 'Does Friday at 10 work?',
+                         'SentAt': '2026-12-10 09:00:00', 'Status': 'triaging'})
+    t = threading.Timer(.4, lambda: s.arrive(mid, tid, 'routed', decided=True)); t.start()
+    with mock.patch.object(server, 'store', s):
+        said, err = tool(tid, 'propose', kind='reply', answers=mid, text='Hi Gail, yes - Friday at 10 works.')
+    t.join()
+    assert not err and 'not placed' not in said, said
+    rv = s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='draft_reply'", (tid,))
+    assert rv and rv[0]['MessageId'] == mid, 'the reply stands on the mail it answers'
+    # ...and a mail triage never places is said so once the wait is over, nothing saved
+    from taskuary import wrapup
+    late = s.add_message({'TaskId': None, 'ExternalId': 'g5', 'ConversationId': 'conv-g5', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                          'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'Subject': 'Lunch', 'BodyText': 'Lunch on Monday?',
+                          'SentAt': '2026-12-10 09:05:00', 'Status': 'triaging'})
+    with mock.patch.object(server, 'store', s), mock.patch.object(wrapup, 'PLACE_MAX', .3):
+        said, err = tool(tid, 'propose', kind='reply', answers=late, text='Hi Erin, Monday works.')
+    assert err and 'not placed yet' in said, said
+
+
+def test_every_choice_a_tools_schema_offers_is_one_its_handler_takes():
+    """The walk of 2026-12-10: "Not done: propose() got an unexpected keyword argument 'deploy'" - a choice the schema offered (kind git, `how`
+    rebase) reached a door that passed its handler a keyword it no longer takes. Every tool, every choice its schema lists, through the real
+    doors: whatever it answers, it is never a handler refusing its own door's call."""
+    s, tid, _ = world()
+    with mock.patch.object(server, 'store', s):
+        for name, (_, _, schema, _) in agenttools.TOOLS.items():
+            for field, p in schema['properties'].items():
+                for choice in p.get('enum') or ():
+                    said, _ = tool(tid, name, **{field: choice}, **({'kind': 'git'} if (name, field) == ('propose', 'how') else {}))
+                    assert 'keyword argument' not in said and 'positional argument' not in said, (name, field, choice, said)
+                    for r in s._rows("SELECT ReviewId FROM review WHERE Status='pending'"): s.decide_review(r['ReviewId'], 'rejected', None, 'owner')

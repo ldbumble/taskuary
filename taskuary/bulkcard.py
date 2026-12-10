@@ -94,6 +94,9 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         stale = {r['ReviewId'] for r in todo if unlike_drawn(store, r, (drawn or {}).get(str(r['ReviewId'])))}
         st = {**state(store, key), 'key': key, 'tid': tid, 'total': len(todo), 'done': 0, 'failed': 0, 'left': 0, 'state': 'running', 'rows': {}, 'at': time.time(), 'boot': BOOT}
         _save(store, st)
+    # ...whether a call of its agent waits at this card, read as the run begins: by its end the rows are settled and that call may be gone on
+    from . import presswait
+    held = any(presswait.holding(r['ReviewId']) for r in todo)
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
@@ -128,7 +131,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 except Exception as e: logger.warning(f'batch {key}: the reply watch did not start - {e}')
             st['state'] = 'stopped' if state(store, key).get('state') == 'cancelling' else 'finished'
             _save(store, st)
-            try: told(store, key, st, actor)
+            try: told(store, key, st, actor, held)
             except Exception as e: logger.warning(f'batch {key}: its agent was not told - {e}')
     if wait: go()
     else: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
@@ -187,8 +190,8 @@ def answer(store, rids) -> dict | None:
             'review': rs[0]['ReviewId'], 'results': res}
 
 
-def told(store, key: str, st: dict, actor: str = 'owner') -> str:
-    "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line."
+def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) -> str:
+    "Its agent hears the whole run once, by the one road (general.to_agent) - and nothing is said of it again with his next line. `held`: a call waited at it as the run began."
     from . import general
     def heard(how):
         for rid in st.get('rows', {}): store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': st['tid'], 'how': how, 'batch': key})
@@ -198,6 +201,6 @@ def told(store, key: str, st: dict, actor: str = 'owner') -> str:
     # gone wakes it once with the whole run (verdicts.told's rule); a list no call of an agent raised wakes nobody
     from . import cardqueue, events, presswait
     rs = rows(store, key)
-    if any(presswait.holding(r['ReviewId']) for r in rs): return ''
+    if held or any(presswait.holding(r['ReviewId']) for r in rs): return ''
     if not any(cardqueue.own(r) for r in rs): events.note(store, int(st['tid']), summary(store, key, st)); return ''
     return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard, start=True, pressed=True)

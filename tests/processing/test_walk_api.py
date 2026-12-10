@@ -65,7 +65,9 @@ def test_the_rail_carries_the_walk_and_the_row_below_is_the_row_the_press_brings
     assert walk['on'] == first['item']['key'] and walk['above'] is None
     done = post(client, '/api/walk/next', from_key=first['item']['key'])
     assert done['item']['key'] == walk['below'], 'the key the rail carried is the row Next brought'
-    assert done['pile']['walk']['above'] == first['item']['key'], 'the rail rides along with the walk as the move left it'
+    # ...and the walk's word rides in the answer itself, off the rows the move held: no press builds the rail to carry it (2026-12-10)
+    assert done['walk']['above'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, above and below'
+    assert done['pile'] is None and 'wrote' in done, 'the move wrote, so no rail rides: the page reads it behind the answer'
 
 
 def test_a_write_landing_mid_press_never_refuses_it(api):

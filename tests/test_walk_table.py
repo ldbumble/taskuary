@@ -69,7 +69,8 @@ class Walk:
             def job(store, tid, **k): terminal.SESSIONS.pop('w-live', None); concierge.close_task(store, tid, k.get('actor') or 'owner')   # the write-up's close
             with mock.patch.dict(terminal.SESSIONS, agent), mock.patch('taskuary.writeup.start', job):
                 return self.land(railwalk.leave(self.s, self.key(sym), 'sent', press=press))
-        if verb == 'arrive': return walkworld.arrive(self.s, self.src, args[0])
+        # ...and the page reads the rail at the arrival's own wake-up (the live FEED): no press builds it (railwalk._known, 2026-12-10)
+        if verb == 'arrive': out = walkworld.arrive(self.s, self.src, args[0]); funnel.pile(self.s); return out
         if verb == 'close-elsewhere': return walkworld.close_elsewhere(self.s, self.src, args[0])
         if verb == 'agent-closes': return walkworld.agent_closes(self.s, self.src, args[0])
         if verb == 'watch': return walkworld.watch(self.s, self.src, args[0])

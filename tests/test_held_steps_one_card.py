@@ -244,6 +244,7 @@ def test_closing_the_task_ends_the_server_its_press_kept(tmp_path, allow_test_po
             _until(lambda: _answers(port))                                   # ...up at the press, or soon after it on a slow runner
         assert serve.of_task(tid)
         concierge.close_task(s, tid)
+        _until(lambda: not serve.of_task(tid))                               # ...behind the press: the row closes first (concierge._stop_behind)
         assert not serve.of_task(tid) and not _answers(port), 'nothing of a closed task runs on'
     finally: serve.stop_task(tid)
 

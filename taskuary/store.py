@@ -1912,6 +1912,8 @@ class SQLiteStore:
             # this generation) - marked by the writer that wrote it (_Writer._flush), as the rail's, the census's and the connection cards' are
             self.cx.execute("INSERT OR IGNORE INTO change_gen (Tbl, Gen) VALUES ('trust', 0)")
             self.cx.execute('CREATE TABLE IF NOT EXISTS origin_hold (TaskId INTEGER PRIMARY KEY, Sig TEXT, HoldJson TEXT)')
+            # A STOP A CLOSE OWES (concierge.stop_owed): the session live at the press and who pressed, kept until the stop is true - a restart too
+            self.cx.execute('CREATE TABLE IF NOT EXISTS owed_stop (TaskId INTEGER PRIMARY KEY, Sid TEXT, Actor TEXT)')
             from . import processing_rail
             # ...a row from before `Tbl` names no table, and is read as one the census reads (processing_rail.census_moved)
             if 'Tbl' not in {r[1] for r in self.cx.execute('PRAGMA table_info(processing_dirty_row)')}:

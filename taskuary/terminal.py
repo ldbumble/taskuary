@@ -3000,18 +3000,28 @@ def live_sessions(tail=3, details=True):
 
 def close(sid, behind: bool = False, then=None):
     """End session `sid`: out of SESSIONS at once, so nothing finds it working any more. `behind`: its process let go of on a thread of its
-    own (2-7 s, the load run 2026-11-24: Not a task waited it out inside the press), then `then()`."""
-    t = SESSIONS.pop(sid, None)
+    own (2-7 s, the load run 2026-11-24: Not a task waited it out inside the press), then `then()`. A close that raises is kept (UNCLOSED),
+    never lost: it was logged, gone from every list and still running, with nothing to try it again by (review 2, 2026-12-10)."""
+    t = SESSIONS.pop(sid, None) or UNCLOSED.pop(sid, None)
     if t:
         t.on_purpose = True                   # the pump's end must not release the task under whoever closed it
-        if not behind: t.close()
+        def end():
+            try: t.close()
+            except Exception: UNCLOSED[sid] = t; raise
+        if not behind: end()
         else:
+            LEAVING[sid] = left = threading.Event()
             def go():
-                try: t.close()
+                try: end()
                 except Exception as e: logger.warning(f'session {sid} did not close cleanly: {e}')
+                finally: LEAVING.pop(sid, None); left.set()
                 if then: then()
             threading.Thread(target=go, daemon=True, name=f'close-{sid}').start()
     return bool(t)
+
+
+LEAVING = {}        # sid -> set once the close behind a press has ended, gone or not - what is owed after it waits here (concierge._stop_behind)
+UNCLOSED = {}       # sid -> a session whose close raised: out of SESSIONS and its process still there - close(sid) tries it again, the app's close ends it
 
 
 SAVED = 'session:saved'          # the owner ended the session and its result is written (Stop and save) - not "left"
@@ -3212,16 +3222,16 @@ def shutdown_sessions():
     """Close every in-memory agent session during an orderly application shutdown."""
     CLOSING.set()
     sessions = list(SESSIONS.items())
-    for sid, session in sessions:
+    for sid, session in sessions + list(UNCLOSED.items()):       # ...and one a close left running (close): it goes with the app too
         try:
             # Do this synchronously before process teardown. Waiting for a dying PTY's pump thread
             # can lose the state transition when the interpreter exits immediately afterward.
             # ...and while the session is still listed: the run's ending is written against ITS sid, so a session the
             # close cut off reads as cut off, never as one that finished (B3, 2026-10-11)
-            if getattr(session, 'store', None) and getattr(session, 'task_id', None):
+            if sid in SESSIONS and getattr(session, 'store', None) and getattr(session, 'task_id', None):
                 release_task(session.store, session.task_id, 'shutdown',
                              'Taskuary closed the agent session. The task is open again - nobody is working it.')
-            SESSIONS.pop(sid, None)
+            SESSIONS.pop(sid, None); UNCLOSED.pop(sid, None)
             # Shutdown is cleanup, not a new AI job. General task close normally mines useful
             # learning, but launching a headless model while the process is exiting can only
             # become an orphan itself.

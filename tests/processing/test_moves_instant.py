@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from taskuary import concierge, funnel, general, railwalk, serve, terminal, writeup
+from taskuary import concierge, funnel, general, railwalk, serve, terminal, waitroom, writeup
 from tests.processing.test_cold_rail_after_restart import home, restarted  # noqa: F401 - the shared home
 from tests.processing.test_presses_count_statements import OWNER, c, desk  # noqa: F401 - the count tests' desk
 
@@ -149,3 +149,27 @@ def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_
     # ...and closed again with that agent on it, a stop of the first session finds it gone and ends nobody else
     monkeypatch.setattr(writeup, 'running', lambda t: False)
     assert concierge.close_task(s, tid, 'owner') and concierge.stops_settled(15) and closed == ['his-new-turn']
+
+
+def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_true(desk, monkeypatch):
+    """The agent's process would not go at the close: nothing says "Stopped the agent", the stop is a row of the store, the clock's next
+    look tries it again - and then it is said, once."""
+    s, *_ = desk
+    tid = _open_keys(s, 3)[1][1]
+    tries = []
+    def close():
+        tries.append(1)
+        if len(tries) == 1: raise OSError('its process would not go')
+    agent = SimpleNamespace(sid='will-not-go', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=close)
+    monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent); monkeypatch.setattr(terminal, 'UNCLOSED', {}, raising=False)
+    said = lambda: [c for c in s.list_comments(tid) if 'Stopped the agent' in (c.get('Body') or '')]
+    owed = lambda: [r['Sid'] for r in s._rows('SELECT Sid FROM owed_stop WHERE TaskId=?', (tid,))]
+    assert concierge.close_task(s, tid, 'owner') and concierge.stops_settled(15) and tries == [1]
+    assert not said(), 'nothing says the agent was stopped while it runs'
+    assert owed() == [agent.sid] and agent.sid not in terminal.SESSIONS, 'the stop is owed, in the store; nothing finds the agent working'
+    from taskuary import blackboard, handraise
+    for mod, f in ((general, 'idle_sweep'), (handraise, 'tick'), (blackboard, 'freed')): monkeypatch.setattr(mod, f, lambda *a, **k: 0)   # the clock's other looks
+    waitroom.tick(s)
+    assert tries == [1, 1] and len(said()) == 1 and not owed(), 'the next look stopped it, and then it was said'
+    waitroom.tick(s)
+    assert tries == [1, 1] and len(said()) == 1, 'once'

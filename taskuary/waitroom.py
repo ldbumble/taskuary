@@ -431,6 +431,10 @@ def tick(store) -> int:
     from . import blackboard
     try: blackboard.freed(store)
     except Exception as e: logger.warning(f'queued starts were not looked at: {e}')
+    # ...and a stop a close still owes - its agent's process would not go - is tried again (concierge.stop_owed)
+    from . import concierge
+    try: concierge.stops_owed(store)
+    except Exception as e: logger.warning(f'owed stops were not looked at: {e}')
     n = 0
     from .general import WAITING_TYPE      # ...and the owner's lines kept for a coding agent (_lines): a chat's own turn takes its own
     kept = [r['TaskId'] for r in store._rows('SELECT DISTINCT TaskId FROM comment WHERE ActorType=?', (WAITING_TYPE,))]

@@ -76,17 +76,15 @@ def targets(store, frm: int, to: str) -> tuple:
 
 def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> dict:
     """One note from the agent on task `frm`. A stranger's task writes to nobody (its agent's words are the stranger's, carried on), and
-    nobody writes into a stranger's task (what the owner's agents know is not theirs).
+    what the owner's agents know is handed to no task that runs as a stranger's (take).
     `wake` - the add_to_task tool, "put this on TQ-0008" (the owner, 2026-11-25): one task, the note drawn in its chat as an arrival from this
-    task's agent, `files` copied into its folder and named in the note, and its agent at rest woken on it."""
+    task's agent, `files` copied into its folder and named in the note, and its agent reached as by work that arrives (_added)."""
     text = ' '.join(str(text or '').split())[:MAX]
     if not text: raise ValueError('a note with no words is not a note')
     if _stranger(store, frm): raise PermissionError("a stranger's task does not write to other agents")
     scope, tids, repo = targets(store, frm, to)
     if (wake or files) and scope != 'task': raise ValueError('`task` is one task, by its number (TQ-0123)')
-    if wake and _stranger(store, tids[0]):
-        raise PermissionError(f"{task_ref(tids[0])} carries a message from someone the owner has not vouched for - nothing was added to it")
-    tids = [t for t in tids if not _stranger(store, t)]
+    if not wake: tids = [t for t in tids if not _stranger(store, t)]
     if files:
         from . import outputs
         got = [(f, outputs.take(store, frm, f)) for f in files]
@@ -111,15 +109,19 @@ def send(store, frm: int, to: str, text: str, files=(), wake: bool = False) -> d
 
 def _added(store, frm: int, tid: int, text: str) -> dict:
     """The note `text` on task `tid`, from the agent of task `frm`: in its chat as an arrival, and with its agent - a pane at its next stop
-    (deliver, tick), any other agent as an event its next turn reads (events.note). No turn is started for it: only his line, his press, a
-    message or its own check-back starts one (the owner, 2026-12-09)."""
+    (deliver, tick), any other agent as an event its next turn reads (events.note), by the one road Taskuary's words take (general.to_agent:
+    a closed task comes back, a stopped agent carries on, none yet is started; under a card that waits they are kept). On a task that runs
+    as a stranger's they wait with its hold - the asking agent's words, never the stranger's - and the turn his Trust starts reads them."""
     import time
-    from . import chatlog, events
+    from . import chatlog, events, general, origin
     from .conversation import stamp
     head = f'From the agent of {task_ref(frm)}'
     chatlog.put(store, tid, 'arrival', f'g:{time.time_ns()}', {'who': head, 'head': head, 'channel': 'agent', 'own': False,
                                                                'at': stamp(time.time()), 'files': 0, 'words': text}, src=f'peer:{frm}')
+    if origin.stranger(store, tid): return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: its agent reads it once the owner trusts its sender.'}
     if store.peer_notes(tid) and not any(t.task_id == tid for t in _cli_sessions()): events.note(store, tid, take(store, tid))
+    general.reopen(store, tid, 'agent', 'reopen', {'why': f'work handed over from {task_ref(frm)}'})
+    general.to_agent(store, tid, '', 'agent', start=True)
     return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: its agent reads it at its next turn.'}
 
 
@@ -135,8 +137,9 @@ def framed(rows: list, store=None) -> str:
 
 def take(store, tid: int) -> str:
     "This task's unread notes, framed for its agent's next turn, and marked read - '' when there are none."
+    from . import origin
     rows = store.peer_notes(tid)
-    if not rows: return ''
+    if not rows or origin.stranger(store, tid): return ''
     store.peer_notes_read([r['PeerNoteId'] for r in rows])
     text = framed(rows, store)
     from . import sessionrecord

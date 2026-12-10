@@ -489,8 +489,11 @@ def isolated_runtime_boundaries():
         return True
 
     def shell_git(argv):
-        "A held step's replay (shellgate.run_): `bash -c 'git ...'` with nothing but one git line is judged as that git argv, by the same rules."
+        "A held step's replay (shellgate.run_): `bash -c 'git ...'` - or Windows' `powershell -Command` after its UTF-8 preamble - with nothing but one git line."
+        from taskuary.shellgate import PS_UTF8
         command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
+        ps = Path(command[0]).name.lower() in ('powershell.exe', 'pwsh.exe') and command[1:4] == ['-NoProfile', '-NonInteractive', '-Command'] and len(command) == 5
+        if ps: command = ['bash', '-c', command[4][len(PS_UTF8):] if command[4].startswith(PS_UTF8) else '$']
         if len(command) != 3 or Path(command[0]).name.lower() not in ('bash', 'bash.exe') or command[1] != '-c': return None
         if any(c in command[2] for c in ';&|`$<>()\n'): return None
         try: inner = shlex.split(command[2])

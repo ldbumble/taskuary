@@ -81,6 +81,32 @@ def test_open_answers_with_the_chat_worker_stalled(desk, monkeypatch):
     finally: gate.set()
 
 
+def test_a_pass_that_raised_on_a_read_is_still_owed(desk, monkeypatch):
+    "gap-review-2: `owed` popped the task's queued pass and ran it on the reader's thread - one that raised was lost. It is kept, and the next read runs it."
+    s, tid, *_ = desk
+    gate, inside, real, real_job, ran, k = threading.Event(), threading.Event(), chatlog._advance, chatlog._job, [], (id(s), tid)
+    def stalled(store, t, *a, **kw):
+        if t == -1: inside.set(); gate.wait(20); return None
+        return real(store, t, *a, **kw)
+    def job(store, t, whole):
+        ran.append(t)
+        if len(ran) == 1: raise RuntimeError('the pass failed once')
+        return real_job(store, t, whole)
+    chatlog.settled(30)
+    monkeypatch.setattr(chatlog, '_advance', stalled)
+    chatlog.advance_soon(s, -1)                                           # ...the one worker held on another task: this task's pass stays queued
+    assert inside.wait(5), 'the worker took the stalled pass'
+    try:
+        monkeypatch.setattr(chatlog, '_job', job)
+        chatlog.advance_soon(s, tid)
+        assert k in chatlog._SOON
+        with pytest.raises(RuntimeError): chatlog.owed(s, tid)
+        assert k in chatlog._SOON, 'the pass that raised was lost'
+        chatlog.owed(s, tid)
+        assert ran == [tid, tid] and k not in chatlog._SOON
+    finally: gate.set()
+
+
 def test_a_dismiss_moves_no_other_chats_name(desk):
     "His no on one task's card: every other open chat's name stands, so its next poll is `same` and no full serve."
     s, tid, rids, _, tids = desk

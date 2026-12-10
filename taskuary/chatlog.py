@@ -1821,7 +1821,11 @@ def owed(store, tid: int, timeout: float = 3.) -> None:
     k = (id(store), int(tid))
     if threading.current_thread() is _SOON_T[0]: return
     with _SOON_LOCK: job = None if k in _FILING else _SOON.pop(k, None)
-    if job: _job(store, int(tid), job[2])
+    if job:
+        try: _job(store, int(tid), job[2])
+        except BaseException:          # ...A PASS THAT RAISED IS STILL OWED (gap-review-2: popped, it was lost with its exception): back on the queue, for the next read or the worker
+            with _SOON_LOCK: _SOON[k] = (job[0], job[1], max(int(job[2]), int(_SOON[k][2]) if k in _SOON else 0))
+            raise
     with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON_LEFT, timeout)
 def let_go(store, timeout: float = 10.) -> None:
     """Before `store` closes: what the worker was told of it is dropped, and a job at work on it is waited for - nothing reads it after."""

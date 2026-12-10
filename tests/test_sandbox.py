@@ -128,7 +128,7 @@ class ThePolicy(unittest.TestCase):
         self.assertFalse(names & {'config.toml', 'taskuary.db', 'launch', 'browser-profiles', 'browser', 'vault', 'signature'})
 
     def test_the_environment_carries_none_of_his_secrets_and_the_agents_own_token(self):
-        home, agent = Path(config.home()).parent / 'agent-home-env', config.load()['server']['agent_token']
+        home, agent = Path(config.home()).parent / 'agent-home-env', guard.task_proof(config.load()['server'], 7)
         his = {'GITHUB_TOKEN': 'ghp_his', guard.AGENT_ENV: 'owner-token-of-the-server', 'TASKUARY_GOOGLE_CLIENT_SECRET': 'shh',
                'CODEX_HOME': str(Path.home() / '.codex'), 'TASKUARY_AGENT_HOME': str(home)}
         with mock.patch.dict(os.environ, his):
@@ -142,6 +142,7 @@ class ThePolicy(unittest.TestCase):
             self.assertEqual((mine[guard.AGENT_ENV], mine['TASKUARY_TASK'], mine['CODEX_HOME'], mine['TASKUARY_CARD_KEY']), (agent, '7', card, 'relay'))
             stranger = 's1.7.' + '0' * 32
             self.assertEqual(sandbox.walled_env({**os.environ, guard.AGENT_ENV: stranger})[guard.AGENT_ENV], stranger)
+            self.assertNotIn(guard.AGENT_ENV, sandbox.walled_env({**os.environ, guard.AGENT_ENV: config.load()['server']['agent_token']}))   # the app's never
 
 
 class InsideTheWallTheCommandReadsNothingOfTheHome(unittest.TestCase):

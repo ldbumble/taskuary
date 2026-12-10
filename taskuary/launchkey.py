@@ -26,12 +26,13 @@ def redeem(k) -> bool:
 
 # An agent's session, by what Taskuary put in its environment (terminal.session_env): any ONE marker is enough, because a
 # session that unsets its token keeps the rest (cli.session decides whose session it is).
-# guard.stranger_token's shape, matched here without guard: this module imports nothing of ours.
-MARKERS = ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT', 'TASKUARY_TASK_TOKEN')
-STRANGER_TOKEN = re.compile(r's1\.(\d{1,12})\.[0-9a-f]{32}')
+# guard.stranger_token's and guard.task_proof's shapes, matched here without guard: this module imports nothing of ours.
+MARKERS = ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT')
+STRANGER_TOKEN, TASK_TOKEN = re.compile(r's1\.(\d{1,12})\.[0-9a-f]{32}'), re.compile(r'p1\.(\d{1,12})\.[0-9a-f]{32}')
+SESSION_TOKEN = re.compile(r'[ps]1\.(\d{1,12})\.[0-9a-f]{32}')
 
 def in_session() -> bool:
-    return any(os.environ.get(k) for k in MARKERS) or bool(STRANGER_TOKEN.fullmatch(os.environ.get('TASKUARY_TOKEN') or ''))
+    return any(os.environ.get(k) for k in MARKERS) or bool(SESSION_TOKEN.fullmatch(os.environ.get('TASKUARY_TOKEN') or ''))
 
 def link(url: str) -> str: return f"{url.rstrip('/')}/?k={mint()}"
 

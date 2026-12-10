@@ -390,25 +390,6 @@ def _remember_sid(store, tid: int, llm):
     if sid and sid != _sid(store, tid): store.set_setting(f'{SID_KEY}:{tid}', sid, 'assistant')
 
 
-def tools_block(store) -> str:
-    """What a CLI brain may DO - Taskuary's own API, from a shell, with the agent token. Reading and
-    rerunning are the assistant's; sending, approving and pushing stay the owner's buttons (guard.py
-    refuses them to this token anyway)."""
-    from . import config
-    cfg = config.load()['server']
-    tok = cfg.get('agent_token') or ''
-    base = f"http://127.0.0.1:{cfg.get('port', 7787)}/api"
-    return (f"WHAT YOU CAN DO YOURSELF (you have a shell)\nTaskuary's API is at {base}; every call carries the header "
-            f"X-Taskuary-Token: {tok}. GET /messages/<mid> reads a message; GET /tasks/<tid> reads a task (its comments hold what "
-            "agents found); POST /reports/<source_id>/rerun reruns a report (the answer carries the new report's text); POST /tools/run "
-            "{\"type\": ..., ...} runs a data tool; `taskuary --note \"...\"` leaves a line for the agents; the Hub takes discoveries, "
-            "ideas, comments and votes. Sending, approving, dismissing, pushing and changing operational records are the owner's buttons: "
-            "the API refuses them to this token. Tasks and records are made by Taskuary from your CALL line, and its receipt says when it happened. "
-            # coding exists only where a coding tool is connected (B3): without one, every hand-off is Send to agent
-            + ("A checkout or a long job is the coding agent's." if _coding(store) else
-               f"A long job is an agent's, through {buttons.label('regular_agent')}; no coding tool is connected here."))
-
-
 def _counsel(store) -> str:
     """The chat reads the whole document (counsel.load restores a blank one, audited)."""
     from . import counsel

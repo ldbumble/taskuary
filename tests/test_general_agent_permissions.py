@@ -11,7 +11,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import config, general, reports, server, terminal
+from taskuary import config, general, guard, reports, server, terminal
 from taskuary.store import MemoryStore
 
 
@@ -53,7 +53,7 @@ class TheDefaultIsTheCliAgentsOwnHandsTests(unittest.TestCase):
         store = MemoryStore(); a_claude(self)
         seen = turn(store, task(store))
         self.assertTrue(seen['profile'].get('cwd'))
-        self.assertEqual(seen['env'].get('TASKUARY_TOKEN'), config.load()['server'].get('agent_token'))
+        self.assertEqual(seen['env'].get('TASKUARY_TOKEN'), guard.task_proof(config.load()['server'], seen['env']['TASKUARY_TASK']))
         self.assertTrue(seen['env'].get('TASKUARY_URL'))
 
     def test_it_is_told_which_systems_it_may_use_and_how(self):

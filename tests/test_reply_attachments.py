@@ -244,3 +244,16 @@ class AFileOnAReplyNotYetAddressedTests(unittest.TestCase):
             out = verdicts.decide(s, s.get_review(rid), 'approve')
         self.assertTrue(out.get('ok'), out)
         self.assertEqual([f['name'] for f in reply.call_args.kwargs['attachments']], ['list.xlsx'])
+
+
+class HisEditIsTheCardsOwn(unittest.TestCase):
+    "The live shape (2026-12-10): ten zips put on a waiting card grew ten 'You attached x.zip to the reply' lines under it (locked rule 10)."
+    def test_attaching_n_files_to_a_waiting_card_adds_no_chat_row(self):
+        from taskuary import general
+        store = MemoryStore(); rid = pending_reply(store)
+        tid = store.get_review(rid)['TaskId']
+        before = general.press_lines(store, tid)
+        for n in ('eastern', 'central', 'western', 'north', 'south', 'coast'): verdicts.attach(store, rid, f'{n}.zip', b'PK' + n.encode())
+        verdicts.detach(store, rid, 'coast.zip')
+        self.assertEqual(general.press_lines(store, tid), before)
+        self.assertEqual(len(json.loads(store.get_review(rid)['Deliver'])['attachments']), 5)   # ...said on the card alone

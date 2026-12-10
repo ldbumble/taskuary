@@ -988,7 +988,7 @@ def presses(store, tid: int, since: str = '') -> list:
     typed = {a['Id'] for a in rows if a['Action'] == 'reopened' and any(b and b['Action'] == 'reopened_by_typing' for b in (nxt(a['Id']), prv(a['Id'])))}
     out = [(r['Id'], r['CreatedAt'], PRESSES[r['Action']](_detail(r)),
             *((_held_result(_detail(r)),) if r['Action'] in HELD_DONE else ()))
-           for r in rows if r['Action'] in PRESSES and r['Id'] not in typed and not _detail(r).get('review')]   # a card's own act: said by its card (proposals.execute)
+           for r in rows if r['Action'] in PRESSES and r['Id'] not in typed and not _detail(r).keys() & {'review', 'card'}]   # a card's own act, or his edit of it: said by its card
     out += [(r['Id'], r['CreatedAt'], f"shared it ({r['Action']})") for r in store._rows(
         f"SELECT * FROM audit WHERE EntityType='share' AND Actor IN ({who}) AND CreatedAt>? ORDER BY Id", (*OWNER_ACTORS, since or ''))
         if _detail(r).get('task') == tid]

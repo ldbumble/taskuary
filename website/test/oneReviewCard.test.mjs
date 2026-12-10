@@ -60,6 +60,17 @@ test("an email is the one card: To, Subject and its words editable, its press Se
   assert.ok(press(html).some((w) => /^Send/.test(w)), press(html).join("|"));
 });
 
+// ...WHO IT GOES TO IS READ WHOLE (the owner's live app, 2026-12-10: ten addresses on one line, cut with "..." at the card's edge - "we need
+// better way to show list of emails if they run out"): every recipient on the card, wrapping onto rows under To, never cut
+test("an email to ten people names all ten on its To line, wrapping, never cut with an ellipsis", async () => {
+  const { card } = await P, to = ["Erin Blake", "Gail Moreno", "Paula Vance", "Ray Colton", "Marcus Reed", "Omar Keller", "Pat Lee", "Sam Ruiz", "Kim Ode", "Lou Hart"]
+    .map((n) => `${n.split(" ")[0].toLowerCase()}@northwind.example`);
+  const html = card(reply({ Deliver: JSON.stringify({ channel: "email", to, subject: "Monthly reports" }) }));
+  const line = html.slice(html.indexOf("data-tq-to-line"), html.indexOf("data-tq-subject"));
+  for (const a of to) assert.ok(line.includes(a), `${a} is on the To line`);
+  assert.doesNotMatch(line, /noWrap|text-overflow:\s*ellipsis|white-space:\s*nowrap/, "never one line cut at the card's edge");
+});
+
 test("a chat reply is the same card, labelled by its channel, its press Send", async () => {
   const { card } = await P, html = card(reply({ Channel: "whatsapp", Deliver: JSON.stringify({ channel: "whatsapp" }) }));
   assert.equal(one(html), 1); assert.match(html, /data-tq-review-label="">Reply on WhatsApp</);

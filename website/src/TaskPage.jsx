@@ -2404,7 +2404,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               {(replyMessage || sentReview) && (!ended || sentReview) && !(sentCarded && !pendingReview) && chatReplyShown({ replyMessage, pendingReview, sentReview }) && (
               <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mt: 1.1, minWidth: 0 }}>
                 <Typography sx={{ ...label, flexShrink: 0 }} data-tq-reply-to="">{owesEmails ? "Reply to" : "To"}</Typography>
-                <Typography variant="body2" noWrap sx={{ color: INK, fontWeight: 600 }}>
+                <Typography variant="body2" sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>
                   {replyContext(sentReview || sourceMessage)}
                 </Typography>
               </Box>)}

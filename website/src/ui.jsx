@@ -1448,7 +1448,9 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "" }) => {
           sx={{ ...FOCUS_RING, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
       ) : (
         <>
-          <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }} noWrap>{to || "nobody yet"}</Typography>
+          {/* ...EVERY ONE OF THEM, wrapping onto rows under To (the owner's live app, 2026-12-10: ten addresses cut with "..." at the card's edge -
+              he could not see who it went to). Drawn whole from the first frame, so the card never grows on hover */}
+          <Typography variant="body2" data-tq-to-who="" sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{to || "nobody yet"}</Typography>
           {/* ...opened on the address it has: "change" emptied To while the footer still named the old one (the UI audit, 2026-10-21). Greyed, never
               taken away, once it cannot change (a settled card keeps every option): taken away, the row's line moved and the card with it */}
           <Typography {...(disabled ? { "aria-disabled": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change

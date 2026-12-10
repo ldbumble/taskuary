@@ -156,12 +156,14 @@ def _attach(store, rid: int, name: str, data: bytes, actor: str = 'owner', sourc
     store.audit('review', int(rid), 'attached', actor, detail={'name': name, 'size': len(data)})
     # ...HIS FILE ON A CARD IS HIS PRESS, AND THE AGENT'S TO HAVE (a walk, 2026-11-18): the bar's Attach put a sheet on the agent's draft, he
     # typed a line, the draft greyed - and the agent, never told, recreated the sheet from the mail and attached its own copy. Kept in the
-    # task's folder (outputs.take_in, the chat box's road), where the propose tools take it by name, and said like every press (general.PRESSES)
+    # task's folder (outputs.take_in, the chat box's road), where the propose tools take it by name, and told its agent like every press
+    # (general.PRESSES) - but DRAWN ON ITS CARD ALONE (`card`, general.presses; the owner's live app, 2026-12-10: ten zips grew ten "You
+    # attached x.zip to the reply" lines under the card that waited - his edit is the card's state, never a line of the chat)
     from .processing_unread import OWNER_ACTORS
     if actor in OWNER_ACTORS and rv.get('TaskId'):
         from . import outputs
         kept = outputs.take_in(int(rv['TaskId']), [path])
-        store.audit('task', int(rv['TaskId']), 'reply_file_attached', actor, detail={'name': Path(kept[0]).name if kept else name})
+        store.audit('task', int(rv['TaskId']), 'reply_file_attached', actor, detail={'name': Path(kept[0]).name if kept else name, 'card': int(rid)})
     return {'attachments': files}
 
 

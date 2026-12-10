@@ -1797,8 +1797,9 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
         # busy thread skipped triage, and judging it must not strand the agent (B6, 2026-10-11)
         # ...but A NOTICE THE TASK HOLDS, COME AGAIN WITH NOTHING NEW, wakes nobody (the owner, 2026-11-15: repeats wake only on change): the note
         # is on the task, and its agent hears of it only when triage's `repeat` says it changed - it spread, its cause differs, it came back
-        if v.get('repeat') == 'same': pass
-        elif talking: _hand_to_agent(store, cfg, tid, msg, actor)
+        # ...and only a NOTICE: a person's line reaches the task's agent as it arrives, whatever triage made of it (rule 1: no verdict and no
+        # "is its opener talking to a running agent" decides whether the agent hears a person)
+        if v.get('repeat') == 'same' and not from_person(msg, v): pass
         # ...and nothing for the owner is still a change for the assistant on it: someone else may have answered what its draft
         # answers (thread_moved - the agent re-plans; a filed line's own verdict and reading ride with it)
         # ...by any road (the night run, 2026-11-09: "never mind, Omar sent it" on another channel was filed as "the same, nothing new" -
@@ -1851,7 +1852,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
     # ...and an ASIDE (a "thanks", a nudge) leaves the draft as it is, but its agent still hears it and re-plans (thread_moved)
     # ...and so does a fresh QUESTION (reply_only) on a task its assistant already worked: only the tool-less writer heard it, and the
     # agent's chat never moved under it (the owner, 2026-11-04: "the agent retriggers based off new messages and rethinks")
-    if own and not went and not talking and (is_aside(v) or (v or {}).get('intent') == 'reply_only'):
+    if own and not went and not awaited and (v or {}).get('intent') != 'task':
         went = thread_moved(store, tid, msg, mid, v, actor)
     # a drafted reply on this task was written against the thread as it WAS (PW-051): mark it behind, and
     # when the fresh verdict says a reply is still owed, redraft that same review - never a second one
@@ -2920,7 +2921,7 @@ def carry_on_told(store, tid, msg: dict = None, mid=None) -> tuple[str, list]:
             carried + ([mid] if missed and mid else []))
 # ...in words of its own (the owner, 2026-11-09): Resume's "the owner chose Resume ... restate that one question and wait" was false here -
 # nobody pressed anything - and it pushed the agent to wait instead of working
-CARRY_ON_PROMPT = 'New messages came in on this task (above). Pick up where you left off and do what you can now.'
+CARRY_ON_PROMPT = 'New messages came in on this task (above).'
 
 
 def _continue_general(store, tid, msg: dict = None, mid=None):
@@ -3212,6 +3213,11 @@ def room_tasks(store, cands: list, conv=None) -> list:
                                                'GROUP BY m.TaskId ORDER BY MAX(m.MessageId) DESC LIMIT ?', (conv, since, ROOM_TASKS))] if conv else []
     tids = list(dict.fromkeys([c['task_id'] for c in reversed(cands) if joinable(store, c.get('task_id'))] + older))
     return [t for t in (thread_task(store, x) for x in tids[:ROOM_TASKS]) if t]
+
+
+def from_person(msg: dict, v: dict | None = None) -> bool:
+    "Is this line a person's - its stored sender class, never a reading of its words? A notice, a list or a report's own line is not."
+    return ((v or {}).get('sender_class') or msg.get('sender_class')) == 'person'
 
 
 def is_aside(v: dict | None) -> bool:

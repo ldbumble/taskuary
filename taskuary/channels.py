@@ -1045,62 +1045,6 @@ def own_words(t: str, n: int = 160) -> str:
     return re.sub(r'\s+', ' ', split_own(t or '', floor=1)[0]).strip().lower()[:n]
 
 
-# ...the one read of a draft waiting on the owner's Send against their line on the chat since - only where no agent may take that line (owner_line)
-REREAD_SYSTEM = shipped.prompt('channels-reread')
-REREAD_WANT = {'type': 'object', 'properties': {'covered': {'type': 'string', 'enum': ['covered', 'partly', 'none']}, 'left': {'type': 'string'}},
-               'required': ['covered']}
-CHECK_IT = 'You wrote on the thread since - check the draft still fits.'
-
-
-def reread(store, tid, words: str, line: str, brain=None) -> tuple:
-    "(covered | partly | none | None when unread, left): a draft's `words` read against the owner's `line` since - one small model call, REREAD_SYSTEM."
-    from .llm import build_llm, ask_json
-    try:
-        b = brain or build_llm(store, job='judge', task_id=tid)
-        v = (ask_json(b, REREAD_SYSTEM, f"THE DRAFT:\n{words[:6000]}\n\nTHE OWNER'S LINE SINCE:\n{line[:2000]}", want=REREAD_WANT,
-                      need=('covered',)).data if b else None) or {}
-    except Exception as e: logger.debug(f'task {tid}: the draft was not re-read against the owner\'s line - {e}'); v = {}
-    if not isinstance(v, dict): return None, ''
-    return (v.get('covered') if v.get('covered') in ('covered', 'partly', 'none') else None), str(v.get('left') or '').strip()
-
-
-def reread_draft(store, tid, rv: dict, sent: dict, brain=None) -> str:
-    """A pending draft on a chat, re-read against the line the owner wrote there since (reread):
-    covered -> set aside (SET_ASIDE), partly -> its text cut to what is still unanswered (same recipient, same quote), none -> left as it is.
-    Unreadable, or no AI: the draft stays untouched and the task says CHECK_IT. Returns which it was."""
-    from .sessionrecord import NOTE_ACTOR
-    from .proposals import SET_ASIDE
-    from . import funnel
-    line, draft = ' '.join(str(sent.get('BodyText') or '').split())[:2000], str(rv.get('DraftText') or '').strip()
-    note = lambda t: tid and store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', t)
-    if not draft: return 'none'
-    who = _answered_who(store, rv)
-    got, left = reread(store, tid, draft, line, brain=brain)
-    if got == 'covered':
-        from .proposals import aside          # ...greyed where it stood, as every card his answer moved past (retire_draft_answered_elsewhere)
-        store.decide_review(rv['ReviewId'], 'superseded', None, 'you', SET_ASIDE, why=aside(store, rv, time.time(), {**sent, 'Own': True}))
-        if tid:
-            from . import verdicts
-            verdicts._settle_task_after_sent_reply(store, rv, 'you', True)
-        note(answered_line(store, rv))
-    elif got == 'partly' and left and store.update_review_draft(rv['ReviewId'], left, rv.get('RunId'), by=rv.get('DraftBy')):
-        note(f"You answered {who or 'them'} on part of it yourself - the draft now says only what is still open.")
-    elif got != 'none': got = 'unread'; note(CHECK_IT)
-    funnel.invalidate(); store._poke('feed-changed', 'task-changed', task_id=tid)
-    return got or 'unread'
-
-
-def _answered_who(store, rv) -> str:
-    m = store.get_message(rv.get('AnswersMid') or rv.get('MessageId')) or {}
-    return str(m.get('FromName') or '').strip() if m.get('FromName') != 'You' else ''
-
-
-def answered_line(store, rv) -> str:
-    """What the task says when the owner's own answer settled reply `rv` - ONE line for a chat and a mail alike, that never quotes his words
-    again (they stand on the chat's left, just above - general.shown_history) and never says a draft was removed: it stands greyed where it was."""
-    return f"You answered {_answered_who(store, rv) or 'them'} yourself - no new response needed."
-
-
 # ...A NEW EMAIL HAS NO THREAD UNTIL IT GOES (the Codex walk, 2026-11-22): the agent's draft to Gail, "Harbor signage budget", had no conversation,
 # and his own mail to Gail with that subject, sent from his mailbox, started one of its own - it joined no task, the draft stood "ready to send",
 # and Gail's reply on his thread was filed on an older task. The same letter is a fact of the two: the same subject (a Re:/Fwd: aside) to
@@ -1139,25 +1083,24 @@ def answered_drafts(store, tid, sent: dict) -> list:
 # action still required"). A second model read each waiting draft against the line and retired or cut it in the agent's name, and re-read a
 # working turn's closing words the same way - the agent itself heard the line only when something else woke it. Now a line on a chat where
 # the agent's draft waits, or while it works, wakes it to re-plan (ingest.thread_moved, own): it keeps, rewrites or withdraws its own card. A
-# line with neither stays context, heard on the next turn (events.py - the owner, 2026-11-08). The one read (reread_draft) is kept
-# only where no agent may take the line - a task no assistant works, or the owner's switch or a missing AI that lets none run
+# line with neither stays context, heard on the next turn (events.py - the owner, 2026-11-08). Where no agent may take the line (a task no
+# assistant works, his switch, no AI) the draft stands as it was, his to press or dismiss: no second model reads, cuts or retires it
 def owner_line(store, tid, msg: dict, mid, sent: dict) -> None:
     from . import ingest
     if ingest.is_ack(store, sent): return
     worded = [rv for rv in answered_drafts(store, tid, sent) if str(rv.get('DraftText') or '').strip()]
     if not worded and not ingest.live_agent(store, tid): return
-    if ingest.thread_moved(store, tid, msg, mid, None, 'router', own=True): return
-    for rv in worded: reread_draft(store, tid, rv, sent)
+    ingest.thread_moved(store, tid, msg, mid, None, 'router', own=True)
 
 
-def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict, later: bool = False) -> list:
+def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict) -> list:
     """Resolve reply drafts made obsolete by a reply the owner sent in the native app.
 
     A provider sync can land well after triage wrote its draft.  The draft belongs to the
     inbound message it was written against, so an owner line later on that same conversation
     is the missing verdict: the reply already went out.  Action approvals are deliberately
     excluded -- sending a chat line cannot approve an unrelated proposed action. On a chat a
-    worded draft is left to the task's agent (owner_line) - a taskless one re-read, on its own thread when `later`.
+    worded draft is left to the task's agent (owner_line) - a taskless one stands as it was, his to press.
     """
     # Taskuary's own "On it - I'll get back to you here." promises the answer; it is not one. Filed as the
     # owner's line (or echoed back as one on Teams), it retired the very draft it promised (2026-09-24, TQ-0731)
@@ -1173,10 +1116,6 @@ def retire_draft_answered_elsewhere(store, tid: int | None, sent: dict, later: b
     from .ingest import CHAT_CHANNELS
     if str(sent.get('Channel') or '').lower() in CHAT_CHANNELS:
         worded = [rv for rv in stale if str(rv.get('DraftText') or '').strip()]
-        if worded and not tid:          # ...a reply to filed chatter has no task, so no agent: the one read stands in
-            go = lambda: [reread_draft(store, tid, rv, sent) for rv in worded]
-            if later: threading.Thread(target=go, daemon=True, name=f'reread-draft-{tid}').start()
-            else: go()
         stale = [rv for rv in stale if rv not in worded]
         if not stale: return []
 

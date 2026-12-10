@@ -1262,7 +1262,7 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     'assistant_ai': '', 'assistant_model': '',
                     # which AI does each job (brainroute): auto = triage's judgement picks the model (the owner, 2026-11-06), fixed =
                     # the cards exactly as before; rules '' = the shipped ones
-                    'ai_route_mode': 'auto', 'ai_route_rules': '', 'ai_route_strong_cap': '', 'auto_ai_daily_calls': '1500',
+                    'ai_route_mode': 'auto', 'ai_route_rules': '', 'ai_route_strong_cap': '', 'auto_ai_daily_calls': '0',
                     # ...and an AI per level for the agents' work, and the backups for each level ({quick|normal|hard: {pick, model, backups}}) -
                     # blank = each card's own AI, and no backups but a coding pane's other CLIs (brainroute.backups)
                     'ai_route_brain_by_level': '',
@@ -6252,7 +6252,7 @@ class SQLiteStore:
                              'ORDER BY SentAt DESC, MessageId DESC LIMIT 1', (conv, after)) if conv and after else None
             if sent:
                 from .channels import retire_draft_answered_elsewhere
-                retire_draft_answered_elsewhere(self, fields.get('TaskId'), sent, later=True)   # a model read, never inside this write
+                retire_draft_answered_elsewhere(self, fields.get('TaskId'), sent)
         return rid
     def get_review(self, rid): return self._one('SELECT * FROM review WHERE ReviewId=?', (rid,))
     def card_reviews(self, where: str, args=()) -> list: return self._rows(f'{_REVIEW_ROW} WHERE {where}', args)

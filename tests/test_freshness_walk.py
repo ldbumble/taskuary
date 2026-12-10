@@ -10,12 +10,6 @@ from taskuary import channels, funnel, ingest, server
 from taskuary.store import MemoryStore
 
 
-def reads(covered, left=''):
-    "The chat road's one model read of the draft against the owner's line (channels.reread_draft), answered as `covered`."
-    return mock.patch.multiple('taskuary.llm', build_llm=mock.Mock(return_value=object()),
-                               ask_json=mock.Mock(return_value=mock.Mock(data={'covered': covered, 'left': left})))
-
-
 def stamp(seconds=0): return (datetime.now() + timedelta(seconds=seconds)).strftime('%Y-%m-%d %H:%M:%S')
 
 
@@ -144,13 +138,6 @@ class SupersedeTests(Base):
                                                  'from_name': 'Gail Moreno'}, llm=llm)
         self.assertEqual([(c.args[0], c.args[2:4]) for c in spawn.call_args_list], [(ingest.reply_to_agent, (tid, out['message_id']))])
 
-    def test_the_owners_external_answer_retires_the_draft(self):
-        tid, first, rid = teams_task(self.s)
-        sent = {'ConversationId': 'teams:robin', 'SentAt': stamp(), 'Channel': 'teams', 'BodyText': 'done, reset it'}
-        with reads('covered'): channels.owner_line(self.s, tid, {'channel': 'teams'}, None, sent)      # a reply task no agent works: the one read
-        rv = self.s.get_review(rid)
-        self.assertEqual(rv['Status'], 'superseded')
-
 
 if __name__ == '__main__':
     unittest.main()
@@ -173,9 +160,7 @@ class OurAcknowledgementIsNotAnAnswerTests(Base):
         self._ack(tid, ext='teams:echo')                              # the channel echoing it back, same words
         self.assertIsNone(wrapup.answered_elsewhere(self.s, self.s.get_message(first), tid))
 
-    def test_the_acknowledgement_never_retires_a_draft_but_a_real_answer_does(self):
+    def test_the_acknowledgement_never_retires_a_draft(self):
         tid, first, rid = teams_task(self.s)
         channels.retire_draft_answered_elsewhere(self.s, tid, self._ack(tid))
         self.assertEqual(self.s.get_review(rid)['Status'], 'pending')
-        with reads('covered'): channels.owner_line(self.s, tid, {'channel': 'teams'}, None, self._ack(tid, ext='teams:mine', text='done, reset it'))
-        self.assertEqual(self.s.get_review(rid)['Status'], 'superseded')

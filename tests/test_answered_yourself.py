@@ -11,7 +11,6 @@ needs-me count was wrong by however many things you had already dealt with.
 import unittest
 
 from taskuary.store import MemoryStore
-from test_freshness_walk import reads
 
 CONV = 'teams:19:priya'
 
@@ -164,9 +163,9 @@ class TheReplyHasToSurviveTheTrip(unittest.TestCase):
         self.assertTrue([c for c in s.list_comments(tid) if 'You replied' in c['Body']])
         self.assertEqual(sorted(x['FromName'] for x in _mail(s, tid)), ['Client', 'You'], 'his own outside reply still draws as his line')
 
-    def test_a_whatsapp_reply_retires_the_unused_draft_and_says_so(self):
-        """Tess answered in WhatsApp after Taskuary drafted a reply. Read against the draft, the line covers it: never leave the old
-        Approve button asking the owner to send a second answer (on a chat only when it covers it - the owner, 2026-11-09)."""
+    def test_a_whatsapp_line_over_a_draft_no_agent_works_leaves_it_his_and_asks_no_model(self):
+        """He answered Tess in WhatsApp after a reply was drafted, on a task no agent works. No second model reads the draft against his line
+        and retires or cuts it (core-strip, 2026-12-10): it stands as it was, his to press or dismiss."""
         from taskuary import concierge, general
         from taskuary.channels import ingest_own_message
         s = _store()
@@ -179,20 +178,14 @@ class TheReplyHasToSurviveTheTrip(unittest.TestCase):
         rid = s.add_review({'MessageId': mid, 'TaskId': tid, 'Kind': 'draft_reply',
                             'Status': 'pending', 'DraftText': 'Yes, my house.'})
 
-        with reads('covered'):
+        from unittest import mock
+        with mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('a side read')):
             ingest_own_message(s, {'external_id': 'wa-out', 'conversation_id': 'whatsapp:tess',
                                    'channel': 'whatsapp', 'source_name': 'Tess', 'sent_at': '2026-09-04 12:36:00',
                                    'body': 'yes'}, 'your line in this chat - kept for context')
 
-        self.assertEqual(s.get_review(rid)['Status'], 'superseded')
-        self.assertEqual(s.get_task(tid)['Status'], 'open')             # answered, and open for Mark done (2026-10-18)
-        self.assertEqual(_row(s, mid)['NeedsYou'], 0)
-        # ...said on the task it settled, never in the Assistant's conversation (the owner, 2026-10-06: the task being
-        # worked is the main thing there, nothing else)
-        # ...one line, never quoting the owner's words again - their line stands on the chat's left (the owner, 2026-11-09)
-        self.assertIn('You answered Tess yourself - no new response needed.', [c['Body'] for c in s.list_comments(tid)])
-        dock, _ = general.dock_task(s)
-        self.assertFalse([m for m in concierge.history(s, dock['TaskId']) if 'no new response needed' in (m.get('text') or '')])
+        self.assertEqual((s.get_review(rid)['Status'], s.get_review(rid)['DraftText']), ('pending', 'Yes, my house.'))
+        self.assertEqual(s.get_task(tid)['Status'], 'open')
 
     def test_a_draft_his_mailbox_reply_retired_stays_greyed_in_its_place_saying_he_answered(self):
         """The stress round, 2026-11-18 (invented people): a reply to Erin waited; the owner answered her from his mailbox. The sync retired

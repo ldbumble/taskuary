@@ -156,7 +156,7 @@ def refile(out) -> int:
     cx, n = sqlite3.connect(f"file:{Path(out, 'home', 'taskuary.db').resolve().as_posix()}?mode=ro", uri=True), 0
     for p in sorted(Path(out, 'scenarios').glob('h*.json')):
         sc, hit = jr(p), 0
-        ms = ([sc['origin']['message']] if sc['origin'].get('message') else []) + [m['message'] for m in sc['moves'] if m.get('do') == 'arrive' and m.get('message')]
+        ms = ([sc['origin']['message']] if sc['origin'].get('message') else []) + [m['message'] for m in sc['moves'] if m.get('do') == 'arrive' and m.get('message')] + list(sc.get('burst') or [])
         for m in ms:
             r = cx.execute('SELECT MessageId FROM message WHERE ExternalId=?', (m.get('external_id'),)).fetchone()
             if not r: continue
@@ -538,7 +538,7 @@ def filed_at_home(out, sc) -> bool:
 def not_replayed(sc, rd=None) -> list:
     "What of his history this replay could not give the app: a file of an arrival that is gone, an arrival that came with files and carries none."
     got, ms = [], [('his first arrival', sc['origin'].get('message'))] if sc.get('origin', {}).get('kind') != 'line' else []
-    ms += [(f'the arrival of move {i + 1}', m.get('message')) for i, m in enumerate(sc.get('moves') or []) if m.get('do') == 'arrive']
+    ms += [(f'the arrival of move {i + 1}', m.get('message')) for i, m in enumerate(sc.get('moves') or []) if m.get('do') == 'arrive'] + [(f'burst message {i + 1}', m) for i, m in enumerate(sc.get('burst') or [])]
     for what, m in ms:
         if not m: continue
         gone = [f['name'] for f in m.get('files') or [] if not Path(f.get('path') or '').exists()]
@@ -581,7 +581,9 @@ Files in this folder (read them - all of them that matter; LOOK at the screensho
                   `checks` (what plain code found: words under a waiting card, card sizes, duplicate writes, slow opens), `diverged` (his history
                   vs the replay), `must_pass` (failures he hit on his own app - each must not recur), `then` (his own app's outcome),
                   `speed` (every open/load and its slowest reads), `slow_log` (the server's slow-request lines: the cause of a wait),
-                  `unpressed_writes` (writes with no press behind them), `scenario` (the replay), `not_replayed` (what of his history the
+                  `unpressed_writes` (writes with no press behind them), `scenario` (the replay), `burst` (messages that came in at once,
+                  each with the task it landed on), `tasks` (every other task the walk opened from the rail and worked: its facts, checks
+                  and diverged, as the origin's - judge each as you judge the origin), `not_replayed` (what of his history the
                   replay could NOT give the app - never score the app for it), `speed_not_valid` (timings taken while the machine
                   was over 85% CPU - not the app's speed: never a finding)
   screens/*.png   screenshots at each step; screens/video-t*/sheet.png the recording's contact sheet (frames over time)
@@ -601,6 +603,15 @@ Answer ONLY with JSON: {"scores": {"done": n, "truth": n, "cards": n, "visuals":
 "must_pass": [{"check": "...", "passed": true|false, "why": "..."}],
 "findings": [{"axis": "...", "pillar": "...", "severity": "high|medium|low", "said": "<exact words or record>", "evidence": "<step/review/screen>",
 "source": "<path/to/file.py>", "root": "<cause in a few words>", "fix": "<the general fix at the source, one line>"}]}"""
+
+def others(rd: Path, road, ev, marks, cap) -> list:
+    "Every other task the walk drove (a burst's, opened from the rail): its facts as the origin's, bounded - what it was told is the origin's road's too."
+    got = []
+    for x in (ev.get('tasks') or {}).values():
+        fx = rw.facts(rd, road, x, marks, cap)
+        got.append({**{k: v for k, v in fx.items() if k != 'told'}, 'steps': fx['steps'][-60:], 'checks': rw.plain(x, fx['writes_caught']),
+                    'diverged': x.get('diverged'), 'shots': x.get('shots')})
+    return got
 
 JUDGE_MODEL, JUDGE_FALLBACK = os.environ.get('REALLOOP_MODEL') or 'fable', os.environ.get('REALLOOP_MODEL_2') or 'opus'     # ...the most capable model judges and fixes (the owner, 2026-12-08: "use the best models")
 
@@ -625,13 +636,15 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
                               'root': root, 'source': src, 'by': 'records'}]}
     f, nr = rw.facts(rd, road, ev, marks, cap), not_replayed(sc, rd)
     speed = timed(w.get('speed') or [], jr(rd / 'cpu.json', []) or [])
-    checks = rw.plain(ev, f['writes_caught']) + rw.refused(f) + rw.recorded(f, road) + rw.slow([x for x in speed if x.get('valid', True)])
+    tasks = others(rd, road, ev, marks, cap)
+    checks = rw.plain(ev, f['writes_caught']) + [c for x in tasks for c in x['checks']] + rw.refused(f) + rw.recorded(f, road) + rw.slow([x for x in speed if x.get('valid', True)])
     slow_log = [l for l in (rd / 'server.log').read_text(encoding='utf-8', errors='replace').splitlines() if re.search(r'slow|took \d', l)][-80:] if (rd / 'server.log').exists() else []
     # ...his press reaches the server on a review's own route: a write that came any other way had no press behind it
     unpressed = [x for x in cap if not re.match(r'(POST )?/api/reviews/\d+/', str(x.get('via') or '').split('?')[0].replace('POST ', ''))]
-    jw(rd / 'judge_in.json', {'repo': str(code), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was')}, 'road': road,
+    jw(rd / 'judge_in.json', {'repo': str(code), 'scenario': {k: sc.get(k) for k in ('id', 'from', 'cards', 'origin', 'moves', 'road_was', 'burst', 'approve')}, 'road': road,
                               'facts': f, 'checks': checks, 'diverged': ev.get('diverged'), 'must_pass': sc.get('must_pass'), 'then': sc.get('then'),
                               'speed': [x for x in speed if x.get('valid', True)], 'speed_not_valid': [x for x in speed if not x.get('valid', True)],
+                              'burst': ev.get('burst'), 'tasks': [{k: v for k, v in x.items() if k != 'checks'} for x in tasks],
                               'not_replayed': nr, 'slow_log': slow_log, 'unpressed_writes': unpressed, 'sent': [x for x in cap if x.get('sent')]})
     cmd = [shutil.which('claude') or 'claude', '-p', '--model', JUDGE_MODEL, '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob', '--add-dir', str(rd.resolve()), '--add-dir', str(code),
            '--no-session-persistence', '--output-format', 'json', '--max-budget-usd', str(budget)]
@@ -659,7 +672,7 @@ def judge(rd: Path, sc, road, budget=6.0, code=REPO) -> dict:
     nums = [v for v in sc_.values() if isinstance(v, (int, float))]
     out = {'scores': sc_, 'overall': min(nums) if len(nums) == len(AXES) else 0, 'summary': got.get('summary') or ('the judge did not answer: ' + (r.stderr or r.stdout)[-300:]),
            'must_pass': got.get('must_pass') or [], 'findings': fs, 'judge_cost': round(cost, 2), 'judge_model': cmd[cmd.index('--model') + 1], 'task': ev['task'], 'ran_on': marks.get('pick'), 'model': marks.get('model'),
-           'shots': ev.get('shots') or [], 'video': f"screens/video-t{ev['task']}", 'sent': len([x for x in cap if x.get('sent')]), 'caught': len([x for x in cap if not x.get('sent')])}
+           'shots': (ev.get('shots') or []) + [s for x in tasks for s in x.get('shots') or []], 'video': f"screens/video-t{ev['task']}", 'sent': len([x for x in cap if x.get('sent')]), 'caught': len([x for x in cap if not x.get('sent')])}
     jw(rd / 'judged.json', out); return out
 
 

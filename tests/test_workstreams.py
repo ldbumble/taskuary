@@ -408,7 +408,7 @@ def test_an_agents_own_tools_read_no_other_profiles_mail_thread_or_file(two, tmp
     """The red team, round 6: the wall stood at the shell's search alone. The agent's own tools - search_messages, read_message by any id,
     the thread a message of its own is on, read_attachment by any id - read another profile's mailbox. One check for a mail read
     (mailsearch.mine), asked by every door."""
-    from taskuary import agenttools, general
+    from taskuary import agenttools, general, presswait
     f, hb, nw, mine, theirs = _both(two)
     note = tmp_path / 'payroll.txt'; note.write_text('salaries: 1 2 3')
     aid = two.add_attachment({'MessageId': theirs, 'Name': 'payroll.txt', 'ContentType': 'text/plain', 'Path': str(note)})
@@ -419,7 +419,7 @@ def test_an_agents_own_tools_read_no_other_profiles_mail_thread_or_file(two, tmp
         with pytest.raises(ValueError) as e: agenttools.call(two, hb, name, args, {})
         assert 'Northwind' in str(e.value) and 'nothing was run' in str(e.value) and 'salaries' not in str(e.value)
         assert [json.loads(r['DraftText'])['action'] for r in pend()] == ['move_profile']          # never a flat no: the one card
-        held = agenttools.call(two, hb, name, args, {})                                             # ...and while it waits, every call waits
+        with mock.patch.object(presswait, 'HOLD_MAX', .2): held = agenttools.call(two, hb, name, args, {})   # ...and while it waits, every call waits
         assert 'waits for his press' in held and 'salaries' not in held and len(pend()) == 1
         two.decide_review(pend()[0]['ReviewId'], 'rejected', None, 'owner')
     read = agenttools.call(two, hb, 'read_message', {'id': mine}, {})

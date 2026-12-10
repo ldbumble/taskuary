@@ -504,6 +504,37 @@ def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box
     assert not [p for p in got['pending'] if p['kind'] == 'press'], got['pending']
 
 
+# A CLI LOG CUT MID-WAY AND READ AGAIN IS THE UNBROKEN READ (design-gaps 8): its rows were keyed by their place in the list and noted as written
+# in the process's memory BEFORE the write - a write that failed was never tried again, and a call had no name of its own.
+def _log_rows(s, tid): return [(r['Key'], r['Body'], r['State']) for r in s._rows("SELECT Key, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' ORDER BY Id", (tid,))]
+def _log_steps():
+    from taskuary import sessionrecord
+    st = {'out': []}
+    for e in ROADS['claude-log']: sessionrecord._claude_line(st, e)
+    return st['out']
+def test_a_cli_log_killed_mid_way_and_replayed_is_the_unbroken_run_and_a_call_is_keyed_by_its_own_id():
+    from taskuary import conversation
+    steps = _log_steps()
+    def run(kill, fail=False):
+        s = MemoryStore(); tid = s.create_task({'Title': 'Vendor totals', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner')
+        conversation.hear(s, tid, turn=True)
+        chatlog.steps_of(s, tid, 'sid1', steps[:2])
+        if kill: chatlog._feeds(s).clear()                       # ...the process went: what it had noted went with it
+        if fail:
+            real, n = chatlog.step, [0]
+            def once(*a, **k):
+                n[0] += 1
+                if n[0] == 1: raise RuntimeError('the database is locked')
+                return real(*a, **k)
+            with mock.patch.object(chatlog, 'step', once), pytest.raises(RuntimeError): chatlog.steps_of(s, tid, 'sid1', steps)
+        chatlog.steps_of(s, tid, 'sid1', steps)
+        return _log_rows(s, tid)
+    whole = run(False)
+    assert run(True) == whole, 'a log read again from its start wrote other rows'
+    assert run(False, fail=True) == whole, 'a step whose write failed was noted as written and never tried again'
+    assert [k for k, _b, _s in whole if k.startswith('s:sid1:call:')] == ['s:sid1:call:c1', 's:sid1:call:c2'], whole
+
+
 # THE SAME TURN, EVERY ROAD (the owner's addition to the redesign, 2026-11-19): the API agent once showed no steps and Codex "Ran a command".
 # One turn - a described command, a file written, an answer - fed as each road records it, reads the same at every level, general and coding.
 CMD, DESC, FILE = 'ls vendors', 'List the vendor files', 'totals.csv'

@@ -20,7 +20,7 @@ PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 def _api(s, tid, said, woken):
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)
     sess.send_prompt = lambda *a, **k: woken.append(a)          # ...a turn Taskuary would start after this one
-    try: sess._file(said, [], time.time())
+    try: sess._file(said, time.time())
     finally: sess.close()
     return sess.sid
 
@@ -92,6 +92,29 @@ def test_every_road_files_a_turns_end_the_same(shape):
     assert all(same(x) == same(runs['api']) for x in runs.values()), runs
     assert all((x['filed'] is not None) == (r == 'api') for r, x in runs.items()), 'only a chat files its words as its answer'
     assert not any(x['woken'] for x in runs.values()), f'a turn Taskuary started by itself: {runs}'
+
+
+# ITS WORDS ARE ITS ANSWER, AND NOTHING ELSE (design-gaps 5): a turn's end was parsed for marks - a question, a reply, an email - and each became
+# an ask or a card nobody raised by a call; a browser left on a password page raised a sign-in nobody asked for. ask_owner, hand_over and a
+# card's own call are the only ask roads: a turn that ends on such words, on such a page, raises nothing and reads done.
+MARKS = ('Shall I send it?\n[[TASKUARY-ASK]] Send it to Erin? | Yes | No\n\n[[TASKUARY-REPLY]]Hi Erin - Friday works.[[/TASKUARY-REPLY]]\n\n'
+         '[[TASKUARY-DRAFT slot=new to="erin@northwind.example" subject="Friday"]]Hi Erin - Friday works.[[/TASKUARY-DRAFT]]')
+@pytest.mark.parametrize('road', list(ROADS))
+def test_a_turn_ending_on_marker_text_or_a_password_page_raises_nothing_and_reads_done(road):
+    s = MemoryStore(); fx = Factory(s); tid = fx.task(title='Vendor review for Erin', kind='general', status='in_progress')
+    outputs.folder(tid).mkdir(parents=True, exist_ok=True)
+    woken, got, real = [], {}, turnend.file
+    def spy(*a, **k): got.update(real(*a, **k)); return got
+    with mock.patch.object(turnend, 'file', spy), mock.patch.object(general, 'is_dock', return_value=False), \
+         mock.patch.object(general, 'to_agent', lambda *a, **k: woken.append(a)), mock.patch('taskuary.signin.on_signin_page', return_value=True), \
+         mock.patch('taskuary.browserview.hand_over', side_effect=AssertionError('a sign-in nobody asked for')), \
+         mock.patch('taskuary.llm.build_llm', side_effect=AssertionError('no model reads how a turn ended')):
+        sid = ROADS[road](s, tid, MARKS, woken)
+    assert got['end'] == 'done' and not got['cards'], got
+    assert not [e for e in ws.events(s, tid, sid) if e['Kind'] == 'input_needed'], 'its words were read into a question'
+    assert not s.list_reviews('pending'), 'its words were read into a card'
+    assert not woken
+    assert 'TASKUARY' not in got['reply'] and 'Hi Erin - Friday works.' in got['reply'], got['reply']      # ...its words stay its words, the tags out
 
 
 @pytest.mark.parametrize('waits', [False, True], ids=['nothing waits', 'a step waits on him'])

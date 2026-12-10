@@ -116,7 +116,7 @@ class ADifferentAskGetsItsOwnAgent(unittest.TestCase):
         self.s = MemoryStore(); self.tid = mail(self.s, 'a', ASK, brain([]))['task_id']
 
     def test_a_follow_up_joins_the_task_the_agent_is_on(self):
-        with working(self.tid), mock.patch.object(ingest, 'pass_in_why', return_value='scripted'):
+        with working(self.tid), mock.patch.object(ingest, 'reach_why', return_value='scripted'):
             b = mail(self.s, 'b', 'Correction: it is April that double counts, not March.', brain([], new_job=None, refines=True),
                      at='2026-11-02 10:00:00')
         self.assertEqual(b['task_id'], self.tid); self.assertEqual(len(self.s.list_tasks()), 1)
@@ -154,13 +154,14 @@ class AContinuationJoinsTheAgentsTask(unittest.TestCase):
         s, seen, spawn = MemoryStore(), [], mock.Mock()
         tid = mail(s, 'a', 'Alex, please add cost centers 410 and 412 to the Riverbend staffing grid.', brain([], title='Add Riverbend cost centers'),
                    conv='AAQk-riverbend')['task_id']
-        with working(tid), mock.patch.object(ingest, 'pass_in_why', return_value=''):
+        from taskuary import general
+        with working(tid), mock.patch.object(ingest, 'reach_why', return_value=''), mock.patch.object(general, 'to_agent', return_value='told') as told:
             b = mail(s, 'b', 'Thanks - can you also add those two cost centers to the Riverbend draft forecast?',
                      brain(seen, new_job=None, checklist=['Add cost centers 410 and 412 to the draft forecast']),
                      at='2026-11-02 10:00:00', conv='AAQk-riverbend', spawn=spawn)
         self.assertEqual(seen[0][1]['thread_task']['agent_on_it']['state'], 'working', 'triage saw the agent on the thread task')
         self.assertEqual(b['task_id'], tid); self.assertEqual(len(s.list_tasks()), 1)
-        self.assertIn('_pass_coding', [c.args[0].__name__ for c in spawn.call_args_list], "the joined line is the agent's next turn")
+        self.assertEqual([c.args[1] for c in told.call_args_list], [tid], "the joined line is the agent's next turn, by the one road")
 
 
 if __name__ == '__main__':

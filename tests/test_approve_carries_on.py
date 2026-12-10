@@ -936,8 +936,8 @@ class TheChatMovedOn(unittest.TestCase):
         self.s.hold_review_edit(rid, {'text': 'Hi Gail - Thursday, as planned.'})
         mid = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-gail', 'Channel': 'email', 'Subject': 'RE: Deploy',
                                   'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
-        with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None),              mock.patch.object(ingest, '_pass_in', return_value=True) as passed_in:
-            self.assertTrue(ingest._carry_on(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage'))
+        with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(ingest, 'start_lifted', return_value=None),              mock.patch.object(general, 'to_agent', return_value='told') as passed_in:
+            self.assertTrue(ingest.thread_moved(self.s, self.tid, {'channel': 'email'}, mid, {'intent': 'task'}, 'triage'), 'owed to its agent, heard once the card is settled')
         r = self.s.get_review(rid)
         self.assertEqual(r['Status'], 'pending', 'the reply still waits for his press')
         self.assertIn('Thursday, as planned', r.get('OwnerEdit') or '', 'his edit is kept on it')

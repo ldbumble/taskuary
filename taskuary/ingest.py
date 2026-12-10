@@ -2725,9 +2725,11 @@ def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, ow
     from . import chatlog, general
     t = store.get_task(tid) or {}
     if t.get('Status') in ('done', 'dropped'): return False
-    if not own and asked(store, tid): return True
+    if not own and asked(store, tid): return bool(worked(store, tid))      # ...owed to the agent whose card or question it is; with no agent, nobody has it
     if not own and (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
-    if (q := store.get_dispatch(tid)) and not q.get('Turn'): return False       # a start still queued opens on the task with every message on it
+    # ...a start still queued opens on the task with every message on it - one the queue is running now hands it over by this road (hand_unheard)
+    from . import blackboard
+    if (q := store.get_dispatch(tid)) and not q.get('Turn') and tid not in blackboard._STARTING: return False
     if not worked(store, tid): return False if own else bool(first_agent(store, tid, msg, mid, follow, actor))
     if not _reach(store, tid, msg, mid, follow, own, vouched): return False
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})

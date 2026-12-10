@@ -311,8 +311,12 @@ def test_trust_pressed_twice_hands_the_waiting_line_over_once(monkeypatch):
     handed the same thread over again: the agent was told the stranger's mail twice. A press that changes nothing starts nothing."""
     from taskuary import ingest
     s, t = _held_with_line(monkeypatch); got, go = [], threading.Event()
+    from types import SimpleNamespace
+    from taskuary import general, workerstate as ws
+    # ...the first press's hand-over, its turn still on its way, by the one road (general.to_agent)
+    ses = SimpleNamespace(sid='s1', alive=True, busy=False, task_id=t, send_prompt=lambda *a, **k: (got.append(a), go.wait(5)))
     monkeypatch.setattr(ingest, 'live_agent', lambda *a: 'general')
-    monkeypatch.setattr(ingest, '_replan_pass', lambda *a: (got.append(a), go.wait(5)))       # ...the first press's pass, still on its way
+    monkeypatch.setattr(general, 'session_for', lambda *a: ses); monkeypatch.setattr(ws, '_live', lambda *a: ses)
     c = TestClient(server.app)
     try:
         assert c.post(f'/api/tasks/{t}/trust').json()['started'] == 'handed'

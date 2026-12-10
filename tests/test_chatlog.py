@@ -475,16 +475,16 @@ def test_a_coding_agents_hand_over_is_at_work_from_the_hand_over_until_its_pass_
     """The same press on a coding task: its mail went to the agent by the waiting room, and only a general agent's hand-over read as at work -
     the chat hid the turn starting under his Trust until the CLI heard it."""
     import threading
-    from taskuary import general, ingest
-    s, tid = world('coding')
-    go, done = threading.Event(), threading.Event()
-    def slow(*a, **k): go.wait(10); done.set()
-    with mock.patch.object(general, 'to_agent', side_effect=slow), mock.patch.object(ingest, '_typing_turn'):
-        ingest._spawn(ingest._replan_pass, s, tid, {'message_id': 7}, 'Ray Colton wrote again about the ledger')
-        assert general.starting(s, tid), 'at work from the hand-over'
+    from taskuary import general, waitroom
+    s, tid = world('coding'); s.add_transcript(tid, 'run0', 'it worked the ledger here before')
+    go, at, done = threading.Event(), threading.Event(), threading.Event()
+    def slow(*a, **k): at.set(); go.wait(10); done.set()
+    with mock.patch.object(waitroom, 'add', side_effect=slow):               # ...by the one road (general.to_agent), the waiting room's hand-over slow
+        threading.Thread(target=general.to_agent, args=(s, tid, 'Ray Colton wrote again about the ledger', 'router'), kwargs={'event': True}, daemon=True).start()
+        assert at.wait(10) and general.starting(s, tid), 'at work from the hand-over'
         go.set(); assert done.wait(10)
         until(lambda: not general.starting(s, tid), 5)
-    assert not general.starting(s, tid) and not ingest._TYPING.get(tid), 'and no longer once its pass is through'
+    assert not general.starting(s, tid), 'and no longer once its pass is through'
 
 
 def test_a_note_of_what_he_did_stands_in_the_chat_at_its_moment_never_by_the_box():

@@ -297,7 +297,7 @@ def Chat(s, tid, busy=False):
     ses = mock.Mock(busy=busy, alive=True, sid='sid1', turns=[], task_id=tid)
     def turn(text, **kw):
         told, upto = events.take(s, tid)
-        ses.turns.append(told); events.commit(s, tid, upto)
+        ses.turns.append('\n\n'.join(x for x in (text, told) if x)); events.commit(s, tid, upto)
     ses.steer.return_value, ses.send_prompt.side_effect = False, turn
     return ses
 

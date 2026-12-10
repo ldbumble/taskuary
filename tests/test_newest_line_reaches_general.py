@@ -39,7 +39,7 @@ def store():
 
 def ingested(s, m, intent='task'):
     with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True), \
-         mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+         mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli', 'label': 'Claude Code', 'model': ''}]):
         out = ingest_message(s, m, llm=lambda sy, u, **k: json.dumps({'intent': intent, 'kind': 'general', 'why': 'w', 'asks_owner': True}))
     return out, spawn.call_args_list
 
@@ -79,21 +79,25 @@ class NextTurn(unittest.TestCase):
         self.addCleanup(turnend._BEHIND.clear)       # a carry-on marks its task opening until its turn runs; a test that only routes leaves it
 
     def carried_on(self, s, tid):
-        _out, spawned = ingested(s, mail(**AGAIN))
-        (fn, *args), _kw = spawned[-1]
-        self.assertEqual(fn.__name__, '_continue_general')
-        fn(*args)
+        "The new mail comes in: by the one road (ingest.thread_moved -> general.to_agent) its agent is woken, and the brain has the turn."
+        from tests.waiting import until
+        n = len(self.brain.calls)
+        ingested(s, mail(**AGAIN))
         self.addCleanup(ended, tid)
+        self.assertTrue(until(lambda: len(self.brain.calls) > n and not getattr(general.session_for(tid), 'busy', True), 10), 'the turn it woke reached the brain')
+
+    def shown_mail(self, s, tid):
+        "Each mail the chat's history draws, in its sender's words: [(who, words)], in order."
+        return [(x['who'], x['words']) for m in general.shown_history(s, tid) for x in m.get('mail') or []]
 
     def test_a_stopped_conversation_resumed_on_its_cli_is_handed_the_new_ask_as_its_turn(self):
         s = store(); tid = worked(s)
         self.carried_on(s, tid)
         self.assertEqual(general.session_for(tid).cli_sid, 'cli-conv-1')        # its own CLI conversation, so the turn is all it is told
         self.assertIn(ASK, self.brain.turn)
-        self.assertLess(self.brain.turn.index(ASK), self.brain.turn.index(ingest.CARRY_ON_PROMPT))   # the news leads, the carry-on line follows
+        self.assertEqual(self.brain.turn.count(ASK), 1)                         # ...once: from the task's events, no second copy composed
         self.assertNotIn('the owner says', self.brain.turn)                    # Taskuary's words, never put in the owner's mouth
-        brief = [c for c in s.list_comments(tid, internal=True) if general.is_brief(c)][-1]
-        self.assertIn(ASK, brief['Body'])                                       # ...and the chat shows the line it was handed
+        self.assertIn(('Gail Moreno', ASK), self.shown_mail(s, tid))            # ...and the chat shows the mail it was handed
 
     def test_a_stopped_conversation_with_no_cli_to_resume_reads_it_too(self):
         s = store(); tid = worked(s, resumable=False)
@@ -102,19 +106,16 @@ class NextTurn(unittest.TestCase):
 
     def test_a_line_the_news_read_missed_is_still_the_turn(self):
         s = store(); tid = worked(s)
-        _out, spawned = ingested(s, mail(**AGAIN))
-        (_fn, st, t, msg, mid), _kw = spawned[-1]
         with mock.patch.object(continuity, 'mail_since', return_value=[]):     # its last turn stamped after the line came in
-            turn = ingest.carry_on_turn(st, t, msg, mid)
-        self.assertIn(ASK, turn)
+            self.carried_on(s, tid)
+        self.assertIn(ASK, self.brain.turn)
 
     def test_a_live_conversation_is_handed_the_new_ask(self):
         s = store(); tid = worked(s)
         general.start_session(s, tid, actor='router')
-        self.addCleanup(ended, tid)
-        ingest._pass_general(s, tid, {**mail(**AGAIN), 'message_id': 9})
+        self.carried_on(s, tid)
         self.assertIn(ASK, self.brain.turn)
-        self.assertTrue(any(general.is_brief(c) and ASK in c['Body'] for c in s.list_comments(tid, internal=True)))
+        self.assertIn(('Gail Moreno', ASK), self.shown_mail(s, tid))
 
     def test_the_pane_shows_the_new_mail_in_its_senders_words(self):
         "The overnight run, 2026-11-03: the second mail of a thread was readable only inside the folded 'Taskuary's instructions'."
@@ -122,12 +123,11 @@ class NextTurn(unittest.TestCase):
         before_first_turn(s, tid)
         self.carried_on(s, tid)
         shown = general.shown_history(s, tid)
-        first, carried = [m for m in shown if m.get('brief')][0], [m for m in shown if m.get('brief')][-1]
+        first = [m for m in shown if m.get('brief')][0]
         # ...and the opening brief carries the mail that started the task (the owner, 2026-11-05: "the inputs on right ... email came in
-        # from x and was sent to agent"): the chat opens on it, the carried-on brief has only what came after
+        # from x and was sent to agent"): the chat opens on it, and the new mail stands once, after it, in its sender's words
         self.assertNotIn(ASK, [x['words'] for x in first.get('mail') or []])
-        self.assertEqual([(x['who'], x['words']) for x in carried['mail']], [('Gail Moreno', ASK)])
-        self.assertEqual([m['content'] for m in shown], [m['content'] for m in general.history(s, tid)])      # the turns themselves unchanged
+        self.assertEqual([x for x in self.shown_mail(s, tid) if x[1] == ASK], [('Gail Moreno', ASK)])
 
     def test_a_mail_read_in_while_the_agent_worked_shows_on_the_turn_it_joined(self):
         "Stored at 18:03, mid-turn, it waited for triage and was put on the task after the 18:05 answer - the turn it carried on is its."
@@ -135,14 +135,7 @@ class NextTurn(unittest.TestCase):
         before_first_turn(s, tid)
         self.carried_on(s, tid)
         s._exec("UPDATE message SET CreatedAt='2026-11-02 18:03' WHERE TaskId=? AND BodyText=?", (tid, ASK))
-        self.assertEqual([x['words'] for x in general.shown_history(s, tid)[-1]['mail']], [ASK])
-
-    def test_the_live_pane_shows_the_passed_in_mail_too(self):
-        s = store(); tid = worked(s)
-        general.start_session(s, tid, actor='router')
-        self.addCleanup(ended, tid)
-        ingest._pass_general(s, tid, {**mail(**AGAIN), 'message_id': 9})
-        self.assertEqual([x['who'] for x in general.shown_history(s, tid)[-1]['mail']], ['Gail Moreno'])
+        self.assertEqual([x for x in self.shown_mail(s, tid) if x[1] == ASK], [('Gail Moreno', ASK)])
 
     def test_a_reply_task_agent_reads_the_new_ask_among_its_sources(self):
         s = store()

@@ -326,8 +326,11 @@ class CheckBackTests(unittest.TestCase):
         prompts = []
         with mock.patch.object(type(sess), 'send_prompt', lambda self, text, **k: prompts.append((text, k))):
             checkback.set_check(s, tid, 'in 1 hour', 'the payment to Payworth cleared')
-            with mock.patch.object(general, 'session_for', return_value=sess):
+            from taskuary import workerstate as ws
+            from tests.waiting import until
+            with mock.patch.object(general, 'session_for', return_value=sess), mock.patch.object(ws, '_live', return_value=sess):
                 checkback.due(s, datetime.now() + timedelta(hours=2), spawn=lambda fn, *a: fn(*a))
+                until(lambda: prompts, 5)                 # ...by the one road (general.to_agent): its turn begins on a thread of its own
         self.assertEqual(len(prompts), 1); self.assertTrue(prompts[0][1].get('brief'))
         self.assertIn('the payment to Payworth cleared', prompts[0][0]); self.assertTrue(prompts[0][0].startswith('TASKUARY: the check-back'))
 

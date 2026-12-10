@@ -273,12 +273,12 @@ class FiledNewsSurfacesTests(unittest.TestCase):
     def test_a_line_joined_to_an_open_task_is_sent_to_its_agent(self):
         "...and the task's agent is the one that reads it: woken with the line, the road any line that joins its task takes (thread_moved)."
         from taskuary import general
-        with mock.patch.object(general, 'history', return_value=[{'role': 'assistant'}]), mock.patch.object(ingest, 'wake_why', return_value=''),              mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(ingest, '_spawn') as spawn:     # an agent that may run
+        with mock.patch.object(general, 'history', return_value=[{'role': 'assistant'}]), mock.patch.object(ingest, 'reach_why', return_value=''), mock.patch.object(general, 'to_agent', return_value='told') as told,              mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(ingest, '_spawn') as spawn:     # an agent that may run
             back = ingest.ingest_message(self.s, {'external_id': 't2', 'channel': 'teams', 'from_email': 'erin@northwind.example', 'from_name': 'Erin Blake',
                                                   'conversation_id': 'room-1', 'subject': '', 'body': 'fyi I am out on Friday',
                                                   'sent_at': '2026-09-25 09:00:00'}, llm=self.joins('Erin is out Friday'))
         self.assertEqual(back['status'], 'filed')
-        self.assertTrue([c for c in spawn.call_args_list if c[0][0].__name__.startswith('_replan')], spawn.call_args_list)
+        self.assertEqual([c.args[1] for c in told.call_args_list], [self.tid])
         self.assertEqual(self.rows_of(back['message_id']), ([], []))
 
     def test_a_reply_joined_to_an_open_email_tasks_thread_has_no_row_of_its_own(self):

@@ -103,6 +103,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
+                if kind in INPUTS: settle_rows(store, tid)      # ...his line that passes a card writes `passed` on its row, in the line's own write
     # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
     # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good
     if moved: _poke(store, tid)
@@ -1630,6 +1631,7 @@ def settle_rows(store, tid: int) -> None:
     with store.lock:
         cs = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),)).fetchall()
         if not cs: return
+        from . import cardrow
         from .proposals import written_past
         past = written_past(store, int(tid))
         for c in cs:
@@ -1637,7 +1639,10 @@ def settle_rows(store, tid: int) -> None:
             rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
             if not rs or b.get('step') is not None: continue
             live = [r for r in rs if r['Status'] == 'pending']
-            st = 'passed' if live and all(r['ReviewId'] in past for r in live) else None if live else _card_of(rs[0], rs)['status']
+            # ...passed by his line: said on the row in the line's own write - but one a call waits at is that call's to hear, with his words, as
+            # the line's own road lets it go (general.take_line)
+            st = 'passed' if live and all(r['ReviewId'] in past for r in live) and not (c['Held'] == 'waits' and c['Boot'] == cardrow.BOOT[0]) \
+                else None if live else _card_of(rs[0], rs)['status']
             if st and st != 'pending' and _update(store, tid, dict(c), st, {}): store.cx.commit()
 
 
@@ -1655,9 +1660,13 @@ def raise_card(store, tid: int, rid, rids=None) -> bool:
         if cardrow.waiting(store, tid) or _row(store, tid, f'r:{int(rid)}'): return False
         by = {r['ReviewId']: r for r in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(rs))})", rs)} if (rs := [int(x) for x in rids or [rid]]) else {}
         if not (rv := by.get(int(rid))) or rv['Status'] != 'pending' or not cardqueue.in_line(rv): return False
-        t = turnend.opened_(store, tid)[0]
+        t, tb = turnend.opened_(store, tid)
         token = '"wait"' in str(rv.get('DraftText') or '')
         call = _call_of(store, t['Id'], token) if t else None
+        # ...A CALL REPORTED IN THE ROW ITS TURN ENDED IN, the card raised in the row that turn goes on in (`cont`): the call's step goes on
+        # with it - the card stands after its own call, in one row (no input stands between the two, so nothing changes places)
+        if t and not call and (p := _row(store, tid, str(tb.get('cont') or ''))) and (call := _call_of(store, p['Id'], token)):
+            store.cx.execute('UPDATE chatlog SET Parent=?, Rev=Rev+1 WHERE TaskId=? AND Key=?', (t['Id'], tid, call))
         put(store, tid, 'card', f'r:{int(rid)}', {**_bare(_card_of(rv, by.values())), 'rids': rs, 'call': call, 'after': call or (t and _last_step(store, t['Id'])),
                                                  **({'token': True} if token else {})}, parent=t and t['Id'], state='pending', src=f'review:{int(rid)}')
         cardrow.raised(store, tid, int(rid), call)

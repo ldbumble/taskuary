@@ -5935,6 +5935,9 @@ class SQLiteStore:
             from . import chatlog                    # ...a line of his filed with no name to hear it by: his line where it is filed
             chatlog.opener(self, task_id, his=True)  # ...under what made the task, where it opens it
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
+        if task_id and actor_type != 'assistant_agent':
+            from . import chatlog
+            chatlog.settle_rows(self, task_id)       # ...a line that moves the chat past a card says so on the card's row, in this write
         return cid
     def add_comment_once(self, task_id, actor, actor_type, body, files=None):
         """Append a turn unless it is already the last turn on this task.

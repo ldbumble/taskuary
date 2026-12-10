@@ -560,17 +560,12 @@ def test_a_file_not_taken_says_whether_it_is_missing_or_kept_out_and_a_bare_name
     assert 'there is no file at' in said and 'guess.md' in said and 'full path' in said and 'may read' not in said, said
     with mock.patch('taskuary.agentchannels.cwd_of', return_value=str(repo)):          # ...the checkout its session works in
         assert [f['name'] for f in agenttools.attached(s, tid, ['rounding.md'])] == ['rounding.md']
-    # ...A FILE OF HIS OUTSIDE THE TASK'S FOLDERS IS READ, This computer on or off (the owner, 2026-12-10: a read is never a card) - and one a
-    # rule keeps out, a sign-in's place, says that rule
-    from taskuary import config, readgate
-    s.set_setting(presspolicy.THIS_COMPUTER, '0', 'owner')
+    s.set_setting(presspolicy.THIS_COMPUTER, '0', 'owner')                             # ...and one a rule keeps out says that rule
     home = Path(tempfile.mkdtemp(dir=Path.home())); (home / 'rounding.md').write_text('half up', encoding='utf-8')     # ...outside every open place
-    try: assert [f['name'] for f in agenttools.attached(s, tid, [str(home / 'rounding.md')])] == ['rounding.md']
-    finally: shutil.rmtree(home, True)
-    config.home().mkdir(parents=True, exist_ok=True); (config.home() / 'config.toml').touch()
-    try: agenttools.attached(s, tid, [str(config.home() / 'config.toml')]); said = 'taken'
+    try: agenttools.attached(s, tid, [str(home / 'rounding.md')]); said = 'taken'
     except ValueError as e: said = str(e)
-    assert readgate.NEVER in said and 'no file at' not in said, said
+    finally: shutil.rmtree(home, True)
+    assert 'This computer' in said and 'no file at' not in said, said
     shutil.rmtree(outputs.folder(tid), True)
 
 

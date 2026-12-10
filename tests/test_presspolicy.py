@@ -89,7 +89,7 @@ def test_this_computer_unread_keeps_agents_in_their_folders():
     """The gates' review: a store that raised on reading the switch was read as ON - an agent could work anywhere because a setting failed."""
     class Broken:
         def get_setting(self, k): raise RuntimeError('database is locked')
-    assert pp.this_computer(Broken()) is False and pp.outside(Broken(), 'write_local') == 'outside_folders'
+    assert pp.this_computer(Broken()) is False and pp.outside(Broken(), 'read') == 'outside_folders'
 
 
 # ── THE OWNER'S EXAMPLES, THROUGH THE REAL CLASSIFIERS (2026-11-30): each road reads the step, the rulebook says what waits ──────────
@@ -226,10 +226,9 @@ def test_the_rows_this_computer_shows_are_the_rulebooks():
     assert all(r['why'] == pp.why(k) and r['outcome'] == pp.outcome(k) for k, r in rows.items())
 
 
-# THIS COMPUTER (the owner, 2026-12-01: "card for local machine where you can turn off ... but on by default"): on, a write outside the task's
-# folders runs; off, it is his card. A READ IS NEVER A CARD, ON OR OFF (the owner, 2026-12-10: the same agent alone in a terminal found his file
-# outside the task's folder, and Taskuary's stood at a card to read it). Secrets are never either way, and a file of his written over waits either way
-def test_a_read_anywhere_runs_this_computer_on_or_off_and_off_keeps_their_writes_in_their_folders(tmp_path):
+# THIS COMPUTER (the owner, 2026-12-01: "card for local machine where you can turn off ... but on by default"): on, a read or a write outside the
+# task's folders runs; off, it is his card. Secrets are never either way, and a file of his written over waits either way
+def test_this_computer_on_by_default_lets_agents_read_anywhere_and_off_keeps_them_in_their_folders(tmp_path):
     from taskuary import readgate
     from taskuary.store import MemoryStore
     s = MemoryStore()
@@ -239,16 +238,8 @@ def test_a_read_anywhere_runs_this_computer_on_or_off_and_off_keeps_their_writes
     assert pp.this_computer(s) and readgate.judge(s, tid, [f], str(work)) == ([], ''), 'on by default: a read anywhere runs'
     assert readgate.judge(s, tid, [f], str(work), write=True) == ([], ''), 'and a new file written there'
     s.set_setting(pp.THIS_COMPUTER, '0', 'owner')
-    held, never = readgate.judge(s, tid, [f], str(work), write=True)
+    held, never = readgate.judge(s, tid, [f], str(work))
     assert not never and [a['kind'] for a in held] == ['outside_folders'] and held[0]['folder'], held
-    # ...off: his file is still read, by a file tool, a listing, a path in a line and one only the run can give - on every road's one judge
-    assert readgate.judge(s, tid, [f], str(work)) == ([], ''), 'off: a read of his file outside the task folder is not held'
-    assert readgate.judge(s, tid, readgate.listed(['C:/Users/alex/Documents']), str(work)) == ([], ''), 'nor a listing of his folder'
-    assert readgate.judge(s, tid, [None], str(work), unread=['$f']) == ([], ''), 'nor a read at a path only the run can give'
-    for line in ('cat ~/Documents/q3-budget.csv', "find ~/Documents -iname '*budget*'", 'ls ~/Documents | head -5'):
-        assert readgate.of_command(s, tid, line, str(work)) == ([], ''), line
-    assert [a['kind'] for a in readgate.of_command(s, tid, 'echo 4 > ~/Documents/q3-budget.csv', str(work))[0]] == ['outside_folders'], 'a write there waits as before'
-    never = readgate.judge(s, tid, [str(__import__('taskuary.config', fromlist=['home']).home() / 'config.toml')], str(work))[1]
-    assert never == readgate.NEVER, 'and the never-list is shut either way'
+    assert [a['kind'] for a in readgate.judge(s, tid, [f], str(work), write=True)[0]] == ['outside_folders']
     s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
     assert readgate.judge(s, tid, [f], str(work)) == ([], '')

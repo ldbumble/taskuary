@@ -1,7 +1,6 @@
 // THIS COMPUTER (the owner, 2026-12-01: "we should have card for local machine where you can turn off so it can't access correct but on by
 // default no?"): one switch the one rulebook reads (presspolicy.THIS_COMPUTER), saved as it is flipped. On, agents read anything on this
-// computer and work in their task's folders; off, a write outside the task's folders is his card - a read never is (the owner, 2026-12-10;
-// readgate.judge). Where sign-ins and keys are kept is
+// computer and work in their task's folders; off, a read or a write outside the task's folders is his card. Where sign-ins and keys are kept is
 // never read either way, and what the one rulebook holds (presspolicy.rows, /api/rulebook) waits for his press either way - drawn from it.
 import React, { useEffect, useState } from "react";
 import { Alert, Box, Switch, Typography } from "@mui/material";
@@ -14,7 +13,7 @@ export const thisComputerOn = (v) => !["0", "false", "off", "no"].includes(Strin
 export const readThisComputer = () => api.get("/api/settings").then(({ data }) =>
   thisComputerOn((data?.data || []).find((r) => r.Name === THIS_COMPUTER)?.Value));
 export const thisComputerDesc = (on) => (on ? "On - agents may read anything on this computer and work in their task's folders"
-  : "Off - agents write only in their task's own folders; a write outside them asks you first");
+  : "Off - agents stay in their task's own folders; anything outside them asks you first");
 
 export default function ThisComputer({ onBack, onChanged }) {
   const [on, setOn] = useState(null), [err, setErr] = useState(""), [rules, setRules] = useState([]);
@@ -34,7 +33,7 @@ export default function ThisComputer({ onBack, onChanged }) {
       <Switch data-tq-this-computer-on="" checked={on !== false} disabled={on === null} onChange={(e) => flip(e.target.checked)} />
     </Box>
     <Typography variant="body2" sx={{ color: DIM, lineHeight: 1.55 }}>
-      Off, agents write only in their task's own folders: writing anywhere else asks you first, and reading never does. Either way, everything else an agent runs -
+      Off, agents stay in their task's own folders: reading or writing anywhere else asks you first. Either way, everything else an agent runs -
       a build, an install, a test, a script, a fetch - runs with no card, except what is listed here.</Typography>
     {[["press", "Waits for your press"], ["never", "Never, even with your yes"]].map(([o, head]) => !!said(o).length &&
       <Box key={o} component="table" data-tq-rulebook={o} sx={{ mt: 2, borderCollapse: "collapse", fontSize: 13, color: INK }}>

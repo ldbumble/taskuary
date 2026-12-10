@@ -703,7 +703,7 @@ def trusted(store, cwd: str, todo: list) -> str:
 
 
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),
-          argv: list = None, waits: bool = False, hold: bool = False) -> dict:
+          argv: list = None, waits: bool = False, hold: bool = False, steps: list = None) -> dict:
     """The hook's answer for one shell command: {} lets it run; else it is his one card - never the CLI's own prompt in a pane (the owner,
     2026-11-30: every ask is his card, on every road) - and a refusal says so where the call cannot wait (`waits`). ONE step holds the whole command - the line is the agent's, and half of it is not what it asked.
     `about`: the agent's own words for the call (a CLI's shell tool takes a `description`) - the card leads with them (the owner, 2026-11-09)
@@ -711,8 +711,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     `argv`: the call as the brain's own tool made it, where it gave a list (Codex) - replayed as it is on Approve (replay).
     `waits`: the road that made the call holds it at the call for his press (presswait) - the answer then carries the card's `wait` token,
     and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then).
-    `hold`: the agent asked it run as him (command_for) - his card whatever the rulebook lets run, since only his press runs it as him."""
-    o, todo = pp.decide((acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
+    `hold`: the agent asked it run as him (command_for) - his card whatever the rulebook lets run, since only his press runs it as him.
+    `steps`: the line's steps as the gate's sequence already read them (gate.judged) - never read twice."""
+    o, todo = pp.decide((steps if steps is not None else acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
     if o == pp.RUN and not hold: return walled(store, tid, cmd, cwd)
     from . import gate
     if o == pp.NEVER: return _deny(gate.wall(*pp.wall_of(todo)))

@@ -1169,3 +1169,16 @@ def test_a_held_call_is_read_by_the_gates_sequence_once():
         assert answer == gate.HELD and 'push' in why, (answer, why)
         assert seen == ['git push origin main'], seen
         assert gate.check(s, tid, 'sid1', 'ls') == {} and seen[1:] == ['ls'], 'the hook road reads its call by the same one'
+
+
+def test_a_held_calls_grammar_is_parsed_once():
+    "gate.judged read the line's steps, then shellgate.check parsed the same line again to file its card: the steps read are the steps filed."
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    seen, real = [], shellgate.acts
+    def acts(*a, **k): seen.append(a[0]); return real(*a, **k)
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(shellgate, 'acts', acts):
+        tc = {'toolCallId': 'c1', 'kind': 'execute', 'title': 'git push origin main', 'rawInput': {'command': 'git push origin main', 'cwd': HERE}}
+        assert gate.tool_call(tc, {'store': s, 'task_id': tid, 'cli': 'claude', 'cwd': HERE, 'sid': 'sid1'})[0] == gate.HELD
+        assert seen == ['git push origin main'], seen
+    assert len(s.list_reviews('pending')) == 1, 'and the steps read are the one card filed'

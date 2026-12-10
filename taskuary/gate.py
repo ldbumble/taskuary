@@ -75,7 +75,7 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces)
     if no: return deny(no)
     if pp.decide([*reads, *out_, *acts])[0] == pp.RUN: return shellgate.walled(store, tid, cmd, cwd)
-    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits)
+    return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts)
 
 
 def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False) -> tuple:

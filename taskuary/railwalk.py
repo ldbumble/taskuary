@@ -281,23 +281,11 @@ def state(store) -> dict:
     """This seat's walk (3.3): the row on screen, kept even after that row has left the rail."""
     try: st = json.loads(store.get_setting(_key()) or 'null')
     except (ValueError, TypeError): st = None
-    if (not isinstance(st, dict) or st.get('v') != 1) and seat(): st = _blank()
-    elif not isinstance(st, dict) or st.get('v') != 1:
-        st = _blank()
-        # ...the table the old walk left (concierge's assistant_current:<dock>), read through once: a restart onto this build keeps it
-        try:
-            from . import general
-            dock = general.dock_task(store, 'owner')[0]['TaskId']
-            old = str(store.get_setting(f'assistant_current:{dock}') or '')
-            if old: st['on'], st['members'], st['_legacy'] = old, members_of(old), dock
-        except Exception as e: logger.debug(f'railwalk: no old table to read through - {e}')
+    if not isinstance(st, dict) or st.get('v') != 1: st = _blank()
     return st
 
 
 def _write(store, st: dict):
-    dock = st.pop('_legacy', None)
-    if dock is not None:                              # the old table, read through once: its settings go with this first write
-        for k in (f'assistant_current:{dock}', f'assistant_current_closed:{dock}'): store.set_setting(k, '', 'system')
     places = st.get('places') or {}
     if len(places) > PLACES: st['places'] = dict(list(places.items())[-PLACES:])
     store.set_setting(_key(), json.dumps(st, default=str), 'system')

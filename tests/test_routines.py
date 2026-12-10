@@ -464,7 +464,7 @@ class SkillOnTheCard(unittest.TestCase):
     def test_a_routine_whose_skill_is_not_his_yet_is_one_card_holding_both_and_his_press_saves_both_as_shown(self):
         from taskuary import skills, skillshare, verdicts
         got = self.ask()
-        self.assertTrue(got['ok'], got)
+        self.assertTrue(got.get('review'), got)
         [row] = self.cards()                                          # ...ONE card - never a skill card, then a routine card
         p = json.loads(row['DraftText'])
         self.assertEqual((p['action'], p['skill'], p['adds_skill']['slug']), ('save_routine', 'user-review', 'user-review'))
@@ -491,7 +491,7 @@ class SkillOnTheCard(unittest.TestCase):
         self.ask(); [row] = self.cards()
         with mock.patch('taskuary.docsync.sync_connections'): self.assertTrue(verdicts.decide(self.s, row, 'approve')['ok'])
         (self.dir / 'SKILL.md').write_text(USERS.replace('ZZUSERSZZ', 'ZZNEWZZ'), encoding='utf-8')
-        self.assertTrue(self.ask()['ok'])
+        self.assertTrue(self.ask().get('review'))
         row = self.cards()[-1]; p = json.loads(row['DraftText'])
         self.assertEqual((p['action'], p['adds_skill']['slug'], p['adds_skill'].get('into')), ('repair_workflow', 'user-review', 'user-review'))
         box = next(t for t in p['texts'] if t['key'] == skillshare.BOX)
@@ -526,7 +526,7 @@ class SkillOnTheCard(unittest.TestCase):
         self.assertNotIn('add_skill', agenttools.CORE)
         self.assertIn('add_skill', agenttools.find(self.s, self.tid, 'add a skill'))
         got = self.call('add_skill', {'file': str(self.dir / 'SKILL.md'), 'why': 'the review you keep in Claude'})
-        self.assertTrue(got['ok'], got)
+        self.assertTrue(got.get('review'), got)
         [row] = self.cards()
         self.assertIn('add the skill "user-review" to your skills', row['Reason'])
         self.assertIsNone(skills.read('user-review'))
@@ -543,8 +543,8 @@ class SkillOnTheCard(unittest.TestCase):
     def test_a_skill_that_is_no_file_it_may_read_is_answered_with_the_way_on(self):
         with self.assertRaises(ValueError) as e: self.call('add_skill', {'file': '/nowhere/SKILL.md'})
         self.assertIn('SKILL.md', str(e.exception)); self.assertEqual(self.cards(), [])
-        got = self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': 'user-management', 'prompt': 'Run it.'})
-        self.assertFalse(got['ok']); self.assertIn('give the path of its SKILL.md', got['why'][0]); self.assertEqual(self.cards(), [])
+        with self.assertRaises(ValueError) as e: self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': 'user-management', 'prompt': 'Run it.'})
+        self.assertIn('give the path of its SKILL.md', str(e.exception)); self.assertEqual(self.cards(), [])
 
 
 if __name__ == '__main__': unittest.main()

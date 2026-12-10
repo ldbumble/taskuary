@@ -1050,7 +1050,8 @@ def raised_says(store, out, rids=()) -> str:
     rid = next((v for k in ('review', 'review_id') if isinstance(v := got.get(k), int) and not isinstance(v, bool)), None)
     # ...a card that could not be raised is a refusal like any other: the call fails, with why and the way on
     if got.get('ok') is False:
-        raise ValueError(refusal(str(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'no card was raised'),
+        why = got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'no card was raised'
+        raise ValueError(refusal('; '.join(map(str, why)) if isinstance(why, list) else str(why),
                                  str(got.get('fix') or 'go on with what does not hang on it')))
     each = [r for r in got.get('reviews') or [] if isinstance(r, int)]             # ...a call of many: each item's card, in the order given
     if not (rids := each or ([rid] if rid is not None else sorted(rids))): return shaped(done=got.get('says') or got.get('shown') or holds(got))

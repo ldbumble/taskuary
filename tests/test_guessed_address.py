@@ -16,10 +16,10 @@ def test_the_card_says_which_address_is_guessed_until_the_owner_types_one():
     s = MemoryStore(); tid = own_task(s, 'general')
     with mock.patch.object(server, 'store', s):
         out = json.loads(call(tid, 'propose_email', to=ERIN, subject='Q4 review', text='Hi Erin', guessed=[ERIN])[0])
-    rv = s.get_review(out['review_id'])
-    assert out['ok'] and 'guessed, check before Send: ' + ERIN in rv['Reason'] and json.loads(rv['Deliver'])['guessed'] == [ERIN]
+    rv = s.get_review(out['review'])
+    assert 'guessed, check before Send: ' + ERIN in rv['Reason'] and json.loads(rv['Deliver'])['guessed'] == [ERIN]
     slots.readdress(s, rv, ['erin.blake@northwind.example'])
-    assert 'guessed' not in s.get_review(out['review_id'])['Reason']
+    assert 'guessed' not in s.get_review(out['review'])['Reason']
 
 
 def test_a_rewrite_with_the_address_known_clears_the_mark():

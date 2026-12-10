@@ -102,7 +102,7 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_newest_of_them_and_copies
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
         out = json.loads(agenttools.call(s, tid, 'propose', {'kind': 'reply', 'to': [x for x, *_ in people],
                                                              'text': 'Thanks, Ray. Wednesday 3:00-4:00 PM works for all of us.'}, doors))
-    r, env = s.get_review(out['review_id']), s.review_envelope(out['review_id'])
+    r, env = s.get_review(out['review']), s.review_envelope(out['review'])
     assert (r['AnswersMid'] or r['MessageId']) == ids[2], 'it answers Ray, whose mail is the newest'
     assert 'ray@northwind.example' in json.dumps(env['to']) and {'erin@northwind.example', 'gail@northwind.example'} <= set(env['to'] + env['cc'])
 

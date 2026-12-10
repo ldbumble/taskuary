@@ -299,6 +299,13 @@ def release(store, tid: int) -> bool:
         store.cx.execute("UPDATE chatlog SET State='working', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), t['Id'])); store.cx.commit()
     chatlog._poke(store, tid)
     return True
+def mirror(store, tid: int) -> bool:
+    """THE TURN'S ROW SAYS WHAT THE CARD'S ROW SAYS (cardrow.waiting, the one state): needs_him at the card a call of this process waits at,
+    at work again once none does. Written where that row is - the raise (chatlog.raise_card), what settles it (cardrow.answer, gone), the log's pass."""
+    from . import cardrow, chatlog
+    if not chatlog.call_waits(store, tid): return release(store, tid)
+    c = cardrow.waiting(store, tid)
+    return hold(store, tid, on if isinstance(on := json.loads(c['Body'] or '{}').get('review'), int) else c['Key'])
 def began(store, tid: int):
     """WHEN THE TURN OPEN ON TASK `tid` BEGAN - his press that wrote its row (start), else its own start - through every row it went on in
     (go_on_ `began`): the turn's one clock, kept on its row, never a mark of the process that a restart loses or a later turn reads. None with none open."""

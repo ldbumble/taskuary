@@ -603,13 +603,13 @@ def same_call(card: dict, sid: str, cmd: str) -> bool:
 def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
     """The standing card of this same call, made again (a retry after a restart) - never one his press is settling now: its answer is given,
     and a second call that took it would wait on it for ever (CI, 2026-12-01: the same command asked again at once after his Approve hung)."""
-    from . import presswait
+    from . import cardrow
     from .verdicts import pressing
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,)):
         if pressing(r['ReviewId']): continue
         try: p = json.loads(r.get('DraftText') or '{}')
         except ValueError: continue
-        if presswait.answered(p.get('wait')): continue
+        if cardrow.held(store, tid, r['ReviewId']) == cardrow.ANSWERED: continue
         if p.get('action') == 'shell_act' and p.get('sid') == str(sid) and p.get('command') == cmd and p.get('reads', []) == list(reads): return r
     return None
 
@@ -743,12 +743,12 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
         # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
         if (old := _pending(store, tid, sid, cmd, folders)):
-            token = json.loads(old.get('DraftText') or '{}').get('wait') or ''
+            token, rid = json.loads(old.get('DraftText') or '{}').get('wait') or '', old['ReviewId']
             if token and waits: presswait.new(token)
         else:
             from . import proposals
             token = presswait.new() if waits else ''
-            proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
+            rid = (proposals.queue(store, tid, {'action': 'shell_act', 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd)[:4000], 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
@@ -757,9 +757,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          'keys': gate.keys(todo, cwd, cmd),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent')
+                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent') or {}).get('reviewId')
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
-        presswait.card(token, store, tid)          # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
+        presswait.filed(token, store, tid, rid)    # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL
     then = 'Taskuary runs this exact command in the same folder' if cmd else 'the folder is open to agents from then on'
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
@@ -1308,7 +1308,7 @@ def _ended(store, tid, p: dict, rc, said, kept, walled: bool, on: tuple = None) 
     elif (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}`: {said}{up}")
     # ...nor as a row of a list card's run, which its agent hears whole, once (bulkcard.told; verdicts.QUIET, as every row's own telling is kept)
     # ...nor beside its card's own sentence, where a call waits at the card: that sentence, this result in it, is the call's answer (agenttools.came)
-    elif not __import__('taskuary.verdicts', fromlist=['QUIET']).QUIET.get() and (on or not presswait.holding(p.get('review'))):
+    elif not __import__('taskuary.verdicts', fromlist=['QUIET']).QUIET.get() and (on or not presswait.holding(p.get('review'), (store, tid))):
         _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`: {said}.{up}", wake=True)
     store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said,
                                                                    **(kept or {})})

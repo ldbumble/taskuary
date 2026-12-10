@@ -7,6 +7,7 @@ startup (boot: every `waits` of an older process is `gone`). Every reader asks t
 header, rail, phone and chat (waiting: the card row that waits on him, the one state), the wake of a press no call waits on (answer's
 gone -> answered, once, on the row). presswait keeps the waiter - a thread on an Event - and no truth."""
 import json, uuid
+from . import turnend            # ...the turn's row is this row's mirror (turnend.mirror), written by the same writers
 
 WAITS, ANSWERED, GONE = 'waits', 'answered', 'gone'
 BOOT = [uuid.uuid4().hex]         # this process: a `waits` written by another is nobody's wait (reboot)
@@ -57,6 +58,7 @@ def answer(store, tid, rid) -> str | None:
     with store.lock:
         if (was := held(store, tid, rid)) in (WAITS, GONE):
             store.cx.execute('UPDATE chatlog SET Held=?, Rev=Rev+1 WHERE Id=?', (ANSWERED, row(store, tid, rid)['Id'])); store.cx.commit()
+            turnend.mirror(store, tid)
     return was
 
 
@@ -65,6 +67,7 @@ def gone(store, tid, rid) -> None:
     with store.lock:
         if (r := row(store, tid, rid)) and r.get('Held') == WAITS:
             store.cx.execute('UPDATE chatlog SET Held=?, Rev=Rev+1 WHERE Id=?', (GONE, r['Id'])); store.cx.commit()
+            turnend.mirror(store, tid)
 
 
 def boot(store) -> None:

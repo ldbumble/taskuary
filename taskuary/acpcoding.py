@@ -644,7 +644,7 @@ class ACPCoding(Session):
         if not self.alive: return 'ended'
         if self.busy or self.in_turn or self.seeding or self._q or not self.client: return 'a turn is on'
         from . import presswait            # ...and never under a call of it held at his card (general.GeneralSession.idle_why)
-        if presswait.holds_task(self.store, self.task_id): return 'a call of it waits for his press'
+        if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - self.last) < general.idle_for(): return 'not idle long enough'
         if not self.ext_id: return 'it has no conversation to resume'
         from . import workerstate as ws

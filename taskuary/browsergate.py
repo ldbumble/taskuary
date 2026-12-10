@@ -1640,7 +1640,7 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
     with no new input, each wake one more paragraph. Its next turn's facts carry what still waits on him, and the chat says what closed."""
     from . import cardqueue, events, general, presswait, terminal as term, workerstate as ws
     # ...A CALL HELD AT ITS CARD HEARS IT AS ITS ANSWER (agenttools.held): said, never a wake into a session busy inside that call
-    if presswait.holds_task(store, tid): events.note(store, tid, text); return None
+    if presswait.holding(at=(store, tid)): events.note(store, tid, text); return None
     # ...NOR A TURN STARTED UNDER A CARD THAT WAITS ON HIM (general.to_agent; walk 3, F2: his I'm done woke it under a card raised again): its
     # event, read by its next turn
     if not cardqueue.row_over(store, tid): events.note(store, tid, text); return None
@@ -1747,7 +1747,7 @@ def _close(store, tid: int, rid: str, said: str, by: str = 'owner', tell=None) -
     h = h or {'sid': str(req['Sid']), 'site': 'the page'}
     from . import browserview
     browserview.keep_soon(h['sid'])                         # a step through on the page - a code, a check: what it set is kept now
-    if req and tell and presswait.holds_task(store, tid): events.note(store, tid, tell(h)); h = {**h, 'told': True}
+    if req and tell and presswait.holding(at=(store, tid)): events.note(store, tid, tell(h)); h = {**h, 'told': True}
     if req: ws.record(store, tid, h['sid'], 'answered', request_id=rid, text=said, source=by)
     return h
 

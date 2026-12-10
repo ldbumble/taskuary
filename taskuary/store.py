@@ -1918,8 +1918,8 @@ class SQLiteStore:
                 self.cx.execute('DELETE FROM setting WHERE Name=?', (old,))
             for k, v in DEFAULT_SETTINGS.items():
                 self.cx.execute('INSERT OR IGNORE INTO setting (Name, Value) VALUES (?,?)', (k, v))
-            from . import chatlog                 # ...each card row's place on it, once (chatlog.place_old)
-            chatlog.place_old(self.cx); chatlog.said_old(self.cx)
+            from . import chatlog
+            chatlog.said_old(self.cx)
             # BACKUPS ARE SET PER LEVEL (the owner, 2026-12-04): the two lists - every job's (triage_backup_ai) and a coding session's
             # (backup_brains, CLI names; '*' was no list, every other one) - become each level's backups, in that order, where a level has
             # none of its own yet. Once: the old rows go with it
@@ -6239,9 +6239,12 @@ class SQLiteStore:
         if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
             fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
         with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
-        from . import presswait, turnend
-        # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is open before it is logged
-        if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'): turnend.raising(self, fields['TaskId'])
+        from . import chatlog, presswait, turnend
+        # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row
+        # written here, by that call, in this write - the call waits at it from now on (chatlog.raise_card; cardrow)
+        if (got := presswait.RAISED.get()) is not None: getattr(presswait, 'raised', got.append)(rid)
+        if (got is not None or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'):
+            turnend.raising(self, fields['TaskId']); chatlog.raise_card(self, fields['TaskId'], rid)
         self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both

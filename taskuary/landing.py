@@ -527,9 +527,9 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     # ...A SECOND ASK IS THE SAME ONE CARD, SAID SO (walk 36: two calls stood as ONE card carrying the second's why - the agent told him "both are
     # cards"): no card is added
     again = " That is this task's one landing card, already up - no second card was raised; it now carries this why." if stands else ''
-    from . import presswait
+    from . import cardrow, presswait
     from .cardqueue import LAND
-    presswait.raised(LAND)                        # ...the call that raised it holds at it (agenttools.held), as at any card
+    if presswait.raised(LAND): cardrow.raised(store, tid, presswait.land(store, tid))    # ...the call that raised it holds at it (agenttools.held), as at any card
     return {'ok': True, 'says': f"The owner sees the {HOW[how]} card now - nothing lands until they press it." + again}
 
 
@@ -597,7 +597,7 @@ def _hand_back(store, tid, text):
     """Taskuary's words to the task's agent by the one road (general.to_agent) - and where none ever worked it, the task says so, once. Where a
     call of its agent is held at the card, they are that call's answer (agenttools.wait_for), never steered or prompted beside it."""
     from . import events, general, presswait
-    if presswait.holds_task(store, tid): return events.note(store, int(tid), text)
+    if presswait.holding(at=(store, tid)): return events.note(store, int(tid), text)
     try: told = general.to_agent(store, tid, text, 'router', pressed=True)        # ...what came of his press to land it
     except Exception as e: told = logger.warning(f'{task_ref(tid)}: the landing was not handed back to the agent - {e}')
     if not told: store.add_comment_once(tid, 'taskuary', 'agent', 'No agent has worked this task, so none was told what landed.')

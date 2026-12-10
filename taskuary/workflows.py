@@ -682,7 +682,7 @@ def running(store, sid) -> dict | None:
     from . import presswait, terminal
     from .agents import LIVE_STATUSES
     for t in store.dock_tasks(f'workflow:{sid}', limit=3):
-        if t.get('Status') not in LIVE_STATUSES or presswait.task_held(store, t['TaskId']): continue
+        if t.get('Status') not in LIVE_STATUSES or presswait.holding(at=(store, t['TaskId'])): continue
         q, tid = store.get_dispatch(t['TaskId']), t['TaskId']
         turn = any(x.task_id == tid and x.alive and getattr(x, 'busy', True) for x in list(terminal.SESSIONS.values()))  # ...a terminal's is its work
         if at_work(tid) or turn or (q and q.get('State') != 'failed'): return t

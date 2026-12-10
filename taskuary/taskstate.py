@@ -476,9 +476,9 @@ def ran_on(tid) -> dict | None:
 def owes_him(store, tid) -> bool:
     """DOES TASK `tid` WAIT ON HIM NOW - a card of his that waits for his press on any road (card.waiting: a held shell or ACP permission card
     among them), a call held at one, the agent's ask or his step on a page (general.needs_him)? Then it is his move, whatever runs beside it."""
-    from . import card
+    from . import cardrow
     from .general import needs_him
-    return bool(needs_him(store, tid)) or any(c['state'] == 'pending' for c in card.waiting(store, int(tid), asks=False, trust=False))
+    return cardrow.waiting(store, int(tid)) is not None or bool(needs_him(store, tid))
 
 
 def working(store, tid, session: dict = None) -> bool:
@@ -547,8 +547,8 @@ def _session(tid: int):
 
 def _moment(store, tid: int, live) -> str:
     "What no table holds and its status reads: its live session as the rail reads it (funnel._attention), a start in flight, a routine at work, a call held at a card."
-    from . import general, presswait, serve, workflows
-    return json.dumps([funnel._attention(live) if live else None, general.starting(store, tid), workflows.at_work(tid), presswait.held_keys(), serve.moment(tid)],
+    from . import general, serve, workflows
+    return json.dumps([funnel._attention(live) if live else None, general.starting(store, tid), workflows.at_work(tid), serve.moment(tid)],
                       sort_keys=True, default=str)
 
 

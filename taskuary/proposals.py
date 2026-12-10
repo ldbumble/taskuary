@@ -257,7 +257,7 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     # was let go by the press's first write with "Handing it over", went on to its next card, and what Taskuary could not do came 25 s later
     # as a turn queued behind that card): the words are on the task before the one write that lets the call go (agenttools.wait_for)
     from . import events, presswait
-    if presswait.holding(int(rid)): events.note(store, tid, said); mark('told'); return 'told'
+    if presswait.holding(int(rid), (store, tid)): events.note(store, tid, said); mark('told'); return 'told'
     store.review_result(int(rid), json.dumps(p))
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark, pressed=True)        # ...his press handed it over: it starts
     if not told:                                          # ...no agent took it: nothing runs - said on its card
@@ -418,7 +418,7 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
         # its split by number only marks each question's row on the card (the HIPAA walk, 2026-12-06: "1. No need to post it - just write it
         # here, I will put it up myself" reached its agent cut at the comma)
         res = {'answers': [{'question': q['question'], **({'answer': p, 'picked': True} if (p := pick(i, q)) else {'answer': got[i]})}
-                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True, 'line': {'text': str(text or '').strip()}} if presswait.holding(r['ReviewId']) else {})}
+                           for i, q in enumerate(qs)], 'by_line': True, **({'waited': True, 'line': {'text': str(text or '').strip()}} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out

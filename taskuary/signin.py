@@ -809,7 +809,7 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     # the agent was told twice): said with what came of the card (agenttools.wait_for), never steered or prompted beside it - noted before
     # the ask closes, so the call it lets go has it
     from . import events, presswait
-    if (held := presswait.holds_task(store, tid)): events.note(store, tid, said)
+    if (held := presswait.holding(at=(store, tid))): events.note(store, tid, said)
     sid = sess.sid if sess else next((r['Sid'] for r in ws.open_requests(ws.events(store, tid)) if r['RequestId'] == rid), None)
     ws.record(store, tid, sid, 'answered', request_id=rid, text=DONE, source='owner' if actor == 'owner' else 'api')
     if held:

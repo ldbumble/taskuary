@@ -87,7 +87,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
             if kind == 'turn': _ends(body)
             # ...A CARD'S PLACE IS WRITTEN ONCE, AS ITS ROW IS PUT (one transcript, pass 3): the step of its turn it came after (`after`, None
             # before them all), never worked out again at a read
-            if kind in ('card', 'fail') and (p := _parent(store, tid, parent)) is not None and 'after' not in body: body['after'] = _after(store, p, body.get('at'))
+            if kind in ('card', 'fail') and (p := _parent(store, tid, parent)) is not None and 'after' not in body: body['after'] = _last_step(store, p)
             try:
                 cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                        (int(tid), key, kind, _parent(store, tid, parent), _when(body.get('at') if at is None else at), src, json.dumps(body, default=str), state))
@@ -109,25 +109,10 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
     return n
 
 
-def _after(store, turn: int, raised) -> str | None:
-    """The step of turn row `turn` a card raised at `raised` (its review's stamp, or epoch) came after: the newest step of it in the log that came
-    before then - None before them all. And where no call above that raised it, the newest step a call that raises a card, logged after its stamp
-    (its road told of the call late: _unraised): that call, right above it. Under the store's lock."""
-    rs = store.cx.execute("SELECT Key, At, Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),)).fetchall()
-    place = next((r['Key'] for r in rs if _before(r['At'], raised)), None)
-    late = rs[0] if rs and rs[0]['Key'] != place and _raises(json.loads(rs[0]['Body'] or '{}')) else None
-    return late['Key'] if late and _calls_short(store, turn, None, place) else place
-
-
-def place_old(cx) -> None:
-    """ONCE PER STORE: a card row put before its place was written on it (one transcript, pass 3) gets it, by the rule the read placed it by -
-    the newest step of its turn logged before it, and before it was raised. Under the opening store's own connection."""
-    if cx.execute("SELECT 1 FROM setting WHERE Name='chatlog_placed'").fetchone(): return
-    for r in cx.execute("""SELECT Id, Parent, Body FROM chatlog WHERE Kind IN ('card','fail') AND Parent IS NOT NULL AND Body NOT LIKE '%"after"%'""").fetchall():
-        b = json.loads(r[2] or '{}')
-        after = next((s[0] for s in cx.execute("SELECT Key, At FROM chatlog WHERE Parent=? AND Kind='step' AND Id<? ORDER BY Id DESC", (r[1], r[0])) if _before(s[1], b.get('at'))), None)
-        cx.execute('UPDATE chatlog SET Body=? WHERE Id=?', (json.dumps({**b, 'after': after}, default=str), r[0]))
-    cx.execute("INSERT OR IGNORE INTO setting (Name, Value) VALUES ('chatlog_placed', '1')")
+def _last_step(store, turn: int) -> str | None:
+    "The newest step of turn row `turn` - what a card put now stands after, by the log's own order (never a clock). Under the store's lock."
+    r = store.cx.execute("SELECT Key FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC LIMIT 1", (int(turn),)).fetchone()
+    return r['Key'] if r else None
 
 
 def _came_up(store, tid: int, kind: str, src) -> bool:
@@ -251,16 +236,15 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
         if old:
             _update(store, tid, old, state, step); store.cx.commit(); n = old['Id']
         # ...THE CALL THAT RAISED A CARD READS ABOVE IT, HOWEVER LATE ITS ROAD REPORTS IT (the owner's live app, 2026-12-07, Codex over ACP: its
-        # tool ran and raised the card before the adapter told of the call, which stood under the card - "shouldn't this be on top of card??")
-        elif (c := _unraised(store, tid, step)):
+        # tool ran and raised the card before the adapter told of the call, which stood under the card - "shouldn't this be on top of card??"):
+        # the card a call waits at that names no call yet takes this one, by key (cardrow.raised)
+        elif (c := _uncalled(store, tid, step)):
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', c['Parent'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
-            _update_(store, tid, c, None, {'after': key}); store.cx.commit(); n = cur.lastrowid
+            _update_(store, tid, c, None, {'call': key, 'after': key}); store.cx.commit(); n = cur.lastrowid
             return _poke(store, tid) or n             # ...the card's place changed: the page reads it again
-        # ...AND NOTHING NEW WHILE A CARD WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent waits at
-        # its own call until the card is settled (agenttools.in_line), and what its road reports of them meanwhile is no step of the chat
-        elif _card_waits(store, tid): return 0
+        # ...and what its road reports while a card waits is KEPT, in its order, drawn under the card once he settles it (waits_from; locked rules
+        # 3 and 10) - dropped here, the agent's words were cut mid-sentence on his screen and never written again
         else:
             last = _newest_turn(store, tid)
             t = open_turn(store, tid)
@@ -296,23 +280,28 @@ def _raises(step: dict) -> bool:
     return step.get('k') == 'tool' and (acts(n := aliased(str(step.get('name') or ''), {})[0]) or n in ('ask_owner', 'hand_over'))
 
 
-def _calls_short(store, turn: int, upto: int, place) -> bool:
-    """Do the cards of turn row `turn` up to row `upto` (and one about to be put there, where `upto` is None) outnumber the card calls drawn
-    above the newest of them - the steps up to `place`? Then that card stands with no call that raised it. Under the store's lock."""
-    rows = store.cx.execute("SELECT Id, Key, Kind, Body FROM chatlog WHERE Parent=? ORDER BY Id", (int(turn),)).fetchall()
-    cut = next((r['Id'] for r in rows if r['Key'] == place), 0) if place else 0
-    calls = sum(1 for r in rows if r['Kind'] == 'step' and r['Id'] <= cut and _raises(json.loads(r['Body'] or '{}')))
-    return calls < sum(1 for r in rows if r['Kind'] == 'card' and (upto is None or r['Id'] <= upto)) + (upto is None)
+def _open_call(step: dict) -> bool:
+    "Is `step` a tool call still open - no answer yet, neither done nor failed?"
+    return step.get('k') == 'tool' and step.get('status') not in ('completed', 'failed') and not (step.get('output') or step.get('out'))
 
 
-def _unraised(store, tid: int, step: dict):
-    """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the newest row of task `tid`'s log, a card not yet settled, nothing under it, that has
-    no call that raised it above it - the step goes right above it (its `after`). None where `step` raises no card, or none is owed one. Under
-    the store's lock."""
-    if not _raises(step): return None
-    c = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
-    if not c or c['Kind'] != 'card' or c['View'] or c['Parent'] is None: return None
-    return dict(c) if _calls_short(store, c['Parent'], c['Id'], json.loads(c['Body'] or '{}').get('after')) else None
+def _call_of(store, turn: int, token: bool = False) -> str | None:
+    """The key of the call that raises a card in turn row `turn` now: its newest still-open call whose answer is a card (_raises; `token`: a
+    CLI's own call the gate holds - any open call) with no card on it yet, by the log's order. None: its road has not told of it (_uncalled).
+    Under the store's lock."""
+    taken = {json.loads(r['Body'] or '{}').get('call') for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=? AND Kind='card'", (int(turn),))}
+    rs = [(r['Key'], json.loads(r['Body'] or '{}')) for r in store.cx.execute("SELECT Key, Body FROM chatlog WHERE Parent=? AND Kind='step' ORDER BY Id DESC", (int(turn),))]
+    return next((k for k, b in rs if k not in taken and _open_call(b) and _raises(b)), None) or \
+        (next((k for k, b in rs if k not in taken and _open_call(b)), None) if token else None)
+
+
+def _uncalled(store, tid: int, step: dict):
+    """THE CARD A CALL FIRST REPORTED AFTER IT WAS RAISED: the card of task `tid` a call waits at (cardrow: `Held`) whose row names no call yet -
+    `step`, an open call that raises one, is it. None otherwise. Under the store's lock."""
+    from . import cardrow
+    if not _open_call(step) or not (c := cardrow.waiting(store, tid)) or not c.get('Held') or c['Parent'] is None: return None
+    b = json.loads(c['Body'] or '{}')
+    return c if not b.get('call') and (_raises(step) or b.get('token')) else None
 
 
 SHOW, SHOWN = re.compile(r'(mcp__taskuary__)?show'), 'shown'
@@ -377,14 +366,13 @@ def stamp(store, tid: int, level: str = '') -> str | None:
 
 
 def _moment(tid: int) -> str:
-    "What no table holds and the chat draws: its session's state and trace, a routine at work, a call held at a card - '' with none of it."
-    from . import codingchat, general, presswait, workflows
+    "What no table holds and the chat draws: its session's state and trace, a routine at work - '' with none of it (a call held at a card is its card's row)."
+    from . import codingchat, general, workflows
     s, lv = general._live_of(tid), codingchat._live(tid)
-    held = [str(r) for r in presswait._held_now()]
-    if not (s or lv or held or workflows.at_work(tid)): return ''
+    if not (s or lv or workflows.at_work(tid)): return ''
     owes = getattr(s, 'owes_stop', None)
     now = [getattr(s, 'busy', False), getattr(s, 'turn_at', 0), workflows.at_work(tid),
-           general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None, held]
+           general.cold(tid), _now(tid, {}), codingchat.live_of(lv), bool(owes()) if callable(owes) else None]
     return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:8]
 
 
@@ -478,7 +466,8 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         side = also() if also else None
     kids, kept, out, turns = {}, {}, [], {}
     w = waits_from(rows)[0]
-    by = _above(rows, w)            # ...the call it was raised by, told of after it (_unraised), stands above it: never kept
+    wb = next((json.loads(r['Body'] or '{}') for r in rows if r['Id'] == w), {})
+    by, wp = wb.get('after'), next((r['Parent'] for r in rows if r['Id'] == w), None)    # ...the call it was raised by stands above it: never kept
     for r in rows:
         if r['Parent'] is None: continue
         (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
@@ -489,7 +478,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         if r['Kind'] == 'turn':
             turns[x["id"]] = r["Id"]
             ks = kids.get(r['Id'], [])
-            x['steps'] = [_item(k) for k in ks if k['Kind'] == 'step']
+            x['steps'] = [_held(_item(k), wb) if r['Id'] == wp else _item(k) for k in ks if k['Kind'] == 'step']
             # ...a turn with its failed line says the failure once: there, never again as an error step under it
             # ...nor as the CLI's own words of it (its quota notice, said and then failed on)
             if (f := str(x.get('fail') or '').strip().rstrip('.')):
@@ -546,9 +535,10 @@ def waits_from(rows: list) -> tuple:
     return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
 
 
-def _above(rows: list, w) -> str | None:
-    "The step card row `w` of `rows` stands right under (its `after`) - None where there is none."
-    return next((json.loads(r['Body'] or '{}').get('after') for r in rows if r['Id'] == w), None)
+def _held(step: dict, card: dict) -> dict:
+    """A STEP OF THE TURN WHOSE CARD WAITS SAYS WHERE ITS CALL STANDS (`held`), read off the card's row (`card`, its body): `raised` the call that
+    raised it (its `call`), `held` every other call still open - the page draws that, and works nothing out."""
+    return {**step, 'held': 'raised' if step['id'] == card.get('call') else 'held'} if _open_call(step) else step
 
 
 def run_of(turn: dict, kids: list) -> float:
@@ -1268,8 +1258,9 @@ def pushed(store, tid: int, n: int) -> dict:
     rs = store._rows(f"SELECT * FROM chatlog WHERE TaskId=? AND (Kind='card' AND State='pending' OR Parent IS NULL AND Kind IN "
                      f"({','.join('?' * len(HIS))})) ORDER BY Id", (int(tid), *HIS))
     w = waits_from(rs)[0]          # ...written under a card that waits: kept, drawn once it is settled - but the call it was raised by (_read)
-    if r['Id'] > w and r['Key'] != _above(rs, w): return {}
-    x = _item(dict(r))
+    wc = next((c for c in rs if c['Id'] == w), None); wb = json.loads(wc['Body'] or '{}') if wc else {}
+    if r['Id'] > w and r['Key'] != wb.get('after'): return {}
+    x = _held(_item(dict(r)), wb) if wc and wc['Parent'] == r['Parent'] else _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:
         if not (x := next(iter(_said([x])), None)): return {}
@@ -1521,7 +1512,7 @@ def _advance(store, tid: int) -> None:
     as it is pressed, withdrawn or moved past, never moved. Every card is of the one line (cardqueue.in_line): one waits on his screen.
     A card that is over (card.settle) is never read again: what comes of it later is a line of its own at the foot (went)."""
     from . import cardqueue
-    from .card import SETTLED_RIDS, drawn as one, settle as settle_card
+    from .card import SETTLED_RIDS, settle as settle_card
     from .conversation import unwritten
     from .processing_unread import OWNER_ACTORS
     from .wrapup import OWNER_SID
@@ -1536,9 +1527,7 @@ def _advance(store, tid: int) -> None:
     by = {r['ReviewId']: r for r in store.card_reviews(f'rv.TaskId=? AND rv.ReviewId NOT IN ({SETTLED_RIDS}) ORDER BY rv.ReviewId', (tid, tid))}
     # ...A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's card, in its bulk form - `batch` and how many it holds
     # (the deleted reader drew it so; the log drew the first row as a card of its own)
-    def _card(rv):
-        if not (b := rv.get('Batch')) or (n := sum(1 for y in by.values() if y.get('Batch') == b)) < 2: return one(rv)
-        return {**{k: v for k, v in one(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
+    _card = lambda rv: _card_of(rv, by.values())
     # ...ONLY THE CARD HIS SCREEN SHOWS (cardqueue.state: every card queues - the owner, 2026-12-02): one queued behind the head is put once it
     # is the head, at the chat's foot
     first = {u['rids'][0]: u for u in q['units'] if u['rids'] != [cardqueue.LAND] and not set(u['rids']) & q['queued']}         # ...a card's row is its first review's
@@ -1563,7 +1552,7 @@ def _advance(store, tid: int) -> None:
         rids = {*(r.get('b', {}).get('rids') or ()), rv['ReviewId']}
         rs = [y for y in by.values() if y['ReviewId'] in rids or rv.get('Batch') and y.get('Batch') == rv['Batch']]
         settle_card(store, tid, k, rs, on=foot > (r.get('Parent') or r['Id']), past=q['past'])
-    bare = lambda c: {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body
+    bare = _bare
     # ...every card that stood reads as its review does now: pressed, withdrawn, moved past - in its place
     for k, r in list(rows.items()):
         if k.count(':') > 1 or not (rv := by.get(r['b'].get('review'))): continue     # ...an earlier version (r:<rid>:v<n>) is settled as made
@@ -1632,6 +1621,39 @@ def _advance(store, tid: int) -> None:
         if rv.get('DecidedBy') not in OWNER_ACTORS and c['status'] not in ('failed', 'passed'): continue
         with store.lock: put(store, tid, 'card', f'r:{rid}', bare(c), parent=None if wt else _turn_of(store, tid, rv), state=c['status'], src=f'review:{rid}')
         if (r := _row(store, tid, f'r:{rid}')): settle(f'r:{rid}', r, rv)
+    turnend.mirror(store, tid)
+
+
+def _bare(c: dict) -> dict: return {k: v for k, v in c.items() if k != 'status'}      # ...where a card stands is its row's State, never a copy in its body
+def _card_of(rv: dict, rvs) -> dict:
+    "Review `rv`'s card as its row holds it (card.drawn) - A CALL WITH ITEMS IS ONE CARD (bulkcard.py, locked rule 8): its first row's, in its bulk form, `batch` and how many of `rvs` it holds."
+    from .card import drawn
+    if not (b := rv.get('Batch')) or (n := sum(1 for y in rvs if y.get('Batch') == b)) < 2: return drawn(rv)
+    return {**{k: v for k, v in drawn(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
+
+
+def raise_card(store, tid: int, rid, rids=None) -> bool:
+    """THE CARD'S ROW IS WRITTEN BY THE CALL THAT RAISES IT, AS IT RAISES IT (docs/plans/card-core-verdict.md; the owner, 2026-12-10: "I need
+    this built once and for all"): in the open turn, after the step of its call - by the log's order, under the store's lock, never placed
+    later by a clock - and that call waits at it from this write on (cardrow.raised: `Held`, `call`; the turn's row its mirror). `rids`: the
+    rows of one call's card of many, filed whole (filing). A card raised while another waits is not put: it queues, and comes at the foot
+    once that one is settled (_advance: the rule of every card no call raised). -> was it put."""
+    from . import cardqueue, cardrow
+    tid, k = int(tid), (id(store), int(tid))
+    with _SOON_LOCK:
+        if k in _FILING: _RAISED.setdefault(k, []).append(rid); return False        # ...one call filing its card of many: put once filed whole
+    with store.lock:
+        if cardrow.waiting(store, tid) or _row(store, tid, f'r:{int(rid)}'): return False
+        by = {r['ReviewId']: r for r in store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(rs))})", rs)} if (rs := [int(x) for x in rids or [rid]]) else {}
+        if not (rv := by.get(int(rid))) or rv['Status'] != 'pending' or not cardqueue.in_line(rv): return False
+        t = turnend.opened_(store, tid)[0]
+        token = '"wait"' in str(rv.get('DraftText') or '')
+        call = _call_of(store, t['Id'], token) if t else None
+        put(store, tid, 'card', f'r:{int(rid)}', {**_bare(_card_of(rv, by.values())), 'rids': rs, 'call': call, 'after': call or (t and _last_step(store, t['Id'])),
+                                                 **({'token': True} if token else {})}, parent=t and t['Id'], state='pending', src=f'review:{int(rid)}')
+        cardrow.raised(store, tid, int(rid), call)
+        turnend.mirror(store, tid)
+    return True
 
 
 def _land_row(store, tid: int, u, queued: bool) -> None:
@@ -1661,8 +1683,14 @@ class filing:
     def __exit__(self, *a):
         with _SOON_LOCK:
             if (n := _FILING.pop(self.k) - 1): _FILING[self.k] = n
-            whole = 0 if n else _FILED.pop(self.k, 0)
+            whole, raised = (0, []) if n else (_FILED.pop(self.k, 0), _RAISED.pop(self.k, []))
+        # ...what its call raised is one card, its row written here, by that call, before it waits at it (raise_card): the rows of its first's Batch
+        if raised:
+            with self.store.lock:
+                b = {r['ReviewId']: r.get('Batch') for r in self.store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(raised))})", raised)}
+            raise_card(self.store, self.k[1], raised[0], [r for r in raised if r == raised[0] or b.get(raised[0]) and b.get(r) == b[raised[0]]])
         if not n: advance_soon(self.store, self.k[1], whole=whole)
+_RAISED: dict = {}        # (store id, task) -> the reviews a call that waits at its card raised while it filed (raise_card)
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 
@@ -1703,13 +1731,6 @@ def _own_turn(store, tid: int, rv: dict):
     from .conversation import ep
     return turnend.begin(store, tid, f"rt:{rv['ReviewId']}", {'started': ep(rv.get('CreatedAt')) or time.time(), 'ended': None, 'text': '', 'card': rv['ReviewId']},
                          state='done', src=f"review:{rv['ReviewId']}")
-
-
-def _before(step_at, raised) -> bool:
-    "Did a step logged at `step_at` (epoch) come before a card raised at `raised` (its review's stamp, a whole second)? Unknown either way: yes."
-    from .conversation import ep
-    try: return not (step_at and raised) or float(step_at) < (ep(raised) or 0) + 1
-    except (TypeError, ValueError): return True
 
 
 def _words(card: dict) -> str:
@@ -1830,9 +1851,9 @@ def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
     # ...A TURN HELD AT HIS CARD IS STILL AT WORK IN THE LOG (below: drawn as waiting): read as over, it was filed done, and after his press
     # the turn went on with the chat at rest under it (walk 38: "agent working" on the header, nothing at work in the chat, for its last steps)
     # ...its turn at work whether or not a card waits on him (taskstate.at_work); the task's status says his move (taskstate.working)
-    busy = bool(getattr(general._live_of(tid), 'busy', False))
+    # ...by its card's row (cardrow: a call of this process waits at it), never by what its session reads as
     # ...`said`: by its session's own word, as the writer of the chat at rest asks (rest) - every reader asks the turn's row (general.rests)
-    at_work = ((general.working(store, tid, True) if said else taskstate.at_work(store, tid)) or busy and taskstate.owes_him(store, tid)) if not hold_ else busy
+    at_work = ((general.working(store, tid, True) if said else taskstate.at_work(store, tid)) or call_waits(store, tid)) if not hold_ else bool(getattr(general._live_of(tid), 'busy', False))
     # ...A TURN WHOSE ANSWER IS FILED IS OVER (recorded 2026-11-12: its session read busy a beat after the answer was filed, and the dots stood
     # under that answer): with nothing heard since and no line of his waiting, nothing works - a hand-over on its way writes its turn as it goes
     # ...IN ONE VIEW OF THE HAND-OVER (Windows CI, 2026-11-21): the turn and what waits are read under the lock take_kept holds while it hears his
@@ -1846,6 +1867,12 @@ def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
     if at_work and (h := _halted(store, tid)): at_work = _owed(store, tid, h)
     at_work = at_work or workflows.at_work(tid)           # ...a routine running its steps is at work with no agent at all (flow.turn)
     return at_work, ending, w
+
+
+def call_waits(store, tid: int) -> bool:
+    "Does a call of this process wait at the card that waits on him in task `tid` (cardrow.waiting, its `Held`)?"
+    from . import cardrow
+    return bool((c := cardrow.waiting(store, tid)) and c.get('Held') == cardrow.WAITS and c.get('Boot') == cardrow.BOOT[0])
 
 
 _ENDING: dict = {}
@@ -1941,10 +1968,10 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         waits = lambda c: c.get('kind') == 'card' and (c.get('status') or c.get('state')) in ('pending', 'offer')
         out = [x if x['kind'] != 'turn' else {**x, 'cards': [c for c in x.get('cards') or [] if not waits(c)]} for x in out if not waits(x)]
     closed(store, tid, out)
-    # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01; the 8-move replay, 2026-12-09): its row's one state
-    # (turnend.hold, written by every road that holds a call - a tool's, a CLI's token, a step on a page, his question), never worked out again
-    # from what this process holds - the turn stays one row, drawn and said as waiting; its call's answer puts it back at work in place
-    if at_work and turnend.at(store, tid) == 'needs_him':
+    # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01; the 8-move replay, 2026-12-09): by the card's own row
+    # (cardrow.waiting - the one state every surface reads), never worked out again from what this process holds - the turn stays one row,
+    # drawn and said as waiting; its call's answer puts it back at work in place
+    if at_work and call_waits(store, tid):
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

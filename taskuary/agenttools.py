@@ -726,10 +726,13 @@ def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
     was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
     from . import presswait
-    tok = presswait.RAISED.set(raised := presswait.Holds() if holds else [])
+    tok = presswait.RAISED.set(raised := presswait.Raised())
     go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
     try: return _held_at(store, tid, n, a, holds, raised, go, tok, was)
-    finally: presswait.let_go(raised)
+    finally:
+        raised.over = True                         # ...and a card it raised and never waited at (no turn at work) is one no call waits on: gone
+        from . import cardrow
+        for r in raised: cardrow.gone(store, tid, presswait.land(store, tid) if r == 'land' else r)
 def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
     "_in_line's call made (`go`) and waited at the cards it raised (`raised`), answered with what came of them."
     from . import presswait
@@ -742,7 +745,7 @@ def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
             if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
             if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
                 raise ValueError(f'{failed(n, e, a)} {said}') from e
-            presswait.let_go(raised); raised.clear(); out = go()
+            raised.clear(); out = go()
         if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
     finally: presswait.RAISED.reset(tok)
     if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
@@ -780,11 +783,11 @@ def line(store, tid):
     with _LINES_LOCK: return _LINES.setdefault((id(store), int(tid)), threading.Lock())
 def turn(store, tid):
     """The turn of task `tid`'s live session at work (Turn) - None where none is. A session that reads as waiting on him is at rest, nothing of
-    it inside a call - unless a call of its task waits now (presswait.on): then that is why it reads so, and the next call is its turn's too."""
+    it inside a call - unless a call of its task waits at its card now (presswait.holding): then that is why it reads so, and the next call is its turn's too."""
     if not str(tid or '').isdigit(): return None
     from . import general, presswait
     if (s := general._live_of(int(tid))) is None or (mark := general.turn_of(s)) is None: return None
-    if general.waits(store, s) and not presswait.on(store, tid): return None
+    if general.waits(store, s) and not presswait.holding(at=(store, tid)): return None
     return Turn(s, mark)
 def busy(store, tid) -> bool:
     "Would a call of task `tid` wait now - a card in front of its line, or another call raising one?"
@@ -838,8 +841,7 @@ def in_line(store, tid, at, what: str = 'the call', files: bool = True, wait: bo
             while (c := ahead()):
                 if not wait: yield None; return
                 waited, cid = True, c['id']; seen.update(r for r in c['rids'] if isinstance(r, int))
-                on = presswait.land(tid) if cid.startswith('land') else c['rids'][0]
-                if not presswait.hold([], lambda: (ahead() or {}).get('id') != cid, gone=gone, at=(store, int(tid)), on=on): yield stopped(); return
+                if not presswait.hold([], lambda: (ahead() or {}).get('id') != cid, gone=gone, at=(store, int(tid))): yield stopped(); return
             # ...a read raises no card and takes no line - it only never runs beside a call that is raising one
             if not files and not lk.locked(): break
             if files and (got := lk.acquire(timeout=presswait.SETTLE_EVERY if wait else 0)):
@@ -899,7 +901,7 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
                           and cardqueue.post_state(r) != 'handing' and not runs_on(r)
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
-    if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
+    if not presswait.hold(rids + ([presswait.land(store, tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
     try: return _came_of(store, tid, rids, land, said_, gone)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
 def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:

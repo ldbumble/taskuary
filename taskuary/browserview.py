@@ -1170,7 +1170,8 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     if not (h := handing(store, tid)): return {'ok': True, 'auto': True, 'says': SIGNING.format(site=signin.clean_claim(site) or 'the site')}
     from . import pagestep, presswait
     pagestep.sync(store, tid)
-    presswait.raised(pagestep.card_id(store, tid, h['RequestId']))     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
+    from . import cardrow
+    if presswait.raised(cid := pagestep.card_id(store, tid, h['RequestId'])): cardrow.raised(store, tid, cid)     # ...this call's card, whichever road filed it: it holds the call (agenttools.held)
     return {'ok': True, 'says': HANDED.format(what=h.get('Text') or what or 'the step on the page')}
 
 

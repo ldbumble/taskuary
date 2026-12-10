@@ -1031,7 +1031,7 @@ def _last_answer(store, tid: int) -> str:
 ACT_CUT = 'Cut short when Taskuary restarted while this ran - it may have been done. Check before pressing it again.'
 # WHAT A PRESS DID IS ITS CARD'S EVENT (events.card): the wake of a press whose call is gone (verdicts.told) carries no words of its own
 FOLLOW_UP = ''
-_WOKEN: set = set()
+# ...ONCE: his press reaches here only where its card's row read no call waiting (verdicts.told), and that press wrote it answered
 # ...AND WHAT IS SAID WHILE THAT WAKE IS STILL STARTING RIDES IN IT (the held-steps round, 2026-11-18): two cards pressed a few seconds apart on a
 # resting agent - the second press found its answer already woken, no session up yet to queue for, and its words went nowhere: the task said
 # "No agent is running on this task to tell" while one was starting, and the turn that started answered past the press, so it was never said
@@ -1046,17 +1046,14 @@ def _last_said(store, tid) -> dict | None:
 # 2026-11-24: an inline thread left "his press" set, and a later turn Taskuary began on a stranger's task was not held)
 def _own_context(f): return lambda: contextvars.copy_context().run(f)
 def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False) -> bool:
-    """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt - once per answer. True when one was started, or
-    `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never
-    answered counts too (a restart took it at its card - verdicts.told): once, until the turn it starts is over - one cut again under its
-    next card is woken by that card's press again (kept until "it answers", a second cut turn's press woke nobody for the life of the app)."""
+    """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt. True when one was started, or `said` joined one
+    starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: a turn of its agent that never answered counts
+    too (a restart took it at its card - verdicts.told)."""
     last = _last_said(store, tid) or cut and {'CommentId': -int(tid)}
     if not last: return False
     with _WAKE_LOCK:
-        if last['CommentId'] in _WOKEN:
-            if int(tid) in _STARTING: _STARTING[int(tid)].append((said, heard)); return True
-            return False
-        _WOKEN.add(last['CommentId']); _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
+        if int(tid) in _STARTING: _STARTING[int(tid)].append((said, heard)); return True
+        _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
     @_own_context
     def go():
         from . import origin
@@ -1069,8 +1066,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
             with _WAKE_LOCK: _STARTING.pop(int(tid), None)
-            _WOKEN.discard(last['CommentId']); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
-        finally: _WOKEN.discard(-int(tid))
+            logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
         for _w, h in got:
             try: h and h()
             except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
@@ -3305,7 +3301,7 @@ class GeneralSession(Session):
         if is_dock(self.store.get_task(self.task_id)): return "the dock is the app's own chat"
         if self.busy or getattr(self, 'waiting_turns', 0) or (not locked and self._lock.locked()): return 'a turn is on'
         from . import presswait            # ...and never under a call of it held at his card: its press is that call's answer (agenttools.held)
-        if presswait.holds_task(self.store, self.task_id): return 'a call of it waits for his press'
+        if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest
         if starting(self.store, self.task_id) or self.task_id in ingest._PASSING: return 'an input is on its way'
@@ -3484,12 +3480,15 @@ def needs_him(store, tid) -> dict | None:
     """WHAT HOLDS TASK `tid` ON HIM NOW, WHATEVER ITS TURN IS STILL DOING - ONE FUNCTION FOR THE HEADER, THE RAIL AND THE CHAT (the design review,
     2026-12-01: "agent working" on the header and the rail over a card its call waited at; walk 37: over "Your turn ... Sign in"): a step handed
     to him on a page (pagestep.front), or a card a call of its agent waits at (presswait) - as a request every surface draws, else None."""
-    from . import pagestep, presswait
+    from . import cardrow, pagestep, presswait
     from .cardqueue import LAND, state, what
     if (step := pagestep.front(store, tid)): return step
-    if presswait.holding(presswait.land(tid)) and (u := next((u for u in state(store, tid)['units'] if u['rids'] == [LAND]), None)):
-        return {'request_id': LAND, 'kind': 'approval_needed', 'ask': 'approve', 'text': what(store, u)}
-    if not (r := presswait.task_held(store, tid)): return None
+    if not (c := cardrow.waiting(store, tid)) or not presswait.holding(c['Key'], (store, tid)): return None
+    if c['Key'].startswith('land:'):
+        u = next((u for u in state(store, tid)['units'] if u['rids'] == [LAND]), None)
+        return u and {'request_id': LAND, 'kind': 'approval_needed', 'ask': 'approve', 'text': what(store, u)}
+    rid = int(c['Key'][2:]) if c['Key'][2:].isdigit() else next(iter(json.loads(c['Body'] or '{}').get('rids') or ()), None)
+    if not (r := rid and store.get_review(rid)): return None
     return {'request_id': f"rv{r['ReviewId']}", 'kind': 'approval_needed', 'ask': 'approve', 'review': r['ReviewId'], 'text': what(store, {'rids': [r['ReviewId']], 'rows': [r]}, True)}
 def _asks(s) -> bool:
     """Does the session's agent have a request of the owner's standing - whatever holds the task on him (needs_him); a CLI session's sign-in,
@@ -3590,7 +3589,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # land together (store.one_write) - no read sees one without the rest, nor his line with no turn starting under it, nor that turn with no
     # start behind it (turnend.start). Kept first, it is heard with its words (chatlog._heard)
     from . import presswait
-    begun = [False]
+    begun, held = [False], presswait.holding(at=(store, tid))       # ...read before his line settles anything: the call it lets go is gone a beat later
     try:
         with store.one_write(): t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
     except Exception:
@@ -3601,7 +3600,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # moving past the card it waits at (proposals.set_aside_drafts) - heard as the call is let go, drawn under its card, and never a turn or a
     # steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude, and on Codex a
     # prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
-    if answers is not None and (presswait.holds_task(store, tid) or any(presswait.holding(x[2:]) for x in answers if str(x).startswith('rv'))):
+    if answers is not None and held:
         take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True, store=store)
         return {'kept': wid, 'answered': True}
     if not wait:

@@ -96,7 +96,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
         _save(store, st)
     # ...whether a call of its agent waits at this card, read as the run begins: by its end the rows are settled and that call may be gone on
     from . import presswait
-    held = any(presswait.answers(r['ReviewId']) for r in todo)
+    held = any(presswait.holding(r['ReviewId'], (store, r['TaskId'])) for r in todo if r.get('TaskId'))
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
@@ -201,6 +201,6 @@ def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) ->
     # gone wakes it once with the whole run (verdicts.told's rule); a list no call of an agent raised wakes nobody
     from . import cardqueue, events, presswait
     rs = rows(store, key)
-    if held or any(presswait.holding(r['ReviewId']) for r in rs): return ''
+    if held or any(presswait.holding(r['ReviewId'], (store, r['TaskId'])) for r in rs if r.get('TaskId')): return ''
     if not any(cardqueue.own(r) for r in rs): events.note(store, int(st['tid']), summary(store, key, st)); return ''
     return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard, start=True, pressed=True)

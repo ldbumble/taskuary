@@ -10,7 +10,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import concierge, funnel, general, server, terminal
+from taskuary import concierge, funnel, general, railwalk, server, terminal
 from taskuary.store import SQLiteStore
 
 
@@ -112,6 +112,43 @@ def test_the_concierge_routes_are_wrappers_of_the_walk(api):
     text = client.post('/api/concierge/stream', json={'mode': 'back', 'from_key': done['item']['key']}).text
     back = next(json.loads(l) for l in text.splitlines() if l.strip() and json.loads(l)['type'] == 'done')
     assert back['item']['key'] == first['item']['key']
+
+
+@pytest.fixture
+def builds(api, monkeypatch):
+    "Every build of the rail, as whether the store's lock - a move's one transaction (railwalk._one) holds it throughout - was held around it."
+    db, real, seen = api[0], funnel.build, []
+    monkeypatch.setattr(funnel, 'build', lambda *a, **k: (seen.append(db.lock._is_owned()), real(*a, **k))[1])
+    return seen
+
+
+def _cold(monkeypatch):
+    "No rail known to this process: none cached, none last built, no line in a move's hand - a first press after a start."
+    funnel.invalidate(); railwalk._HAND.clear(); monkeypatch.setitem(funnel._KNOWN, 'store', None)
+
+
+def test_next_on_a_cold_rail_with_nothing_on_screen_answers_the_first_row_and_builds_no_rail_in_its_transaction(api, builds, monkeypatch):
+    """Next with no row on screen and no rail built yet started the walk INSIDE its one transaction: the rail was built under the store's
+    lock, read no row, and the press said "Nothing's waiting." over a full rail (2026-12-10). The rail is read before the transaction."""
+    db, _ = api
+    _cold(monkeypatch)
+    first = railwalk.next(db)
+    assert first['item'] and not first.get('ended'), 'three rows wait: the first is on screen'
+    assert builds and not any(builds), 'the rail was built before the move took the store\'s lock, never under it'
+    assert railwalk.peek(db)['above'] is None and railwalk.on(db) == first['item']['key'], 'the top row, and the walk stands on it'
+
+
+def test_back_builds_no_rail_under_the_stores_lock(api, builds, monkeypatch):
+    """Back read the rail inside its one transaction: with none known it was built under the store's lock, every other writer behind it.
+    Known, the rail is not built at all, whatever was written since (railwalk._known); unknown, it is built before the lock is taken."""
+    db, _ = api
+    first = railwalk.start(db)
+    second = railwalk.next(db, first['item']['key'])
+    task(db, 4); del builds[:]                                            # a write since: the cache is empty, the rail last built is known
+    assert railwalk.back(db, second['item']['key'])['item']['key'] == first['item']['key'] and not builds, 'Back off the rail it knows: no build'
+    _cold(monkeypatch)
+    assert railwalk.back(db, second['item']['key'])['item']['key'] == first['item']['key']
+    assert builds and not any(builds), 'a cold Back built the rail before its transaction, never under the store\'s lock'
 
 
 def test_leave_closes_and_brings_the_row_that_was_below(api):

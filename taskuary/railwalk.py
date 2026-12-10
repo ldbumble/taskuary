@@ -384,11 +384,11 @@ def _again(press):
 
 
 # ── the calls ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def start(store, actor: str = 'owner', press: str = None, llm=None) -> dict:
+def start(store, actor: str = 'owner', press: str = None, llm=None, rows: list = None) -> dict:
     """The Walk button, words asking for a walk, a walk again: the TOP row of the line on screen (a batch when it is FYI). Reads nothing."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        st, rows = _blank(), _rows(store)
+        st, rows = _blank(), (rows if rows is not None else _rows(store))
         st['started'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')     # which walk this is: the phone names an urgent arrival once a walk
         ln = line(rows)
         if not ln:
@@ -437,7 +437,9 @@ class _null:
 
 def _one(store, llm=None):
     """A MOVE IS ONE TRANSACTION (store.one_write; design-gaps 3: Next committed 7 times, Back 6): the read of the row it leaves, its badge,
-    its line in the chat and the walk's place land at once or not at all. Never around a model's answer: the store's lock is held throughout."""
+    its line in the chat and the walk's place land at once or not at all. Never around a model's answer: the store's lock is held throughout
+    - so the rail is read BEFORE it (next, back), never built in it: a build under the store's lock held every other writer behind it, and
+    on a cold rail read no row at all - Next with nothing on screen said "Nothing's waiting." over a full rail (2026-12-10)."""
     return store.one_write() if llm is None and hasattr(store, 'one_write') else _null()
 
 
@@ -448,21 +450,21 @@ def next(store, from_key: str = None, actor: str = 'owner', press: str = None, r
     with _LOCK:
         if (hit := _again(press)): return hit
         # ...its writes one transaction (_one); the answer's own reads (the walk beside it, _answer) come after its commit
+        rows = rows if rows is not None else _rows(store)
         with _one(store, llm): out = _next(store, from_key, actor, read, llm, effect, rows)
         return _remember(press, out if isinstance(out, dict) else _answer(store, *out))
 
 
 def _next(store, from_key, actor, read, llm, effect, rows):
     "`next`'s move: (the walk's state, the rail with the move in it, what it says) - or the whole answer, where the walk started instead."
-    # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
-    st, rows = state(store), (rows if rows is not None else _rows(store))
+    st = state(store)
     frm = from_key or st.get('on')
     if not frm and not st.get('ended'):
-        return start(store, actor, llm=llm)
+        return start(store, actor, llm=llm, rows=rows)
     place = (_tuple(st.get('first')), _tuple(st.get('last'))) if not frm else place_of(store, frm, st, rows)
     if place is None or place[1] is None:
         logger.debug(f'railwalk: {frm} has no place - the walk starts at the top')
-        return start(store, actor, llm=llm)
+        return start(store, actor, llm=llm, rows=rows)
     dock = _dock(store, actor)
     gone = _effect(store, st, rows, frm, actor, dock) if effect and frm else []
     for k in read or ():
@@ -492,14 +494,15 @@ def back(store, from_key: str = None, actor: str = 'owner', press: str = None) -
     no read, no mark, no badge (rule 3; the owner, 2026-10-30: "if you click back it's not read only next"). At the top, nothing moves."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        with _one(store): out = _back(store, from_key, actor)
+        rows = _known(store)
+        with _one(store): out = _back(store, from_key, actor, rows)
         return _remember(press, _answer(store, *out))
 
 
-def _back(store, from_key, actor):
+def _back(store, from_key, actor, rows):
     # BACK ANSWERS OFF THE RAIL ALREADY KNOWN, as Next, a click and a close do (_known): built here whenever anything was written since
     # - an agent at work writes every few seconds - Back was 217 ms, 576 at worst, of which the build was all but 40 (2026-12-10)
-    st, rows = state(store), _known(store)
+    st = state(store)
     frm = from_key or st.get('on')
     ln = line(rows)
     if not frm and st.get('ended') and st.get('last'): n = _above(ln, _tuple(st['last']), inclusive=True)

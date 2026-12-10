@@ -437,6 +437,10 @@ class TheMailboxReadTests(unittest.TestCase):
             self.assertIn('`gh`', browsergate.read_card(s, tid, page))
             self.assertFalse(ends_on_it(), 'GitHub connected: nothing is put to him')
             self.assertIn('nothing was handed to him', browserview.hand_over(s, tid, '', '', 'run1', sign_in=True)['why'])
+            # ...and where that page answered an error (the dev walk, 2026-12-10: a private repo's 404, not signed in), the refusal still names
+            # the read that answers it - never the error alone, which left the agent no way on
+            with mock.patch.object(browsergate, 'page_error', return_value=f'TASKUARY: {page} answered with an error (HTTP 404)'):
+                self.assertIn('`gh`', browserview.hand_over(s, tid, 'Sign in to GitHub', '', 'run1')['why'])
 
 
 if __name__ == '__main__':

@@ -88,7 +88,7 @@ ACTIONS = {
     # is a write - a proposal you approve only on a card narrowed to read (cards start at FULL below).
     'linkedin_me': 'read', 'linkedin_post': 'write',
     'github_issue': 'write',     # a new issue: the everyday write a GitHub card is for - and it reaches people (REACHES)
-    'github_issues': 'read', 'github_close': 'write', 'github_repos': 'read',     # ...a repository's open issues read; one closed, on his press
+    'github_issues': 'read', 'github_close': 'write', 'github_repos': 'read', 'github_branches': 'read',     # ...a repository's open issues read; one closed, on his press
     'bluesky_me': 'read', 'bluesky_timeline': 'read', 'bluesky_post': 'write',
     'mastodon_me': 'read', 'mastodon_timeline': 'read', 'mastodon_post': 'write', 'reddit_post': 'write', 'x_post': 'write',
     'robinhood_tools': 'read', 'robinhood_read': 'read', 'robinhood_order': 'write',

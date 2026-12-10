@@ -164,8 +164,44 @@ def block(store, tid: int, cwd: str, profile: dict = None) -> str:
             + (f"\nWhat Taskuary knows (hints, not the answer): {'; '.join(hints)}." if hints else ''))
 
 
-def resolve(store, target: str) -> tuple:
-    "(path, known name or '') for what an agent named: a known repository (full or last part, any case) or a folder."
+def remote(card: dict, repo: str) -> str:
+    from .shellgate import card_host
+    return f'https://{card_host(card)}/{repo}.git'
+
+
+def fetch(store, tid, repo: str) -> str:
+    """A CONNECTED CODE HOST'S REPOSITORY IS A CHECKOUT FOR THE ASKING (the dev walk, 2026-12-10: GitHub connected, and a repository no folder
+    here held could not be had at all - the wall holds none of his sign-ins, so the agent's own clone met "could not read Username"): cloned
+    into the task's own folder with the card's sign-in - the one its `gh` runs with (shellgate.host_card), handed to git for this run alone, so
+    it is never in the checkout's config or anything said. -> the checkout, '' where no card of the task's is a code host's."""
+    import base64, subprocess
+    from . import config, connectorcatalog as cat, redact, shellgate, spawn
+    from .workstreams import wall
+    ok, types, own = wall(store, tid), {c['type'] for c in cat.clis().values()}, (shellgate.repo_card(store, repo) or {}).get('ConnectorId')
+    got = sorted((c for c in cat.connected(store, failing=True) if c['Type'] in types and ok(c['ConnectorId'])), key=lambda c: c['ConnectorId'] != own)
+    said = ''
+    for c in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got):
+        if not (key := c.get('Secret')): continue
+        url, dest = remote(c, repo), os.path.join(scratch(tid), repo.split('/')[-1])
+        if is_checkout(dest) and remote_of(dest)[1] == url: return dest
+        (none := config.home() / 'nohooks').mkdir(parents=True, exist_ok=True)
+        kv = [('core.hooksPath', str(none)), ('credential.helper', ''),
+              (f'http.{url.split(repo)[0]}.extraHeader', 'Authorization: Basic ' + base64.b64encode(f'x-access-token:{key}'.encode()).decode())]
+        env = {**shellgate._no_git_env(), 'GIT_TERMINAL_PROMPT': '0', 'GIT_CONFIG_COUNT': str(len(kv)),
+               **{f'GIT_CONFIG_{w}_{i}': x for i, (k, v) in enumerate(kv) for w, x in (('KEY', k), ('VALUE', v))}}
+        try: r = spawn.run(['git', 'clone', '-q', url, dest], env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as e: said = f'{c.get("Name") or c["Type"]}: {type(e).__name__}'; continue
+        if r.returncode == 0 and is_checkout(dest): return dest
+        said = f"{c.get('Name') or c['Type']}: {redact.secrets(str(r.stderr or '').replace(key, '[token]')).strip()[-300:] or f'git exited {r.returncode}'}"
+    if said:
+        from .agenttools import refusal
+        raise ValueError(refusal(f'{repo} was not fetched - {said}', 'name a repository that connection reaches, or the folder of a checkout',
+                                 see=('find_repos', 'lists the checkouts here')))
+    return ''
+
+
+def resolve(store, target: str, tid=None) -> tuple:
+    "(path, known name or '') for what an agent named: a known repository (full or last part, any case), a folder, or a connected code host's (fetch)."
     want = str(target or '').strip().strip('"')
     if not want: raise ValueError('name the repository or give its folder - `path_or_name`')
     rows = known(store)
@@ -176,11 +212,12 @@ def resolve(store, target: str) -> tuple:
         if r['path']: return r['path'], r['repo']
         from .terminal import find_checkout
         found = find_checkout(r['repo'], {'cwd_map': {}})
-        if found: return found, r['repo']
+        if found or tid and (found := fetch(store, tid, r['repo'])): return found, r['repo']
         from .agenttools import refusal
         raise ValueError(refusal(f"no local checkout of {r['repo']} is known", 'give its folder', see=('find_repos', 'lists the checkouts here')))
     p = os.path.abspath(os.path.expanduser(want))
     if os.path.isdir(p): return p, next((r['repo'] for r in rows if r['path'] and norm(r['path']) == norm(p)), '')
+    if tid and re.fullmatch(r'[\w.-]+(/[\w.-]+)+', want) and (found := fetch(store, tid, want)): return found, want
     from .agenttools import echo, refusal
     raise ValueError(refusal(f'{echo(want)} is neither a repository Taskuary knows nor a folder', 'name a repository Taskuary knows, or the folder of a checkout',
                              see=('find_repos', 'lists the checkouts you may use')))
@@ -212,13 +249,13 @@ def use(store, tid: int, target: str, why: str = '', actor: str = 'agent', mine:
     if origin.of_task(store, int(tid))[0] == 'stranger':
         raise PermissionError("a stranger's task stays in its own folder - the owner picks its code with Change where the code is")
     pinned = term.repo_tag(t)
-    path, name = resolve(store, target)
+    path, name = resolve(store, target, tid)
     if not is_checkout(path):
         from .agenttools import echo, refusal
         raise ValueError(refusal(f'{echo(path)} is not a git checkout', 'pick the folder that holds .git', see=('find_repos', 'lists them')))
     if not mine and pinned == term.NO_REPO: raise Asks('the owner marked this task as not code work', path)
     if not mine and pinned: raise Asks(f"the owner set this task's code to {pinned}", path)
-    if not mine and not allowed(store, path, tid):
+    if not mine and not allowed(store, path, tid) and not inside(path, scratch(tid)):
         raise Asks(f"{path} is outside the folders agents may look in for code ({', '.join(folders(store)) or 'none set'})", path)
     if mine and pinned: store.tag_task(tid, f'repo:{pinned}', False, actor)     # ...his press is his own pick: it takes the old one's place
     added = ''
@@ -226,7 +263,7 @@ def use(store, tid: int, target: str, why: str = '', actor: str = 'agent', mine:
         name = remote_of(path)[0] or os.path.basename(os.path.normpath(path))
         added = f'Agent added {name} (found at {path})'
         docsync.update_repo_map(store, [{'full_name': name, 'description': added}], actor='agent')
-    if name not in _paths(store) and (role := coding_role(store)): term.remember_path(store, role, name, path)
+    if name not in _paths(store) and not inside(path, scratch(tid)) and (role := coding_role(store)): term.remember_path(store, role, name, path)
     if mine and pinned: store.tag_task(tid, f'repo:{name}', True, actor)
     for x in re.split(r'[\s,]+', str(t.get('Tags') or '')):
         if x.startswith(AGENT_TAG) and x != AGENT_TAG + name: store.tag_task(tid, x, False, actor)

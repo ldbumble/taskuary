@@ -569,6 +569,25 @@ def test_reading_issues_says_how_to_see_more_and_refuses_a_limit_it_cannot_read(
         try: github.run_github_issues({'repo': REPO, 'token': 'ghp_stand_in', 'limit': 'lots'}); raise AssertionError('read')
         except RuntimeError as e: assert 'number of issues' in str(e)
 
+def test_what_is_on_a_repository_is_read_through_the_connection_and_found_by_its_words():
+    """The dev walk, 2026-12-10: to count a private repository's branches an agent opened github.com in its browser - not signed in, a 404 -
+    with GitHub connected. Its branches are a read of the connection's own, found through the one door by what it is asked for."""
+    heads = [{'name': n, 'protected': n == 'master', 'commit': {'sha': f'{i:040x}'}} for i, n in enumerate(['master', 'fix/totals-1', 'fix/totals-2'])]
+    got = lambda url, **k: SimpleNamespace(status_code=200, ok=True, text='[]', links={}, raise_for_status=lambda: None,
+                                           json=lambda: heads if url.endswith(f'/repos/{REPO}/branches') else {'default_branch': 'master'})
+    with mock.patch.object(github.requests, 'get', got):
+        out = github.run_github_branches({'repo': REPO, 'token': 'ghp_stand_in'})
+    assert out['headline'] == f'3 branches on {REPO}' and [r['name'] for r in out['rows']] == [h['name'] for h in heads], out
+    assert out['rows'][0]['default'] and not out['rows'][1]['default'] and out['rows'][1]['sha'] == heads[1]['commit']['sha'], out['rows']
+    from taskuary import scopes
+    assert scopes.ACTIONS['github_branches'] == 'read', 'a read runs with no card (locked rule 9)'
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        said = c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+            'name': 'find_tools', 'arguments': {'query': 'github branches'}}}).json()['result']['content'][0]['text']
+    assert 'github_branches' in said, said[:600]
+
+
 def test_a_routine_runs_many_emails_go_at_once_and_its_agent_hears_the_true_count():
     # a routine run's agent raised three emails in one call: a routine's own email goes without a press, so each went as it was filed - and
     # the answer read 0 on the card, ok false and "they stand as ONE card", so the agent told the owner three sent emails were waiting
@@ -636,6 +655,17 @@ def test_a_bulk_run_no_call_waits_at_wakes_its_agent_once_all_gone_or_one_failed
     told, woke = [], []
     with mock.patch.object(github.requests, 'patch', GitHub(bad={7}).patch): press(s, out['batch'], told=told, woke=woke)
     assert len(woke) == 1 and '1 failed' in woke[0] and 'issue was deleted' in woke[0], woke
+
+
+def test_a_name_given_beside_the_items_and_on_each_of_them_is_ignored_where_the_card_draws_none(tmp_path):
+    """The dev walk, 2026-12-10: five deletes in one call, a `title` beside them and one on each - refused "`title` is given beside `items` and
+    again, differently, in every item", so five cards stood where his one press was asked. A command's card draws no title (agenttools.USES):
+    a field the card does not draw is ignored (locked rule 1), beside the items as inside them - one card of five."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='command', cwd=str(tmp_path), title='Delete the five stale branches',
+                   items=[{'title': f'Delete old-{i}', 'text': f'git push origin --delete old-{i}'} for i in range(5)])
+    assert out['ok'] and out['on_the_card'] == 5 and out['batch'], out
 
 
 def test_words_given_beside_items_that_every_item_gives_again_are_answered_with_the_fix_never_dropped():

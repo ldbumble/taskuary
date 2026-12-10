@@ -367,6 +367,31 @@ def test_an_item_that_fails_is_said_in_its_own_result_and_the_rest_still_go(road
 
 
 @pytest.mark.parametrize('road', ROADS)
+def test_a_repository_the_connection_reaches_is_the_agents_to_work_in_and_its_branches_one_press_to_delete(road, tmp_path, monkeypatch):
+    "The dev walk, 2026-12-10: no checkout of it here, GitHub connected - use_repo answers a checkout in the task's own folder, and five deletes from it are one card."
+    with world(road, tmp_path, monkeypatch) as r:
+        _, remote = ledger(r, tmp_path)
+        from taskuary import repochoice
+        cid = r.s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1}, 't')
+        r.s.save_source({'Channel': 'github', 'Address': 'northwind/ledger', 'ConnectorId': cid, 'Active': 1}, 't')
+        r.s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_' + 'StandIn' * 4}, 't')
+        monkeypatch.setattr(repochoice, 'remote', lambda card, repo: str(tmp_path / 'origin.git'))
+        begin(r, 'Delete the five stale fix/totals branches of northwind/ledger.')
+        said = r.tool('use_repo', path_or_name='northwind/ledger', why='the branches are there')
+        here = str(repochoice.scratch(r.tid))
+        assert 'Not done' not in said and here in said and 'ghp_' not in said, said[:600]
+        repo = next(p for p in type(tmp_path)(here).iterdir() if (p / '.git').exists())
+        c = Call(r, 'propose', kind='command', cwd=str(repo), title='Delete the stale branches',
+                 items=[{'title': f'Delete {b}', 'text': f'git push origin --delete {b}'} for b in BRANCHES])
+        assert c.card() and c.blocked(), f'the call waits at its card: {c.out}'
+        mine = [x for x in rows(r) if x['ReviewId'] in c.new()]
+        assert (key := mine[0].get('Batch')) and len({x.get('Batch') for x in mine}) == 1 and len(mine) == 5, [(x['ReviewId'], x.get('Batch')) for x in mine]
+        assert r.c.post(f'/api/reviews/batch/{key}/run', json={}).status_code < 300
+        assert len(c.answer(60).get('results') or []) == 5 and not set(BRANCHES) & set(remote()), remote()
+        r.answer('The five branches are gone.')
+
+
+@pytest.mark.parametrize('road', ROADS)
 def test_every_tool_that_raises_a_card_takes_items(road, tmp_path, monkeypatch):
     "By the list the agent is handed: a tool that is a write (its own annotations: not read-only, reaching outside Taskuary's store) takes `items`, a list of objects."
     with world(road, tmp_path, monkeypatch) as r:

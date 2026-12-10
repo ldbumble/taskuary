@@ -220,6 +220,32 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
             harness.ready_again(s, 'codex')
             self.assertEqual(harness.why_not(s, cid), ''); self.assertNotIn(tid, harness.WAITING); self.assertTrue(drain.called)
 
+    def test_a_cli_signed_out_at_start_keeps_the_task_waiting_with_its_sign_in_and_starts_it_once_signed_in(self):
+        """The burst walk, 2026-12-10: a task's agent failed at start - "Failed to authenticate: OAuth session expired and could not be
+        refreshed" - and the task read "agent stopped": no draft, nothing to press, nothing waiting. A CLI of his signed out is an engine that
+        cannot start, as a card's is (harness.NotReady): one line says why with its Sign it in, the task waits, and it starts once signed in."""
+        from taskuary import agents, failures, harness
+        s = MemoryStore(); tid = Factory(s).task(title='Answer Erin about the portal', kind='general', status='in_progress')
+        said = 'Failed to authenticate: OAuth session expired and could not be refreshed'
+        def claude(system, user, **kw):
+            with agents.run_context(s, tid): raise agents.failure_of('claude', said, 'claude')
+        with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')):
+            sess = general.GeneralSession(s, tid)
+        terminal.SESSIONS[sess.sid] = sess
+        self.addCleanup(lambda: terminal.SESSIONS.pop(sess.sid, None)); self.addCleanup(harness.WAITING.clear)
+        with mock.patch.object(general.llm_mod, 'build_llm', return_value=claude), self.assertRaises(harness.NotReady) as got:
+            sess.send_prompt('answer her')
+        until(lambda: not sess.alive, 2)
+        self.assertEqual(failures.classify(got.exception)['fix']['label'], 'Sign it in')
+        line = funnel.agent_story(s, tid)['line']
+        self.assertIn("isn't signed in on this machine", line); self.assertNotIn('trying again at', line)
+        self.assertTrue(taskstate.retrying(s, tid)); self.assertEqual(harness.WAITING.get(tid), 'claude')
+        for _ in range(len(general.RETRY_WAITS) + 2): general.queue_retry(s, tid, got.exception, 'x')
+        self.assertTrue(taskstate.retrying(s, tid), 'it never lets go by the clock')
+        with mock.patch('taskuary.blackboard.drain_later') as drain:
+            agents.record_cli_test(s, 'claude', True)                # ...signed in again (agents.recheck, his Test): it starts now
+        self.assertNotIn(tid, harness.WAITING); self.assertTrue(drain.called)
+
     def test_a_refused_request_is_said_in_the_gateways_words_and_not_tried_again(self):
         s, tid, line = self.turn(400, b'{"error": {"message": "/responses: Invalid model name passed in model=gpt-x", "type": "invalid_request_error"}}')
         self.assertIn('HIPAA AI refused the request - it said: /responses: Invalid model name passed in model=gpt-x', line)

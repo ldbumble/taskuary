@@ -2608,7 +2608,7 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
     if _ing.hand_unheard(store, task_id): return 'handed'
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
-    if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
+    if worked or not lifted: return 'already' if worked and _ing.live_agent(store, task_id) else ''
     # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
     # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
     _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)

@@ -57,12 +57,11 @@ class Machine:
         mp.setattr(outbound, 'review_connect', lambda store, r, memo=None: outbound.connect_fix(store, 'reddit') if 'reddit' in str(r.get('FinalText') or r.get('DraftText') or '') else None)
         mp.setattr(browserview, 'state', lambda *a, **k: PAGE); mp.setattr(browsergate, 'page_error', lambda *a, **k: '')
         # ...a run's thread the restart killed dies between two rows (its next look at the run's state) and writes nothing more
-        save, told, state = bulkcard._save, bulkcard.told, bulkcard.state
-        alive = lambda f: lambda *a, **k: None if threading.current_thread() in self.dead else f(*a, **k)
+        look = cardrow.run
         def looked(*a, **k):
             if threading.current_thread() in self.dead: raise Killed()
-            return state(*a, **k)
-        mp.setattr(bulkcard, '_save', alive(save)); mp.setattr(bulkcard, 'told', alive(told)); mp.setattr(bulkcard, 'state', looked); mp.setattr(bulkcard, 'BOOT', bulkcard.BOOT)
+            return look(*a, **k)
+        mp.setattr(cardrow, 'run', looked)
         mp.setattr(threading, 'excepthook', lambda a: None if a.exc_type is Killed else threading.__excepthook__(a))
         r.arrive(MAIL, body='Are you free Tuesday at 3?'); self.tid = r.tid; self.sync()
 
@@ -258,7 +257,6 @@ class Machine:
         self.restarts += 1
         runs = [t for t in threading.enumerate() if t.name.startswith('batch-')]; self.dead.update(runs)
         for t in runs: t.join(20)
-        bulkcard.BOOT = f'boot-{self.restarts}-{self.n}'
         before, rid, lit = self.flat(), self.lit(), [x for x in [self.held, *self.behind] if x]
         was = self.held and self.held['rid'] == rid and self.held['t'].is_alive()
         STOP.set()
@@ -271,7 +269,7 @@ class Machine:
         for t in [t for t in list(terminal.SESSIONS.values()) if getattr(t, 'task_id', None) == self.tid]: terminal.SESSIONS.pop(t.sid, None); t.alive = False
         general.IDLED.clear(); acpcoding.IDLED.clear(); getattr(general, 'answered', lambda *a, **k: None)(self.tid, every=True)
         self.held, self.behind, self.r.cur = None, [], None
-        cardrow.reboot(self.s); getattr(general, 'keep_cut_turns', lambda s: None)(self.s)
+        cardrow.reboot(self.s); bulkcard.cut(self.s); getattr(general, 'keep_cut_turns', lambda s: None)(self.s)      # ...startup: older waits gone, a run it cut stopped
         keep = lambda f: [x for x in f if x[0] in ('card', 'step', 'line', 'arrival')]
         if keep(self.flat()) != keep(before): self.say('I8', f'the chat differs after a restart: {keep(before)[-4:]} -> {keep(self.flat())[-4:]}')
         if rid and self.lit() != rid: self.say('I8', f'the card rv{rid} that waited is not lit after a restart (lit: {self.lit()}; cards served: {[x for x in self.flat() if x[0] == "card"][-3:]}; its row: {(cardrow.row(self.s, self.tid, rid) or {}).get("State")})')

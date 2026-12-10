@@ -12,6 +12,6 @@ test("an answered press is never still busy: what it did, or why it did not", ()
   assert.deepEqual(afterPress({ kind: "already", data: { already: true } }, "approve"), { busy: "", done: "approve", err: "" });
   const f = afterPress({ kind: "failed", data: { ok: false }, why: "The page had moved on." }, "approve");
   assert.deepEqual(f, { busy: "", done: "", err: "The page had moved on." });
-  assert.equal(afterPress({ kind: "unknown", data: null, why: "" }, "reject").busy, "");
+  assert.equal(afterPress({ kind: "working", data: null, why: "" }, "reject").busy, "");
 });
 

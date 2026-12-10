@@ -1438,8 +1438,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   useEffect(() => { setTicks({}); }, [selected]);
   const checklist = withTicks(detail?.checklist, ticks);
   // what the To do list shows: the emails a task owes are the chat's cards, not boxes to tick here
-  // ...AND ONLY THE WORK (the owner, 2026-11-09: one task reached 11 lines for 4 pieces of work): triage's asks and the agent's own to-dos. The
-  // steps left on the owner - an agent's "press Send on the draft", a "connect a calendar" - are ONE quiet line under it, never boxes (`on_you`)
+  // ...AND ONLY THE WORK (the owner, 2026-11-09: one task reached 11 lines for 4 pieces of work): triage's asks and the agent's own to-dos. A
+  // step an older build's turn summary left on him (`on_you`, written by nothing now) is no box here
   // ...and his own, added on its last line (checklist.withAdded): on the list at once, by the road an agent's to-dos take (task.checklist add)
   const [adding, setAdding] = useState([]), [newTodo, setNewTodo] = useState("");
   useEffect(() => { setAdding([]); setNewTodo(""); }, [selected]);

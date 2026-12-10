@@ -3192,6 +3192,8 @@ def recover_after_restart(store) -> int:
     try:
         from . import verdicts
         verdicts.cut_acts(store)
+        from . import bulkcard
+        bulkcard.cut(store)      # ...and a bulk card's run it cut is stopped there, its agent told once which items went
     except Exception as e: logger.warning(f'acts cut by the restart not said on their cards: {e}')
     # ...and a reply an earlier build held out of sight as "an earlier session's" is back with its Send (wrapup.STALE_HOLD)
     from . import wrapup

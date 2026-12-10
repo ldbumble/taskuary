@@ -1189,15 +1189,16 @@ def _older(store, tid: int, inputs) -> dict:
     if not inputs: return {}
     from .verdicts import pressing
     rows = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)) if not pressing(r['ReviewId'])]
-    from . import bulkcard
-    words = lambda r: bool(str(r.get('DraftText') or '').strip())
+    from . import cardrow
+    words, at_work = (lambda r: bool(str(r.get('DraftText') or '').strip())), None
     # ...A REPLY'S WORDS BY WHEN THEY WERE WRITTEN (DraftAt), not when its card was raised: one owed is raised empty as its mail lands and the
     # agent writes it later - a line between the two is one it saw (CI, 2026-11-15). ORDERED BY THE CHAT'S OWN SEQUENCE where there is one
     # (review.After, the newest comment when its words were written, against his line's comment): a stamp is no finer than its second, and a
     # card raised in his line's own second - before it - stood ungreyed beside it (queue-rec B, 2026-12-02); a message's, by its time
     def card(r):
         # ...but a bulk card at work runs on to its end, and shows it (bulkcard: the owner, 2026-11-16)
-        if r.get('Batch') and bulkcard.running(store, r['Batch']): return False
+        nonlocal at_work
+        if r.get('Batch') and r['Batch'] in (at_work := cardrow.running(store, tid) if at_work is None else at_work): return False
         if r['Kind'] == 'slot': return words(r) and not str(r.get('Reason') or '').startswith('your email')
         return r['Kind'] == 'action' or words(r) or r['Kind'] not in ('draft_reply', 'draft')
     def by(r, t):

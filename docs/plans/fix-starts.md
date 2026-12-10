@@ -46,9 +46,7 @@ old "You trusted the sender" line - the page and the read tool both hold it. **L
 (`senders.can_hold`). The sentence is pinned by `tests/contract`, so it was not touched.
 
 ## Tests run
-- Related (carry-on, reply, auto-start, lifecycle, freshness, kept-under-a-card, core) + `tests/contract` + the lock: 1,358 passed.
-- Trust, origin, toolbox, redact, cold rail + `tests/contract`: 1,495 passed, 1 failed - the test already red on the base
-  (`test_origin_doors.py::test_a_second_stranger_s_trust_remembers_them_not_the_opener_he_took_back`, named in core-acp.md).
-- `tests/test_core_simple_spec.py`: still running when this was written (slow here); its result is in the commit that follows this one.
-- Not run: the full suite, the browser walks, any live CLI or model. The walked home itself was not available here, so each
-  finding is its shape with invented people, not his six tasks.
+- `tests/test_core_simple_spec.py`: 87 / 87. Related sets + `tests/contract` + the lock: 1,358 and 1,495 passed; the one failure is
+  the test already red on the base (`test_origin_doors.py::test_a_second_stranger_s_trust_remembers_them_...`, named in core-acp.md).
+- Not run: the full suite, the browser walks, any live CLI or model. The walked home was not available here: each finding is its
+  shape with invented people, not his six tasks.

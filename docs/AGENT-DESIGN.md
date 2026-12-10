@@ -144,7 +144,8 @@ Further rules for tools:
 **THE RULEBOOK IS `taskuary/presspolicy.py`** - one table, act kind -> run / press / never, and `decide()` the only place an
 outcome comes from (`tests/test_presspolicy_invariant.py` fails the build when a gate decides on its own). Each road only reads its
 step into kinds: shellgate (a shell line, by each tool's grammar), readgate (paths), browsergate and
-agentdesktop (the guard model only classifies a click into the closed list), scopes (a connector's executor), the send filter and an MCP
+agentdesktop (the guard model only classifies a press into the closed list - in the browser only a press that sends a form or stands by
+payment fields, `browsergate.submits`; a click, a scroll, typing run at once: the owner, 2026-12-10), scopes (a connector's executor), the send filter and an MCP
 tool's own annotations. The owner changes a rule there: one line, and its row in `tests/test_presspolicy.py`.
 
 His words (2026-11-30): "i don't want to have to hit approve on every time agent wants to do something. create a new branch i don't

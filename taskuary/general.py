@@ -825,28 +825,13 @@ def his_model(store, tid, model, saved: bool = False):
 NO_AI = 'No AI is connected'
 
 
-DRAFTED = 'The reply is drafted - it waits for your Send under Next steps.'
-_OWN = {}                                             # (an answer's words, its task's letters) -> the words without the letters (_split)
 def _split(store, tid: int) -> tuple[list, list]:
     "The task's chat as (before the current run, the current run), split at the last RUN_TYPE row if there is one."
-    from . import selfclose
     from .selfclose import report_of
     rows = store.list_comments(tid, internal=True)
     at = max((i for i, c in enumerate(rows) if c.get('ActorType') == RUN_TYPE), default=-1)
-    # ...an answer filed as a quick call's raw object reads back as its report, wherever the chat is read: the pane, the next turn, the close-out;
-    # and a letter the answer wrote out is Close out's, there too (selfclose.without_draft): a turn stored before _file took it out still had
-    # it, in the owner's voice, under Taskuary (2026-11-03). Every draft the task has had, its words and what was sent
-    letters = [x for r in store._rows("SELECT DraftText, FinalText FROM review WHERE TaskId=? AND Kind IN ('draft_reply', 'draft', 'clarification', 'slot')",
-                                      (tid,)) for x in (r.get('DraftText'), r.get('FinalText')) if x] if any(c.get('ActorType') == ASSISTANT_TYPE for c in rows) else []
-    lk = tuple(letters)
-    def own(text):
-        # ...each answer against each letter is the same work every read: kept by its words and the letters (300 turns x 60 letters, 0.3 s a poll)
-        if (k := (text, lk)) in _OWN: return _OWN[k]
-        for x in letters: text = selfclose.without_draft(text, x) or DRAFTED
-        if len(_OWN) > 20000: _OWN.clear()
-        _OWN[k] = text
-        return text
-    said = lambda c: {**c, 'Body': own(report_of(c.get('Body')))} if c.get('ActorType') == ASSISTANT_TYPE else c
+    # ...an answer filed as a quick call's raw object reads back as its report, wherever the chat is read: the pane, the next turn, the close-out
+    said = lambda c: {**c, 'Body': report_of(c.get('Body'))} if c.get('ActorType') == ASSISTANT_TYPE else c
     chat = lambda rs: [said(c) for c in rs if c.get('ActorType') in (USER_TYPE, ASSISTANT_TYPE)]
     return chat(rows[:at + 1]), chat(rows[at + 1:])
 
@@ -1765,7 +1750,7 @@ def _drafts_hidden(kind, name, detail):
     "A trace event with any draft body in it shown as DRAFT_SHOWN: a login the thread asked for goes in the draft, never on view."
     from .sessionrecord import hide_draft
     if kind == 'tool_call' and isinstance(detail, dict) and 'args' in detail: return {**detail, 'args': hide_draft(name, detail['args'])}
-    return hide_draft('', detail) if kind in ('live', 'progress') and isinstance(detail, str) else detail
+    return hide_draft('', detail) if kind == 'live' and isinstance(detail, str) else detail       # ...a tool's line; the agent's words are its own
 
 
 def acp_hidden(u: dict) -> dict:
@@ -2636,7 +2621,7 @@ class GeneralSession(Session):
     @staticmethod
     def _trace_detail(kind, detail):
         """Bound provider output before it becomes part of every assistant-state response."""
-        if not isinstance(detail, dict): return str(detail or '')[:1600]
+        if not isinstance(detail, dict): return str(detail or '') if kind == 'progress' else str(detail or '')[:1600]     # ...the agent's words whole
         clean = dict(detail)
         if 'result' in clean: clean['result'] = str(clean.get('result') or '')[:6000]
         # ...each argument cut on its own, its key kept (the HIPAA walk, 2026-11-21: a 6,000-character script became {'summary': <the JSON of
@@ -3270,17 +3255,11 @@ class GeneralSession(Session):
         reply, showing = selfclose.show_markers(reply)
         if showing: act('showing its files', _show_files, self.store, self.task_id, showing)
         files = act('attaching its files', _files_to_attach, self.store, self.task_id, named, paths, default=[])
-        carded = False
         if drafted or files:
             out = act('saving the reply it wrote', wrapup.agent_reply, self.store, self.task_id, drafted or '', 'assistant', files=files, sid=self.sid,
                       **(who if drafted else {}), default={'ok': False, 'why': 'it raised'})
             if not out.get('ok'): logger.info(f"assistant reply draft not saved on task {self.task_id}: {out.get('why')}")
             for w in out.get('not_attached') or []: self.store.add_comment(self.task_id, 'assistant', 'agent', f'Not attached to the reply - {w}')
-            carded = bool(out.get('ok') and out.get('review_id'))
-        # ...and the letter is Close out's to show: the pane keeps the words around it (selfclose.without_draft) - ONLY WHERE A CARD HOLDS IT (walk 34)
-        rv = self.store.pending_review(self.task_id, 'draft_reply') or {}
-        if (mine := (drafted if carded else '') or (rv.get('DraftSid') == self.sid and rv.get('DraftText'))):
-            reply = selfclose.without_draft(reply, mine) or DRAFTED
         reply, drafts = selfclose.draft_markers(reply)
         if drafts:
             from . import slots

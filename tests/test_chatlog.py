@@ -1429,10 +1429,10 @@ def test_a_row_pushed_as_it_streams_never_takes_the_writers_lock(tmp_path):
     finally: s.close()
 
 
-def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_its_repeated_opener_said_once():
-    """Walk 21 (S7, Codex): "I see you confirmed 2 p.m. with Erin." - a step - then the answer opening on that sentence again. A read of the turn
-    said it once; the row pushed to the open chat as it streamed was read alone, and the open chat drew the sentence twice."""
-    from taskuary import conversation, live
+def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_every_word_as_said():
+    """Walk 21 (S7, Codex): a sentence, a step, then a message opening on that sentence again. The pushed row and a read of the turn are the same
+    words - each message as the agent wrote it, its repeat kept (the owner, 2026-12-10: "never reinterpret or mess with agent output")."""
+    from taskuary import conversation
     s, tid = world()
     conversation.hear(s, tid, turn=True)
     said = 'I see you confirmed 2 p.m. with Erin and told her you’d move the invite.'
@@ -1442,8 +1442,8 @@ def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_its_repeated_
     say('m2', f'{said}\n\nI marked the reply as no longer needed.')
     chatlog.flush(s, tid)
     n = s._one("SELECT Id FROM chatlog WHERE TaskId=? AND Key=?", (tid, 's:sid1:m:m2'))['Id']
-    assert chatlog.pushed(s, tid, n)['step']['text'] == 'I marked the reply as no longer needed.'
-    assert [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said'] == [said, 'I marked the reply as no longer needed.']
+    assert chatlog.pushed(s, tid, n)['step']['text'] == f'{said}\n\nI marked the reply as no longer needed.'
+    assert [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said'] == [said, f'{said}\n\nI marked the reply as no longer needed.']
 
 
 def test_the_answer_draws_only_what_its_words_did_not_say():
@@ -2148,3 +2148,42 @@ def test_the_status_and_the_drawn_cards_agree_on_a_task_a_strangers_words_hold()
              if (c.get('status') or c.get('state')) in ('pending', 'offer')]
     with mock.patch.object(capabilities, 'can_send_draft', lambda *a: True): key = taskstate.status(s, s.get_task(tid))['key']
     assert (drawn, key) == ([], 'held'), (drawn, key)
+
+
+# THE CHAT IS A PIPE FOR THE AGENT'S WORDS (the owner, 2026-12-10: "never reinterpret or mess with agent output"): on every road - an ACP
+# stream (Codex, OpenCode), a trace stream (Claude CLI stream-json, Codex JSONL, the API loop: GeneralSession._remember_trace), an answer
+# filed with no stream, an answer comment - what it said is stored once and served byte for byte: no path rewritten, no sentence it repeated
+# dropped, no code block reflowed, nothing cut at a length. Invented people.
+PIPED = '\n\n'.join([
+    r'The brief is at C:\Users\alex\AppData\Local\Temp\home\scratch\outputs\TQ-0001\Brief.txt and the plan at C:\work\plan.md.',
+    'Everything else is under /home/alex/.taskuary/scratch/outputs/TQ-0001/ and /home/alex/notes.md.',
+    'Open [the brief](<C:/Users/alex/scratch/outputs/TQ-0001/Brief.txt>) or read https://payworth.example/pricing?plan=team#tiers.',
+    "Run this:\n\n```powershell\n& 'C:\\Users\\alex\\scratch\\outputs\\TQ-0001\\run_once.ps1'\n    \ncat /home/alex/notes.md   # [x](y)\n```",
+    'Payworth is cheaper. Payworth is cheaper.', 'Payworth is cheaper. Trainly has more seats.', 'Payworth is cheaper. Trainly has more seats.',
+    ' '.join(f'Line {i} of the vendor comparison for Erin, kept whole.' for i in range(120))])
+
+
+def _acp_road(s, tid):
+    for i in range(0, len(PIPED), 700):
+        chatlog.feed(s, tid, 'r1', 'acp', {'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': PIPED[i:i + 700]}})
+    turnend.file(s, tid, 'r1', 'acp', PIPED, answer=True)
+def _trace_road(s, tid):
+    from types import SimpleNamespace
+    from taskuary.general import GeneralSession
+    me = SimpleNamespace(store=s, task_id=tid, sid='r1', trace=[], trace_revision=0, busy=False, _trace_detail=GeneralSession._trace_detail)
+    GeneralSession._remember_trace(me, 'prompt', '', 'Compare the vendors')
+    GeneralSession._remember_trace(me, 'progress', 'text', PIPED)
+    turnend.file(s, tid, 'r1', 'api', PIPED, answer=True)
+def _filed_road(s, tid): turnend.file(s, tid, 'r1', 'api', PIPED, answer=True)
+def _comment_road(s, tid):
+    from taskuary import general
+    s.add_comment(tid, 'agent', general.ASSISTANT_TYPE, PIPED); chatlog.logged(s, tid)
+
+
+@pytest.mark.parametrize('road', (_acp_road, _trace_road, _filed_road, _comment_road), ids=lambda f: f.__name__.strip('_'))
+def test_what_the_agent_said_is_stored_once_and_served_byte_for_byte(road):
+    from taskuary import conversation
+    s, tid = world(); conversation.hear(s, tid, turn=True)
+    road(s, tid); chatlog.flush(s, tid)
+    said = [x['text'] for t in chatlog.serve(s, tid, 'everything')['items'] if t['kind'] == 'turn' for x in t['steps'] if x['k'] == 'said']
+    assert said == [PIPED], [len(x) for x in said]

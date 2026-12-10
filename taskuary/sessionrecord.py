@@ -22,7 +22,7 @@ from loguru import logger
 from . import session_artifacts
 from .wrapup import REPORTS
 
-THOUGHT_N, SAID_N, YOU_N, TARGET_N = 6000, 20000, 3000, 300
+THOUGHT_N, SAID_N, TARGET_N = 6000, 20000, 300
 MAX_STEPS = 800
 NOTE_ACTOR = 'taskuary'   # who files Taskuary's own notes into a task's chat - a receipt, the Advisor's word - never an agent's turn
 _FILE_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch', 'edit', 'write', 'create', 'str_replace_editor',
@@ -61,6 +61,7 @@ def hide_draft(name, args):
 
 def _home() -> Path: return Path.home()
 def _cut(s, n): s = str(s or '').strip(); return s if len(s) <= n else s[:n].rstrip() + '…'
+def _whole(s) -> str: return str(s or '').strip()     # ...what he or the agent said: never cut (the owner, 2026-12-10)
 
 
 def _target(args) -> str:
@@ -202,7 +203,7 @@ def _claude_line(st: dict, j) -> None:
         return
     q = j.get('attachment') if j.get('type') == 'attachment' and isinstance(j.get('attachment'), dict) else {}
     if q.get('type') == 'queued_command' and not j.get('isSidechain'):
-        out += [{'k': 'you', 'text': _cut(x, YOU_N), 'at': j.get('timestamp') or q.get('timestamp')} for x in _texts(q.get('prompt')) if _typed(q, x)]
+        out += [{'k': 'you', 'text': _whole(x), 'at': j.get('timestamp') or q.get('timestamp')} for x in _texts(q.get('prompt')) if _typed(q, x)]
         return
     if j.get('isMeta') or j.get('isSidechain') or j.get('type') not in ('user', 'assistant'): return
     at, msg = j.get('timestamp'), j.get('message') or {}
@@ -220,9 +221,9 @@ def _claude_line(st: dict, j) -> None:
         if t == 'tool_result' and b.get('is_error') and (s := uses.get(b.get('tool_use_id'))):
             s['status'], s['output'] = 'failed', _cut(' '.join(_texts(b.get('content'))) if isinstance(b.get('content'), list) else b.get('content'), 400)
         if j['type'] == 'user':
-            if t == 'text' and (x := str(b.get('text') or '').strip()) and _typed(j, x): out.append({'k': 'you', 'text': _cut(x, YOU_N), 'at': at})
+            if t == 'text' and (x := str(b.get('text') or '').strip()) and _typed(j, x): out.append({'k': 'you', 'text': _whole(x), 'at': at})
         elif t == 'thinking' and str(b.get('thinking') or '').strip(): out.append({'k': 'thought', 'text': _cut(b['thinking'], THOUGHT_N), 'at': at})
-        elif t == 'text' and str(b.get('text') or '').strip(): out.append({'k': 'said', 'text': _cut(b['text'], SAID_N), 'at': at})
+        elif t == 'text' and str(b.get('text') or '').strip(): out.append({'k': 'said', 'text': _whole(b['text']), 'at': at})
         elif t == 'tool_use': out.append(s := _tool(b.get('name'), b.get('input'), at)); uses[b.get('id')] = s
 
 
@@ -238,7 +239,7 @@ def _codex_line(st: dict, j) -> None:
     p, at = j.get('payload') or {}, j.get('timestamp')
     if j.get('type') == 'compacted': _compact(out, at); return           # ...and Codex's own compaction, its rollout's `compacted` item
     if j.get('type') == 'event_msg' and p.get('type') == 'user_message' and str(p.get('message') or '').strip():
-        out.append({'k': 'you', 'text': _cut(p['message'], YOU_N), 'at': at})
+        out.append({'k': 'you', 'text': _whole(p['message']), 'at': at})
     if j.get('type') != 'response_item': return
     t = p.get('type')
     if t == 'reasoning':
@@ -247,7 +248,7 @@ def _codex_line(st: dict, j) -> None:
         if x: out.append({'k': 'thought', 'text': _cut(x, THOUGHT_N), 'at': at})
     elif t == 'message' and p.get('role') == 'assistant':
         x = '\n'.join(str(c.get('text') or '') for c in p.get('content') or [] if isinstance(c, dict)).strip()
-        if x: out.append({'k': 'said', 'text': _cut(x, SAID_N), 'at': at})
+        if x: out.append({'k': 'said', 'text': _whole(x), 'at': at})
     elif t in ('function_call', 'custom_tool_call', 'local_shell_call'):
         args = p.get('arguments') or p.get('input') or (p.get('action') or {})
         if t == 'custom_tool_call' and p.get('name') == 'apply_patch':
@@ -272,10 +273,10 @@ def _copilot_line(st: dict, j) -> None:
     out = st['out']
     if not isinstance(j, dict): return
     d, at, t = j.get('data') or {}, j.get('timestamp'), j.get('type')
-    if t == 'user.message' and str(d.get('content') or '').strip(): out.append({'k': 'you', 'text': _cut(d['content'], YOU_N), 'at': at})
+    if t == 'user.message' and str(d.get('content') or '').strip(): out.append({'k': 'you', 'text': _whole(d['content']), 'at': at})
     elif t == 'assistant.message':
         if str(d.get('reasoningText') or '').strip(): out.append({'k': 'thought', 'text': _cut(d['reasoningText'], THOUGHT_N), 'at': at})
-        if str(d.get('content') or '').strip(): out.append({'k': 'said', 'text': _cut(d['content'], SAID_N), 'at': at})
+        if str(d.get('content') or '').strip(): out.append({'k': 'said', 'text': _whole(d['content']), 'at': at})
     elif t == 'tool.execution_start': out.append(s := _tool(d.get('toolName'), d.get('arguments'), at)); st.setdefault('uses', {})[d.get('toolCallId')] = s
     # ...A TOOL'S FAILURE IS ITS CALL'S, as Claude's is (design round 5, 2026-11-19): a note of its own drew the tool's words to the agent whole
     elif t == 'tool.execution_complete' and d.get('success') is False and (s := st.get('uses', {}).get(d.get('toolCallId'))):
@@ -300,13 +301,13 @@ def _gemini(path: Path) -> list:
         at, text = m.get('timestamp'), m.get('content') if isinstance(m.get('content'), str) else ' '.join(
             str(x.get('text') or '') for x in m.get('content') or [] if isinstance(x, dict))
         if m.get('type') == 'user':
-            if text.strip(): out.append({'k': 'you', 'text': _cut(text, YOU_N), 'at': at})
+            if text.strip(): out.append({'k': 'you', 'text': _whole(text), 'at': at})
             continue
         for th in m.get('thoughts') or []:
             x = ': '.join(str(th.get(k) or '') for k in ('subject', 'description') if th.get(k)) if isinstance(th, dict) else str(th)
             if x.strip(): out.append({'k': 'thought', 'text': _cut(x, THOUGHT_N), 'at': at})
         out += [_tool(c.get('name'), c.get('args'), at) for c in m.get('toolCalls') or [] if isinstance(c, dict)]
-        if text.strip(): out.append({'k': 'said', 'text': _cut(text, SAID_N), 'at': at})
+        if text.strip(): out.append({'k': 'said', 'text': _whole(text), 'at': at})
     return out
 
 
@@ -619,7 +620,7 @@ def trace_steps(trace: list) -> list:
         elif k == 'progress' and name in ('thinking', 'reasoning') and str(d or '').strip():
             if steps and steps[-1].get('live'): steps.pop()
             steps.append({'k': 'thought', 'text': _cut(d, THOUGHT_N)})
-        elif k == 'progress' and name in ('text', 'agent_message') and str(d or '').strip(): steps.append({'k': 'said', 'text': _cut(d, SAID_N)})
+        elif k == 'progress' and name in ('text', 'agent_message') and str(d or '').strip(): steps.append({'k': 'said', 'text': _whole(d)})
         # ...named by the call it came from, so the page reads a Taskuary tool's refusal as the owner's words alone (stepWhy.forOwner)
         elif k == 'tool_result' and isinstance(d, dict) and d.get('is_error'):
             s = calls.get(d.get('tool_call_id') or name)
@@ -731,7 +732,7 @@ def general_steps(store, tid: int) -> list:
         # a turn's own working comes BEFORE its reply - and the reply is the said step, so a streamed copy of it is not said twice
         # ...nor a quick answer's raw JSON, kept as its working while a quick answer was one JSON call (cut at SAID_N, it never parses)
         if mine: out += [s for s in by.get(c['CommentId'], []) if not (s['k'] == 'said' and (s['text'].strip() == str(c.get('Body') or '').strip() or is_raw(s['text'])))]
-        out.append({'k': ('said' if turn(c) else 'note') if mine else 'brief' if is_brief(c) else 'you', 'text': _cut(c.get('Body'), SAID_N if mine else YOU_N), 'at': c.get('CreatedAt')})
+        out.append({'k': ('said' if turn(c) else 'note') if mine else 'brief' if is_brief(c) else 'you', 'text': _whole(c.get('Body')), 'at': c.get('CreatedAt')})
     return out
 
 

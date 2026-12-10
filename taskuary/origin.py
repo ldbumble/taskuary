@@ -476,6 +476,10 @@ def heard(store, tid, msgs) -> list:
 def held_tasks(store, but=None) -> set:
     "The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press."
     from .ingest import HOLD_TAG
+    from . import chatlog
+    # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
+    # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled)
+    chatlog.settled()
     rows = store._rows("SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", (f'%{HOLD_TAG}%',))
     return {r['TaskId'] for r in rows if r['TaskId'] != but and hold(store, r['TaskId'])}
 def released(store, was: set) -> list:

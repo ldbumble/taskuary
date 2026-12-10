@@ -481,7 +481,7 @@ def _result(r) -> str:
     from .verdicts import in_words
     try: got = (json.loads(r.get('FinalText') or '{}') or {}).get('result')
     except (TypeError, ValueError, AttributeError): got = None
-    return in_words(got, 200) if got else ''
+    return in_words(got, 300) if got else ''
 
 
 def _each(u: dict) -> list:

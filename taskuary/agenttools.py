@@ -1982,8 +1982,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
         return _j(doors['propose_land'](tid, how, str(a.get('why') or '')))
     if k == 'command':
-        from . import landing, shellgate
-        return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
+        from . import shellgate
+        return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or ''), str(a.get('why') or '')))
     rest = {x: v for x, v in a.items() if x not in ('replaces', 'kind')}
     if k == 'git': rest = git_act(store, tid, a)
     if k == 'routine': rest = routine_act(store, a, tid)

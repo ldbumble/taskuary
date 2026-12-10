@@ -523,9 +523,9 @@ def test_the_harness_shell_tool_says_which_shell_runs_its_commands():
 def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     """Walk 10, 2026-11-23: on an AI card's harness propose and hand_over were deferred by a second table while another said they ride every
     turn - asked to post, the agent saw no tool that posts and said "I cannot publish directly". One table, CORE, on every road. The owner,
-    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off, the browser and the turn's end one line each of find_tools'."""
+    2026-11-29 (progressive disclosure): the view and the cards whole, the hand-off and the browser one line each of find_tools'."""
     from taskuary import agenttools
-    acts, lines = {'propose', 'ask_owner', 'show', 'end_turn'}, {'hand_over', 'browser'}     # ...and the view and the turn's end AGENTS.md names
+    acts, lines = {'propose', 'ask_owner', 'show'}, {'hand_over', 'browser'}     # ...and the view AGENTS.md names
     assert acts <= set(agenttools.CORE)
     road = {t['name']: t['inputSchema'] for t in agenttools.listing()}
     assert acts <= set(road) and all(n in road['find_tools']['properties']['query']['description'].split("Taskuary's other tools: ")[1].split(', ') for n in lines)

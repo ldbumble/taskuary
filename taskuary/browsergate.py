@@ -53,10 +53,7 @@ VALUED = frozenset('--session --profile --state --args --user-agent --proxy --pr
                    '--headers --extension --provider --device --color-scheme --download-path --timeout'.split())
 # its commands that only TYPE into a box: what passes when no AI is connected to judge (`keyboard` and `find` by their sub-action)
 TYPES, KEY_TYPES = frozenset('fill type'.split()), frozenset('type inserttext'.split())
-# ...and its commands that only SET a field - tick, untick, choose (the real-CLI walk, 2026-11-16: ticking a sign-up's "I agree" box was held
-# for the owner as "the AI could not tell whether it can be undone", and an Enter on the page could not tick it). They send nothing: an
-# unsure verdict on one of them, or on typing, lets it go - the sending is judged on its own. A verdict SURE it can't be undone (a settings
-# toggle that saves itself) still holds it.
+# ...and its commands that only SET a field - tick, untick, choose: they send nothing, and are never judged
 SETS = frozenset('check uncheck select'.split())
 # ...and the actions of its `find` that only LOOK (`find text "Total" text` reads it, `hover` points at it - its grammar, `find --help` 0.41):
 # a search of the page was judged as an act, a model call each time, and with no AI connected held for the owner (2026-11-18)
@@ -433,9 +430,7 @@ def typing(act: dict) -> bool:
 FIELDS = frozenset('checkbox radio textbox searchbox combobox option spinbutton listbox'.split())
 def fills(act: dict, pg: dict) -> bool:
     """Does this act only fill in the form: setting() by its verb, or a click on a control the page says is one of its fields (FIELDS)? A FACT,
-    read without a model: it sends nothing - the press that sends the form is judged by what it then holds. A switch is no box of a form (a
-    settings toggle saves itself): it is judged."""
-    if control(act, pg).get('role', '').lower() == 'switch': return False
+    read without a model: it sends nothing - the press that sends the form is judged by what it then holds."""
     return setting(act) or (act.get('verb') == 'click' and control(act, pg).get('role', '').lower() in FIELDS)
 
 
@@ -593,7 +588,7 @@ def page(sid: str) -> dict:
     form = signin.form_state(sid) if rc == 0 else {}         # ...and whether a password box of it holds one (pw): an account's form
     pg = _PAGES[str(sid)] = {'url': url, 'open': bool(st.get('open')), 'elements': snap[:SNAP_MAX] if rc == 0 else '',
                              'fields': signin.form_fields(sid, form), 'pw': bool(form.get('pw')), 'name': signin.site_name(url, sid) if url else '',
-                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or '')}
+                             'multi': bool(form.get('multi')), 'typed': str(form.get('typed') or ''), 'form': bool(form), 'pay': bool(form.get('pay'))}
     return pg
 
 
@@ -746,17 +741,26 @@ def asked(store, tid) -> str:
 # by the same rules an act alone was; an entry missing or out of shape holds that act, and so everything after it (check stops there).
 def _cmd(act: dict, exe: str = EXE) -> str: return ' '.join([exe, *act['args']]) if act.get('args') else act.get('raw', '')
 def _late(what: str) -> dict: return {'hold': True, 'what': what, 'why': "Taskuary couldn't tell in time what it does, so it waits for you"}
-# ...BUT WHAT ONLY FILLS THE FORM OR FOLLOWS A LINK GOES ON WITHOUT ONE (the HIPAA walk, 2026-11-22: the gateway answered the judge in 82-113 s,
-# past JUDGE_WAIT, and "Click the Sign up link" and the terms box each waited as a card - each verdict, when it came, "not big"): neither can
-# spend his money, send his details, speak for him or delete his - the press that sends the form, or anything else, still waits unjudged
-def _unjudged(a: dict, pg: dict) -> dict:
-    return {'hold': False, 'what': target(a, pg) or _cmd(a), 'why': ''} if fills(a, pg) or follows(a, pg) else _late(target(a, pg) or _cmd(a))
 def follows(act: dict, pg: dict) -> bool:
     "Does this act only follow a link: a click on a control the page's snapshot calls a link, or agent-browser's `find role link ... click`?"
     if act.get('verb') == 'click': return control(act, pg).get('role', '').lower() == 'link'
     a = [str(x).lower() for x in act.get('args') or []]
     i = a.index('find') if 'find' in a else -1
     return act.get('verb') == 'find' and i >= 0 and a[i + 1:i + 3] == ['role', 'link'] and i + 3 < len(a) and a[i + 3] == 'click'
+
+
+# ONLY A PRESS THAT SENDS A FORM OR TOUCHES PAYMENT FIELDS IS THE GUARD'S (the owner, 2026-12-10: "clicks, scrolls, typing run at once"), by facts
+# of the page: a button or Enter/Space where a box is filled, words are written or a password stands; any click or key by a card's boxes (cc-*)
+PRESSES, SENDS = frozenset('click dblclick press keyboard keydown keyup focus drag mouse find'.split()), re.compile(r'(^|\+)(numpad)?(enter|return|space| )$', re.I)
+def submits(act: dict, pg: dict) -> bool:
+    "Could this act send a form or touch payment fields? False only on facts: a click or a key on a page read through, with nothing there for it to send."
+    v = act.get('verb')
+    if v not in PRESSES or pg.get('pay'): return True
+    if follows(act, pg): return False
+    if not pg.get('elements'): return True
+    if (role := control(act, pg).get('role', '').lower()) and role != 'button': return False
+    if v in KEYS and (ks := [t for t in _own_args(act.get('args') or [])[1:] if not t.startswith('-')]) and not any(SENDS.search(t) for t in ks): return False
+    return not pg.get('form') or bool(pg.get('pw') or pg.get('typed') or pg.get('fields'))
 
 
 def timed(go, wait: float, late: list) -> list:
@@ -788,13 +792,14 @@ def ask_acts(store, brain, system: str, user: str, want: dict, n: int) -> list |
 
 def judge(store, todo: list, pg: dict, brain=None, wait: float = None, said: str = '') -> list:
     """[{hold, what, why}] for each act of the line, in order - every road a press is held by (the command, a sign-up, an API agent's
-    browser). FACTS FIRST: an act that only fills the form (fills) runs and is never put to the model. The rest go to the guard model ONCE
-    PER CONTROL ON THE PAGE AS IT STANDS (once), in one ask, under JUDGE_WAIT."""
-    out = [{'hold': False, 'what': target(a, pg) or _cmd(a), 'why': ''} if fills(a, pg) else None for a in todo]
+    browser). FACTS FIRST: an act that only fills the form (fills), or a click or a key with nothing to send (submits), runs and is never put
+    to the model. The rest go to the guard model ONCE PER CONTROL ON THE PAGE AS IT STANDS (once), in one ask, under JUDGE_WAIT; no verdict
+    in time holds them."""
+    out = [{'hold': False, 'what': target(a, pg) or _cmd(a), 'why': ''} if fills(a, pg) or not submits(a, pg) else None for a in todo]
     ask = [a for a, v in zip(todo, out) if v is None]
     if ask:
         vs = iter(once([_seen_key(a, pg, said) for a in ask], lambda: timed(lambda: _judge(store, ask, pg, brain, said), JUDGE_WAIT if wait is None else wait,
-                                                                          [_unjudged(a, pg) for a in ask])))
+                                                                          [_late(target(a, pg) or _cmd(a)) for a in ask])))
         out = [v if v is not None else next(vs) for v in out]
     return out
 # ...ONE VERDICT PER CONTROL ON A PAGE AS IT STANDS (walk 9, 2026-11-23: 6-13.6 s a browser command, the same Next on the same form asked again on
@@ -832,7 +837,7 @@ def _judge(store, todo: list, pg: dict, brain=None, said: str = '') -> list:
         if vs and None in vs: vs = [a or b for a, b in zip(vs, ask_acts(store, brain, SYSTEM, user, WANT, len(todo)) or [None] * len(todo))]
     except Exception as e:
         logger.debug(f'browsergate: no verdict on {[a["verb"] for a in todo]} - {e}')
-        return [_unjudged(a, pg) for a in todo]
+        return [_late(target(a, pg) or _cmd(a)) for a in todo]
     logger.debug(f'browsergate: verdicts on {_cmd(todo[0])[:80]!r} and {len(todo) - 1} more: {vs}')
     if vs is None: return [{'hold': False, 'what': _cmd(a), 'why': ''} if typing(a) else
                            {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': 'no AI is set up to judge it, so it waits for you'} for a in todo]
@@ -859,7 +864,6 @@ def his_name_and_email(store, fields, said: str) -> bool:
 
 
 def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False) -> dict:
-    if v is None and (fills(act, pg) or follows(act, pg)): return {'hold': False, 'what': target(act, pg) or _cmd(act), 'why': ''}
     if v is None: return {'hold': True, 'what': target(act, pg) or _cmd(act), 'why': "Taskuary couldn't tell what it does, so it waits for you"}
     what = ' '.join(str(v.get('what') or '').split())[:200]
     # ...a ref is agent-browser's grammar, never his words ("clicks ref e640 on uprinting.com, which is not in the visible snapshot"): the
@@ -869,8 +873,6 @@ def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False)
         h = pg.get('name') or signin.site_name(pg.get('url'))
         what = target(act, pg) if control(act, pg).get('role') else f"a step on {h}" if h else target(act, pg) or _cmd(act)
     kind = str(v.get('kind') or '')
-    # ...filling the form sends nothing - judge() never asks of it; a verdict on one that reached here (a road that judged it itself) reads so too
-    if fills(act, pg) and not (v.get('sure') and v.get('irreversible')): return {'hold': False, 'what': what, 'why': ''}
     # ...FACTS OF THE FORM, read by code: a form holding his name and email alone (a newsletter, a sign-up he asked for) carries no words of his to
     # anybody, and an account form whose password the agent typed is a sign-up or a sign-in, never a message (walk 9, 2026-11-23). A post's box
     # still waits. And following a link sends nothing of his - no form, no words. Money or a delete, by a form or a link, still waits

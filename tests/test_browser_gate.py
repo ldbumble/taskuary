@@ -203,7 +203,7 @@ class Judging(unittest.TestCase):
                 self.assertTrue(v['hold'], cmd); self.assertIn('no AI', v['why'])
             self.assertFalse(bg.typing({'args': ['type', '@e2', 'hi\nthere'], 'verb': 'type'}))     # a line break can be the form's Enter
             with on(): self.assertEqual(bg.check(self.s, self.tid, 'run1', 'agent-browser fill @e1 "a" && agent-browser fill @e2 "b"'), {})
-            with on(): self.assertEqual(bg.check(self.s, self.tid, 'run1', 'agent-browser fill @e1 "a" && agent-browser click @e3')
+            with on(): self.assertEqual(bg.check(self.s, self.tid, 'run1', 'agent-browser fill @e1 "a" && agent-browser click @e12')
                                         ['hookSpecificOutput']['permissionDecision'], 'deny')
 
     def test_typing_is_decided_by_fact_and_only_the_press_is_put_to_the_guard(self):
@@ -222,9 +222,35 @@ class Judging(unittest.TestCase):
         for cmd in ('agent-browser check @e4', 'agent-browser uncheck @e4', 'agent-browser select @e5 "free"', 'agent-browser fill @e1 "a"'):
             with verdict(unsure): self.assertFalse(one(self.s, bg.acts(cmd)[0], {'url': CHECKOUT}, Brain(None))['hold'], cmd)
             with verdict(sure): self.assertFalse(one(self.s, bg.acts(cmd)[0], {'url': CHECKOUT}, Brain(None))['hold'], cmd)
-        for cmd in ('agent-browser check @e4', 'agent-browser click @e4'):           # ...a switch saves itself: the guard judges it
-            with verdict(sure): self.assertTrue(one(self.s, bg.acts(cmd)[0], sw, Brain(None))['hold'], cmd)
+        for cmd in ('agent-browser check @e4', 'agent-browser click @e4'):           # ...a switch sends no form: it runs unasked (2026-12-10)
+            with verdict(sure): self.assertFalse(one(self.s, bg.acts(cmd)[0], sw, Brain(None))['hold'], cmd)
         with verdict(unsure): self.assertTrue(one(self.s, self.act, {'url': CHECKOUT}, Brain(None))['hold'])
+
+    def test_only_a_press_that_sends_a_form_or_touches_payment_fields_reaches_the_guard(self):
+        """The owner, 2026-12-10: the guard model judges only a press that submits a form or touches payment fields - a click, a key or a
+        choice with nothing to send runs at once, no model asked. Facts of the page (its snapshot's roles, what its form holds), read by code;
+        where the press could send something, an unsure, failed or missing verdict still holds it."""
+        snap = '- link "Docs" [ref=e3]\n- tab "Billing" [ref=e5]\n- button "Next page" [ref=e8]\n- combobox "Plan" [ref=e9]'
+        empty = {'url': CHECKOUT, 'elements': snap, 'form': True, 'fields': []}
+        plain = ('agent-browser click @e8', 'agent-browser click @e5', 'agent-browser click @e3', 'agent-browser dblclick @e8',
+                 'agent-browser press Enter', 'agent-browser press Tab', 'agent-browser select @e9 "Pro"', 'agent-browser fill @e9 "x"')
+        calls = []
+        with answers({'big': True, 'kind': 'money'}, calls=calls):
+            for cmd in plain: self.assertFalse(one(self.s, bg.acts(cmd)[0], empty, Brain(None))['hold'], cmd)
+            filled = {**empty, 'fields': [{'k': 'email', 't': 'email', 'f': 0, 'v': 'alex@northwind.example'}]}
+            for cmd in ('agent-browser click @e5', 'agent-browser click @e3', 'agent-browser press Tab', 'agent-browser press Backspace'):
+                self.assertFalse(one(self.s, bg.acts(cmd)[0], filled, Brain(None))['hold'], cmd)       # ...no button, no Enter: nothing is sent
+        self.assertEqual(calls, [], 'no click, key or choice that sends nothing is put to the model')
+        pay = {**empty, 'pay': True}
+        for pg, cmd in ((filled, 'agent-browser click @e8'), (filled, 'agent-browser press Enter'), (filled, 'agent-browser keyboard press Control+Enter'),
+                        (pay, 'agent-browser click @e8'), ({**empty, 'pw': True}, 'agent-browser find role button click --name Go'),
+                        ({'url': CHECKOUT, 'elements': snap}, 'agent-browser click @e8'), (empty, 'agent-browser eval "document.forms[0].submit()"')):
+            for v in ({'irreversible': False, 'sure': False}, RuntimeError('unreachable')):
+                with verdict(v): self.assertTrue(one(self.s, bg.acts(cmd)[0], pg, Brain(None))['hold'], (cmd, v))
+            with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertTrue(one(self.s, bg.acts(cmd)[0], pg)['hold'], cmd)
+            b = Brain(None)
+            with verdict({'big': False}): self.assertFalse(one(self.s, bg.acts(cmd)[0], pg, b)['hold'], cmd)
+            self.assertEqual(len(b.seen), 1, f'{cmd}: the guard was asked')
 
     def test_a_click_that_ticks_a_box_of_the_form_is_filling_it_whatever_the_judge_calls_it(self):
         """The ZoningNow walk, 2026-11-22: the terms box ticked with `click @e7` was judged "speaks for you" and held as its own card beside
@@ -235,7 +261,7 @@ class Judging(unittest.TestCase):
         with verdict(big): self.assertFalse(one(self.s, bg.acts('agent-browser click @e7')[0], pg, Brain(None))['hold'])
         with verdict(big): self.assertTrue(one(self.s, bg.acts('agent-browser click @e8')[0], pg, Brain(None))['hold'])
         sw = {**pg, 'elements': '- switch "Two-step sign-in" [ref=e7]'}
-        with verdict({**big, 'sure': True, 'irreversible': True}): self.assertTrue(one(self.s, bg.acts('agent-browser click @e7')[0], sw, Brain(None))['hold'])
+        with verdict({**big, 'sure': True, 'irreversible': True}): self.assertFalse(one(self.s, bg.acts('agent-browser click @e7')[0], sw, Brain(None))['hold'])
 
     def test_with_no_verdict_in_time_a_link_or_a_tick_goes_on_and_a_button_still_waits(self):
         """The HIPAA walk, 2026-11-22: the gateway answered the judge in 82-113 s, past its wait, and "Click the Sign up link" and the terms
@@ -271,7 +297,7 @@ class Judging(unittest.TestCase):
             with verdict({'big': True, 'kind': kind, 'sure': True, 'irreversible': True, 'what': 'Open the Sign up page'}):
                 self.assertFalse(one(self.s, bg.acts('agent-browser click @e3')[0], pg, Brain(None))['hold'], kind)
         with verdict({'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'what': 'Buy the plan'}):
-            self.assertTrue(one(self.s, bg.acts('agent-browser click @e4')[0], pg, Brain(None))['hold'])
+            self.assertTrue(one(self.s, bg.acts('agent-browser click @e4')[0], {**pg, 'pay': True}, Brain(None))['hold'], 'by a card\'s boxes a link is judged')
 
     def test_his_ask_typed_in_new_is_his_words_to_the_judge(self):
         """The Codex walk, 2026-11-22: his ask typed in New is the task's own message, and its agent's first prompt is Taskuary's brief - the

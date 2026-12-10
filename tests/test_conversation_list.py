@@ -1096,14 +1096,19 @@ class TheList(unittest.TestCase):
         self.brain.delay = 0
         self.assertTrue(concierge.close_task(self.s, self.tid, 'owner'))
         shut = next(x['id'] for x in self.list()['items'] if x.get('closes'))                 # drawn: "You marked it done"
+        self.assertTrue(until(lambda: not any(x.name == f'line-{self.tid}' for x in threading.enumerate())))          # ...the stopped turn has let go
         self.s.update_task(self.tid, {'Status': 'open'}, 'router')                  # ...a question reopened it
         mid = self.mail('One more - which of the two has parking?')
         busy = SimpleNamespace(busy=True, trace=[], sid='s-new', last=0, alive=True)
-        with mock.patch.object(general, 'working', return_value=True), mock.patch.object(general, 'session_for', return_value=busy):
+        turnend.start(self.s, self.tid)                                             # ...and its agent's start is in flight, as the mail's own road begins it (ingest)
+        with mock.patch.object(general, 'session_for', return_value=busy):
             got = self.list()
         ids = [x['id'] for x in got['items']]
         self.assertFalse([x['id'] for x in got['items'][:ids.index(shut)] if x.get('state') in ('working', 'starting')], self.kinds(got))
-        self.assertGreater(ids.index(f'm:{mid}'), ids.index(shut), self.kinds(got))      # ...the turn it begins is written under it at its hand-over (hear)
+        self.assertEqual((got['working'], got['items'][-1].get('state')), (True, 'starting'), self.kinds(got))         # ...at work under his close, the last thing
+        conversation.hear(self.s, self.tid, turn=True)
+        ids = [x['id'] for x in self.list()['items']]
+        self.assertGreater(ids.index(f'm:{mid}'), ids.index(shut), ids)                  # ...and what came in is under his close once that turn has it (hear)
 
     def test_what_was_drawn_keeps_its_place_through_any_read(self):
         """The chat only grows at its foot (`shown`): an item's place is the one it was first served in - an answer filed late for a turn

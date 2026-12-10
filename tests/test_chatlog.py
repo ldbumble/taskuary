@@ -2175,3 +2175,20 @@ def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb
     _client.post(f'/api/reviews/{rids[verb]}/decide', headers=OWNER, json=body).raise_for_status()
     assert chatlog.settled(30)
     assert [p for p in passes if p[0] == tid] == [(tid, True)], f'one press ran the worker {passes}'
+
+
+def test_a_coding_turn_the_restart_cut_is_said_once_never_again_as_a_run_that_left():
+    """CI, 2026-12-09: a restart cut a coding turn and said so under it ("Cut short when Taskuary restarted."); the pass at rest the release
+    queued then wrote "ran on this and left without finishing it" under the same turn - the same fact twice. A run that left with no cut says it."""
+    from taskuary import general
+    from taskuary.sessionrecord import NOTE_ACTOR
+    from taskuary.store import MemoryStore
+    from taskuary.testing import Factory
+    def notes(cut):
+        s = MemoryStore(); tid = Factory(s).task('Comment the totals function', kind='coding')
+        s.add_transcript(tid, 'run1', 'Working on it.', 'claude', '')
+        if cut: s.add_comment(tid, NOTE_ACTOR, general.ASSISTANT_TYPE, general.CUT_ON.strip('_'))
+        chatlog.left_note(s, tid, False)
+        return [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='note'", (tid,))]
+    assert notes(False) == ['n:left:run']
+    assert [k for k in notes(True) if k.startswith('n:left')] == []

@@ -882,6 +882,10 @@ def left_note(store, tid: int, at_work: bool) -> None:
     from . import codingchat, funnel, general, taskstate
     task = store.get_task(int(tid)) or {}
     if at_work or codingchat._live(int(tid)) or general.handles(task) or task.get('Status') in ('done', 'dropped'): return
+    # ...A TURN THE RESTART CUT SAYS IT ALREADY (general.say_cut, its quiet line under it): a second note under it told the same twice (CI,
+    # 2026-12-09: the pass at rest a release queues now runs after the cut is filed)
+    said = next((c for c in reversed(store.list_comments(int(tid), internal=True)) if c.get('ActorType') == general.ASSISTANT_TYPE), None)
+    if str((said or {}).get('Body') or '').rstrip('_ ').endswith(tuple(x.strip('_') for x in (general.CUT, general.CUT_ON))): return
     t = _newest_turn(store, tid)
     st = taskstate.task_state(store, tid=int(tid))
     if st.finished or (idle := funnel.idle_state(store, int(tid), st))['kind'] != 'left' or not idle['line']: return

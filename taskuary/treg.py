@@ -107,5 +107,5 @@ def run_treg_call(cfg):
     # THE CAP. treg applies none of its own on a direct call; this is the only thing standing
     # between a retry loop and a bill.
     payload = {'endpoint_id': endpoint, 'params': args,
-               'max_cost': str(cfg.get('max_cost') or DEFAULT_MAX_COST)}
+               'max_cost_usd': float(cfg.get('max_cost') or DEFAULT_MAX_COST)}   # ...treg's own name for it (renamed live by 2026-12-10: 'max_cost' was refused, nothing sent)
     return f'treg: {endpoint}', _one(cfg, 'call', payload)[:6000]

@@ -36,5 +36,4 @@ in the package writes that status any more (`store.hold_reviews` is called by `t
 ## To check (his call)
 - **Handed work under a card he dismisses starts nobody**: the note is drawn at the foot and waits for the next turn, as a mail under a
   card does (fix-handoff.md's "still silent"; locked rule 3: Dismiss never wakes). His line, or the next mail, starts it.
-- Notes older than this build keep their `g:` rows where they stand; nothing is rewritten.
-- Not run: the full suite, the website, the browser walks and recordings, a live CLI or model.
+- Older notes keep their `g:` rows where they stand. Not run: the full suite, the website, the browser walks, a live CLI or model.

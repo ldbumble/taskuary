@@ -105,6 +105,7 @@ class ACPCoding(Session):
         self._echoes = {}                                         # steered words -> when sent: the adapter's echo of them is not a line of its own
         self._drawn = set()                                       # ids of steered items already drawn: a steer that falls back to the next turn is not drawn twice
         self._steered = []                                        # [prompt, taken in] of what went INTO the turn at work and it has not spoken to since (_unanswered)
+        self._said_n, self._took = 0, {}                          # the agent's chunks so far; steered words -> that count as their echo came (_steer)
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
         self.held, self.steps, self.gate, self.turns = {}, None, None, 0
         self._again = False                      # the turn about to begin answers what his stop left unanswered (_unanswered)
@@ -330,10 +331,12 @@ class ACPCoding(Session):
             try: got = self.client.steer(item[0]) if self.steerable() else ''
             except Exception as e: got = ''; logger.debug(f'acp coding {self.sid}: the steer was not taken - {e}')
             if got != 'injected': self._echoes.pop(item[0], None)
+            took = self._took.pop(item[0], None)
             if got == 'injected':
                 self._drawn.discard(id(item)); self.witness.note({'k': 'turn'})
-                # ...in the turn, and not yet spoken to (an echo that beat this reply has said it was taken in)
-                self._steered.append([item, item[0] not in self._echoes])
+                # ...in the turn, and not yet spoken to (an echo that beat this reply has said it was taken in) - unless the agent's word after
+                # that echo beat the reply too (a loaded machine: kept as owed after it was spoken to, his stop began a turn to answer it again)
+                if took is None or self._said_n == took: self._steered.append([item, item[0] not in self._echoes])
                 return item[3] and item[3](True)
             with self._qlock: self._q.append(item)
             self._wake.set()
@@ -535,12 +538,14 @@ class ACPCoding(Session):
         now = time.time(); self._echoes = {k: v for k, v in self._echoes.items() if now - v < ECHO_SECS}
         if self._echoes.pop(w := str((u.get('content') or {}).get('text') or '').strip(), None) is None: return False
         for x in self._steered: x[1] = x[1] or x[0][0] == w     # ...the echo is the CLI taking the words in: what it says from here is said having read them
+        self._took[w] = self._said_n
         return True
 
     def _update(self, u: dict):
         if self._echo(u): return
         self._record(u)
         kind = u.get('sessionUpdate')
+        if kind == 'agent_message_chunk': self._said_n += 1
         if kind == 'agent_message_chunk' and self._steered: self._steered = [x for x in self._steered if not x[1]]      # spoken to: no longer owed (_unanswered)
         if kind in ('tool_call', 'tool_call_update'):
             iid = str(u.get('toolCallId') or '')

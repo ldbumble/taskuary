@@ -410,8 +410,7 @@ def runs(name, args) -> str:
     "The tool a call of `name` with `args` runs (aliased) - by its name alone where its arguments cannot be read."
     try: return aliased(name, args)[0]
     except ValueError: return aliased(name, {})[0]
-# ...and the tools only a coding agent has a use for are not offered on any other task (2026-11-09): a general agent called find_repos
-# for a WhatsApp bug report - and four tool schemas rode on every turn for nothing
+# ...the tools of work on code: found and run on every task, as every tool is (the owner, 2026-12-09: "It says it can't do something but it can")
 CODING_TOOLS = ('note_peers', 'use_repo', 'find_repos')
 # THE CORE, WHOLE, UP FRONT ON EVERY ROAD (the owner, 2026-11-29: "We need better tools: from feeding them to agents, to discovery of them"):
 # his own Claude and Codex over MCP, and an AI card's harness and loop, start with the same few - chosen by what walks 26-27's 105 sessions
@@ -2562,7 +2561,7 @@ PROTOCOLS = ('2025-06-18', '2025-03-26', '2024-11-05')
 
 def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dict | None:
     """One JSON-RPC message in, its answer out (None for a notification). `run(name, args)` executes a tool and returns text; `skip`: the
-    tools this session is not offered (CODING_TOOLS on a general task). Every schema is one every provider takes (listing: an API card's model
+    tools this session is not offered (a stranger's: all but STRANGER_TOOLS). Every schema is one every provider takes (listing: an API card's model
     behind its harness CLI - Gemini refused propose's top-level anyOf, "parameters schema should be of type OBJECT", and with it the turn).
     `tid`: the task served, `store` where its listing reads what is connected now. `told` gets the notifications that go out ahead of
     the answer: the list changed, where a call found tools."""

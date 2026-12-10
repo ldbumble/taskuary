@@ -151,8 +151,21 @@ class TheServer(unittest.TestCase):
         self.assertEqual(agenttools.runs('find_tools', {'query': 'propose', 'run': {'kind': 'email'}}), 'propose')      # ...so a card it raises holds its call
         for a in ({'query': 'person'}, {'query': 'who is this person', 'run': {}}, {'query': 'find_tools', 'run': {}}):
             self.assertEqual(agenttools.aliased('find_tools', a), ('find_tools', a)); self.assertEqual(agenttools.as_called('taskuary', 'find_tools', a), ('find_tools', a))
-        text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
+        text, err = tool(self.tid, 'find_tools', query='web_search', run={})          # ...a tool this session is not offered is refused as its own call is
         self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
+
+    def test_no_tool_is_withheld_by_the_kind_of_task(self):
+        """The owner, 2026-12-09: "It says it can't do something but it can." A general task that turned out to need code asked find_tools for
+        the repositories and was answered "find_repos is not offered on this task"; its own call was "no tool named find_repos" - the tools
+        were kept to coding tasks by the task's kind, a rule nothing in security asks for. What a task's work needs is its agent's to judge:
+        every tool but a stranger's is found and runs on every task, and none of them rides up front."""
+        self.assertEqual(self.s.get_task(self.tid)['Kind'], 'general')
+        self.assertFalse({t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']} & set(agenttools.CODING_TOOLS))
+        for n in agenttools.CODING_TOOLS:
+            text, err = tool(self.tid, 'find_tools', query=n)
+            self.assertFalse(err, text); self.assertIn(f'{n}: ', text); self.assertNotIn('not offered', text)
+        text, err = tool(self.tid, 'find_repos')
+        self.assertFalse(err, text); self.assertNotIn('no tool named', text)
 
     def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
         """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
@@ -915,8 +928,6 @@ class NewTaskTool(unittest.TestCase):
         "The owner's own ask has no reply tools: find_tools for a reply named propose_reply anyway, and calling it answered \"unknown tool\"."
         said, err = tool(self.tid, 'find_tools', query='reply to the sender')
         self.assertFalse(err); self.assertNotIn('propose_reply', said); self.assertNotIn('reply_not_needed', said)
-        said, _ = tool(self.tid, 'find_tools', query='pick the git checkout')         # a coding agent's tool, on a general task
-        self.assertNotIn('use_repo', said)
         # ...and a reply asked for anyway, by the review tool or its old name, says who there is not and the way on - and files nothing
         for name, a in (('propose', {'kind': 'reply', 'text': 'x'}), ('propose_reply', {'text': 'x'})):
             r = rpc(self.tid, 'tools/call', {'name': name, 'arguments': a}).json()['result']

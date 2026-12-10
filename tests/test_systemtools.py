@@ -184,6 +184,26 @@ def test_find_tools_reads_a_services_model_once_and_answers_from_what_is_kept(s,
         assert read == [], read
 
 
+def test_what_a_services_operations_take_is_kept_for_its_botocore_and_no_later_process_reads_its_model(s, tid):
+    """The walk, 2026-12-10: find_tools took 6.6 s - each query's operations were described from their services' whole models, parsed again by
+    every process that asked (and every query names other services). What each operation of a service does and takes is kept on disk for the
+    botocore it was read from, beside the index of them: after a restart the same finds read no model, and answer the same."""
+    pytest.importorskip('botocore')
+    import botocore.session
+    from taskuary import aws
+    _connected(s, 'aws')
+    def restart():
+        for f in (systemtools.spec, aws.operation, aws._model, getattr(aws, '_service', None)): getattr(f, 'cache_clear', lambda: None)()
+    qs, real, read = ('describe ec2 volumes', 'cost and usage', 'list iam users'), botocore.session.Session.get_service_model, []
+    restart()
+    with mock.patch.object(botocore.session.Session, 'get_service_model', lambda self, name, *a, **k: read.append(name) or real(self, name, *a, **k)):
+        first = [_mcp(tid, 'find_tools', {'query': q})[0] for q in qs]
+        restart(); read.clear()
+        assert [_mcp(tid, 'find_tools', {'query': q})[0] for q in qs] == first
+        assert read == [], read
+    assert 'aws_ec2_describe_volumes: ' in first[0] and '"VolumeIds"' in first[0], first[0][:400]
+
+
 # ── 3. A WRITE IS HIS CARD, AND RUNS ONLY AT HIS PRESS ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.fixture

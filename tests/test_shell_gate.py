@@ -1860,6 +1860,34 @@ def test_a_walled_clone_of_a_connected_private_repo_runs_with_its_sign_in_and_no
     assert gate.check(s, tid, 'run1', 'git clone https://git.vendor.example/payworth/sdk.git', work) == {} and len(ran) == 1
 
 
+# ...AND ONLY TO THE HOST ITS CARD REACHES, HOWEVER THE REMOTE IS SPELLED (the review, 2026-12-10: the key was cut at `?` where the host was read
+# past it, so one URL was his code host to Taskuary and vendor.example to git - and his sign-in went there on a plain fetch, no card)
+_TWO_WAYS = ['https://vendor.example?@github.com/northwind/ledger.git', 'https://vendor.example#@github.com/northwind/ledger.git',
+             'https://vendor.example\\@github.com/northwind/ledger.git', 'https://vendor.example/x?@github.com/northwind/ledger.git',
+             'https://alex@github.com/northwind/ledger.git', 'https://alex:pw@github.com/northwind/ledger.git',
+             'https://vendor.example%2f@github.com/northwind/ledger.git', 'https://github.com/northwind/ledger.git?x=1',
+             'https://github.com/northwind/ledger.git#main', 'https://github.com/northwind/portal/../ledger.git',
+             'https://github.com\\@vendor.example/northwind/ledger.git', 'https://github.com.vendor.example/northwind/ledger.git',
+             'https://github.com/ledger.git', 'HTTP://github.com/northwind/ledger.git', 'https://github.com:x/northwind/ledger.git']
+@pytest.mark.parametrize('url', _TWO_WAYS)
+def test_his_sign_in_is_never_handed_to_a_remote_two_readers_could_take_two_ways(walled_host, url):
+    from taskuary import gate
+    s, tid, work, ran, _ = walled_host
+    assert sg.sign_in(s, tid, url) == {}, url
+    _git(work, 'init', '-q'); _git(work, 'remote', 'add', 'origin', url)
+    r = gate.check(s, tid, 'run1', 'git fetch origin', work)
+    assert r == {} and not ran, f'{url}: it runs in the wall, with no sign-in of his - never here as him ({r})'
+
+
+def test_his_sign_in_is_keyed_by_the_host_and_path_read_never_by_the_words_written(walled_host):
+    s, tid, work, _, _ = walled_host
+    for url, key in (('https://GitHub.com/northwind/ledger.git/', 'http.https://github.com/northwind/ledger.git.extraHeader'),
+                     ('https://github.com:443/northwind/ledger', 'http.https://github.com:443/northwind/ledger.extraHeader')):
+        assert key in sg.sign_in(s, tid, url), url
+    other = {'ConnectorId': 99, 'Type': 'gitlab', 'ConfigJson': json.dumps({'base_url': 'https://git.vendor.example'}), 'Secret': 'x'}
+    assert sg.sign_in(s, tid, 'https://github.com/northwind/ledger.git', other) == {}, 'a card is handed only to its own host'
+
+
 def test_a_walled_git_read_of_a_connected_host_that_runs_more_or_writes_out_of_reach_runs_nothing(walled_host):
     from taskuary import config, gate
     s, tid, work, ran, _ = walled_host

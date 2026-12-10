@@ -1004,14 +1004,20 @@ def sign_in(store, tid, url: str, card: dict = None) -> dict:
     ...FOR THAT ONE REPOSITORY, NEVER ITS WHOLE HOST (the owner, 2026-12-10: "scoped to the task's repo"): the key is the run's own URL, which git
     matches on host and whole path - a redirect, a submodule or a second remote on the same host in that run is sent nothing."""
     import base64
-    host, repo = host_repo(url)
-    if not str(url).lower().startswith('https://') or not host: return {}
+    # ...AND THE KEY IS BUILT FROM THE HOST AND PATH READ HERE, never cut out of what was written (the review, 2026-12-10: a remote spelled
+    # `https://vendor.example?@<his code host>/northwind/ledger.git` read here as his code host, and to git and to the key as vendor.example -
+    # his sign-in sent to a host the agent named). One reading: https, a plain host, plain path segments - a `?`, `#`, `\`, `%`, a name before
+    # an `@` or a `..` is a URL two readers may take two ways, and is handed nothing
+    m = _HTTPS.fullmatch(str(url or '').strip())
+    if not m or {'.', '..'} & set(m[3].split('/')): return {}
+    host, repo = m[1].lower(), host_repo(f'https://{m[1]}{m[3]}')[1]
+    if not repo: return {}
     own = (repo_card(store, repo, host) or {}).get('ConnectorId')
-    got = [card] if card else sorted((c for c in hosts(store, tid) if card_host(c) == host), key=lambda c: c['ConnectorId'] != own)
+    got = [card] if card and card_host(card) == host else [] if card else sorted((c for c in hosts(store, tid) if card_host(c) == host), key=lambda c: c['ConnectorId'] != own)
     c = next((x for x in (store.get_connector(c['ConnectorId'], with_secret=True) for c in got) if x and x.get('Secret')), None)
-    at = re.split(r'[?#]', str(url).strip())[0].rstrip('/')
-    return {f'http.{at}.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
+    return {f'http.https://{host}{m[2]}{m[3]}.extraHeader': 'Authorization: Basic ' + base64.b64encode(f"x-access-token:{c['Secret']}".encode()).decode(),
             'credential.helper': ''} if c else {}
+_HTTPS = re.compile(r'https://([a-z0-9.-]+)((?::\d+)?)((?:/[A-Za-z0-9._~-]+)+)/*', re.I)
 
 
 def _reach(p: str) -> bool:

@@ -384,11 +384,11 @@ def _again(press):
 
 
 # ── the calls ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-def start(store, actor: str = 'owner', press: str = None, llm=None, rows: list = None) -> dict:
+def start(store, actor: str = 'owner', press: str = None, llm=None) -> dict:
     """The Walk button, words asking for a walk, a walk again: the TOP row of the line on screen (a batch when it is FYI). Reads nothing."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        st, rows = _blank(), (rows if rows is not None else _rows(store))
+        st, rows = _blank(), _rows(store)
         st['started'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')     # which walk this is: the phone names an urgent arrival once a walk
         ln = line(rows)
         if not ln:
@@ -449,22 +449,23 @@ def next(store, from_key: str = None, actor: str = 'owner', press: str = None, r
     new below, the same end answer and no new line. `read`: rows the owner was reading on a page over the table (the Reports page, 2026-10-30)."""
     with _LOCK:
         if (hit := _again(press)): return hit
-        # ...its writes one transaction (_one); the answer's own reads (the walk beside it, _answer) come after its commit
-        rows = rows if rows is not None else _rows(store)
+        # ...its writes one transaction (_one); the rail it stands on is read before it - never built under the writer's lock - and the
+        # answer's own reads (the walk beside it, _answer) come after its commit, as does a walk that starts at the top instead
+        # `rows`: the line a close already holds (leave) - a press never waits on a rail build (2026-11-09)
+        rows = list(rows) if rows is not None else _rows(store)
         with _one(store, llm): out = _next(store, from_key, actor, read, llm, effect, rows)
-        return _remember(press, out if isinstance(out, dict) else _answer(store, *out))
+        return _remember(press, start(store, actor, llm=llm) if out is None else _answer(store, *out))
 
 
 def _next(store, from_key, actor, read, llm, effect, rows):
-    "`next`'s move: (the walk's state, the rail with the move in it, what it says) - or the whole answer, where the walk started instead."
+    "`next`'s move: (the walk's state, the rail with the move in it, what it says) - None where the walk starts at the top instead."
     st = state(store)
     frm = from_key or st.get('on')
-    if not frm and not st.get('ended'):
-        return start(store, actor, llm=llm, rows=rows)
+    if not frm and not st.get('ended'): return None
     place = (_tuple(st.get('first')), _tuple(st.get('last'))) if not frm else place_of(store, frm, st, rows)
     if place is None or place[1] is None:
         logger.debug(f'railwalk: {frm} has no place - the walk starts at the top')
-        return start(store, actor, llm=llm, rows=rows)
+        return None
     dock = _dock(store, actor)
     gone = _effect(store, st, rows, frm, actor, dock) if effect and frm else []
     for k in read or ():

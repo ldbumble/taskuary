@@ -124,23 +124,17 @@ class BlackboardTests(unittest.TestCase):
         self.assertEqual(started, [t2, t3])
         self.assertEqual([q['TaskId'] for q in self.s.queued_dispatches()], [])
 
-    def test_failed_start_stays_queued_until_successful_retry(self):
+    def test_a_failed_start_is_failed_once_and_never_tried_again_by_itself(self):
+        """Locked rule 3 (core-strip, 2026-12-10): Taskuary starts nothing on a clock - a failed start says so once, and only his Start tries again."""
         tid = self.task('Retry startup')
         self.s.enqueue_dispatch(tid, None, 'coding', 'slot')
         with patch.object(term, 'start_on_task', side_effect=RuntimeError('startup failed')):
             bb.drain(self.s)
-        self.assertEqual([q['TaskId'] for q in self.s.queued_dispatches()], [tid])
-        self.assertTrue(any("The agent couldn't start: startup failed" in c['Body']
-                            for c in self.s.list_comments(tid)))
-
-        def start(store, task_id, *args, **kwargs):
-            self.assertEqual([q['TaskId'] for q in store.queued_dispatches()], [task_id])
-
-        self.s._exec('UPDATE dispatchq SET NextAt=NULL')   # PW-085: a failed start backs off before the next try; make it due
-        with patch.object(term, 'start_on_task', side_effect=start) as launch:
+        self.assertTrue(any("Couldn't start: startup failed" in c['Body'] for c in self.s.list_comments(tid)))
+        self.s._exec('UPDATE dispatchq SET NextAt=NULL')
+        with patch.object(term, 'start_on_task') as launch:
             bb.drain(self.s)
-            launch.assert_called_once()
-        self.assertEqual(self.s.queued_dispatches(), [])
+            launch.assert_not_called()
 
     def test_drain_clears_a_task_that_moved_on(self):
         t1 = self.task('Closed while queued')

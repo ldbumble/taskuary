@@ -160,7 +160,7 @@ def test_every_answer_of_a_tasks_chat_is_ordered_and_every_card_row_says_what_dr
             # ...AND HIS PRESS ANSWERS WITH ITS CARD'S ROW, later in that order than every read before it: the page settles the row, and asks nothing
             row = w.press(rid)['row']
             assert row['review'] == rid and row['task'] == w.tid and row['waits'] is False and row['status'] != 'pending' and row['view']['mark'], row
-            assert row['n'] > b['n'], f"the press's row is newer than the read before it: {row['n']} {b['n']}"
+            assert row['n'][1] > b['n'][1], f"the press's row is counted after the read before it: {row['n']} {b['n']}"
             after = read()
-            assert after['n'] > row['n'] and not [k for k in cards(after) if k['waits']], 'and the read after it is newer still, nothing waiting'
+            assert after['n'][1] > row['n'][1] and after['n'] > b['n'] and not [k for k in cards(after) if k['waits']], 'and the read after it is newer still, nothing waiting'
     finally: w.close()

@@ -542,7 +542,11 @@ def theirs(store, task_id: int, m: dict = None, to: str = '') -> dict:
         m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
                   and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
     if not m or m['TaskId'] == int(task_id): return {}
-    return {'ok': False, 'why': f"m{m['MessageId']} is on {task_ref(m['TaskId'])}, not this task, and a letter to its sender is that task's card - nothing was saved",
+    at = f"m{m['MessageId']} is on {task_ref(m['TaskId'])}"
+    # ...a task that is over owes nobody a card: its line is answered from here, by an email
+    if (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'):
+        return {'ok': False, 'why': f'{at}, which is closed, not this task - nothing was saved', 'fix': 'an email to them from this task is kind email with `to`'}
+    return {'ok': False, 'why': f"{at}, not this task, and a letter to its sender is that task's card - nothing was saved",
             'fix': f"add_to_task with task {task_ref(m['TaskId'])} hands its agent your words"}
 
 

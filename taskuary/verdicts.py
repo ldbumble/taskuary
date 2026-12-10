@@ -960,9 +960,10 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     # ...and an email to a name nobody has resolved to an address goes nowhere: the provider is never handed a bare name
     # (a chat message's recipient is a chat id, never an address - slots.KINDS)
     if verb_in in ('approve', 'edit') and rv.get('Kind') == 'slot' and (_envelope(rv).get('channel') or 'email') == 'email' \
-            and not all('@' in str(x) for x in (_envelope(rv).get('to') or [''])):
+            and (bad := [str(x) for x in (_envelope(rv).get('to') or ['']) if '@' not in str(x)]):
         return {'ok': False, 'status': 'pending', 'sent': None,
-                'send_error': 'this email has no address yet - the agent fills it with --to, or drop it'}
+                'send_error': (f"{', '.join(repr(x) for x in bad)} is not an email address - fix it with Change, or drop it" if any(bad)
+                               else 'this email has no address yet - the agent fills it with --to, or drop it')}
     # A CALENDAR ANSWER NEEDS NO WORDS (calwrite.py): its note is optional, and an emptied box is "no note", never the line it held
     cal = _envelope(rv).get('kind') == 'calendar'
     if verb_in in ('approve', 'edit') and not cal and not (final_text or '').strip() and not (rv.get('DraftText') or '').strip():

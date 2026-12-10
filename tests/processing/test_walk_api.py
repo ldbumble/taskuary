@@ -63,11 +63,17 @@ def test_the_rail_carries_the_walk_and_the_row_below_is_the_row_the_press_brings
     first = post(client, '/api/walk/start')
     walk = client.get('/api/funnel/pile', params={'force': True}).json()['walk']
     assert walk['on'] == first['item']['key'] and walk['above'] is None
-    done = post(client, '/api/walk/next', from_key=first['item']['key'])
+    from unittest import mock
+    from taskuary import funnel
+    with mock.patch.object(funnel, 'build', wraps=funnel.build) as built:
+        done = post(client, '/api/walk/next', from_key=first['item']['key'])
     assert done['item']['key'] == walk['below'], 'the key the rail carried is the row Next brought'
     # ...and the walk's word rides in the answer itself, off the rows the move held: no press builds the rail to carry it (2026-12-10)
     assert done['walk']['above'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, above and below'
-    assert done['pile'] is None and 'wrote' in done, 'the move wrote, so no rail rides: the page reads it behind the answer'
+    # ...and an answer not asked `light` (the phone, an older page) still carries the rail as the move left it: the one last built, with the
+    # rows the move held - and what the move wrote beside it, so a page that reads stamps reads the rail behind
+    assert done['pile']['walk'] == done['walk'] and 'wrote' in done, 'the rail rides along with the walk as the move left it'
+    assert built.call_count == 0, 'the press built the rail to carry it'
 
 
 def test_a_write_landing_mid_press_never_refuses_it(api):

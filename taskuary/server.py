@@ -7430,11 +7430,13 @@ def _encoded(content) -> Response:
 
 
 def _pile_payload(force: bool = False, current: str = None, only: str = None,
-                  include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None, wait: bool = True) -> dict:
+                  include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None, wait: bool = True,
+                  held: bool = False) -> dict:
     """The pile as the page draws it, with the walk beside it (railwalk.peek): where the walk stands and the rows Back and Next would
     bring. One road for the GET, for the turn that carries the
     rail in its answer, and for the settle that does the same. `since`: the rail the page holds - answered with what moved from it.
-    `wait` False (the page's own plain read, never a press's answer): while a build runs, the rail last built, under its own stamps."""
+    `wait` False (the page's own plain read, never a press's answer): while a build runs, the rail last built, under its own stamps.
+    `held` (a walk move's answer): the rail last built with the rows the move holds as its rows (railwalk._known) - never a build."""
     from . import funnel, funnel_presentation, railwalk
     started, seen = time.time(), live_bus.seq()
     plain = not (current or only or include_surfaced or exclude)         # ...the page's own rail, nothing it holds or filters
@@ -7447,7 +7449,7 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         except Exception as e: logger.debug(f'no walk beside the kept rail: {e}'); walk = None
         return funnel_presentation.since(store, {**kept, 'generated_at': int(started * 1000), 'walk': walk}, since)
     # funnel.pile owns invalidation and single-flight across open tabs; the walk reads that same cached build, never a second one
-    cached = funnel.pile(store, force=force, wait=wait)
+    cached = funnel.known_with(store, railwalk._known(store)) if held else funnel.pile(store, force=force, wait=wait)
     # generated_at: when this read BEGAN (server clock, ms) - the page compares it to its live events
     # to know which writes this read already saw (funnelPile.coveredByReload); transient, outside the revision
     # live_seq: the newest write stamp the rows were built after (live.seq) - the cached build's own when the cache answered
@@ -7474,16 +7476,16 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         p = funnel.page_fyi(p, max(0, int(fyi)), keep=(current, exclude, (walk or {}).get('on'), below,
                                                        *((walk or {}).get('members') or ()), *railwalk.members_of(below)))
     p = funnel.present(store, p)
-    if plain: funnel.keep(store, {k: v for k, v in p.items() if k not in ('walk', 'generated_at')})
+    if plain and not held: funnel.keep(store, {k: v for k, v in p.items() if k not in ('walk', 'generated_at')})
     return funnel_presentation.since(store, p, since)
 
 def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str = None, fyi: int = None, force: bool = True,
-                since: str = None) -> dict | None:
+                since: str = None, held: bool = False) -> dict | None:
     """The rail read once after a write and carried in that write's answer, so the page holds it
     instead of asking for the same rows again (design B, 2026-09-17: a press of Next was two of these
     reloads at 1.5-2 s each). Scoped the way the page will hold it. Never the answer's failure: the
     page falls back to its own load when nothing rides along."""
-    try: return _pile_payload(force=force, only=only, include_surfaced=include_surfaced, exclude=exclude, fyi=fyi, since=since)
+    try: return _pile_payload(force=force, only=only, include_surfaced=include_surfaced, exclude=exclude, fyi=fyi, since=since, held=held)
     except Exception as e:
         logger.debug(f'the pile did not ride along: {e}'); return None
 
@@ -7687,7 +7689,11 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # only while nothing moved under it, from every press; else none does and the page reads it behind the answer. A Back or a Done whose
     # answer built it waited 0.2-0.7 s on the count tests' desk, 2-60 s on a real home. The walk's word is whole without it: where it
     # stands, the row above and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
-    pile = _pile_along(fyi=body.fyi, force=False, since=body.since) if along and funnel.warm(store) else None
+    # ...and an answer not asked `light` (the phone, an older page) still carries a rail where none is warm: the one last built, with the
+    # rows the move held as its rows (`held`) - said by the rail's one road, under that build's stamps, never built here
+    warm = along and funnel.warm(store)
+    pile = _pile_along(fyi=body.fyi, force=False, since=body.since, held=not warm) \
+        if warm or along and not body.light and funnel.known(store) else None
     # ...AND THE TASK THE MOVE PUT ON THE TABLE IS ON SCREEN (assistant_seen, `seen` saying so): a row the rail read ahead is opened by this
     # move alone, and the page posted the touch as a request of its own beside every open (the walk of 2026-12-10)
     # ...AND ITS OPEN RIDES IN THE ANSWER (`open`: task_open's payload, as a start's answer carries it - execute_operation): the page asked
@@ -7696,8 +7702,8 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
         try: out['open'] = _open_read(int(tid))
         except Exception as e: logger.debug(f'the open of task {tid} did not ride along: {e}')
-    # ...and with none, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
-    return _encoded({**out, 'pile': pile, **({} if pile else {'wrote': live_bus.wrote()})})
+    # ...and with none warm, what the move wrote (live.wrote): the page reads the rail for it once, never again where a read it holds has it
+    return _encoded({**out, 'pile': pile, **({} if warm and pile else {'wrote': live_bus.wrote()})})
 
 def _refused(e: ValueError) -> str:
     """A settle the store turned down, in words: the owner's chat showed "processing membership must be reconciled before

@@ -1437,15 +1437,12 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         # every card's read state anyway, and the pile is its unread subset (processing_unread.build)
         from .processing_unread import rail_of
         full = _patched(store, mark, workers) or build(store, keep_surfaced=True)
-        items = rail_of(full['items'])
-        p = {**full, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in full['lanes']],
-             'counts': {**full['counts'], 'unread': len(items), 'actionable': sum(i['actionable'] for i in items)}}
+        p = _of(full, rail_of(full['items']))
         # A CLOSE ON ITS WAY IS CLOSED (the owner, 2026-11-09: "i marked task done, the one before came back and then disappeared again"):
         # Mark done on an agent's task writes it up first and closes after (writeup.closing); a read meanwhile drew it again for a read or two
         from . import writeup
         if (gone := {i['tid'] for i in p['items'] if i.get('tid') and writeup.closing(i['tid'])}):
-            items = [i for i in p['items'] if i.get('tid') not in gone]
-            p = {**p, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in p.get('lanes') or []]}
+            p = _of(p, [i for i in p['items'] if i.get('tid') not in gone])
         for i in p['items']: _attach(i)                  # how each row reads, once, for the rail and the phone alike
         _label_workstreams(store, p['items'])            # ...and which workstream each task row is under, for its small label
         p['alerts'] = alerts(store, p['items'])
@@ -1560,6 +1557,18 @@ def rail_item(store, key: str) -> dict | None:
     caller looks it up as it always did (next_item). A batch key is no row."""
     full = unwritten_full_items(store) if key and not str(key).startswith('fyis:') else None
     return next((i for i in full or () if i['key'] == key or key in i.get('aliases', [])), None)
+
+
+def _of(p: dict, items: list) -> dict:
+    "The rail `p` with `items` as its rows, its headings and counts saying them."
+    return {**p, 'items': items, 'lanes': [{**l, 'n': sum(i['lane'] == l['lane'] for i in items)} for l in p.get('lanes') or []],
+            'counts': {**p['counts'], 'unread': len(items), 'actionable': sum(i['actionable'] for i in items)}}
+
+
+def known_with(store, rows: list) -> dict | None:
+    """The rail last built with `rows` as its rows - the ones a walk move holds, its own effect in them - under that build's own stamps
+    (`stood`, as a read answered while a build runs): the page knows how old it is. None before the first build. Never a build, never a wait."""
+    return {**_of(p, list(rows)), 'stood': _KNOWN['wall']} if (p := known(store)) else None
 
 
 def cached_pile(store) -> dict | None:

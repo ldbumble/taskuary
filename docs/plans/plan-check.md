@@ -1,12 +1,12 @@
 # Plan check: do the six gap branches fix what he feels? (2026-12-10)
 
-Adversarial review of `design-gaps.md` against `origin/card-row` at `b4d28ce`. **Run** = executed here through the real routes and functions; **grep** = exact call-site count; **read** = code only. No product code changed. FIRST ANSWER - symptom 1's timings are still being measured and land in a second push.
+Adversarial review of `design-gaps.md` against `origin/card-row` at `b4d28ce`. **Run** = executed here through the real routes and functions; **grep** = exact call-site count; **read** = code only. No product code changed.
 
-## Verdict (first answer): change the plan
-Three things, in order of weight:
-1. **Gap 4 has no owner.** The six briefs are gaps 2, 3, 5+8, 6, 7, 9. Gap 4 (one writer of the card row, `cardrow.waiting` the only reader of "a card waits") is in nobody's brief, and it is the fact page, turns and speed all build on. (Gap 1 is already fixed on card-row: only `server.py:52` calls `cardrow.boot` - grep.)
-2. **"Drafted a reply, nothing happens" is a server bug the plan does not name** (run, below). A perfect page would still show it.
-3. **There is a third press road the plan never mentions** (`pressroad.py`), and the page has 17 press call sites, not 2.
+## Verdict: change the plan
+1. **Done and Back are slow for reasons gap-speed does not touch.** Statements are ~3 ms of a 60 ms Next (run). The seconds are the agent's stop done inside the press under the walk's lock, the rail rebuilt inside presses, and a fixed 900 ms wait on the page. Done is not in the plan at all.
+2. **Gap 4 has no owner.** The six briefs are gaps 2, 3, 5+8, 6, 7, 9. Gap 4 (one writer of the card row, `cardrow.waiting` the only reader) is the fact page, turns and speed build on. (Gap 1 is already fixed: only `server.py:52` calls `cardrow.boot` - grep.)
+3. **"Drafted a reply, nothing happens" is a server bug the plan does not name** (run): a perfect page would still show it.
+4. **A third press road the plan never mentions** (`pressroad.py`), and 17 press call sites on the page, not 2.
 
 ## Symptom 2 - Approve/Send: plan fixes it PARTLY
 gap-page's claims about the page all check out (read). What it misses:
@@ -40,13 +40,29 @@ gap-page's claims about the page all check out (read). What it misses:
 
 **Branch collisions:** `chatlog.py` (speed, turns, bulk), `verdicts.py` (speed, bulk, unowned gap 4), `server.py` (all), `general.py` (turns, mail, small), `ingest.py` (mail, small). page's `state` needs turns' State and gap 4's "row waits"; speed's "open carried in the walk" needs page's rows shape; turns' re-key from `log:{i}` to the tool-call id changes the key page and bulk store on.
 
-## Symptom 1 - Next / Back / Done
-Measuring now on a big desk (second push). Already known from the run above: F3 - any card-worker pass holds the global store lock, and a read waits its whole length. Statement counts alone would not give 5 s; a lock held across a slow pass does. The plan's gap 3 never mentions Done.
+## Symptom 1 - Next / Back / Done: plan fixes Next PARTLY, Back NO, Done NO
+Run on the count tests' desk (601 tasks, 301 open, 4,860 messages, 2,753 rail rows), real routes, 20 reps, 8 threads writing as agents; Linux, no browser, not Windows. Median / max ms:
+| press | quiet | agents writing | + slow disk (1 ms realpath, 10 ms fsync) | statements / commits |
+|---|---|---|---|---|
+| Next | 65 / 105 | 76 / 233 | 81 / 426 | 144 / 5 |
+| Back | 76 / 86 | 217 / 576 | 216 / 675 | 126 / 4 |
+| Done, no live agent | 84 / 97 | 102 / 974 | 124 / 976 | 316-397 / 15-18 |
+| `/open` | 14 / 18 | 16 / 30 | 27 / 40 | 86 / 0 |
+| rail read after a move | 190 / 720 | 227 / 790 | 231 / 864 | 108-420 |
+- **Not the cause (run):** statement count, commits, fsync, realpath (8-21 disk calls a press, ~10 ms), `store.lock` against agent writes (writes 2-3 ms, open 12-30 ms throughout).
+- **A. Done stops the agent inside the press, under the walk's one lock.** `railwalk.leave` runs whole under `_LOCK` (`railwalk.py:607`) -> `concierge.close_task`: `writeup.wait_for` (`concierge.py:4180`, up to 600 s) then `terminal.close(s.sid)` inline (:4207; `terminal.py:3001` says a stop is 2-7 s and has `behind=True`, unused here). With the stop simulated at 3.0 s: Done 3,274 ms; a Next, a Back, a row click and the rail read pressed behind it 3,038-3,179 ms each. `/open` of another task 118 ms: it is `railwalk._LOCK`, not the store.
+- **B. Done waits 900 ms on the page before it asks** (`pressResult.js:8`, `TaskPage.jsx:1184`), and a press made while a move is out is refused (`funnelPile.js:441`). A + B = 4-8 s: the symptom. The beat is his own earlier rule; "Done instant like Next" overrules it and needs his yes.
+- **C. Back rebuilds the rail inside the press** whenever anything was written since (`railwalk.py:468` `_rows` -> `funnel.pile`): 178 ms, max 726 after one agent write; 1.22 of 1.48 s profiled is the build. Next's answer can hit it too (`server.py:7719` peek with no rows): 2,383 ms behind a 2 s build. The code's own comments put a real home's build at 2 s (`server.py:7743`) to 20-60 s (`railwalk.py:96`).
+- **D. A quiet Next is Python, not SQL:** `railwalk.line()` sorts all rail rows 5 times a press (19,283 `order_key` calls); 85 reads are ~3 ms.
+- **E. Open behind the worker is real** (401-1,004 ms with passes made 0.2-0.5 s, cap 3 s at `chatlog.py:1835`) but 1 ms a pass on this desk; a real CLI log's pass, and F3's lock hold with it, was not measured.
 
 ## Exact changes to the plan
-1. Staff gap 4 now (seventh branch, or turns), land it first, and fix the payload first: `rows[].waits`, `state`, `rev`, row key = the CLI's tool-call id.
-2. gap 4 += F1 (worker survives; no pending review without a row), F2 (one reader for header/rail/phone), the 17 direct `decide_review` sites.
-3. gap-page += `pressroad`, the 17 press sites, the arbiters named above.
-4. gap-speed += F3 (no lock across a worker pass), Done, rows in the press answer.
-5. gap-turns / gap-mail += the unnamed callers and queues above; say which queues survive.
-6. One merge order for `chatlog.py`, `verdicts.py`, `server.py`, `general.py`.
+1. gap-speed += **Done**: the row is closed and the next row answered first; the agent's stop (`behind=True`), `writeup.wait_for` and `serve.stop_task` run behind it; `railwalk._LOCK` is never held across them. Ask him about the 900 ms beat.
+2. gap-speed += **no press builds the rail**: Back and every answer's peek read the rows the move holds; `line()` once a press. Test that fails today: a press during a slow stop or a rail build answers without waiting (builds = 0 inside a press).
+3. gap-speed += F3 (no `store.lock` across a worker pass) and rows in the press answer.
+4. Staff gap 4 now (a seventh branch, or turns), land it first, and fix the payload first: `rows[].waits`, `state`, `rev`, row key = the CLI's tool-call id. gap 4 += F1, F2, the 17 direct `decide_review` sites.
+5. gap-page += `pressroad`, the 17 press sites, the arbiters named above.
+6. gap-turns / gap-mail += the unnamed callers and queues above; say which queues survive.
+7. One merge order for `chatlog.py`, `verdicts.py`, `server.py`, `general.py`.
+
+**Not done:** no browser recording, no Windows, no real CLI stop or CLI-log pass timed; the gap branches were not on the remote yet, so this judges their briefs, not their code.

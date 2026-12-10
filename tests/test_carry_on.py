@@ -222,6 +222,36 @@ class CarryOnTests(unittest.TestCase):
         self.assertEqual(spawned, [])
         self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)]), 1)
 
+    def test_new_work_on_a_task_whose_agent_worked_before_reaches_an_agent_where_nothing_is_left_to_carry_on(self):
+        """The second walk, 2026-12-10: seven tasks an agent HAD worked took a new mail - "reopened - new work on its thread" - and then no
+        turn, no line, nothing lit. The start road stood down wherever an agent had ever been on the task (a saved session, a start in its
+        record) and the carry-on road had no conversation to carry on: between them "No agent started: no conversation to carry on", said
+        once and never again. ONE RULE: new work reaches the task's agent - carried on where a conversation is, else started."""
+        for was in ('done', 'open'):
+            for intent in ('task', 'reply_only'):
+                with self.subTest(was=was, intent=intent):
+                    s = store(); tid = finished_task(s)
+                    s.add_transcript(tid, 'sid1', 'wrote the plan', agent='assistant', ext_id='conv-1', brain='cli:claude')   # ...its saved session
+                    general.new_run(s, tid, 't')                              # ...and that run set apart: this one has said nothing
+                    turnend.unstart(s, tid); s.update_task(tid, {'Status': was}, 't')
+                    went = []
+                    def go(fn, *a, **k): went.append(fn.__name__) if fn is not ingest.reply_to_agent else fn(*a, **k)
+                    with mock.patch('taskuary.ingest._spawn', side_effect=go), mock.patch.object(senders, 'wrote_to', return_value=True), \
+                         mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+                        ingest_message(s, mail(**AGAIN), llm=llm_says(intent))
+                    self.assertEqual((went, s.get_task(tid)['Status']), (['_auto_general'], 'open'))
+                    self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)])
+
+    def test_why_no_agent_started_is_said_again_once_the_task_came_back(self):
+        # ...and where it may not start, the line is on the task each time it comes back: said on its first reopening and held to be "the same
+        # reason, already said" on every later one, a task reopened with nobody home and not a word under the reopening
+        s = store(); tid = finished_task(s); s.set_setting('general_auto_enabled', '0', 't')
+        s.add_transcript(tid, 'sid1', 'wrote the plan', agent='assistant', ext_id='conv-1', brain='cli:claude'); general.new_run(s, tid, 't')
+        for n, x in enumerate(('x2', 'x3'), 1):
+            s.update_task(tid, {'Status': 'done'}, 't')
+            ingested(s, mail(**{**AGAIN, 'external_id': x}))
+            self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)]), n)
+
     def test_a_coding_task_with_no_saved_session_waits_for_the_owners_continue(self):
         s = store(); tid = finished_task(s)
         s.update_task(tid, {'Kind': 'coding'}, 't')

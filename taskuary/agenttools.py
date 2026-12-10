@@ -1563,7 +1563,7 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     # no after_press, items or replaces, and a card raised under a standing question, locked rule 4): handed to it whole
     if isinstance(r, dict) and isinstance(r.get('write'), dict):
         card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
-        return _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip)
+        return raised_says(store, _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip))
     # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
     if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
     # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)

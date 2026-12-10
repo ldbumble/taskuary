@@ -532,16 +532,17 @@ def nearest(name, names) -> str:
     import difflib
     near = difflib.get_close_matches(str(name or '').lower(), list(names), 3, 0.6)
     return f" (the closest: {', '.join(near)})" if near else ''
-def find(store, tid, query, skip=()) -> str:
+def find(store, tid, query, skip=(), card=None) -> str:
     """find_tools' answer - read off what is kept, nothing fetched: a tool by its name or words, whole (its how-to too where `query` is its
-    name) and listed on task `tid` from then on (FOUND); a service named that is not connected, with its way in; a connection named, as it
-    stands, with its tools; his skills and routines that fit: one whole by its name, else their lines. `select:a,b`: each name, at once."""
+    name) and listed on task `tid` from then on (FOUND); a connection named, as it stands, with its tools; his skills and routines that fit:
+    one whole by its name, else their lines; and where nothing he has does it, the way on (way_on). `select:a,b`: each name, at once.
+    `card`: what puts a Connect card in his chat (connect_card) - with none, its link is in the answer."""
     q = str(query or '').strip()
     if q.lower().startswith('select:') and (ns := list(dict.fromkeys(bare(x.strip()) for x in q[7:].split(',') if x.strip()))):
-        return '\n\n'.join(find(store, tid, n, skip) for n in ns)
+        return '\n\n'.join(find(store, tid, n, skip, card) for n in ns)
     own = {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip and n != 'run_system'}
     from . import systemtools
-    cards, named, heads, listed = [], [], [], set()
+    cards, named, heads, off, listed = [], [], [], [], set()
     if store is not None and 'run_system' not in skip:
         from .docsync import card_head, systems_named, tool_cards, way_in
         try:
@@ -549,15 +550,13 @@ def find(store, tid, query, skip=()) -> str:
             from .workstreams import may_use
             hit = systems_named(store, q, tid, [*cards, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
             if (hit := [(c, k) for c, k in hit if k or may_use(store, tid, c['ConnectorId'])]):
-                # ...each card named as it stands now (stands): a connection with its tools, a card of his that runs none with its way in, any
-                # other one not connected
+                # ...each card named as it stands now (stands): a connection with its tools, a card of his that runs none with its way in; any
+                # other one is not connected (`off`), and what is said of those is way_on's
                 srcs, got = store.list_sources(), __import__('taskuary.dependents', fromlist=['picks']).picks(store)
                 his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
-                cat = lambda c: (__import__('taskuary.connectorcatalog', fromlist=['by_type']).by_type(c['Type']) or {}).get('title') or c['Type']
-                named = systemtools.names([(c, k) for c, k in hit if k])
-                heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" if his(c)
-                         else f"- {cat(c)}: not connected - the browser reaches its site, or its Connect card connects it" for c, k in hit]
-                heads = [h + (f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
+                named, off = systemtools.names([(c, k) for c, k in hit if k]), [c for c, k in hit if not k and not his(c)]
+                heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})"
+                         + (f' - {w}' if (w := way_in(c['Type'])) else '') for c, k in hit if k or his(c)]
             own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})
             # ...and what is connected under his other profile is found where it is said (workstreams.elsewhere: list_systems names it)
             if 'list_systems' in own: own['list_systems'] += ' ' + __import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)
@@ -578,10 +577,68 @@ def find(store, tid, query, skip=()) -> str:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    if (parts := [x for x in parts if x]): return '\n\n'.join(parts)
+    # ...what fits and is his is the answer; the catalogue's others that fit are named under it, and no card is put to him for those - words
+    # that found only tools of Taskuary's own ("make a realistic video": show, by "make") are answered the catalogue's nearest as well
+    if (parts := [x for x in parts if x]):
+        also = off or ([] if store is None or heads or typed or hits == [q.lower()] else sum(in_catalogue(store, tid, q), []))
+        return '\n\n'.join([*parts, *([f"Not connected, found by the same words: {', '.join(_titles(also))} - find_tools with one's name finds it, and its Connect."] if also else [])])
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
-    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need."
-            + (f' {connected_now(store, tid)}' if store is not None else ''))
+    return way_on(store, tid, q, off, nearest(q, own), card if 'show' not in skip else None)
+# NOTHING HE HAS DOES IT: NEVER A DEAD END (the owner, 2026-12-10, of a side-by-side where the same job - a realistic clip - ended on this road at
+# "Nothing fits ... Any other service is not connected" and was done on the bare CLI). The door said six "not connected" lines for six cards
+# and raised nothing, or "Nothing fits" over a catalogue that held the very thing under other words. One function says every such answer, in
+# the one shape (answer): what was not done and why, and the way on - the ONE card that connects what the catalogue says can do it (connect_card:
+# that provider's own card where one fits, its section of Connections where several do - never a card each), else the catalogue's nearest by
+# name - and the programs on this computer the catalogue says do some of it (a card's `shell`), as a fact. Which provider is the better one
+# is the agent's to read, never ours; where the rest of its job is done is no answer of this door's.
+def _titles(cs) -> list:
+    "Each card of `cs` by its catalogue title, with the tools it would bring - 'Kling AI (kling_video)'."
+    from .connectorcatalog import by_type
+    from .docsync import _kinds
+    return [((by_type(c['Type']) or {}).get('title') or c.get('Name') or c['Type']) + (f" ({', '.join(k)})" if (k := _kinds(c)) else '') for c in cs]
+def connect_fix_for(store, cs) -> dict:
+    "{says, label, href} of the one Connect for cards `cs`, none of them connected: one card's own (outbound.connect_fix), else their section's, else Connections."
+    from urllib.parse import quote
+    from .connectorcatalog import by_type
+    from .outbound import connect_fix
+    if len(cs) == 1 and (fix := connect_fix(store, cs[0]['Type'])): return fix
+    gs = list(dict.fromkeys((by_type(c['Type']) or {}).get('group') or '' for c in cs))
+    return {'says': f"Nothing under {gs[0]} is connected" if len(gs) == 1 and gs[0] else "None of these is connected",
+            'label': 'Connect one', 'href': f'#connections={quote(gs[0])}' if len(gs) == 1 and gs[0] else '#connections'}
+def connect_card(store, tid, fix: dict, doors: dict) -> str:
+    "THE ONE ROAD THAT PUTS A CONNECT IN HIS CHAT (outbound.connect_fix's {says, label, href}): one button, drawn by show - the same one again is redrawn where it stands."
+    return _call(store, tid, 'show', {'title': fix['says'], 'id': re.sub(r'[^\w-]+', '-', f"connect-{fix['href']}")[:64], 'root': 'go',
+                                      'elements': {'go': {'type': 'button', 'props': {'label': fix['label'], 'open': fix['href']}}}}, doors)
+def shell_ways(cs) -> list:
+    "The programs on this computer now that the catalogue says do some of what cards `cs` do (a card's `shell`) - [] for none."
+    import shutil
+    from .connectorcatalog import by_type
+    return [p for p in dict.fromkeys(p for c in cs for p in (by_type(c['Type']) or {}).get('shell') or ()) if shutil.which(p)]
+def in_catalogue(store, tid, q) -> tuple:
+    "(the cards `q` names, the nearest by any of its words where it names none) of every card task `tid` may use - a card's tools name it too."
+    from .docsync import _kinds, systems_named
+    from .workstreams import may_use
+    try:
+        rest = [(c, _kinds(c)) for c in store.list_connectors() if may_use(store, tid, c['ConnectorId'])]
+        off = [c for c, _ in systems_named(store, q, tid, rest)]
+        return off, [] if off else [c for c, _ in systems_named(store, q, tid, rest, least=0, most=12)]
+    except Exception as e: logger.debug(f'find_tools: the catalogue was not read - {e}'); return [], []
+def way_on(store, tid, q, off=(), near: str = '', card=None) -> str:
+    """The answer where nothing he has does `q`. `off`: the catalogue's cards `q` names, none connected (else looked up here, a card's tool
+    names its words too) - their one Connect is put in his chat by `card` (connect_card), or linked where there is none; with none named,
+    the catalogue's nearest by any of its words, by name alone."""
+    here = lambda cs: f" On this computer now: {', '.join(p)}." if (p := shell_ways(cs)) else ''
+    off, loose = (off, []) if off or store is None else in_catalogue(store, tid, q)
+    if off:
+        fix, one = connect_fix_for(store, off), len(off) == 1
+        try: put = bool(card and card(fix))
+        except ValueError as e: logger.debug(f'find_tools: the Connect card for {q!r} was not shown - {e}'); put = False
+        return refusal(f"nothing connected does {q!r} - {', '.join(_titles(off))} can, and {'it is not' if one else 'none is'} connected",
+                       (f"his chat now shows the one card that connects {'it' if one else 'one'} ({fix['label']})" if put else
+                        f"his Connect is [{fix['label']}]({fix['href']})") + f"; once he has, find_tools hands its tools.{here(off)}")
+    return (f"Nothing fits {q!r}{near} - find_tools takes a name, or words for what you need."
+            + (f" The catalogue's nearest, by some of those words, none connected: {', '.join(_titles(loose))} - find_tools with one's name finds it, "
+               f"and its Connect.{here(loose)}" if loose else '') + (f' {connected_now(store, tid)}' if store is not None else ''))
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
     if store is None or not q: return []
@@ -1746,7 +1803,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # "post"` as "refused in this turn and not done since")
         try: return _out(guides.read(a.get('topic')))
         except ValueError: return answer(not_done=f"there is no how-to {echo(a.get('topic'), 40)!r}", next=f'guide takes one of: {guides.index()}')
-    if name == 'find_tools': return find(store, tid, a.get('query'), skip)
+    if name == 'find_tools': return find(store, tid, a.get('query'), skip, lambda fix: connect_card(store, tid, fix, doors))
     if name == 'web_search':
         from . import harness, webtools
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
@@ -1793,7 +1850,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import images, outbound
         # ...nothing to draw with is his one Connect card in this chat (outbound.connect_fix, the card a post on a network not connected shows)
         if fix := outbound.connect_fix(store, 'images'):
-            card = _call(store, tid, 'show', {'title': fix['says'], 'root': 'go', 'elements': {'go': {'type': 'button', 'props': {'label': fix['label'], 'open': fix['href']}}}}, doors)
+            card = connect_card(store, tid, fix, doors)
             return f"Nothing was drawn: {fix['says'].lower()}. His chat shows the card that connects one ({fix['label']}); the picture can be drawn once he has. {card}"
         # ...AND PAST HIS SPENDING LIMIT FOR ONE TASK IT IS HIS CARD (the owner, 2026-12-06: "ask me above $X per task"), raised on propose's road
         # as a system call that waits is (run_system): his press draws it

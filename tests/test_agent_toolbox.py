@@ -2775,6 +2775,62 @@ def test_a_connection_he_never_set_up_is_no_line_and_one_missing_a_setting_says_
     assert 'run_system' not in up and mcp['title'] in up['mcp']['description'] and 'tool' in up['mcp']['inputSchema']['properties'], list(up)
 
 
+# A CAPABILITY NOTHING OF HIS DOES IS NEVER A DEAD END (the owner, 2026-12-10: a side-by-side gave the same job - a realistic clip - to the bare CLI
+# and to this road; here find_tools answered "Nothing fits ... Any other service is not connected", or six "not connected" lines and no card)
+def _clip_world(d, connect=()):
+    s = MemoryStore(); tid = s.create_task({'Title': 'A clip for the launch', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    for t in connect: s.save_connector({'ConnectorId': s.get_connector_by_type(t)['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'stand-in'}, 'test')
+    return s, tid
+def _views(s, tid):
+    from taskuary import session_artifacts
+    return [json.loads(session_artifacts.confined(a['Path']).read_text(encoding='utf-8')) for a in s.list_task_artifacts(tid) if a.get('Kind') == session_artifacts.VIEW]
+
+
+def test_a_capability_a_connected_provider_has_is_answered_with_it_and_its_tool_and_no_card(tmp_path):
+    "Before: beside the connected one, each of the catalogue's other video cards had a line of its own telling the agent it was not connected."
+    with mock.patch.dict('os.environ', {'TASKUARY_HOME': str(tmp_path)}):
+        s, tid = _clip_world(tmp_path, ('kling',))
+        said = agenttools._call(s, tid, 'find_tools', {'query': 'video'}, {})
+        assert 'Kling AI (connector_id ' in said and '\nkling_video: ' in said and 'Example: kling_video ' in said, said
+        assert not said.startswith(agenttools.NOT_DONE) and _views(s, tid) == [], 'a connected provider does it: nothing is put to him'
+        assert said.count('ot connected') == 1 and 'Descript' in said, said       # ...the others are one line of names, never a line each
+
+
+def test_a_capability_only_the_catalogue_has_is_one_connect_card_and_says_the_way_on(tmp_path):
+    "Before: six lines, one per card, each 'not connected - ... its Connect card connects it', and nothing in his chat; a card's own tool by its name was 'Nothing fits'."
+    from urllib.parse import quote
+    from taskuary import connectorcatalog
+    with mock.patch.dict('os.environ', {'TASKUARY_HOME': str(tmp_path)}), mock.patch('shutil.which', lambda p: f'/usr/bin/{p}'):
+        s, tid = _clip_world(tmp_path)
+        group = connectorcatalog.by_type('kling')['group']
+        said = agenttools._call(s, tid, 'find_tools', {'query': 'video'}, {})
+        buttons = [e['props'] for v in _views(s, tid) for e in v['elements'].values() if e['type'] == 'button']
+        assert buttons == [{'label': 'Connect one', 'open': f'#connections={quote(group)}'}], buttons        # ONE card for the six: their section
+        what, step = agenttools.steps_of(said)
+        assert what.startswith(f"{agenttools.NOT_DONE}nothing connected does 'video'") and 'Kling AI (kling_video)' in what and 'none is connected' in what, said
+        assert 'the one card that connects one (Connect one)' in step and 'On this computer now: ffmpeg' in step, said
+        assert viewspec.MARK not in said
+        # ...and one provider asked for by its own tool's name is that provider's card
+        s2, t2 = _clip_world(tmp_path)
+        said = agenttools._call(s2, t2, 'find_tools', {'query': 'kling_video'}, {})
+        buttons = [e['props'] for v in _views(s2, t2) for e in v['elements'].values() if e['type'] == 'button']
+        assert buttons == [{'label': 'Connect Kling AI', 'open': '#connector=kling'}] and 'it is not connected' in said, (buttons, said)
+        # ...a reader with no chat to draw in (the listing, a test) is answered the same Connect as a link, and nothing is drawn
+        assert '[Connect Kling AI](#connector=kling)' in agenttools.find(s2, t2, 'kling_video') and len(_views(s2, t2)) == 1
+
+
+def test_words_the_catalogue_holds_under_others_hear_its_nearest_and_nothing_is_ever_answered_empty(tmp_path):
+    "Before: 'realistic video generation' heard 'Nothing fits' over a catalogue that held two cards that make one, and nothing of them."
+    with mock.patch.dict('os.environ', {'TASKUARY_HOME': str(tmp_path)}):
+        s, tid = _clip_world(tmp_path)
+        for q, names in (('holographic projection', ()), ('realistic video generation', ('Kling AI (kling_video)', 'Runway (runway_video)'))):
+            said = agenttools._call(s, tid, 'find_tools', {'query': q}, {})
+            assert f'Nothing fits {q!r}' in said and 'find_tools takes a name' in said and all(n in said for n in names), said
+            assert ("catalogue's nearest" in said) == bool(names) and _views(s, tid) == [], 'words that name no card of the catalogue put nothing to him'
+        # ...and words that found only a tool of Taskuary's own still hear the catalogue's nearest
+        assert 'InVideo (mcp)' in agenttools._call(s, tid, 'find_tools', {'query': 'make a realistic video'}, {})
+
+
 def test_a_manual_says_an_object_where_its_executor_shows_one_however_it_wrote_it():
     """The same replay: a field an executor's docstring shows as `{...}` or `[...]` (a MongoDB filter, an Intacct field list, a Robinhood
     tool's args) was listed in its manual as text, so the natural call sent a string. Every one is said as the object or list it is."""

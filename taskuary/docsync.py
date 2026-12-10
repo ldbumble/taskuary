@@ -252,10 +252,10 @@ def _words(c: dict, kinds) -> set:
     cat = by_type(c['Type']) or {}
     said = ' '.join(str(x) for x in (c['Type'], c.get('Name'), cat.get('title'), cat.get('group'), *(cat.get('match') or ()), *kinds) if x)
     return set(re.findall(r'\w+', said.lower()))
-def systems_named(store, q: str, tid=None, cards=None) -> list:
+def systems_named(store, q: str, tid=None, cards=None, least: float = .5, most: int = 6) -> list:
     """[(card, its tool types)] of his connected systems that `q` names: by its type, its name, its catalog title or words, or one of its tool
-    types - the best match, when it carries at least half the words (a word may begin a longer one: "database" is the Databases group's).
-    [] for none, and for a name of Taskuary's own tools (`calendar` is its tool, beside the Outlook card's type)."""
+    types - the best match, when it carries at least half the words (`least`; a word may begin a longer one: "database" is the Databases
+    group's) - at most `most`. [] for none, and for a name of Taskuary's own tools (`calendar` is its tool, beside the Outlook card's type)."""
     from .agenttools import TOOLS
     from .connectorcatalog import by_type
     q = str(q or '').strip().lower()
@@ -267,7 +267,7 @@ def systems_named(store, q: str, tid=None, cards=None) -> list:
     score = lambda c, k: sum(any(t == w or t.startswith(w) for t in _words(c, k)) for w in ws)
     got = [(score(c, k), c, k) for c, k in tools]
     best = max((s for s, _, _ in got), default=0)
-    return [(c, k) for s, c, k in got if best and s == best and 2 * best >= len(ws)][:6]
+    return [(c, k) for s, c, k in got if best and s == best and best >= least * len(ws)][:most]
 
 # A TASK'S OWN CONNECTION (the replay, 2026-12-09: asked what one connection shows this week, an agent on each of three roads spent its first
 # calls on find_tools before its first read, and one asked him a question before it had read anything). Which card a task is about is two

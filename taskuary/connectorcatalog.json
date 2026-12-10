@@ -1711,6 +1711,9 @@
         "browser use video",
         "cut a video",
         "ffmpeg"
+      ],
+      "shell": [
+        "ffmpeg"
       ]
     },
     {

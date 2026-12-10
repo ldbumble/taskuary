@@ -184,7 +184,7 @@ def test_set_up_writes_no_switch_and_starts_what_waited_after_the_one_admin_prom
          mock.patch.object(sandbox, 'why_not', return_value=''), mock.patch.object(sandboxsetup, 'ready_again') as go, m1, m2:
         out = sandboxsetup.set_up(s)
     assert out['walled'] and 'tracker' in out['line'] and not c.get('sandbox')
-    go.assert_called_once_with(s); fake.grant.assert_called_once_with(str(tmp_path / 'ledger'), True)     # ...a user made anew is a new SID
+    go.assert_called_once_with(s, True); fake.grant.assert_called_once_with(str(tmp_path / 'ledger'), True)     # ...a user made anew is a new SID
     # ...macOS has no admin prompt: the home, the copy
     with mock.patch.object(sandbox, 'platform', lambda: 'mac'), mock.patch.object(sandboxsetup, '_elevate') as up, \
          mock.patch.object(sandbox, 'why_not', return_value=''):
@@ -279,10 +279,16 @@ def test_a_start_that_waits_for_the_wall_is_queued_says_why_in_one_line_and_star
         line = funnel.agent_story(s, tid)['line']
         assert "The agents' user cannot sign on - press Set up on Setup's Agent sandbox step: the agent starts once its wall is up" in line, line
         # ...NO CLOCK TRIES IT ON TASKUARY'S OWN WORDS (the owner, 2026-12-10): it waits for his Set up, and that press starts it, once
-        assert s.get_dispatch(tid) is None and tid in sandboxsetup.WAITING
-        with mock.patch.object(general, 'again') as again: sandboxsetup.ready_again(s); sandboxsetup.ready_again(s)
-        assert tid not in sandboxsetup.WAITING and [c.args[:2] for c in again.call_args_list] == [(s, tid)]
-    finally: terminal.SESSIONS.pop(sess.sid, None); sandboxsetup.WAITING.discard(tid)
+        # ...THE WAIT IS STORED, NEVER MEMORY (locked rules 4, 7): a restart in the middle keeps it, and the wall found up at that launch
+        # starts no turn - Taskuary never starts one by itself (locked rule 3); his Set up is the press, and starts it once
+        assert s.get_dispatch(tid) is None and tid not in sandboxsetup.WAITING and general.setup_waits(s)[tid][0] == general.WALL
+        assert json.loads(s.get_setting(general.SETUP_WAITS)) == {str(tid): [general.WALL, sandboxsetup.held(sandbox.WallError("the agents' user cannot sign on"))]}
+        with mock.patch.object(general, 'again') as again:
+            sandboxsetup.ready_again(s, pressed=False)
+            assert not again.called and tid in general.setup_waits(s), 'a launch pressed nothing: its wait stands, Try again the way on'
+            sandboxsetup.ready_again(s); sandboxsetup.ready_again(s)
+        assert tid not in general.setup_waits(s) and [c.args[:2] for c in again.call_args_list] == [(s, tid)]
+    finally: terminal.SESSIONS.pop(sess.sid, None)
 
 
 def test_on_linux_a_start_is_refused_in_one_line_and_never_queued(tmp_path, monkeypatch):

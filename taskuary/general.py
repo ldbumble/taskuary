@@ -221,15 +221,30 @@ def waits_for_setup(e) -> str:
     "Why a start waits on something his setup clears - its wall (sandboxsetup.held) or its AI card's harness (harness.NotReady) - else ''."
     from . import harness, sandboxsetup
     return sandboxsetup.held(e) or next((str(x) for x in _chain(e) if isinstance(x, harness.NotReady)), '')
+SETUP_WAITS, WALL = 'setup_waits', 'wall'
+def setup_waits(store) -> dict:
+    "task -> [what its chat turn waits on - an AI card's id, a CLI of his by name, WALL - and its line]: STORED, so a restart keeps every wait."
+    try: return {int(k): v for k, v in json.loads(store.get_setting(SETUP_WAITS) or '{}').items()}
+    except (TypeError, ValueError): return {}
+def setup_wait(store, tid: int, on=None, why: str = '') -> bool:
+    "Task `tid`'s turn waits on `on` (None: no longer - its turn began, or the press that mended it took it). -> did that change anything?"
+    with store.lock:
+        w = setup_waits(store); was = w.pop(int(tid), None)
+        if on is not None: w[int(tid)] = [on, why]
+        if w.get(int(tid)) != was: store.set_setting(SETUP_WAITS, json.dumps(w), 'system')
+    return (was is None) != (on is None)
+def mended(store, fits) -> None:
+    "HIS PRESS MENDED WHAT TURNS WAITED ON (Set up, Install, Update, Test): each wait `fits(on)` says yes to is let go and its turn started, once (again)."
+    for tid in [t for t, (on, _) in setup_waits(store).items() if fits(on)]:
+        if setup_wait(store, tid): again(store, tid)
 def wait_for_setup(store, tid: int, e) -> None:
-    "A CHAT'S TURN THAT WAITS ON HIS SETUP (waits_for_setup): kept as waiting on it, so the press that mends it starts it (harness.ready_again, sandboxsetup.ready_again -> again)."
+    "A CHAT'S TURN THAT WAITS ON HIS SETUP (waits_for_setup): kept as waiting on it (setup_waits), so the press that mends it starts it (mended)."
     from . import harness, sandboxsetup
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
-        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid; harness.WHY[int(tid)] = str(card)
-        if new:
+        if setup_wait(store, tid, card.cid, str(card)):
             from . import peers
             peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
-    if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid))
+    elif (w := sandboxsetup.held(e)): setup_wait(store, tid, WALL, w)
 def again(store, tid: int, actor: str = 'owner') -> str:
     "HIS PRESS THAT TRIES A STOPPED TURN AGAIN - Try again under it, or the Set up / Install it waited on: told to its agent on the one road a press takes (to_agent). -> how it went, '' where nothing started."
     return to_agent(store, tid, AGAIN_PRESS + ' ' + made_line(tid), actor, start=True)
@@ -246,13 +261,10 @@ def queue_retry(store, tid: int, e, why: str, agent: str = 'assistant') -> str:
     store.enqueue_dispatch(tid, None, agent, why)
     store._exec("UPDATE dispatchq SET Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?", (n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, wait + 0.5)
-    return retry_said(why, at, tid)
-def retry_said(why: str, at, tid=None) -> str:
-    """One line, every surface: what is wrong and when it is tried again - or, for a task waiting on its AI card's harness (harness.WAITING),
-    what is wrong and the press that starts it, which its line already says."""
+    return retry_said(why, at)
+def retry_said(why: str, at) -> str:
+    "One line, every surface: what is wrong and when it is tried again."
     from datetime import datetime
-    from . import harness
-    if tid is not None and int(tid) in harness.WAITING: return f"{str(why or '').rstrip('.')}."
     if isinstance(at, str):
         try: at = datetime.fromisoformat(at)
         except ValueError: at = None
@@ -2726,6 +2738,7 @@ class GeneralSession(Session):
                 # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
                 ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
             except Exception: pass
+            setup_wait(self.store, self.task_id)        # ...a turn that begins waits on no setup: what it meets now is said anew
             # ...AND THE TABS ITS LAST TURN LEFT ARE PUT AWAY as this one begins - every road's turn begins here (a CLI's, an API card's), so a
             # browser opened on demand, or by an API card's agent, is tidied as a CLI's is (the owner, 2026-12-02: "does it clean it out on each agent?")
             from . import browserview

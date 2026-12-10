@@ -157,8 +157,6 @@ def look_all_soon(store) -> None:
 _FAULT: dict = {}                      # card -> (what it said, the binary it said it of): a binary changed since (an update) is asked again
 _UNREAD: dict = {}                     # card -> what its Codex said of the settings Taskuary wrote for it (row)
 _READ: dict = {}
-WHY: dict = {}                         # task -> why its engine is not ready, as its line said it (general.wait_for_setup; peers.stuck_why)
-WAITING: dict = {}                     # task -> card (or a CLI of his, by name), for a task queued on its engine (NotReady): started when it is ready (ready_again)
 
 
 class NotReady(RuntimeError):
@@ -247,7 +245,7 @@ def fault(cid, why: str = '', cmd: str = ''):
     else: _FAULT.pop(int(cid), None)
 
 
-TASK, CHAT = 'this task starts', 'ask me again'     # what follows the press: a task waits for it (WAITING); the Assistant's chat has no queue
+TASK, CHAT = 'this task starts', 'ask me again'     # what follows the press: a task waits for it (general.setup_waits); the Assistant's chat has no queue
 
 
 def said(store, cid, why: str = '', then: str = TASK) -> str:
@@ -282,23 +280,21 @@ def ensure(store, pick):
 
 
 def ready_again(store, name: str):
-    """`name` was installed, updated or signed in again: every task queued on it (WAITING) - a CLI of his by its name, a card whose harness
-    (codex, opencode) it is - is tried now, its fault let go. The press that mended it is what it waited for."""
+    """`name` was installed, updated or signed in again: every task whose turn waits on it (general.setup_waits) - a CLI of his by its name, a card whose harness
+    (codex, opencode) it is - is started now, its fault let go. Called by the press that mended it alone - a recheck in the background starts no turn (locked rule 3)."""
     if name in HARNESSES:
         for cid in list(_FAULT):
             try: t, cfg, _ = _cfg(store, cid)
             except Exception: continue
             if harness_of(cfg, t) == name: fault(cid)
-    for tid, cid in list(WAITING.items()):
-        if cid != name:
-            if isinstance(cid, str) or name not in HARNESSES: continue
-            try: t, cfg, _ = _cfg(store, cid)
-            except Exception: continue
-            if harness_of(cfg, t) != name: continue
-            fault(cid)
-        WAITING.pop(tid, None); WHY.pop(tid, None)
-        from . import general
-        general.again(store, tid)             # ...the press that mended it is what its turn waited for
+    def fits(cid) -> bool:
+        if cid == name: return True
+        if isinstance(cid, str) or name not in HARNESSES: return False
+        try: t, cfg, _ = _cfg(store, cid)
+        except Exception: return False
+        return harness_of(cfg, t) == name
+    from . import general
+    general.mended(store, fits)               # ...the press that mended it is what its turn waited for
 
 
 def _task_card(store, tid) -> dict | None:

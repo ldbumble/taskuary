@@ -236,8 +236,7 @@ class AddToTask(unittest.TestCase):
     def test_work_handed_to_a_task_whose_agent_cannot_start_is_answered_not_done_with_why_and_its_sender_is_told(self):
         """The burst walk, 2026-12-10: a task's agent died at start, signed out, and the agent that had handed it work was never told. Handed
         while its engine waits, the call is answered not done, with why; handed before, its sender hears it once the task comes to wait."""
-        from taskuary import agents, general, harness
-        self.addCleanup(harness.WAITING.clear)
+        from taskuary import agents, general
         signed_out = agents.engine_failed('claude', 'Failed to authenticate: OAuth session expired', 'claude')
         with mock.patch('taskuary.general.to_agent'):
             out = peers.send(self.s, self.a, task_ref(self.b), 'Tell Marcus the 14th works', wake=True)

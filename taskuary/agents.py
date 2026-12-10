@@ -696,9 +696,6 @@ def recheck(store, key: str):
 def record_cli_test(store, key: str, ok: bool):
     if not key: return
     store.set_setting(CLI_TESTS, json.dumps({**cli_tests(store), str(key): bool(ok)}), 'system')
-    if ok:                                    # ...signed in and answering: what waited on its sign-in starts now (harness.WAITING)
-        from . import harness
-        harness.ready_again(store, str(key))
 
 def answered(store, pick: str):
     """A FAILED TEST IS OVER THE MOMENT THE CLI ANSWERS WORK (the owner, 2026-11-11: "it says codex not claude why?"): the mark was

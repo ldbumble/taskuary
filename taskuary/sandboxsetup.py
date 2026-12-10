@@ -319,10 +319,10 @@ def set_up(store=None) -> dict:
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not(fresh=True)): return {**card(), 'error': why}
-    if store is not None: build(store)
+    if store is not None: build(store, pressed=True)
     return card()
 
-def build(store):
+def build(store, pressed: bool = False):
     """The wall put on his folders in the background where it is missing (at Set up and at every launch), then the folders he let agents into
     opened again (a user made anew is a new SID) and every start that waited for it tried."""
     if not _acl(): return
@@ -331,7 +331,7 @@ def build(store):
         for f, w in folders(store).items():
             try: _open(f, w == 'write')
             except OSError as e: logger.warning(f'the wall was not opened again for {f} - {e}')
-        ready_again(store)
+        ready_again(store, pressed)
     sandbox_win.build(then=after)
 
 def main() -> int:
@@ -403,16 +403,16 @@ def waits() -> bool:
     "Does every agent start here wait for Setup's Agent sandbox step now? (a wall can be built here, and is not up)"
     return sandbox.on() and bool(sandbox.why_not())
 
-def ready_again(store):
-    "The wall is up: every start that waited for it is tried at once (the start queue's own row, general.queue_retry)."
-    if not WAITING: return
+def ready_again(store, pressed: bool = True):
+    """The wall is up: every coding start that waited for it in the start queue (general.queue_retry) is tried at once; a chat's turn that
+    waited (general.setup_waits) is started where his Set up `pressed` it up - a wall found up at launch starts no turn, its Try again does."""
     from datetime import datetime
     from . import blackboard, general
+    if pressed: general.mended(store, lambda on: on == general.WALL)
+    if not WAITING: return
     for tid in list(WAITING):
         WAITING.discard(tid)
-        if store.get_dispatch(tid):                  # ...a coding session's start (terminal.start_on_task), tried at once
-            store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
-        else: general.again(store, tid)              # ...a chat's turn that waited for the wall: his Set up is the press it waited for
+        store._exec("UPDATE dispatchq SET NextAt=? WHERE TaskId=?", (datetime.now().isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, 0.5)
 
 if __name__ == '__main__': sys.exit(main())

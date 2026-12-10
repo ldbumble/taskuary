@@ -469,3 +469,24 @@ def test_a_cli_marked_failed_that_is_signed_in_again_takes_work_again_without_a_
         for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
     assert agents._rechecked and json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True
     assert brainroute.off(s, 'cli:codex') == ''
+
+
+def test_a_sign_in_found_again_behind_a_read_starts_no_turn_and_his_test_starts_the_one_that_waited_once():
+    """The review of 2026-12-10: the recheck above reached general.again and told the agent "The owner pressed Try again" - no press was made
+    (locked rule 3: Taskuary never starts a turn by itself). The turn's wait is stored, so a restart keeps it; the press that mends it starts it."""
+    import threading
+    from taskuary import clisetup, harness
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
+    general.wait_for_setup(s, tid, agents.engine_failed('codex', 'Failed to authenticate: OAuth session expired', 'codex'))
+    agents.record_cli_test(s, 'codex', False); agents._rechecked.clear()
+    assert general.setup_waits(s)[tid][0] == 'codex' and json.loads(s.get_setting(general.SETUP_WAITS))[str(tid)][1], 'stored with its line'
+    with mock.patch.object(general, 'to_agent', return_value='started') as to:
+        with mock.patch.object(clisetup, 'signed_in', lambda name: True):
+            brainroute.off(s, 'cli:codex')
+            for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
+        agents.answered(s, 'cli:codex')
+        assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and not to.called and tid in general.setup_waits(s)
+        harness.ready_again(s, 'claude'); assert not to.called, 'another CLI mended is not this one'
+        harness.ready_again(s, 'codex'); harness.ready_again(s, 'codex')          # ...his Test, his Install: the press it waited for
+    assert [c.args[1] for c in to.call_args_list] == [tid] and tid not in general.setup_waits(s)

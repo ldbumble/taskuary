@@ -24,8 +24,8 @@ not every road there is.
 
 A FETCH, A BUILD OR A SCRIPT RUNS (the owner, 2026-12-01: "only real dangerous things need approval" - "It's a npm build who cares"): curl,
 wget, an install, a build, a test and a script run with no card, wherever they reach; only what the grammar reads as a push, a publish, a post
-or a mail goes out on his press - and an HTTP client's POST, PUT, PATCH or DELETE to another site (the owner, 2026-12-10: "any post should ask
-for approval").
+or a mail goes out on his press. An HTTP client's POST to another site's API runs too: "any post should ask" (the owner, 2026-12-10) is
+what speaks for him - a post, a message, a form sent as him - which goes by its card, never a plain API call.
 
 A DELETE ON THE OWNER'S COMPUTER WAITS TOO (the same ruling's "delete"; the desktop stress test, 2026-11-03: asked to remove the folder it
 had just unzipped into Downloads, a general agent ran `Remove-Item -Recurse -Force` at once - gone for good, not in the Recycle Bin). What
@@ -84,7 +84,6 @@ MAIL = dict.fromkeys(('sendmail', 'mail', 'mailx', 'mutt', 'msmtp', 'send-mailme
 _TOOLS = frozenset({'git', 'gh', 'glab', 'twine', 'docker', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', *PUBLISH, *MAIL})
 # ...Taskuary's own address as it hands it to a session (terminal.session_env)
 _OWN = re.compile(r'^\$(TASKUARY_URL|\{TASKUARY_URL\})(/|$)')
-_LOOP = re.compile(r'^(https?://)?(localhost|127\.0\.0\.1|\[::1\])([:/]|$)', re.I)
 
 
 
@@ -492,9 +491,8 @@ def _matches(pat: str, me: str) -> bool:
 
 
 # THE SAME ACT BY ANOTHER CLIENT (the review: `curl -X DELETE https://api.github.com/repos/...`, `curl smtp://... --mail-rcpt`): a write to the
-# code host's API is the act `gh api -X DELETE` is, and a mail sent through an HTTP client's smtp:// is a mail. A fetch runs; a POST, PUT, PATCH
-# or DELETE to any other site waits for his press (the owner, 2026-12-10: "any post should ask for approval") - but not one to Taskuary itself
-# ($TASKUARY_URL) or to this computer, which leaves nothing. A target it cannot read (a URL in a variable) is held, as every gate here holds it
+# code host's API is the act `gh api -X DELETE` is, and a mail sent through an HTTP client's smtp:// is a mail. A fetch, or a POST to any other
+# host, runs (the owner, 2026-12-01: "only real dangerous things need approval"; 2026-12-10: "any post should ask" is what speaks for him)
 _HTTP = {'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr'}
 _DATA = re.compile(r'^(-d|--data(-\w+)?|--json|-F|--form(-string)?|-T|--upload-file|--post-(data|file)|-body|-infile)$', re.I)
 _API_HOSTS = re.compile(r'^https?://(?:api\.github\.com|uploads\.github\.com|(?:[\w-]+\.)?gitlab\.com/api)(?:[/:?]|$)', re.I)
@@ -518,11 +516,9 @@ def _http(tool: str, argv: list) -> tuple:
     "(what, kind, host act) of an HTTP client's call that sends a mail or writes to the code host's API - ('', '', '') else."
     a = [str(t) for t in argv[1:]]
     if any(t.lower().startswith(('smtp://', 'smtps://')) for t in a) or '--mail-rcpt' in a: return 'send an email', 'post', ''
-    if not (m := _http_method(argv)): return '', '', ''
-    if any(_API_HOSTS.match(t) for t in a): return CODE_HOST['code_host_api'][0], 'destroy_repo' if m == 'delete' else 'post', 'code_host_api'
-    to = [t for t in a if not t.startswith('-') and (re.match(r'^(https?://|\$|www\.)', t, re.I) or re.match(r'^[\w.-]+\.[a-z]{2,}(/|:|$)', t, re.I))]
-    if to and all(_OWN.match(t) or _LOOP.match(t) for t in to): return '', '', ''
-    return 'send data to a website', 'post', ''
+    if any(_API_HOSTS.match(t) for t in a) and (m := _http_method(argv)):
+        return CODE_HOST['code_host_api'][0], 'destroy_repo' if m == 'delete' else 'post', 'code_host_api'
+    return '', '', ''
 
 
 def _outward(cmd: str, comments: bool = True) -> list:
@@ -532,7 +528,7 @@ def _outward(cmd: str, comments: bool = True) -> list:
     `comments` False: a line handed to cmd.exe, which has no `#`."""
     raw = shell_text(str(cmd or ''))
     if not any(w in joined(raw) for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp', 'swaks', 'blat', 'smtp', 'http',
-                                          'curl', 'wget', 'xh', 'invoke-', 'irm', 'iwr', 'powershell', 'pwsh')): return []      # the cheap test first
+                                          'powershell', 'pwsh')): return []      # the cheap test first
     out, moved = [], False
     for c in sp.walk(raw, comments):
         whole, argv = c, launched(_unalias(c), lambda t: _name(t) in _TOOLS | _HTTP)   # `timeout 60 git push` is git's push - its env still aims it

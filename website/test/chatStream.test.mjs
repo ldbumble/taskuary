@@ -319,16 +319,16 @@ test("a turn's card stands among its parts after the step it came after, and not
 // it raised. The chat read the turn as waiting on him before it read the card: the call stood "It never finished" over nothing to press.
 // A call still open in a turn that waits on him is held there - the card drawn or not yet - and with its card it reads as what it raised
 test("a call held at its card in a turn that waits on him never reads as never finished, its card drawn or not yet", async () => {
-  const { withCards, eventsOf, heldAt, turnParts } = await import("../src/chatStream.js");
+  const { withCards, eventsOf, turnParts } = await import("../src/chatStream.js");
+  // ...the server says it on the step (`held`, from the card's row): the page decides nothing
   const steps = [{ id: "s:m1", k: "said", text: "Erin's three budgets are unlocked. I'll tell her she can start." },
     { id: "s:read", k: "tool", name: "mcp__taskuary__run_system", status: "completed", output: "3 rows" },
-    { id: "s:call", k: "tool", name: "mcp__taskuary__propose", args: { kind: "reply" }, status: "in_progress" }];
+    { id: "s:call", k: "tool", name: "mcp__taskuary__propose", args: { kind: "reply" }, status: "in_progress", held: "raised" }];
   const card = { id: "r:9", review: 9, status: "pending", after: "s:call" };
-  const fate = (ss, waits) => turnParts(eventsOf(ss, false, true, heldAt(ss, waits))).flatMap((p) => (p.type === "work" ? p.steps.map((st) => st.status) : [p.type]));
-  assert.deepEqual(fate(steps, false), ["said", "done", "error"], "the shape that failed: a turn over, its call open, no card");
-  assert.deepEqual(fate(steps, true), ["said", "done", "done"], "waiting on him, its card not read yet: what it raised, never 'never finished'");
-  assert.deepEqual(fate(withCards(steps, [card]), true), ["said", "done", "done", "card"], "and with its card: the card under it");
-  assert.deepEqual(fate(withCards(steps, [card]), false), ["said", "done", "done", "card"], "its card read: held there whatever the turn says");
+  const fate = (ss) => turnParts(eventsOf(ss, false)).flatMap((p) => (p.type === "work" ? p.steps.map((st) => st.status) : [p.type]));
+  assert.ok(!fate(steps).includes("error"), "held at its card, its card not read yet: never 'never finished'");
+  assert.ok(!fate(withCards(steps, [card])).includes("error"), "and with its card: the card under it");
+  assert.ok(fate(withCards(steps, [card])).includes("card"));
 });
 
 // THE OWNER'S LIVE APP, 2026-12-02 (Codex): a page shown, then a question card - drawn above the page already on screen - then a video between

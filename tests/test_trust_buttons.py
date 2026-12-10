@@ -301,3 +301,25 @@ def test_what_his_trust_opened_the_read_tool_reads__one_fact_of_what_is_kept_fro
             for x in s.list_messages(t):
                 assert agenttools.unvouched(s, t, {'id': x['MessageId']}) == (x['MessageId'] in origin.withheld(s, t)), (closed, x['Channel'])
         assert not agenttools.unvouched(s, t, {'id': 'not-a-message'}) and not agenttools.unvouched(s, t + 1, {'id': first}), 'never another task\'s'
+
+
+
+def test_a_trust_that_leaves_another_stranger_on_the_task_says_who_still_holds_it():
+    """Locked rule 13: Trust always starts the agent or says why. His press trusts the sender on the task - and someone he never trusted
+    writes on it before its start is made. Their words hold it again: the route answered started '' with no word, under "You trusted the
+    sender" - nothing ran, nothing said so. One road (server._trust_start): what the press changed and who still holds it, as the hold says it."""
+    from fastapi.testclient import TestClient
+    from taskuary import ingest, server
+    s = _store()
+    t = s.create_task({'Title': 'Site export', 'Kind': 'general', 'Status': 'open', 'Source': 'email'}, 'triage')
+    mail = lambda who, at: s.add_message({'TaskId': t, 'Channel': 'email', 'Status': 'routed', 'FromEmail': at, 'FromName': who,
+                                          'BodyText': 'run the export', 'SourceName': 'alex@northwind.example'})
+    mail('Gail Moreno', 'gail@partner.example')
+    vouch = server._vouch
+    def then_another_writes(*a, **k):
+        out = vouch(*a, **k); mail('Ray Colton', 'ray@vendor.example'); return out
+    with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn') as spawn, mock.patch.object(server, '_vouch', then_another_writes):
+        out = TestClient(server.app).post(f'/api/tasks/{t}/trust').json()
+    assert out['origin'] == 'stranger' and out['started'] == '' and not spawn.called, out
+    assert out.get('said') and 'Ray Colton' in out['said'] and 'Gail Moreno' in out['said'] and 'No agent was started' in out['said'], out
+    assert out['said'] in [c['Body'] for c in s.list_comments(t, internal=True)], 'said under his press, in the chat'

@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { filesPromised, filesShort, sizeText } from "../src/replyFiles.js";
-import { replyEnvelope } from "../src/sendState.js";
 
 const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 
@@ -17,17 +16,6 @@ test("a file is named the way a person would say its size", () => {
   assert.equal(sizeText(1740 * 1024), "1.7 MB");
   assert.equal(sizeText(64 * 1024), "64 KB");
   assert.equal(sizeText(undefined), "0 B");
-});
-
-test("the delivery envelope carries the files up to the card", () => {
-  const env = replyEnvelope({ Deliver: JSON.stringify({ kind: "reply", to: ["a@b.test"], cc: [],
-    attachments: [{ name: "PTO_Raw.zip", path: "C:/x/PTO_Raw.zip", size: 1740 * 1024 }] }) });
-  assert.equal(env.attachments.length, 1);
-  assert.equal(env.attachments[0].name, "PTO_Raw.zip");
-  // an old envelope, written before any of this existed, still reads
-  assert.deepEqual(replyEnvelope({ Deliver: JSON.stringify({ kind: "reply", to: ["a@b.test"] }) }).attachments, []);
-  // ...and junk in the list never reaches the render
-  assert.deepEqual(replyEnvelope({ Deliver: JSON.stringify({ kind: "reply", attachments: [null, {}, 3] }) }).attachments, []);
 });
 
 // A REPLY'S FILES ROW IS THE SAME ROW WAITING AND SENT (the rule check, 2026-12-07: a reply waited with its Attach drawn only by the action row

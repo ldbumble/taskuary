@@ -1423,11 +1423,6 @@ def _cid(mid):
     except ValueError: return None
 
 
-def earlier(store, tid: int) -> list:
-    "The conversations of the agents run before this one (Run another agent) - kept on the task, never continued."
-    return _as_messages(_split(store, tid)[0])
-
-
 ANOTHER, ANEW = 'Another agent started on this task.', "The routine ran again: this run is a conversation of its own."
 def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     """RUN ANOTHER AGENT ON A GENERAL TASK is a second agent, not the first one picked back up (the owner, 2026-10-27: "I hit Run

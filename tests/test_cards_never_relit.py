@@ -183,7 +183,7 @@ def test_a_post_that_goes_up_is_said_once_whenever_the_chats_worker_settles_its_
     from taskuary import cardqueue, chatlog
     a = w.post(); w.says('Set up for your press.'); w.read()
     p = json.loads(w.s.get_review(a)['DraftText'])
-    w.s._exec("UPDATE review SET Status='approved', DecidedAt=datetime('now'), FinalText=? WHERE ReviewId=?", (json.dumps({**p, 'result': {'browser': True, 'told': 1}}), a))
+    w.s._exec("UPDATE review SET Status='approved', DecidedAt=datetime('now'), FinalText=?, Post='handed' WHERE ReviewId=?", (json.dumps({**p, 'result': {}}), a))
     w.s._review_changed(a); chatlog.settled(10)
     monkeypatch.setattr(chatlog, 'advance_soon', lambda st, t, whole=False: chatlog.advance(st, t))     # ...the worker at its quickest: on the write itself
     assert cardqueue.went_up(w.s, w.s.get_review(a), url='https://social.example/p/2')

@@ -19,7 +19,7 @@ const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", se
 const MARKS = { failed: "failed", handed: "handed", set_aside: "aside", withdrawn: "withdrawn" };
 const parse = (v) => { try { return (typeof v === "string" ? JSON.parse(v || "{}") : v) || {}; } catch { return {}; } };
 const result = (r) => parse(r?.FinalText)?.result || {};
-const handedRow = (r) => r?.Kind === "action" && ["approved", "edited"].includes(r?.Status) && !!result(r).browser && !result(r).done;
+const handedRow = (r) => r?.Kind === "action" && ["approved", "edited"].includes(r?.Status) && ["handing", "posting", "handed", "unconfirmed"].includes(r?.Post);
 const stateOfRow = (r) => {
   const s = r?.Status, n = String(r?.DecideNote || "");
   if (["pending", "held"].includes(s)) return r.DeliveryClaim || r.DeliveryState === "sending" ? "pressed" : "pending";

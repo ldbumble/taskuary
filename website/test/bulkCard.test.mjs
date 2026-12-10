@@ -171,7 +171,7 @@ test("a tab whose press failed reads failed: settled, with its own mark", () => 
   const tabs = tabsOf([row(1, "LinkedIn", { Status: "superseded", ActError: "LinkedIn answered 500" }), row(2, "X"), row(3, "Reddit")], null);
   assert.deepEqual(tabs.map((t) => [t.name, t.done, !!t.failed, t.front]), [["LinkedIn", true, true, false], ["X", false, false, true], ["Reddit", false, false, false]]);
   // ...and one handed to its agent for the site is not done until it went up: the card stays on it, as the server's sets reads it
-  const via = (done) => row(2, "X", { Status: "approved", FinalText: JSON.stringify({ text: "x", result: { browser: true, ...(done ? { done: "posted" } : {}) } }) });
+  const via = (done) => row(2, "X", { Status: "approved", FinalText: JSON.stringify({ text: "x", result: done ? { done: "posted" } : {} }), Post: done ? "posted" : "handing" });
   assert.deepEqual(tabsOf([row(1, "LinkedIn"), via(false)], null).map((t) => t.done), [false, false]);
   assert.deepEqual(tabsOf([row(1, "LinkedIn"), via(true)], null).map((t) => t.done), [false, true]);
 });
@@ -185,7 +185,7 @@ test("a set that is over shows the tab settled last, after a reload as before it
   assert.deepEqual(tabs.map((t) => [t.name, t.front]), [["X", true], ["Bluesky", false], ["LinkedIn", false], ["Reddit", false]]);
   // ...pressed first and handed for the site, it settled when it went up - after the others were dismissed
   const went = row(1, "X", "approved", "2026-12-03 00:30:00");
-  went.FinalText = JSON.stringify({ result: { browser: true, done: "posted", at: "2026-12-03 00:33:40" } });
+  went.FinalText = JSON.stringify({ result: { done: "posted", at: "2026-12-03 00:33:40" } }); went.Post = "posted";
   assert.equal(tabsOf([went, row(2, "Reddit", "rejected", "2026-12-03 00:32:05")], null).find((t) => t.front).name, "X");
 });
 

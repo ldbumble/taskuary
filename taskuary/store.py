@@ -1611,6 +1611,21 @@ class SQLiteStore:
             if 'ActRetry' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActRetry INTEGER')
             # ...and that its agent was told its press failed (card.told_failed): a fact of its own, never a sentence searched for in its error
             if 'ActTold' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN ActTold INTEGER')
+            # ...and WHERE A POST HE PRESSED FOR THE BROWSER STANDS (cardqueue.post_state): handing | posting | handed | unconfirmed | posted |
+            # done - the one store of it. It was keys of its FinalText's result (browser, posting, told, acted), found by LIKE: read out of
+            # the rows of a build before this once, and taken out of them
+            # ...and A STEP HANDED TO HIM ON A PAGE, on its step card (pagestep.hand): the tab it is on, when it was handed, which process
+            # watches it, and its onces (closed, pressed) - they lived in the memory of the process that handed it over
+            if 'Hand' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Hand TEXT')
+            if 'Post' not in rvcols:
+                self.cx.execute('ALTER TABLE review ADD COLUMN Post TEXT')
+                had = "Kind='action' AND json_valid(FinalText) AND json_extract(FinalText, '$.result.browser')"
+                self.cx.execute(f"""UPDATE review SET Post=CASE WHEN json_extract(FinalText, '$.result.done')='posted' THEN 'posted'
+                    WHEN json_extract(FinalText, '$.result.done') IS NOT NULL THEN 'done' WHEN json_extract(FinalText, '$.result.posting') IS NOT NULL THEN 'posting'
+                    WHEN json_extract(FinalText, '$.result.acted') IS NOT NULL THEN 'unconfirmed' WHEN json_extract(FinalText, '$.result.told') IS NOT NULL THEN 'handed'
+                    ELSE 'handing' END WHERE {had}""")
+                self.cx.execute("UPDATE review SET FinalText=json_remove(FinalText, '$.result.browser', '$.result.posting', '$.result.told', '$.result.acted') "
+                                "WHERE Post IS NOT NULL")
             # A CARD THAT IS OVER IS NEVER LIT AGAIN, BY ANY ROAD (the owner, 2026-11-30: "You can never even relight an action card once we are
             # past it by next turn" ... "Please make sure this never ever changes"): no write moves a settled review back to waiting - only one
             # held back stands (unhold_review), and his own Try again on an act whose press failed (review_try_again: ActRetry 1 -> 2). What still
@@ -6448,13 +6463,13 @@ class SQLiteStore:
             except Exception as e: logger.warning(f'review {rid}: sent, and not written to the ledger - {e}')
         if changed: self._review_changed(rid)
         return changed
-    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held'), why=None):
+    def decide_review(self, rid, status, final, by, note=None, was=('pending', 'held'), why=None, post=None):
         """`was`: the states it may be decided from - a draft the chat set aside ('superseded') is still the agent's to retire (verdicts.not_needed).
-        `why`: a card set aside, why (proposals.aside)."""
+        `why`: a card set aside, why (proposals.aside). `post`: his press hands a post to the browser - where it stands from this write (Post)."""
         with self.lock:
-            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=?, AsideWhy=? WHERE ReviewId=? "
+            cur = self.cx.execute(f"UPDATE review SET Status=?, FinalText=?, DecidedBy=?, DecidedAt=?, DecideNote=?, AsideWhy=?, Post=? WHERE ReviewId=? "
                                   f"AND Status IN ({','.join('?' * len(was))}) AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'')<>'sent'",
-                                  (status, final, by, _now(), note, why, rid, *was))
+                                  (status, final, by, _now(), note, why, post, rid, *was))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
@@ -6675,7 +6690,7 @@ class SQLiteStore:
                                  "c.Kind='card' AND (c.Key=? OR EXISTS (SELECT 1 FROM json_each(c.Body, '$.rids') WHERE value=r.ReviewId)) ORDER BY c.Id LIMIT 1",
                                  (rid, f'r:{int(rid)}')).fetchone()
             if not (at and self.cx.execute('SELECT 1 FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? LIMIT 1', (at['TaskId'], at['a'])).fetchone()):
-                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
+                cur = self.cx.execute("UPDATE review SET Status='pending', ActRetry=2, FinalText=NULL, Post=NULL, DecideNote=NULL WHERE ReviewId=? AND Status='superseded' AND ActRetry=1", (rid,))
                 self.cx.commit(); self._writes += 1
                 if cur.rowcount: self._review_changed(rid)
                 return rid if cur.rowcount else 0
@@ -6702,10 +6717,19 @@ class SQLiteStore:
     def his_words_back(self, rid):
         "His own ask for other words (Redraft, a rewrite he asked for) takes the ones he typed back: the draft written for it stands in the box."
         if his_words(rv := self.get_review(rid)): self.hold_review_edit(rid, {**his_edit(rv), 'text': None})
-    def review_result(self, rid, final) -> bool:
-        "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was."
+    def review_result(self, rid, final, post=None) -> bool:
+        "What came of an act already pressed (cardqueue.done): its FinalText, its status as it was - and, in that write, where its post stands now (`post`)."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET FinalText=? WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, rid))
+            cur = self.cx.execute("UPDATE review SET FinalText=?, Post=COALESCE(?, Post) WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')", (final, post, rid))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(rid)
+        return bool(cur.rowcount)
+    def review_post(self, rid, post, was=None) -> bool:
+        """THE ONE STORE OF WHERE A POST HE PRESSED FOR THE BROWSER STANDS (cardqueue.post_state): written `post`, only from one of `was` where
+        given - a write that comes late (its agent told after the post already went up) moves nothing back."""
+        with self.lock:
+            cur = self.cx.execute(f"UPDATE review SET Post=? WHERE ReviewId=? AND Kind='action' AND Status IN ('approved','edited')"
+                                  + (f" AND Post IN ({','.join('?' * len(was))})" if was else ''), (post, rid, *(was or ())))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
@@ -6717,11 +6741,11 @@ class SQLiteStore:
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)
-    def review_overcome(self, rid, final, note) -> bool:
+    def review_overcome(self, rid, final, note, post=None) -> bool:
         "An act's press that failed, done since by a later step (browsergate.overcome): settled as done, with what came of it - its error gone."
         with self.lock:
-            cur = self.cx.execute("UPDATE review SET Status='approved', FinalText=?, ActError=NULL, DecideNote=? WHERE ReviewId=? AND Kind='action' "
-                                  "AND Status IN ('pending','held','superseded')", (final, note, rid))
+            cur = self.cx.execute("UPDATE review SET Status='approved', FinalText=?, Post=COALESCE(?, Post), ActError=NULL, DecideNote=? WHERE ReviewId=? AND Kind='action' "
+                                  "AND Status IN ('pending','held','superseded')", (final, post, note, rid))
             self.cx.commit(); self._writes += 1
         if cur.rowcount: self._review_changed(rid)
         return bool(cur.rowcount)

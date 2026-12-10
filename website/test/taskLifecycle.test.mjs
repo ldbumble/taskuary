@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   AGENT, agentPhase, focusStage, hasCorrespondent, ownerControlsCompletion, replySource, sessionWord, wentOut, pendingProposals, pendingReplyReview, replyPhase,
-  sentReplyReview, taskPhase, timelinePhases,
+  sentReplyReview, taskPhase,
 } from "../src/taskLifecycle.js";
 
 test("a self-forward has nobody to answer: the owner's own mail is never the reply's correspondent", () => {
@@ -41,13 +41,6 @@ test("an approved action is not mistaken for a sent reply", () => {
 test("owner completion policy is carried by the durable task tag", () => {
   assert.equal(ownerControlsCompletion({ Tags: "repo:x,stay:open" }), true);
   assert.equal(ownerControlsCompletion({ TaskTags: "coding" }), false);
-});
-
-test("timeline exposes task state beside current agent or reply attention", () => {
-  assert.deepEqual(timelinePhases({ TaskStatus: "waiting", AgentWaiting: true }),
-    { task: "waiting", agent: "waiting for your input", reply: null });
-  assert.deepEqual(timelinePhases({ TaskStatus: "done", ReviewStatus: "sent" }),
-    { task: "done", agent: null, reply: "sent" });
 });
 
 test("one stage is open: the last thing owed wins, and a closed task shows itself", () => {

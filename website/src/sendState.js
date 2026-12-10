@@ -3,27 +3,12 @@
 // The server decides CanSend (outbound.can_reply) and says why in SendBlock; a draft that
 // could not be written carries its reason in DraftError. The UI repeats those facts and never
 // invents its own: hiding a button is not authorization, and a missing draft is not an fyi.
-import { label } from "./buttons.js";
 
 // A SEND THAT NEVER ANSWERS (2026-10-23): the decide POST had no timeout, so behind a stalled server the button read "Sending…"
 // for minutes. After a minute the press lets go and the card reads the review again: the server keeps the attempt's delivery state,
 // so the card shows its own Sending… / Check delivery state - never a second free send and never a sentence of our own.
 export const DECIDE_TIMEOUT = 60000;
 export const timedOut = (e) => e?.code === "ECONNABORTED" || e?.code === "ETIMEDOUT";
-
-const FALLBACK_BLOCK ={ github: "GitHub replies are off (GitHub card)" };
-
-export function replyEnvelope(review) {
-  try {
-    const env = typeof review?.Deliver === "string" ? JSON.parse(review.Deliver) : review?.Deliver;
-    if (env?.kind !== "reply") return null;
-    return { ...env, to: Array.isArray(env.to) ? env.to.filter((v) => typeof v === "string") : [],
-      cc: Array.isArray(env.cc) ? env.cc.filter((v) => typeof v === "string") : [],
-      // what RIDES with the words (verdicts.attach) - a card that does not show these is a card
-      // that looks identical whether two workbooks are going or none are
-      attachments: Array.isArray(env.attachments) ? env.attachments.filter((f) => f && f.name) : [] };
-  } catch { return null; }
-}
 
 export function replySendFailure(data) {
   const message = data?.send_error || data?.reply?.send_error;
@@ -38,12 +23,6 @@ export function replySendFailure(data) {
 export const failureWhy = (failure) => String(failure?.message || "").trim().replace(/^./, (c) => c.toUpperCase());
 export const failureHead = (failure, act = false) =>
   failure?.unknown ? "Delivery has not been confirmed." : act ? "" : "The reply was not sent.";
-
-export function sendBlockLine(rv) {
-  if (!rv || rv.CanSend !== false) return "";
-  const why = rv.SendBlock || FALLBACK_BLOCK[String(rv.Channel || "").toLowerCase()] || `replies cannot go out on ${rv.Channel || "this channel"}`;
-  return `Cannot send from here: ${why}. The draft stays here to copy or edit.`;
-}
 
 // AN EMPTY DRAFT IS SAID, never a blank box under a grey Send (2026-11-04): the server refuses an empty write and keeps the text before it,
 // with this as its DraftError (store.EMPTY_DRAFT) - and an agent's reply with no words is the same thing

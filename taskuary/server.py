@@ -2469,7 +2469,7 @@ def task_trust(task_id: int, scope: str = ''):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
     (senders.trust_org) - everyone at that domain, by mail or Teams, from now on."""
-    from . import origin, senders, ingest as _ing
+    from . import origin, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
@@ -2477,30 +2477,12 @@ def task_trust(task_id: int, scope: str = ''):
     try: org, others = _vouch(task_id, scope)
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
-    # ...A START THAT BREAKS IS KEPT ON THE TASK with its retry (blackboard.record_failure), never a bare 500 under "You trusted the sender"
-    # with nobody at work (2026-11-17)
-    try: started = _trusted_starts(task_id, lifts) if o != 'stranger' else ''
-    except Exception as e:
-        from . import blackboard as bb
-        logger.warning(f'task {task_id}: the start Trust makes failed - {e}'); bb.record_failure(store, task_id, e, 'assistant'); started = None
-    # ...A PRESS NEVER LEAVES NOTHING HAPPENING (the owner, 2026-11-30, locked rule 13): a hold lifted where nothing was held for an agent - a
-    # task only watched - says what the press changed and the way on, in the chat under it, never "You trusted the sender" over silence
-    said = _trust_said(task_id, org or h.get('who')) if lifts and o != 'stranger' and started == '' else ''
+    started, said = _trust_start(task_id, lifts, org or h.get("who"))
     if said:
         from . import general, sessionrecord
         store.add_comment(task_id, sessionrecord.NOTE_ACTOR, general.ASSISTANT_TYPE, said)      # ...Taskuary's note in the chat, never the agent's turn
     return {'origin': o, 'why': why, 'started': started or '', **({'said': said} if said else {}), **({'org': org} if org else {}),
             **({'released': others} if others else {})}
-
-
-def _trust_said(task_id: int, who) -> str:
-    "What a Trust that started no agent changed, and the way on - by the task's state; '' for a closed task."
-    from . import watch
-    t = store.get_task(task_id) or {}
-    if t.get('Status') in watch.CLOSED: return ''
-    whose = f"{who}'s mail" if who else "Their mail"
-    if watch.watching(t): return f"{whose} now reaches agents. This task is watched, so no agent works it - Send to agent, or your words in its box, make it yours and start one."
-    return f"{whose} now reaches agents. Nothing on this task was waiting for one - type in its box to have its agent work it."
 
 
 def _vouch(task_id: int, scope: str = '') -> tuple:
@@ -2512,13 +2494,8 @@ def _vouch(task_id: int, scope: str = '') -> tuple:
     was = origin.held_tasks(store, but=task_id)
     org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR)
     others = []
-    for t in origin.released(store, was):
-        # ...each start that breaks is kept on its own task (blackboard.record_failure), never in the way of the one he pressed
-        try: _trusted_starts(t); others.append(t)
-        except Exception as e:
-            from . import blackboard as bb
-            logger.warning(f'task {t}: the start a Trust on {task_id} made failed - {e}'); bb.record_failure(store, t, e, 'assistant')
-    return org, others
+    # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
+    return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
 
 
 @app.get('/api/rulebook')
@@ -2578,19 +2555,39 @@ def source_always(sid: int, body: AlwaysBody, request: Request):
     return {'ok': True}
 
 
+def _trust_start(task_id: int, lifted: bool = True, who=None) -> tuple:
+    """TRUST STARTS THE AGENT OR SAYS WHY (the owner, 2026-11-11; locked rule 13: "A press never leaves nothing happening") - THE ONE ROAD of
+    every Trust press, for the task pressed and each other task the same trust released. -> (how, said): how = 'handed' / 'started' /
+    'already', and `said` is '' - or how = '' with `said` the one line of what the press changed and why no agent runs (someone on it is
+    still untrusted; it is only watched; nothing on it waited), written under his press by the route. A closed task says nothing. A start
+    that breaks is kept on the task with its retry (blackboard.record_failure), never a bare 500 with nobody at work: (None, '').
+    `lifted`: the press lifted a hold - one that lifted nothing and finds nothing unheard starts nothing. `who`: whom the press trusted."""
+    from . import origin, watch
+    try: how = _trusted_starts(task_id, lifted)
+    except Exception as e:
+        from . import blackboard as bb
+        logger.warning(f'task {task_id}: the start Trust makes failed - {e}'); bb.record_failure(store, task_id, e, 'assistant'); return None, ''
+    t = store.get_task(task_id) or {}
+    if how or not lifted or t.get('Status') in watch.CLOSED: return how, ''
+    now = f"{who}'s mail now reaches agents." if who else 'Their mail now reaches agents.'
+    if (o := origin.of_task(store, task_id))[0] == 'stranger':        # ...the press trusted one sender, and another's words still stand on it
+        return '', f"{now} No agent was started: {(origin.hold(store, task_id) or {}).get('line') or o[1]}"
+    if watch.watching(t): return '', f"{now} This task is watched, so no agent works it - Send to agent, or your words in its box, make it yours and start one."
+    return '', f"{now} Nothing on this task was waiting for one - type in its box to have its agent work it."
+
+
 def _trusted_starts(task_id: int, lifted: bool = True) -> str:
-    """TRUST STARTS THE AGENT (the owner, 2026-11-11): the hold is gone, and what waited is worked as on any task. The one question is what its
-    agent was never given (conversation.not_given): that goes to it as a line that joined the thread does (ingest.thread_moved: one turn for all
-    of it - a live session's next, an idle one woken, a worked conversation carried on); a task no agent worked yet starts its own. Whether a
-    session exists answers nothing (the owner's live app, 2026-11-23: a reopened task's press opened its old conversation without a turn).
-    `lifted`: the press lifted a hold - one that lifted nothing and finds nothing unheard starts nothing. -> 'handed' / 'started' / 'already' / ''."""
-    from . import chatlog, general, ingest as _ing
+    """What waited behind the hold is worked as on any task. The one question is what its agent was never given (conversation.not_given): that
+    goes to it as a line that joined the thread does (ingest.thread_moved: one turn for all of it - a live session's next, an idle one woken, a
+    worked conversation carried on); a task no agent worked yet starts its own. Whether a session exists answers nothing (the owner's live app,
+    2026-11-23: a reopened task's press opened its old conversation without a turn). -> 'handed' / 'started' / 'already' / ''."""
+    from . import general, ingest as _ing, origin, watch
+    if origin.of_task(store, task_id)[0] == 'stranger': return ''       # ...still held: nothing of it reaches an agent (origin.hold)
     t = store.get_task(task_id) or {}
     if store.task_has_tag(task_id, _ing.HOLD_TAG): store.tag_task(task_id, _ing.HOLD_TAG, on=False, actor=ACTOR)
     if t.get('Status') in ('done', 'dropped'): return ''
     # ...AND HIS TRUST ON A WATCHED TASK IS HIS ASK TO WORK IT (the owner, 2026-11-30: "yes trust should start the agent"): out of Watching, made
     # a task its general agent works - as his words there make it (general.take_line) - and started below on what was held
-    from . import watch
     if lifted and watch.watching(t):
         watch.stop(store, task_id, 'owner')
         if not general.handles(t) and str(t.get('Kind') or '') != 'coding':
@@ -2607,8 +2604,8 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
     # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
     if _ing.hand_unheard(store, task_id): return 'handed'
-    worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
-    if worked or not lifted: return 'already' if worked and _ing.live_agent(store, task_id) else ''
+    if _ing.live_agent(store, task_id): return 'already'
+    if not lifted or general.history(store, task_id) or store.last_transcript(task_id): return ''
     # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
     # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
     _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)
@@ -2996,8 +2993,6 @@ def _assistant_payload(task_id: int, session=None):
             # ...and whether a turn works is the chat's one answer (/conversation `working`, `started`; the task's State), never said again here
             'waiting': kept,
             'demo': demo.enabled(),          # the demo's turns are written in advance: no AI to connect, so no banner asking for one
-            # the conversations of the agents run before this one: drawn IN the chat now (shown_history: every run), never a fold of their own
-            'earlier': [],
             # the files the agent made for this task (outputs.py): listed on the canvas, and a chip where an answer names one
             # ...by the turn that wrote it where that turn kept it (outputs.made_by), else by when it was made
             # ...never a file a card carries: it is drawn on that card (outputs.on_cards); nor one he attached, until a turn writes it (outputs.made)
@@ -8660,8 +8655,7 @@ def scope_catalog():
     from . import scopes
     return {'data': [{'value': s, 'actions': scopes.actions_at(s),
                       'gains': sorted(a for a, need in scopes.ACTIONS.items() if need == s)}
-                     for s in scopes.SCOPES],
-            'defaults': scopes.DEFAULT_SCOPE}
+                     for s in scopes.SCOPES]}
 
 @app.get('/api/brains')
 def brains():

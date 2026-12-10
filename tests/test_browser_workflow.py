@@ -405,9 +405,13 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
             with mock.patch.object(workerstate, '_live', return_value=sess), mock.patch('taskuary.terminal.stranger_now', return_value=False), \
                  mock.patch('taskuary.terminal.type_into'), mock.patch.object(workerstate, 'record'):
                 signin._continue(mock.Mock(_rows=mock.Mock(return_value=[])), 7, 'signin:portal.example', 'portal.example', 'owner')    # ...no post waited on it
-            browsergate.HANDS['turn:x'] = {'tid': 7, 'sid': 'run-b', 'kind': 'turn', 'site': 'portal.example'}
-            with mock.patch.object(workerstate, 'open_requests', return_value=[]), mock.patch.object(workerstate, 'events', return_value=[]):
-                self.assertTrue(browsergate._close(mock.Mock(), 7, 'turn:x', 'done on the page'))
+            from types import SimpleNamespace
+            from taskuary.store import MemoryStore
+            s = MemoryStore(); t = s.create_task({'Title': 'Portal statements', 'Kind': 'general', 'Status': 'open'}, 'owner')
+            with mock.patch.dict('taskuary.terminal.SESSIONS', {'run-b': SimpleNamespace(sid='run-b', alive=True, task_id=t)}, clear=True), \
+                 mock.patch.object(browserview, 'state', return_value={'open': True, 'url': 'https://portal.example/statements'}):
+                rid = browserview.your_turn(s, t, 'run-b', 'tick the box', watch=None)
+                self.assertTrue(browsergate._close(s, t, rid, 'done on the page'))
             until(lambda: len(kept) >= 2, 2)
             self.assertEqual(sorted(kept), ['run-a', 'run-b'])
             kept.clear(); opened = {'on': True}

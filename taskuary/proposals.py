@@ -227,8 +227,9 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     except ValueError as e: return {'ok': False, 'why': str(e)}
     words = str(p.get('text') or '').strip()
     if not words: return {'ok': False, 'why': 'The post has no words to put up.'}
-    p = {**p, 'text': words, 'result': {'browser': True}}
-    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor):
+    from . import cardqueue
+    p = {**p, 'text': words, 'result': {}}
+    if not store.decide_review(int(rid), 'approved', json.dumps(p), actor, post=cardqueue.HANDING):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
     from . import sitepost
     # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
@@ -242,23 +243,29 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
     from . import cardqueue, connectorcatalog as cat, general, outputs
     rv = store.get_review(int(rid)) or {}
     p, tid = cardqueue._pressed(rv), int(rv['TaskId'])
-    p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k not in ('posting', 'signin')}, **({'left': left} if left else {})}}
+    p = {**p, 'result': {**{k: v for k, v in (p.get('result') or {}).items() if k != 'signin'}, **({'left': left} if left else {})}}
     # ...and its title or content warning as he left them, told with the words: the agent's own proposal holds the ones before his edit
     lines = ''.join(f', {f["label"].lower()} "{p[f["key"]]}"' for f in (cat.action_for(p['type']) or {}).get('fields') or []
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
-    # user hanging"): `told` on its result is written where the words reached the agent; until then the card reads as handing it over
+    # user hanging"):
+    # ...`handed` is written where the words reached the agent; until then the card reads as handing it over. One its Post already ran on
+    # (unconfirmed), or up since, stays as it is: a write that comes late moves nothing back
+    out = (cardqueue.HANDING, cardqueue.POSTING)
     def mark(how):
         store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': tid, 'how': how})
-        store.review_result(int(rid), json.dumps({**p, 'result': {**p['result'], 'told': time.strftime('%Y-%m-%d %H:%M:%S')}}))
+        store.review_post(int(rid), cardqueue.HANDED, was=out)
     # ...AND A CALL OF ITS AGENT THAT WAITS AT THIS CARD IS ANSWERED WITH IT, NOBODY WOKEN (locked rule 3; the replay, 2026-12-09: the held call
     # was let go by the press's first write with "Handing it over", went on to its next card, and what Taskuary could not do came 25 s later
     # as a turn queued behind that card): the words are on the task before the one write that lets the call go (agenttools.wait_for)
     from . import events, presswait
-    if presswait.holding(int(rid), (store, tid)): events.note(store, tid, said); mark('told'); return 'told'
-    store.review_result(int(rid), json.dumps(p))
+    if presswait.holding(int(rid), (store, tid)):
+        events.note(store, tid, said); store.audit('review', int(rid), general.TOLD, actor, 'system', {'task': tid, 'how': 'told'})
+        store.review_result(int(rid), json.dumps(p), cardqueue.HANDED if rv.get('Post') in out else None); return 'told'
+    # ...no longer Taskuary's to put up on its card: handing it over, from this write
+    store.review_result(int(rid), json.dumps(p), cardqueue.HANDING if rv.get('Post') == cardqueue.POSTING else None)
     told = general.to_agent(store, tid, said, actor, start=True, heard=mark, pressed=True)        # ...his press handed it over: it starts
     if not told:                                          # ...no agent took it: nothing runs - said on its card
         store.review_unhanded(int(rid), 'superseded', 'no agent could take it - check that an AI is connected in Settings, then Try again', NO_AGENT)

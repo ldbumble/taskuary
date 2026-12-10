@@ -325,7 +325,7 @@ def lines(store, tid, asks: bool = True) -> list:
         elif c['kind'] == APPROVE and c['state'] == 'handed':
             d = json.loads(r.get('FinalText') or '{}') if str(r.get('FinalText') or '').startswith('{') else {}
             what = f"the {proposals.POSTS[d['type']]} post" if proposals.is_post(d) else ' '.join(str(r.get('Reason') or 'the act').split())[:120]
-            if (d.get('result') or {}).get('acted'):        # ...its act ran under his press: its agent checks it went (browsergate.after)
+            if cq.post_state(r) == cq.UNCONFIRMED:        # ...its act ran under his press: its agent checks it went (browsergate.after)
                 out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is posted - the agent is checking it went', 'line': f'{what} is posted - the agent is checking it went'})
             else: out.append({'rid': r['ReviewId'], 'verb': None, 'says': f'{what} is with the agent, not done yet',
                               'line': f"{what} is handed to the agent - not done yet; its final press waits for your yes"})
@@ -383,9 +383,9 @@ def went_said(store, r: dict, g: dict) -> str:
     return (f"Posted on {named(cq.tab(store, r)) or 'the site'}" + (' with its picture' if g.get('picture') is True else '') + (f" - {g['url']}" if g.get('url') else '')
             + ('. Its picture is not on it' if g.get('picture') is False else '') + '.')
 def _handed(store, r: dict) -> str:
-    got = cq._pressed(r).get('result') or {}
-    if got.get('acted'): return POSTED_CHECKING
-    if not got.get('told'): return f'{HANDING} {NOT_YET}'
+    got, st = cq._pressed(r).get('result') or {}, cq.post_state(r)
+    if st == cq.UNCONFIRMED: return POSTED_CHECKING
+    if st != cq.HANDED: return f'{HANDING} {NOT_YET}'
     # ...and why Taskuary could not put it up on the card, as its agent was told it (proposals.hand_post's `left`): the card and the agent read one fact
     left = f"{got['left'].rstrip('. ')}. " if got.get('left') else ''
     return f"Handed to the agent - {left}{'I' if left else 'i'}t puts this up on {cq.tab(store, r) or 'the site'} in the browser, with these words. {NOT_YET}"

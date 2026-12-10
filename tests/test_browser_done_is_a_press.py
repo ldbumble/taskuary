@@ -26,7 +26,7 @@ class DoneIsAPress(unittest.TestCase):
         self.told = []
         self.sess = SimpleNamespace(sid='run1', alive=True, task_id=self.tid, send_prompt=lambda text, as_owner=True, **k: self.told.append((turn_told(self.s, self.tid, text), as_owner)))
         live = mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': self.sess}, clear=True); live.start()
-        self.addCleanup(live.stop); self.addCleanup(bg.HANDS.clear)
+        self.addCleanup(live.stop)
         up = mock.patch.object(browserview, 'state', return_value={'open': True, 'url': PAY}); up.start(); self.addCleanup(up.stop)
 
     def turn(self):
@@ -84,7 +84,7 @@ class DoneIsAPress(unittest.TestCase):
         self.assertEqual(self.said(), [], 'no bubble, and no line by Taskuary either')
         # ...and NO LINE UNDER ITS CARD (the owner, 2026-11-27: "if you write something it's not the card, not below it"): the card says it
         self.assertEqual(self.lines(), [])
-        self.assertEqual(self.open(), []); self.assertEqual(bg.HANDS, {})
+        self.assertEqual(self.open(), []); self.assertTrue(bg.hand(self.s, self.tid, rid)['closed'], 'closed once, on its card row')
         again = ws.answer(self.s, self.tid, rid, '', press=True)                  # a second press, or the watch got there first
         self.assertEqual((again['delivered'], again['state']), (False, 'resolved')); self.assertEqual(len(self.told), 1)
 
@@ -169,7 +169,7 @@ class DoneIsAPress(unittest.TestCase):
         rid = self.turn()
         browserview._BEGAN['run1'] = time.time() + 1                  # the agent's own command, after the hand-over
         self.addCleanup(browserview._BEGAN.pop, 'run1', None)
-        self.assertTrue(bg.agent_moved('run1', rid))
+        self.assertTrue(bg.agent_moved(self.s, self.tid, 'run1', rid))
         self.assertTrue(bg.left_by_agent(self.s, self.tid, rid))
         self.assertEqual(self.lines(), [], 'no press of his')
         self.assertEqual(self.said(), [])
@@ -229,7 +229,6 @@ class DoneIsAPress(unittest.TestCase):
         # It says the page closed, and its one press has the agent open it again and hand the step back
         from taskuary import taskstate
         rid, woke = self.turn(), []
-        bg.HANDS.clear()
         with mock.patch.dict('taskuary.terminal.SESSIONS', {}, clear=True), mock.patch.object(browserview, 'state', return_value={'open': False}),                 mock.patch.object(general, 'to_agent', lambda s, t, w, *a, **kw: woke.append(w) or 'woke'):
             ask = bg.shown_ask({**taskstate.open_question(self.s, self.tid), 'resting': True})
             self.assertIn('has closed', ask['text']); self.assertNotIn('on the page. I', ask['text'])
@@ -553,7 +552,7 @@ class DoneIsAPress(unittest.TestCase):
         door, while the fact stands; another step on that page is his as ever, and once the words are in the refusal is gone."""
         post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': 'Northwind now closes its books in four days.'}
         card = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
-        self.s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')        # ...he pressed Post via the browser
+        self.s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')        # ...he pressed Post via the browser
         pg = {'url': 'https://x.com/compose/post', 'open': True, 'name': 'X', 'fields': [],
               'elements': '- textbox "What is happening?!" [ref=e9]\n- button "Post" [ref=e11]'}
         speaks = [{'hold': True, 'what': 'Publish your post on X', 'why': 'it speaks for you', 'kind': 'speaks'}]
@@ -623,10 +622,10 @@ class TheHandedTabIsHis(unittest.TestCase):
         req = ws.asking_of(self.s, self.sess)
         # ...the tabs as Chrome lists them, and as his screen last saw them (browserview.seen_pages): his screen never waits on the agent's Chrome
         with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T2', 'url': PAY}]),              mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T2', 'url': PAY}]), mock.patch.object(bg, '_tell') as told:
-            self.assertTrue(bg.shown_ask(req)['gone'])
+            self.assertTrue(bg.shown_ask(req, (self.s, self.tid))['gone'])
             self.assertTrue(bg.tab_gone(self.s, self.tid, rid))
         self.assertIn('closed before they did the step', told.call_args[0][2])
-        with mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req))
+        with mock.patch.object(browserview, 'seen_pages', return_value=[{'id': 'T1', 'url': PAY}]): self.assertNotIn('gone', bg.shown_ask(req, (self.s, self.tid)))
 
     def test_tabs_seen_before_a_step_was_handed_over_never_say_its_tab_went(self):
         # an earlier run's browser under the same session id left its tab list behind; the step handed after it, on a tab of the new browser,
@@ -634,9 +633,9 @@ class TheHandedTabIsHis(unittest.TestCase):
         with mock.patch.object(browserview, '_devtools', return_value=[{'type': 'page', 'id': 'OLD', 'url': PAY}]): browserview.pages('run1')
         try:
             with mock.patch.object(browserview, 'active_tab', return_value='T1'): self.turn()
-            self.assertNotIn('gone', bg.shown_ask(ws.asking_of(self.s, self.sess)))
+            self.assertNotIn('gone', bg.shown_ask(ws.asking_of(self.s, self.sess), (self.s, self.tid)))
             with mock.patch.object(browserview, '_devtools', return_value=[{'type': 'page', 'id': 'NEW', 'url': PAY}]): browserview.pages('run1')
-            self.assertTrue(bg.shown_ask(ws.asking_of(self.s, self.sess))['gone'], 'a list seen since says it went')
+            self.assertTrue(bg.shown_ask(ws.asking_of(self.s, self.sess), (self.s, self.tid))['gone'], 'a list seen since says it went')
         finally: browserview.SEEN_TABS.pop('run1', None)
 
 
@@ -656,12 +655,12 @@ class ThePageOfAStepIsThere(unittest.TestCase):
                   mock.patch.object(browserview, 'state', side_effect=lambda sid, fresh=False: dict(self.up)),
                   mock.patch.object(browserview, 'last_page', return_value=self.CAMP)):
             p.start(); self.addCleanup(p.stop)
-        self.addCleanup(bg.HANDS.clear)
         self.rid = browserview.your_turn(self.s, self.tid, 'run1', 'pay the $500 deposit', watch=None); pagestep.sync(self.s, self.tid)
 
     def restart(self):
         "The app restarts while the card stands: no run of the task is live, its browser is gone, and nothing watches the step."
-        self.live.clear(); bg.HANDS.clear(); self.up = {'open': False, 'url': ''}
+        from taskuary import cardrow
+        self.live.clear(); cardrow.reboot(); self.up = {'open': False, 'url': ''}
 
     def asking(self):
         from taskuary import taskstate
@@ -688,7 +687,7 @@ class ThePageOfAStepIsThere(unittest.TestCase):
         self.assertTrue(began.called)
         self.assertEqual(opened, [('run1', self.CAMP)], 'its browser opens on the page the step was on')
         self.assertNotIn('gone', self.asking(), 'and the card is beside its page again')
-        self.assertEqual(bg.HANDS[self.rid]['tab'], 'T9', 'watched on the tab it opened on')
+        self.assertEqual(bg.hand(self.s, self.tid, self.rid)['tab'], 'T9', 'watched on the tab it opened on')
         # ...and his I'm done there is the step's own hand-back, to that run - never "the page closed"
         with mock.patch.object(bg, '_tell') as told: out = ws.answer(self.s, self.tid, self.rid, '', press=True)
         self.assertEqual(out['state'], 'delivered'); self.assertIn("pressed I'm done", told.call_args[0][2])
@@ -767,3 +766,44 @@ class ThePageOfAStepIsThere(unittest.TestCase):
         self.assertEqual(no.exception.status_code, 409); self.assertIn('No AI', no.exception.detail)
         with mock.patch.object(pagestep, 'open_page', return_value={'ok': True, 'url': self.CAMP}):
             self.assertEqual(server.task_page_open(self.tid)['url'], self.CAMP)
+
+
+def _a_restart_keeps_the_hand_over(self):
+    """A hand-over was four records, two in the memory of the process that made it: after a restart his I'm done told the agent "the step
+    you handed them (on the page)" - its words gone - on whatever tab was shown, the tab he was handed was no longer his, and "said once"
+    was a clock of ten seconds. Its step card is the one record (pagestep.hand): the words, the tab and the once are read from it."""
+    from taskuary import cardrow
+    with mock.patch.object(browserview, 'active_tab', return_value='T7'): rid = self.turn()
+    cardrow.reboot(); self.addCleanup(cardrow.reboot); getattr(bg, 'HANDS', {}).clear(); getattr(bg, '_DONE_AT', {}).clear()     # ...the app restarts
+    h = bg.hand(self.s, self.tid, rid)
+    self.assertEqual((h['tab'], h['what'], h['sid']), ('T7', 'tick the "I\'m not a robot" box', 'run1'))
+    self.assertEqual(list(bg.owner_tabs(self.s, self.tid, 'run1')), ['T7'], 'the tab he was handed is still his')
+    with mock.patch.object(browserview, 'switch_tab') as back: self.assertTrue(ws.answer(self.s, self.tid, rid, '', press=True)['delivered'])
+    back.assert_called_once_with('run1', 'T7')
+    [(words, _)] = self.heard()
+    self.assertIn('tick the "I\'m not a robot" box', words, 'told the step it was, in its own words')
+    late = time.time() + 60                                 # ...and a second press a minute on is still the same press: said once
+    with mock.patch.object(bg.time, 'time', return_value=late): self.assertTrue(bg.done(self.s, self.tid, rid))
+    self.assertTrue(stays(lambda: len(self.told) == 1), 'told once')
+DoneIsAPress.test_a_restart_keeps_what_the_hand_over_was_its_tab_and_its_once = _a_restart_keeps_the_hand_over
+
+
+def _once_after_a_restart(self, live: bool):
+    """Locked rules 5 and 7: a step handed to him, its call held at the step's card (the row's Held: waits), then the app restarts - no
+    thread waits any more (gone). His I'm done wakes the agent exactly once: the row's Held is the once, on whichever road tells it."""
+    from taskuary import card, cardrow, chatlog, pagestep
+    rid = self.turn(); pagestep.sync(self.s, self.tid)
+    step, woke = pagestep.card_of(self.s, self.tid, rid)['ReviewId'], []
+    chatlog.advance(self.s, self.tid)
+    self.assertTrue(cardrow.raised(self.s, self.tid, step), 'the step card stands on its row, a call held at it')
+    cardrow.reboot(self.s); self.addCleanup(cardrow.reboot)
+    self.assertEqual(cardrow.held(self.s, self.tid, step), cardrow.GONE)
+    def to_agent(s, t, w, *a, **kw): woke.append(w); return 'woke'
+    with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': self.sess} if live else {}, clear=True), mock.patch.object(general, 'to_agent', to_agent):
+        got = card.press(self.s, step, 'approve')
+        self.assertTrue(got['ok'], got)
+        stays(lambda: False, 0.5)
+    self.assertEqual(len(woke) + len(self.told), 1, (woke, self.told))
+    self.assertEqual(cardrow.held(self.s, self.tid, step), cardrow.ANSWERED, 'and the row says it was told')
+DoneIsAPress.test_his_im_done_after_a_restart_wakes_a_live_agent_exactly_once = lambda self: _once_after_a_restart(self, True)
+DoneIsAPress.test_his_im_done_after_a_restart_wakes_a_resting_agent_exactly_once = lambda self: _once_after_a_restart(self, False)

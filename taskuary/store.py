@@ -832,7 +832,8 @@ CREATE TABLE IF NOT EXISTS boardnote (NoteId INTEGER PRIMARY KEY, TaskId INTEGER
   Cwd TEXT, Kind TEXT, Body TEXT, Files TEXT, CreatedAt TEXT, ReadBy TEXT);
 CREATE INDEX IF NOT EXISTS idx_boardnote_cwd ON boardnote(Cwd, NoteId);
 -- ...and what one agent says TO another (peers.py): one row per receiving task, fanned out when it is sent. Scope says who it was
--- addressed to (task | repo | all); ReadAt is set when it rides into that task's agent's next turn.
+-- addressed to (task | repo | all; added: handed to that task by add_to_task, an arrival of its chat - chatlog.handed); ReadAt is set when
+-- it rides into that task's agent's next turn.
 CREATE TABLE IF NOT EXISTS peernote (PeerNoteId INTEGER PRIMARY KEY, FromTask INTEGER, ToTask INTEGER, Scope TEXT, Repo TEXT,
   Body TEXT, CreatedAt TEXT, ReadAt TEXT);
 CREATE INDEX IF NOT EXISTS idx_peernote_to ON peernote(ToTask, ReadAt);

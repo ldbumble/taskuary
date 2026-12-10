@@ -636,7 +636,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         # ...and a start that waited behind it is the row under it from that close (turnend._moved_): the turn that begins takes that one over
         ahead = bool((o := open_turn(store, tid)) and o['State'] == 'starting' and json.loads(o['Body'] or '{}').get('ahead'))
     # ...what made the task stands above the first thing heard on it - a turn's start, or his line a turn is on its way for
-    if any(k in ('turn', 'line') for k, _ in new): opener(store, tid, at, his=any(k == 'line' for k, _ in new))
+    if any(k in ('turn', 'line') for k, _ in new): opener(store, tid, at, his=any(k == 'line' for k, _ in new)); handed(store, tid, at)
     for k, r in new:
         if k == 'line':
             # ...heard at his press, a beat before its row is filed (general.take_line): its place is taken now, its words come with the row (filed)
@@ -1415,6 +1415,19 @@ def _unjoin(store, tid: int, rows: list) -> None:
         _poke(store, tid)
 
 
+HANDED = 'added'                 # a peernote's Scope: work another task's agent handed to this one (peers._added) - an arrival, as a message is
+def _handed(store, tid: int) -> list:
+    "The notes handed to task `tid` the chat does not hold yet, as arrivals, oldest first: [(key, body, the note's row)] - by the box until written."
+    from .store import task_ref
+    head = lambda n: f"From the agent of {task_ref(n['FromTask'])}"
+    return [(f"n:{n['PeerNoteId']}", {'who': head(n), 'head': head(n), 'channel': 'agent', 'own': False, 'at': n['CreatedAt'], 'files': 0, 'words': n['Body']}, n)
+            for n in store._rows("SELECT * FROM peernote p WHERE ToTask=? AND Scope=? AND NOT EXISTS (SELECT 1 FROM chatlog WHERE TaskId=p.ToTask "
+                                 "AND Key='n:'||p.PeerNoteId) ORDER BY PeerNoteId", (int(tid), HANDED))]
+def handed(store, tid: int, at: float = None) -> None:
+    "Each of them written at the foot - once (its key names it for good)."
+    for k, b, n in _handed(store, tid): put(store, tid, 'arrival', k, b, src=f"peer:{n['FromTask']}", at=at)
+
+
 TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
 def card_waits(store, tid: int) -> bool: return card_from(store, tid) is not None
 def _card_rows(store, tid: int) -> list:
@@ -1450,12 +1463,16 @@ def came_in(store, tid: int) -> None:
     tid = int(tid)
     # ...read in one statement - one snapshot, never the writer's lock - and only a chain's body (the load run, 2026-11-24: a 2,000-line chat's
     # every arrival read and parsed under the lock on each poll - 66 s of it in 15 min); the foot rides on every row, and on one with no Key
-    rows = store._rows(f"SELECT c.Key, CASE WHEN c.Key LIKE 'j:%' OR c.{CARRIES} THEN c.Body END AS Body, f.a FROM (SELECT MAX(At) AS a FROM chatlog "
-                       "WHERE TaskId=? AND Parent IS NULL) f LEFT JOIN chatlog c ON c.TaskId=? AND c.Kind='arrival'", (tid, tid))
-    foot, rows = rows[0]['a'] or 0, [r for r in rows if r['Key'] is not None]
+    rows = store._rows(f"SELECT c.Key, CASE WHEN c.Key LIKE 'j:%' OR c.{CARRIES} THEN c.Body END AS Body, f.a, f.n FROM (SELECT MAX(At) AS a, (SELECT MAX(PeerNoteId) "
+                       "FROM peernote WHERE ToTask=? AND Scope=?) AS n FROM chatlog WHERE TaskId=? AND Parent IS NULL) f "
+                       "LEFT JOIN chatlog c ON c.TaskId=? AND c.Kind='arrival'", (tid, HANDED, tid, tid))
+    foot, note, rows = rows[0]['a'] or 0, rows[0]['n'], [r for r in rows if r['Key'] is not None]
     if (js := [r for r in rows if r['Key'][:2] == 'j:']): _unjoin(store, tid, js); return came_in(store, tid)
     if _live(store, tid): return
     have = {r['Key'] for r in rows} | _carried(rows)
+    # ...AND WHAT ANOTHER TASK'S AGENT HANDED OVER, BY THE SAME RULE (the walk of twenty, 2026-12-10: "From the agent of TQ-…" drawn under a reply
+    # card that waited): never under a card that waits nor a line of his that does - kept, and drawn here once nothing waits, or as its turn is heard
+    if note and f'n:{note}' not in have and card_from(store, tid, foot) is None and _waits_from(store, tid) is None: opener(store, tid, above=True); handed(store, tid)
     # ...AND WHAT A STRANGER WROTE TOO, the moment it is held (the Codex walk's judge, 2026-11-19: a failing CI build hidden 13 minutes behind
     # Trust, then drawn out of order): in its place, in time order - the hold's line and its Trust stand beside it; no agent hears it until then
     if not (new := [x for x in _mail(store, tid) if (x.get('Channel') or '') != OWN and f"m:{x['MessageId']}" not in have]): return
@@ -2155,6 +2172,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
         if (x.get('Channel') or '') == OWN or k in drawn: continue
         drawn.add(k)                 # ...once: a forward that rides in twice (its own row and a chain's) is one chip by the box
         pend.append({'id': k, 'kind': 'arrival', **_mail_row(store, x), 'joined': stamp(x['T']), '_k': came(x)})
+    pend += [{'id': k, 'kind': 'arrival', **b, '_k': (int(ep(n['CreatedAt'])), float('inf'), 0, n['PeerNoteId'])} for k, b, n in _handed(store, tid)]
     pend.sort(key=lambda p: p.pop('_k'))
     live = general._live_of(tid)
     ask = taskstate.asking(store, task, general.session_for(tid) or (live if codingchat._live(tid) else None))

@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, showsBrowser, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, paneFlow } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -731,8 +731,8 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
 // (2026-08-30): terminal narrower, browser the larger share, a drag handle between, the pane
 // appearing when a page opens and folding when it closes. Whether a browser is open comes from the
 // server (agent-browser's own state files), polled - nothing here asks the agent. A slot too
-// narrow for two panes (a Wall tile three across) gets a chip instead, which opens the browser
-// OVER the terminal until dismissed. Every slot is laid out by the one rule (paneLayout): beside the chat, a chip only at a phone's width.
+// narrow for two panes (a phone's width) gets a chip instead, which opens the browser in its own
+// place above the chat until dismissed - never over it (paneFlow). Every slot is laid out by the one rule (paneLayout): beside the chat, a chip only at a phone's width.
 // `stack` (an agent's conversation, GeneralWorkspace): with no browser open, the task's kept last view (LastView) above it, never a pane. `held`, `turn`,
 // `onDecided`: what waits on the owner, drawn on the view (BrowserPane). The conversation draws their cards whether the view is open or
 // folded: folding only hides the pane (the owner, 2026-12-02: "when you close browser the whole thing reloads instead of just closing side bar").
@@ -820,15 +820,8 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const hidden = hide ?? (browser.open && browser.shown === false);
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
   const layout = paneLayout(width, showingBrowser, hidden);
-  const share = paneShare(ratio), over = quiet && layout === "split", edge = quiet && layout === "folded", chatPart = chatShare(layout, quiet, share);
-  // ...the view over a chat stops at its box (the chat's footer): what he types and its Send are never under it
-  const [foot, setFoot] = useState(0);
-  React.useLayoutEffect(() => {
-    const f = (over || edge) && slot.current?.querySelector(".tq-aui-footer");
-    if (!f) return undefined;
-    const ro = new ResizeObserver(() => setFoot(f.offsetHeight)); setFoot(f.offsetHeight); ro.observe(f);
-    return () => ro.disconnect();
-  }, [over, edge]);
+  const share = paneShare(ratio), edge = quiet && layout === "folded", peeked = peek && layout === "chip" && showingBrowser;
+  const flow = paneFlow(layout, share, peeked), part = (f, d) => `0 0 calc(${(f * 100).toFixed(2)}% ${d})`;
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
   // over no page (browserSplit.pageOpen; the owner's live app, 2026-11-29)
@@ -884,7 +877,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
     </Typography>
   );
   return (
-    <Box ref={slot} data-tq-browser-layout={layout} sx={{ display: "flex", flexDirection: "row", position: "relative", minHeight: 0, minWidth: 0,
+    <Box ref={slot} data-tq-browser-layout={layout} sx={{ display: "flex", flexDirection: flow.dir, position: "relative", minHeight: 0, minWidth: 0,
       ...(fixed ? { height } : { flex: 1 }),
       ...(full ? { ...FULL_SX, bgcolor: "#101010", flex: "unset" } : null) }}>
       {canFull && (
@@ -896,7 +889,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
           </IconButton>
         </Tooltip>
       )}
-      <Box sx={{ flex: chatPart < 1 ? `0 0 calc(${(chatPart * 100).toFixed(2)}% - 4px)` : 1, minWidth: 0, minHeight: 0,
+      {/* peek is the CHIP layout's browser, in its own place above the chat. Left standing when the box grew into a split - a wider
+          window, the full-screen button - it mounted a second pane on the same session: two sockets,
+          two decodes, two screencast clients on one Chrome, for one page. */}
+      {peeked && <Box data-tq-browser-pane="" sx={{ flex: part(1 - flow.chat, "+ 4px"), minHeight: 0, display: "flex", "& > *": { flex: 1 } }}>
+        <BrowserPane sid={sid} url={browser.url} open={browser.open} filling={!!browser.filling} yourTurn={yourTurn} peek onFold={() => setPeek(false)} /></Box>}
+      <Box data-tq-chat-part="" sx={{ flex: flow.chat < 1 ? part(flow.chat, "- 4px") : 1, minWidth: 0, minHeight: 0,
         display: "flex", flexDirection: "column", position: "relative",
         // the terminal takes what is left after the chip's row; only IT stretches
         "& > .tq-term-slot": { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -906,12 +904,9 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         <Box className="tq-term-slot">{children || <TermOnly sid={sid} height="100%" onExit={onExit} autoFocus={autoFocus} />}</Box>
       </Box>
       {layout === "split" && (
-        <Box data-tq-browser-over={over ? "" : undefined} sx={{ display: "flex", minWidth: 0, minHeight: 0,
-          ...(over ? { position: "absolute", top: 0, right: 0, bottom: foot, width: `${(share * 100).toFixed(2)}%`, zIndex: 3, bgcolor: "#101010",
-            boxShadow: "-2px 0 6px rgb(0 0 0 / .12)" } : { flex: `0 0 calc(${(share * 100).toFixed(2)}% + 4px)` }) }}>
+        <Box data-tq-browser-pane="" sx={{ display: "flex", minWidth: 0, minHeight: 0, flex: part(1 - flow.chat, "+ 4px") }}>
           <Box onMouseDown={startDrag} title="drag to resize"
-            sx={{ flex: "0 0 8px", cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center",
-              ...(over ? { bgcolor: "var(--tq-panel, #fbfaf7)" } : null), "&:hover > *": { bgcolor: "#6b655c" } }}>
+            sx={{ flex: "0 0 8px", cursor: "col-resize", display: "flex", alignItems: "center", justifyContent: "center", "&:hover > *": { bgcolor: "#6b655c" } }}>
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
@@ -924,15 +919,11 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
       {edge && (
         <Box component="button" data-tq-browser-edge="" onClick={() => fold(false)} aria-label="Show the browser"
           title={held.length ? "the browser waits for your Approve - show it" : yourTurn ? "your turn in the browser - show it" : `show the browser · ${shortUrl(browser.url, 36)}`}
-          sx={{ position: "absolute", top: 0, right: 0, bottom: foot, width: 20, zIndex: 3, p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #fbfaf7)", cursor: "pointer", color: "#8a8378",
+          sx={{ flex: "0 0 20px", p: 0, pt: 1, border: 0, borderLeft: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #fbfaf7)", cursor: "pointer", color: "#8a8378",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, fontSize: 13, "&:hover": { bgcolor: "#00000010", color: "#4a453d" } }}>
           <Box sx={{ width: 7, height: 7, borderRadius: 99, bgcolor: held.length || yourTurn ? CATPPUCCIN.yellow : CATPPUCCIN.green }} />‹
         </Box>
       )}
-      {/* peek is the CHIP layout's browser. Left standing when the box grew into a split - a wider
-          window, the full-screen button - it mounted a second pane on the same session: two sockets,
-          two decodes, two screencast clients on one Chrome, for one page. */}
-      {peek && layout === "chip" && showingBrowser && <BrowserPane sid={sid} url={browser.url} open={browser.open} filling={!!browser.filling} yourTurn={yourTurn} overlay onFold={() => setPeek(false)} />}
     </Box>
   );
 };

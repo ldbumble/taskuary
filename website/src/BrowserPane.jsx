@@ -35,7 +35,7 @@ const btn = { ...mono, fontSize: 10.5, lineHeight: 1, px: 0.9, py: 0.45, borderR
 // `filling`: Taskuary is typing a sign-in into this page (browserview.filling) - the picture holds, and the pane says why
 // `waiting`: acts of this browser the hold keeps for the owner's press (browserSplit.heldOn) - Approve / Dismiss on the view itself.
 // `turn`: the agent handed the page over (browserSplit.isTurn) - "Your turn" said on the view; its press is its card's.
-export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, onFold, overlay = false, yourTurn = false, clearRight = false,
+export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, onFold, peek = false, yourTurn = false, clearRight = false,
   filling = false, waiting = [], turn = null, onDecided }) {
   const box = useRef(null), canvas = useRef(null), sendRef = useRef(null), img = useRef(null), fit = useRef(null);
   const { devMode } = useAgents();
@@ -263,7 +263,7 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
     return () => ro.disconnect();
   }, []);
   return (
-    <Box ref={root} sx={{ position: overlay ? "absolute" : "relative", ...(overlay ? { inset: 0, zIndex: 3 } : {}), display: "flex",
+    <Box ref={root} sx={{ position: "relative", display: "flex",
       flexDirection: "column", minHeight: 0, minWidth: 0, border: `1px solid ${driving ? CATPPUCCIN.yellow : BORDER}`,
       borderRadius: 2, overflow: "hidden", bgcolor: PANEL, transition: "border-color .15s" }}>
       {/* toolbar: what page, whether frames are flowing, who is driving */}
@@ -306,7 +306,7 @@ Take over to drive it yourself; close the session to close it."
         </Box>}
         {/* ...Snapshot only in Developer mode (audit, 2026-11-05): a frame filed as an attachment is a developer's record */}
         {devMode && <Box component="button" onClick={snapshot} title="keep this frame on the task as an attachment" sx={btn}>Snapshot</Box>}
-        {onFold && <Box component="button" onClick={onFold} title={overlay ? "back to the terminal" : "hide the browser - its chip brings it back, and the agent goes on working in it"} sx={overlay ? btn : { ...btn, ...sans }}>{overlay ? "✕" : "Hide"}</Box>}
+        {onFold && <Box component="button" onClick={onFold} title={peek ? "back to the chip" : "hide the browser - its chip brings it back, and the agent goes on working in it"} sx={peek ? btn : { ...btn, ...sans }}>{peek ? "✕" : "Hide"}</Box>}
       </Box>
       {/* THE TASK'S SITES AS TABS (the owner, 2026-11-15): each by its title or host, the one the agent works marked - Chrome's own tabs, each
           closed by its x and a new one opened by +, as in a regular browser (the owner, 2026-12-01) */}

@@ -218,10 +218,12 @@ export const viewOnScreen = (layout) => layout === "split";
 // ~190px, too small to sign in on - and four fifths of a wide slot left the chat a column of two-word lines
 export const CHAT_SHARE = 0.45;
 export const paneShare = (r) => Math.min(1 - CHAT_SHARE, clampRatio(r));
-// ...AND A CHAT'S WIDTH IS NEVER THE PANE'S TO CHANGE (the owner, 2026-12-09: "all cards are the same code why are they different?" - the pane
-// opened beside the chat while its agent browsed, the chat narrowed, and a standing card went 614 -> 355 px and back): beside a chat (`quiet`)
-// the view lies over the slot's side, the chat under it as wide as the slot; a terminal still shares the slot. -> the chat's share of the slot
-export const chatShare = (layout, quiet, share) => (layout === "split" && !quiet ? 1 - share : 1);
+// ...AND THE VIEW TAKES ITS OWN PLACE, NEVER THE CHAT'S (a replay, 2026-12-10: a sign-in page open over the right half of a chat and its cards
+// for the whole run): beside the chat it takes its share of the slot's width and the chat the rest; at a phone's width, opened from its chip
+// (`peek`), it takes its share of the slot's height above the chat. Nothing of the pane is ever laid over the chat. -> {dir, chat}: the slot's
+// direction and the chat's share of it
+export const paneFlow = (layout, share, peek = false) => (layout === "split" ? { dir: "row", chat: 1 - share }
+  : layout === "chip" && peek ? { dir: "column", chat: 1 - share } : { dir: "row", chat: 1 });
 
 // WHICH KIND OF ASK IT IS, as the server says it (workerstate.ask_of: 'signin' | 'turn' | 'question') - the page never reads a request id's marker.
 // A STEP ONLY THE OWNER CAN DO ON THE PAGE: the agent handed the page over - drawn on the view as "Your turn"

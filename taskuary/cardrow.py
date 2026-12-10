@@ -29,6 +29,57 @@ def row(store, tid, rid) -> dict | None:
     return dict(r) if r else None
 
 
+# A CARD OF MANY IS ONE CALL'S ROWS (agenttools._many: their `Batch`, and the `Form` the call chose - `items` the list, `networks` tabs): who is
+# on it, which of the two it is and how its run stands are asked HERE by every surface, never worked out again from what the rows hold
+TABS = 'tabs'
+RUNNING, CANCELLING, STOPPED, FINISHED = 'running', 'cancelling', 'stopped', 'finished'
+def members(store, batch) -> list:
+    "The rows of the card of many `batch`, in the order its call gave them."
+    return store._rows('SELECT * FROM review WHERE Batch=? ORDER BY ReviewId', (str(batch),)) if batch else []
+
+
+def tabs(rows) -> bool:
+    "Is the card of `rows` a tab each (its call's `networks`), not the list with one press (its `items`)? As the call filed it."
+    return bool(rows) and all(r.get('Batch') and r.get('Form') == TABS for r in rows)
+
+
+def run(store, tid, rid) -> dict:
+    """The run of the list card whose first row is review `rid`, off its card's row: {} never pressed, else {state: running | cancelling |
+    stopped | finished, boot}. One a process that is gone left under way reads stopped (startup writes it so: cut)."""
+    got = (json.loads(r['Body'] or '{}').get('run') or {}) if (r := row(store, tid, rid)) else {}
+    return {**got, 'state': STOPPED} if got.get('state') in (RUNNING, CANCELLING) and got.get('boot') != BOOT[0] else got
+
+
+def run_set(store, tid, rid, state: str, mine=None) -> str:
+    """That card's run reads `state` from here on -> the run's id, '' where nothing was written. `mine`: only while it is still run `mine` of this
+    process - what is left of a run a restart cut, or of one a newer press took over, writes nothing."""
+    with store.lock:
+        if not (r := row(store, tid, rid)): return ''
+        b = json.loads(r['Body'] or '{}'); old = b.get('run') or {}
+        if mine is not None and (old.get('id') != mine or old.get('boot') != BOOT[0]): return ''
+        b['run'] = {'state': state, 'boot': BOOT[0], 'id': mine or uuid.uuid4().hex[:8]}
+        store._exec('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps(b, default=str), r['Id']))      # ...a write every read of the task's cards sees (store._writes)
+    return b['run']['id']
+
+
+def running(store, tid) -> set:
+    "The cards of many on task `tid` whose run is under way in this process: their Batch keys, in one read."
+    return {r['b'] for r in store._rows("SELECT json_extract(Body, '$.batch') AS b FROM chatlog WHERE TaskId=? AND Kind='card' AND json_extract(Body, '$.run.state') IN (?, ?) "
+                                        "AND json_extract(Body, '$.run.boot')=?", (int(tid), RUNNING, CANCELLING, BOOT[0]))}
+
+
+def cut(store) -> list:
+    "Startup: every run an older process left under way reads stopped, written once -> [(its task, its card's first review)]."
+    out = []
+    with store.lock:
+        for r in store.cx.execute("SELECT * FROM chatlog WHERE Kind='card' AND json_extract(Body, '$.run.state') IN (?, ?)", (RUNNING, CANCELLING)).fetchall():
+            b = json.loads(r['Body'] or '{}')
+            if b['run'].get('boot') == BOOT[0]: continue
+            b['run'] = {'state': STOPPED, 'boot': BOOT[0]}          # ...no run's any more: what is left of the cut one writes nothing (run_set's `mine`)
+            store._exec('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps(b, default=str), r['Id'])); out.append((r['TaskId'], b.get('review')))
+    return out
+
+
 def raised(store, tid, rid, call=None) -> bool:
     """The call whose step is `call` raised the card of review `rid` and waits at it: written on the card's row, which must stand (the raise
     puts it first, in the same write). -> was it written."""

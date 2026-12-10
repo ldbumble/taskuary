@@ -402,7 +402,7 @@ def unbacked(r: dict) -> dict:
 
 
 def view(store, r: dict, off=None) -> dict:
-    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post, found} of review row `r`. state: STATES; words: what became of it (did);
+    """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post} of review row `r`. state: STATES; words: what became of it (did);
     mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
@@ -412,7 +412,7 @@ def view(store, r: dict, off=None) -> dict:
     mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark),
-            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
+            'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
 
 # ...A COMMAND HIS PRESS STARTED HAS A CARD OF ITS OWN under the one he pressed (his live task, 2026-12-08: the command ran an hour, and its card
@@ -456,7 +456,7 @@ def drawn(r) -> dict:
     # only "You dropped the email" was left - the basic flow's "no card gone from the canvas")
     st = {'set_aside': 'passed', 'failed': 'failed'}.get(state_of(r)) or ('withdrawn' if gone else 'passed' if r['Status'] == 'superseded'
                                                                           and r.get('DecidedBy') not in OWNER_ACTORS else r['Status'])
-    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **({'found': f} if (f := r.get('Found')) else {}), **unbacked(r),
+    return {'id': f"r:{r['ReviewId']}", 'kind': 'card', 'review': r['ReviewId'], 'what': r['Kind'], 'status': st, **unbacked(r),
             'at': r['CreatedAt'], 'decided': r.get('DecidedAt'), **({'was': {'text': words if r['Kind'] == 'action' else r['DraftText']}} if words and st in ('passed', 'withdrawn', 'pending', 'rejected') else {})}
 
 
@@ -666,7 +666,6 @@ def then_of(c) -> str:
     return ' '.join(str((c or {}).get('NextStep') or (c or {}).get('then') or '').split())
 
 
-FOUND_MAX = 1200                 # ...what an agent found before a card: a few sentences
 
 
 # WHAT A CARD'S WORDS SAY ABOUT HIM RESTS ON SOMETHING HE CAN SEE (the replays, 2026-12-09: drafting posts in his voice, the agent wrote "I run IT"
@@ -718,19 +717,16 @@ def _standing(store, tid) -> tuple:
 
 
 @contextmanager
-def raising(store, tid, then, todo=None, found: str = '', sources=None):
+def raising(store, tid, then, todo=None, sources=None):
     """Run a call that raises cards on task `tid`: each card it raised or rewrote keeps `then` - none clears it, the newest raise speaks - the
     landing question's too, on its record (then_of). `todo`: the task's to-do those cards do (went).
-    `found`: what its agent found before the call, kept on the first card it raised (FOUND_MAX) - drawn as its words above that card, which is
-    put in his chat only once it carries them (chatlog.filing). `sources`: what its words' claims about him rest on (sources_of), kept on each
+    `sources`: what its words' claims about him rest on (sources_of), kept on each
     card it raised."""
     from . import chatlog, landing
     was = _standing(store, tid)
     with chatlog.filing(store, tid):
         yield
-        now, found = _standing(store, tid), str(found or '').strip()[:FOUND_MAX]
-        if found and (new := sorted(k for k, v in now[0].items() if was[0].get(k) != v)): store.set_review_found(new[0], found)
-        elif found and now[1] and now[1] != was[1]: landing.keep(store, int(tid), 'found', found)
+        now = _standing(store, tid)
         for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))
     then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)

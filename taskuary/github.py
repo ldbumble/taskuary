@@ -207,6 +207,16 @@ def run_github_repos(cfg):
     rows = list_accessible_repos(cfg['token'])
     return {'headline': f"{len(rows)} repositories", 'rows': rows}
 
+def run_github_branches(cfg):
+    """GitHub: a repository's branches, each with its head commit - {repo: owner/name}. Read-only."""
+    repo = str(cfg.get('repo') or '').strip()
+    if not REPO.match(repo): raise RuntimeError('github_branches needs `repo` - owner/name')
+    if not cfg.get('token'): raise RuntimeError('the GitHub connection has no token saved - paste one under Connections')
+    main = repo_info(cfg['token'], repo).get('default_branch')
+    rows = [{'name': b.get('name'), 'sha': (b.get('commit') or {}).get('sha'), 'default': b.get('name') == main, 'protected': bool(b.get('protected'))}
+            for b in _pages(cfg['token'], f'/repos/{repo}/branches')]
+    return {'headline': f"{len(rows)} branches on {repo}", 'rows': rows}
+
 def run_github_close(cfg):
     """GitHub: close one issue - {repo: owner/name, number, comment (optional, said on it after the close), reason: completed|not_planned}.
     Everyone watching the issue is told, so an agent's call waits for the owner's Close issue unless he trusts the repository."""

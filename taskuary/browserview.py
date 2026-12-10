@@ -1145,8 +1145,10 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     if site: front_tab(sid, signin.clean_claim(site))
     # ...AND AN ERROR PAGE IS THE AGENT'S, NEVER HIS (CLI 4: LinkedIn's own error page was handed to him as a "security check") - but a page
     # that turned a sign-in away (401/403) is his to get past (a recorded walk, 2026-12-03: refused there, the agent had no way on for 5 minutes)
-    from .browsergate import page_error
-    if (bad := page_error(sid, his=True)): return {'ok': False, 'why': f'nothing was handed to him - {bad.removeprefix("TASKUARY: ")}'}
+    # ...with the read that answers it, where Taskuary reads that service itself (the dev walk, 2026-12-10: a connected host's private page, a 404)
+    from .browsergate import page_error, read_card
+    if (bad := page_error(sid, his=True)):
+        return {'ok': False, 'why': f'nothing was handed to him - {bad.removeprefix("TASKUARY: ")}' + (f'; {fact}' if (fact := read_card(store, tid, signin_url(sid)[1])) else '')}
     # ...NOR, WHERE A SERVICE WITH A CARD IS NOT CONNECTED, BEFORE HIS PRESS ON ITS CARD HANDED THE ACT OVER (browsergate.card_first). A connected
     # one's sign-in, where reading his own page needs it, is his step like any other (the owner, 2026-11-25: "if it can read my posts, then it
     # should read it") - only its act is its card's (browsergate.card_site) - unless Taskuary reads that service itself (browsergate.read_card:

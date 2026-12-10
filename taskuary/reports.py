@@ -1033,6 +1033,7 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             'github_issue': _lazy('github', 'run_github_issue'),     # a new issue, on the owner's press (github.run_github_issue)
             'github_issues': _lazy('github', 'run_github_issues'), 'github_close': _lazy('github', 'run_github_close'),
             'github_repos': _lazy('github', 'run_github_repos'),     # ...the repositories its token reaches
+            'github_branches': _lazy('github', 'run_github_branches'),     # ...and the branches on one
             # Robinhood over its hosted MCP: the manifest, the reads, and the one write.
             # The write is registered like QuickBooks' bill - PROPOSED on a card narrowed to read, run at FULL.
             'robinhood_tools': _lazy('robinhood', 'run_robinhood_tools'),
@@ -1437,7 +1438,7 @@ CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho
                  'robinhood_order': robinhood_connection,
                  'linkedin_me': linkedin_connection, 'linkedin_post': linkedin_connection,
                  'github_issue': github_connection, 'github_issues': github_connection, 'github_close': github_connection,
-                 'github_repos': github_connection,
+                 'github_repos': github_connection, 'github_branches': github_connection,
                  'bluesky_me': bluesky_connection, 'bluesky_timeline': bluesky_connection,
                  'bluesky_post': bluesky_connection,
                  'mastodon_me': mastodon_connection, 'mastodon_timeline': mastodon_connection,

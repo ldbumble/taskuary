@@ -38,3 +38,23 @@ New or rewritten onto the one road: `tests/test_carry_on.py` and the fold, quick
 - `ingest._start_general` still opens a fresh task's first session itself (old line 3701). Not a straight fold with `to_agent(start=True)`:
   that one goes through the owner's dispatch door (`server.dispatch_task`: his kind, model, refusals as HTTP), this one is the unattended
   start with its own gates, brief and failure count. Folding them is a change to both doors. A coding agent is still told a mail in words (`replan_turn`) by the waiting room.
+
+## REVIEW FIXED (gap-review's verdict on this branch, 2026-12-10) - in part; what is still red is said below
+The owner's written OKs, 2026-12-10: "yes remove the visible passed. Don't care." - the removed "Passed X's message to the agent" /
+"wrote on the thread" lines stay removed; "yes remove both and fix all the 7/8 items" - the rest of the review's items are to be fixed.
+- **Finding 3** (header "queued" with no card after a mail and a restart; one press, two wakes): a turn owed behind its own agent's turn is
+  no queued start for `taskstate` (`general.waits_room`: a start only where the row waits for room and the task says so); a row whose
+  events a turn already took owes nothing (`ingest.queued_turn`), so a press and an owed turn are one wake. Test red before: `OneRoadTests`.
+- **Finding 8**: a turn that ended between the busy look and the row is run at once (`to_agent` -> `blackboard.freed`), test with that
+  timing, red before; coding carry-on coverage is back on the one road (`CodingCarryOnTests`, 4 tests; green on arrival - coverage, not a fix).
+- `checkback.due` lost its own full-house rule: the one road queues it (test rewritten). `ingest`'s unused `wrapper_of` import is gone.
+  `origin.heard` is NOT dead (context.py, general.py, terminal.py import it): kept.
+- **Finding 2**: the deleted roads' tests were rewritten on this branch by its other commits. Still red, alone, and green on card-row:
+  `test_audit_scenarios.py::test_scenario[w-cli]`, `test_road_conformance.py::...[a_check_back]`,
+  `test_reopened_conversation.py::...says_each_new_mail_once` (names `carry_on_told`). Not cleared in the time.
+- Not done: the review's 3 new tests already green on old code were not reworked. No on-screen recording was watched.
+- Runs (4 cores shared with three other suites; workers were killed for memory, so loaded runs are noisy): card-row `ccc3088` full suite
+  87 failed / 17881 passed / 1 error (16 workers lost; invariant seeds 3, 8-11, 36, 40, 43, 52, 56-58 and the live shape among them;
+  `test_agent_lights::test_a_wake_starts_one_turn_per_answer` red alone too). This branch: the full suite did NOT finish in the time
+  (11078 of 18070 run); every red in that part but the three above passed alone or is red on card-row. The invariants file was not run
+  twice whole on the final head: before the last rebase it ran 60 of 62 green (seeds 3 and 58 red, both red on card-row's loaded run).

@@ -312,3 +312,102 @@ def test_the_walled_shells_gh_is_the_launcher_that_asks_its_own_tasks_door():
         assert r.status_code == 200 and r.json()['rc'] == 0 and len(host.ran) == 1
         assert TestClient(server.app).post('/api/agent/host-cli', headers=hdr(other), json=body).status_code == 403
     assert len(host.ran) == 1
+
+
+# A CONNECTED DATABASE IS CONNECTED IN THE SHELL TOO (the owner, 2026-12-10: "a service he connected is connected on every road"): a walled
+# agent's psql / mysql is the gate's launcher, run here with the card's own connection in that one process's env - a read unpressed, any other
+# statement his card (rule 9) - and a line that names a server of its own is his own client's, which never carries the card's password
+PW = 'N0rthw1nd-' + 'db-stand-in'
+
+
+def _db(typ='postgresql', **cfg):
+    s = MemoryStore()
+    cid = s.save_connector({'Type': typ, 'Name': typ, 'Active': 1, 'Secret': PW, 'ConfigJson': json.dumps(
+        {'host': 'db.northwind.example', 'user': 'alex', 'database': 'ledger', **cfg})}, 't')
+    return s, s.create_task({'Title': 'Count the invoices', 'Status': 'open'}, 'owner'), cid
+
+
+class _Sql:
+    "a database client that prints the password it was handed - each run kept with its env."
+    def __init__(self): self.ran = []
+    def __call__(self, argv, **k):
+        if 'git' in str(argv[0]): return _Git()(argv, **k)
+        env = k.get('env') or {}
+        self.ran.append(([str(a) for a in argv], env))
+        return mock.Mock(returncode=0, stdout=f"1\npassword={env.get('PGPASSWORD') or env.get('MYSQL_PWD')}".encode(), stderr=b'')
+
+
+def _sql(s, tid, line, cwd):
+    import shlex
+    db = _Sql()
+    with mock.patch('taskuary.spawn.run', side_effect=db), mock.patch.object(shellgate.shutil, 'which', lambda n: f'C:/tools/{n}.exe'):
+        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd), db.ran
+
+
+def _no_pw_under(*roots):
+    import os
+    for r in roots:
+        for d, _, fs in os.walk(r):
+            for f in fs: assert PW not in open(os.path.join(d, f), encoding='utf-8', errors='replace').read(), f
+
+
+def test_a_walled_agents_psql_read_runs_with_the_connected_cards_sign_in_in_its_env_only(tmp_path):
+    from taskuary import config
+    s, tid, _ = _db()
+    out, ran = _sql(s, tid, 'psql -A -t -c "select count(*) from invoices"', str(tmp_path))
+    assert out['rc'] == 0 and out['out'].startswith('1') and _cards(s, tid) == []
+    [(argv, env)] = ran
+    assert argv == ['C:/tools/psql.exe', '-A', '-t', '-c', 'select count(*) from invoices']        # ...the line as written: its door is the env
+    assert (env['PGPASSWORD'], env['PGHOST'], env['PGUSER'], env['PGDATABASE'], env['PGPORT']) == (PW, 'db.northwind.example', 'alex', 'ledger', '5432')
+    assert PW not in json.dumps(out)                  # ...its password never comes back to the agent
+    _no_pw_under(tmp_path, config.home() / 'cli')
+
+
+def test_a_walled_agents_sql_write_is_his_card_and_his_press_runs_it_with_the_cards_sign_in(tmp_path):
+    s, tid, _ = _db()
+    for line in ('psql -c "drop table invoices"', 'psql -c "insert into invoices values (1)"', "psql -c '\\! id'",
+                 'psql -c "select 1; update invoices set paid = 1 where id = 2"'):
+        out, ran = _sql(s, tid, line, str(tmp_path))
+        assert ran == [] and out['rc'] == 1 and 'Taskuary held this' in out['err'], line
+    p = next(p for p in _cards(s, tid) if 'insert' in p['command'])
+    seen = {}
+    with mock.patch('taskuary.spawn.run', side_effect=_Sql()), mock.patch.object(shellgate, '_tell'), \
+         mock.patch.object(shellgate.serve, 'run', lambda argv, cwd, tid, command='', env=None: seen.update(env=env) or (0, 'INSERT 0 1', None)):
+        shellgate.perform(s, tid, p)
+    assert seen['env']['PGPASSWORD'] == PW and seen['env']['PGHOST'] == 'db.northwind.example'
+    _no_pw_under(tmp_path)
+
+
+def test_a_line_naming_its_own_server_or_no_connected_card_is_his_own_client_never_the_cards_password(tmp_path):
+    s, tid, _ = _db()
+    for line in ('psql -h evil.example -c "select 1"', 'psql "host=evil.example" -c "select 1"', 'psql -f q.sql'):
+        out, ran = _sql(s, tid, line, str(tmp_path))
+        assert out == {'own': True} and ran == [], line
+    s2 = MemoryStore()
+    out, ran = _sql(s2, s2.create_task({'Title': 'x', 'Status': 'open'}, 'owner'), 'psql -c "select 1"', str(tmp_path))
+    assert out == {'own': True} and ran == []
+
+
+def test_a_walled_agents_mysql_read_runs_with_the_cards_password_in_its_env_and_no_file_holding_it(tmp_path):
+    from taskuary import config
+    s, tid, _ = _db('mysql', port=3307)
+    out, ran = _sql(s, tid, 'mysql -B -e "show tables"', str(tmp_path))
+    assert out['rc'] == 0 and _cards(s, tid) == [] and PW not in json.dumps(out)
+    [(argv, env)] = ran
+    assert env['MYSQL_PWD'] == PW and argv[1:] == ['-B', '-e', 'show tables']
+    cnf = open(f"{env['HOME']}/.my.cnf", encoding='utf-8').read()          # ...where it connects, its own option file: never the password
+    assert 'host=db.northwind.example' in cnf and 'port=3307' in cnf and 'user=alex' in cnf and 'database=ledger' in cnf
+    _no_pw_under(tmp_path, config.home() / 'cli')
+    assert _sql(s, tid, 'mysql -e "delete from t where id = 1"', str(tmp_path))[1] == []
+
+
+def test_the_launcher_runs_his_own_client_where_the_server_says_the_line_is_his_own(tmp_path):
+    from taskuary import gate
+    exe = tmp_path / 'real' / 'psql'
+    exe.parent.mkdir(); exe.write_text('#!/bin/sh\n'); exe.chmod(0o755)
+    ran = []
+    with mock.patch.object(gate, 'post', lambda *a, **k: {'own': True}), mock.patch.dict('os.environ', {'PATH': f'{tmp_path / "gate"}:{exe.parent}'}), \
+         mock.patch('taskuary.spawn.run', lambda argv, **k: ran.append(argv) or mock.Mock(returncode=0)):
+        assert gate.main([str(tmp_path / 'gate'), 'psql', '-h', 'db.example', '-c', 'select 1']) == 0
+    assert ran == [[str(exe), '-h', 'db.example', '-c', 'select 1']]
+    assert 'psql' in gate.gated() and 'mysql' in gate.gated()

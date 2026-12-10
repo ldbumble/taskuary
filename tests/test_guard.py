@@ -138,7 +138,7 @@ class OverTheWireTests(unittest.TestCase):
         """...which is how `taskuary --note` works at all, and how the middleware knows."""
         from taskuary import terminal
         env = terminal.session_env('coding', 41, 'C:/repo')
-        self.assertEqual(env[guard.AGENT_ENV], config.load()['server']['agent_token'])
+        self.assertEqual(env[guard.AGENT_ENV], guard.task_proof(config.load()['server'], 41))     # its task's, never the app's
 
     def test_a_session_cannot_open_or_kill_a_live_pty(self):
         self.assertEqual(c.post('/api/terminals', json={'cwd': '.'}, headers=AGENT).status_code, 403)
@@ -301,16 +301,14 @@ class AllowListTests(unittest.TestCase):
             self.assertEqual(c.post(door, json=body, headers=right).status_code, 404, f'{door} past the guard: no such task')
             self.assertEqual(c.post(door, json=body).status_code, 404, f'{door} for the owner needs no proof')
 
-    def test_the_session_carries_its_task_proof_and_the_cli_sends_it(self):
-        from unittest import mock
+    def test_the_session_s_token_is_its_task_proof_and_the_cli_sends_it(self):
         from taskuary import cli, terminal
         srv = config.load()['server']
         env = terminal.session_env('coding', 41, 'C:/repo')
-        self.assertEqual(env[guard.TASK_ENV], guard.task_proof(srv, 41))
+        self.assertEqual(env[guard.AGENT_ENV], guard.task_proof(srv, 41))
         self.assertNotEqual(guard.task_proof(srv, 41), guard.task_proof(srv, 42))
-        self.assertNotIn(guard.TASK_ENV, terminal.session_env('shell', None, 'C:/repo'))      # a bare shell owns no task
-        with mock.patch.dict('os.environ', {guard.TASK_ENV: env[guard.TASK_ENV]}):
-            self.assertEqual(cli._session_headers({'token': 't'}), {'X-Taskuary-Token': 't', guard.TASK_HDR: env[guard.TASK_ENV]})
+        self.assertNotIn(guard.AGENT_ENV, terminal.session_env('shell', None, 'C:/repo'))      # a bare shell owns no task
+        self.assertEqual(cli._session_headers({'token': env[guard.AGENT_ENV]}), {'X-Taskuary-Token': env[guard.AGENT_ENV]})
 
 
 class ProofTests(unittest.TestCase):

@@ -154,10 +154,8 @@ def session_env(agent: str = '', task_id=None, cwd: str = '', sid: str = None, s
     # authenticate with, and it is what the middleware reads to refuse this session the routes
     # that send (guard.DENIED). Less authority than the owner has, by construction rather than by
     # instruction: an untrusted message can argue with a paragraph, not with a header.
-    tok = srv.get('agent_token')
-    if tok: out[guard.AGENT_ENV] = tok
-    # the token is shared by every session; this says which task is THIS one's (guard.owns_task)
-    if tok and str(task_id or '').isdigit(): out[guard.TASK_ENV] = guard.task_proof(srv, task_id)
+    # ...BOUND TO ITS TASK (guard.task_proof): no session holds the shared agent token, and one of no task holds none
+    if str(task_id or '').isdigit() and (tok := guard.task_proof(srv, task_id)): out[guard.AGENT_ENV] = tok
     # ...and the browser and desktop presses held at the command, whatever AI runs it (gate): its folder first, then `taskuary`'s
     if task_id: out['PATH'] = os.pathsep.join(d for d in (gate.folder(), own_command(), os.environ.get('PATH', '')) if d)
     # ...AND A LAUNCHER'S RUN PUTS NOTHING ON HIS SCREEN (the owner, 2026-11-27: an agent's script made a GIF from screenshots "and the whole page
@@ -196,9 +194,9 @@ def own_command() -> str:
 
 def stranger_env(env: dict, task_id, srv: dict = None) -> dict:
     """A stranger's session never holds the shared agent token (R28): its TASKUARY_TOKEN is one bound to its own task
-    (guard.stranger_token), which reads that task and uses its doors only. The task proof goes too - the token is the proof."""
+    (guard.stranger_token), which reads that task and uses its doors only."""
     from . import config, guard
-    out = {k: v for k, v in (env or {}).items() if k not in (guard.AGENT_ENV, guard.TASK_ENV)}
+    out = {k: v for k, v in (env or {}).items() if k != guard.AGENT_ENV}
     tok = guard.stranger_token(srv or config.load()['server'], task_id) if str(task_id or '').isdigit() else ''
     if tok: out[guard.AGENT_ENV] = tok
     # ...AND THE CLI'S OWN SIGN-IN NEVER REACHES ITS TOOLS (red team round 4: `printenv` in a stranger's session printed the provider key it
@@ -1297,7 +1295,7 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
             # wrap-up) - and the owner's own CLI in the same folder is bound apart by session id (hooks.receive).
             cli = _hooks.cli_for(profile)
             if cli and _hooks.wanted(store, profile):
-                _hooks.install_user(cli, token=session_env(agent, task_id, cwd).get('TASKUARY_TOKEN', ''), cmd=str(profile.get('cmd') or cli))
+                _hooks.install_user(cli, cmd=str(profile.get('cmd') or cli))
                 _hooks.retire_project(cwd)
         except Exception as e: logger.debug(f'agent hooks not installed for {cwd}: {e}')
     if acp_road:

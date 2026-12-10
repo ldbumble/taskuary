@@ -101,15 +101,15 @@ def _under(p, root) -> bool:
 _HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
-    own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is the agent
-    token or a stranger's, never the owner's. Its CLI's config, the agent browser's home and temp in the agent home - a CLAUDE_CONFIG_DIR or
+    own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is one
+    bound to its task (launchkey.SESSION_TOKEN), never the owner's or the app's. Its CLI's config, the agent browser's home and temp in the agent home - a CLAUDE_CONFIG_DIR or
     CODEX_HOME the caller set inside back() kept (an AI card's Codex home is harness/card-N)."""
-    from . import config, guard, launchkey
+    from . import guard, launchkey
     from .terminal import strict_ok
     env, h = dict(os.environ if env is None else env), agent_home()
     out = {k: v for k, v in env.items() if strict_ok(k) or os.environ.get(k) != v or k.upper().startswith('TASKUARY_') and 'SECRET' not in k.upper()}
     tok = out.get(guard.AGENT_ENV)
-    if tok and not (launchkey.STRANGER_TOKEN.fullmatch(tok) or guard.token_matches(tok, config.load()['server'].get('agent_token'))):
+    if tok and not launchkey.SESSION_TOKEN.fullmatch(tok):
         out.pop(guard.AGENT_ENV)
     for k, d in _HOMES:
         if not (out.get(k) and any(_under(out[k], p) for p, _ in back())): out[k] = str(h / d)

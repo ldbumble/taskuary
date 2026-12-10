@@ -51,8 +51,7 @@ def post(p: dict) -> str:
     import json, urllib.request
     base = f"http://127.0.0.1:{os.environ.get('TASKUARY_PORT') or 7787}"
     body = {'task_id': int(os.environ.get('TASKUARY_TASK') or 0), **p.get('body', {})}
-    hdr = {'Content-Type': 'application/json', 'X-Taskuary-Token': os.environ.get('TASKUARY_TOKEN') or '',
-           **({'X-Taskuary-Task-Token': os.environ['TASKUARY_TASK_TOKEN']} if os.environ.get('TASKUARY_TASK_TOKEN') else {})}
+    hdr = {'Content-Type': 'application/json', 'X-Taskuary-Token': os.environ.get('TASKUARY_TOKEN') or ''}     # bound to its task (guard.task_proof)
     # ...`{task}` in the path is the session's own task: the MCP door is /api/mcp?task=<id> (browser/shown-on-its-turn)
     url = base + p['path'].replace('{task}', str(body['task_id']))
     try: return urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), hdr), timeout=60).read().decode()

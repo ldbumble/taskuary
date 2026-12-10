@@ -36,15 +36,15 @@ def _run(cwd, *args, timeout=60) -> tuple:
     except Exception as e: return -1, '', str(e)
 
 
-def _push_as_agent(cwd, *args, timeout=180) -> tuple:
+def _push_as_agent(store, tid, cwd, *args, timeout=180) -> tuple:
     """A push his press makes, run as the agent's own `git push` would run (shellgate.run_: its shell, its git, its credentials) - never
     Taskuary's own git, which on his machine is not always the one that can push. -> (exit code, what git said, '')."""
     import shlex
-    from . import sandbox
-    from .shellgate import his_git, run_
+    from .shellgate import as_him, run_
     line = 'git ' + ' '.join(shlex.quote(str(a)) for a in args)
-    # ...WALLED, BY THE ONE ROAD EVERY PUSH RUN AS HIM GOES (his_git): no hook, no program of the repo's own - the agent wrote that repo
-    env, why = his_git(line, cwd) if sandbox.on() else (None, '')
+    # ...WALLED, BY THE ONE ROAD EVERY PUSH RUN AS HIM GOES (as_him): no hook, no program of the repo's own - the agent wrote that repo - and
+    # the connected card's sign-in for its host
+    env, why = as_him(store, tid, line, cwd)
     if why: return 1, why, ''
     try: rc, said = run_({'command': line, 'shell': 'Bash'}, cwd, timeout, env=env)
     except Exception as e: return 1, '', str(e)

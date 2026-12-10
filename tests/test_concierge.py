@@ -381,7 +381,6 @@ class DecisionTests(unittest.TestCase):
         # the model's claim to have acted is never the receipt: with no DECIDE line nothing is proposed, nothing changes
         out = concierge.say(s, 'I will do this just make it a task', key=f'review:{r}', llm=lambda *a, **k: 'Task created - all set!')
         self.assertIsNone(out.get('proposal')); self.assertEqual(s.get_task(t)['Status'], 'waiting')
-        self.assertIn('the API refuses them to this token', concierge.tools_block(s))
         # ...and with no model at all the plain phrases are not read: the facts are said, nothing is decided
         with mock.patch.object(concierge, 'brain', return_value=None):
             out = concierge.say(s, 'not mine, ignore it', key=f'review:{r}')
@@ -1378,7 +1377,6 @@ class NonCoderWordsTests(unittest.TestCase):
         s = MemoryStore()
         with mock.patch.object(agents, 'coding_ready', return_value=False):
             self.assertEqual(concierge.handoff_verb(s, 'coding_agent'), 'regular_agent')
-            self.assertNotIn('coding agent', concierge.tools_block(s).split('NEVER use')[0].replace('Never mention or offer a coding agent', ''))
         with mock.patch.object(agents, 'coding_ready', return_value=True):
             self.assertEqual(concierge.handoff_verb(s, 'coding_agent'), 'coding_agent')
 

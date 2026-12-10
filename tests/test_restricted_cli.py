@@ -9,7 +9,7 @@ from taskuary.store import SQLiteStore
 
 c = TestClient(server.app)
 SRV = lambda: server.cfg['server']
-MARKERS = ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT', guard.TASK_ENV)
+MARKERS = ('TASKUARY_TASK', 'TASKUARY_SID', 'TASKUARY_AGENT')
 
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch, tmp_path):
@@ -65,11 +65,11 @@ def test_a_stranger_s_task_without_its_token_is_still_a_stranger_s_session(monke
     o = _task(stranger=False); monkeypatch.setenv('TASKUARY_TASK', str(o))
     assert cli.session() == (True, o)             # an owner's task named, but nothing proves the session is the owner's
 
-def test_an_owner_session_proves_itself_with_the_shared_agent_token(monkeypatch):
+def test_an_owner_session_proves_itself_with_its_task_s_token(monkeypatch):
     o = _task(stranger=False); _session(monkeypatch, o, False)
     assert cli.session() == (True, None)
     monkeypatch.delenv('TASKUARY_TASK'); assert cli.session() == (True, None)        # the owner's bare shell pane: no task
-    t = _task(); monkeypatch.setenv('TASKUARY_TASK', str(t)); assert cli.session() == (True, t)   # the token, on a stranger's task
+    t = _task(); monkeypatch.setenv('TASKUARY_TASK', str(t)); assert cli.session() == (True, t)   # its token, on another task: a stranger's
 
 def test_a_session_that_drops_its_task_and_token_keeping_its_sid_is_a_stranger_s(monkeypatch, capsys):
     "Else its --note went in-process with no task and reached the owner's next seed."
@@ -198,7 +198,7 @@ def test_an_owner_session_s_reply_goes_with_the_session_token(monkeypatch):
     sent = {}
     monkeypatch.setattr('requests.post', lambda url, **kw: sent.update(url=url, **kw) or _Resp())
     _run(monkeypatch, '--reply', 'hi')
-    assert sent['headers'] == {'X-Taskuary-Token': env['TASKUARY_TOKEN'], guard.TASK_HDR: env[guard.TASK_ENV]}
+    assert sent['headers'] == {'X-Taskuary-Token': env['TASKUARY_TOKEN']} and env['TASKUARY_TOKEN'] == guard.task_proof(server.cfg['server'], o)
 
 def test_a_comment_on_a_hub_post_that_is_not_there_says_so_and_files_nothing(monkeypatch, capsys):
     from taskuary.store import MemoryStore

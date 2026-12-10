@@ -49,10 +49,23 @@ def by_type(t: str) -> dict | None: return _types().get(t)
 
 # WHAT A CARD'S SIGN-IN IS TO THE CLI A WALLED AGENT RUNS FOR IT (the owner, 2026-12-08: "fix all connected cards get through sandbox"): a card
 # whose system an agent drives through its own command-line tool names it as its `cli` - {name, token: the variable its key goes in, config:
-# the variable naming its config folder, host: the one naming the card's own host}. The wall never holds the key: the gate's launcher of that
-# name (gate.gated) asks Taskuary, which judges the line as any shell line and runs it with the card's key (shellgate.host_run). Every other
-# card is driven through Taskuary's own tools, which run here, with its key, already
+# the variable naming its config folder, host: the one naming the card's own host, env / files: the variables and its config folder's files
+# filled from the card's own fields (fields) - a database's server, user and name; sql / flags: a database client's statement flags and the
+# bare flags its line may carry and still be the card's}. The wall never holds the key: the gate's launcher of that name (gate.gated) asks
+# Taskuary, which judges the line as any shell line and runs it with the card's key (shellgate.host_run). Every other card is driven through
+# Taskuary's own tools, which run here, with its key, already (the owner, 2026-12-10: "a service he connected is connected on every road")
 def clis() -> dict: return {c['cli']['name']: {**c['cli'], 'type': c['type']} for c in cards() if c.get('cli')}
+def fields(c: dict) -> dict:
+    "A card's connection by name: its settings, the pieces a `conn_str` carries, its engine's default port, and its key as `password`."
+    from urllib.parse import unquote, urlsplit
+    from .databases import ENGINES
+    try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}
+    except (TypeError, ValueError): cfg = {}
+    u = urlsplit(str(cfg.get('conn_str') or '').strip())
+    try: url = {'host': u.hostname, 'port': u.port, 'user': unquote(u.username or ''), 'password': unquote(u.password or ''), 'database': u.path.strip('/')}
+    except ValueError: url = {}
+    f = {k: v for k, v in {**cfg, **(url if u.netloc else {}), **({'password': c['Secret']} if c.get('Secret') else {})}.items() if v not in (None, '')}
+    return {'port': p, **f} if (p := (ENGINES.get(c.get('Type')) or ('', None))[1]) else f
 
 
 # A CARD'S SECRET CONFIG FIELDS, DECLARED ONCE: each card's `secret_config` here, and a keyed API read's `write_only` (apireads.json).

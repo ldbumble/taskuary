@@ -38,4 +38,5 @@ def test_the_card_is_first_put_with_its_note(monkeypatch):
         return real(store, t)
     monkeypatch.setattr(chatlog, '_advance', put)
     agenttools.call(s, tid, 'propose', {'kind': 'reply', 'text': 'Yes, Friday at 10 works.', 'why': NOTE}, doors)
+    chatlog.advance(s, tid)                  # ...and the first read of his chat after it: its answer recaps no screen, so nothing else put it there
     assert seen and all(x == [NOTE] for x in seen if x), seen

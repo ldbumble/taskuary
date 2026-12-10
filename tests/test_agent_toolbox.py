@@ -769,7 +769,7 @@ class NewTaskTool(unittest.TestCase):
         with mock.patch.object(server, 'dispatch_task', return_value={'started': True}) as go,              mock.patch.object(origin, 'of_task', return_value=('trusted', None)):
             said, err = tool(tid, 'new_task', title='Bed board', ask='Build a bed board tab.')
             again, _ = tool(tid, 'new_task', title='Bed board', ask='Build a bed board tab.')
-            self.assertFalse(err, said); go.assert_not_called(); self.assertIn("the owner's to press", said)
+            self.assertFalse(err, said); go.assert_not_called(); self.assertIn('waits for his press', said)
             (card,) = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
             self.assertIn('start "Bed board" as its own task', card['Reason'])
             proposals.execute(self.s, card, 'owner')
@@ -1230,7 +1230,7 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertIn(agenttools.said_kinds(), desc)
         guided = re.findall(r'^- (\w+):', guides.read('propose'), re.M)
         self.assertTrue(guided); self.assertLessEqual(set(guided), set(agenttools.KINDS))
-        self.assertLessEqual(set(agenttools.USES) | set(agenttools.BY_KIND['propose']) | set(agenttools.NOT_DRAWN), set(agenttools.KINDS))
+        self.assertLessEqual(set(agenttools.USES) | set(agenttools.BY_KIND['propose']), set(agenttools.KINDS))
         for k in [*guided, *enum]:                    # ...each one named is a kind the call takes: never "is not one of"
             said, _ = tool(self.tid, 'propose', kind=k)
             self.assertNotIn('is not one of', said, k)

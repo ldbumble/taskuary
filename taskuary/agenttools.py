@@ -719,7 +719,7 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and a tick, tied to the card that waits (card.tie)
         # ...and a name that is no tool is answered so at once (no_tool), never behind a card
         with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
-            if no: return no.card if kind == 'propose' else no              # ...a card call answers one object, as when it raises one
+            if no: return no.card if kind == 'propose' or carded(n, a) else no              # ...a card call answers one object, as when it raises one
             return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
 def _in_line(store, tid, n, a, doors, skip, holds) -> str:
     "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
@@ -740,7 +740,9 @@ def _in_line(store, tid, n, a, doors, skip, holds) -> str:
         if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
     finally: presswait.RAISED.reset(tok)
     if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
-    return answered(out) if was is None else pictured(store, tid, out, was)
+    if was is not None: return pictured(store, tid, out, was)
+    # ...and a card raised by any other tool's call (a system's own write tool, a question, a step handed to him) is answered the same way
+    return answered(raised_says(store, out, cards) if (cards := [r for r in raised if isinstance(r, int)]) else out)
 
 
 # A CALL THAT PUTS SOMETHING TO HIM WAITS FOR HIM (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
@@ -814,7 +816,7 @@ def in_line(store, tid, at, what: str = 'the call', files: bool = True, wait: bo
     if key is None or key in _IN_LINE.get(): yield ''; return
     if at is None:
         c = None if kept else front(store, tid)
-        yield NotRun(what, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press", next='what comes of his press reaches you as your next turn') if c else ''
+        yield NotRun(what, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press", next="my_task lists the task's cards and what came of each") if c else ''
         return
     gone = at if callable(at) else lambda: not getattr(at, 'alive', False)
     lk, end, seen, got = line(store, tid), None if presswait.HOLD_MAX is None else time.time() + presswait.HOLD_MAX, set(), False

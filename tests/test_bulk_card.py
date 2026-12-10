@@ -851,9 +851,11 @@ def test_a_refused_item_of_a_connections_own_tool_is_answered_with_that_tools_ca
     from taskuary import reports
     s, tid = world(); cid = _connected(s, 'quickbooks_bill')
     with mock.patch.object(server, 'store', s), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg)):
-        out = call(tid, 'quickbooks_bill', connector_id=cid, items=[{'vendor': 'Payworth', 'amount': 120}, {'vendor': 'Trainly'}])
-    assert out['ok'] is False and 'item 2' in out['why'] and '`amount`' in out['why'], out
-    assert 'call quickbooks_bill' in out['why'] and 'call quickbooks_bill again' in out['fix'] and 'call propose' not in json.dumps(out), out
+        r = c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'quickbooks_bill', 'arguments': {
+            'connector_id': cid, 'items': [{'vendor': 'Payworth', 'amount': 120}, {'vendor': 'Trainly'}]}}}).json()['result']
+    out = r['content'][0]['text']
+    assert r['isError'] and 'item 2' in out and '`amount`' in out, out
+    assert 'call quickbooks_bill' in out and 'call quickbooks_bill again' in out and 'call propose' not in out, out
     assert not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), 'a set is raised whole or not at all'
 
 

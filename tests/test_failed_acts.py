@@ -5,6 +5,7 @@ said "Not done - 403 Client Error: Forbidden for url: ..." with nothing under it
 no way on. Its mirror was worse: a reply whose send threw was receipted "Done" and the walk settled it,
 because the verdict came back ok with the error tucked in `send_error`.
 """
+from taskuary import testing
 import json, unittest
 from unittest import mock
 
@@ -13,7 +14,7 @@ from tests.test_chat_proposals import arrive, brain, pile, run, say, store
 
 def drafted(s):
     out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=brain('reply_only', None))
-    rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
+    rv = testing.reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
     item = pile(s)[0]
     from taskuary import concierge, general
     concierge.set_current(s, general.dock_task(s)[0]['TaskId'], item['key'])      # on the table, as the walk puts it

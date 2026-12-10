@@ -29,6 +29,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
+from taskuary.testing import reply_card
 from taskuary import buttons, concierge, funnel, general, ingest, operations, proposals, railwalk, server, terminal, wrapup
 from taskuary.store import MemoryStore
 from taskuary.testing import mailbox
@@ -158,9 +159,12 @@ class ArrivalsTests(unittest.TestCase):
         out = arrive(s, subject='Are you around Tuesday?', body='Quick call?', llm=brain('reply_only', None))
         t = s.get_task(out['task_id'])
         self.assertEqual(t['Kind'], 'reply')
-        rv = s.pending_review(out['task_id'])
-        self.assertIsNotNone(rv, 'a reply task always enters the review queue')
-        self.assertEqual([(i['kind'], i['lane'], i['draft']) for i in pile(s)], [('review', 'approve', False)])
+        # ...owed, as a fact of the task - never a card with no words filed to say so (the walk, 2026-12-10)
+        from taskuary import taskstate
+        self.assertIsNone(s.pending_review(out['task_id']))
+        # ...what its header reads is pinned where the sender is known and the hand-over stubbed (test_one_card, the four orders)
+        self.assertTrue(s.task_has_tag(out['task_id'], ingest.REPLY_TAG))
+        self.assertEqual([i['tid'] for i in pile(s)], [out['task_id']])
 
     def test_fyi_and_marketing_are_filed_but_stay_unread_until_the_owner_clears_them(self):
         s = store()
@@ -427,7 +431,7 @@ class ResponseTests(unittest.TestCase):
         """A reply drafted and waiting for a yes."""
         s = s or store()
         out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=brain('reply_only', None))
-        rv = s.pending_review(out['task_id'])
+        rv = reply_card(s, out['task_id'])
         # a real draft, on the review: `set_review_draft` never existed, so this fixture spent months
         # testing approve against an EMPTY draft - which the app now refuses outright (2026-09-03)
         s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
@@ -690,7 +694,7 @@ class WrongTargetTests(unittest.TestCase):
         s = store()
         out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', who='Omar Keller',
                      email='omar@vendor.example', conv='c:inv', hours=1, llm=brain('reply_only', None))
-        rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
+        rv = reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached.')
         other = arrive(s, subject='Payroll portal is down', body='Nobody in Springfield can clock in.', who='Paula Vance',
                        email='paula@northwind.example', conv='c:outage', channel='teams', hours=0, llm=brain('task', 'general'))
         return s, out, rv['ReviewId'], other
@@ -762,7 +766,7 @@ class WrongTargetTests(unittest.TestCase):
         s = store()
         out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=brain('reply_only', None))
         tid, mid = out['task_id'], out['message_id']
-        rv = s.pending_review(tid); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
+        rv = reply_card(s, tid); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
         with mock.patch.object(server, 'store', s), mock.patch.object(terminal, 'live_sessions', return_value=[]):
             r = TestClient(server.app).post(f'/api/messages/{mid}/file', json={'learn': False}).json()
         self.assertFalse(r['taskDeleted']); self.assertTrue(r['taskArchived'])
@@ -777,7 +781,7 @@ class ApproveOnceTests(unittest.TestCase):
         from taskuary import verdicts
         s = store()
         out = arrive(s, subject='Are you around Tuesday?', body='Quick call?', llm=brain('reply_only', None))
-        rv = s.pending_review(out['task_id'])
+        rv = reply_card(s, out['task_id'])
         r = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve', None, None, 'owner')
         self.assertTrue(r.get('empty')); self.assertFalse(r['ok'])
         self.assertEqual(s.get_review(rv['ReviewId'])['Status'], 'pending')
@@ -1136,7 +1140,7 @@ class PipeTruthTests(unittest.TestCase):
         s = store()
         out = arrive(s, subject='Nightly export drops rows', body='Can you fix it?', who='Erin Blake',
                      email='erin@ours.com', conv='c:export', hours=5, llm=brain('reply_only', None))
-        tid, rv = out['task_id'], s.pending_review(out['task_id'])
+        tid, rv = out['task_id'], reply_card(s, out['task_id'])
         # ...in the order the live app sees it: a draft written before her follow-up is saved, and stamped, before it lands; one written
         # after it is saved once it has landed (saved first, a slow runner landed her mail a second later and set the draft aside)
         before = drafted_h > 1
@@ -1524,7 +1528,7 @@ class ApiActionsTests(unittest.TestCase):
     def test_a_draft_can_be_dismissed(self):
         s = store()
         out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=brain('reply_only', None))
-        rid = s.pending_review(out['task_id'])['ReviewId']
+        rid = reply_card(s, out['task_id'])['ReviewId']
         c = self.client(s)
         r = c.post(f'/api/reviews/{rid}/decide', json={'verb': 'no_reply', 'final_text': None, 'note': 'nothing to say'})
         self.assertEqual(r.status_code, 200)

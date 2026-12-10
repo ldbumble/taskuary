@@ -1340,7 +1340,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             # - anything else that is real work queues as needs-you, for you to route
             # ...an invite's answer is not an email: its row's Accept, Decline and Propose a new time draft it (calwrite.draft)
             if f['kind'] == 'reply' and not intent.get('invite'):
-                starts.append((reply_to_agent, store, tid, owe_reply(store, tid, mid, intent.get('why'), unsendable), msg))
+                store.tag_task(tid, REPLY_TAG, actor='triage'); starts.append((reply_to_agent, store, tid, mid, msg))
             elif f['kind'] == 'reply' and (job := invite_agent(store, tid, msg, mid)): starts.append((_auto_general, store, tid, job))
             # Almost everything a keyboard can do goes to the agent - the owner's rule (2026-08-27,
             # restated 2026-08-29): it does what it is supposed to, or says "nothing to do here" and
@@ -1810,7 +1810,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
             from .wrapup import _person
             rv = store.pending_review(tid, kind='draft') or {}
             if str(rv.get('DraftText') or '').strip() and _person(store, rv.get('AnswersMid') or rv.get('MessageId')) != _person(store, mid):
-                _spawn(reply_to_agent, store, tid, rv['ReviewId'], msg)
+                _spawn(reply_to_agent, store, tid, mid, msg)
         return {'status': 'filed', 'task_id': tid, 'message_id': mid}
     mid = _land(store, msg, tid, 'routed')
     back = closed and _reopen(store, tid, msg, actor, v, mid)
@@ -1860,7 +1860,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
     # ...and only a draft that EXISTS is behind anything: a reply owed that nothing has written yet (the agent's, reply_to_agent) was marked
     # stale and the task told "the drafted reply is behind it" over an empty review (the stress run, 2026-11-10)
     behind = store.pending_review(tid, kind='draft') if how == 'thread' else None
-    owed = None                                  # the review whose reply is the task's agent's to write now (reply_to_agent, below)
+    owed = False                                 # a reply on it is the task's agent's to write now (reply_to_agent, below)
     if behind and not is_aside(v):
         drafted = bool(str(behind.get('DraftText') or '').strip())
         if drafted: store.mark_review_stale(behind['ReviewId'])
@@ -1884,13 +1884,14 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
             if drafted: store.update_review_message(behind['ReviewId'], mid)
             if not msg.get('_reply_agent') and not agent_drafts(store, tid, went):
                 if drafted: store.add_comment(tid, 'triage', 'agent', 'The thread moved - the drafted reply is behind it.')
-                owed = behind['ReviewId']
+                owed = True
     if (v and v.get('intent') == 'reply_only' and not talking and not v.get('invite')
-            and not is_aside(v) and not store.pending_review(tid) and not agent_drafts(store, tid, went)):
-        # a fresh question on an existing task is reply-needed there: one pending review for
-        # this message, whatever the channel can carry (PW-043) - the agent's to write (reply_to_agent)
-        owed = owe_reply(store, tid, mid, v.get('why'), send_block(store, msg.get('channel')))
-    if owed: _spawn(reply_to_agent, store, tid, owed, {**msg, 'message_id': mid})
+            and not is_aside(v) and not agent_drafts(store, tid, went)):
+        # a fresh question on an existing task is a reply owed there (REPLY_TAG - a fact of the task, never a card nobody wrote: filed as
+        # one, it stood without words beside the agent's own card, and after it where that was an email or answered a hidden line - the
+        # walk, 2026-12-10) - the agent's to write (reply_to_agent)
+        store.tag_task(tid, REPLY_TAG, actor='triage'); owed = True
+    if owed: _spawn(reply_to_agent, store, tid, mid, {**msg, 'message_id': mid})
     # the classic round trip: the agent asked something, the hub asked the person, and
     # THIS is their answer arriving on the same thread. With answer_to_agent=auto it is
     # typed straight into the live session; 'ask' leaves the one-click offer in the
@@ -2596,7 +2597,7 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, ope
     if not ok: not_started(store, tid, who); return False
     # ...a research or marketing task is already the assistant's: it keeps its kind (only a reply's, his own row or a coding one changes)
     if t.get('Kind') != kind and not (kind == 'general' and general.handles(t)): store.update_task(tid, {'Kind': kind}, 'triage')
-    if reply := t.get('Kind') == 'reply' or bool(store.pending_review(tid, kind='draft')): store.tag_task(tid, REPLY_TAG, actor='triage')
+    if reply := t.get('Kind') == 'reply' or store.task_has_tag(tid, REPLY_TAG) or bool(store.pending_review(tid, kind='draft')): store.tag_task(tid, REPLY_TAG, actor='triage')
     watch.stop(store, tid, 'triage')                         # someone's work now, not a thread watched
     general.reopen(store, tid, 'triage', 'reopen', {'why': 'work for an agent on its thread'}, also=('waiting',))
     # ...naming whom a reply goes to: the line that needed the agent may be a machine's notice on the person's thread
@@ -2692,18 +2693,13 @@ def invite_agent(store, tid, msg: dict, mid) -> str:
 _HANDING = threading.Lock()         # one hand-over at a time: two mails of one poll each found no agent on the task and each set one going
 
 
-def owe_reply(store, tid, mid, why, unsendable: str = '') -> int:
-    "The reply triage owes message `mid` on task `tid`, as a card no one has written yet (store.add_review, the one card creator): its id."
-    return store.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
-                             'Reason': f"needs a reply: {why or 'question for you'}" + (f' · {unsendable}' if unsendable else '')})
-
-
-def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
+def reply_to_agent(store, tid, mid=None, msg: dict = None) -> bool:
     """A REPLY OWED IS THE TASK'S AGENT'S TO WRITE, FROM THE MOMENT IT ARRIVES (the owner, 2026-11-10: "no more triage creates draft.
     agent should be doing it" ... "as it arrives of course"). A tool-less writer used to draft every reply at arrival in one model call
     and hand on only what it said it could not answer - a second voice, with nothing to look anything up in. The task goes to the general
     agent, by itself where it may start (auto_start_ok), else the task says why it did not: it works out the answer and sets the reply up
-    as its Send card, or asks the owner the one thing it lacks. The review waits meanwhile as a reply owed, with no draft.
+    as its Send card, or asks the owner the one thing it lacks. The task says a reply is owed meanwhile (REPLY_TAG, taskstate.owed) - a
+    fact of the task, never a card with no words. `mid`: the message it is owed (its newest from somebody else where none is named).
     A row on the owner's own list is given to the agent the same way: the reply on it is still the agent's to write.
     An agent live on it, or a general conversation already open, is left as it is: the line reaches that agent by its own road
     (thread_moved), never a second start; a coding task's stopped agent is carried on with it (_carry_on). Where no road took it, the
@@ -2715,9 +2711,9 @@ def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
         t = store.get_task(tid) or {}
         # ...and nothing is handed while a card or its question waits (asked; locked rule 3): what came in waits by the box, heard once it is settled
         if t.get('Status') in ('done', 'dropped') or live_agent(store, tid) or asked(store, tid): return False
-        rv = store.get_review(rid) or {}
-        m = store.get_message(rv['MessageId']) if rv.get('MessageId') else None
+        m = store.get_message(mid) if mid else store.last_inbound_on_task(tid)
         if not m: return False
+        why = f"needs a reply: {(store.message_verdict(m['MessageId']) or {}).get('why') or 'question for you'}"
         msg = msg or _from_row(m, store)
         # ...and the line that ARRIVED is what a start is judged by (its sender, what triage read in it), where the caller says which it
         # was: the review is no longer moved onto it (land_on), so the message it was raised for may be an earlier one from somebody else
@@ -2731,12 +2727,12 @@ def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
             # reply and nobody writing one until the owner pressed Continue. The question is that agent's next turn, by the road new
             # work takes (_carry_on: its session reopened, or a first start, where one may start by itself - else the task says why)
             if not general.handles(t):
-                return _carry_on(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': rv.get('Reason') or ''}, 'triage')
+                return _carry_on(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
             # ...its conversation's own road said why where it refused (thread_moved); only what that road keeps quiet is said here
-            why = w if code_of(w := wake_why(store, tid, msg, mid, None)) in QUIET_WHY else ''
-            if why: not_started(store, tid, f'{why} - {general.carry_on(t)}')
+            quiet = w if code_of(w := wake_why(store, tid, msg, mid, None)) in QUIET_WHY else ''
+            if quiet: not_started(store, tid, f'{quiet} - {general.carry_on(t)}')
             return False
-        try: return bool(first_agent(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': rv.get('Reason') or ''}, 'triage', opening=True))
+        try: return bool(first_agent(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': why}, 'triage', opening=True))
         except Exception as e: logger.warning(f'the reply on task {tid} was not handed to an agent: {e}'); return False
 
 

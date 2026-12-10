@@ -443,3 +443,11 @@ def ran_by(run):
         r = run(argv, cwd=cwd, timeout=timeout)
         return r.returncode, text(r.stdout) + text(r.stderr), None
     return mock.patch('taskuary.serve.run', go)
+
+
+def reply_card(store, tid, text=None, mid=None) -> dict:
+    """The reply card on task `tid` as its agent raises it - to its newest mail (or `mid`), with `text` (none: a box nobody wrote in yet).
+    Triage files none: a reply owed is the task's own fact (ingest.REPLY_TAG)."""
+    mid = mid or (store.last_inbound_on_task(tid) or {}).get('MessageId')
+    return store.get_review(store.add_review({k: v for k, v in {'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
+                                                                'Reason': 'needs a reply', 'DraftText': text}.items() if v is not None}))

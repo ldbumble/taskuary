@@ -9,6 +9,7 @@ version, once; a correction before the click revises the same proposal; stale co
 failed handler all leave the item where it was. Two exceptions the owner approved: Next moves the walk
 without marking, closing or deferring anything, and a reply request drafts at once and sends nothing.
 """
+from taskuary import testing
 import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
@@ -222,7 +223,7 @@ class ExecutionTests(unittest.TestCase):
 
     def test_approve_is_confirmed_then_sent(self):
         s = store(); out = arrive(s, subject='Where is the June invoice?', body='Can you send it?', llm=brain('reply_only', None))
-        rv = s.pending_review(out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
+        rv = testing.reply_card(s, out['task_id']); s.save_review_draft(rv['ReviewId'], 'Attached - sorry for the wait.')
         item = pile(s)[0]
         p = say(s, 'approve', key=item['key'], model='Sending it.\nCALL: {"kind": "approve", "params": {}}')['proposal']
         self.assertEqual((p['kind'], p['target'], p['label']), ('review.approve', rv['ReviewId'], 'Send'))

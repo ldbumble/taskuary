@@ -102,7 +102,7 @@ def test_a_draft_the_thread_moved_past_is_never_called_written_for_the_newest_me
     llm = lambda sy, u, **k: json.dumps({'intent': 'reply_only', 'kind': 'task', 'why': 'w', 'asks_owner': True, 'title': 'Erin asks'})
     with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude'}]):
         tid = ingest.ingest_message(s, wa('w1', 'Are we still on for Thursday?', stamp(-600)), llm=llm)['task_id']
-        ingest.reply_to_agent(s, tid, s.pending_review(tid, kind='draft')['ReviewId'])          # the hand-over, as the spawn runs it
+        ingest.reply_to_agent(s, tid)          # the hand-over, as the spawn runs it
         turnend.unstart(s, tid)
         for who, kind, words in ((general.BRIEF_ACTOR, general.USER_TYPE, 'brief'), ('assistant', general.ASSISTANT_TYPE, 'Drafted it.')):
             s._exec('UPDATE comment SET CreatedAt=? WHERE CommentId=?', (stamp(-500), s.add_comment(tid, who, kind, words)))

@@ -454,7 +454,7 @@ def test_trust_on_a_held_reply_task_starts_the_agent_that_writes_the_reply():
     t = s.create_task({'Title': 'What is the total?', 'Kind': 'reply', 'Source': 'whatsapp'}, 'router')
     mid = s.add_message({'TaskId': t, 'Channel': 'whatsapp', 'ConversationId': f'wa:g-{t}', 'SourceName': 'Gail Moreno', 'FromName': 'Gail Moreno',
                          'BodyText': 'Alex, what is the total on the March invoice?', 'Status': 'routed'})
-    rid = s.add_review({'TaskId': t, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'needs a reply'})
+    s.tag_task(t, ingest.REPLY_TAG, on=True, actor='t')          # a reply owed: the task's own fact, no card filed for it
     s.tag_task(t, ingest.HOLD_TAG, on=True, actor='t')
     # ...the app's own store is shared by every test in the run: one before it left "start by itself" off (CI, 2026-11-13: started '' - the
     # task said "Starting an agent by itself is switched off"), so the switch this start goes through is set here, as the owner's default
@@ -465,7 +465,7 @@ def test_trust_on_a_held_reply_task_starts_the_agent_that_writes_the_reply():
             got = c.post(f'/api/tasks/{t}/trust').json()
         assert got['started'] == 'started', got
         assert [x[0][0].__name__ for x in spawn.call_args_list] == ['_auto_general'] and spawn.call_args[0][2] == t
-        assert s.get_task(t)['Kind'] == 'general' and s.get_review(rid)['Status'] == 'pending'       # the agent's to fill, for his Send
+        assert s.get_task(t)['Kind'] == 'general' and s.task_has_tag(t, ingest.REPLY_TAG)            # the agent's to write, for his Send
     finally:
         turnend.unstart(s, t)
         if was is not None: s.set_setting('general_auto_enabled', was, 't')

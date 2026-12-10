@@ -214,9 +214,11 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
     # handles): no work of his waits on it - it stands in the chat for him to press if he wants an agent on it, and waits on nothing
     if asks or trust:
         from . import watch
-        line, h = waiting(store, tid, asks=False, trust=False), origin.keeps_him(store, tid) if trust and not watch.watching(store.get_task(tid)) else None
+        # ...and A HOLD THAT ONLY JOINED HIS TASK IS HIS TO MOVE TOO (the walk, 2026-12-10: "agent done" over "You have not trusted ... yet") - by the
+        # one fact its chat draws that line by (origin.hold) - once no card of his waits: it takes no Send off one that does (the ruling, 2026-11-19)
+        line, h = waiting(store, tid, asks=False, trust=False), origin.hold(store, tid) if trust and not watch.watching(store.get_task(tid)) else None
         out = [{'id': f'trust:{tid}', 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
-                'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h else []
+                'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h and (not line or origin.keeps_him(store, tid)) else []
         # ...A STEP ON A PAGE IS ONE CARD (pagestep): its ask (`on_page`) where asks are read, never its review's card beside it as well
         # ...where that ask is open: a card whose step stands asked of nobody is still its own card to press, never in no list at all
         if asks:

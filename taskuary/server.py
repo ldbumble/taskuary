@@ -2600,8 +2600,7 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # 2026-11-13: a chat question from a sender not yet vouched for made a reply task, his Trust lifted the hold and started nobody -
     # the reply stood owed in an empty box with nothing at work): the start the hold refused is the one Trust makes
     if t.get('Kind') not in _ing.task_kinds.AGENT:
-        rv = store.pending_review(task_id)
-        return 'started' if lifted and rv and rv.get('Kind') in ('draft', 'draft_reply') and _ing.reply_to_agent(store, task_id, rv['ReviewId']) else ''
+        return 'started' if lifted and store.task_has_tag(task_id, _ing.REPLY_TAG) and _ing.reply_to_agent(store, task_id) else ''
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
     if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
     # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard).
@@ -3493,13 +3492,12 @@ def update_task(task_id: int, body: TaskBody, background: BackgroundTasks = None
             store.add_comment(task_id, ACTOR, 'human', 'Reclassified as a question - but it came from an automated notice and nobody reads a '
                               'reply to it, so no reply is opened. Write to a person from the task if one should hear of it.')
         elif mid and not store.pending_review(task_id):
-            rid = store.add_review({'TaskId': task_id, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending',
-                                    'Reason': 'reclassified by you: a question, not work to do - needs a reply'})
+            from .ingest import REPLY_TAG, reply_to_agent
+            store.tag_task(task_id, REPLY_TAG, actor=ACTOR)             # ...a reply owed: a fact of the task, the card its agent's to write
             store.add_comment(task_id, ACTOR, 'human', 'Reclassified as a question - it needs an answer, not code.')
             if background is not None:
                 # the answer is the task's agent's to write, as at arrival (ingest.reply_to_agent): where none may start, the task says why
-                from .ingest import reply_to_agent
-                background.add_task(reply_to_agent, store, task_id, rid)
+                background.add_task(reply_to_agent, store, task_id, mid)
         # a reclassification is a triage verdict the owner had to overturn - worth generalizing
         if background is not None:
             background.add_task(learning.learn_from, store,

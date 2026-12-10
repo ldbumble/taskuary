@@ -18,7 +18,7 @@ import json, re
 from datetime import datetime
 from urllib.parse import quote
 from . import connectorcatalog, settings_schema, wanames
-from .store import _fold, task_ref, TYPED_REF
+from .store import _fold, task_ref, TQ_REF, TYPED_REF
 from .inboxes import TYPES as INBOXES
 
 from .routing import CHAT_CHANNELS as CHAT        # the one list of chat channels (routing.py)
@@ -82,6 +82,13 @@ def _ids(words) -> set:
     return {int(m[1]) for w in words if (m := TYPED_REF.fullmatch(w))}
 
 
+def named(q) -> set:
+    """The tasks `q` names by their own ref - TQ-1518 anywhere in it, or a number that is all of it (#1518): each is found whatever else was
+    typed (the walk, 2026-12-10: 'TQ-1518' was answered "nothing has every word", then unrelated mail)."""
+    q = str(q or '')
+    return {int(n) for n in TQ_REF.findall(q)} | _ids([q.strip(' #.,;:')])
+
+
 def _holder(a: str) -> str:
     """An assignee as the owner reads it: the address or the agent, not the store's 'person:' / 'agent:' key (verify, 2026-10-20)."""
     kind, _, who = str(a or '').partition(':')
@@ -122,7 +129,8 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False) -> tuple
     if today:
         d = datetime.now().strftime('%Y-%m-%d')
         ts = sorted((t for t in ts if str(t.get('ClosedAt') or '')[:10] == d), key=lambda t: str(t.get('ClosedAt')), reverse=True)
-    lw, ids = [w.lower() for w in words], _ids(words)
+    lw, ids = [w.lower() for w in words], _ids(words) | named(q)
+    if not status and not today: ts += [t for i in named(q) - {t['TaskId'] for t in ts} if (t := store.get_task(i))]
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
     ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
     ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
@@ -450,9 +458,10 @@ def walled(store, reader):
 
 
 def everything(store, q: str, reader=None) -> dict:
-    "The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it has."
-    got, ok = _everything(store, q), walled(store, reader)
-    return {**got, 'hits': [h for h in got['hits'] if ok(h) and str(h.get('tid') or '') != str(reader)]} if reader else got
+    """The search box's hits for `q` - of `reader`'s profile alone where a task's agent asks (walled), and never `reader` itself, which it
+    has, unless it asked for it by its ref."""
+    got, ok, mine = _everything(store, q), walled(store, reader), named(q)
+    return {**got, 'hits': [h for h in got['hits'] if ok(h) and (h.get('tid') in mine or str(h.get('tid') or '') != str(reader))]} if reader else got
 
 
 def _everything(store, q: str) -> dict:

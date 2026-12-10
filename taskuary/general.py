@@ -1179,6 +1179,7 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
     """The turn owed, written down - once, whatever else comes in before it runs. `why`: a full house, said on the task as a queued start is.
     `brief`: Taskuary's own words that turn is handed, each kept once in the order they came."""
     q = store.get_dispatch(tid) or {}
+    if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
     store.enqueue_dispatch(tid, None, '', why or None, brief='\n\n---\n\n'.join(x for x in (was, '' if brief in was else brief) if x) or None, turn=TURN_OWED)

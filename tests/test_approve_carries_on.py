@@ -830,7 +830,7 @@ class OneCardAtATime(unittest.TestCase):
                                                       'DraftText': json.dumps({'action': 'run_tool', 'type': t, 'text': 'We shipped the ledger export.'})})
         def call(*types):
             key, ids = bulkcard.new_key(), [post(t) for t in types]
-            for i in ids: self.s._exec('UPDATE review SET Batch=? WHERE ReviewId=?', (key, i))
+            for i in ids: self.s._exec("UPDATE review SET Batch=?, Form='tabs' WHERE ReviewId=?", (key, i))
             return ids
         a, b = post('x_post'), post('linkedin_post')                      # ...two calls: two cards, each where it was raised
         self.assertEqual(([u['rids'] for u in cardqueue.state(self.s, tid)['units']], cardqueue.sets(self.s, tid)), ([[a], [b]], {}))

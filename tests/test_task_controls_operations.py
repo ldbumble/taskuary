@@ -30,7 +30,7 @@ class TaskControls(unittest.TestCase):
             _, r = self.run_op('task.complete', tid)
         self.assertEqual(r.status_code, 200); self.assertEqual(r.json()['status'], 'done')
         self.assertEqual(self.s.get_task(tid)['Status'], 'done')
-        close.assert_called_once_with('s1'); wrap.assert_not_called()
+        close.assert_called_once_with('s1', behind=True, then=mock.ANY); wrap.assert_not_called()
 
     def test_reopen_changes_status_only_and_starts_no_worker(self):
         tid = self.s.create_task({'Title': 'Work', 'Kind': 'coding'}, 'owner')

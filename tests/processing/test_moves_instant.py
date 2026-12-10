@@ -129,3 +129,26 @@ def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_afte
     assert agent.sid in terminal.SESSIONS and not order, 'its session is kept while the write-up reads it'
     harvested.set()
     assert concierge.stops_settled(15) and order == ['harvested', 'stopped'] and agent.sid not in terminal.SESSIONS
+
+
+@pytest.mark.parametrize('agent_after', ['a new one', 'the same one'])
+def test_a_stop_that_waited_behind_a_write_up_never_stops_the_agent_of_a_task_he_reopened(desk, monkeypatch, agent_after):
+    """Done during a write-up, then he reopens the task and a turn starts, then the write-up ends: the stop that waited was for the session
+    of that close, on a closed task - the agent at work on the open one is not its to end, and neither is what the open task keeps running."""
+    s, *_ = desk
+    tid = _open_keys(s, 3)[1][1]
+    was, stopped, harvested = s.get_task(tid)['Status'], [], threading.Event()
+    mk = lambda sid: SimpleNamespace(sid=sid, task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=lambda: stopped.append(sid))
+    old = mk('closed-with'); monkeypatch.setitem(terminal.SESSIONS, old.sid, old)
+    monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid and not harvested.is_set())
+    monkeypatch.setattr(writeup, 'wait_for', lambda t, timeout=600: harvested.wait(10))
+    monkeypatch.setattr(serve, 'stop_task', lambda t: stopped.append('served') and 0)
+    assert concierge.close_task(s, tid, 'owner') and s.get_task(tid)['Status'] == 'done'
+    s.update_task(tid, {'Status': was}, 'owner')                    # he reopens it...
+    now = old
+    if agent_after == 'a new one':                                  # ...and a turn starts: the old session ended, a new one is at work
+        old.alive = False; terminal.SESSIONS.pop(old.sid, None)
+        now = mk('reopened-with'); monkeypatch.setitem(terminal.SESSIONS, now.sid, now)
+    harvested.set()
+    assert concierge.stops_settled(15)
+    assert not stopped and terminal.SESSIONS.get(now.sid) is now and now.alive, f'the stop of a close he took back ended {stopped} on an open task'

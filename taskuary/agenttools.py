@@ -1052,7 +1052,8 @@ def raised_says(store, out, rids=()) -> str:
     if got.get('ok') is False:
         raise ValueError(refusal(str(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'no card was raised'),
                                  str(got.get('fix') or 'go on with what does not hang on it')))
-    if not (rids := [rid] if rid is not None else sorted(rids)): return shaped(done=got.get('says') or got.get('shown') or holds(got))
+    each = [r for r in got.get('reviews') or [] if isinstance(r, int)]             # ...a call of many: each item's card, in the order given
+    if not (rids := each or ([rid] if rid is not None else sorted(rids))): return shaped(done=got.get('says') or got.get('shown') or holds(got))
     return came(store, rids, f"Not raised: {'; '.join(map(str, no))}" if isinstance(no := got.get('refused'), list) and no else '')
 
 
@@ -1368,6 +1369,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
                    'fix': f'fix each one named and call {came or name} again with the whole set: it stands as one card', 'refused': refused})
     stand = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending' AND ReviewId IN ({','.join('?' * len(mine))})",
                                                 (int(tid), *mine))] if mine else []
+    each = list(dict.fromkeys(mine))                # ...each item's card, in the order given: what the call is answered by (raised_says)
     mine = [r for r in stand if r > top]
     if old and stand: _take_back(store, tid, doors, old, stand)
     # ...ONE CALL IS ONE CARD (the owner, 2026-11-26: what the agent raised together stands together - and two calls are never tabs of one card):
@@ -1395,7 +1397,7 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     shown = ((f"{len(went)} of {len(items)} sent at once - a routine's email to what its owner saved into it goes without a press."
               + (f" Not sent: {'; '.join(held)}." if held else '') + (f" The {n} unsent stand for the owner's Send{' as ONE card' if bulk else ', one at a time'}." if n else '')) if went
              else card if n else 'Nothing was filed, so no card stands - fix what each item was refused for and call it again.')
-    return _j({'ok': n > 0 or bool(went), **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}),
+    return _j({'ok': n > 0 or bool(went), 'reviews': each, **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}),
                **({'own_cards': [tags[r] for r in alone]} if alone else {}), **({'sent': len(went)} if went else {}),
                **({'refused': refused} if refused else {}), 'shown': shown, **({'files_say': '\n\n'.join(dict.fromkeys(says))} if says else {}),
                **({'cards_stand_as': roads} if roads and n else {})})

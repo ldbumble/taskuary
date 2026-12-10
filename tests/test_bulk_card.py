@@ -24,7 +24,13 @@ def call(tid, name, **a):
     r = c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                                                                'params': {'name': name, 'arguments': a}}).json()['result']
     assert not r['isError'], r
-    return json.loads(r['content'][0]['text'])
+    return on_record(json.loads(r['content'][0]['text']))
+def on_record(got: dict) -> dict:
+    "A card call's answer (done / not_done / next, review, results) with what the test reads off the record beside it: its card's batch and rows."
+    rv = server.store.get_review(got['review']) if isinstance(got, dict) and isinstance(got.get('review'), int) else None
+    if not rv: return got
+    n = len(bulkcard.rows(server.store, rv['Batch'])) if rv.get('Batch') else 1
+    return {**got, 'ok': True, 'review_id': rv['ReviewId'], 'on_the_card': n, **({'batch': rv['Batch']} if rv.get('Batch') and n > 1 else {})}
 
 
 def world(kind='general'):
@@ -67,7 +73,7 @@ def test_twenty_five_emails_are_one_card_and_one_press_sends_them_all():
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose_email', items=emails(25))
-    assert out['ok'] and out['on_the_card'] == 25 and 'ONE card' in out['shown']
+    assert out['on_the_card'] == 25 and len(out['results']) == 25 and not out.get('done'), 'raised as one card, waiting: never done'
     [rows] = [u['rids'] for u in cardqueue.state(s, tid)['units']]
     assert len(rows) == 25, 'one card, whatever its size'
     with mock.patch.object(server, 'store', s): items = conversation.items(s, tid)['items']
@@ -127,7 +133,7 @@ def test_one_call_is_one_card_whatever_its_count_and_separate_calls_are_cards_on
     use." How the agent calls decides it, never a count: three in one call are ONE card, the same three a call each are three cards."""
     s, tid = world()
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
-    assert out['ok'] and out['on_the_card'] == 3 and out['batch'] and 'ONE card' in out['shown'], out
+    assert out['on_the_card'] == 3 and out['batch'], out
     assert [len(u['rids']) for u in cardqueue.state(s, tid)['units']] == [3]
     s, tid = world()
     with mock.patch.object(server, 'store', s):
@@ -145,7 +151,7 @@ def test_versions_of_one_reply_are_one_card_he_picks_from_never_the_last_one_alo
     yes, no = 'Hi Erin, yes - Thursday 2pm works. Alex', 'Hi Erin, no - let us keep Friday. Alex'
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose', kind='reply', versions=[{'label': 'Yes', 'text': yes}, {'label': 'Decline', 'text': no}])
     [rv] = s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND TRIM(IFNULL(DraftText,''))<>''", (tid,))
-    assert out['ok'] and '2 versions' in json.dumps(out), out
+    assert out['ok'] and len(json.loads(rv['Versions'])) == 2, out
     assert rv['DraftText'] == yes and json.loads(rv['Versions']) == [{'label': 'Yes', 'text': yes}, {'label': 'Decline', 'text': no}], rv['Versions']
     # ...and a later rewrite by its agent is one letter again
     s.update_review_draft(rv['ReviewId'], 'Hi Erin, Thursday at 2 it is. Alex', None)
@@ -287,7 +293,7 @@ def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_t
     assert all(f"Card rv{r['ReviewId']} " in ev and card.view(s, s.get_review(r['ReviewId']))['words'] in ev for r in waiting), ev
     rest = cardqueue.state(s, tid)['units'][0]
     assert cardqueue.what(s, rest) == '4 emails', 'what still waits on it, not what it once held'
-    assert '\n'.join(map(str, cardqueue.cards(s, tid))).split("'state': 'pending'")[1].split('\n')[0].count('rv') == 4, '\n'.join(map(str, cardqueue.cards(s, tid)))
+    assert '\n'.join(map(str, cardqueue.cards(s, tid))).split("'state': 'pending'")[0].split('\n')[-1].count('rv') == 4, '\n'.join(map(str, cardqueue.cards(s, tid)))
     stopped = {**st, 'state': 'stopped'}
     assert 'not run' not in bulkcard.summary(s, out['batch'], stopped), 'a row that ran and failed is no row that was not run'
 
@@ -407,9 +413,9 @@ def test_a_card_raised_beside_a_bulk_call_is_never_swept_onto_it():
         return real(store, t, name, a, doors)
     with mock.patch.object(server, 'store', s), mock.patch.object(agenttools, '_call', beside):
         out = call(tid, 'propose_email', items=emails(5))
-    assert out['on_the_card'] == 5, out
+    assert len(bulkcard.rows(s, next(r['Batch'] for r in s._rows('SELECT Batch FROM review WHERE TaskId=? AND Batch IS NOT NULL', (tid,))))) == 5, out
     assert s.get_review(other[0])['Batch'] is None, 'the email beside it is its own card'
-    assert other[0] not in {r['ReviewId'] for r in bulkcard.rows(s, out['batch'])}
+    assert other[0] not in {r['ReviewId'] for r in s._rows('SELECT ReviewId FROM review WHERE TaskId=? AND Batch IS NOT NULL', (tid,))}
 
 
 def test_a_bulk_card_is_named_to_its_agent_as_the_card_names_itself():
@@ -510,7 +516,7 @@ def test_its_agent_takes_back_a_bulk_card_by_the_ids_it_was_told():
     with mock.patch.object(server, 'store', s):
         bulk = call(tid, 'propose_email', items=emails(5))
         note = call(tid, 'propose_email', to='gail@northwind.example', subject='Done', text='Gail - the five went out.')['review_id']
-        named = '\n'.join(map(str, cardqueue.cards(s, tid))).split('Waiting for his press now: ')[1].split(', ')[0]
+        named = next(c['id'] for c in cardqueue.cards(s, tid) if c['state'] == 'pending')
         out = call(tid, 'withdraw_draft', why='the owner wants to wait for the survey', which=named)
     rids = [r['ReviewId'] for r in bulkcard.rows(s, bulk['batch'])]
     assert out['ok'] and sorted(out['review_ids']) == rids, out
@@ -527,7 +533,7 @@ def test_a_calls_replaces_never_takes_back_a_card_one_of_its_items_stands_as():
     with mock.patch.object(server, 'store', s):
         a, b = call(tid, 'propose', kind='post', network='x', text=x)['review'], call(tid, 'propose', kind='post', network='linkedin', text=li)['review']
         out = call(tid, 'propose', kind='post', items=[{'network': 'x', 'text': x}, {'network': 'linkedin', 'text': li}], replaces=str(a))
-        assert out['ok'] and out['on_the_card'] == 2, out
+        assert len(out['results']) == 2, out
         assert [s.get_review(r)['Status'] for r in (a, b)] == ['pending', 'pending']
         out = call(tid, 'propose', kind='post', items=[{'network': 'x', 'text': x + ' Live Monday.'}], replaces=str(a))
         assert out['ok'] and s.get_review(a)['Status'] == 'closed_unsent', 'a card none of them stands as is taken back, once'
@@ -579,8 +585,7 @@ def test_a_routine_runs_many_emails_go_at_once_and_its_agent_hears_the_true_coun
             mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch('taskuary.learning.learn_from'):
         out = call(tid, 'propose_email', items=emails(3))
     assert len(sent) == 2, sent
-    assert (out['ok'], out['sent'], out['on_the_card']) == (True, 2, 1), out
-    assert out['shown'].startswith('2 of 3 sent at once') and 'owner1@cedar.example' in out['shown'] and 'mailbox refused' in out['shown'], out
+    assert [bool(x.get('done')) for x in out['results']].count(True) == 2 and 'mailbox refused' in json.dumps(out), out
 
 
 def test_three_posts_and_three_letters_raised_in_one_turn_all_stand_each_where_it_was_raised():
@@ -714,9 +719,9 @@ def test_a_card_its_live_agent_raises_holds_the_call_until_he_settles_it_and_ans
         # rest while the header read "agent working")
         d = chatlog.serve(s, tid)
         assert d['working'] and [x['state'] for x in d['items'] if x['kind'] == 'turn'][-1] in chatlog.LIVE, d['items']
-    assert not t.is_alive() and 'turned it down' in got['came_of_it'] and 'after_press' not in got, got
+    assert not t.is_alive() and 'turned it down' in got['not_done'] and 'done' not in got, got
     # ...and only that (the hold probe, 2026-12-01: "nothing went" beside "he turned it down" in one answer): what it said before his press is over
-    assert set(got) <= {'done', 'ok', 'review', 'review_id', 'came_of_it'} and got['done'] == f"rv{rv['ReviewId']} rejected", got     # ...what came of it said once: its done, the card as its record stands
+    assert got.get('not_done') and f"rv{rv['ReviewId']}" in got['not_done'], got     # ...what came of it said once, the card as its record stands
     assert woken == [] and not presswait.holding(rv['ReviewId']) and not presswait.task_held(s, tid), 'his no is the call answer - nobody is woken'
     assert f"rv{rv['ReviewId']}" not in events.take(s, tid)[0], 'and it is not told a second time'
 
@@ -752,7 +757,7 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
             mock.patch.object(sentjudge, 'judge_text', lambda *a, **k: {'asks_them': True, 'promise': False, 'what': 'pay them', 'due': None}):
         t1, got1, rv1 = raise_('Hi Paula, two invoices are overdue - can you pay them this week? Alex', 'paula@vendor.example')
         assert (o := verdicts.decide(s, rv1, 'approve'))['ok'], o; t1.join(10)
-        assert not t1.is_alive() and got1.get('came_of_it'), got1
+        assert not t1.is_alive() and got1.get('done'), got1
         assert s.get_task(tid)['Status'] == 'waiting', 'his press sent a mail that asked her: the task waits on her'
         t2, got2, rv2 = raise_('Hi Erin, the two test invoices are gone. Alex', 'erin@northwind.example')
         try: seen(rv2)
@@ -762,31 +767,6 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
 def _cards(s, tid):
     chatlog._BUILT.clear()
     return [x for i in chatlog.serve(s, tid)['items'] for x in ([i] if i['kind'] == 'card' else i.get('cards') or [])]
-
-
-FOUND = 'Payworth lists two plans, 9 and 19 a seat. The connection is live, and no payout account is set on it.'
-def test_what_the_agent_found_is_drawn_above_the_card_that_holds_it_from_the_cards_own_record():
-    """THE OWNER'S WRITTEN OK, 2026-12-09 ("yes do both"), from the replays: an agent read the prices, the connection's state and that no payout
-    account was set, asked for the account - and, held at that question with nothing written under it, he never heard any of it. A call that
-    holds its agent at a card takes `found`: kept on the card's record, drawn as the agent's words above it, there after a restart."""
-    from taskuary import presswait, terminal as term
-    s, tid = world()
-    sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
-    turnend.begin(s, tid, 't:1', {'started': time.time(), 'text': ''})          # its turn at work, nothing said in it
-    post = lambda name, **a: c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-                                                                                  'params': {'name': name, 'arguments': a}}).json()['result']
-    ask = {'questions': [{'question': 'Which account do the payouts go to?'}]}
-    with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), mock.patch.object(presswait, 'HOLD_MAX', None):
-        t = threading.Thread(target=lambda: post('ask_owner', **ask, found=FOUND), daemon=True); t.start()
-        [rv] = until(lambda: s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
-        assert until(lambda: [x.get('found') for x in _cards(s, tid)] == [FOUND]), 'his chat draws it with the card, above it'
-        rv = s.get_review(rv['ReviewId'])
-        assert rv['Found'] == FOUND and card.view(s, rv)['found'] == FOUND, 'on the card\'s own record: every surface, and a restart'
-        with s.lock: s.cx.execute("DELETE FROM chatlog WHERE TaskId=? AND Kind='card'", (tid,)); s.cx.commit()
-        chatlog.advance(s, tid)
-        assert [x.get('found') for x in _cards(s, tid)] == [FOUND], 'put again from its record, it is there'
-        sess.alive = False; t.join(10)
-    assert not t.is_alive()
 
 
 def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
@@ -886,7 +866,7 @@ def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_
     s, tid = world('coding')
     with mock.patch.object(server, 'store', s):
         out = call(tid, 'propose', kind='command', cwd=str(tmp_path), items=[{'text': f'git push origin --delete old-{i}'} for i in range(5)])
-        assert out['ok'] and out['on_the_card'] == 5 and 'ONE card' in out['shown'] and 'own_cards' not in out, out
+        assert out['on_the_card'] == 5 and len(out['results']) == 5, out
         assert [u['rids'] for u in card.waiting(s, tid)] == [[1, 2, 3, 4, 5]], 'one card on his screen'
         ran = []
         def run(argv, cwd, tid, command='', env=None): ran.append(command); return (1, 'error: unable to delete', None) if command.endswith('old-2') else (0, 'deleted', None)

@@ -19,15 +19,20 @@ Branch `gap-page` on `origin/card-row`. A first cut, not the whole gap: the orde
 (GeneralWorkspace.jsx); `heldConversation` and its `chatOf` (taskDetail.js); the two view guesses after a press in ActionCard.
 
 ## Net lines
-See `git diff --shortstat origin/card-row...HEAD` in the report. Source is roughly level (the store is new); this cut does not reach the
-review's -1,300.
+Source and tests +377 -192 (the store is new): up, not down - this cut does not reach the review's -1,300.
 
 ## Tests
-- `tests/test_polled_reads.py`: answers ordered, a write a higher Rev, every waiting row names its component, the press's row newer than
-  the read before it and older than the read after.
-- `website/test/chatStore.test.mjs`: answers fed in all six orders leave the highest standing; approve is one POST and no GET, its card
-  settled, a read taken before the press never relights it; a failed press settles nothing.
-- `oneChatReader`, `basicFlow`, `chatStream`, `taskDetail` tests moved onto the store (their rules unchanged).
+`tests/test_polled_reads.py` (answers ordered, waiting rows name their component, the press's row in order); `website/test/chatStore.test.mjs`
+(six landing orders, approve is one POST and no GET, a read before the press never relights); four website test files moved onto the store.
+
+## Second pass (same day)
+- A press's row takes its place by the server's count of answers alone (`[None, count]`): the press reads nothing for it. Measured on the
+  count file: approve 98 with and without the row; send 198 with, 197 without (one run each). Both bounds already fail on card-row.
+- Recorded `browser/cards-stay.mjs` on the base and on this branch: no frame where the card moved on either. One visible difference in
+  scenario A: the base drew the agent's words above the mail and the card apart from its turn (5 rows); this branch draws the mail, then
+  the turn with its card (4 rows) - the server's order.
+- Card invariants, whole file: the new base fails seeds 40 and 50; this branch fails 31, 40, 50. Seed 31 passes alone here and passed on
+  the base's one whole-file run: not shown to be the base's, so treat it as possibly this branch's until someone bisects it.
 
 ## Left (not done here)
 - `withMine` (his line drawn before the server answers, cards greyed by a one-second clock): a line's answer does not carry its rows yet -
@@ -37,4 +42,5 @@ review's -1,300.
 - The second press implementation (`ReviewDecision.decide` vs `ActionCard.decide`) and its local `setSent` / `setMark` after the answer.
 - "It never finished." (`chatStream.ended`), `taskDetail`'s `fresh` / `painted` / `unmoved` freshness, the task read's own `rev`.
 - No test that every served pending row renders exactly one lit button (needs the task page mounted with real card fixtures).
-- No before/after recording: `website/browser/recorder.mjs` was not run.
+- "It never finished." was left on purpose: deleting the page's guess changes what he sees for a call that died, and the server does not
+  say it yet - his call first.

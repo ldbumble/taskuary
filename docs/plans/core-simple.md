@@ -2,7 +2,7 @@
 
 The owner's ruling, 2026-12-09: "It says things but doesn't do them. It says duplicate things. It says it can't do something but it can.
 For approval to delete something it asks 20 times." - "we should never ever have that ... that's bad design." - "yes remove all of it."
-Branch `core-simple`, on `origin/merge-1209`. The independent spec is [core-simple-spec.md](core-simple-spec.md).
+
 ## What was deleted
 
 Taskuary ran the agent's turn from outside it. That second system is gone, on every road (an AI card over ACP, Claude and Codex CLI):
@@ -54,8 +54,7 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
 - **One hold, every road**: `agenttools.deciding` / `wait_turn` / `at_once`, called by the tool door (`agenttools.call`: MCP, relayed
   MCP, the API card's harness), the ACP permission (`gate.answerer`) and the CLI hook (`hooks.browser`). No road has its own adapter.
 - **One wake**: `general.wake_on_press`, from `verdicts._row_ended`, only once no card of the task waits. **One end**: `turnend.file` -> `{end: needs_him | done, ...}`.
-- **One answer**: `{done | not_done + next, review, batch, results[]}`; nothing beside them longer than 80 characters.
-- **Bulk**: `items` on typed connector tools, `run_system`, `propose` (any kind, `command` included) -> `bulkcard`, one press.
+- **One answer** ([the spec](core-simple-spec.md)): `{done | not_done + next, review, batch, results[]}`; nothing beside them longer than 80 characters. Bulk `items` -> `bulkcard`, one press.
 
 ## Tests
 

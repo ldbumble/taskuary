@@ -1,5 +1,4 @@
 # fix-owed: a reply owed is a fact, a ref finds its task, a held line reads held
-
 Branch `fix-owed` on `origin/walk-1210`, 2026-12-10. Three findings, each a test that failed on the old code. Nothing an agent is told
 grew; `tests/contract` and the locked rules are untouched. Package: 7 files, +60 / -45 (**+15**: the search's ref read and a test helper).
 

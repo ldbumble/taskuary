@@ -47,7 +47,9 @@ export const agentPhase = ({ session, run, transcript, report, conversation, fin
   if (finished) return AGENT.finished;
   if (FROM_STATE[state]) return FROM_STATE[state];
   if (report) return AGENT.saved;
-  if (transcript) return AGENT.stopped;
+  // ...a run that left a transcript and no word of a failure or a Stop is over (the owner's ruling, 2026-12-09: no "left without finishing"
+  // read off a turn that ended): stopped is the server's word for a real failure or his Stop (FROM_STATE), never the page's guess
+  if (transcript) return AGENT.finished;
   // General work keeps its record in the conversation, not in a pty. Its provider session ends
   // with the answer, and the card then read as never started over a chat full of work (owner, 2026-09-07).
   if (conversation) return AGENT.saved;

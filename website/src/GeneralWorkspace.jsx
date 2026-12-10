@@ -20,7 +20,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, onYouTurn, askedFirst, runsOf, answerOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -41,10 +41,10 @@ import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
-import PublishedPages, { FileDialog } from "./PublishedPages.jsx";
+import PublishedPages from "./PublishedPages.jsx";
 import FolderFiles from "./FolderFiles.jsx";
 import { Attachments } from "./Attachments.jsx";
-import { carried, forTurn, outputRefs, outputRow } from "./taskOutputs.js";
+import { carried, forTurn } from "./taskOutputs.js";
 import TurnFiles from "./TurnFiles.jsx";
 import CopyCorner from "./CopyCorner.jsx";
 import { SessionPane, TerminalPane } from "./TerminalView.jsx";
@@ -88,43 +88,10 @@ const textOf = (message) => (message?.content || []).filter((p) => p.type === "t
 // wore the concierge's name.
 const AgentNameCtx = React.createContext("Taskuary");
 
-// A FILE THE ANSWER NAMES IS A FILE YOU CAN OPEN (taskOutputs.js): Codex's citation marker, a link or a path into this task's
-// outputs folder comes out of the words and sits under them with Preview and Download. A Codex answer printed the raw marker, and
-// asked to send the workbook it wrote a link to an /outputs/ address the server never had - a 404 (outputs.py).
+// THE TASK'S OUTPUTS, for the turns that made them (taskOutputs.js): its files listed, and each file's versions
 const OutputsCtx = React.createContext(null);
 // ...each turn's own: the version of a file IT made, where a later turn changed it (taskOutputs.forTurn, the owner 2026-11-07)
 const useTurnOutputs = (id) => { const at = React.useContext(OutputsCtx); return at && { ...at, listed: forTurn(at.listed, at.versions, id) }; };
-// ...and a file NAMED in the words - `Report.csv` - opens over the chat at a press (FileDialog): the names are marked once drawn
-const nameOf = (s) => String(s || "").trim().replace(/^.*[\\/]/, "");
-export const isOutputsFolder = (s, tid) => new RegExp(`outputs[\\\\/]TQ-0*${Number(tid)}[\\\\/]?$`, "i").test(String(s || "").trim());
-const SaidText = ({ text, mid }) => {
-  const at = useTurnOutputs(mid);
-  const box = React.useRef(null), [viewing, setViewing] = useState(null);
-  const listed = at?.listed || [];
-  const fileNamed = (el) => { const n = nameOf(el?.textContent); return n ? listed.find((f) => f.name === n || nameOf(f.path) === n) : null; };
-  useEffect(() => {
-    box.current?.querySelectorAll("code").forEach((c) => {
-      if (fileNamed(c)) c.setAttribute("data-tq-file-link", ""); else c.removeAttribute("data-tq-file-link");
-      // ...and THIS TASK'S OUTPUTS FOLDER, named as a path, opens on this computer at a press (the owner, 2026-11-06: "can this be a link so
-      // i can open it on my machine?") - the server opens the folder it knows, never a path the page sends
-      if (at?.tid && isOutputsFolder(c.textContent, at.tid)) c.setAttribute("data-tq-folder-link", ""); else c.removeAttribute("data-tq-folder-link");
-    });
-  });
-  const open = (e) => {
-    const d = e.target.closest?.("code[data-tq-folder-link]");
-    if (d) { e.preventDefault(); api.post(`/api/task-outputs/${at.tid}/open`).catch(() => {}); return; }
-    const c = e.target.closest?.("code[data-tq-file-link]"), f = c && fileNamed(c); if (f) { e.preventDefault(); setViewing(f); } };
-  // an answer that was only its summary block is filed as the summary's "did" (general._file): the words are the turn, so they are drawn
-  // here and the summary's prose stays out (AgentSummary `answered`) - hiding them here too left the turn empty (2026-11-08 render)
-  const { text: said, files } = at ? outputRefs(text, at.tid, at.listed) : { text, files: [] };
-  const chat = React.useContext(ChatCtx);
-  return <>
-    {!!said && <div ref={box} onClick={open} data-tq-said=""><Md text={said} /></div>}
-    {/* ...in a chat the turn draws the files it made itself, once, inline (TurnFiles) */}
-    {!chat && files.map((f) => <PublishedPages key={f} pages={[outputRow(at.tid, f, at.listed)]} />)}
-    <FileDialog file={viewing} onClose={() => setViewing(null)} />
-  </>;
-};
 // ...AND WHAT CAME WITH IT (the owner, 2026-11-08: a screenshot and a voice note came in on WhatsApp, and the chat showed only the words): the
 // message's own files under its words, by the panel's one Attachments - a picture drawn small (a click opens it whole), a voice note a player
 // over its transcript (the words), any other file a chip that opens. Every channel's bubble alike (general.mail_row `mid`, `files`)
@@ -228,9 +195,7 @@ const StepFiles = ({ p }) => {
   return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
 const WorkCtx = React.createContext(null);
-// a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04); a turn that
-// ended in its summary keeps them folded above it. A turn with no summary - older ones, a CLI that wrote none, one that died - as ever
-// (pendingTurn.live)
+// a turn still running is ONE LINE, "Working on this…", its steps folded under it (the closeout-in-chat spec, 2026-11-04)
 // ...and a fold the owner opened stays open: the server's live message is `live-<sid>-<trace revision>` - a new id at every step - and the pane
 // itself mounts again when the owner comes back to the task. Kept by the turn, never by the message's id or the DOM
 const OPEN_FOLDS = new Set();
@@ -456,22 +421,18 @@ const useWaitClock = (on) => {
 // ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
 export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
-export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, owes = false, newest = false, skip = NONE }) => {
+export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards) - only those drawn, so a card held back splits no fold
   const marks = (t.cards || []).filter((c) => cards?.get(c.id)?.length), mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
   const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
-  const sum = t.summary, words = answerOf(t, base), copy = saidOf(t) || words;
+  const copy = saidOf(t);
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
   const skills = React.useContext(SkillNames), parts = useMemo(() => skillTurn(base, copy, skills, live), [base, copy, skills, live]);
-  const { parts: drawn, answer } = useMemo(() => foldShown(parts, words, live), [parts, words, live]);
+  const drawn = useMemo(() => foldShown(parts, "", live).parts, [parts, live]);
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
-  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !words && !t.fail && !marks.length && !ask && !asked?.length;
-  // ...and never under the turn's own open question (the audit, 2026-11-15: "What is your plate number?" in its words, then "For you to do:
-  // Tell me your plate number"): what it asks him IS what is left to him, said once. THE TURN'S OWN, KEPT (design round 5, I3): the list says
-  // which turns say it (`on_you`, conversation.left_on_him), settled once - it never leaves a turn for the next one
-  // ...AND WHAT IS LEFT ON HIM IS ITS BUTTON OR NOTHING (the owner, 2026-11-22: "For you to do:" prose goes) - the card, the bar or his box says it
+  const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !t.fail && !marks.length && !ask && !asked?.length;
   const again = React.useContext(AgainCtx), { stop: stopTries, setup: onSetup } = React.useContext(StopTriesCtx);
   // ...WHILE THE CLI COMPACTS ITS CONTEXT the turn at work says so (the owner, 2026-11-10: "show compacting like claude code does"): its newest
   // step is the compaction, not yet over
@@ -484,25 +445,21 @@ export const ConvTurn = ({ t, more, ran = 0, going, cards, name, ask = null, ask
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   const doing = live ? workingLine(parts, stepLabel, { starting: startPending(t), later: later && !t.opening, ask: React.useContext(WaitOnCtx), slow: React.useContext(SlowCtx), thinking: t.thinking || "", open, now }) : "";
-  const said = answer, body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
+  const body = React.useRef(null), wide = useKeptWidth(body, `turn:${t.id}`), slot = React.useContext(DotsSlot);
   if (quiet) return null;
-  const dots = live && newest && !!slot && !(drawn.at(-1)?.type === "card" && !said) && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+  const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}><i /><i /><i />{compacting
     ? <span data-tq-compacting="" style={{ marginLeft: 8, fontSize: 12.5 }}>Compacting…</span>
     : doing ? <span className="tq-aui-working-line" data-tq-working-line="" title={doing}>{doing}</span> : null}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
-  if (dots && unborn({ drawn, said, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
+  if (dots && unborn({ drawn, marks, ask, asked, t })) return <div data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state} data-tq-turn-unborn="" style={{ display: "contents" }}>{dots}</div>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div ref={body} className="tq-aui-agent-body" style={keptWidth(wide)}>
       <StepCtx.Provider value={step}><CardsCtx.Provider value={cards}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></CardsCtx.Provider></StepCtx.Provider>
-      {!!said && <SaidText text={said} mid={key} />}
-      {/* ...A TURN THAT COULD NOT FINISH, WORTH ANOTHER TRY (its summary's `retry`): one button, never "send any message on this task to try
-          again" (the 2026-11-18 walks) - pressed, it is his line "Try again." and the agent goes on */}
-      {owes && !live && sum?.retry && !!again && <div style={{ marginTop: 8 }}><AgainButton again={again} /></div>}
-      {/* ...and THE NEWEST TURN THAT FAILED carries the same one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
+      {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}
         {/* ...and while Taskuary tries it again by itself, its Cancel stands beside it - ONE line and one set of moves for the try, never a second
@@ -593,12 +550,9 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
-  // THE WORK'S CARD IS PART OF THE AGENT TURN THAT RAISED IT (the owner, 2026-11-13: "it's part of the agent turn or doesn't belong at all"): a
-  // row of the list like every card (chatlog._land_row), drawn where it stands and nowhere else
-  const placed = items.find((x) => (x.cards || []).some((c) => c.what === "land"))?.id || null;
   // ...every review the list places, in whatever state: a card is drawn where the list has it and nowhere else
   const listed = items.flatMap((x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []));
-  const stands = standing(items), owes = onYouTurn(items, { askAt, landAt: landing ? placed : null });
+  const stands = standing(items);
   // ...and what a card it draws carries - a post's picture, an email's attachment - is that card's alone, never a file of a turn again (carried)
   const owned = carried(listed.flatMap((c) => [...(c.row ? [c.row] : []), ...(c.rows || []), ...(c.post ? [c.post] : [])]));
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
@@ -634,7 +588,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <ConvTurn key={x.id} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null} onAnswer={onAnswer}
-      cards={cardsOf(x)} skip={owned} owes={x.id === owes} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
+      cards={cardsOf(x)} skip={owned} later={items.slice(0, i).some((y) => y.kind === "turn")} newest={!items.slice(i + 1).some((y) => y.kind === "turn")} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"} />;
     if (x.kind === "arrival") return <div key={x.id} className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} /></div>;
     if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;

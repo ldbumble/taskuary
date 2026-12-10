@@ -188,18 +188,8 @@ export const runsOf = (parts) => (parts || []).reduce((out, p) => {
   else out.push({ id: p.id, fold: true, parts: [p] });
   return out;
 }, []);
-// A TURN'S ANSWER IS WHAT THE AGENT SAID, OR WHAT IT SHOWED - NEVER BOTH (the owner, 2026-11-27: "it's either or to visualize or explain"):
-// where its own last words are empty (Codex ends on its tools; an opening only is no answer, general.read_summary) the answer filed is its
-// end_turn `did` - the record's summary, there for the rail and the phone - and a turn that showed a view or files would say what it showed
-// twice ("the availability view shows the two windows" under the view). The summary stands in for an answer only where nothing was shown
-export const VISUALS = ["view", "files"];
-// ...AND WHAT IT SAID IS ITS ROWS, each written once (chatlog.said_rest - one transcript, pass 4): the summary stands in only where it said nothing
-export const answerOf = (t, parts) => {
-  if ((parts || []).some((p) => VISUALS.includes(p.type) || (p.type === "said" && String(p.text || "").trim()))) return "";
-  const sum = t?.summary;
-  return sum ? [sum.about, sum.did].map((x) => String(x || "").trim()).filter(Boolean).join("\n\n") : "";
-};
-// ...and what he copies is all it said, its rows in their order
+// WHAT A TURN SAID IS ITS ROWS, each written once (chatlog.said_rest), where it said them: its last words are its answer, and nothing
+// stands in for them. What he copies is all it said, its rows in their order
 export const saidOf = (t) => (t?.steps || []).filter((s) => s.k === "said").map((s) => String(s.text || "").trim()).filter(Boolean).join("\n\n");
 // ONE FATE FOR A TABLE IN ITS WORDS, DECIDED ONCE (walk 32: a view drawn, then the same rows again as a markdown table under it; an eval's
 // frames, 2026-12-06: a table streamed in row by row, its frame growing as each came; the design judge, 2026-12-07: a table drawn as it streamed
@@ -557,8 +547,8 @@ const waited = (st, now) => { const s = now && st?.at ? Math.floor(now / 1000 - 
 // before any read (`mine`): a server turn still "starting" with its CLI up is a hand-over a beat from done (task chat, 2026-12-08: "Waiting for
 // the agent to start" stood under an answered question while its agent was already at work)
 // ...AND A TURN AT WORK THAT HAS DRAWN NOTHING YET - no words, step, card, question or failure - has no head of its own: its dots say it works
-export const unborn = ({ drawn = [], said = "", marks = [], ask = null, asked = null, t = {} } = {}) =>
-  !hasParts(drawn) && !said && !marks.length && !ask && !asked?.length && !t.fail;
+export const unborn = ({ drawn = [], marks = [], ask = null, asked = null, t = {} } = {}) =>
+  !hasParts(drawn) && !marks.length && !ask && !asked?.length && !t.fail;
 export const startPending = (t) => !!t?.opening || (t?.state === "starting" && !!t.mine);
 export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);
@@ -599,14 +589,6 @@ export const askTurn = (asking, items) => (asking?.turn && (items || []).some((x
 // turn writes it (the server's list leaves it out of the turn the same way, conversation.items)
 const words = (r) => String(r?.FinalText || r?.DraftText || "").trim();
 export const askedFirst = (asking, reviews = []) => !!asking && !(reviews || []).some((r) => isOpen(r) && (r.Kind === "slot" || ["draft_reply", "draft"].includes(r.Kind) && words(r)));
-// THE ONE TURN THAT OFFERS ITS TRY AGAIN (its summary's `retry`): the newest turn, at rest, with nothing of his under it (nothing new is drawn
-// above his line), and never one whose own ask, card or letters wait: those ARE the step. What a turn left on him ("For you to do") is not this
-// one's: each turn says its own, settled once by the list (conversation.left_on_him)
-export const onYouTurn = (items, { askAt = "", lettersAt = "", landAt = "" } = {}) => {
-  const xs = items || [], i = xs.map((x) => x.kind === "turn").lastIndexOf(true), t = xs[i];
-  if (!t || ["starting", "working"].includes(t.state) || xs.slice(i + 1).some((x) => x.kind !== "arrival")) return "";
-  return [askAt, lettersAt, landAt].includes(t.id) || (t.cards || []).some((c) => c.status === "pending") ? "" : t.id;
-};
 // ...what a turn at work waits on HIM for, in words: the step its session is stopped at, a sign-in, a question
 // ...(a question the agent asked before is no wait while it works: the recorded walk, 2026-11-12, read "Waiting for your answer" over a turn
 // already at work on his answer - only a step it is stopped at, or a sign-in on the page, holds a turn at work)

@@ -1,94 +1,11 @@
-// EACH TURN ENDS IN THREE PARTS (the closeout-in-chat spec, 2026-11-04): what this is about, what the agent did, and the next steps - the
-// drafts waiting on Send, the steps only the owner can take ("On you: …"), or "Nothing left to do here". Where the chat is the task's home the
-// drafts are their cards, inside Next steps (`next`, TaskPage's chat cards, so each draft is drawn once); elsewhere a
-// line each. An On you step's mark says whose it is, never a press.
-import { fate } from "./cardView.js";
 import React, { useEffect, useRef } from "react";
-import { Box, CircularProgress, IconButton, Tooltip, Typography } from "@mui/material";
+import { Box, CircularProgress, IconButton, Tooltip } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import SendIcon from "@mui/icons-material/ArrowUpward";
-import { hasReply, nextSteps, oneLine } from "./agentSummary.js";
-import { isCardReview } from "./actionCard.js";
 import { BOX_ATTACH } from "./questionsCard.js";
-import { Md } from "./md.jsx";
 import { MicButton } from "./ui.jsx";
-import { senderName } from "./personName.js";
 import { AttachRow, IMAGE_ACCEPT, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
-import { DIM, FAINT, INK } from "./theme.jsx";
 import { SuggestChips, useSuggest, useWordsOf } from "./SuggestChips.jsx";
-
-// ...a chatbot's answer, split into sections to read (the owner, 2026-11-05): a short bold heading over each, no rules, no boxes but the email's
-const HEAD = { display: "block", color: INK, fontSize: 13.5, fontWeight: 700, mt: 1.5, mb: 0.25 };
-const Head = ({ children, first }) => <Typography component="span" sx={{ ...HEAD, ...(first ? { mt: 0 } : {}) }}>{children}</Typography>;
-const LINE = { fontSize: 13.5, lineHeight: 1.55, color: INK, overflowWrap: "anywhere" };
-const who = (r) => senderName(r);
-
-const PARA = { ...LINE, mt: 1 };
-// A REGULAR CHAT (the owner, 2026-11-05: "it's just a chat with it summarizing in different paragraphs (short text as possible) this is the chat,
-// this is what i did about it and this is what i suggest" - "hate all the boxes ... no lines"): plain paragraphs, no rules, no boxes, no
-// "On you:" line - a step only the owner can take is its button, or not drawn (the owner, 2026-11-22)
-// NEXT STEPS HOLD THE REPLY (the owner, 2026-11-05: "next steps should be above or combined with suggested reply as that's the next steps.
-// meaning review the file then send it"): one head, what is on the owner first, then the draft with its Send
-const DraftHead = () => <Head>Next steps</Head>;
-
-// `lead`: what this turn SET UP for the owner's press, drawn as itself (a post, ActionCard) - it leads Next steps, the action section (the owner,
-// 2026-11-05: "Next steps is the action section"). `made`: the files the turn made, inline under What I did (TurnFiles). `kept`: the drafts this
-// turn wrote, as it wrote them (draft_snapshot)
-// `answered`: the turn has words of its own - they ARE the turn (the owner, 2026-11-08: "never show anything twice in a turn"), so the summary's
-// prose (About, What I did, On you) stays out and only what is drawn as a card is here: the files, the post, the drafts and their Send
-export default function AgentSummary({ summary, reviews = [], checklist = [], acts = [], cards = true, next = null, folded = false, lastAnswered = false,
-  kept = null, lead = null, made = null, turnId = null, answered = false }) {
-  if (!summary) return null;
-  const did = String(summary.did || "").trim(), about = String(summary.about || "").trim();
-  // ...a turn that is history keeps the draft it left, read-only: what was drafted and to whom, no Send (the owner, 2026-11-05)
-  // ...read from the draft itself (its id is all the turn keeps), with where it went since: sent, set aside, or still waiting
-  // ...a turn filed before it kept its draft's id: the NEWEST answered turn keeps the draft still waiting (the owner, 2026-11-05: "keep the draft on
-  // the original message")
-  const ids = summary.drafted ? summary.drafted.map((x) => x?.review)
-    : lastAnswered ? (reviews || []).filter((r) => r?.Status === "pending" && r.Kind !== "action" && r.Kind !== "slot").map((r) => r.ReviewId) : [];
-  // ...in the words THIS turn left (general.shown_history's `drafts_then`, the owner, 2026-11-05: "keep the original draft in that turn"): the
-  // agent rewrites one draft in place, and the review's own text is the newest turn's. A turn filed before that kept nothing reads the review
-  const drafted = ids.map((id) => {
-    const r = (reviews || []).find((x) => x.ReviewId === id), k = (kept || []).filter((x) => x?.review === id).at(-1);
-    return k ? { ...(r || {}), ReviewId: id, DraftText: k.text, FromName: k.to || r?.FromName, FromEmail: r?.FromEmail } : r;
-  }).filter((r) => r && String(r.DraftText || "").trim());
-  const Drafted = () => drafted.map((r) => <Box key={r.ReviewId} data-tq-drafted-then="" sx={{ mt: 1, px: 1.5, py: 1, borderLeft: "3px solid var(--tq-border, #dcd6ca)", color: DIM, fontSize: 13, lineHeight: 1.5 }}>
-    <Typography component="span" sx={{ display: "block", fontSize: 11.5, fontWeight: 700, color: FAINT, mb: 0.25 }}>
-      {["Drafted", who(r) && `to ${who(r)}`, fate(r)].filter(Boolean).join(" · ")}</Typography>
-    <Box sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 220, overflow: "auto" }}>{r.DraftText}</Box></Box>);
-  if (answered) return made || lead || next || (folded && drafted.length) ? (
-    <Box data-tq-summary="cards" className="tq-aui-summary">{made}{(lead || next) && <DraftHead />}{lead}
-      {next ? <Box sx={{ mt: 0.75 }}>{next}</Box> : null}{folded && <Drafted />}</Box>) : null;
-  // ...a nothing-new turn is its one line, folded or not: no heads, no Next steps, and the draft stays on the turn that wrote it (oneLine)
-  if (oneLine(summary)) return <>{<Box data-tq-summary="line" className="tq-aui-summary" sx={LINE}><Md text={did} /></Box>}{made}{lead}</>;
-  if (folded) return did || drafted.length ? (<>
-    {did && <Box component="details" data-tq-summary="folded" className="tq-aui-summary" sx={{ mt: 0.75 }}>
-      {/* ...one line: what it did, cut where the line ends - the whole of it a press away */}
-      <Box component="summary" title={did} sx={{ ...HEAD, mt: 0, cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", "&:hover": { color: INK } }}>
-        What I did<Box component="span" sx={{ fontWeight: 400, color: DIM, ml: 0.75 }}>{did.split("\n")[0]}</Box></Box>
-      <Box sx={{ ...LINE, color: DIM }}><Md text={did} /></Box>
-    </Box>}
-    {made}{lead}
-    <Drafted /></>) : made || lead ? <>{made}{lead}</> : null;
-  const { drafts, held: heldAll, nothing } = nextSteps({ summary, reviews, checklist, acts, cards });
-  const held = heldAll.filter((r) => !isCardReview(r));        // an act with its card (a post) leads Next steps - never "a step waits, below"
-  return (
-    <Box data-tq-summary="open" className="tq-aui-summary">
-      {!!about && <><Head first>What this is about</Head><Typography data-tq-summary-about="" sx={LINE}>{about}</Typography></>}
-      {!!did && <><Head first={!about}>What I did</Head><Box data-tq-summary-did="" sx={LINE}><Md text={did} /></Box></>}
-      {made}
-      {lead || (next && hasReply(reviews)) || (drafts.length && !next) || held.length || (nothing && !lead) ? <DraftHead /> : null}
-      {lead}
-      {/* ...what is left on him is its button or nothing (the owner, 2026-11-22): no "For you to do" line */}
-      {!!held.length && <Typography data-tq-summary-held={held.length} sx={LINE}>
-        {held.length === 1 ? "One step waits for your Approve, below." : `${held.length} steps wait for your Approve, below.`}</Typography>}
-      {!next && drafts.map((r) => <Typography key={r.ReviewId} data-tq-summary-draft={r.ReviewId} sx={LINE}>
-        {who(r) ? `A reply to ${who(r)} is drafted and waits for your Send.` : "A reply is drafted and waits for your Send."}</Typography>)}
-      {next ? <Box sx={{ mt: 0.75 }}>{next}</Box> : null}
-      {nothing && !lead && <Typography data-tq-nothing-left="" sx={{ ...LINE, color: DIM }}>Nothing left to do here.</Typography>}
-    </Box>
-  );
-}
 
 // ONE BOX, ONE COMPONENT (the owner, 2026-11-06: "you moved the attached thing to the same line but you removed mic and attach icons???" - the
 // coding chat's box was a form of its own with a bare textarea). Every prompt box is this: left to right the paperclip, the chips (what it came

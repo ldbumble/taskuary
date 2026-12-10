@@ -29,7 +29,7 @@ const SAMPLER = () => {
     // ...a beat the page could not paint is a STALL, said as one - never read as everything flickering at once
     if (w.last && t - w.last > 300) w.stalls.push([w.last, t]);
     w.last = t;
-    for (const el of document.querySelectorAll("button, [role=alert], [data-tq-task-page] [class*=card], [data-tq-summary], [data-tq-row], [data-tq-line-failed], [data-tq-act]")) {
+    for (const el of document.querySelectorAll("button, [role=alert], [data-tq-task-page] [class*=card], [data-tq-row], [data-tq-line-failed], [data-tq-act]")) {
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
       const lb = label(el); if (!lb.trim()) continue;
@@ -41,7 +41,7 @@ const SAMPLER = () => {
       w.seen.set(id, s);
     }
     for (const [id, s] of w.seen) if (s.open && !here.has(id)) s.open = false;      // ...gone only where a sample SAW it gone
-    for (const [k, n] of texts) if (n > 1 && /\[data-tq-(act|row|summary)\]|alert|card/.test(k)) w.twice.set(k, Math.max(n, w.twice.get(k) || 0));
+    for (const [k, n] of texts) if (n > 1 && /\[data-tq-(act|row)\]|alert|card/.test(k)) w.twice.set(k, Math.max(n, w.twice.get(k) || 0));
     const vp = document.querySelector("[data-tq-task-page] .tq-aui-viewport");
     if (vp && vp.scrollTop !== w.vpTop) { w.vpTop = vp.scrollTop; w.scrolledAt = performance.now(); }
     if (vp && vp.innerText.trim().length < 20) w.blank.push(t);

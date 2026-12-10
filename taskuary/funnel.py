@@ -964,7 +964,7 @@ def agent_found(store, tid) -> str:
     """What the agent that worked this task said it found - the AGENT REPORT's summary line - so the
     assistant can say 'the agent looked; here is what it found' before asking for the yes."""
     if not tid: return ''
-    rep = next((c for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith((*REPORTS, 'HANDOVER NOTE'))), None)
+    rep = store.last_comment_of(tid, (*REPORTS, 'HANDOVER NOTE'))
     if not rep: return ''
     m = _REPORT_SUMMARY.search(rep['Body'])
     return _short(m.group(1) if m else rep['Body'].split('\n', 1)[-1], 300)

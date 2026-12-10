@@ -803,3 +803,45 @@ def test_a_held_card_call_lets_go_when_its_session_ends_and_the_card_stays():
         t.join(10)
     assert not t.is_alive() and got['ok'] and 'came_of_it' not in got, got
     assert s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'the card stands for his press'
+
+
+CARDS = {      # ...every kind of card an agent raises, by the call that raises it
+    'email': ('propose', {'kind': 'email', 'to': 'erin@northwind.example', 'subject': 'The ledger portal', 'text': 'It is live. Alex'}),
+    'versions': ('propose', {'kind': 'email', 'to': 'gail@northwind.example', 'subject': 'Tuesday', 'versions': [{'label': 'Yes', 'text': 'Yes, Tuesday works. Alex'}, {'label': 'No', 'text': 'Not this week. Alex'}]}),
+    'networks': ('propose', {'kind': 'post', 'networks': ['linkedin', 'x'], 'text': 'The ledger portal is live.'}),
+    'items': ('propose_email', {'items': emails(3)}),
+    'question': ('ask_owner', {'questions': [{'question': 'Which account do the payouts go to?'}]}),
+}
+def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_every_card_kind_holder_and_road():
+    """THE TURN'S STATE IS ONE FACT THE SERVER SENDS (locked rules 3 and 6; the owner's 8-move replay, 2026-12-09: dots and a running clock drawn
+    under a card that waited for his press). Whatever card the agent raised and on whatever road its agent runs, while a call waits at it the
+    chat is sent needs-him - no turn at work, no clock - as its turn's row says (turnend.hold): whether the call is held by this process or by
+    another (the row written, no waiter here - read off this process's threads, it was sent working)."""
+    from taskuary import presswait, terminal as term
+    for road in ('claude', 'codex', 'opencode'):
+        for kind, (tool, args) in CARDS.items():
+            for here in (True, False):
+                s, tid = world()
+                sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s,
+                                       started=time.time(), cli=road)
+                chatlog.put(s, tid, 'line', 'l:1', {'text': 'Let them know it is live'})
+                chatlog.step(s, tid, 'run1', 'c1', {'k': 'said', 'text': 'Setting it up.'})
+                post = lambda: c.post(f'/api/mcp?task={tid}', headers=hdr(tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                                                                                       'params': {'name': tool, 'arguments': args}})
+                t = None
+                with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess} if here else {}, clear=True), \
+                        mock.patch.object(presswait, 'HOLD_MAX', None):
+                    if here: (t := threading.Thread(target=post, daemon=True)).start()
+                    else: post()
+                    rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
+                    assert rv, (road, kind)
+                    if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
+                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.task_held(s, tid), 'held by another process'
+                    with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
+                        d = chatlog.serve(s, tid)
+                        turns = [x.get('state') for x in d['items'] if x['kind'] == 'turn']
+                        assert not d['working'] and not d['started'] and turns[-1] == chatlog.WAITS and not set(turns) & set(chatlog.LIVE), \
+                            (road, kind, 'here' if here else 'another process', d['working'], turns)
+                    sess.alive = False
+                    if t: t.join(10)
+                assert not (t and t.is_alive()), (road, kind)

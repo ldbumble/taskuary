@@ -25,6 +25,10 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_STEER_ECHO=1  ...and echoes the steered words back as a user_message_chunk before it answers the steer
   FAKE_ACP_STEER_HOLD=1  ...and the turn goes on after a steer, as a real one at a tool does: only session/cancel ends it; `said`: it
                          says a word after taking the steer in, then goes on
+  FAKE_ACP_STEPS=<n>     a turn of n tool calls, each call's rawInput `heard`: every word said to it so far. After its first call it waits (up to
+                         10 s) for words to come in mid-turn, read at its next call - by `_session/steering` (FAKE_ACP_STEER) or, with
+                         FAKE_ACP_JOIN=1, by a session/prompt sent while it runs (OpenCode's road: no steering advertised; the prompt joins the
+                         running loop, read at its next step, and is answered when that loop ends). session/cancel ends it, said in its answer
   FAKE_ACP_STOP=<reason> every turn ends with that stopReason (refusal, max_tokens, max_turn_requests), as an adapter's PromptResponse says it
   FAKE_ACP_USAGE=1       each turn's answer carries its usage and _meta.quota, as both adapters' PromptResponses do
   FAKE_ACP_MODELS=<a,b>  the model values it offers (default opus,sonnet)
@@ -54,7 +58,9 @@ STARTS = 0                        # how many turns this one process has served: 
 RESUMED = ''                      # the session it was resumed into, said back in its answer
 
 
-def send(msg): sys.stdout.write(json.dumps(msg) + '\n'); sys.stdout.flush()
+_OUT = __import__('threading').Lock()
+def send(msg):
+    with _OUT: sys.stdout.write(json.dumps(msg) + '\n'); sys.stdout.flush()
 def reply(i, result): send({'jsonrpc': '2.0', 'id': i, 'result': result})
 def note(method, params): send({'jsonrpc': '2.0', 'method': method, 'params': params})
 
@@ -95,6 +101,27 @@ def options():
                                 'options': [{'value': v, 'name': v} for v in vals]}
     return [sel('mode', 'mode', MODES), sel('model', 'model', (os.environ.get('FAKE_ACP_MODELS') or 'opus,sonnet').split(',')),
             sel('effort', 'thought_level', ['low', 'high'])]
+
+
+_STEPS = {}                       # the turn of FAKE_ACP_STEPS at work: its prompt's id, the words it heard, prompts that joined it, cancelled
+def steps_turn(mid, said):
+    import threading, time
+    _STEPS.update(mid=mid, heard=[said], joined=[], cancelled=False, came=threading.Event())
+    def run():
+        n = int(os.environ['FAKE_ACP_STEPS'])
+        for i in range(1, n + 1):
+            if _STEPS['cancelled']: break
+            update('tool_call', toolCallId=f'step_{i}', title=f'step {i}', kind='execute', status='in_progress', rawInput={'heard': list(_STEPS['heard'])})
+            time.sleep(0.05)   # the sleep is the point: the call's own work
+            update('tool_call_update', toolCallId=f'step_{i}', status='cancelled' if _STEPS['cancelled'] else 'completed')
+            if i == 1: _STEPS['came'].wait(10)
+        update('agent_message_chunk', content={'type': 'text', 'text': f"calls done; heard: {' | '.join(_STEPS['heard'])}" + (' [cancelled]' if _STEPS['cancelled'] else '')})
+        done = {'stopReason': 'cancelled' if _STEPS['cancelled'] else 'end_turn'}
+        for j in [mid, *_STEPS['joined']]: reply(j, done)
+        _STEPS.clear()
+    threading.Thread(target=run, daemon=True).start()
+def steps_hear(words):
+    _STEPS['heard'].append(words); _STEPS['came'].set()
 
 
 if os.environ.get('FAKE_ACP_SPAWN'): __import__('time').sleep(float(os.environ['FAKE_ACP_SPAWN']))   # the sleep is the point: a stand-in adapter that is slow to start, as long as the test asked
@@ -154,6 +181,15 @@ for line in sys.stdin:
     elif method == 'session/set_config_option':
         SET[msg['params']['configId']] = msg['params']['value']
         reply(mid, {'configOptions': options()})
+    elif method == 'session/prompt' and os.environ.get('FAKE_ACP_STEPS'):
+        said = ' '.join(str(b.get('text') or '') for b in msg['params'].get('prompt') or [])
+        if _STEPS and os.environ.get('FAKE_ACP_JOIN') == '1': _STEPS['joined'].append(mid); steps_hear(said)
+        else: STARTS += 1; steps_turn(mid, said)
+    elif method == '_session/steering' and os.environ.get('FAKE_ACP_STEPS') and os.environ.get('FAKE_ACP_STEER') == '1':
+        if not _STEPS: reply(mid, {'outcome': 'promptRequired', 'reason': 'noRunningTurn'}); continue
+        steps_hear(' '.join(str(b.get('text') or '') for b in msg['params'].get('prompt') or [])); reply(mid, {'outcome': 'injected'})
+    elif method == 'session/cancel' and _STEPS:
+        _STEPS['cancelled'] = True; _STEPS['came'].set()
     elif method == 'session/prompt':
         STARTS += 1
         if os.environ.get('FAKE_ACP_THINK'): __import__('time').sleep(float(os.environ['FAKE_ACP_THINK']))   # the sleep is the point: the stand-in model's thinking time, set by the test

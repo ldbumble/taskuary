@@ -143,11 +143,13 @@ def test_the_owner_must_answer_after_them_in_the_dm():
     _mine(s, 'slack:dm'); mid = _dm(s, 'slack:dm', 'Ray Colton')
     assert senders.known(s, _msg('Ray Colton', 'slack:dm'), exclude_mid=mid)[0]
 
-def test_vouching_trusts_only_the_task_s_opener():
+def test_vouching_trusts_everyone_who_wrote_on_the_task_and_no_one_else():
+    # the owner, 2026-12-09: "i click it and then it comes back again" - the press is his yes to every person on the task so far, not its opener alone
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'slack'}, 'r')
     _line(s, 'slack:g', 'U1', tid=t); _line(s, 'slack:g', 'U2', tid=t)
     origin.raise_to(s, t, 'trusted', 'owner')
-    assert s.trusted_sender('slack', 'u1') and not s.trusted_sender('slack', 'u2')
+    _line(s, 'slack:g', 'U3', tid=t)
+    assert s.trusted_sender('slack', 'u1') and s.trusted_sender('slack', 'u2') and not s.trusted_sender('slack', 'u3')
 
 def _rows(s, ch): return s._rows(f"SELECT FromName, FromEmail, MailMetaJson FROM message WHERE Channel='{ch}' ORDER BY MessageId")
 def _is_dm(r): return '"dm": true' in (r['MailMetaJson'] or '')

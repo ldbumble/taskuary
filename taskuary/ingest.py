@@ -1340,10 +1340,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             # - anything else that is real work queues as needs-you, for you to route
             # ...an invite's answer is not an email: its row's Accept, Decline and Propose a new time draft it (calwrite.draft)
             if f['kind'] == 'reply' and not intent.get('invite'):
-                rid = store.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
-                                                  'Reason': f"needs a reply: {intent.get('why') or 'question for you'}"
-                                                            + (f' · {unsendable}' if unsendable else '')})
-                starts.append((reply_to_agent, store, tid, rid, msg))
+                starts.append((reply_to_agent, store, tid, owe_reply(store, tid, mid, intent.get('why'), unsendable), msg))
             elif f['kind'] == 'reply' and (job := invite_agent(store, tid, msg, mid)): starts.append((_auto_general, store, tid, job))
             # Almost everything a keyboard can do goes to the agent - the owner's rule (2026-08-27,
             # restated 2026-08-29): it does what it is supposed to, or says "nothing to do here" and
@@ -1895,9 +1892,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
             and not is_aside(v) and not store.pending_review(tid) and not agent_drafts(store, tid, went)):
         # a fresh question on an existing task is reply-needed there: one pending review for
         # this message, whatever the channel can carry (PW-043) - the agent's to write (reply_to_agent)
-        unsendable = send_block(store, msg.get('channel'))
-        owed = store.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
-                                 'Reason': f"needs a reply: {v.get('why') or 'question for you'}" + (f' · {unsendable}' if unsendable else '')})
+        owed = owe_reply(store, tid, mid, v.get('why'), send_block(store, msg.get('channel')))
     if owed: _spawn(reply_to_agent, store, tid, owed, {**msg, 'message_id': mid})
     # the classic round trip: the agent asked something, the hub asked the person, and
     # THIS is their answer arriving on the same thread. With answer_to_agent=auto it is
@@ -2732,6 +2727,12 @@ def invite_agent(store, tid, msg: dict, mid) -> str:
 _HANDING = threading.Lock()         # one hand-over at a time: two mails of one poll each found no agent on the task and each set one going
 
 
+def owe_reply(store, tid, mid, why, unsendable: str = '') -> int:
+    "The reply triage owes message `mid` on task `tid`, as a card no one has written yet (store.add_review, the one card creator): its id."
+    return store.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage',
+                             'Reason': f"needs a reply: {why or 'question for you'}" + (f' · {unsendable}' if unsendable else '')})
+
+
 def reply_to_agent(store, tid, rid, msg: dict = None) -> bool:
     """A REPLY OWED IS THE TASK'S AGENT'S TO WRITE, FROM THE MOMENT IT ARRIVES (the owner, 2026-11-10: "no more triage creates draft.
     agent should be doing it" ... "as it arrives of course"). A tool-less writer used to draft every reply at arrival in one model call
@@ -3534,7 +3535,12 @@ def _spawn(fn, *args, **kw):
     # ...and so is an input handed to a chat agent, from the hand-over until its pass is through - the burst it waits for
     # (PASS_GATHER), the idled agent it starts again - as a typed line is from the press (the owner, 2026-11-13: "it's like typing")
     # ...a coding agent's too (the owner, 2026-12-03: his Trust handed a coding task its mail and nothing said it was starting for five seconds)
-    if fn is _auto_general: turnend.start(args[0], args[1])
+    if fn in (_auto_general, _auto_code):
+        turnend.start(args[0], args[1])
+        if fn is _auto_code:        # ...let go once its session has the turn, or it did not start (_auto_general's own start lets go in it)
+            def fn(*a, _f=fn, **k):
+                try: _f(*a, **k)
+                finally: turnend.unstart(a[0], a[1])
     elif fn in (_pass_general, _pass_coding, _replan_pass):
         from . import chatlog
         chatlog.came_in(args[0], args[1])        # ...under what came in: the message stands in the chat, its turn starting under it
@@ -3719,9 +3725,9 @@ def hand_unheard(store, tid, actor: str = 'router') -> str:
     if m := next((m for m in reversed(news) if not is_ours(m)), None) or (news[-1] if news else None):
         msg = _row_msg(m)
         if thread_moved(store, tid, msg, m['MessageId'], None, actor, own=is_ours(m), vouched=True): return 'handed'
+    # ...his kept lines go in NOW, by the road the waiting room's clock takes them (waitroom.hand) - never left to a later tick with nothing started
     worked = live_agent(store, tid) or general.history(store, tid) or store.last_transcript(tid)
-    if worked and general.waiting_lines(store, tid): waitroom.later(store, 0.2); return 'handed'
-    return ''
+    return 'handed' if worked and general.waiting_lines(store, tid) and waitroom.hand(store, tid) else ''
 
 
 def _start_general(store, tid, brief: str = None) -> bool | None:

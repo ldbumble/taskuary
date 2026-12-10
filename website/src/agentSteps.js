@@ -13,6 +13,7 @@ import { forScreen } from "./agentMarkers.js";
 import { plural } from "./timeWords.js";
 import stepKinds from "../../taskuary/stepkinds.json" with { type: "json" };
 import ownTools from "../../taskuary/owntools.json" with { type: "json" };
+import proposeKinds from "../../taskuary/proposekinds.json" with { type: "json" };
 import { forOwner, notDoneOf } from "./stepWhy.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
@@ -320,6 +321,7 @@ const TOOLS = {
   plan: ["todowrite", "updateplan", "plan", "todoread"],
   sync: ["syncmessages"],
 };
+const PROPOSED = proposeKinds.kinds;
 const SHOWN = { table: "a table", chart: "a chart", checklist: "a checklist", list: "a list", steps: "the steps", stats: "the figures" };
 const asked = (w) => (w ? ` for ${quoted(w)}` : ""), asking = (w) => (w ? ` for "${clip(w, 60)}"` : "");
 const OWN = {
@@ -348,13 +350,12 @@ const OWN = {
   replynotneeded: () => ({ kind: "plan", summary: "Marked the reply as not needed" }),
   signform: () => ({ kind: "edit", summary: "Filled in and signed a form" }),
   drawimage: () => ({ kind: "edit", summary: "Drew a picture" }),
-  // ...a post by the network's own card title ("X (Twitter)" is X), the catalogue's - never a second list of names here
-  propose: (a) => { const k = a.kind || (a.network ? "post" : "");
-    if (k === "reply") return { kind: "edit", summary: "Drafted a reply" };
-    if (k === "email") return { kind: "edit", summary: "Drafted an email" };
-    if (k !== "post") return { kind: "plan", summary: "Asked for your yes" };
-    const w = String(a.network || "").trim(), card = CATALOGUE.find((c) => c.type === w.toLowerCase()), n = card ? card.title.replace(/\s*\(.*\)\s*$/, "") : clip(w, 30);
-    return { kind: "edit", summary: n ? `Drafted a post for ${n}` : "Drafted a post" }; },
+  // ...by its kind's own step line in propose's one registry (proposekinds.json - the owner, 2026-12-09: a reply card read "Asked for your
+  // yes"); a post by the network's own card title ("X (Twitter)" is X), the catalogue's - never a second list of names here
+  propose: (a) => { const k = PROPOSED[a.kind || (a.network ? "post" : "")], w = String(a.network || "").trim(),
+      card = CATALOGUE.find((c) => c.type === w.toLowerCase()), n = card ? card.title.replace(/\s*\(.*\)\s*$/, "") : clip(w, 30);
+    if (!k) return { kind: "plan", summary: "Set up a card for you" };
+    return { kind: k.step.startsWith("Drafted") ? "edit" : "plan", summary: k === PROPOSED.post && n ? `${k.step} for ${n}` : k.step }; },
   // ...a view by what it shows - its own title, the file it put up, its kind - never "a view" (the walk, 2026-11-17: "Showing you a view")
   show: (a) => { const el = a.elements?.[a.root] || {}, t = a.title || el.props?.title, fs = [a.files || []].flat().filter(Boolean);
     return { kind: "plan", summary: t ? `Showed you ${quoted(t)}` : fs.length ? `Showed you ${baseName(fs[0])}${fs.length > 1 ? `, and ${fs.length - 1} more` : ""}`

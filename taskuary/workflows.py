@@ -89,14 +89,11 @@ def uses_skill(store) -> dict:
 
 def definition(store, src) -> dict:
     """The workflow as data (PW-203), read from the source it has always been stored on."""
+    from . import flow
     cfg = cfg_of(src); sid = src.get('SourceId') if isinstance(src, dict) else None
-    # a saved flow that is one agent step carries its words on that step (flow.steps_of), not on the config. ...BEHIND OTHER STEPS ITS OWN WIN, as
-    # its run reads them (flow.agent_brief) and a change card saves them (a real-data replay, 2026-12-09: a card showed "Skill: old -> new" on such
-    # a routine, the press saved it on the step, and the routine read back still said the skill kept on the routine itself)
-    lone = cfg['flow'][-1] if isinstance(cfg.get('flow'), list) and cfg['flow'] and isinstance(cfg['flow'][-1], dict) else {}
-    if lone.get('kind') == 'agent':
-        first, then = (lone, cfg) if len(cfg['flow']) > 1 else (cfg, lone)
-        cfg = {**cfg, 'prompt': first.get('prompt') or then.get('prompt'), 'skill': first.get('skill') or then.get('skill')}
+    # ...its words and skill as its run reads them (flow.held; a real-data replay, 2026-12-09: a card showed "Skill: old -> new" on a routine of
+    # steps, the press saved it on the step, and the routine read back still said the skill kept on the routine itself)
+    if isinstance(cfg.get('flow'), list) and (a := flow.held(cfg)[-1:]) and a[0].get('kind') == 'agent': cfg = {**cfg, 'prompt': a[0]['prompt'], 'skill': a[0]['skill']}
     skill = str(cfg.get('skill') or '').strip().lstrip('/')
     steps = skill_text(cfg, skill)
     return {'source_id': sid, 'type': cfg.get('type'), 'title': cfg.get('title') or (src.get('Address') if isinstance(src, dict) else '') or '',
@@ -420,7 +417,7 @@ def change_of(store, tid: int, p: dict) -> tuple:
     p = {**p, 'title': p.get('rename')}
     cfg = cfg_of(src)
     if not is_workflow(src): return setup_change(src, cfg, p)             # ...a report or a dashboard: its own fields, the same one card and save
-    was, new = flow.steps_of(cfg), p.get('flow')
+    was, new = flow.held(cfg), p.get('flow')
     # ...and its clock and its name, beside or without its steps: one card, one save (save - the editor's own)
     patch = {k: p[k] for k in (*CLOCK, 'title', 'goal', 'done_when') if p.get(k) not in (None, '')}
     # ...AND WHAT ELSE IT IS SAVED WITH (the owner, 2026-11-26: a routine rewritten for his press still said "browser on" and a goal "for manual
@@ -436,13 +433,11 @@ def change_of(store, tid: int, p: dict) -> tuple:
     if patch:
         from .reports import schedule_error
         if (why := schedule_error({**{k: None for k in CLOCK}, **patch} if set(patch) & set(CLOCK) else {**cfg, **patch})): return {}, f'that schedule does not hold: {why}'
-    # ...a lone agent step changed from the routine's own words and skill, as a run reads them (definition) - never a stale copy on its step
-    base = was if flow.is_flow(cfg) else [{**was[0], 'prompt': cfg.get('prompt') or was[0].get('prompt') or '', 'skill': cfg.get('skill') or was[0].get('skill') or ''}]
     if new is None and str(p.get('prompt') or '').strip():
-        agent = [i for i, x in enumerate(base) if x.get('kind') == 'agent']
+        agent = [i for i, x in enumerate(was) if x.get('kind') == 'agent']
         if len(agent) != 1: return {}, "this routine has no one agent step to give new instructions to - send `flow`, its steps whole"
-        new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(base)]
-    if new is None and (patch or uses): new = base                          # ...its clock, its name or its skill alone
+        new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(was)]
+    if new is None and (patch or uses): new = was                          # ...its clock, its name or its skill alone
     if uses and uses != had and isinstance(new, list):
         agent = [i for i, x in enumerate(new) if isinstance(x, dict) and x.get('kind') == 'agent']
         if len(agent) != 1: return {}, 'this routine has no one agent step to use a skill - send `flow`, its steps whole, the skill on the step that uses it'

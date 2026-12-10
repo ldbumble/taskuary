@@ -1255,6 +1255,24 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
     SKILL_MD = ('---\nname: renewal-uplift\ndescription: Answer a vendor asking for a renewal uplift. Use when a renewal notice names a price rise.\n---\n'
                 '# Renewal uplift\n\nCompare the uplift with last year, then answer with the number we accept.\n')
 
+    def test_every_kind_told_is_one_the_tool_takes_and_every_kind_it_takes_is_told(self):
+        """A replay, 2026-12-09: the guide's `propose` topic, written apart from the tool, still described a `skill` kind the tool refused. The
+        description, the guide and the schema are all read off agenttools.KINDS: what they name is what a call is accepted with."""
+        import re
+        from taskuary import guides
+        listed = {t['name']: t for t in rpc(self.tid, 'tools/list').json()['result']['tools']}
+        desc, enum = listed['propose']['description'], listed['propose']['inputSchema']['properties']['kind']['enum']
+        self.assertEqual(enum, list(agenttools.KINDS))
+        self.assertIn(agenttools.said_kinds(), desc)
+        guided = re.findall(r'^- (\w+):', guides.read('propose'), re.M)
+        self.assertTrue(guided); self.assertLessEqual(set(guided), set(agenttools.KINDS))
+        self.assertLessEqual(set(agenttools.USES) | set(agenttools.BY_KIND['propose']) | set(agenttools.NOT_DRAWN), set(agenttools.KINDS))
+        for k in [*guided, *enum]:                    # ...each one named is a kind the call takes: never "is not one of"
+            said, _ = tool(self.tid, 'propose', kind=k)
+            self.assertNotIn('is not one of', said, k)
+        said, err = tool(self.tid, 'propose', kind='skill', text='x')
+        self.assertTrue(err); self.assertIn('is not one of', said)
+
     def test_a_skill_is_no_card_the_work_keeps_it(self):
         """Skills learn from the work by themselves (skill_learn.py, the owner 2026-12-03): no agent raises one for his press - a call for one is
         answered with the kinds there are, and nothing waits on him."""
@@ -1311,6 +1329,33 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         tool(self.tid, 'propose', kind='post', network='x', text='Three tools, compared.', picture='tools-compared.png')
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]): got = {o['name']: o for o in server._assistant_payload(self.tid)['outputs']}
         self.assertEqual(set(got), {'notes.txt', 'drafts.md'}, "the card's picture is the card's alone"); self.assertFalse([n for n, o in got.items() if 'after' in o])
+
+    def test_a_revised_draft_of_a_send_shown_as_a_file_is_refused_with_the_propose_call_that_makes_it_its_card(self):
+        """A replay, 2026-12-09: after his no on a post, its agent wrote the revised post into a file and handed it over with `show` - nothing he
+        could press. A file whose words are mostly a send card's is that card's draft: not shown, and its agent is answered with the call."""
+        words = 'Three tools, compared side by side: what each costs, what each does well, and which one we picked for the team.'
+        tool(self.tid, 'propose', kind='post', network='linkedin', text=words, media='tools-compared.png')
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'post-v2.md').write_text('# LinkedIn post, revised\n\n' + words.replace('we picked', 'the team picked') + '\n')
+        said, err = tool(self.tid, 'show', files=['post-v2.md', 'notes.txt'])
+        self.assertFalse(err, said)                                    # ...the other file stands
+        self.assertEqual([r['name'] for r in json.loads(said.partition(agenttools.FILES_MARK)[2])], ['notes.txt'])
+        call = json.loads(said.split('call propose ', 1)[1].split(agenttools.FILES_MARK)[0].rsplit('}', 1)[0] + '}')
+        self.assertEqual((call['kind'], call['networks'], call['media']), ('post', [{'network': 'linkedin'}], 'tools-compared.png'))
+        self.assertIn('the team picked', call['text']); self.assertNotIn('replaces', call)
+        # ...and the call it was given raises the card
+        said, err = tool(self.tid, 'propose', **call); self.assertFalse(err, said); self.assertEqual(len(self.cards()), 1)
+        # ...a letter the same: a file of its words is refused with the email it is
+        self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        letter = 'Hi Erin, the renewal is due on Friday and the uplift is four percent; I suggest we accept it and move on this week.'
+        tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Renewal', text=letter)
+        for r in self.s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)): self.s.decide_review(r['ReviewId'], 'rejected', None, 'owner')
+        (self.d / 'email-v2.txt').write_text(letter.replace('Friday', 'Monday'))
+        said, err = tool(self.tid, 'show', files=['email-v2.txt'])
+        self.assertTrue(err, said); self.assertIn('"kind": "email"', said); self.assertIn('erin@northwind.example', said)
+        # ...and a file that is not a send's draft is shown as ever
+        (self.d / 'summary.md').write_text('# Vendors\n\nPayworth renews in March; Trainly is month to month; Spendly is under review.')
+        said, err = tool(self.tid, 'show', files=['summary.md']); self.assertFalse(err, said); self.assertIn('summary.md', said)
 
     def test_three_networks_raised_in_one_call_are_one_card_with_a_tab_each_and_none_posts(self):
         # the owner, 2026-11-26: what one call raises together is ONE card - different acts a tab each, each pressed by itself, never the list
@@ -1537,6 +1582,38 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         self.assertNotIn('signature', events.stands(self.s, [rv['ReviewId']]), 'the card he sent without it says nothing of one')
         said, err = tool(self.tid, 'propose', kind='post', networks=['linkedin', 'x'], text='Books are shut.')
         self.assertFalse(err, said); self.assertIn('his saved post signature', ' '.join(json.loads(said)['cards_stand_as']))
+
+    def test_every_post_and_letter_card_owns_its_picture_and_his_signature_whatever_its_words_say(self):
+        """A replay, 2026-12-09 (8 moves, Codex and API roads): posts stood naming the picture he asked for without it, and with his footer twice
+        - the agent's own copy, its lines broken another way, over the card's. The card owns both: its signature is its own part, once, every
+        copy in the words taken off; words naming a picture or video the card does not carry are refused at raise with the fix, on every kind."""
+        from taskuary import signatures
+        self.s.set_setting('post_signature', self.SIG, 'owner')
+        rebroken = ' '.join(self.SIG.split())
+        for n, extra in (('linkedin', {}), ('x', {}), ('bluesky', {}), ('mastodon', {}), ('reddit', {'subreddit': 'ledgers', 'title': 'Open'})):
+            for text in (f'Books shut on {n}.\n\n{rebroken}', f'Books shut on {n}.\n{self.SIG}\n\n{self.SIG}', f'{self.SIG}\nBooks shut on {n}.\n\n----'):
+                said, err = tool(self.tid, 'propose', kind='post', network=n, text=text, **extra); self.assertFalse(err, said)
+                p = json.loads(self.cards()[-1]['DraftText'])
+                self.assertEqual((p['text'], p['signature']), (f'Books shut on {n}.', self.SIG), (n, text))
+                self.assertEqual(signatures.post_words(p).count(self.SIG), 1)
+                self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+            # ...a picture its words name is one it carries, or no card stands - and the answer says which field takes it
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', **extra)
+            self.assertTrue(err, said); self.assertIn('tools-compared.png', said); self.assertIn('`media`', said); self.assertFalse(self.cards())
+            said, err = tool(self.tid, 'propose', kind='post', network=n, text='The chart: tools-compared.png', media='tools-compared.png', **extra)
+            self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...a link to a picture on the web is the network's to show, never a file the card must carry
+        said, err = tool(self.tid, 'propose', kind='post', network='x', text='See https://northwind.example/chart.png')
+        self.assertFalse(err, said); self.s.decide_review(self.cards()[-1]['ReviewId'], 'rejected', None, 'owner')
+        # ...and a letter the same: the picture its words name is one it attaches
+        before = self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n']
+        for kind, more in (('email', {'to': ['erin@northwind.example'], 'subject': 'Chart'}), ('reply', {'answers': self.mid})):
+            said, err = tool(self.tid, 'propose', kind=kind, text='Hi Erin, the chart is in ![chart](tools-compared.png).', **more)
+            self.assertTrue(err, said); self.assertIn('`attach`', said)
+        self.assertEqual(self.s._rows("SELECT COUNT(*) n FROM review WHERE TaskId=?", (self.tid,))[0]['n'], before, 'no letter was filed')
+        said, err = tool(self.tid, 'propose', kind='email', to=['erin@northwind.example'], subject='Chart', text='Hi Erin, tools-compared.png attached.',
+                         attach=['tools-compared.png'])
+        self.assertFalse(err, said)
 
     def test_his_post_signature_counts_inside_the_networks_limit_and_the_refusal_says_what_is_left(self):
         "Rule 1: no card stands over its network's limit - the signature is part of the count, and the agent is told how many words fit above it."
@@ -2186,6 +2263,49 @@ class EveryCallIsCheckedAndAnswersInTime(TheServer):
             said, _ = tool(self.tid, 'tick', item='1')
         self.assertIn('tick has not answered after 1 s - it is still running and was not stopped', said)
         self.assertIn(f"\n{agenttools.NEXT_STEP}don't call it again", said)
+
+    def test_a_web_search_past_its_deadline_is_a_dropped_read_never_a_write_still_running(self):
+        "The live shape: a web search that timed out was told \"still running ... don't call it again; my_task shows the task's cards\"."
+        import time
+        from taskuary import harness, webtools
+        slow = lambda *a, **k: time.sleep(4) or ''      # the sleep is the point: a search slower than its deadline
+        with mock.patch.object(webtools, 'search', slow), mock.patch.object(harness, 'on_card', lambda *a: True), \
+                mock.patch.dict(agenttools.DEADLINE, {'web_search': 1.0}):
+            said, _ = tool(self.tid, 'web_search', query='copper price per pound')
+        self.assertTrue(said.startswith(f'{agenttools.NOT_DONE}web_search did not answer after 1 s, so its answer was dropped - it changed nothing'), said)
+        self.assertNotIn('still running', said); self.assertNotIn('my_task', said)
+
+
+    def test_a_search_that_failed_among_several_is_said_not_done_and_all_failed_is_a_failure(self):
+        """A replay, 2026-12-09: research he asked for ran as several searches in one call; one failed, and its failure rode inside an answer
+        said as done - the agent went on as if it had searched, and his chat marked the step done. Each failed search is said as not done, with
+        why; none that went is a failed call."""
+        from taskuary import harness, webtools
+        def search(store, tid, q, *a):
+            if 'rates' in q: raise ValueError('the search service refused the key')
+            return f'{q}: three results'
+        with mock.patch.object(webtools, 'search', search), mock.patch.object(harness, 'on_card', lambda *a: True):
+            said, err = tool(self.tid, 'web_search', query='vendor list', queries=['freight rates'])
+            self.assertFalse(err); self.assertIn('vendor list: three results', said)
+            self.assertIn(f'{agenttools.NOT_DONE}', said); self.assertIn('freight rates', said.split(agenttools.NOT_DONE, 1)[1])
+            self.assertIn('refused the key', said)
+            said, err = tool(self.tid, 'web_search', query='freight rates', queries=['shipping rates'])
+            self.assertTrue(err, said); self.assertNotIn(agenttools.DONE, said)
+
+def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write():
+    """ONE invariant over every tool (pillar 3, rule 9): its answer when it fails or has no answer says what it left by whether it only reads -
+    Taskuary's own by its declared class, a system's by its executor's line (scopes.ACTIONS) - never guessed per tool."""
+    from taskuary import systemtools
+    types = sorted(systemtools.types())
+    calls = [(n, {}) for n in agenttools.TOOLS] + [('run_system', {'type': t}) for t in types] + [(t, {}) for t in types]
+    READ, WRITE = ('could not be read', 'changed nothing'), ('do not call it again', 'still running')
+    for n, a in calls:
+        want = not systemtools.writes(a.get('type') or n) if a or n not in agenttools.TOOLS else n in (
+            'web_search', 'run_system') or agenttools.TOOLS[n][0] == 'read'
+        assert agenttools.reads(n, a) is want, (n, a)
+        said = agenttools.failed(n, RuntimeError('the service went away'), a) + '\n' + agenttools.late(n, a, 1)
+        yes, no = (READ, WRITE) if want else (WRITE, READ)
+        assert all(w not in said for w in no) and any(w in said for w in yes), (n, a, said)
 
 
 @pytest.mark.timeout(300)      # ...a find for every catalogue card, twice: minutes on a laptop

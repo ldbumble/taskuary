@@ -387,7 +387,10 @@ def sent(store, tid: int) -> set:
 
 
 def turns_made(tid: int) -> list:
-    "[(turn, [what keep_turn kept])], oldest turn first - [] for a task none kept."
+    "[(turn, [what keep_turn kept])], oldest turn first - [] for a task none kept. Read once for a whole page read (readonce)."
+    from .readonce import kept
+    return kept(('output-turns', int(tid)), lambda: _turns_made(tid))
+def _turns_made(tid: int) -> list:
     base, out = turns_folder(tid), []
     try: turns = sorted(int(f.stem) for f in base.glob('*.json') if f.stem.isdigit()) if base.is_dir() else []
     except OSError: return []
@@ -423,7 +426,7 @@ def turn_versions(tid: int) -> list:
             if cur and p and _same(c, p): continue
             mine = {'id': f"output:{k['path']}@{turn}", 'turn': f'comment-{turn}', 'by': f'comment-{turn}'}
             if c:
-                out.append({**row(tid, c, k['path']), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})
+                out.append({**_row(tid, str(c), k['path'], *_stamp(c)), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})
             elif cur: out.append({**cur, **mine, 'later': True, 'note': 'Changed later - this opens its newest version.'})
     return out
 
@@ -449,7 +452,11 @@ def made(store, tid: int) -> list:
 
 
 def listing(tid: int) -> list:
-    "Every file in the task's outputs folder, newest first. Lock files and hidden files are not outputs; links are never followed."
+    """Every file in the task's outputs folder, newest first. Lock files and hidden files are not outputs; links are never followed. Walked once
+    for a whole page read (readonce: a chat's read walked it twice a poll), each file's row drawn once as it stands (_row)."""
+    from .readonce import kept
+    return kept(('outputs', int(tid)), lambda: _listing(tid))
+def _listing(tid: int) -> list:
     base = folder(tid)
     try:
         if not base.is_dir() or not _base_ok(base): return []
@@ -469,9 +476,14 @@ def listing(tid: int) -> list:
                 rel = pre + e.name
                 if e.is_dir(follow_symlinks=False):
                     if depth < MAX_DEPTH: stack.append((e.path, rel + '/', depth + 1))
-                elif e.is_file(follow_symlinks=False): out.append((e.stat(follow_symlinks=False).st_mtime, row(tid, Path(e.path), rel)))
+                elif e.is_file(follow_symlinks=False):
+                    st = e.stat(follow_symlinks=False); out.append((st.st_mtime, _row(tid, e.path, rel, st.st_size, st.st_mtime_ns)))
             except OSError: continue
     return [r for _, r in sorted(out, key=lambda x: -x[0])][:MAX_FILES]
+# ...A FILE'S ROW IS DRAWN ONCE AS IT STANDS (his profile, 2026-12-09: every poll of a chat drew every file's row again, four stats each): its size
+# and stamp in the key, so one written since is drawn again
+@lru_cache(maxsize=4096)
+def _row(tid: int, path: str, rel: str, size: int, mtime_ns: int) -> dict: return row(tid, Path(path), rel)
 def _reparse(e) -> bool: return bool(getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & 0x400)   # a junction: is_symlink misses it
 
 

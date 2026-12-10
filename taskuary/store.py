@@ -1739,6 +1739,9 @@ class SQLiteStore:
                             'Sender TEXT, Topic TEXT, Verdict TEXT, VerdictRouteId INTEGER, Change TEXT, ContextJson TEXT, CreatedAt TEXT)')
             self.cx.execute('CREATE TABLE IF NOT EXISTS discussion (Id INTEGER PRIMARY KEY, MessageId INTEGER, TaskId INTEGER, Actor TEXT, '
                             'Body TEXT, OpId TEXT, CreatedAt TEXT)')
+            # ...each read by its row, never a scan (his profile, 2026-12-09: every walk press scanned both whole - operations_for, discussion)
+            for ix, on in (('operation_target', 'operation(TargetKind, TargetId)'), ('discussion_task', 'discussion(TaskId)'), ('discussion_message', 'discussion(MessageId)')):
+                self.cx.execute(f'CREATE INDEX IF NOT EXISTS {ix} ON {on}')
             # THE OUTCOME LEDGER (spec 2026-10-12, build step 2): what the app did, what the owner did next, what came of
             # it - resolved later by outcomes.resolve from facts already here. Evidence for reflection, never a rule.
             self.cx.execute('CREATE TABLE IF NOT EXISTS outcome (Id INTEGER PRIMARY KEY, Kind TEXT, TargetKind TEXT, TargetId INTEGER, '
@@ -5951,6 +5954,12 @@ class SQLiteStore:
         machinery (general, sessionrecord, the task's state) does."""
         rows = self._rows('SELECT * FROM comment WHERE TaskId=? ORDER BY CommentId', (task_id,))
         return rows if internal else [c for c in rows if not is_internal(c)]
+    def last_comment_of(self, task_id, heads: tuple):
+        """The task's newest comment (as list_comments shows them) whose words begin with one of `heads` - None for none. Its matching rows
+        only: the rail asked it of every agent row, and read each task's whole conversation to find its last report."""
+        q = ' OR '.join(['substr(Body,1,?)=?'] * len(heads))
+        rows = self._rows(f'SELECT * FROM comment WHERE TaskId=? AND ({q}) ORDER BY CommentId DESC', (task_id, *(x for h in heads for x in (len(h), h))))
+        return next((c for c in rows if not is_internal(c)), None)
     def drop_comment(self, comment_id): self._exec('DELETE FROM comment WHERE CommentId=?', (comment_id,))
     def take_lines(self, task_id, kind, as_kind, words=lambda r: {'text': r['Body'], 'files': files_of(r)}, ids=None) -> list:
         """THE OWNER'S LINES KEPT FOR A TURN, taken by it (general.send_prompt): each `kind` row moved to the END of the conversation as an
@@ -6230,10 +6239,8 @@ class SQLiteStore:
         # demo". A task-less review is not stranded either way - the funnel gives it the `approve`
         # lane and the assistant decides it by rid, with no tid needed (2026-09-22).
         fields = dict(fields)
-        title, kind = fields.pop('_task_title', None), fields.pop('_task_kind', None)
-        if title and not fields.get('TaskId'):
-            fields['TaskId'] = self.create_task(
-                {'Title': str(title)[:140], 'Kind': kind or 'task', 'Status': 'open', 'Source': 'review'}, 'system')
+        if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
+            fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
         with self.lock: rid = self._insert('review', fields, REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
         from . import presswait, turnend
         # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is open before it is logged
@@ -6923,23 +6930,27 @@ class SQLiteStore:
         callers edit what they get."""
         return [dict(r) for r in self._cards()]
     def _cards(self): return self._kept_rows('connector', f'SELECT {self._CONN_SAFE} FROM connector ORDER BY ConnectorId', self._shown)
-    def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs):
+    def _kept_rows(self, tbl, sql, shape=lambda r: r, whole=lambda rs: rs, args=()):
         """whole(`sql`'s rows, each shaped), KEPT UNTIL A WRITE, ONE WAY FOR EVERY KEPT TABLE (the cards, the settings, the sources): by the
         writer's own count of what it wrote to the table (_written - every statement, so no write road is missed) and another process's
         commits by SQLite's count on the writer (data_version moves only with OTHER connections' commits), looked at most once a KEPT_LOOK
         seconds. A read with nothing written is a look at those counts: no connection, no query (the owner's task reopen, 2026-12-09: the
         cards' count was asked of the database on every call, 33-60% of an 11 s read). The kept value itself: a caller copies what it
-        hands on. The writer's own thread reads afresh."""
-        read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql)])
+        hands on. The writer's own thread reads afresh. `args`: `sql`'s arguments - each kept on its own (a task's rows), the newest KEPT_MAX."""
+        read = lambda cur: whole([shape(dict(r)) for r in cur.execute(sql, args)])
         if not self._off_writer():
             with self.lock: return read(self.cx)
-        key, got = (self._written((tbl,)), self._others()), self._kept.get(tbl)
+        at = (tbl, *args) if args else tbl
+        key, got = (self._written((tbl,)), self._others()), self._kept.get(at)
         if got is not None and got[0] == key: return got[1]
         # ...the count moves at the statement, the rows at its commit: what is read while the writer's transaction is open is not kept
         open_ = self.cx.in_transaction
         with self._snapshot_read() as cur: got = (key, read(cur))             # ...read after the count: never older than it
-        if not open_: self._kept[tbl] = got
+        if not open_:
+            self._kept.pop(at, None); self._kept[at] = got
+            while len(self._kept) > self.KEPT_MAX: self._kept.pop(next(iter(self._kept)))
         return got[1]
+    KEPT_MAX = 512
     KEPT_LOOK = 1.0
     def _others(self):
         "Another connection's commits, by the writer's data_version - looked at once a KEPT_LOOK, never waiting on a write that holds the writer."
@@ -7188,7 +7199,10 @@ class SQLiteStore:
                             LIMIT 1""", (email, exclude_mid or 0)) is not None
     def add_worker_event(self, fields: dict) -> int:
         return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
-    def worker_events(self, task_id: int) -> list: return self._rows('SELECT * FROM worker_event WHERE TaskId=? ORDER BY Id', (task_id,))
+    def worker_events(self, task_id: int) -> list:
+        """A task's agent events, oldest first - KEPT UNTIL ONE IS WRITTEN (_kept_rows; his profile, 2026-12-09: every rail read read each live
+        agent's whole history again to say its state). A copy each time."""
+        return [dict(r) for r in self._kept_rows('worker_event', 'SELECT * FROM worker_event WHERE TaskId=? ORDER BY Id', args=(int(task_id),))]
     def last_worker_event(self, task_id: int, kinds=None, skip=()):
         """The task's newest worker event - of `kinds` only, none of `skip` - or None. Read newest-first down the task's index, so it
         stops at the first match however long the run's history is (workerstate.ended)."""

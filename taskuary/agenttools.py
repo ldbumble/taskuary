@@ -14,10 +14,15 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
 import contextlib, json, re, time
+from pathlib import Path
 from loguru import logger
 
 from .proposals import NETWORKS, PICK_MAX, QUESTION_MAX
-KINDS = ('reply', 'email', 'post', 'routine', 'git', 'system', 'setting', 'command', 'break_out')     # propose's `kind`: what his press does (_review)
+# propose's `kind`: what his press does (_review), said in ONE registry, proposekinds.json, that the page's step line reads too: kind ->
+# (what his press does, the fields the guide tells of it). The tool's description and the guide are written from it (said_kinds, kinds_guide)
+KINDS = {k: (v['said'], v.get('guide', '')) for k, v in json.loads((Path(__file__).parent / 'proposekinds.json').read_text(encoding='utf-8'))['kinds'].items()}
+def said_kinds() -> str: return ', '.join(w for w, _ in KINDS.values())
+def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {g}\n' for k, (_, g) in KINDS.items() if g)
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
 BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
@@ -312,9 +317,7 @@ TOOLS = {
     # the same editable raised card whatever it holds. ...`todo` (the agent walk, 2026-11-10): triage had put "an email to Ray Colton" on the
     # task; the agent names the checklist line it fills - no name is matched here
     'propose': ('propose', "One card for his press - the draft itself, his to edit; nothing runs before his "
-                           "press. `kind` is what his press does: a reply, an email, a post, a routine, a git push, PR or merge, "
-                           "a write on his systems, a setting, a command run as him, a part of this task broken out. Each call is a new card unless it `replaces` an "
-                           "unsent one.",
+                           f"press. `kind` is what his press does: {said_kinds()}. Each call is a new card unless it `replaces` an unsent one.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': list(KINDS)},
                     'text': _STR, 'to': {'type': 'array', 'items': _STR, 'description': "reply: else the newest message's sender"},
@@ -974,7 +977,7 @@ def late(name: str, a: dict, secs: float) -> str:
     "The answer of a call that had none within `secs`, by what kind of call it is."
     what = f"{name}{f' ' + str(a.get('act')) if isinstance(a, dict) and a.get('act') else ''}"
     logger.warning(f'tools: {what} had no answer in {secs:.0f}s')
-    if TOOLS.get(name, ('',))[0] == 'read':
+    if reads(name, a):
         return answer(not_done=f'{what} did not answer after {secs:.0f} s, so its answer was dropped - it changed nothing',
                       next='call it again asking for less, or get what you need another way')
     return answer(not_done=f'{what} has not answered after {secs:.0f} s - it is still running and was not stopped, since what it does may still land',
@@ -1502,10 +1505,10 @@ def _off(k: str, v, p: dict) -> str:
     return ''
 
 
-def _searched(one, q: str) -> str:
-    "One of several searches run together - its failure said under its own query, never the others' end."
-    try: r = one(q); return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
-    except Exception as e: return f'(this search failed: {e})'
+def _searched(one, q: str) -> tuple:
+    "One of several searches run together -> (its answer, '') or ('', why it failed): never the others' end, never inside their done."
+    try: r = one(q); return (r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)), ''
+    except Exception as e: return '', one_line(getattr(e, 'detail', None) or e)
 
 
 def _end_check(store, tid: int, cb, doors: dict, skip=()) -> str:
@@ -1722,7 +1725,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         if len(qs) == 1: return _out(one(qs[0]), fence_it=True)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(len(qs)) as ex: got = list(ex.map(lambda q: _searched(one, q), qs))
-        return _out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in zip(qs, got)), fence_it=True)
+        # ...A SEARCH THAT FAILED IS NOT DONE, said as such (a replay, 2026-12-09: one failed search rode inside the others' done)
+        lost = '; '.join(f'{q!r}: {why}' for q, (_, why) in zip(qs, got) if why)
+        if not (went := [(q, r) for q, (r, why) in zip(qs, got) if not why]): raise ValueError(f'no search went - {lost}')
+        return answer(done=_out('\n\n'.join(f'SEARCH: {q}\n{r}' for q, r in went), fence_it=True), not_done=lost and f'these searches failed - {lost}',
+                      next=lost and 'search those again, or tell the owner they could not be searched')
     if name == 'run_system':
         typed, a = a.get(TYPED) if _typed(a.get(TYPED)) else '', {k: v for k, v in a.items() if k != TYPED}
         tok = AS_TYPED.set(typed)
@@ -2060,7 +2067,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
             first, more = newest_of(store, tid, to)
             if first is None: raise ValueError(refusal(more, 'give `to` as the people on this task, by name or address'))
             to, who['cc'] = [first], [*(who.get('cc') or []), *more]
-        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
+        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...its note written with it, inside its filing: the card is born whole (the page walk, 2026-12-06: the note came a beat after the card was
         # drawn, a new line on it, and the card grew 246 -> 272 px)
         from . import chatlog
@@ -2074,7 +2081,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
                                     'Nothing was replaced: withdraw nothing.'}
         return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"), files), {}))
     if k == 'email':
-        was, files = verdicts.unsent(store, tid), attached(store, tid, a.get('attach'))
+        was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
         from . import slots
         old = next((r for r in was if r['kind'] == slots.KIND and _names(a['replaces'], r)), None) if a.get('replaces') else None
@@ -2259,6 +2266,33 @@ def _folder_row(store, tid: int, p, title: str = '') -> dict | None:
                       for k in kids if not k.name.startswith('.')]}
 
 
+# A DRAFT OF A SEND IS ITS CARD, NEVER A FILE (a replay, 2026-12-09: revised post and letter drafts were handed over by `show` as files - nothing
+# to press, the card he could send left as it was): a file shown that holds the words of one of this task's post or letter cards is that card's
+# draft, by the words it shares with it (most of each) - not shown, and its agent answered with the propose call that makes it the card
+def drafted(store, tid: int, p) -> str:
+    "'' - or why file `p` is not shown: it is a draft of a send of task `tid`, with the propose call that raises it."
+    from difflib import SequenceMatcher
+    from . import attachtext, proposals
+    text = next((str(e.get('text') or '') for e in attachtext.of_paths([p])), '')
+    if len(mine := text.split()) < 3: return ''
+    for rv in store._rows("SELECT * FROM review WHERE TaskId=? AND IFNULL(DraftText,'')<>'' ORDER BY ReviewId DESC", (int(tid),)):
+        d, env = proposals._draft(rv), json.loads(rv.get('Deliver') or '{}') if rv.get('Kind') != 'action' else {}
+        if rv.get('Kind') == 'action' and proposals.is_post(d):
+            words, call = d.get('text'), {'kind': 'post', 'networks': [{'network': d['type'].removesuffix('_post')}], **({'media': d['image']} if d.get('image') else {})}
+        elif rv.get('Kind') in ('draft', 'draft_reply', 'slot'):
+            words, call = rv['DraftText'], {'kind': 'email', **{x: env[x] for x in ('to', 'subject') if env.get(x)}} if rv['Kind'] == 'slot' else {'kind': 'reply'}
+        else: continue
+        theirs = str(words or '').split()
+        same = sum(b.size for b in SequenceMatcher(None, theirs, mine, autojunk=False).get_matching_blocks())
+        if same < HALF * len(theirs) or same < HALF * len(mine): continue
+        live = rv.get('Status') in ('pending', 'held')
+        call = {**call, 'text': text.strip()[:4000], **({'replaces': f"rv{rv['ReviewId']}"} if live else {})}
+        return (f"a draft of rv{rv['ReviewId']}'s words, and a draft of something to send is its card, never a file - call propose "
+                f"{json.dumps(call, ensure_ascii=False)}")
+    return ''
+HALF = 0.5
+
+
 def own_roots(tid: int) -> list:
     "The task's own folders - its outputs and a stranger's work folder: all a stranger's session may show him."
     from . import origin, outputs
@@ -2313,6 +2347,7 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # "212" in it went to the board after "update everything")
         reads.append(p); ok.append((n, p, title))
     for n, p, title in ok:
+        if (d := drafted(store, tid, p)): why.append((n, d)); reads.remove(p); continue
         # ...ONE OF ITS TASK'S FOLDER IS THE FILE OF THE FOLDER (a workbook or a deck previewed as it is - the walks, 2026-11-21: ".xlsx cannot be
         # shown" while the chat drew the sheet): its row, drawn at this step like every file shown - never also as a copy, never at the turn's foot
         if p.is_relative_to(outputs.folder(tid).resolve()):
@@ -2417,6 +2452,14 @@ def replaced(store, doors, tid: int, was: list, out, old, why: str):
 _AID = re.compile(r'^\s*(?:attachment\s*)?#?(\d+)\s*$', re.I)
 _DOC = re.compile(r'^\s*(?:m(\d+)/)?(D[0-9a-f]{7})\s*$')      # a linked document: m1073/D1a2b3c4 as read_message lists it, or one on this task
 DOC_ROWS = 100                                  # a linked table's rows a read hands back - CAP holds about that many
+def carried(store, tid: int, a: dict) -> list:
+    "A letter call's files (attached) - a ValueError where its words name a picture or video it does not carry (proposals.media_named)."
+    from .proposals import media_fix, media_named
+    files = attached(store, tid, a.get('attach'))
+    if named := media_named(a.get('text'), [f['name'] for f in files]): raise ValueError(refusal(media_fix(named)))
+    return files
+
+
 def attached(store, tid: int, names) -> list:
     """The files a propose tool names to attach: one in the task's own folder, or anywhere it may read, copied there (outputs.take), its bytes - or one that came on
     this task's own mail by its attachment id (mail_file), by that id. Anything else is a ValueError."""
@@ -2713,6 +2756,12 @@ def no_message(mid) -> str:
     return refusal(f'Taskuary has no saved message m{mid}', see=('search_messages', 'finds a message and its id'))
 
 
+def reads(name: str, a=None) -> bool:
+    """Does call `a` of `name` only read? THE ONE DECIDER every answer of a failed or late call says what it left by (late, failed): a system's
+    call by its executor's line (scopes.ACTIONS, through systemtools.writes - fail closed), Taskuary's own by its declared class (ANNOTATIONS)."""
+    t = (a.get(TYPED) or a.get('type')) if name == 'run_system' and isinstance(a, dict) else None if name in TOOLS else name
+    if t is not None: return not __import__('taskuary.systemtools', fromlist=['writes']).writes(str(t))
+    return ANNOTATIONS.get(TOOLS[name][0], {}).get('readOnlyHint', False)
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
     return set(re.findall(r'"(\w+)": \{', json.dumps(spec(name)[1]))) - {'properties', 'items', 'additionalProperties'}
@@ -2720,7 +2769,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
     inside = lambda what: refusal(f'{_came_as(name, a) or name} failed inside Taskuary - {what}; your call was not at fault', 'go on without it and tell the owner it could '
-                                  'not be read' if TOOLS.get(name, ('',))[0] == 'read' else 'my_task shows what came of it; do not call it again')
+                                  'not be read' if reads(name, a) else 'my_task shows what came of it; do not call it again')
     # ...a KeyError is the agent's only when the key IS a field of the tool (walk 35: the calendar's own record lacked `'status'`)
     if isinstance(e, KeyError):
         k = e.args[0] if e.args else '?'
@@ -2739,7 +2788,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     # ...AND NEVER THE CALL IT REFUSED AS THE WAY ON (walk 2b, 2026-12-07: read_message refused, "Next: call read_message {"id": ...}" - a loop):
     # a door's FORBIDDEN (403: who or what it is, never how it was asked) is not made right by sending it again, so its step is the way past it
     if not step and known and getattr(e, 'status_code', None) == 403:
-        step = ('go on without it, and tell the owner what could not be read' if TOOLS.get(name, ('',))[0] == 'read'
+        step = ('go on without it, and tell the owner what could not be read' if reads(name, a)
                 else 'go on with what does not hang on it - the same call is answered the same')
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
                  step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}

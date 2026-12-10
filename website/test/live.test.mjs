@@ -257,3 +257,33 @@ test("a dropped socket is tried again at least every second, however long the se
   assert.ok(waits.every((ms) => ms > 0 && ms <= 1000), `every retry within a second: ${waits}`);
   assert.ok(waits[0] < 500, "the first at once");
 });
+
+// A PRESS IS READ ONCE (the owner, 2026-12-09: "accept invite on calendar invites is broken ... whole thing flickers"): his Accept's writes - the
+// card decided, the calendar told, the turn it woke - came as ten task-changed pokes in five seconds, and the chat read /conversation (twice, by
+// two listeners) and /assistant at each one. The live shape, timing included: one read after the burst; another task's pokes never read it;
+// another tab's write is read at once
+test("a burst of this tab's own writes on a task is one read of it, after the burst; anyone else's is read at once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { onTask, OWN_BURST_MS } = await import("../src/live.js"), { TAB } = await import("../src/liveSeq.js");
+  withoutSocket(() => {
+    let reads = 0;
+    const stop = onTask(7, ["task-changed", "run-tail"], () => { reads += 1; });
+    for (let i = 0; i < 10; i += 1) {
+      __testFanout({ type: "task-changed", task_ids: [7], by: TAB, seq: 100 + i });
+      __testFanout({ type: "task-changed", task_ids: [9], seq: 200 + i });          // mail landing on other work
+      t.mock.timers.tick(450);
+    }
+    assert.equal(reads, 0, "nothing read while his press's writes still land");
+    t.mock.timers.tick(OWN_BURST_MS);
+    assert.equal(reads, 1, "one read of the stored result once they stop");
+    __testFanout({ type: "task-changed", task_ids: [7], by: "another-tab", seq: 300 });
+    assert.equal(reads, 2, "a write that is not his press is read at once");
+    stop();
+  });
+});
+
+test("the chat reads its task by the one task road, never a listener of its own per poke", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /onLive\(\s*\[?[^)]*"task-changed"/, "every task-changed read of the chat goes through onTask");
+  assert.equal((src.match(/onTask\([^)]*"task-changed"/g) || []).length, 1, "one listener wakes its one list - the agent's state rides in it (server _chat_read)");
+});

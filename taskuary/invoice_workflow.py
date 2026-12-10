@@ -172,10 +172,9 @@ def prepare(store, batch_id):
                        'batch_id': batch_id, 'period': batch['Period'], 'customer': item['CustomerName'],
                        'amount': item['Amount'], 'previous_amount': item.get('PreviousAmount'),
                        'connector_id': item['ConnectorId'], 'invoice_number': inv.get('invoice_number')}
-            rid = store.add_review({'MessageId': mid, 'Kind': 'outbound', 'Status': 'pending', 'DraftText': body,
+            rid = store.add_review({'MessageId': mid, 'Kind': 'outbound', 'Status': 'pending', 'DraftText': body, 'Deliver': json.dumps(deliver),
                 'Reason': f"{item['CustomerName']} · {item.get('Currency') or 'USD'} {float(item['Amount']):,.2f} · approve to send from Zoho",
-                '_task_title': f"Invoice · {item['CustomerName']} · {batch['Period']}"[:140], '_task_kind': 'task',
-                'Deliver': json.dumps(deliver)})
+                '_task_title': f"Invoice · {item['CustomerName']} · {batch['Period']}"})
             store.update_invoice_item(item['ItemId'], {'InvoiceId': invoice_id,
                 'InvoiceNumber': inv.get('invoice_number'), 'ReviewId': rid, 'Subject': subject,
                 'Body': body, 'Recipient': recipient, 'Status': 'review_ready', 'Error': None})

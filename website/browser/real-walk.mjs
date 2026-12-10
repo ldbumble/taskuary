@@ -4,9 +4,10 @@
    card that waits pressed once - and pressed again, to prove a second press does nothing - until a turn ends with nothing waiting or --rounds
    pass. Everything the page draws is sampled while it happens (words drawn under a waiting card, a card's size and fit), recorded on video
    (recorder.mjs), and written for tools/real_walk.py to judge. Started by tools/real_walk.py, which makes the copies and deletes them after.
-     node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json ([{id, say}]) --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] */
+     node browser/real-walk.mjs --home <copy> --agent <agent copy> --tasks tasks.json ([{id, say}]) --out <dir> --log capture.jsonl [--rounds 3] [--probe] [--pick connector:N|cli:claude --model M] [--python <exe>: keep the store at each turn's end, for the press round] */
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { record } from "./recorder.mjs";
@@ -187,7 +188,16 @@ const working = (tid) => api(`/api/tasks/${tid}/conversation?rev=`).then((c) => 
 // nothing new on the page for STALL_MS is said stalled and left - never waited on
 // ...and a turn has MOVE_MS at most (the owner: "a run should take about 10 minutes at most")
 const STALL_MS = +opt("--stall-secs", "180") * 1000, MOVE_MS = +opt("--move-secs", "300") * 1000;
+// ...EACH POINT THE AGENT STOPS IS KEPT (tools/realloop/presses.py): a copy of the store as it stands, whose waiting cards the press round
+// presses afterwards with every answer - on copies, through his page's own routes, nothing sent (taskuary/sink.py). Off unless --python is given
+let moments = 0;
+const keepMoment = () => { if (!opt("--python")) return;
+  const r = spawnSync(opt("--python"), [path.join(here, "..", "..", "tools", "realloop", "presses.py"), "snap", path.join(home, "taskuary.db"), path.join(out, "turns", `turn-${String(++moments).padStart(3, "0")}.db`)], { encoding: "utf8", timeout: 60000 });
+  if (r.status) console.log(`the store was not kept at this turn: ${(r.stderr || "").trim().slice(-200)}`); };
 async function settle(tid, ev, ms = Math.min(TURN_MS, MOVE_MS)) {
+  try { return await settle_(tid, ev, ms); } finally { keepMoment(); }
+}
+async function settle_(tid, ev, ms) {
   step(`settle ${tid}`);
   const end = Date.now() + ms, sizes = {}; let calm = 0, L, sig = "", moved = Date.now();
   await sleep(1500);

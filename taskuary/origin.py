@@ -357,10 +357,10 @@ def _drop_stale_hold(store, t: dict, why: str):
     store.audit('task', t['TaskId'], 'hold_cleared', 'agent', 'agent', detail={'why': why})
 
 def raise_to(store, tid: int, to: str, actor: str):
-    "The owner's say-so: everything on the task so far counts as `to`. A later message is judged on its own."
+    "The owner's say-so: everything on the task so far counts as `to`, and everyone who wrote it is trusted (senders.vouch)."
     if to not in ('trusted', 'owner'): raise ValueError(f'cannot raise a task to {to!r}')
     ms = store.list_messages(tid); last = max((m['MessageId'] for m in ms), default=0)
-    senders.vouch(store, ms, senders.since(store.get_task(tid) or {}))          # a chat sender the owner vouched for here is trusted on their next task too
+    senders.vouch(store, ms)
     # ...every line on it now is what he vouched for: none joined late any more (senders.since)
     store.update_task(tid, {'TrustedThrough': last, 'JoinedLate': None, 'OriginBase': 'owner' if 'owner' in (to, (store.get_task(tid) or {}).get('OriginBase')) else to}, actor)
     store.audit('task', tid, 'origin_raised', actor, detail={'to': to, 'through': last})

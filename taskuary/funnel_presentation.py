@@ -568,8 +568,9 @@ def who_of(i: dict) -> str:
 
 
 def state_of(i: dict) -> str:
-    """The one word under a row's who: its lane's word - but an agent's proposed action wants a yes. A drafted reply and a
-    close-out say the lane's word (the desktop's rule; the phone's own "draft ready" is gone)."""
+    """The one word under a row's who: its task's own (State - taskstate.status, the header's, the rail's, the phone's), else its lane's
+    word - but an agent's proposed action wants a yes. A drafted reply and a close-out say the lane's word (the desktop's rule)."""
+    if (st := i.get('State')) and st.get('word'): return st['word']
     # ...an agent's finished task is in a task lane under Tasks until read (the owner, 2026-11-02): it says "agent finished", not "on you"
     # ...and so does a finished run's row (processing_unread), its line "the assistant finished" - the pill said "on you" over it (2026-11-08)
     if i.get('kind') == 'agentdone' or (i.get('finished') and i.get('lane') == 'yours' and not i.get('chat_done')): return lanes.word('agentdone')

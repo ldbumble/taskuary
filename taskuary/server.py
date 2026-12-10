@@ -2593,21 +2593,15 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
         return 'started' if lifted and rv and rv.get('Kind') in ('draft', 'draft_reply') and _ing.reply_to_agent(store, task_id, rv['ReviewId']) else ''
     # ...a hand-over already on its way (a second press, the phone and the desk) is that press's: the same mail is not handed twice
     if general.starting(store, task_id) or _ing._TYPING.get(task_id): return 'already'
-    # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard)
-    # ...and its turn stands starting in the chat from this press, put up BEFORE the hand-over, which takes the row over as every start does
-    # (turnend.start): put up after it, a hand-over whose turn had already ended left a row reading starting with nothing behind it. One that
-    # handed nothing ends it (turnend.unowned)
-    turnend.ahead(store, task_id)
+    # Taskuary hands it on - his press is its own one line, and its pass: the one road every start of a worked agent takes (ingest.hand_unheard).
+    # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
+    # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
     if _ing.hand_unheard(store, task_id): return 'handed'
-    turnend.unowned(store, task_id)
     worked = _ing.live_agent(store, task_id) or general.history(store, task_id) or store.last_transcript(task_id)
     if worked or not lifted: return 'already' if worked and (_ing.live_agent(store, task_id) or _ing.started(store, task_id)) else ''
-    if general.handles(t): _ing._spawn(_ing._auto_general, store, task_id)
-    else:
-        def go():
-            try: start_session(store, task_id, None, None)
-            finally: turnend.unstart(store, task_id)
-        turnend.start(store, task_id); _ing._spawn(go)
+    # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
+    # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
+    _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)
     return 'started'
 
 def _calendar_of(task_id: int, msgs=None):
@@ -2975,6 +2969,12 @@ def _assistant_payload(task_id: int, session=None):
     # chat keeps it, never read off its review again (card.posts)
     from . import card
     cards = [{**c, 'after': at_turn(c.get('CreatedAt'))} for c in card.posts(store, task_id)]
+    # ...ITS FILES OFF ONE WALK OF ITS FOLDER AND ONE READ OF ITS TURNS (readonce: a poll walked it twice and read its turns three times)
+    from .readonce import once
+    with once():
+        on_cards = outputs.on_cards(store, task_id)
+        made = [{**o, 'by': by.get(o['path']) or at_turn(o.get('at'))} for by in [outputs.made_by(task_id)] for o in outputs.made(store, task_id) if o.get('name') not in on_cards]
+        versions = [o for o in outputs.turn_versions(task_id) if o.get('name') not in on_cards]
     # ...every other card stands where the chat's log put it (chatlog.advance): the payload names no turn for one
     return {'messages': messages,
             'cards': cards,
@@ -2990,11 +2990,9 @@ def _assistant_payload(task_id: int, session=None):
             # ...never a file a card carries: it is drawn on that card (outputs.on_cards); nor one he attached, until a turn writes it (outputs.made)
             # ...AND A FILE IS DRAWN IN THE CHAT ONLY WHERE `show` HANDED IT OVER, at that step (the owner's live task, 2026-11-25: "it should work
             # through what it needs and action cards, not a bunch of artifacts"); this list is the task's files
-            'outputs': [{**o, 'by': by.get(o['path']) or at_turn(o.get('at'))}
-                        for by, cards in [(outputs.made_by(task_id), outputs.on_cards(store, task_id))]
-                        for o in outputs.made(store, task_id) if o.get('name') not in cards],
+            'outputs': made,
             # ...and each EARLIER turn's own version of a file a later turn changed (outputs.turn_versions): drawn under that turn instead
-            'turnOutputs': [o for cards in [outputs.on_cards(store, task_id)] for o in outputs.turn_versions(task_id) if o.get('name') not in cards],
+            'turnOutputs': versions,
             # ONE ENTRY PER CLI, and only the installed ones: this listed a provider per worker
             # profile, so five profiles on Claude read as five brains (the owner, 2026-09-18).
             'providers': general.brain_options(store, keep=(pick := general.default_pick(store, task))),
@@ -3046,16 +3044,26 @@ def assistant_state(task_id: int, rev: str = ''):
 
 @app.get('/api/tasks/{task_id}/conversation')
 def conversation_list(task_id: int, rev: str = '', level: str = ''):
-    """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT (chatlog.serve): what the page draws, in order, and what waits by the box.
-    `rev`: the list the page already holds - unchanged, only its name comes back. `level`: how much of the work it shows, the chat's own
-    choice (summary, steps, everything) - else its kind's setting.
-    A POLL READS ONE NAME (chatlog.stamp): unchanged, that is the answer; changed, only what moved from the list the page holds is sent
-    (funnel_presentation.since - the page applies it, chatStream.applySince); a first open reads it whole."""
+    """THE TASK'S CHAT, ONE LOG FOR EVERY KIND OF AGENT, IN ONE ANSWER (_chat_read). `rev`: what the page already holds - unchanged, only its
+    name comes back. `level`: how much of the work it shows, the chat's own choice (summary, steps, everything) - else its kind's setting."""
+    if demo.enabled(): demo.scene_opened(store, task_id)          # ...the one scripted scene, where it was asked for: it starts once its chat is open
+    return _chat_read(task_id, level, rev)
+
+def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
+    """WHAT THE TASK'S CHAT IS DRAWN FROM, ONE READ OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not
+    be?"): its transcript as the log keeps it (chatlog.serve) and everything the chat stands on beside it - the agent's state, its pick, the
+    card it holds, its session (`chat`, _assistant_payload) - under one name, `rev`: the log's (chatlog.stamp) and the state's. A poll naming
+    it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since)."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
-    if rev and rev == name: return {'rev': name, 'same': True}
-    with once(): got = chatlog.serve(store, task_id, level or None, rev)
+    with once():
+        # ...a poll's name checked first; a first read waits for the pass the writes before it queued (chatlog.serve), then reads the state
+        chat = rev and _revisioned(_assistant_payload(task_id))
+        if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
+        got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
+        chat = chat or _revisioned(_assistant_payload(task_id))
+        got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
@@ -3076,13 +3084,9 @@ def task_open(task_id: int, ahead: bool = False):
 
 def _open_read(task_id: int) -> dict:
     "The open's one read, and nothing it touches: the page's (task_open) and the start's, made before the page asks for it (_warm_reads)."
-    from . import chatlog, funnel_presentation
     from .readonce import once
     with store.held_settings(), once():
-        task = _task_detail(task_id)
-        conv = funnel_presentation.since(store, chatlog.serve(store, task_id), None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
-        chat = _assistant_payload(task_id)
-    return {'task': task, 'conversation': conv, 'chat': _revisioned(chat)}
+        return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id)}
 
 @app.get('/api/tasks/{task_id}/turns/{n}/outputs')
 def turn_outputs(task_id: int, n: int):

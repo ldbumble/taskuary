@@ -16,7 +16,7 @@ const page = async () => {
       import ReviewDecision, { AskedCard } from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx"; import BulkReview from "./src/BulkCard.jsx";
       import { ReviewCard } from "./src/Artifact.jsx"; import { ConvTurn } from "./src/GeneralWorkspace.jsx";
       export const turn = (t, cards) => renderToStaticMarkup(<ConvTurn t={t} name="Agent" cards={new Map(Object.entries(cards).map(([k, v]) => [+k, [<div key={k} data-tq-card-stub="">{v}</div>]]))} />);
-      export const card = (r) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} />);
+      export const card = (r, past = false) => renderToStaticMarkup(<ReviewDecision review={r} onChanged={() => {}} past={past} />);
       export const asked = (qs, onAnswer) => renderToStaticMarkup(<AskedCard qs={qs} onAnswer={onAnswer} />);
       export const held = (rs) => renderToStaticMarkup(<HeldSteps reviews={rs} />);
       export const bulk = (rows) => renderToStaticMarkup(<BulkReview rows={rows} tid={7} onChanged={() => {}} />);
@@ -274,4 +274,32 @@ test("a press adds nothing to the turn of its card: no working dots under a card
   // ...nor under its next step: the dots are never in a turn - they stand over the chat's foot (test/transientOverlay.test.mjs)
   const next = turn({ ...at, state: "working", steps: [...at.steps, { id: "s2", k: "said", text: "Sent. Now the calendar." }], cards: [{ id: 5, after: "s1", status: "approved" }] }, { 5: "the reply card" });
   assert.equal(dots(next), 0, "under its next step, none in the turn either");
+});
+
+// ...AND NOTHING ON IT IS HIS TO TYPE IN ANY MORE (the owner, 2026-12-09: an invite he Accepted drew "✓ Accepted" over its empty note box with a
+// caret in it, "some weird box"): every kind, every way it settles - sent, dismissed, set aside - its words where they stood, greyed, and no
+// box on it takes the focus. A note he typed is what the box holds once it went
+test("a settled card of every kind has no box that takes the focus, and holds what went", async () => {
+  const { card } = await P, { JSDOM } = await import("jsdom");
+  const open = (html) => [...new JSDOM(`<body>${html}</body>`).window.document.querySelectorAll("textarea, input, [contenteditable], [tabindex]")]
+    .filter((e) => !e.hasAttribute("disabled") && e.getAttribute("tabindex") !== "-1" && !e.hasAttribute("hidden") && e.getAttribute("type") !== "hidden" && !e.hasAttribute("aria-hidden")
+      && (["TEXTAREA", "INPUT"].includes(e.tagName) || e.hasAttribute("contenteditable") || e.getAttribute("role") === "textbox"));
+  const invite = (more = {}) => reply({ ReviewId: 33, MessageId: 9, FromName: "Gail Moreno", FromEmail: "gail@northwind.example", DraftText: "",
+    Deliver: JSON.stringify({ channel: "email", to: ["gail@northwind.example"], subject: "Accepted: Tasting", kind: "calendar", act: "accept", provider: "outlook", event_id: "ev-1" }), ...more });
+  const P_ = { action: "questions", questions: [{ question: "Build it as planned?", choices: ["Yes"], other: "Change something first" }] };
+  const KINDS = { invite: invite(), email: reply(), chat: reply({ ReviewId: 34, Kind: "draft", Channel: "whatsapp", Deliver: null }), questions: act(P_),
+    skill: act({ action: "skill", slug: "weekly-post", title: "Weekly post", text: "Write the weekly post in two sentences." }, { ReviewId: 43 }) };
+  const SETTLED = { sent: { Status: "approved", DecidedAt: "2026-12-09 09:05:00" }, dismissed: { Status: "rejected", DecidedAt: "2026-12-09 09:05:00" }, "set aside": "past" };
+  const bad = [];
+  for (const [kind, r] of Object.entries(KINDS)) {
+    if (!open(card(r)).length && kind !== "questions") bad.push(`${kind} waiting: no box to type in - the matrix tests nothing`);
+    for (const [how, s] of Object.entries(SETTLED)) {
+      const got = open(s === "past" ? card(r, true) : card({ ...r, ...s }));
+      if (got.length) bad.push(`${kind} ${how}: ${got.map((e) => e.outerHTML.slice(0, 80)).join(" | ")}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  const noted = new JSDOM(`<body>${card(invite({ Status: "approved", FinalText: "See you there, Gail.", DecidedAt: "2026-12-09 09:05:00" }))}</body>`).window.document;
+  assert.deepEqual([...noted.querySelectorAll("textarea[data-tq-draft]")].map((e) => [e.textContent, e.hasAttribute("disabled")]), [["See you there, Gail.", true]],
+    "the note he typed, greyed where it stood");
 });

@@ -577,8 +577,10 @@ def moved_past(store, out: list, tid: int = None) -> None:
     for x in out:
         for c in [x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else []:
             if c.get('status') == 'pending': c.update({'status': 'passed'} if c.get('review') in past else {'stands': True})   # ...one the rule keeps (his own email) still stands
-            # ...and a bulk card, which has no words of its own (`was`) for the page to grey from his Enter, says it will be (withMine)
-            if c.get('status') == 'pending' and c.get('what') == 'batch': c['aside'] = proposals.WROTE_PAST
+            # ...and each card his next line would grey says so (proposals.bears), for the page to grey from his Enter (withMine): never a
+            # questions card, which his line answers (a replay, 2026-12-09: his typed answer drew the card passed over, then answered)
+            if c.get('status') == 'pending' and str(c.get('review')).isdigit() and proposals.bears(store, store.get_review(int(c['review'])) or {}, None):
+                c['aside'] = proposals.WROTE_PAST
 
 
 # ── the producers' doors: each writes the log as it happens ───────────────────────────────────────────────────────────────
@@ -1958,7 +1960,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
     drawn (an input is in one place)."""
-    from . import general, origin, taskstate, workflows
+    from . import origin, taskstate, workflows
     tid = int(tid)
     # ...A READ WRITES NOTHING AND QUEUES NOTHING (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas. no need to reload or
     # check the task"): what is owed to the log is queued by the write that owed it (advance_soon) and pushed when written. What is at work is
@@ -1993,10 +1995,10 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         waits = lambda c: c.get('kind') == 'card' and (c.get('status') or c.get('state')) in ('pending', 'offer')
         out = [x if x['kind'] != 'turn' else {**x, 'cards': [c for c in x.get('cards') or [] if not waits(c)]} for x in out if not waits(x)]
     closed(store, tid, out)
-    # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01: "agent working" on the header and "working 3m 58s"
-    # counting under a card that only waited for his press): read by the one function every surface asks (general.needs_him) - the turn stays
-    # one row, at work in the log, and is drawn and said as waiting; its call's answer puts it back at work in place
-    if at_work and general.needs_him(store, tid):
+    # ...A TURN HELD AT HIS CARD WAITS ON HIM, IT DOES NOT WORK (the hold probe, 2026-12-01; the 8-move replay, 2026-12-09): its row's one state
+    # (turnend.hold, written by every road that holds a call - a tool's, a CLI's token, a step on a page, his question), never worked out again
+    # from what this process holds - the turn stays one row, drawn and said as waiting; its call's answer puts it back at work in place
+    if at_work and turnend.at(store, tid) == 'needs_him':
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

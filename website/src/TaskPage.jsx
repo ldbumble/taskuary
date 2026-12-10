@@ -94,7 +94,7 @@ import { autostartPlan, isGeneralKind, opensOnRegular } from "./autostart.js";
 import { barContinues } from "./taskWorkspace.js";
 import { SECTIONS, cameFrom, cameChip, judgedMarks, chatLatch, homeSection, liveTerminal, soloTodo, replyHolds, agentStatus, agentWord, reportLine, aboutOf, focusOf, fromLine as fromLineOf, fromStatus, sameWords, sectionFade, waitingOn, workPane, SLOT, SLOT_MS } from "./taskLayout.js";
 import { mainView, stageOf } from "./stages.js";
-import { chatOf, taskStatus } from "./railStatus.js";
+import { railStatus, statusOf, taskStatus } from "./railStatus.js";
 import { StatusPill } from "./StatusMark.jsx";
 import { ASK_TAG } from "./newTask.js";
 import { waitingEmails, wentOut,
@@ -102,7 +102,7 @@ import { waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
-import { noteRead } from "./cardView.js";
+import { isOpen, noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
 import { FullText } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
@@ -127,7 +127,7 @@ import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
 import { place } from "./words.js";
 import { announceRemoved, fromAnswer } from "./removed.js";
-import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, pageRead, showing, watchReads } from "./taskDetail.js";
+import { aheadChat, aheadTask, heldSteps, heldTask, lastTask, heldTerm, keepTask, keepTerms, showing, watchReads } from "./taskDetail.js";
 const CHAT_WAIT = 1200;
 import { coalesce } from "./coalesce.js";
 import { safeHref } from "./shownPages.js";
@@ -1507,8 +1507,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // where there is no row, the detail's own (pageState)
   const rowState = pageState(listRow, detail);
   // ...AT WORK IS THE SERVER'S ONE ANSWER (State.working - taskstate.working): never the session's own word read here, which said "agent
-  // working 11m" over a turn held on a card already pressed, nothing running (the owner's task 1536, 2026-12-02), or over a held push
-  const working = detail?.task?.TaskId === selected && !!detail?.State?.working;
+  // working 11m" over a turn held on a card already pressed, nothing running (the owner's task 1536, 2026-12-02), or over a held push. The
+  // task's one status, the newest of its rail row's, its own read's and its chat's (statusOf)
+  const taskState1 = statusOf(selected, detail?.task?.TaskId === selected ? detail?.State : listRow?.State || rail?.State);
+  const working = !!taskState1?.working;
   const agentState = agentPhase({
     session: term?.alive ? { ...term, waiting: !working } : null,
     run: liveRun, transcript: detail?.transcript, report,
@@ -2204,14 +2206,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const calOn = notDone && !calCard ? detail?.calendar || null : null, calOff = liveSession ? { disabled: true, why: "an agent is working on it" } : {};
   const calVerbs = calMoves(calOn, { accept: () => calAnswer("accept"), decline: () => calAnswer("decline"),
     propose: () => calAnswer("propose"), find: () => calAnswer("schedule") }, { label: btn, hint: btnHint }, calOff);
-  // THE STATUS IN THE HEADER IS THE RAIL'S (the redesign, owner-approved 2026-10-21): the same mark and word the rail row wears for this
-  // task - the live session's own word first, then the rail's row (on the canvas), then the server's state (railStatus.taskStatus)
-  // ...and the rail's agent lane only while no newer read of this task takes it back: a rail built while the agent worked said "agent
-  // working" over the Result of the agent that had finished (railStatus.agentGone) - the row beside it takes the same read
-  const status = taskStatus({ chat: chatOf(rail, isGeneral), queued: queuedRow, live: term?.alive ? { alive: true, waiting: !working } : null, rail, state: rowState,
-    server: rowState && rowState === detail?.state ? detail?.State : null,     // ...the server's words for the very state the page read
-    closed: ["done", "dropped"].includes(t?.Status), cantSend: !!pendingReview && cantSend, page: rail?.tid ? pageRead(rail.tid) : null,
-    owed: pendingReview ? !String(pendingReview.FinalText || pendingReview.DraftText || "").trim() : null });
+  // THE STATUS IN THE HEADER IS THE TASK'S ONE STATUS (railStatus.taskStatus): the same object its rail row and its chat carry, the newest the
+  // server said - nothing of the session, the lane or the draft is read here. A row of his open task that says more than it (an arrival's own
+  // words: a person asked, a meeting - funnel.one_state) is drawn as that row is
+  const status = notDone && rail?.lane && !rail.State?.key ? railStatus(rail, !!pendingReview && cantSend) : taskStatus({ tid: selected, server: taskState1 });
   const continueHere = !liveSession && notDone && (barContinue || (stage !== "agent" && canContinue));
   const ranBefore = !!(report || detail?.transcript);
   // held on where the code is: before any run that is a start waiting, after one it is the agent asking to move the work (wrapup.asks_to_move)
@@ -2322,7 +2320,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const asks = proposals.filter((p) => !isCardReview(p));
   const cards = cardNodes({ reviews: allReviews, reply: inTurns && pendingReview && replyCardShown(pendingReview) ? pendingReview : null,
     asks, inTurns, sentId: sentBox?.id });
-  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => r.Status !== "pending");
+  const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : [])).filter((r) => !isOpen(r));
   const cardNode = (c) => { const r = c.reviews[0], live = c.past ? {} : { onChanged: decided };
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
@@ -2337,7 +2335,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
     if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkReview rows={set} tid={t?.TaskId} onChanged={decided} /> }] : [];
-    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && r.Status === "pending" && replyCardShown(r)) || null : null;
+    const reply = inTurns ? rs.find((r) => r.Kind !== "action" && r.Kind !== "slot" && isOpen(r) && replyCardShown(r)) || null : null;
     const asks = pendingProposals(rs).filter((p) => !(reply && closeoutOf(p)) && !isCardReview(p));
     return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, inTurns, sentId: sentBox?.id }).filter((n) => inTurns || !n.ask)
       .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };

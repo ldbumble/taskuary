@@ -694,9 +694,25 @@ def validate(store, p: dict) -> tuple:
     # post himself): a card that cannot be pressed is never shown, and its agent is answered with what it lacks
     if is_post(p) and not str(p.get('text') or '').strip():
         return False, f"the {POSTS[p['type']]} post has no words, and a card with nothing to say cannot be pressed - give the post's words in `text`"
+    # ...NOR ONE WHOSE WORDS NAME A PICTURE IT DOES NOT CARRY (a replay, 2026-12-09: "chart.png" in the words, nothing on the card): the card's
+    # `media` is its one picture, so its agent is told the field to give, or the name to take out
+    if is_post(p) and (named := media_named(p.get('text'), [p.get('image')])): return False, media_fix(named)
     from . import trackers
     if (a == 'close_item' or p.get('type') in trackers.TYPES) and (why := trackers.check(p)): return False, why
     return True, words
+
+
+# A PICTURE OR VIDEO NAMED IN A CARD'S WORDS IS ONE THE CARD CARRIES (a replay, 2026-12-09: posts raised naming the picture he asked for, without
+# it): a file name of a picture or video, or a Markdown picture, read off the words' structure - a web link is the network's to show
+_URL, _MEDIA_NAME = re.compile(r'https?://\S+'), re.compile(r'!\[[^\]]*\]\(([^)\s]+)\)|([\w.-]+\.(?:png|jpe?g|gif|webp|mp4|mov|m4v|webm))\b', re.I)
+def media_named(text, carried) -> list:
+    "The pictures and videos `text` names that `carried` (the card's files, by name or path) is not."
+    have = {str(c).replace('\\', '/').rsplit('/', 1)[-1].lower() for c in carried or () if c}
+    names = [(m[1] or m[2]).replace('\\', '/').rsplit('/', 1)[-1] for m in _MEDIA_NAME.finditer(_URL.sub(' ', str(text or '')))]
+    return list(dict.fromkeys(n for n in names if n.lower() not in have))
+def media_fix(named: list) -> str:
+    return (f"its words name {', '.join(named)}, which the card does not carry - no card was raised. Give the picture as `media` (a post) or "
+            "`attach` (a letter), or take its name out of the words, and call again")
 
 
 def collect(store, task_id: int, transcript: str, actor='agent', refused: list | None = None) -> list:
@@ -863,7 +879,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         from . import workflows
         p, routine = workflows.change_of(store, task_id, p) if actor != 'workflow' else ({}, 'change_routine is an agent\'s ask')
         p = p or {'action': 'change_routine'}
-    # ...AND A POST ENDS WITH HIS SAVED POST SIGNATURE, put on here and never by its agent (signatures.post_signed): before the limit is counted,
+    # ...AND A POST ENDS WITH HIS SAVED POST SIGNATURE, put on here and never by its agent (signatures.post_card): before the limit is counted,
     # so the card that stands is within it. A routine's step is his own saved words, and goes as he saved it
     if is_post(p) and actor != 'workflow':
         from . import signatures
@@ -1409,7 +1425,8 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     tid, a = rv.get('TaskId'), p['action']
     before = (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
     try:
-        with store.outside(): out = _run(store, rv, p, tid, a, actor, edited, skip_checks)
+        from . import sink                  # ...the one seam a press's act leaves through: in a replay, written down instead (sink.out)
+        with store.outside(): out = sink.out(a, p, lambda: _run(store, rv, p, tid, a, actor, edited, skip_checks), rv)
     except Exception as e:                  # ...the act itself ran and failed (verdicts settles its card), never a refusal before it ran
         try: e.ran = True
         except AttributeError: pass
@@ -1513,14 +1530,14 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from . import flow, workflows
         if not isinstance(p.get('flow'), list): raise RuntimeError('the repaired steps are not a list')
         # the fix was written against the steps as they stood then: a change made since would be thrown away by approving it
-        now = flow.steps_of(workflows.cfg_of(store.get_source(int(p['source_id'])) or {}))
+        now = flow.held(workflows.cfg_of(store.get_source(int(p['source_id'])) or {}))
         if p.get('was') != now: raise RuntimeError('the steps have changed since this fix was written - run the workflow again, or Fix with AI on it')
         k = _keep_skill(store, p) if p.get(ADDS) else None          # ...the skill its step now uses, first: the step never names one not there
         # ...its steps, clock and name in the one save the editor uses (workflows.save), re-validated and audited there: one card, one press
         d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '', p.get('patch'))
         # ...and its answer is the routine as the store now holds it, read back - never the card's words echoed
         held = store.get_source(int(p['source_id'])) or {}
-        said = workflows.change_card({**p, 'flow': flow.steps_of(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
+        said = workflows.change_card({**p, 'flow': flow.held(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)
         out = {'workflow': int(p['source_id']), 'changed': said[:1200], 'now': workflows.facts(store, held), **({'skill': k['slug']} if k else {})}
     elif a == 'change_setup':
         from . import workflows

@@ -253,11 +253,32 @@ class TaskOutputsTests(unittest.TestCase):
         with mock.patch('builtins.open', spy), mock.patch.object(Path, 'read_bytes', spy_bytes):
             again = self.client.get(f'/api/tasks/{self.tid}/open').json()
         self.assertEqual(read, [], 'opened again, the task read none of its files')
-        out = {r['name']: r for r in again['chat']['outputs']}
+        out = {r['name']: r for r in again['conversation']['chat']['outputs']}
         self.assertEqual((out['chart.png']['dims'], out['post.txt']['text']), ([640, 480], 'Meet our new rye loaf.'), 'and drew each as it was')
         self.assertEqual(again['task']['artifacts'][0]['dims'], [640, 480])
         (self.dir / 'post.txt').write_text('Two new loaves today.', encoding='utf-8')
         self.assertEqual(outputs.row(self.tid, self.dir / 'post.txt', 'post.txt')['text'], 'Two new loaves today.', 'one written since is read again')
+
+    def test_a_chat_poll_draws_each_file_from_what_is_kept_and_checks_one_only_when_it_changes(self):
+        """His profile, 2026-12-09: every poll of a task's chat walked its folder twice, drew every file's row again (four stats each), and read
+        its turns' records three times. A poll walks the folder once and reads the turns once; a file's row is drawn once per file as it stands."""
+        cid = self.store.add_comment(self.tid, 'assistant', 'agent', 'Here is the comparison.')
+        outputs.keep_turn(self.tid, cid, 0)
+        self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
+        drawn, walked, turns = [], [], []
+        real_row, real_scandir, real_turns = outputs.row, os.scandir, outputs.turns_folder
+        def scandir(d, *a): walked.extend([d] if str(d) == str(self.dir) else []); return real_scandir(d, *a)
+        with mock.patch.object(outputs, 'row', lambda *a, **k: drawn.append(a[2]) or real_row(*a, **k)), \
+                mock.patch.object(os, 'scandir', scandir), mock.patch.object(outputs, 'turns_folder', lambda t: turns.append(t) or real_turns(t)):
+            got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
+            self.assertEqual((drawn, len(walked), len(turns)), ([], 1, 1), 'a poll drew no file again, walked the folder once and read its turns once')
+            self.assertIn('notes.md', {r['name'] for r in got['outputs']})
+            (self.dir / 'notes.md').write_text('# Vendors\n\nTrainly is cheaper now.', encoding='utf-8')
+            got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
+            self.assertEqual(set(drawn), {'notes.md'}, 'the file written since, and only it, is drawn again - with its turn\'s own version')
+            self.assertIn('notes.md', {r['name'] for r in got['turnOutputs']}, "which stands under that turn")
+            drawn.clear(); self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
+        self.assertEqual(drawn, [], 'and the poll after draws neither again')
 
     def test_a_download_link_is_read_by_the_page_s_cookie_never_a_token_in_its_query(self):
         "An <a href> cannot send a header: the outputs route reads the cookie the page was handed (server.FILE_COOKIE) - never ?token= (T8c)."

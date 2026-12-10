@@ -158,6 +158,17 @@ def test_a_line_typed_while_it_works_is_kept_shown_and_taken_by_the_next_turn(wo
     assert any(u['content']['text'] == 'was this code completed?' and u['_meta']['taskuary'] == 'owner' for u in ups)      # drawn as theirs
 
 
+
+def test_taskuarys_note_waits_for_the_turn_s_end_where_the_adapter_cannot_steer(world, monkeypatch):
+    "Taskuary's own note (a press told back) waits for the turn's end where the adapter takes no words mid-turn - and cancels nothing."
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    t = open_(s, tid, repo, seed='look at the totals')
+    assert until(lambda: t.in_turn) and not t.steerable()
+    assert waitroom.add(s, tid, 'The owner approved the merge.', 'router')['state'] == 'working'
+    time.sleep(0.5)       # the sleep is the point: a beat in which a cancel would have ended the turn
+    assert t.in_turn and t.turns == 0
+
 def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monkeypatch):
     """A FAILURE IS KEPT WHERE IT HAPPENED (rules part 4): a turn the adapter ended with an error - an overloaded model - was said only on the
     session's Terminal; the chat, drawn from the kept updates, showed "Looking." and stopped, with nothing to say the turn had failed."""
@@ -300,6 +311,34 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     assert not t.steerable()
     t.prompt('and keep it short'); assert idle(t, 2)
     assert 'heard: and keep it short' in [x for k, x in t.history if k == 'said'][-1]
+
+
+@pytest.mark.parametrize('road', ['steering', 'joins'])
+def test_his_line_typed_mid_turn_reaches_the_agent_at_its_next_step_and_cancels_nothing(world, monkeypatch, road):
+    """The owner, 2026-12-09: "How does any chat work with taking in pending input, it picks it up when it has a minute no?" - his line typed while
+    the agent works waits, and is read at its next step, between two tool calls: never a cancel, never held to the turn's end. A turn of three
+    calls, his line after the first: it is in what the agent holds before the second, the first's work stands, it goes in once and is drawn
+    once. On each ACP road: one that steers (claude-agent-acp, codex-acp) and one whose prompt joins the turn at work (OpenCode: clis `joins`) -
+    the second held his line in the waiting room until the whole turn ended."""
+    from taskuary import clis
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEPS', '3')
+    if road == 'steering': monkeypatch.setenv('FAKE_ACP_STEER', '1')
+    else: monkeypatch.setenv('FAKE_ACP_JOIN', '1'); monkeypatch.setitem(clis.ADAPTERS, 'claude', {**clis.ADAPTERS['claude'], 'joins': True})
+    t = open_(s, tid, repo, seed='total the March ledger')
+    calls = lambda: {u['toolCallId']: u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'tool_call'}
+    done = lambda i: any(u['sessionUpdate'] == 'tool_call_update' and u.get('toolCallId') == f'step_{i}' and u.get('status') == 'completed'
+                         for u in codingchat.acp_updates(tid, t.sid))
+    assert until(lambda: done(1)) and t.in_turn
+    general.take_line(s, tid, 'leave the refunds out', line_id='l-mid')
+    assert until(lambda: 'step_2' in calls()) and idle(t)
+    assert 'leave the refunds out' in calls()['step_2']['rawInput']['heard'][-1], calls()['step_2']
+    assert 'step_3' in calls() and all(done(i) for i in (1, 2, 3)), 'every call ran to its end: nothing cancelled'
+    said = [x for k, x in t.history if k == 'said'][-1]
+    assert '[cancelled]' not in said and said.count('leave the refunds out') == 1 and t.turns == 1, said
+    mine = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and (u.get('_meta') or {}).get('taskuary') == 'owner']
+    assert [u['content']['text'] for u in mine].count('leave the refunds out') == 1
+    assert general.waiting_lines(s, tid) == [] and s.waiting_notes(tid) == []
 
 
 def test_taskuarys_note_steered_into_a_running_turn_opens_no_turn_of_its_own(world, monkeypatch):

@@ -184,8 +184,7 @@ const read = (url) => {
   // ...and opening a task is the one read of all three (server task_open)
   const mo = p.match(/^\/api\/tasks\/(\d+)\/open$/);
   if (mo) { const d = state["/api/tasks/detail"]?.[mo[1]];
-    return { task: clone(d) || null, conversation: demoConversation(state["/api/tasks/detail"]?.[`${mo[1]}:assistant`], state["/api/tasks/detail"]?.[`${mo[1]}:conversation`]),
-      chat: clone(state["/api/tasks/detail"]?.[`${mo[1]}:assistant`]) || { messages: [], providers: [], session: null } }; }
+    return { task: clone(d) || null, conversation: demoConversation(state["/api/tasks/detail"]?.[`${mo[1]}:assistant`], state["/api/tasks/detail"]?.[`${mo[1]}:conversation`]) }; }
   let m = p.match(/^\/api\/tasks\/(\d+)\/assistant$/);
   if (m) return clone(state["/api/tasks/detail"]?.[`${m[1]}:assistant`]) || { messages: [], providers: [], session: null };
   m = p.match(/^\/api\/tasks\/(\d+)$/);
@@ -404,7 +403,8 @@ const demoConversation = (box, kept) => {
   }
   const busy = !!box?.session?.busy;
   if (busy) items.push({ id: `t:${anchor}:${n}`, kind: "turn", state: "working", steps: [], cards: [], started: Date.now() / 1000 });
-  return { ...(kept || {}), rev: `${items.length}:${busy}:${items.at(-1)?.id || ""}`, items, pending: [], working: busy, started: null, asking: null, permissions: [], live: null,
+  // ...and what the chat stands on beside it, in the same answer (server _chat_read `chat`)
+  return { ...(kept || {}), rev: `${items.length}:${busy}:${items.at(-1)?.id || ""}`, items, chat: clone(box) || { messages: [], providers: [], session: null }, pending: [], working: busy, started: null, asking: null, permissions: [], live: null,
     hold: kept?.hold || null, published: kept?.published || [], ran: items.some((x) => x.kind === "turn") };
 };
 

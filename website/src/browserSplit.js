@@ -183,10 +183,8 @@ export const shortUrl = (u, max = 64) => {
 // an empty tab took it: a black about:blank beside an agent that only searched and asked where and when. Nothing shows - no view, no
 // chip - until the agent opens a page; a sign-in, a hand-over and a held act all wait on one (isBlankPage below).
 export const showsBrowser = (open, url) => !!open && !isBlankPage(url);
-// ...AND WHETHER IT IS ON HIS SCREEN IS THE SERVER'S ONE FACT (browserview.pane `shown`: open on a page, until he hides it - the owner, 2026-12-09:
-// "leave open if doing something (with hide button of course)"), the same fact its agent's answers say. The view only lays it out: a browser
-// open on a page has its pane - folded to its chip where that fact says it is not shown - and a coding canvas keeps the view once seen (`kept`)
-export const pageShown = ({ quiet, kept, open, url }) => showsBrowser(open, url) || (!quiet && !!kept);
+// ...AND THAT IS THE PANE'S ONE DECIDER, a chat's and a canvas's alike (the owner, 2026-12-09: the pane stayed open after the agent was done with
+// it): open on a page, it has its pane - folded to its chip where browserview.pane `shown` says it is not on his screen; closed, no pane at all
 // ...WHAT THE VIEW READS OF ITS BROWSER: its own read once one of this session's answered (`read`, its `sid`; `fresh` once it answered the step
 // handed last) - until then the fact the chat's payload carries (`page`). Walk 6: after a reload the chat drew whole, and narrowed to its half
 // 0.5-5 s on, when the view's first read answered - the first paint is final. -> {browser, fresh}
@@ -220,6 +218,10 @@ export const viewOnScreen = (layout) => layout === "split";
 // ~190px, too small to sign in on - and four fifths of a wide slot left the chat a column of two-word lines
 export const CHAT_SHARE = 0.45;
 export const paneShare = (r) => Math.min(1 - CHAT_SHARE, clampRatio(r));
+// ...AND A CHAT'S WIDTH IS NEVER THE PANE'S TO CHANGE (the owner, 2026-12-09: "all cards are the same code why are they different?" - the pane
+// opened beside the chat while its agent browsed, the chat narrowed, and a standing card went 614 -> 355 px and back): beside a chat (`quiet`)
+// the view lies over the slot's side, the chat under it as wide as the slot; a terminal still shares the slot. -> the chat's share of the slot
+export const chatShare = (layout, quiet, share) => (layout === "split" && !quiet ? 1 - share : 1);
 
 // WHICH KIND OF ASK IT IS, as the server says it (workerstate.ask_of: 'signin' | 'turn' | 'question') - the page never reads a request id's marker.
 // A STEP ONLY THE OWNER CAN DO ON THE PAGE: the agent handed the page over - drawn on the view as "Your turn"

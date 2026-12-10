@@ -93,12 +93,40 @@ scenarios (they hold his data), the scoreboards and `targets.json`.
    the master it tests (`code/<sha>`); runs share `--jobs` slots and start while CPU is under 90% (always at least one). The api road's
    cost per round is added up from the runs' own records and capped (`REALLOOP_API_CAP`, $25).
 
+## Every card pressed (the press round)
+
+The owner, 2026-12-09: "Why doesn't the walk through tests press all the buttons. It should do that as part of the tests of course." The
+replay presses only what he pressed in his history; the press round presses everything else.
+
+- **After each turn** the walk keeps a copy of the store (`turns/turn-NNN.db`, `presses.py snap`, SQLite's own backup while the app runs).
+- **After the walk**, before the judge, `presses.py round` presses every card that waited at each kept moment - a card still waiting a turn
+  later is pressed at its first - with each answer: `approve` as shown, `edit` then approve, `dismiss`, `twice`, `stopped` (approved after
+  his Stop) and `fails` (approved, and the act fails). Each press runs on its own copy of that moment, through the routes his page uses
+  (`/api/reviews/<id>/decide`, then `/api/tasks/<id>/conversation`), in one Python process on the code under test: no browser, no server.
+  Cards kept behind it are settled first, so the one pressed is the one on his screen.
+- **Nothing leaves.** The app runs with its replay sink on (`TASKUARY_SINK=1`, `taskuary/sink.py`): every act a press hands outward - a
+  letter on any channel, any connector's write, a repository act, a site post - goes through `sink.out`, the one seam at the press's
+  dispatch, and is written to `sink.jsonl` as what would have gone, answered went or failed as the round chose. Fail closed: an act that
+  writes only Taskuary's own store runs; an act the sink does not know, or a held step a live agent call waits on, refuses. The round's
+  process also refuses every socket and name lookup past this computer.
+- **Judged per press**, from records (`presses.json`, and in the run's findings `by: presses`): what the card shows (its state and words,
+  nothing lit or waiting once settled, still in the chat), what went (one act for one press, his edit as what went, nothing for his no or a
+  second press), how many reads of the open chat the press causes (the page's own rule, `live.onTask`: one), whether the agent was woken
+  as locked rule 3 says (once or never, never while another card of the task waits), and what it is told.
+- `--record` (off by default; heavy) drives the same presses again on the real page (`website/browser/press-record.mjs`), each recorded
+  with `recorder.mjs`, and samples the card every 100 ms: a vanish, a flicker, a size jump, a blank chat or a settled card that can still
+  take focus is a finding (`press-record.json`).
+
+A press costs about 20-60 ms; two cards with six answers each took 0.4 s on a cloud machine (1.3 s for the process with its imports).
+
 ## Start, stop, clean
 
 ```
 python tools/realloop/loop.py setup                                  # the copy, the scenarios, the SQL testbed (once)
 python tools/realloop/loop.py round --road api --complex 10 --jobs 3  # one round: his 10 most complex tasks and 2 more
 python tools/realloop/loop.py core --branch core --roads api,codex      # the one core task on origin/core's head, scored per road
+python tools/realloop/presses.py round <run dir> [--answers approve,dismiss]   # the press round alone, on a run already walked
+python tools/realloop/loop.py core --branch core --record               # ...its presses also recorded in a real browser (heavy)
 python tools/realloop/loop.py core --branch core --set 8              # his 8 most complex tasks, to confirm before a merge
 python tools/realloop/loop.py refile                                  # every scenario's arrivals given their files again
 python tools/realloop/loop.py watch --branch core --roads api,codex   # CONTINUOUS: the core task on every new head of origin/core -> core-trend.md

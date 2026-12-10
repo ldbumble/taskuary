@@ -61,7 +61,8 @@ const STATES = {
   "at work, a step running": ["working", [tool("s1", "mcp__taskuary__read_mailbox", "in_progress")], [], true],
   "at work, its words": ["working", [said("s1", "I am reading Erin's mail.")], [], true],
   compacting: ["working", [said("s1", "Reading."), { id: "s2", k: "compact", status: "in_progress" }], [], true],
-  "at work, its card waits": ["working", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "pending" }], false],
+  // ...a turn whose card waits is sent waiting by the server (chatlog._serve), never working (the 8-move replay, 2026-12-09)
+  "its card waits": ["waiting", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "pending" }], false],
   "at work, its card pressed": ["working", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "approved" }], false],
   "at work past its card": ["working", [said("s1", "I drafted the reply."), said("s2", "Sent. Now the calendar.")], [{ id: 5, after: "s1", status: "approved" }], true],
   done: ["done", [said("s1", "The reply to Erin went.")], [], false],

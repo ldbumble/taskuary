@@ -576,7 +576,7 @@ def test_his_trust_after_the_review_starts_the_agent_with_its_hands(monkeypatch)
     monkeypatch.setattr(strangerpr, 'not_toolless', lambda store, tid: '')
     _refused_start(monkeypatch, s, t)
     started = threading.Event()
-    monkeypatch.setattr(server, 'start_session', lambda store, tid, *a, **k: started.set())
+    monkeypatch.setattr(terminal, 'start_on_task', lambda store, tid, *a, **k: started.set())      # ...as an arrival's start opens it (ingest._auto_code)
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):
         r = TestClient(server.app).post(f'/api/tasks/{t}/trust')
     assert r.status_code == 200 and r.json()['started'] == 'started', r.text

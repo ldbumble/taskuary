@@ -2321,8 +2321,12 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     if stranger: sources.insert(0, f"{origin.stranger_head(store, tid, task)}\n{chk}")
     # THE OWNER'S WORDS, SAID ONCE AND HEADED AS HIS (the owner, 2026-10-23: "write prompt what about the email or attachment is the issue"): what
     # they asked on this turn, after the task and the item it is about - an email and its files, a report's rows (the tail, below)
+    # ...HIS NEWEST LINE NO ANSWER HAS FOLLOWED IS THE ASK, whatever Taskuary said after it (the owner's live task, 2026-12-09: a press told back
+    # stood as the turn's words, his "put the creds in the chat" one line of the conversation above it, and the agent raised another card)
     rows = chat_rows(store, tid, run=True)
-    last = rows[-1] if rows else {}
+    k = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].get('ActorType') == ASSISTANT_TYPE), -1)
+    at = next((i for i in range(len(rows) - 1, k, -1) if rows[i].get('ActorType') == USER_TYPE and not is_brief(rows[i])), len(rows) - 1)
+    last = rows[at] if rows else {}
     ask = _cut(line(last), OWNER_ASK_CHARS) if sources and not dock and last.get('ActorType') == USER_TYPE else ''
     # ...and a turn Taskuary started - a sender's new line, a press, a check-back come due - is headed as Taskuary's, never the owner's (the
     # agent map, 2026-11-10: "THE OWNER'S ASK" stood over "These are their words, not the owner's")
@@ -2357,7 +2361,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     earlier = compacted_turns(store, tid, said[:len(said) - len(turns)])
     # ...SAID ONCE (walk 9, 2026-11-23: a reply's ~700-character job rode as the lead and again as the conversation's last line): the words
     # that lead the prompt are not the conversation's last line again
-    if ask and turns: turns = turns[:-1]
+    if ask and (back := len(rows) - 1 - at) < len(turns): del turns[len(turns) - 1 - back]
     conv = (f'{lb}\n\n' if lb else '') + ("CONVERSATION\n" + (f'{earlier}\n\n' if earlier else '') + '\n\n'.join(turns) if earlier or turns else '') + tail
     src, room = '\n\n'.join(sources), MAX_CONTEXT - len(head) - len(conv) - 20
     if stranger and sources: src, room = origin.SEED_LINE.format(path=origin.stranger_file(store, tid, sources)), MAX_CONTEXT

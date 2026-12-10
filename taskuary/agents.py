@@ -1524,7 +1524,7 @@ def acp_launch(profile: dict) -> dict:
             model, _ = split_pick(profile['model'])
             if model: cmd += [arg, model]
         return {'cmd': cmd, 'env': dict(known.get('acp_env') or {}), 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card'), 'session_env': (),
-                'mcp': not known.get('mcp_file'), 'cli': family}
+                'mcp': not known.get('mcp_file'), 'cli': family, 'joins': bool(known.get('joins'))}
     # the adapter's own command when it is installed (`npm i -g` puts it on PATH: ~2.3 s a start quicker, measured), else npx, pinned
     own = pathcache.which(ad['bin'])
     # ...but only the PINNED one (acpadapter.runs_pinned): a global left by an older release speaks what that release spoke, so npx
@@ -1560,7 +1560,7 @@ def acp_launch(profile: dict) -> dict:
     # that no task ever took: once the copy lands the next start runs IT, a different launch, and the npx one was left running for good)
     return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp'),
-            'ahead': bool(own) or not acpadapter.fetching(ad), 'session_env': tuple(ad.get('session_env') or ())}
+            'ahead': bool(own) or not acpadapter.fetching(ad), 'session_env': tuple(ad.get('session_env') or ()), 'joins': bool(ad.get('joins'))}
 
 
 def _ours_off(args: list) -> list:
@@ -1738,6 +1738,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
     at['spawn'] = time.time()
     if undo: client.after.append(undo)
     client.unnamed_own = bool(launch.get('unnamed_own'))           # ...its adapter's own lines, told from the model's (acp.prompt)
+    client.joins = bool(launch.get('joins'))                       # ...and a prompt mid-turn joins that turn (acp.steer)
     if spare and launch.get('ahead', True): _acp_ready(launch['cmd'], base, timeout)              # ...the next task's, started now
     try:
         caps = client._caps if client._caps else client.connect()

@@ -16,6 +16,7 @@ pytestmark = pytest.mark.timeout(300)   # each counts a press over a filled home
 
 OWNER = {'X-Taskuary-Token': 'pytest-owner-token'}
 c = TestClient(server.app)
+_LIVE = __import__('taskuary.terminal', fromlist=['live_sessions']).live_sessions
 
 
 @pytest.fixture
@@ -343,3 +344,30 @@ def test_mark_done_leaves_the_rail_said_shorter(desk, shape):
     assert not any(i.get('tid') == tid for i in after['items']), 'the rail after Mark done still drew the task'
     processing_unread._CARDS.clear(); funnel.invalidate()
     assert after['items'] == _rail(force=1)[0]['items'], 'a kept card served over the write that closed its task'
+
+
+
+# A LIVE AGENT'S STATE IS READ FROM WHAT ITS WRITER KEPT (his profile, 2026-12-09: a rail read after a write took 5-34 s): every read of the rail -
+# a kept one too - looks at the live sessions, and each one's state read its whole event history again (general.info -> workerstate.asking_of).
+# The events are kept until one is written (store._kept_rows), so a read with nothing new reads none (old code: one read per live agent, every
+# read of the rail), and after a new one each is read once.
+def test_a_rail_read_reads_no_live_agents_events_until_one_is_written(desk, monkeypatch):
+    from taskuary import general, terminal, workerstate
+    s, tid, rids, fyi, tids = desk
+    monkeypatch.setattr(terminal, 'live_sessions', _LIVE)           # ...the home's stand-in of no live session, taken off
+    live = [t for t in tids if s.get_task(t)['Status'] == 'open'][:3]
+    for t in live:
+        with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, t)
+        monkeypatch.setitem(terminal.SESSIONS, sess.sid, sess)
+        for k in range(40): workerstate.record(s, t, sess.sid, 'working' if k % 2 else 'turn_end', source='api', event_id=f'ev-{t}-{k}')
+    rail = lambda: c.get('/api/funnel/pile', params={'fyi': 50}).raise_for_status()
+    rail(); rail()
+    reads = _traced(s, monkeypatch)
+    rail()
+    n = sum('worker_event' in q for q in reads)
+    workerstate.record(s, live[0], next(x for x in terminal.SESSIONS.values() if x.task_id == live[0]).sid, 'working', source='api', event_id='ev-new')
+    reads.clear(); rail(); m = sum('worker_event' in q for q in reads)
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(None)
+    assert n == 0, f'a rail read with nothing new read the live agents\' events {n} times'
+    assert m <= len(live), f'after one new event the live agents\' events were read {m} times - once each at most'

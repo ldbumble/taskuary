@@ -36,7 +36,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { useBeat } from "./pressResult.js";
-import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, notePile, pageRead, prefetchTask, recRead, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
+import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldTask, prefetchTask, recRead, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
@@ -326,7 +326,7 @@ class BeforeCommit extends React.Component {
 function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onMoreFyi, settingUp = false, noAi = false, coming = false, moved = {}, presses = 0 }) {
   const items = pile?.items || [];
   const sendCaps = useCapabilities();       // a draft its channel cannot send wears "draft to copy", never the flag (railStatus)
-  // a task read newer than this rail takes back its agent lane (railStatus.agentGone): the row draws again when one says something new
+  // a row draws again when a read says its task's one status anew (railStatus.statusOf, newest by its rev)
   const [, reread] = useState(0);
   useEffect(() => watchReads(() => reread((n) => n + 1)), []);
   // the plain FYI the page has not asked for whole yet (funnel.page_fyi): counted with their band, drawn when it is opened
@@ -764,8 +764,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // URGENT IS A QUIET SHADE ON THE ROW, IN ITS PLACE (the owner, 2026-10-22: "remove the urgent section and just add quiet
                 // shading around it") - no heading of its own, no icon, no word; Next walks it in its place
                 const goal = String(i.kind || "").startsWith("goal");
-                const page = i.tid ? pageRead(i.tid) : null, why = rowWhy(i, page);
-                const st = i.settling || goal || i.kind === "meeting" ? null : railStatus(i, !canSend(sendCaps, i.channel), page);
+                const why = rowWhy(i);
+                const st = i.settling || goal || i.kind === "meeting" ? null : railStatus(i, !canSend(sendCaps, i.channel));
                 const hot = !i.settling && isUrgent(i);
                 // ...and the DOT says the stored priority whatever the band (2026-10-26): a draft waiting for the owner's yes, a blocked agent,
                 // a goal or a wait on someone never reaches band 1, so an urgent one drew regular's sage - raising important to urgent
@@ -1659,7 +1659,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const requestedCurrentKey = currentRef.current?.key || null, requestedMoves = tableMoves.current;
     pileLoads.current += 1;                    // a rail still riding behind a card is older than this read (landed)
     if (force) forcedLoadStartedAt.current = Date.now();
-    const askedAt = Date.now();                // what this rail reflects is no older than this (taskDetail.notePile)
+    const askedAt = Date.now();
     const request = (async () => { try {
       // the key we are holding rides along, so the server can say whether it is still a thing
       const early = !requestedCurrentKey && !force && fyiWant.current === FYI_PAGE ? earlyRail() : null;
@@ -1677,7 +1677,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       }
       const captured = walkOf(data);
       seePile(data);
-      pileRef.current = refreshPilePresentation(pileRef.current, data); notePile(askedAt);
+      pileRef.current = refreshPilePresentation(pileRef.current, data);
       setPile((p) => refreshPilePresentation(p, data)); setPileRead(true);
       if (!(await readChat(epoch))) return;
       // ...and the Assistant SAYS NOTHING OF A TASK UNASKED, not even aloud (the owner, 2026-11-10: "the agents don't tell the assistant
@@ -2086,7 +2086,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (!data) { loadPileRef.current?.(true); return; }
     forcedLoadStartedAt.current = heldSince(data);     // the live events this read already saw need no reload
     seePile(data);                                      // ...counted by their write stamps, too (liveSeq.js)
-    notePile(forcedLoadStartedAt.current);              // ...and a task read older than it no longer speaks over its rows
     pileRef.current = refreshPilePresentation(pileRef.current, data);
     setPile((p) => refreshPilePresentation(p, data));
   }, []);

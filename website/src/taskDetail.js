@@ -26,6 +26,11 @@ export const prefetchTask = (api, tid, ahead = false) => {
   const e = held.get(id);
   readTerms(api);
   if (fresh(e)) return e.p;
+  // ...ONE READ OF A TASK ON ITS WAY, WHATEVER WAS WRITTEN MEANWHILE (the walk of 2026-12-10: twenty arrivals and agents at work wrote to their
+  // tasks every few seconds, each write let the read on its way go, and the pointer, the press and the rail each asked the same open again
+  // beside it - 3 s reads, several deep): the one on its way is waited for, drawn as its first paint, and read again after as any write is
+  const w = painted.get(id);
+  if (!e && w && w.rec.chatP && !w.rec.chatDone) return w.rec.p;
   const rec = { at: now(), data: null, p: null, ahead }, asked = rec.at;
   // ONE READ OPENS IT (the owner, 2026-12-03: "opening a task is just loading a transcript. There should not be anything else"): its header
   // facts, its chat as the log keeps it and its agent's state come back as one answer (server task_open) - three reads asked side by side
@@ -46,26 +51,28 @@ export const prefetchTask = (api, tid, ahead = false) => {
   rec.chatP = all.then(({ conversation: conv }) => {
     if (Array.isArray(conv?.items)) rec.conv = Object.assign(conv, { _at: asked });
     return rec.conv || null;
-  }).catch(() => null).finally(() => { rec.chatDone = true; });
+  }).catch(() => null).finally(() => { rec.chatDone = true; rec.at = now(); const w = painted.get(id); if (w?.rec === rec) w.at = rec.at; });
   held.set(id, rec);
   return rec.p;
 };
 // ...A WRITE LETS THE TASK'S READ GO, NOT ITS CHAT'S FIRST PAINT (the bug hunt, 2026-11-12: a job just made and started writes to its task
 // over and over in its first seconds, and the view opened on its head over an empty chat, reading it all again): the chat is drawn from what
 // was read for PAINT ms more - the view reads it again on mount and the newer read wins (GeneralWorkspace newerList) - never its buttons
+// ...counted from when it LANDED, and waited for however long it takes: a read slower than PAINT was dropped as it arrived, and asked again
 const PAINT = 5000, painted = new Map();             // tid -> { at, rec }: a read a write let go of, for its chat's first paint
 // ...the held read's, else the one a write let go of: a task read kept since (keepTask) carries no chat of its own
 const chatOf = (tid, k) => { const id = Number(tid), e = held.get(id), w = painted.get(id);
   return (fresh(e) && e[k]) || (w && now() - w.at < PAINT && w.rec[k]) || null; };
 export const heldConversation = (tid) => chatOf(tid, "conv");
 // ...AND WHILE THAT ONE READ IS THE NEWEST WORD the view asks none of it again on mount: no write has let it go (task-changed, a press here -
-// forgetTasks) and it was asked for this open, within OPEN_FRESH ms. What changes after comes as it always does: the poke, the live run's rows,
+// forgetTasks) and it was read for this open - landed within OPEN_FRESH ms, however long the server took over it (a 4 s open was thrown away as
+// it arrived and its chat read a second time, behind it). What changes after comes as it always does: the poke, the live run's rows,
 // the slow look. `k`: "conv"
 export const OPEN_FRESH = 4000;
 // ...never one the rail read ahead: opening the task is what keeps its agent's CLI open, and that is the view's own touch on mount
 export const openRead = (tid, k) => { const e = held.get(Number(tid)); return e && !e.ahead && now() - e.at < OPEN_FRESH && e[k] ? e[k] : null; };
 export const aheadChat = (tid) => { const e = held.get(Number(tid)), w = painted.get(Number(tid));
-  const r = fresh(e) && e.chatP ? e : w && now() - w.at < PAINT ? w.rec : null;
+  const r = fresh(e) && e.chatP ? e : w && (w.rec.chatP && !w.rec.chatDone || now() - w.at < PAINT) ? w.rec : null;
   return r && !r.chatDone ? r.chatP || null : null; };
 // ...and the agents' sessions: whether the task has one decides half its row (Answer it, Review changes, Stop and save), and a view that
 // waited to look put a session-less row up first - Reply and Send out results for ~100ms over a task whose agent was waiting on the

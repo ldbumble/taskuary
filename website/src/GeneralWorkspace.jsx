@@ -365,7 +365,8 @@ export function useConversation(tid, on, busy = false) {
     take();
     if (openRead(tid, "conv")) return undefined;
     const ahead = on && aheadChat(tid);
-    if (ahead) ahead.then(() => { if (live && !(openRead(tid, "conv") && take())) load(); });
+    // ...what it brought is drawn as it lands, the newest word or not; only one that is not is read again
+    if (ahead) ahead.then(() => { if (live && !(take() && openRead(tid, "conv"))) load(); });
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps

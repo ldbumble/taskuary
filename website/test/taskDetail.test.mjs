@@ -77,6 +77,32 @@ test("a write lets the task's read go, but its chat's first paint stays - still 
   assert.equal(heldTask(6), null); assert.equal(heldConversation(6)?.rev, "r3");
 });
 
+// A SLOW READ IS STILL THE READ (the walk of 2026-12-10, twenty arrivals and several agents at work, opens at 3-12 s): the windows a read was
+// judged by were counted from when it was ASKED, so an open slower than them was thrown away as it landed and its chat read again behind it -
+// a rail row pressed drew nothing for 20 s; and each write to a task whose read was on its way started another open beside it
+test("an open the server took long over is drawn as it lands and asked no second time; a write meanwhile starts no read beside it", async () => {
+  forgetTasks();
+  const { aheadChat, heldConversation } = await import("../src/taskDetail.js");
+  const clock = Date.now; let t = clock(); Date.now = () => t;
+  try {
+    const lands = [], calls = [], got = (id) => opened(id, { conversation: { rev: "r7", items: [{ id: `a:${id}`, kind: "line" }], pending: [], chat: CHAT } });
+    const api = { get: (url) => { calls.push(url); return url.endsWith("/open") ? new Promise((r) => { lands.push(() => r(got(Number(url.split("/")[3])))); }) : Promise.resolve({ data: { data: [] } }); } };
+    const opens = () => calls.filter((u) => u.endsWith("/open"));
+    const p = prefetchTask(api, 7); t += 9000; lands[0](); await p; await aheadChat(7); await new Promise((r) => setTimeout(r, 0));
+    assert.equal(openRead(7, "conv")?.rev, "r7", "nine seconds on its way: still the open's own read, its chat asked no second time");
+    prefetchTask(api, 3); await new Promise((r) => setTimeout(r, 0));
+    forgetTasks(3); t += 9000;                                                    // ...a write to it, and the read still out long after
+    prefetchTask(api, 3); prefetchTask(api, 3, true);                             // the pointer, the press, the rail's own read
+    assert.deepEqual(opens(), ["/api/tasks/7/open", "/api/tasks/3/open"], "one read of it on its way, never a second beside it");
+    const c = aheadChat(3); assert.ok(c, "...waited for, however long it takes");
+    lands[1](); await c;
+    assert.equal(heldConversation(3)?.rev, "r7", "its chat paints as it lands");
+    assert.equal(openRead(3, "conv"), null, "...and is no newest word: something was written since it was asked");
+    prefetchTask(api, 3); assert.equal(opens().length, 3, "landed: the write is one read more");
+    lands[2]();
+  } finally { Date.now = clock; forgetTasks(); }
+});
+
 // THE RAIL WALK (2026-11-12): a read that answered with no chat left it "still on the way" for the whole two minutes it is held, so Next onto a
 // stopped coding task drew the loading frame first, then the page faded in
 test("an open read that answered with no chat is no longer ahead: the view draws the task at once", async () => {

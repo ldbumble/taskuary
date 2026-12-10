@@ -1,0 +1,92 @@
+// ONE COPY OF A TASK'S CHAT ON THE PAGE, IN THE SERVER'S ORDER (design gap 2, 2026-12-10: the page kept about ten copies of one task - the list
+// each view last read, the server's list under it, one read ahead with the task, one a write let go of - and picked among them by WHEN EACH WAS
+// ASKED, its own clock; a card stood lit then greyed, twice for a beat, the header and the chat a read apart). Every answer that says how a
+// task's chat stands carries its place in the server's own order (`n`: chatlog.nth - [the log's Rev as that read found it, the count of
+// answers]). Here is the one copy: an answer REPLACES it only where its `n` is higher, whichever landed last and whoever asked - the view's own
+// read, the open's, the read ahead, a start's answer. Two other writers, each by a row's own id and never a list of its own: a press's answered
+// row (settle), and the rows a turn streams as it writes them (stream). No React, so it runs under bare node.
+import { applySince } from "./funnelPile.js";
+
+const HELD = new Map(), ASKED = new Map(), EARS = new Map(), AHEAD = new Map(), FLOOR = new Map();
+const idOf = (tid) => Number(tid) || 0;
+export const newer = (a, b) => !b || (!!a && (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]));
+export const chatOf = (tid) => HELD.get(idOf(tid)) || null;
+// ...when the answer held was asked: what a first paint asks of it (GeneralWorkspace `paints`), never what picks between two answers
+export const askedAt = (tid) => ASKED.get(idOf(tid)) || 0;
+export const hear = (tid, f) => { const id = idOf(tid), s = EARS.get(id) || new Set(); EARS.set(id, s); s.add(f); return () => { s.delete(f); }; };
+const set = (id, d) => { HELD.set(id, d); (EARS.get(id) || []).forEach((f) => f(d)); };
+const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);
+
+// THE ROWS A TURN STREAMED AHEAD OF THE READS (chatlog.pushed - a message as it streams, a call as it moves): each goes into its turn by its
+// own id, in place, or at the turn's foot where it is new; an answer that replaces the list keeps those its turn has not caught up to - the read
+// was taken a beat before the row was written - so a row drawn is never taken away and drawn again
+const into = (list, by) => {
+  let hit = false;
+  const items = (list.items || []).map((x) => {
+    const ss = x.kind === "turn" && by.get(x.id);
+    if (!ss) return x;
+    const steps = [...(x.steps || [])];
+    for (const s of ss) { const i = steps.findIndex((y) => y.id === s.id); if (i >= 0) steps[i] = s; else steps.push(s); }
+    hit = true;
+    return { ...x, steps };
+  });
+  return hit ? { ...list, items } : list;
+};
+const caughtUp = (id, d) => {
+  const by = AHEAD.get(id);
+  if (!by?.size) return d;
+  const has = new Map((d.items || []).filter((x) => x.kind === "turn").map((x) => [x.id, new Set((x.steps || []).map((s) => s.id))]));
+  for (const [turn, ss] of [...by]) { const got = has.get(turn), left = got ? ss.filter((s) => !got.has(s.id)) : ss;
+    if (left.length) by.set(turn, left); else by.delete(turn); }
+  return by.size ? into(d, by) : d;
+};
+export const stream = (tid, pushed) => {
+  const id = idOf(tid), cur = HELD.get(id), by = new Map(), ahead = AHEAD.get(id) || new Map();
+  for (const p of pushed || []) if (p?.step?.id && String(p.tid) === String(tid)) by.set(p.turn, [...(by.get(p.turn) || []), p.step]);
+  if (!cur?.items || !by.size) return false;
+  for (const [turn, ss] of by) ahead.set(turn, [...(ahead.get(turn) || []).filter((s) => !ss.some((y) => y.id === s.id)), ...ss]);
+  AHEAD.set(id, ahead);
+  const next = into(cur, by);
+  if (next !== cur) set(id, next);
+  return next !== cur;
+};
+
+// AN ANSWER OF THE TASK'S CHAT, WHOLE: the one copy where it is the newest the server has said. `asked`: when it was asked (askedAt)
+// ...a chat that has drawn never draws empty: an answer with nothing in it says nothing newer of rows he has read
+export const put = (tid, d, asked = Date.now()) => {
+  const id = idOf(tid), cur = HELD.get(id);
+  if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || d.n[1] < (FLOOR.get(id) || 0) || (!d.items.length && cur?.items?.length)) return false;
+  ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
+  set(id, caughtUp(id, d));
+  return true;
+};
+// ...AND WHAT A POLL ANSWERED (server _chat_read): the name alone (`same`), only what moved from the list it named (`since`:
+// funnel_presentation.since), or the list whole. -> "same" | "put" | "old" (a newer answer already stands) | "again" (said against a list no
+// longer held: read it whole)
+export const land = (tid, data, asked = Date.now()) => {
+  const id = idOf(tid), cur = HELD.get(id);
+  if (!data) return "old";
+  const d = "since" in data ? applySince(cur, data, "rev", (o) => o?.id) : data;
+  if (!d) return "again";
+  if (data.same) { if (cur?.rev === data.rev) ASKED.set(id, Math.max(asked, ASKED.get(id) || 0)); return cur?.rev === data.rev ? "same" : "again"; }
+  return put(id, d, asked) ? "put" : "old";
+};
+// HIS PRESS'S ANSWER IS ITS CARD'S ROW (server decide `row`: chatlog.pressed_row - its view, whether it still waits, where it stands, under the
+// task's `n`): that row is settled in the one copy, where it stands, and the press asks nothing again. -> true where the copy now says it
+export const settle = (row) => {
+  const id = idOf(row?.task), cur = HELD.get(id);
+  if (!cur || !row?.view || !row.n || !(row.n[1] > cur.n[1])) return false;
+  let hit = false;
+  const one = (c) => { if (c.review !== row.review && !(c.views && String(row.review) in c.views)) return c;
+    hit = true;
+    return c.review === row.review ? { ...c, view: row.view, waits: row.waits, status: row.status, ...(c.row ? { row: { ...c.row, Status: row.status } } : {}) }
+      : { ...c, views: { ...c.views, [row.review]: row.view }, rows: (c.rows || []).map((r) => (r.ReviewId === row.review ? { ...r, view: row.view, Status: row.status } : r)) }; };
+  const items = cur.items.map((x) => (cardsIn(x).length ? (x.kind === "card" ? one(x) : { ...x, cards: x.cards.map(one) }) : x));
+  // ...its place is its count in the server's answers (the press reads no Rev for it): an answer counted before the press's cannot know the
+  // press, and never replaces what it said - whatever Rev it carries
+  if (hit) { FLOOR.set(id, row.n[1]); set(id, { ...cur, items, n: [cur.n[0], row.n[1]] }); }
+  return hit;
+};
+// ...every row of the copy that waits on him: what the page may light a button for (the server's word on each row, `waits`)
+export const waiting = (tid) => (chatOf(tid)?.items || []).flatMap(cardsIn).filter((c) => c.waits);
+export const forget = (tid = null) => { for (const m of [HELD, ASKED, AHEAD, FLOOR]) if (tid == null) m.clear(); else m.delete(idOf(tid)); };

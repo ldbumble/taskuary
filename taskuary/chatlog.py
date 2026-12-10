@@ -5,7 +5,7 @@ at work that ends, a card he presses - is updated in place (`State`, `Body`, `Re
 
 Every producer writes through `put`/`update`/`step`; the reader is `read`. The rule for when a running turn is split by his line lives in
 `step`, at write time, decided once."""
-import hashlib, json, logging, os, re, sqlite3, threading, time, weakref
+import hashlib, itertools, json, logging, os, re, sqlite3, threading, time, weakref
 from . import turnend            # ...every closer of a turn's row ends it there (turnend.close_row: its state and when it ended)
 
 logger = logging.getLogger(__name__)
@@ -343,6 +343,35 @@ def _item(r: dict) -> dict:
 def rev(store, tid: int) -> int:
     with store.lock: r = store.cx.execute('SELECT Rev FROM chatlog_task WHERE TaskId=?', (int(tid),)).fetchone()
     return r['Rev'] if r else 0
+
+
+# THE ORDER OF EVERYTHING SERVED OF A TASK (design gap 2: the page kept ten copies of one task and picked among them by when each was ASKED,
+# its own clock): `n` = [the log's Rev as the answer's own read found it, this process's count of answers - from the clock, so a restart counts
+# on]. Every answer that says how a task's chat or one of its cards stands carries it (serve, a press's row); the page holds ONE copy a task
+# and a lower `n` never replaces a higher one, whichever landed last (website chatStore.put)
+_NTH = itertools.count(int(time.time() * 1000))
+def nth(store, tid: int, at: int = None) -> list: return [rev(store, tid) if at is None else at, next(_NTH)]
+
+
+def pressed_row(store, rv: dict, view: dict) -> dict:
+    """WHAT A PRESS ANSWERS WITH: ITS CARD'S ROW AS THE CHAT NOW SERVES IT (its view, whether it still waits, where it stands) under the task's
+    `n` - the page settles that one row in its one copy and asks nothing again (the press was guessed, then the task re-read four ways).
+    Its place is its count alone ([None, count]): the press reads nothing for it - no answer counted before it knows the press."""
+    waits = bool(view.get('waits'))
+    return {'task': rv['TaskId'], 'review': rv['ReviewId'], 'view': view, 'waits': waits, 'status': 'pending' if waits else rv['Status'],
+            'n': [None, next(_NTH)]}
+
+
+# WHICH COMPONENT DRAWS A CARD ROW, NAMED ONCE WHERE THE ROW IS SERVED (the page worked it out again from the review's fields, in two places):
+# a call's set, a post or act with its own card, a letter, a turn's held step, a proposal he answers, else the reply that waits
+def component(c: dict) -> str:
+    from . import cardqueue
+    r = c.get('row') or {}
+    if c.get('what') == 'batch' or c.get('batch') or r.get('Batch'): return 'bulk'
+    if c.get('post'): return 'act'
+    if r.get('Kind') == 'slot' or c.get('what') == 'slot': return 'letter'
+    if r.get('Kind') == 'action': return 'held' if (cardqueue._p(r) or {}).get('action') == 'shell_act' else 'ask'
+    return 'reply'
 
 
 def stamp(store, tid: int, level: str = '') -> str | None:
@@ -1964,7 +1993,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # it has) or was left by a process that is gone - over (rest writes it so)
     # ...named BEFORE it is read: a write between the two leaves the page a name older than what it holds, and its next poll reads again
     name = stamp(store, tid, level or '')
-    got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name); w = got.pop('also')      # ...one view of the hand-over
+    # ...and its place in the order of answers (nth): the log's Rev read with its rows, in their one view - never a Rev older than what it draws
+    also = lambda: (_waits_from(store, tid), (store._one('SELECT Rev FROM chatlog_task WHERE TaskId=?', (tid,)) or {'Rev': 0})['Rev'] or 0)
+    got = read(store, tid, level, ending, also=also, catch=False, name=name); w, at = got.pop('also')      # ...one view of the hand-over
     # ...the same rule on what this read holds (its answer may be filed between the check above and the read): the newest thing a finished
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
@@ -1974,7 +2005,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
     # ...and a turn it holds at work while nothing works is drawn over, as a turn over is drawn - its level's rows, never all it wrote (read `over`)
     if not at_work and any(x['kind'] == 'turn' and x.get('state') in LIVE for x in got['items']):
-        got = read(store, tid, level, ending, also=lambda: _waits_from(store, tid), catch=False, name=name, over=True); w = got.pop('also')
+        got = read(store, tid, level, ending, also=also, catch=False, name=name, over=True); w, at = got.pop('also')
     out = got['items']
     # ...A TASK A STRANGER'S WORDS HOLD DRAWS NO CARD TO PRESS until he trusts them (the judge's browser round, 2026-11-19: the reply drafted on a
     # stranger's mail stood as the email card, Send lit, where the hold's line and its Trust belong): the hold is the one move, beside the list
@@ -1999,7 +2030,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
     ks, tabs = _kept(store, tid), None
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
-        if not isinstance(c.get('review'), int): continue
+        # ...EACH ROW SAYS WHETHER IT WAITS ON HIM AND WHAT DRAWS IT (design gap 2): its row's State, the one copy - the page reads these two
+        c['waits'] = c.get('status') == 'pending'
+        if not isinstance(c.get('review'), int): c['component'] = c.get('what') or 'card'; continue
         if not c.get('view') and (v := shown(ks[c['review']]) if c['review'] in ks else view_of(store, c['review'])): c['view'] = v
         # ...A CARD DRAWS FROM ITS OWN ROW (one transcript, pass 1): its reviews as they stand - a settled one as its chat keeps it, a live one
         # read once here - each with its view, and a post's card; the page draws it from these alone, never from a second read of the task
@@ -2024,6 +2057,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         if not batch and (pc := kept_card(ks[c['review']]) if c['review'] in ks else c['row'] and post(store, c['row'])): c['post'] = pc
         # ...and what its row says already is not said again beside it: where it stands (`status`, never also `state`), when it was decided
         if c['row']: c.pop('decided', None); c.pop('state', None)
+        c['component'] = component(c)
     body = {'items': out, 'level': got['level'], **beside(store, tid, out, at_work, hold_, ending)}
     # ...AND THE TASK'S STATUS AS THIS VERY READ FINDS IT, read after what it draws (the recorded re-walk, 2026-12-02: for 0.4 s after a card was
     # raised the chat drew it waiting while the rail and the header, read apart, still said "agent working"): a card this read draws is in it
@@ -2032,7 +2066,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     if known and name != known:
         try: body['State'] = taskstate.status_of(store, tid)
         except Exception as e: logger.debug(f'task {tid}: its status was not read with its chat - {e}')
-    return {'rev': name, **body}
+    return {'rev': name, 'n': nth(store, tid, at), **body}
 
 
 def closed(store, tid: int, out: list) -> None:

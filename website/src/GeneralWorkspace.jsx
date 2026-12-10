@@ -15,12 +15,13 @@ import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
 import { noteRead } from "./cardView.js";
-import { aheadChat, heldConversation, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
+import { aheadChat, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
+import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore } from "./AgentStepRows.jsx";
-import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, paintable, newerList, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, patchSteps, grown, viewHomes, viewAt, runFold } from "./chatStream.js";
+import { calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, AT_END, anchorOf, anchorShift, endAt, stuckAt, footOf, openAt, comeForward, revealAt, PRESSED_FOR, OPEN_HOLD, turnParts, withCards, cardWaits, workCount, turnHeads, foldLine, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold } from "./chatStream.js";
 import { stepLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -318,55 +319,40 @@ export function AgentAsks({ asking, name, onAnswer }) {
 // ...the list last read of each task: a chat drawn again (the pane remounts when its session starts) draws what it held at once, never a blank beat
 // ...and one never read here draws the list that was asked for ahead with its task (taskDetail.prefetchTask: the row Next brings, a rail row
 // under the pointer) on its first frame - the read on mount still follows, so what is held is only ever the first paint
-const LISTS = new Map(), READS = new Map(), RAW = new Map();      // READS: the read of each task's list on its way (singleFlight.latest); RAW: the
-// server's list as last read, what its next changed poll is said against (applySince) - LISTS is what is drawn, only ever grown from it (grown)
-// ...WHICHEVER WAS ASKED LAST (chatStream.newerList): the list this view last read, or the one read ahead as he came back
-// ...and the list this view last read is the newest word for as long as the socket has said nothing of its task since (taskDetail.unmoved):
-// back to a task left a minute ago, its chat stands at once and is not asked for behind a spinner
-const listOf = (tid) => { const own = LISTS.get(tid), ahead = heldConversation(tid), l = own && unmoved(tid, own._at) ? newerList(own, ahead) : paintable(own, ahead);
-  if (l) LISTS.set(tid, l); return l; };
+// ONE COPY, IN THE SERVER'S ORDER (chatStore): every answer of a task's chat - this view's read, the open's, one read ahead, a start's - lands
+// in the one store, which a lower `n` never replaces; this view draws that copy and holds none of its own
+const READS = new Map();      // ...the read of each task's list on its way (singleFlight.latest)
+// ...WHAT A CHAT MAY PAINT BEFORE ITS OWN READ LANDS (the owner, 2026-11-13: a long task opened on messages from his last visit - "if you need
+// time to load full convo then just spin, don't open with weird data"): the copy held, while the socket has said nothing of its task since it
+// was asked (taskDetail.unmoved) or it was asked a moment ago; else the chat spins until its read lands
+export const HELD_FOR = 15000;
+const paints = (tid) => { const l = chatOf(tid), at = askedAt(tid); return l && (unmoved(tid, at) || Date.now() - at < HELD_FOR) ? l : null; };
 // ONE READER OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not be? Do this and lock this forever please"):
 // the chat's transcript and everything it stands on - the agent's state, its pick, what it holds (`chat`) - are one answer (server _chat_read),
 // read here alone, woken by one listener, named by one `rev`. `busy`: a start the page knows of before the list says it works
 export function useConversation(tid, on, busy = false) {
-  const [list, setList] = useState(() => listOf(tid)), rev = useRef(LISTS.get(tid)?.rev || "");
-  // ...READS LAND IN THE ORDER THEY WERE ASKED (the recorded walk, 2026-11-11: on a loaded machine an older read came back after a newer one -
-  // his line vanished, the chat read "at rest" over a turn at work, and his next line was drawn as heard): one that a later read overtook is dropped
-  const asked = useRef(0), shown = useRef(0);
-  // ...a list put on the screen is only ever grown (chatStream.grown): a row drawn is updated where it stands, never taken away or moved
-  const put = useCallback((d) => setList((cur) => { const next = grown(cur || LISTS.get(tid), d); if (next) LISTS.set(tid, next); return next; }), [tid]);
+  const [list, setList] = useState(() => paints(tid));
+  useEffect(() => { setList(paints(tid)); return hear(tid, setList); }, [tid]);
   // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.latest): one asked while a read is on its way is the one read after it, never lost
-  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): put on the list read, by row id; one said
-  // against a list no longer held is read again whole
-  const load = useCallback(() => { const n = ++asked.current, at = Date.now(), ask = (r) => api.get(`/api/tasks/${tid}/conversation`, { params: { rev: r, level: ownDetail(tid) || "" } });
-    return (on ? latest(READS, tid, () => ask(RAW.get(tid)?.rev === rev.current ? rev.current : "").then((res) =>
-    !("since" in (res.data || {})) ? res : (res.data = applySince(RAW.get(tid), res.data, "rev", (o) => o?.id)) ? res : ask(""))).then(({ data: d }) => {
-    if (n < shown.current) return false;
-    shown.current = n;
-    if (d?.same && LISTS.get(tid)) LISTS.get(tid)._at = at;
-    // ...a read another view asked that found the list unchanged: this view draws the list that view holds, where it is newer than its own
-    if (d?.same && LISTS.get(tid)?.rev === d.rev) { const l = LISTS.get(tid); rev.current = l.rev; setList((cur) => (cur?.rev === l.rev ? cur : l)); }
-    if (!d || d.same) return false;
-    // ...nor a read asked before the one this view holds (one read ahead as he came back, landed first)
-    if ((LISTS.get(tid)?._at || 0) > at) return false;
-    d._at = at; RAW.set(tid, d);
-    // ...AND A CHAT THAT HAS DRAWN NEVER DRAWS EMPTY (recorded 2026-11-12 on the ACP sign-in walk: two seconds after the hand-back the whole chat
-    // stood empty for a second, his ask and his press gone, then came back): a read with nothing in it over a list that has something is no
-    // newer word on the conversation - nothing he typed or was told is ever taken back - and is not drawn
-    if (!(d.items || []).length && (LISTS.get(tid)?.items || []).length) return false;
-    noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
-    rev.current = d.rev; noteState(tid, d.State); put(d); return true;     // ...the rail and the header read with it
-  }).catch(() => false) : Promise.resolve(false)); }, [tid, on, put]);
+  // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): landed on the copy held, by row id; one said
+  // against a list no longer held is read again whole (chatStore.land)
+  const load = useCallback(() => { const at = Date.now(), ask = (r) => api.get(`/api/tasks/${tid}/conversation`, { params: { rev: r, level: ownDetail(tid) || "" } });
+    return (on ? latest(READS, tid, () => ask(chatOf(tid)?.rev || "").then((res) => { const got = land(tid, res.data, at); return got === "again" ? ask("").then((r) => land(tid, r.data, at)) : got; })
+      .then((got) => {
+        // ...a chat no read has painted yet draws the copy the moment a read says it is the newest word
+        const d = chatOf(tid); if (d) setList((cur) => cur || d);
+        if (got !== "put" || !d) return false;
+        noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
+        noteState(tid, d.State); return true;     // ...the rail and the header read with it
+      })).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
-  // (taskDetail.openRead) is drawn and not asked again; one still on its way is waited for, never asked beside
+  // (taskDetail.openRead - put in the one copy as it landed) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
     let live = true;
-    const take = () => { const l = listOf(tid); if (l?.items && !RAW.has(tid)) RAW.set(tid, l); rev.current = l?.rev || ""; setList(l); return l; };
-    take();
     if (openRead(tid, "conv")) return undefined;
     const ahead = on && aheadChat(tid);
     // ...what it brought is drawn as it lands, the newest word or not; only one that is not is read again
-    if (ahead) ahead.then(() => { if (live && !(take() && openRead(tid, "conv"))) load(); });
+    if (ahead) ahead.then(() => { if (!live) return; setList(paints(tid)); if (!openRead(tid, "conv")) load(); });
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -383,7 +369,7 @@ export function useConversation(tid, on, busy = false) {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       const q = queued.current; queued.current = []; frame.current = 0;
-      setList((cur) => { const next = patchSteps(cur, q, tid); if (next !== cur) LISTS.set(tid, next); return next; });
+      stream(tid, q);
     });
   }, [tid]);
   useEffect(() => {

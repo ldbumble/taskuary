@@ -31,6 +31,8 @@ import ApprovalInterrupt from "./ApprovalInterrupt.jsx";
 import { interruptOf, resolveInterrupt } from "./approvalInterrupt.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
 import { failLine, landed, landedSend, press } from "./press.js";
+import { settle } from "./chatStore.js";
+import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
 import { howToOpen } from "./bugReportOpen.js";
 import { pageOpen, pageWhy, PAGE_SHOW } from "./browserSplit.js";
@@ -142,6 +144,10 @@ export function SharedDashboard({ report, title }) {
 // ...an act a connector declares a card for (a post, a tracker comment) is drawn as that card (ActionCard.jsx), wherever its proposal shows -
 // the same decide road, its own face
 // `past`: the chat moved past it - the card as it stood while it waited, every button greyed, nothing registered on the row (MovedPast)
+// A PRESS WHOSE ANSWER SETTLED ITS ROW READS NOTHING AGAIN (design gap 2: approve is one POST and no GET - it was guessed, then the task, the
+// rail and the chat were each read again behind it): the page's one copy of the chat says what came of it (press.js `settled`), and whatever the
+// press set moving - the agent's next turn, the rail's row - is pushed as it is written. With the socket down nothing is pushed: read as before
+export const reads = (o) => !(o?.settled && liveUp());
 // ...every card is drawn again when any read of the page brings a newer word on a card (cardView.noteRead): never by the read it came with alone
 export const useNewestViews = () => useSyncExternalStore(hearViews, viewsHeard, viewsHeard);
 export default function ReviewDecision({ past = false, ...props }) {
@@ -357,7 +363,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       else if (data.ok && verb === "approve" && !proposal) setSent(true);
       // ...and an act's Approve that landed stays pressed until the re-read has it decided - never Approve lit again between (walk 9)
       else if (data.ok && verb === "approve") setMark({ state: "landed", pressed: "approve" });
-      onChanged?.();
+      if (reads(out)) onChanged?.();
     } catch (e) { setErr(e?.response?.data?.detail || "That didn't go through - nothing was sent. Try the button again."); }      // what the page did after the answer (onSent), not the press
     finally { acted(no(verb)); }
     setBusy(false);
@@ -788,21 +794,21 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(verb); setErr("");
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     const line = landed(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
-    // ...the card's view as the server answered it (card.view), his failed press said in the words it failed with
-    const v = o.data?.view || { ...viewOf(given), state: "done", mark: status === "rejected" ? "dismissed" : "approved", waits: false, lit: false };
+    // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
+    const v = o.data?.view;
     if (status && status !== "pending") { setSettled({ Status: status, view: line ? { ...v, state: "failed", mark: "failed", error: line } : v, url: o.data.result?.url || "", mine: o.kind !== "already" });
       inLine?.(row.ReviewId, { failed: !!line }); }
     else setErr(line);
     setFix(o.data?.connect || null);
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const viaBrowser = async () => {
     setBusy("browser"); setErr("");
     try { const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
-      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view || { ...viewOf(given), state: "handed", mark: "handed", words: "", waits: false, lit: false, post: data.posting ? "posting" : "handing" } });
+      if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view });
       else setErr(data?.why || "It could not be handed over.");
-      onChanged?.(); }
+      if (reads({ settled: settle(data?.row) })) onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || e?.message || "It could not be handed over."); }
     setBusy("");
   };
@@ -811,7 +817,7 @@ export function ActReview({ row: was, tid, live = true, onChanged, past = false,
     setBusy(`step:${verb}`); setErr("");
     const o = await press(api, step.review, { verb }, 2);
     setErr(landed(o) || o.kind === "already" ? "" : failLine(o, "done"));
-    if (o.kind !== "error") onChanged?.();
+    if (o.kind !== "error" && reads(o)) onChanged?.();
     setBusy("");
   };
   const set = (k) => (v) => setVals((x) => ({ ...x, [k]: v }));

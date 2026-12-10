@@ -5,6 +5,7 @@
 // One post, one patience, one reading of the answer - `kind`, which every card switches on. No React, so it runs under bare node.
 import { DECIDE_TIMEOUT, timedOut } from "./sendState.js";
 import { savedEdit } from "./heldEdits.js";
+import { settle } from "./chatStore.js";
 
 //   ok       it landed
 //   partial  it landed, and what rode with it did not (a close-out went, its reply was refused): `why` says so
@@ -20,8 +21,10 @@ export const outcomeOf = (data, e = null) => e
   : { kind: data?.already ? "already" : data?.stale ? "stale" : data?.blanks?.length ? "blanks" : data?.refused ? "refused"
       : !data?.ok ? "failed" : data.send_error ? "partial" : "ok", data: data || null, why: String(data?.send_error || "") };
 
+// ...AND ITS ANSWER IS ITS CARD'S ROW (server decide `row`): settled in the page's one copy of the chat as it lands (chatStore.settle) - `settled`
+// says the copy now reads it, so the card shows what came of the press from the answer alone and its caller reads nothing again (design gap 2)
 const post = async (api, url, body, wait) => {
-  try { return outcomeOf((await api.post(url, body, { timeout: DECIDE_TIMEOUT * Math.max(1, wait) })).data); }
+  try { const { data } = await api.post(url, body, { timeout: DECIDE_TIMEOUT * Math.max(1, wait) }); return { ...outcomeOf(data), settled: settle(data?.row) }; }
   catch (e) { return outcomeOf(null, e); } };
 // `wait`: how many times the one patience this press is given - an act that runs something takes longer than a reply handed to its provider
 // ...what he typed into the card is on the server before its press is (heldEdits.js): a press with no words of its own sends his

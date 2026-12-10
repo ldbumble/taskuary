@@ -84,7 +84,16 @@ export { keptWidth };
 export const useKeptWidth = (el, id) => {
   const k = String(id), [wide, setWide] = useState(() => WIDE.get(k) || 0);
   // ...its exact width, rounded UP: offsetWidth rounds, and a bubble kept a fraction narrower than its words broke "go" over two rows
-  useLayout(() => { const n = !wide && Math.ceil(el.current?.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AS IT IS DRAWN, never as it was first laid (a task opened with its browser beside the chat: its section stood 1355 px wide for the beat
+  // before its 939 px slot was read, so the card kept 420 px, was drawn 368 under its cap beside the view, and grew to 420 at his Hide): read
+  // by the frame's own observer, which answers once every layout above it has had its say - and not at all while it is laid out of sight
+  useLayout(() => {
+    const e = el.current; if (wide || !e) return undefined;
+    const keep = () => { const n = Math.ceil(e.getBoundingClientRect().width || 0); if (n) { if (id !== "") WIDE.set(k, n); setWide(n); } return n; };
+    if (typeof ResizeObserver === "undefined") { keep(); return undefined; }
+    const ro = new ResizeObserver(() => { if (keep()) ro.disconnect(); }); ro.observe(e);
+    return () => ro.disconnect();
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
 };
 // ...EVERY KIND OF CARD THE SHELL DRAWS, each in the matrix (test/cardBox.test.mjs) in every state: one not on this list is marked, and fails it

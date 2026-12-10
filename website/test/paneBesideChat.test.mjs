@@ -1,10 +1,11 @@
-// THE BROWSER PANE NEVER CHANGES A CHAT'S WIDTH (the owner, 2026-12-09: "all cards are the same code why are they different?" - a standing card
-// went 614 x 229 -> 355 x 248 px and back while the agent browsed: the pane opened beside the chat, the chat narrowed, and the card's frame cap
-// narrowed with it). The real SessionPane drawn with its page open, hidden and closed: beside a chat the view lies over the slot's side and the
-// chat's column is the slot's whole width in every state; beside a terminal it still shares the slot. Invented people.
+// THE BROWSER'S VIEW STANDS BESIDE THE CHAT, NEVER OVER IT (a real run, 2026-12-09, 1400 px: laid over the chat's side so the chat kept its
+// width, the view covered the agent's words and its question card from mid-sentence on). One rule shares the slot (browserSplit.chatShare), a
+// chat's and a terminal's alike: the real SessionPane drawn with its page open, hidden and closed - open, the chat's column is the rest of the
+// slot and the view a column beside it; hidden, its edge is a column too; nothing of it is laid over the slot. On the real page, measured:
+// browser/rule-checks.mjs (the scene `browser`, truth.on_screen). Invented people.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatShare, paneLayout, paneShare } from "../src/browserSplit.js";
+import { CHAT_SHARE, chatShare, paneLayout, paneShare } from "../src/browserSplit.js";
 
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
   b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const r = async () => ({ data: {} }); const a = { get: r, post: r, put: r, delete: r, interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a }; export default a;" })); } };
@@ -30,24 +31,29 @@ const STATES = { open: OPEN, hidden: { ...OPEN, shown: false }, closed: { sid: "
 // ...the column the chat is drawn in: the slot's first child, by the flex it is given
 const chatColumn = (html) => /<div[^>]*data-tq-browser-layout="([^"]*)"[^>]*>(?:<style[^>]*>[^<]*<\/style>)*<div class="([^"]*)"/.exec(html);
 
-test("beside a chat the chat's share of the slot is whole whether the pane is open, hidden or gone; beside a terminal it shares", () => {
-  for (const w of [0, 900, 1400]) for (const [open, folded] of [[true, false], [true, true], [false, false]]) {
-    assert.equal(chatShare(paneLayout(w, open, folded), true, paneShare(0.58)), 1, `a chat ${w}px, open ${open}, folded ${folded}`);
+test("the view's share comes out of the slot for a chat and a terminal alike; hidden or gone, the chat has the slot", () => {
+  for (const w of [900, 1400]) {
+    assert.equal(chatShare(paneLayout(w, true, false), paneShare(0.58)), 1 - paneShare(0.58), `${w}px, the page open`);
+    for (const [open, folded] of [[true, true], [false, false]]) assert.equal(chatShare(paneLayout(w, open, folded), paneShare(0.58)), 1, `${w}px, open ${open}, folded ${folded}`);
   }
-  assert.ok(chatShare("split", false, paneShare(0.58)) < 1, "a terminal still gives the view its share");
+  for (const r of [0.3, 0.58, 0.8]) assert.ok(chatShare("split", paneShare(r)) > CHAT_SHARE - 1e-9, `dragged to ${r}: the chat keeps its share`);
 });
 
-test("the real pane: a chat's column is drawn the same in every state of the page, the view over its side; a terminal's narrows for it", async () => {
+// ...what is laid over the slot: a box taken out of its flow (the full-screen button, a terminal's own, is no part of a chat's slot)
+const laidOver = (html) => { const css = [...html.matchAll(/\.(css-[\w-]+)\{([^}]*)\}/g)].filter(([, , d]) => /position:(absolute|fixed)/.test(d)).map(([, c]) => c);
+  return [...html.matchAll(/<(?:div|button)[^>]*data-tq-browser-(view|edge)=""[^>]*>/g)].filter(([tag]) => css.some((c) => tag.includes(c))).map(([, k]) => k); };
+
+test("the real pane: open, the chat's column narrows and the view is a column beside it; hidden, its edge is one; nothing is laid over the slot", async () => {
   const { pane } = await page(), cls = {};
-  for (const [name, p] of Object.entries(STATES)) {
-    const html = pane({ quiet: true, page: p });
-    cls[name] = chatColumn(html)?.[2];
-    assert.ok(cls[name], `${name}: the chat's column is drawn`);
-    if (name === "open") assert.match(html, /data-tq-browser-over=""/, "open: the view lies over the slot's side");
-    if (name === "hidden") assert.match(html, /data-tq-browser-edge=""/, "hidden: its edge brings it back");
+  for (const quiet of [true, false]) for (const [name, p] of Object.entries(STATES)) {
+    const html = pane({ quiet, page: p });
+    cls[`${name}${quiet}`] = chatColumn(html)?.[2];
+    assert.ok(cls[`${name}${quiet}`], `${name}: the chat's column is drawn`);
+    assert.deepEqual(laidOver(html), [], `${name}, a ${quiet ? "chat" : "terminal"}: nothing of the browser is laid over the slot`);
+    assert.equal(/data-tq-browser-view=""/.test(html), name === "open", `${name}: the view is drawn only while the page is on his screen`);
+    if (name === "hidden" && quiet) assert.match(html, /data-tq-browser-edge=""/, "hidden: its edge brings it back");
   }
-  assert.equal(new Set(Object.values(cls)).size, 1, `the chat's column changed with the page: ${JSON.stringify(cls)}`);
-  const term = pane({ quiet: false, page: OPEN });
-  assert.doesNotMatch(term, /data-tq-browser-over/);
-  assert.notEqual(chatColumn(term)?.[2], cls.open, "beside a terminal the view still takes its share");
+  assert.notEqual(cls.opentrue, cls.closedtrue, "a chat's column is the rest of the slot beside the view");
+  assert.equal(cls.opentrue, cls.openfalse, "one share, a chat's and a terminal's");
+  assert.equal(cls.hiddentrue, cls.closedtrue, "his Hide gives the chat the slot back");
 });

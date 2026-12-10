@@ -10,6 +10,8 @@
      cards  {k, s, w, h, y, item, inert, tab, words, vis, hd, tall}          - each card: key, state, box, its turn, the agent's words beside it
      chat   [left, right] of the chat's own column;  over - px that run past the window, as drawn: what a box over the chat clips is not past it
             (the 220 ms a section opens, its slot clips the chat laid at its full width - TaskPage SLOT - and read "412 px ran past the window")
+     cover  px of the chat's width that something of the task's page, not of the chat, is laid over (left out where nothing is): read at the
+            chat's right edge, at three heights - a pane drawn over the chat's side, the words and cards under it cut off where it begins
      boxes  [key, kind (line | item | bubble | frame | dashboard | table), left, top, width, height, state, inside (0, 1 a card, 2 a dashboard), hid]
             hid - 1 (else left out) where something over it clips it whole or a shut <details> holds it: there, and not drawn (a fold shut over
             it - Chrome still measures what a shut fold holds: a walk, 2026-12-07, a Write step's diff read as "a table 874 px wide" - a tab's
@@ -62,6 +64,11 @@
       const bar = R(vr.width - vp.clientLeft - vp.clientWidth - parseFloat(cs.borderRightWidth)); if (bar > 0) f.bar = bar;
       let right = vr.right; for (let p = vp.parentElement; p; p = p.parentElement) { const c = clip(p); if (c) right = Math.min(right, c.right); }
       f.over = Math.max(f.over, vp.scrollWidth - vp.clientWidth, R(right - innerWidth));
+      const lid = [8, vr.height / 2, vr.height - 8].map((y) => document.elementFromPoint && document.elementFromPoint(vr.right - parseFloat(cs.paddingRight) - 1, vr.top + y))
+        .map((e) => { if (!e || !page.contains(e) || vp.contains(e) || e.contains(vp)) return 0;
+          while (!e.parentElement.contains(vp)) e = e.parentElement;          // ...the whole of what is laid there, not the part of it under the point
+          return R(vr.right - Math.max(vr.left, e.getBoundingClientRect().left)); });
+      if (Math.min(...lid) > 0) f.cover = Math.min(...lid);
       for (const e of vp.querySelectorAll("[data-tq-item], .tq-turn-frame, .tq-aui-user-bubble, table")) {
         const item = e.closest("[data-tq-item]"), id = String(item ? item.getAttribute("data-tq-item") : ""), own = e === item;
         if (own && e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;

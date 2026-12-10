@@ -13,7 +13,7 @@ from . import kinds as task_kinds
 from .timewords import plural
 from .routing import first_line, draft_task_fields, norm_subject, CHAT_CHANNELS     # ...and the one list of chat channels
 from .policy import evaluate
-from .triage import agent_words, classify_intent, person_name, sender_called, wrapper_of
+from .triage import agent_words, classify_intent, person_name, sender_called
 from .store import task_ref, auto_code_enabled, _now, INTERNAL_TASK_BASE
 from . import aiusage, brainroute, buttons, remind, senders, textsim, turnend, watch, wrapup, words, workstreams
 from .categories import agent_word, route_head

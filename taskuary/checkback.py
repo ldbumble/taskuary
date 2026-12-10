@@ -61,15 +61,14 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
 
 
 def due(store, now: datetime = None, spawn=None) -> int:
-    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full it waits for
-    the next tick rather than being dropped. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
+    """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full its turn is
+    queued by the road every start takes (general.to_agent), never by a rule of its own here. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
     from . import brainroute, general, ingest
     n = 0
     for t in store._rows("SELECT TaskId, Status, Kind, CheckBackWhat FROM task WHERE IFNULL(CheckBackAt,'')<>'' AND CheckBackAt<=?", (_stamp(now),)):
         tid = t['TaskId']
         if t.get('Status') == 'dropped':
             store.update_task(tid, {'CheckBackAt': '', 'CheckBackWhat': ''}, 'assistant'); continue
-        if general.handles(t) and not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
         if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
         # ...AND NEVER WHILE A CARD OF THE TASK WAITS FOR HIS PRESS (the owner, 2026-11-26: nothing of the agent's comes after a card until he has
         # approved or denied it): due again at the next tick, and spoken once nothing waits

@@ -305,6 +305,9 @@ _HELD = threading.local()        # held_settings(): (the store, {name: its row})
 # table a write touches, a trigger's too) and for at most READ_KEPT seconds - another process's write is
 # seen after that, as before. Never inside a transaction open on the writer: what it read may yet be rolled back, or be from before its commit.
 _REQ = contextvars.ContextVar('taskuary_request_reads', default=None)
+# A PRESS WHOSE ACT LEAVES THE COMPUTER MAY ANSWER ONCE ITS CLAIM IS WRITTEN (server.decide `behind`): the Event its thread set here is set
+# as the act begins (SQLiteStore.outside), and the far side's answer lands on the card
+LEFT = contextvars.ContextVar('taskuary_press_left', default=None)
 READ_KEPT = 1.0
 _VOLATILE = re.compile(r"\b(?:now|random|changes|last_insert_rowid|total_changes)\b|'now'", re.I)
 
@@ -2661,7 +2664,7 @@ class SQLiteStore:
         if self.lock._is_owned() and self.cx.__dict__.get('held'): yield; return
         with self.one_poke():
             with self.lock:
-                self._clear_stale(); self.cx.__dict__.update(held=True, after=[])
+                self._clear_stale(); self.cx.__dict__.update(held=True, after=[], setpatch=None)
                 try: yield
                 except BaseException:
                     self.cx.__dict__.update(held=False, sps=[], after=[]); self.cx.rollback(); self._soon(); raise
@@ -2684,6 +2687,7 @@ class SQLiteStore:
         if not (d.get('held') and self.lock._is_owned()) or d.get('sps') or self.lock._depth != 1: yield; return
         after, d['held'] = d.get('after', []), False
         if self.cx.in_transaction: self.cx.commit(); self._writes += 1
+        if (left := LEFT.get()) is not None: left.set()          # ...the claim is on the record: a press that answers at it answers now
         self._soon()
         if (held := getattr(self, '_poke_held', None)):
             self._poke_held = {}
@@ -7189,11 +7193,23 @@ class SQLiteStore:
         # arrivals, let the whole kept table go each time, and every reader's next setting read all of it again): where what is kept was the
         # newest word at this write, it is still, with this one in it. Text as the column keeps it; any other value is read back
         with self.lock:
-            got = self._kept.get('setting')
-            cur = got is not None and not self.cx.in_transaction and (value is None or isinstance(value, str)) and got[0] == (self._written(('setting',)), self._looked[1])
+            got, d = self._kept.get('setting'), self.cx.__dict__
+            count = lambda: (self._written(('setting',)), self._looked[1])
+            text, was = value is None or isinstance(value, str), count()
+            cur = got is not None and not self.cx.in_transaction and not d.get('held') and text and got[0] == was
+            # ...and one written inside his one transaction (one_write) is in what is kept once that has landed - never before: no other
+            # reader is handed a row not yet committed. Unkept there, a walk's own place let every setting go at each Next
+            sp = d.get('setpatch') if d.get('held') else None
+            if d.get('held') and sp is None and got is not None and got[0] == was:
+                sp = d['setpatch'] = {'got': got, 'at': was, 'vals': {}}
+                self.after_write(lambda sp=sp: self._kept.__setitem__('setting', (sp['at'], {**sp['got'][1], **sp['vals']}))
+                                 if sp['vals'] is not None and self._kept.get('setting') is sp['got'] and count() == sp['at'] else None)
             self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) ON CONFLICT(Name) DO UPDATE SET Value=?, UpdatedBy=?',
                        (name, value, actor, value, actor))
-            if cur: self._kept['setting'] = ((self._written(('setting',)), self._looked[1]), {**got[1], name: value})
+            if cur: self._kept['setting'] = (count(), {**got[1], name: value})
+            if sp is not None:          # ...every setting write since the first was this road's, each as text - else what is kept is let go
+                if text and sp['vals'] is not None and sp['at'] == was: sp['vals'][name] = value; sp['at'] = count()
+                else: sp['vals'] = None
         if name == 'ingest_status':
             # This setting is an ephemeral progress clock. It is intentionally absent from every
             # processing projection, so do not make it invalidate otherwise reusable DB work.

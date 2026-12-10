@@ -28,9 +28,9 @@ def seeded(*, body=None, review=False):
         "FromName": "Dana", "FromEmail": "dana@example.test", "SentAt": stamp(-30),
         "BodyText": body or "Please reconcile the close.", "Status": "routed",
     })
-    # ...Dana is somebody he trusts, and the task's origin is judged as its arrival judges it (origin.of_task writes it down the first time)
-    from taskuary import origin
-    store.remember_trust("inbox", "dana@example.test", "fixture"); origin.of_task(store, tid)
+    # ...Dana is somebody he trusts, and the task's origin is judged as its arrival's pass judges it (origin.judge - a read writes nothing)
+    from taskuary import chatlog, origin
+    store.remember_trust("inbox", "dana@example.test", "fixture"); assert chatlog.settled(30); origin.judge(store, tid)
     rid = None
     if review:
         rid = store.add_review({
@@ -42,6 +42,9 @@ def seeded(*, body=None, review=False):
 
 
 def one(store):
+    # ...read once the chat log's worker has put what the writes before it queued (a task's judging lands a beat after its write)
+    from taskuary import chatlog
+    assert chatlog.settled(30)
     picture = funnel.present(store, funnel.build(store, keep_surfaced=True))
     assert len(picture["items"]) == 1
     return picture, picture["items"][0]

@@ -13,6 +13,7 @@ from collections import Counter, namedtuple
 
 # ── THE NUMBERS, one per rule ───────────────────────────────────────────────────────────────────────────────────────────────────────
 MOVE = 2                    # px a thing already drawn may not move or resize by
+VIEW_GAP = 24               # px of margin a view stands in, inside its turn: what its turn loses with it, beyond its own height, when it moves on
 EDGE = 1.5                  # px, a rounding's worth, where a box is held to the chat's edge or to a width
 GUTTER = 8                  # px a card may stand inside its turn's own gutter: "the card's width" within this, never over
 CARD_SHARE, CARD_FLOOR, BUBBLE_SHARE = 0.7, 420, 0.75        # website/src/chatLayout.js is the product (CARD, BUBBLE): tests hold the two together
@@ -111,9 +112,13 @@ class Screen:
             keys = {b.key for b in here}
             fresh, left = [b for b in here if b.key not in seen], [b for k, b in seen.items() if k not in keys]
             same = lambda a, b: a.kind == b.kind and not _far(a.w, b.w) and (a.kind == 'item' or not _far(a.h, b.h))
+            # ...A VIEW SHOWN AGAIN UNDER THE NEWEST REPLY LEAVES ITS OLD TURN (pillar 6): that turn, its own words still in it, is shorter by the
+            # view and no more - the one change of size its leaving makes (the turn holds its answer since a read writes nothing: 2026-12-09)
+            gave = Counter()
             for was in left:
                 if was.key in away: g['away'].add(was.key)          # ...put away, there still: back, it is no new thing above his line
                 elif was.kind != 'card' and not any(same(was, b) for b in fresh): bad(f, was, 'gone', f"{_says(was)} went away")
+                elif was.kind in ('frame', 'dashboard') and '/' in was.key: gave[was.key.split('/')[0]] += was.h
                 del seen[was.key]
             top = min((b.y for b in left if b.kind != 'card'), default=math.inf)
             under = next((b for b in here if b.key in seen and b.kind != 'card' and seen[b.key].y is not None and seen[b.key].y > top), None)
@@ -129,6 +134,8 @@ class Screen:
                 dy = step if was.y is not None and was.y > top else 0
                 grows = foot is not None and (b.kind == 'item' and b.key == foot or b.kind == 'table' and b.key.startswith(foot + '/'))
                 turned = f" ({was.state} -> {b.state})" if was.state != b.state else ''
+                # ...by its view and the gap it stood in (the view's own margin), never more
+                grows = grows or bool(gave[b.key]) and b.kind == 'item' and 0 <= was.h - b.h - gave[b.key] <= VIEW_GAP
                 if _far(was.w, b.w) or (not grows and _far(was.h, b.h)): bad(f, b, 'size', f"{b.kind} {b.key} went from {was.w}x{was.h} to {b.w}x{b.h} px{turned}")
                 elif (not b.inside and _far(was.x, b.x)) or _far(was.y + dy if was.y is not None else None, b.y):
                     bad(f, b, 'moved', f"{b.kind} {b.key} moved ({'' if was.x is None else f'{was.x},'}{was.y} -> {'' if b.x is None else f'{b.x},'}{b.y} px){turned}")

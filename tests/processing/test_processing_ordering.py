@@ -172,6 +172,10 @@ def test_both_workers_move_between_working_and_owner_wait_with_feed_band_parity(
     tid, mid = task_message(store, f"{kind}-{request_kind}", priority="urgent", kind=kind, status="in_progress")
     worker = {"taskId": tid, "agent": kind, "sid": "synthetic", "started": stamp(-30),
               "idle": 0, "waiting": False, "tail": ["Still working"]}
+    # ...the home started once the chat log's worker has put what the fixture's own writes queued (its arrival, its judging - a write the
+    # rail reads): landing a beat later, they left the reads below a reconcile to write
+    from taskuary import chatlog
+    assert chatlog.settled(30)
     start_home(store)
     frozen = list(store.cx.iterdump())
     # ...the same level working, waiting and working again: the row never moves between sections (2026-10-21)

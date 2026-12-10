@@ -5,6 +5,7 @@ import json
 import threading
 from unittest import mock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from taskuary import processing_all, server
@@ -14,6 +15,18 @@ from .fixtures import inventory
 
 
 NOW = '2026-09-06 12:00:00'
+
+
+@pytest.fixture(autouse=True)
+def _judged_before_reconciled(monkeypatch):
+    """A write to a task queues the chat log's worker (chatlog._job), whose judging writes the task's origin a beat later (origin.judge) - a
+    write membership reads, so one landing after a test's reconcile left All 'being reconciled'. Each reconcile here comes after it."""
+    from taskuary import chatlog
+    reconcile = SQLiteStore.reconcile_processing_membership
+    def settled_first(self, *a, **k):
+        assert chatlog.settled(30)
+        return reconcile(self, *a, **k)
+    monkeypatch.setattr(SQLiteStore, 'reconcile_processing_membership', settled_first)
 
 
 def _message(store, text, *, task=None, body=None):

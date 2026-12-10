@@ -98,9 +98,13 @@ def test_judging_a_long_group_per_person_says_what_judging_it_per_line_says():
     assert per_line[once][0] == 'stranger' and all(v[0] in ('trusted', 'owner') for k, v in per_line.items() if k != once)
     assert origin.of_task(s, tid)[0] == 'stranger'
     # ...and each person is asked once, however many lines they wrote: past Paula's one witness everyone is trusted, every line judged
+    # ...counted once the chat log's worker has judged what the lines queued (chatlog._job - origin.judge reads the same store, a beat later)
+    from taskuary import chatlog
+    assert chatlog.settled(30)
     n = _counted(s); origin.of_task(s, tid, s.list_messages(tid)[1:])
     assert n[0] < 12, f'{n[0]} reads for 7 lines from 2 people'
     line('Omar Keller'); line('Omar Keller'); line('Omar Keller'); mine()
+    assert chatlog.settled(30)
     n[0] = 0; origin.of_task(s, tid, s.list_messages(tid)[1:])
     assert n[0] < 12, f'{n[0]} reads for 11 lines from 2 people'
 
@@ -114,6 +118,8 @@ def test_a_long_chat_everyone_on_it_trusted_is_judged_per_person():
         name, addr = ('Alex Doyle', 'alex@northwind.example') if mine else WHO[j // 2 % 3]
         s.add_message({'TaskId': tid, 'Channel': 'whatsapp', 'ConversationId': 'grp', 'SourceName': 'team', 'FromName': name, 'FromEmail': addr,
                        'BodyText': 'y', 'Status': 'context' if mine else 'routed', 'Direction': 'out' if mine else 'in'})
+    from taskuary import chatlog
+    assert chatlog.settled(30)          # ...the worker's judging of what the lines queued reads the same store: counted only once it is done
     n = _counted(s)
     assert origin.of_task(s, tid)[0] == 'trusted'
     assert n[0] < 30, f'{n[0]} reads for 600 lines from 3 people'

@@ -2,7 +2,7 @@
 snappy"): Next and Back on the rail, the poll that moved nothing, an open while the chat's worker is stalled, and a Dismiss beside another open
 chat - each through the real routes on the desk the other counts use (test_presses_count_statements), counted in statements and in the writer's
 commits on the request's own thread, never timed. Invented people only."""
-import threading
+import threading, time
 
 import pytest
 
@@ -12,7 +12,7 @@ from tests.processing.test_cold_rail_after_restart import _traced, home, restart
 
 pytestmark = pytest.mark.timeout(300)
 
-BOUND = {'next': 225, 'back': 225}
+BOUND = {'next': 210, 'back': 210}
 HIS = ('AnyIO', 'MainThread')                # ...the request's own thread; any other is what runs behind his press
 
 
@@ -91,3 +91,48 @@ def test_a_dismiss_moves_no_other_chats_name(desk):
     assert s.get_review(rids['dismiss'])['Status'] == 'rejected'
     assert c.get(f'/api/tasks/{other}/conversation', params={'rev': rev}).json().get('same'), 'a dismiss on one task moved another chat'
 
+
+def test_a_send_answers_before_the_far_side_does_and_its_result_lands_on_the_card(desk, monkeypatch):
+    """A slow provider: his Send (`behind`) answers once its claim is on the record - working, the card pressed - the far side's answer lands on
+    the card when it comes, and a second press while it runs sends nothing more (locked rule 2: exactly what was shown, once)."""
+    from taskuary import card, outbound
+    s, tid, rids, *_ = desk
+    go, sent = threading.Event(), []
+    def slow(*a, **k): sent.append(k.get('to')); assert go.wait(20); return {'channel': 'email', 'to': k.get('to') or []}
+    monkeypatch.setattr(outbound, 'send_out', slow)
+    body = {'verb': 'approve', 'final_text': 'Hi Erin - the close is done. Alex', 'behind': True}
+    try:
+        got = c.post(f'/api/reviews/{rids["send"]}/decide', headers=OWNER, json=body); got.raise_for_status(); got = got.json()
+        assert got.get('working') and len(sent) == 1 and not go.is_set(), f'the press waited on the far side: {got}'
+        assert got['view']['state'] == 'pressed' and s.get_review(rids['send'])['Status'] == 'pending', 'working on its card while it runs'
+        again = c.post(f'/api/reviews/{rids["send"]}/decide', headers=OWNER, json=body).json()
+        assert again.get('working') and len(sent) == 1, 'a second press while it runs sent again'
+    finally: go.set()
+    for _ in range(400):
+        if s.get_review(rids['send'])['Status'] != 'pending' and rids['send'] not in server._BEHIND: break
+        time.sleep(0.025)
+    chatlog.settled(30)
+    rv = s.get_review(rids['send'])
+    assert rv['Status'] == 'approved' and rv['DeliveryState'] == 'sent' and len(sent) == 1, (rv['Status'], rv['DeliveryState'], sent)
+    assert card.view(s, rv)['state'] not in ('pending', 'pressed'), 'its result is on its card'
+    c.post(f'/api/reviews/{rids["send"]}/decide', headers=OWNER, json=body)
+    assert len(sent) == 1, 'a press after it went sent again'
+
+
+def test_a_press_that_never_leaves_the_computer_is_answered_whole(desk):
+    "`behind` changes nothing of a press with no far side: his Dismiss is answered whole, at once."
+    s, tid, rids, *_ = desk
+    got = c.post(f'/api/reviews/{rids["dismiss"]}/decide', headers=OWNER, json={'verb': 'reject', 'behind': True}).json()
+    assert got.get('ok') and not got.get('working') and s.get_review(rids['dismiss'])['Status'] == 'rejected', got
+
+
+def test_a_press_reads_its_card_row_once(desk, monkeypatch):
+    "The card's own row (cardrow.row) is read once by his press - by who waits at it - and passed down to the write that answers it."
+    from taskuary import cardrow
+    s, tid, rids, *_ = desk
+    chatlog.settled(30)
+    asked, real = [], cardrow.row
+    monkeypatch.setattr(cardrow, 'row', lambda st, t, r: asked.append(threading.current_thread().name) or real(st, t, r))
+    c.post(f'/api/reviews/{rids["approve"]}/decide', headers=OWNER, json={'verb': 'approve'}).raise_for_status()
+    mine = [t for t in asked if t.startswith(HIS)]
+    assert len(mine) == 1, f'the press read its card row {len(mine)} times'

@@ -798,6 +798,7 @@ class DecideBody(BaseModel):
     steps: list[int] | None = None   # a turn's held steps pressed as one card: this one first, the rest in order (shellgate.approve_steps)
     shown: dict | None = None        # the card as the page drew it - an action's proposal, a letter's {to}: the press runs only that (press_review)
     always: bool = False             # "Always approve this step": a routine's write card, run now and unpressed from then on (verdicts.decide)
+    behind: bool = False             # answer once the act's claim is written; what the far side says lands on the card (decide)
 class CodeBody(BaseModel):
     repo: str | None = None; agent: str | None = None
     model: str | None = None; instruction: str | None = None
@@ -5740,10 +5741,42 @@ def review_detach(rid: int, name: str):
 @app.post('/api/reviews/{rid}/decide')
 def decide(rid: int, body: DecideBody):
     "The desk's press on review `rid` - the one press road every surface takes (card.press -> press_review) - with the card as it now IS (card.view)."
-    out = press_review(store, rid, body)
     from . import card
+    out = _press_behind(rid, body) if body.behind else press_review(store, rid, body)
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv)
     return out
+
+
+_BEHIND_LOCK = threading.Lock()
+_BEHIND = {}        # review -> the Event of its press still running behind an answer (_press_behind): a second press joins it, never runs it again
+
+def _press_behind(rid: int, body: DecideBody):
+    """HIS PRESS NEVER WAITS ON THE FAR SIDE (design-gaps 3: a Send held the request for the provider's whole answer). The same one road
+    (press_review), on its own thread: every refusal before the act - stale, moved, a bad card - is this answer, exactly as ever; once the
+    act's claim is on the record (store.outside) the answer is `working`, the card reads pressed (card.view: its stored claim), and what
+    came of it is written by the press as it finishes and pushed as every write is. A second press while it runs does nothing (locked
+    rule 2); a restart under it finds the stored claim, as under any send (store: an abandoned claim reads unknown, never sent again)."""
+    from .store import LEFT
+    with _BEHIND_LOCK:
+        if rid in _BEHIND: return {'ok': True, 'working': True, 'status': (store.get_review(rid) or {}).get('Status')}
+        left = _BEHIND[rid] = threading.Event(); box = {}
+    def run():
+        LEFT.set(left)
+        try:
+            with request_reads(): box['out'] = press_review(store, rid, body)
+        except BaseException as e:
+            box['error'] = e
+            if left.is_set() and not box.get('answered'): logger.warning(f'rv{rid}: its press failed behind its answer - {e}')
+        finally:
+            with _BEHIND_LOCK: _BEHIND.pop(rid, None)
+            box['done'] = True; left.set()
+    threading.Thread(target=run, daemon=True, name=f'press-{rid}').start()
+    left.wait()
+    if box.get('done'):
+        if 'error' in box: raise box['error']
+        return box['out']
+    box['answered'] = True
+    return {'ok': True, 'working': True, 'status': (store.get_review(rid) or {}).get('Status')}
 
 
 def press_review(st, rid: int, body: DecideBody):

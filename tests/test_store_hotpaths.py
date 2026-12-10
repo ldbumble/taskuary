@@ -602,6 +602,18 @@ class OneReadPerRequestTests(unittest.TestCase):
             t = threading.Thread(target=lambda: seen.append(self.s._kept.get('setting'))); t.start(); t.join()
             self.assertFalse(seen[0] and seen[0][1].get('owner_name') == 'Marcus Reed', 'rows not yet committed were kept for every reader')
 
+    def test_a_setting_written_inside_one_write_is_kept_once_it_lands_and_never_when_undone(self):
+        whole = lambda: len([q for q in self.seen if q.startswith('SELECT Name, Value FROM setting')])
+        self.s.set_setting('owner_name', 'Alex Doyle', 'owner'); self.s.get_setting('owner_name'); n = whole()
+        with self.s.one_write():
+            self.s.set_setting('rail_walk', '{"on": "task:1"}', 'system'); self.s.set_setting('owner_name', 'Alex D.', 'owner')
+            self.assertEqual(self.s.get_setting('owner_name'), 'Alex D.', 'its own write is seen inside it')
+        self.assertEqual((self.s.get_setting('rail_walk'), self.s.get_setting('owner_name')), ('{"on": "task:1"}', 'Alex D.'))
+        self.assertEqual(whole(), n, 'a setting written inside his one transaction read every setting again')
+        with self.assertRaises(RuntimeError), self.s.one_write():
+            self.s.set_setting('owner_name', 'Marcus Reed', 'owner'); raise RuntimeError('the press failed')
+        self.assertEqual(self.s.get_setting('owner_name'), 'Alex D.', 'a setting whose write was undone was kept')
+
     def test_one_setting_written_is_not_the_whole_table_read_again(self):
         """The walk of 2026-12-10: a sync's progress line is a setting written at every phase, and each write let go of every kept setting -
         the next reader of any setting read the whole table again (1,500 rows on his home), a /api/settings among them at a second."""

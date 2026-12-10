@@ -80,6 +80,66 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(answers, ['build 1', 'build 2'])
 
 
+    def test_a_plain_read_never_waits_behind_a_build_and_a_burst_of_arrivals_is_one_build(self):
+        """The walk of 2026-12-10: every rail, Assistant and phone read stood on the pile's lock, a thread each, while one build ran. Counted:
+        six plain reads asked while a build is held open all answer BEFORE it ends, with the rail last built under that build's own stamps;
+        five arrivals in that time are one more build, not one a read; and the build's end wakes the page once."""
+        from taskuary import live
+        s, top = store(), [1]
+        started, release, calls, said = threading.Event(), threading.Event(), [], []
+
+        def build(_store, **_kw):
+            calls.append(1)
+            if len(calls) == 2: started.set(); release.wait(5)
+            return {'rev': f'build {len(calls)}', 'items': [], 'lanes': [], 'counts': {}}
+
+        with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=build), \
+             mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]), \
+             mock.patch.object(live, 'emit', side_effect=lambda k, **_: said.append(k)):
+            first = funnel.pile(s, observed=[])                            # the rail as it stood
+            top[0] = 2                                                     # an arrival
+            builder = threading.Thread(target=lambda: funnel.pile(s, observed=[], wait=False)); builder.start()
+            self.assertTrue(started.wait(2))
+            got = []
+            for n in range(6):                                             # six plain reads and five more arrivals, the build still open
+                top[0] += n > 0
+                t = threading.Thread(target=lambda: got.append(funnel.pile(s, observed=[], wait=False))); t.start(); t.join(2)
+                self.assertFalse(t.is_alive(), 'a plain read waited behind the build')
+            self.assertEqual([(p['rev'], p['stood'], p['live_seq']) for p in got], [('build 1', funnel._KNOWN['wall'], first['live_seq'])] * 6)
+            self.assertEqual((len(calls), said), (2, []))
+            release.set(); builder.join(2)
+            self.assertEqual(said, [live.FEED])                            # ...the page is woken once, and its read is the one build of the burst
+            after = [funnel.pile(s, observed=[], wait=False) for _ in range(3)]
+        self.assertEqual(([p['rev'] for p in after], len(calls), said), (['build 3'] * 3, 3, [live.FEED]))
+        self.assertNotIn('stood', after[0])
+
+    def test_the_pages_plain_rail_read_is_answered_while_a_build_runs_and_a_forced_one_waits_for_it(self):
+        """The route (GET /api/funnel/pile): plain, the rail last built, said as read when THAT build began - never as read now, which would
+        cover writes it does not hold (funnelPile.heldSince); forced - the page after its own write - it waits for the build, as ever."""
+        from taskuary import server
+        s, top = store(), [1]
+        started, release, calls, got = threading.Event(), threading.Event(), [], {}
+
+        def build(_store, **_kw):
+            calls.append(1)
+            if len(calls) == 2: started.set(); release.wait(5)
+            return {'rev': f'build {len(calls)}', 'items': [], 'lanes': [], 'counts': {}}
+        read = lambda k, **kw: got.update({k: json.loads(server.funnel_pile(**kw).body)})
+
+        with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=build), \
+             mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]), \
+             mock.patch.object(server, 'store', s), mock.patch.object(funnel, 'observe', return_value=[]):
+            read('first'); top[0], asked = 2, int(time.time() * 1000)
+            forced = threading.Thread(target=read, args=('forced',), kwargs={'force': True}); forced.start(); self.assertTrue(started.wait(2))
+            plain = threading.Thread(target=read, args=('plain',)); plain.start(); plain.join(3)
+            self.assertFalse(plain.is_alive(), 'the plain read waited behind the build')
+            self.assertTrue(forced.is_alive())
+            self.assertEqual((got['plain']['rev'], got['plain']['generated_at'], 'stood' in got['plain']),
+                             (got['first']['rev'], int(funnel._KNOWN['wall'] * 1000), False))
+            self.assertLessEqual(got['plain']['generated_at'], asked)
+            release.set(); forced.join(3)
+        self.assertEqual((len(calls), got['forced']['rev'] != got['first']['rev']), (2, True))
+
     def test_a_forced_read_after_a_write_never_takes_a_rebuild_that_began_before_it(self):
         """A Done's rail rides along forced while a page's read is still building: that build began before the Done was
         written, so handing it over gave the answer the rail from before the write - stamped as read after it."""

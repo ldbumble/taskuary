@@ -7456,10 +7456,11 @@ def _encoded(content) -> Response:
 
 
 def _pile_payload(force: bool = False, current: str = None, only: str = None,
-                  include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None) -> dict:
+                  include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None, wait: bool = True) -> dict:
     """The pile as the page draws it, with the walk beside it (railwalk.peek): where the walk stands and the rows Back and Next would
     bring. One road for the GET, for the turn that carries the
-    rail in its answer, and for the settle that does the same. `since`: the rail the page holds - answered with what moved from it."""
+    rail in its answer, and for the settle that does the same. `since`: the rail the page holds - answered with what moved from it.
+    `wait` False (the page's own plain read, never a press's answer): while a build runs, the rail last built, under its own stamps."""
     from . import funnel, funnel_presentation, railwalk
     started, seen = time.time(), live_bus.seq()
     plain = not (current or only or include_surfaced or exclude)         # ...the page's own rail, nothing it holds or filters
@@ -7472,15 +7473,15 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         except Exception as e: logger.debug(f'no walk beside the kept rail: {e}'); walk = None
         return funnel_presentation.since(store, {**kept, 'generated_at': int(started * 1000), 'walk': walk}, since)
     # funnel.pile owns invalidation and single-flight across open tabs; the walk reads that same cached build, never a second one
-    cached = funnel.pile(store, force=force)
+    cached = funnel.pile(store, force=force, wait=wait)
     # generated_at: when this read BEGAN (server clock, ms) - the page compares it to its live events
     # to know which writes this read already saw (funnelPile.coveredByReload); transient, outside the revision
     # live_seq: the newest write stamp the rows were built after (live.seq) - the cached build's own when the cache answered
     # ...and NOT the pile's by-the-way alerts nor the watcher's transitions: those are the phone's (remote_assistant.push_alerts). On the
     # desk a task's news is its rail row and the task itself, and the Assistant hears none of it (the owner, 2026-11-10: "the agents
     # don't tell the assistant anything unless you ask assistant questions")
-    p = {**{k: v for k, v in cached.items() if k not in ('alerts', 'events')}, 'display_revision': None,
-         'generated_at': int(started * 1000), 'live_seq': cached.get('live_seq', seen)}
+    p = {**{k: v for k, v in cached.items() if k not in ('alerts', 'events', 'stood')}, 'display_revision': None,
+         'generated_at': int(cached.get('stood', started) * 1000), 'live_seq': cached.get('live_seq', seen)}
     # ...and what the page is HOLDING: an item whose review was decided (or whose task closed)
     # leaves the pile, and nothing told the page - so a sent reply sat on the table as
     # "reply pending" for as long as the tab stayed open (the owner, 2026-09-03). Looked up in the build the pile came from.
@@ -7517,7 +7518,7 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
                 include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None):
     """The ranked pile the Assistant page draws: next-first, every item with the words it rests
     on, plus the alerts that interrupt. Cached a few seconds - it is polled while the page is open."""
-    try: return _encoded(_pile_payload(force, current, only, include_surfaced, exclude, fyi, since))
+    try: return _encoded(_pile_payload(force, current, only, include_surfaced, exclude, fyi, since, wait=force))
     except processing_all.AllError as error:
         raise HTTPException(error.status, error.detail) from error
 

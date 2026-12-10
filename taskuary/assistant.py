@@ -1575,7 +1575,7 @@ def day_stats(store) -> list:
     return [{'n': len(came), 'label': 'arrived today'},
             {'n': sum(1 for c in cats if c in ('info', 'automated', 'promo', 'feed', 'report')), 'label': 'wanted nothing'},
             {'n': len(tasks), 'label': 'open'},
-            {'n': lanes.census(funnel.pile(store, quiet=True).get('items') or [])['on_you'], 'label': lanes.word('yours'), 'hot': True}]     # ...the rail's own count
+            {'n': lanes.census(funnel.pile(store, quiet=True, wait=False).get('items') or [])['on_you'], 'label': lanes.word('yours'), 'hot': True}]     # ...the rail's own count
 
 
 def _idea_message(store, i: dict, a: dict, report_title=None) -> tuple:

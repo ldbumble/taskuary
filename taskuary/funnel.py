@@ -129,7 +129,7 @@ _LOCK = threading.Lock()
 # THE RAIL LAST BUILT, kept past invalidate() (2026-11-09): every write empties _CACHE, and a press or the Advisor that found it empty waited
 # behind the next build - Mark done 67 s, the Advisor 84 s, while a busy agent's writes and two tabs rebuilt it in turn. What only needs
 # the rail as it stood (known) reads this, and never takes _LOCK. `began`: when the build behind it started (pile's convoy check).
-_KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0}
+_KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0, 'wall': 0.0, 'stood': False}   # wall: began, on the clock; stood: a read took it while a build ran
 
 
 MUTES_KEY = 'funnel_mutes'            # the owner's standing "never show me these again" rules
@@ -1363,7 +1363,7 @@ def warm(store) -> bool:
     finally: _LOCK.release()
 
 
-def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, seen=None) -> dict:
+def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, seen=None, wait: bool = True) -> dict:
     """The pile, cached for a few seconds: it is polled while the page is open, and every look
     is a dozen queries.
 
@@ -1371,7 +1371,12 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     (the store's dirty-row top, rail_top, says so) and no change among the live workers (`observed`,
     the sessions as seen now - taken here when not handed in). So a turn can take its selection from
     here instead of building the rail a second time (design B, 2026-09-17). `quiet` skips the
-    watcher: a Next that turns out stale must reach no write, and announce() writes notices."""
+    watcher: a Next that turns out stale must reach no write, and announce() writes notices.
+
+    `wait` False - A READ THAT ONLY DRAWS THE RAIL NEVER WAITS BEHIND A BUILD (the walk of 2026-12-10: every rail, Assistant and phone read
+    stood on _LOCK holding a thread while one build ran, each then checking the rail again in turn): while one runs it is answered with
+    the rail last built, at once, wearing that build's own stamps (`stood`: when it began) - and the build, done, wakes the page (FEED),
+    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this."""
     from . import live
     seen_generation, asked = _CACHE.get('generation', 0), time.perf_counter()
     # the newest write stamp a build begun now has seen (live.seq: the page's reload check) - taken before the workers are, whose
@@ -1382,7 +1387,11 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         try: observed = observe()
         except Exception: observed = None            # unobservable: never compare, always rebuild (the build says why)
     workers = workers_signature(observed)
-    with _LOCK:
+    if not _LOCK.acquire(blocking=wait):
+        _KNOWN['stood'] = True                       # ...said BEFORE the rail is taken: a build that ended unseen of it is the rail taken
+        if _KNOWN.get('store') is store and (p := _KNOWN['pile']): return {**_fresh_tails(p, observed), 'stood': _KNOWN['wall']}
+        _LOCK.acquire()                              # ...no rail built yet in this run: the first is waited for (the page draws funnel.kept)
+    try:
         same_store = _CACHE.get('store') is store
         moved = lambda: _moved(store, workers)
         # ...A FORCED READ OF A RAIL NOTHING MOVED UNDER IS THAT RAIL (the replay on his data, 2026-12-09: the page's force=1 polls rebuilt it
@@ -1423,7 +1432,7 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         events = ((_CACHE['pile'] or {}).get('events') or [] if same_store else []) if quiet else announce(store)
         # ...and the mark is taken after it, BEFORE the build: what the watcher wrote is in this build (a read of a rail with an agent at work
         # built it again at the next read for its own notice, 2026-12-09), a write during the build counts as after
-        mark, began = _rail_top(store), time.perf_counter()
+        mark, began, wall = _rail_top(store), time.perf_counter(), time.time()
         # ONE build serves the pile and the item the page is holding: the builder computes
         # every card's read state anyway, and the pile is its unread subset (processing_unread.build)
         from .processing_unread import rail_of
@@ -1461,13 +1470,15 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         p['live_seq'] = seen
         _CACHE.update(at=time.time(), pile=p, store=store, full=full['items'], generation=_CACHE.get('generation', 0) + 1, mark=mark,
                       workers=workers, whole=_CACHE.get('whole', 0.0) if full.get('patched') else time.time(), counts=full['counts'])
-        _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began)
+        _KNOWN.update(store=store, pile=p, full=_CACHE['full'], began=began, wall=wall)
         _keep_threads(store, [*full['items'], *p['items']])
-        if _KEPT['served']:
-            _KEPT['served'] = False
+        # ...a page drew a rail from before this one - the last run's (kept), or the last built while this was made (`wait` False): woken, it reads this
+        if _KEPT['served'] or _KNOWN['stood']:
+            _KEPT['served'] = _KNOWN['stood'] = False
             from . import live
             live.emit(live.FEED)
         return p
+    finally: _LOCK.release()
 
 
 # THE FYI TAIL IS PAGED FOR THE PAGE (the owner approved, 2026-10-20: "first page at once, more as the owner scrolls or asks;

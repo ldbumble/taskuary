@@ -16,7 +16,23 @@ _CREDS = ('.ssh', '.aws', '.azure', '.config/gh', '.config/gcloud', '.config/hub
           '.codex/auth.json', '.gemini', '.qwen', '.kube',
           # where hooks.install_user writes the hooks every session runs: written, each is a command the owner's next session
           # runs (R28). The SHARED agent token they send now sits in Taskuary's home (hooks.header_file), refused above them
-          '.claude/settings.json', '.codex/hooks.json', '.copilot/hooks', '.config/devin/config.json', 'AppData/Roaming/devin/config.json')
+          '.claude/settings.json', '.codex/hooks.json', '.copilot/hooks', '.config/devin/config.json', 'AppData/Roaming/devin/config.json',
+          # ...AND WHAT HOLDS HIS SIGN-INS WITHOUT BEING NAMED ONE (the review, 2026-12-10: a read anywhere now runs, so what this list omits is
+          # read with no card - his gpg keys, a shell's history with the tokens typed into it, a browser's cookies): his key rings and keychains,
+          # the shells' and consoles' histories, the browsers' profiles, his mail's store, more clouds' CLIs. THE ONE LIST: the read gate, the
+          # stranger's floor, a report's reads and the wall (sandbox.denied) all read it - home-relative, for every system, a missing one skipped
+          '.gnupg', '.password-store', '.local/share/keyrings', '.config/op', '.config/rclone', '.config/doctl', '.config/hcloud', '.oci', '.boto', '.s3cfg',
+          '.terraform.d', '.vault-token', '.config/heroku', '.config/netlify', '.config/configstore', '.pgpass', '.my.cnf',
+          '.bash_history', '.zsh_history', '.sh_history', '.histfile', '.python_history', '.node_repl_history', '.psql_history', '.mysql_history',
+          '.sqlite_history', '.irb_history', '.lesshst', '.local/share/fish/fish_history', '.zsh_sessions', '.bash_sessions',
+          'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine', '.local/share/powershell/PSReadLine',
+          '.mozilla', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/microsoft-edge', '.config/vivaldi', '.config/opera',
+          'Library/Keychains', 'Library/Cookies', 'Library/Mail', 'Library/Messages', 'Library/Safari',
+          'Library/Application Support/Google/Chrome', 'Library/Application Support/Microsoft Edge',
+          'Library/Application Support/Firefox', 'Library/Application Support/BraveSoftware', 'Library/Group Containers',
+          'AppData/Local/Google/Chrome/User Data', 'AppData/Local/Microsoft/Edge/User Data', 'AppData/Roaming/Mozilla/Firefox',
+          'AppData/Local/BraveSoftware', 'AppData/Local/Microsoft/Outlook', 'AppData/Roaming/Microsoft/Credentials',
+          'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect', 'AppData/Local/Microsoft/Vault')
 # the session's own variables, by NAME: expanding them here would read the SERVER's environment, not the session's.
 # Fail-closed on purpose: `grep -r TASKUARY_TOKEN .` in a stranger's repository is refused too - a name match cannot tell
 # reading a value from mentioning it, and a refused search costs less than a printed token

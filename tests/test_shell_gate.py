@@ -691,6 +691,35 @@ class ReadingOutside(unittest.TestCase):
                         'curl -s https://docs.northwind.example/a', 'cat notes.md'):
                 self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work, every=True), ([], ''), cmd)
 
+    def test_what_holds_his_sign_ins_is_never_read_and_a_read_anywhere_else_runs(self):
+        """The review, 2026-12-10: a read anywhere runs with no card now, so whatever the never-list omits is simply read - his gpg keys, a
+        shell's history, a browser's cookies were. The one list (floor._CREDS) holds them, for the read gate and the wall alike."""
+        from pathlib import Path
+        from taskuary import floor, readgate as rg, sandbox
+        h = Path.home()
+        kept = ['.gnupg/private-keys-v1.d/k.key', '.bash_history', '.zsh_history', '.python_history', '.mozilla/firefox/p/cookies.sqlite',
+                '.config/google-chrome/Default/Cookies', '.config/chromium/Default/Login Data', '.ssh/id_ed25519', '.aws/credentials',
+                '.config/gcloud/credentials.db', '.azure/msal_token_cache.json', '.kube/config', '.local/share/keyrings/login.keyring',
+                '.password-store/mail.gpg', 'Library/Keychains/login.keychain-db', 'Library/Cookies/Cookies.binarycookies',
+                'Library/Application Support/Google/Chrome/Default/Cookies', 'AppData/Local/Google/Chrome/User Data/Default/Login Data',
+                'AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt', 'AppData/Roaming/Microsoft/Credentials/x']
+        import shutil
+        tops = lambda k: next(q for q in (h.joinpath(*Path(k).parts[:i + 1]) for i in range(len(Path(k).parts))) if not q.exists())
+        new = list(dict.fromkeys(tops(k) for k in kept + ['Documents/budget.txt'] if not (h / k).exists()))    # ...gone after: the home is every test's
+        self.addCleanup(lambda: [shutil.rmtree(n, ignore_errors=True) if n.is_dir() else n.unlink(missing_ok=True) for n in new])
+        for k in kept: (h / k).parent.mkdir(parents=True, exist_ok=True); (h / k).write_text('x')
+        (h / 'Documents').mkdir(exist_ok=True); (h / 'Documents' / 'budget.txt').write_text('x')
+        for k in kept:
+            self.assertTrue(floor.signin(h / k), k)
+            self.assertTrue(any(rg._in(str(h / k), d) for d in sandbox.denied()), f'{k}: the wall keeps what the gate keeps - one list')
+            self.assertEqual(rg.of_command(self.s, self.tid, f'cat "{h / k}"', self.work), ([], rg.NEVER), k)
+            self.assertEqual(rg.judge(self.s, self.tid, [str(h / k)], self.work), ([], rg.NEVER), f'{k}, by a file tool')
+        for cmd in ('cat ~/.gnupg/pubring.kbx', 'cd ~ && cat .bash_history', 'tail -50 ~/.zsh_history', 'sqlite3 ~/.mozilla/firefox/p/cookies.sqlite .dump',
+                    'grep -r token ~/.config', 'cp ~/.config/google-chrome/Default/Cookies .'):
+            self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work)[1], rg.NEVER, cmd)
+        for cmd in (f'cat "{h}/Documents/budget.txt"', 'ls ~/Documents', f'grep -r total "{self.docs}"'):
+            self.assertEqual(rg.of_command(self.s, self.tid, cmd, self.work), ([], ''), f'{cmd}: a read of his files anywhere else runs, no card')
+
     def test_a_folder_that_holds_a_secret_is_that_secret_however_the_line_reads_it(self):
         """Red team #3: `cat <home>/config.toml` was held, but a line that names a folder ABOVE it - the root, the user's home - or names it
         as `if=<path>` passed: grep -r, find -exec cat, dd and tar each printed the owner token. A folder that holds a never-place is that

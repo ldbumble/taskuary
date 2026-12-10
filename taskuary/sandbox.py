@@ -6,8 +6,8 @@ unwalled. Where the wall cannot be built now (Windows before Set up) the start w
 where no wall exists (Linux: "for now block linux") an agent start is refused in one line (NoWall), and the rest of the app runs on.
 
 One list, one policy, two walls:
-  - DENIED: Taskuary's home (config.home()) and every credential place on floor._CREDS, plus his keychain, browsers' profiles and mail
-    (SECRET_PLACES) - read and write.
+  - DENIED: Taskuary's home (config.home()) and every place on floor._CREDS - his sign-ins and keys, his keychain, shells' histories, browsers'
+    profiles and mail - read and write.
   - BACK: the parts of Taskuary's home an agent works in (AGENT_PARTS) - its task folders read+write, its tools and adapters read-only.
   - the agent home (~/.taskuary-agent): its own CLI config, sign-ins, temp - read+write, outside the home so the deny stays one rule.
 macOS builds it as a Seatbelt profile (sandbox_mac), Windows as a low-privilege user with ACLs (sandbox_win).
@@ -21,15 +21,6 @@ class NoWall(OSError):
     "No wall exists on this system (Linux): an agent start is refused, said in one line."
 NO_WALL = "agents don't run on Linux yet: the sandbox Taskuary runs every agent in isn't available here"
 
-# his secrets outside floor._CREDS: what a walled agent never reads, written once here (home-relative; a missing one is skipped)
-SECRET_PLACES = {
-    'darwin': ('Library/Keychains', 'Library/Cookies', 'Library/Mail', 'Library/Messages', 'Library/Safari',
-               'Library/Application Support/Google/Chrome', 'Library/Application Support/Microsoft Edge',
-               'Library/Application Support/Firefox', 'Library/Application Support/BraveSoftware', 'Library/Group Containers'),
-    'win32': ('AppData/Local/Google/Chrome/User Data', 'AppData/Local/Microsoft/Edge/User Data', 'AppData/Roaming/Mozilla/Firefox',
-              'AppData/Local/BraveSoftware', 'AppData/Local/Microsoft/Outlook', 'AppData/Roaming/Microsoft/Credentials',
-              'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect'),
-}
 # the parts of Taskuary's home a walled agent still reaches: (name, writable) - each one a thing its process opens at run time:
 # scratch its task folders; harness a card's CODEX_HOME, where Codex keeps its sessions; connectors/node the adapters and the node they run on;
 # agent-tools its --mcp-config; bin the `taskuary` command and the gate's launchers; context, prompts, sessions the context file, the
@@ -65,7 +56,7 @@ def denied() -> list:
     from . import config
     from .floor import _CREDS
     h = Path.home()
-    return list(dict.fromkeys([str(config.home()), *(str(h / c) for c in _CREDS), *(str(h / c) for c in SECRET_PLACES.get(sys.platform, ()))]))
+    return list(dict.fromkeys([str(config.home()), *(str(h / c) for c in _CREDS)]))
 
 def back() -> list:
     "[(path, writable)] inside the denied places that a walled agent still reaches."

@@ -352,6 +352,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
         # ...with what other agents said since its last turn in front, framed as theirs (peers.py) - one turn, not two
         else:
             said_ = ' '.join(x for x in (peers.take(store, tid), batch(notes, remaining=left, waited=waited)) if x)
+            said_ = general.on_goal(store, tid, said_, typed=True)      # ...headed with the task's goal, once, as every road's turn is
             # ...Taskuary's own notes alone (an approval's result, a landing) are its brief in the record, never the owner's line: kept as a
             # seed (sessionrecord.mark_briefs); a batch carrying the owner's notes is split there into their lines and Taskuary's head
             if all(_by(x) == 'router' for x in notes):

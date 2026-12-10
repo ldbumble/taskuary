@@ -1,8 +1,7 @@
 # Fable review, 2026-12-10: is what blocks really blocking?
 
-A second look, no product code. Six readers fanned out over master at `10a00fa26` (today's commits in two halves; what agents are
-told; gates; rewrites and cuts; turn judges and timers); the judgement is mine. Thirteen of the strongest claims were checked in
-source by hand; the other line numbers are the readers' and may be a few lines off. `core-pipe` and `fix-runcard` do not exist yet.
+A second look, no product code. Six readers over master at `10a00fa26`; the judgement is mine. Thirteen of the strongest claims were
+checked in source by hand; other line numbers are the readers' and may be a few off. `core-pipe` and `fix-runcard` do not exist yet.
 
 ## Job 1 - today's work
 
@@ -56,17 +55,13 @@ under a heading and cut, a model on every click, and its prose edited before he 
 | 10 | Tool rows reworded: paths to base names, commands paraphrased; thoughts dropped | `agentSteps.js:62, 208-277`, `chatStream.js:74` | no | Draw the command as run; fold thoughts, never drop. `54759ef57` fixed prose only |
 | 11 | Coaching in answers and seeds: SHELLS, "Pick up where you left off", "try once more ... Taskuary starts you again", MCP instructions, "Another AI could do this" | `agenttools.py:587, :2382`, `ingest.py:2923`, `hooks.py:189`, `capabilities.py:127` | no | Pure deletions. `next` itself is **L** (rule 4 + two contract tests); cut the fillers only |
 | 12 | Limits: 4 agent slots, 1500 AI calls a day, 120 s tool deadline that drops a read's answer, 45 s / 400 chars before the agent's own "done" counts, 8 refusals then Cancelled | `ingest.py:3541`, `brainroute.py:812`, `agenttools.py:1083`, `selfclose.py:75`, `agents.py:1840` | no | Slots only for unattended new starts; cap default 0; never drop a read. Deadline touches one contract test |
-| 13 | Steps not written while a card waits (`return 0`, not kept) | `chatlog.py:263` | yes | **L** (rules 3, 10). Only note: the comment nearby says "kept"; it discards |
-| 14 | Marker protocol (~300 words) for unwired CLIs; screen regexes that raise a "question" | `general.py:1849`, `terminal.py:2589` | no | Dies when every road is ACP/MCP |
 
-Sound and left alone: `presspolicy.py` (every `never` is pay, secrets, another profile, a stranger), `scopes.ACTIONS` (of 149
-executors none that reads is carded), the stranger hold, the sandbox, the send filter, the events block between turns (plain facts).
+Sound, left alone: `presspolicy.py`, `scopes.ACTIONS` (no read is carded), the stranger hold, the sandbox, the send filter, the events block.
 
 ## Job 3 - the verdict
 
-Today's deletions were real and are the right direction. But two thirds of the product commits grew the code, and most of the
-growth sits on three unremoved causes: the hold-at-card state kept in memory, the wall without his code-host sign-in, and answers
-used to coach. The biggest blockers were not touched at all.
+Today's deletions were real. But most product commits grew the code, on three unremoved causes: hold-at-card state kept in memory,
+the wall without his code-host sign-in, and answers used to coach. The biggest blockers were not touched at all.
 
 | Rank | Delete | Why it matters most | Risk |
 |---|---|---|---|
@@ -91,5 +86,5 @@ used to coach. The biggest blockers were not touched at all.
    built it cards reads and misses scripts, and the design doc says the opposite. Either narrow it or change the doc - not both
    standing. Hold `add-monid`'s "price 0 runs unpressed" for the same question; fold `fix-roads` into deletion 7.
 
-**Questions that need his word:** agents.md (LOCK); whether a view shown again under its id may hide the earlier one (rule 10);
-`chatlog.py:263` discarding steps; the curl rule; the free-call exception.
+**Needs his word:** agents.md (LOCK); a view shown again under its id hiding the earlier one (rule 10); `chatlog.py:263` discarding,
+not keeping, steps under a waiting card (rules 3, 10; its comment says "kept"); the curl rule; the free-call exception; unwired roads' ~300-word marker protocol.

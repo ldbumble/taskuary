@@ -865,6 +865,15 @@ def test_a_view_shown_again_under_its_id_may_leave_its_place_and_nothing_else_ma
     assert 'went away' in judged(p)['truth.chat_only_grows']['why']
     p['frames'][1] = f(3, line, reply('t:1', 95), reply('t:2', 140), *view('v:2', 200))                # ...and what stood under it moved by another step
     assert 'moved' in judged(p)['truth.chat_only_grows']['why']
+    # ...AND THE TURN IT LEFT KEEPS ITS WORDS (rule-checks, 2026-12-09: the demo's turn held its answer under its view, as a turn's answer stands in
+    # it once a read writes nothing): that turn is shorter by the view and its margin, and nothing more - what stood under it one step up
+    said = lambda y, h: ('v:1', 'item', 300, y, 800, h, '', 0)
+    p = {'frames': [f(0, line, said(70, 250), ('v:1/frame1', 'frame', 300, 80, 560, 200, '', 0), reply('t:1', 330)),
+                    f(3, line, said(70, 40), reply('t:1', 120), reply('t:2', 180), *view('v:2', 240))]}
+    got = judged(p)
+    assert got['truth.chat_only_grows']['pass'] is True, got['truth.chat_only_grows']['why']
+    p['frames'][1] = f(3, line, said(70, 10), reply('t:1', 90), reply('t:2', 150), *view('v:2', 210))   # ...its words gone with it: a finding
+    assert 'went from' in judged(p)['truth.chat_only_grows']['why']
 
 
 def test_the_runners_own_moves_and_a_chat_laid_out_again_are_not_his_screen_moving():

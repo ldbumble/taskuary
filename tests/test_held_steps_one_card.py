@@ -476,3 +476,20 @@ def test_how_far_a_run_is_is_read_off_its_outputs_counter_or_percent():
     assert serve.said({'phase': 'running', 'secs': 720, 'task': 12, 'progress': {'text': 'batch 3/5'}}) == 'Running · batch 3/5 · 12 min'
     assert serve.said({'phase': 'finished', 'exit': 0, 'secs': 2820}) == 'Finished · exit 0 · 47 min'
     assert serve.said({'phase': 'failed', 'exit': 1, 'secs': 30}) == 'Failed · exit 1 · 30 s'
+
+
+@pytest.mark.timeout(60)
+def test_a_restart_follows_a_kept_run_only_while_its_task_is_open(tmp_path):
+    "He quit between Done and the stop behind it: at the next start a closed task's run is ended, as its close would have, never followed again."
+    s, tid, rv, flag = _long_card(tmp_path)
+    told = []
+    try:
+        with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)), mock.patch.object(serve, '_follow', lambda *a: None):
+            _, _, res = _press(s, rv)
+            serve.RUNS.clear(); serve._WATCHED.clear()                         # ...the app went down, and all it held in memory is gone
+            s.update_task(tid, {'Status': 'done'}, 'owner')
+            assert serve.state(res['run'])['running'], 'running still, by its record'
+            assert serve.resume(s) == 0 and res['run'] not in serve._WATCHED, 'a closed task\'s run is not followed'
+            _until(lambda: not serve.state(res['run'])['running'])
+        assert not serve.of_task(tid) and not told, 'it was ended, and nothing of it is told to a closed task'
+    finally: flag.exists() or flag.write_text('0')

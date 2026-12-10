@@ -4282,15 +4282,8 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
 
 
 def stops_owed(store) -> int:
-    "Every stop a close still owes, tried again (stop_owed) - the clock's look (waitroom.tick). How many are owed no more."
+    "Every stop a close still owes, tried again (stop_owed) - the clock's look (waitroom.tick), and a start's. How many are owed no more."
     return sum(stop_owed(store, r['TaskId']) for r in store._rows('SELECT TaskId FROM owed_stop'))
-
-
-def stops_settled(timeout: float = 30) -> bool:
-    "No stop a close left running behind it is at work - what a shutdown, and a test, waits on."
-    until = time.monotonic() + timeout
-    while _STOPPING and time.monotonic() < until: time.sleep(0.02)
-    return not _STOPPING
 
 
 def close_behind(store, tid: int, actor: str = 'owner') -> bool:

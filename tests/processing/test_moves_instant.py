@@ -56,6 +56,13 @@ def _press(path, **body):
     return time.perf_counter() - t, r.json()
 
 
+def _settled(timeout: float = 30) -> bool:
+    "No stop a close left running behind it is at work any more."
+    until = time.monotonic() + timeout
+    while concierge._STOPPING and time.monotonic() < until: time.sleep(0.02)
+    return not concierge._STOPPING
+
+
 def _fast(name, took):
     med, worst = statistics.median(took), max(took)
     print(f'TIMED {name}: median {med * 1000:.0f} ms, worst {worst * 1000:.0f} ms')
@@ -82,7 +89,7 @@ def test_next_back_a_click_and_done_answer_at_once_and_build_no_rail(desk, monke
             assert out['item'] and out['item']['key'] != k and k in out['read'], 'Done closed the row and answered the next one, in one step'
             assert s.get_task(tid)['Status'] == 'done'
         inside = [n for n in d.builds if not n.startswith('agent-')]
-    assert concierge.stops_settled()
+    assert _settled()
     slow = []
     for name, ts in took.items():
         try: _fast(name, ts)
@@ -111,7 +118,7 @@ def test_done_on_a_task_whose_agent_takes_3_s_to_stop_answers_at_once_and_so_doe
     assert not stopped, 'the stop is still on its way: it ran behind the press'
     t2, nxt = _press(after, **({'key': keys[4][0]} if after == 'open' else {'from_key': out['item']['key']}))
     assert nxt['item'] and t2 < MEDIAN, f'{after} behind Done waited {t2 * 1000:.0f} ms'
-    assert concierge.stops_settled(15) and sorted(stopped) == ['agent', 'served'], 'and the agent and what the task kept running were stopped'
+    assert _settled(15) and sorted(stopped) == ['agent', 'served'], 'and the agent and what the task kept running were stopped'
 
 
 def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_after_it(desk, monkeypatch):
@@ -128,7 +135,7 @@ def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_afte
     assert time.perf_counter() - t < MEDIAN and s.get_task(tid)['Status'] == 'done'
     assert agent.sid in terminal.SESSIONS and not order, 'its session is kept while the write-up reads it'
     harvested.set()
-    assert concierge.stops_settled(15) and order == ['harvested', 'stopped'] and agent.sid not in terminal.SESSIONS
+    assert _settled(15) and order == ['harvested', 'stopped'] and agent.sid not in terminal.SESSIONS
 
 
 def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_again(desk, monkeypatch):
@@ -145,10 +152,10 @@ def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_
     general.reopen(s, tid)
     old.alive = False; new = mk('his-new-turn'); monkeypatch.setitem(terminal.SESSIONS, new.sid, new)
     harvested.set()
-    assert concierge.stops_settled(15) and not closed and new.sid in terminal.SESSIONS, f'the new agent was closed on an open task: {closed}'
+    assert _settled(15) and not closed and new.sid in terminal.SESSIONS, f'the new agent was closed on an open task: {closed}'
     # ...and closed again with that agent on it, a stop of the first session finds it gone and ends nobody else
     monkeypatch.setattr(writeup, 'running', lambda t: False)
-    assert concierge.close_task(s, tid, 'owner') and concierge.stops_settled(15) and closed == ['his-new-turn']
+    assert concierge.close_task(s, tid, 'owner') and _settled(15) and closed == ['his-new-turn']
 
 
 def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_true(desk, monkeypatch):
@@ -164,7 +171,7 @@ def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_tru
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent); monkeypatch.setattr(terminal, 'UNCLOSED', {}, raising=False)
     said = lambda: [c for c in s.list_comments(tid) if 'Stopped the agent' in (c.get('Body') or '')]
     owed = lambda: [r['Sid'] for r in s._rows('SELECT Sid FROM owed_stop WHERE TaskId=?', (tid,))]
-    assert concierge.close_task(s, tid, 'owner') and concierge.stops_settled(15) and tries == [1]
+    assert concierge.close_task(s, tid, 'owner') and _settled(15) and tries == [1]
     assert not said(), 'nothing says the agent was stopped while it runs'
     assert owed() == [agent.sid] and agent.sid not in terminal.SESSIONS, 'the stop is owed, in the store; nothing finds the agent working'
     from taskuary import blackboard, handraise
@@ -173,3 +180,21 @@ def test_a_stop_that_raises_is_owed_and_tried_again_and_said_only_once_it_is_tru
     assert tries == [1, 1] and len(said()) == 1 and not owed(), 'the next look stopped it, and then it was said'
     waitroom.tick(s)
     assert tries == [1, 1] and len(said()) == 1, 'once'
+
+
+def test_a_start_finishes_the_stop_a_quit_left_owed_and_ends_nothing_of_a_task_opened_again(desk, monkeypatch):
+    """He quit between Done and the stop behind it: the stop is a row of the store, and the next start finishes it - what the closed task
+    kept running is ended and it is said, once. A task open again by then keeps what runs for it; its row goes all the same."""
+    s, *_ = desk
+    (_, shut), (_, opened) = _open_keys(s, 4)[1:3]
+    ended = []
+    monkeypatch.setattr(serve, 'stop_task', lambda t: ended.append(int(t)) or 1)
+    s.update_task(shut, {'Status': 'done'}, 'owner')
+    for tid in (shut, opened): s._exec('INSERT OR REPLACE INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'of-the-last-run', 'owner'))
+    said = lambda tid: [c for c in s.list_comments(tid) if 'Stopped the agent' in (c.get('Body') or '')]
+    assert concierge.stops_owed(s) == 2 and ended == [shut] and not s._rows('SELECT 1 FROM owed_stop')
+    assert len(said(shut)) == 1, 'no session of the last run is left: it is said, now that it is true'
+    assert concierge.stops_owed(s) == 0 and ended == [shut] and len(said(shut)) == 1, 'once'
+    import inspect
+    from taskuary import server
+    assert 'stops_owed(store)' in inspect.getsource(getattr(server._lifespan, '__wrapped__', server._lifespan)), 'and the start calls it'

@@ -235,6 +235,14 @@ def turn_outcome(store, tid: int) -> str | None:
     return 'stopped' if failed_line(last['Body'])[1] else 'agentdone'
 
 
+def _press(store, tid) -> str:
+    """A card of his waits: `approve` - or `held` where a stranger's words started the task, the one fact the chat draws its cards by
+    (chatlog._serve, origin.keeps_him). Read off the hold tag instead, a reply drafted on an unknown number's line read "waiting for your
+    input" over a chat that drew no card."""
+    from . import origin
+    return 'held' if origin.keeps_him(store, tid) else 'approve'
+
+
 class TaskState:
     """ONE RECORD OF A TASK'S AGENT WORK (the spine audit, 2026-11-09). "Did its agent start, leave, finish or fail" was worked out by a
     dozen functions - funnel.idle_state, agent_story, agent_left, session_saved, news_since_agent, run_failed, `state` below, the rail's
@@ -375,7 +383,7 @@ class TaskState:
             # press while the agent's other steps ran on, and the rail read "An agent is working on this", no hand): an agent parked over a reply
             # it drafted is the reply waiting too (email walk 2026-10-29) - its own question to him still comes first
             parked = (session.get('state') or 'parked') == 'parked' and not session.get('request')
-            if not session.get('request') and session.get('state') != 'asking' and waits_press(store, t): return 'approve'
+            if not session.get('request') and session.get('state') != 'asking' and waits_press(store, t): return _press(store, tid)
             if working(store, tid, session): return 'working'
             # ...A CHAT SESSION THAT NEVER BEGAN A TURN IS NO AGENT AT REST (recorded on the real CLI, 2026-11-13: a start was refused - its
             # sender not trusted yet - after the session had opened; the session stayed, parked, and the task read "agent done" with Mark
@@ -405,9 +413,7 @@ class TaskState:
         # chip, the list and the Board read the word the phone said alone (lanes.json `held`) - off the tag ingest leaves, which Trust lifts.
         # ...and before a card on it where a stranger STARTED it: its one move is Trust (the judge's browser round, 2026-11-19) - one who only
         # joined a known person's task never takes Send off the reply that waits (the ruling, 2026-11-19)
-        if waits_press(store, t, row=True):
-            from . import origin
-            return 'held' if self.held and origin.keeps_him(store, tid) else 'approve'
+        if waits_press(store, t, row=True): return _press(store, tid)
         if self.held: return 'held'
         # still waiting to start, a failed start included - the row carries the error and the page offers Start now / Cancel (T10)
         if self.queued: return 'queued'

@@ -317,8 +317,8 @@ def test_after_a_restart_the_owners_outside_answer_and_the_next_line_reach_the_c
     assert not s.pending_review(tid, kind='draft')
 
 
-def test_a_persons_line_triage_read_as_nothing_new_still_reaches_the_agent_and_a_notices_repeat_does_not():
-    # rule 1 (core-strip, 2026-12-10): triage's `repeat: same` kept a person's second line from the task's agent; only a machine's repeat is quiet
+def test_every_line_triage_read_as_nothing_new_still_reaches_the_agent_a_persons_and_a_notices_alike():
+    # the owner, 2026-12-10: triage only routes - whatever lands on a task is its agent's input, an automated notice's repeat too
     from taskuary import acpcoding, origin, senders, waitroom
     s, conv = MemoryStore(), 'whatsapp:ray@c.us'
     tid = s.create_task({'Title': 'Website build feedback', 'Kind': 'coding', 'Status': 'open', 'Source': 'whatsapp'}, 'router')
@@ -338,7 +338,7 @@ def test_a_persons_line_triage_read_as_nothing_new_still_reaches_the_agent_and_a
         line('wa:2', 'It is still cut off on my phone.', 'person')
         assert len(reopened) == 1 and 'still cut off' in reopened[0]
         line('wa:3', 'Build 41 failed again.', 'automated')
-    assert len(reopened) == 1
+    assert len(reopened) == 2 and 'Build 41' in reopened[1]
 
 
 # ── ...and where NO agent may take that line yet - the switch off, no AI, every slot taken - the draft's row still reads pending: its agent

@@ -1795,11 +1795,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
         watch.moved(store, tid, msg, v, mine, actor)
         # nothing for the owner, but the answer the waiting agent asked for all the same - it was typed in when a
         # busy thread skipped triage, and judging it must not strand the agent (B6, 2026-10-11)
-        # ...but A NOTICE THE TASK HOLDS, COME AGAIN WITH NOTHING NEW, wakes nobody (the owner, 2026-11-15: repeats wake only on change): the note
-        # is on the task, and its agent hears of it only when triage's `repeat` says it changed - it spread, its cause differs, it came back
-        # ...and only a NOTICE: a person's line reaches the task's agent as it arrives, whatever triage made of it (rule 1: no verdict and no
-        # "is its opener talking to a running agent" decides whether the agent hears a person)
-        if v.get('repeat') == 'same' and not from_person(msg, v): pass
+        # ...whatever triage made of it, a notice's repeat too (the owner, 2026-12-10: "triage should never decide anything for agent")
         # ...and nothing for the owner is still a change for the assistant on it: someone else may have answered what its draft
         # answers (thread_moved - the agent re-plans; a filed line's own verdict and reading ride with it)
         # ...by any road (the night run, 2026-11-09: "never mind, Omar sent it" on another channel was filed as "the same, nothing new" -
@@ -1807,7 +1803,7 @@ def land_on(store, msg: dict, tid: int, v: dict | None, actor: str, how: str = '
         # ...and with no agent on it yet, a draft standing when SOMEONE ELSE spoke is the agent's to look at again - it may find no reply
         # owed any more (the night run, 2026-11-09: a colleague answered "it's PO-5512" on the thread and the drafted "It's PO-5512" stayed
         # ready to send)
-        elif own and not kept and not thread_moved(store, tid, msg, mid, v, actor) and t.get('Kind') != 'coding':
+        if own and not kept and not thread_moved(store, tid, msg, mid, v, actor) and t.get('Kind') != 'coding':
             from .wrapup import _person
             rv = store.pending_review(tid, kind='draft') or {}
             if str(rv.get('DraftText') or '').strip() and _person(store, rv.get('AnswersMid') or rv.get('MessageId')) != _person(store, mid):
@@ -3207,11 +3203,6 @@ def room_tasks(store, cands: list, conv=None) -> list:
                                                'GROUP BY m.TaskId ORDER BY MAX(m.MessageId) DESC LIMIT ?', (conv, since, ROOM_TASKS))] if conv else []
     tids = list(dict.fromkeys([c['task_id'] for c in reversed(cands) if joinable(store, c.get('task_id'))] + older))
     return [t for t in (thread_task(store, x) for x in tids[:ROOM_TASKS]) if t]
-
-
-def from_person(msg: dict, v: dict | None = None) -> bool:
-    "Is this line a person's - its stored sender class, never a reading of its words? A notice, a list or a report's own line is not."
-    return ((v or {}).get('sender_class') or msg.get('sender_class')) == 'person'
 
 
 def is_aside(v: dict | None) -> bool:

@@ -1,6 +1,5 @@
 # gap-bulk: a bulk run on its card's row (design-gaps 6, 2026-12-10)
 Base `origin/card-row` 7eb5b19 (rebased once). Branch `gap-bulk`.
-
 ## Fixed
 - **The run is stored once.** Where it stands (running | cancelling | stopped | finished, its process and id) is `Body.run` of its card's
   chat row (`cardrow.run` / `run_set`); what it did with each item is that item's review row (`review.Went`: ok | left | why not). Every
@@ -29,7 +28,6 @@ functions cost more than the blob freed).
   next press sends the 3, "5 of 5", the answer names all 5; what the run writes for an item is the same for 10 and 200 (count and bytes).
 - `website/test/bulkCard.test.mjs`: the bar follows pushes with 0 reads and 0 task re-reads; `newest`. `tests/test_card_invariants.py`
   (not locked): its bulk hooks follow the stored run.
-
 ## Left
 - **Seed 40 is not fixed; it needs the owner's word.** Its cause (card-row.md): `line > bulk > dismiss > restart` - `conversation.hear`
   sets aside every card pending at the hear, so the list raised after his unheard line goes dark at the restart. Hearing by the line's own
@@ -37,6 +35,5 @@ functions cost more than the blob freed).
   a draft written by a turn that never read his line IS set aside at the hear). Tried, reverted. A list with its first row dismissed and
   no unheard line stays lit through a restart on card-row already (checked at 100 rows).
 - **A second O(N^2) outside the run**: each sent letter rewrites the task's whole `Checklist` (a to-do a letter): 83 KB an item at 100.
-- `cardqueue._turn` still keys a card by its `Batch` (a key, not a filter). `GET /api/reviews/batch/{key}` stays for three locked tests.
-- The run is still carried by a thread of the app; its truth no longer lives there. Unticked rows still live only in the page (a column
-  and a route of their own - not small). No on-screen recording was made.
+- `cardqueue._turn` still keys a card by its `Batch`. `GET /api/reviews/batch/{key}` stays for three locked tests. The run is still carried
+  by a thread of the app (its truth no longer lives there). Unticked rows still live only in the page (a column and a route of their own - not small). No on-screen recording was made.

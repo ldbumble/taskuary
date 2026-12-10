@@ -18,15 +18,13 @@ clicked): before, no `POST /api/walk/open` for any of them; after, one per click
 | the rail row | a row triage is still reading opens at its click (the server's `railwalk.open` already answers its key) |
 | `pressRoad.pressed` | **what left busy set**: a press waited on its push alone while the socket was up. Now read every 10 s up, every 2 s down |
 
-**The browser pane.** Already found and fixed on `fix-browser-pane` (never merged into `walk-1210`): `SessionPane` laid the view
-`position: absolute` over a chat's slot. Merged here rather than written twice - the view is a flex column of the slot, the chat the rest.
-Its report, and three things it leaves for the owner to rule on (a standing card narrows while the view is open), are in
-[fix-browser-pane.md](fix-browser-pane.md).
+**The browser pane.** Already fixed on `fix-browser-pane` (never merged into `walk-1210`): `SessionPane` laid the view `position: absolute`
+over a chat's slot. Merged here, not written twice: the view is a column of the slot. Its report, and what it leaves for the owner to rule
+on (a standing card narrows while the view is open): [fix-browser-pane.md](fix-browser-pane.md).
 
 **Tests.** `website/test/coldLink.test.mjs` (the gate; nothing on the open's road queues; a settling row's click) and
 `website/test/pressRoad.test.mjs` (a push lost with the socket up is read) - both fail on the old source. `npm test` 2,150 pass;
 `tests/contract`, the lock, `tests/test_evals.py` 1,225 pass. The page is rebuilt (`taskuary/web`).
 
 **Left.** Not walked on a real home under load: the next walk is the proof. A settling row with no rail card draws when its answer comes,
-not at the click. Why the push was lost (the server's bus, or the socket) is not found - the page no longer depends on it. Every
-`setBusy(true)` in AssistantView has its `finally` or straight-line reset; the only one that could stand was the awaited move.
+not at the click. Why the push was lost is not found - the page no longer depends on it. No other `setBusy(true)` lacks its reset.

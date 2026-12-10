@@ -305,9 +305,10 @@ def began(store, tid: int):
     with store.lock: b = _open_(store, tid)[1]
     return b.get('began') or b.get('started')
 def held(store, tid: int):
-    "What the turn at work on task `tid` is held at (hold's `on`), None where it is not held - read from its row."
-    with store.lock: t, b = _open_(store, tid, "State='needs_him'")
-    return b.get('waits_on') if t else None
+    """What the turn at work on task `tid` is held at (hold's `on`), None where it is not held - read from its row, off the writer: every
+    task's state asks it while a call waits anywhere, and under the store's lock the rail's read of 1,500 waited on every write (2026-12-10)."""
+    r = store._one("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State='needs_him' ORDER BY Id DESC LIMIT 1", (int(tid),))
+    return json.loads(r['Body'] or '{}').get('waits_on') if r else None
 
 
 def end(store, tid: int, key: str, state: str, **said) -> bool:

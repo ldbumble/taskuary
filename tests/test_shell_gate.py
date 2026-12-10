@@ -593,21 +593,22 @@ class ReadingOutside(unittest.TestCase):
             got = rg.judge(self.s, self.tid, [share], self.work)
         self.assertEqual(got, rg.judge(self.s, self.tid, [r'\elsewhere.example\share\Payroll\errors'], self.work))
 
-    def test_a_held_reads_check_resolves_each_read_once(self):
+    def test_a_held_reads_check_never_resolves_its_reads_again(self):
         """His live app, 2026-12-02: a task whose held read cards are checked on every read of it (cardqueue.obsolete_read) resolved each
-        read path once per root of the task's work area - a thousand trips to the disk a read of a task with many mails. Once each, and the
-        answer the same: a read inside the work is open, one outside is not."""
+        read path once per root of the task's work area - a thousand trips to the disk a read of a task with many mails; 2026-12-10, still once
+        a card on every read of it. Its reads are the folders the gate resolved as it held the step (shellgate.check): never resolved again,
+        and the answer the same - a read inside the work is open, one outside is not."""
         from taskuary import floor, readgate as rg
         f = Factory(self.s)
         for n in range(6): f.message(task=self.tid, subject=f'invoice {n}')
-        inside, outside = os.path.join(self.work, 'sum.csv'), os.path.join(self.docs, 'conftest.py')
+        inside, outside = floor.resolved(os.path.join(self.work, 'sum.csv')), floor.resolved(os.path.join(self.docs, 'conftest.py'))
         card = lambda p: {'action': 'shell_act', 'reads': [p], 'cwd': self.work}
         real, asked = floor.resolved, []
         def counted(p): asked.append(p); return real(p)
         with mock.patch.object(rg, 'resolved', counted):
             self.assertTrue(rg.opened(self.s, self.tid, card(inside)))
             self.assertFalse(rg.opened(self.s, self.tid, card(outside)))
-        self.assertEqual(sum(os.path.normcase(os.path.expanduser(p)) in {os.path.normcase(inside), os.path.normcase(outside)} for p in asked), 2)
+        self.assertEqual(sum(os.path.normcase(os.path.expanduser(p)) in {os.path.normcase(inside), os.path.normcase(outside)} for p in asked), 0)
 
     def test_a_shell_line_is_read_for_the_paths_it_names(self):
         from taskuary import readgate as rg

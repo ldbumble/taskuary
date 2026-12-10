@@ -38,13 +38,13 @@ class TheCall(unittest.TestCase):
         with mock.patch.object(treg, '_one', return_value='{}') as one:
             treg.run_treg_call({'token': 't', 'endpoint': 'hunter.x.domain-finder'})
         payload = one.call_args[0][2]
-        self.assertEqual(payload['max_cost'], treg.DEFAULT_MAX_COST)
-        self.assertTrue(float(payload['max_cost']) > 0)
+        self.assertEqual(payload['max_cost_usd'], float(treg.DEFAULT_MAX_COST))
+        self.assertTrue(float(payload['max_cost_usd']) > 0)
 
     def test_the_owner_can_raise_the_ceiling(self):
         with mock.patch.object(treg, '_one', return_value='{}') as one:
             treg.run_treg_call({'token': 't', 'endpoint': 'x.y', 'max_cost': '2.50'})
-        self.assertEqual(one.call_args[0][2]['max_cost'], '2.50')
+        self.assertEqual(one.call_args[0][2]['max_cost_usd'], 2.5)
 
     def test_search_asks_for_the_job_not_the_vendor(self):
         with self.assertRaises(ValueError) as e:

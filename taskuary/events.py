@@ -130,9 +130,10 @@ def _files(fs) -> str:
     return with_files('', [str(f) for f in fs or ()])
 
 
-def _flat(x, n: int) -> str:
+def _flat(x, n: int = 0) -> str:
+    "`x` on one line - cut to `n` only for a heading (a subject, a label): his words and the agent's are never cut."
     t = ' '.join(str(x or '').split())
-    return t if len(t) <= n else t[:n - 1] + '…'
+    return t if not n or len(t) <= n else t[:n - 1] + '…'
 
 
 def _message(e) -> str:
@@ -152,7 +153,7 @@ def _card(e) -> str:
     """One card's new state: ITS CARD'S OWN SENTENCE (card.view's words - the one the desk, the phone and the Assistant say; the owner,
     2026-12-02: "Yes, one wording"), then what only its agent needs beside it - whose decision it was (locked rule 2: his no is told as his
     own), what set it aside, the words that went or that wait, whom it went to, his answers."""
-    s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note'), 200), e.get('state') or ''
+    s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note')), e.get('state') or ''
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
     said = str(e.get('said') or s or 'changed')
     if e.get('back'): said += ' (up for his press again)'
@@ -163,7 +164,7 @@ def _card(e) -> str:
     if e.get('ran'): said = f"The press ran its command, which failed: {e['ran']}"
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
-    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
+    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
     if e.get('signed'): said += f" On the card {e['signed']}"
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 

@@ -4231,17 +4231,23 @@ def _stop_behind(store, tid: int, actor: str):
     """What a close ends besides the row, never inside the press: the agent live on it is out of the sessions at once - nothing finds it
     working - and its process is let go of on a thread (terminal.close, behind); what his press kept running for it (a server, serve.py)
     ends there too. A write-up running for the task (writeup.py) finishes first, as ever: a close never ends the session before its
-    transcript is harvested - so then the whole stop waits behind it, on that thread."""
+    transcript is harvested - so then the whole stop waits behind it, on that thread. THE STOP IS OF THE SESSION LIVE AT THE PRESS, and
+    only of a task still closed: after the wait it stopped whichever session the task had by then - Done, his line reopening it, a new
+    turn, the write-up ending: the new agent was closed on an open task (review 2, 2026-12-10)."""
     from . import serve, terminal, writeup
+    try: was = terminal.session_for(tid, store)
+    except Exception: was = None
     def stop(behind: bool):
         try:
-            s = terminal.session_for(tid, store)
-            if s and getattr(s, 'alive', False) and terminal.close(s.sid, behind=behind):
+            if was and getattr(was, 'alive', False) and terminal.close(was.sid, behind=behind):
                 store.add_comment(tid, actor, 'human', 'Stopped the agent - the task was closed from the chat.')
         except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
     def rest():
         try:
-            if waits: writeup.wait_for(tid); stop(False)
+            if waits:
+                writeup.wait_for(tid)
+                if (store.get_task(tid) or {}).get('Status') not in ('done', 'dropped'): return     # ...open again: nothing of it is ended
+                stop(False)
             serve.stop_task(tid)
         except Exception as e: logger.warning(f'concierge: what {task_ref(tid)} kept running was not ended - {e}')
         finally: _STOPPING.discard(th)

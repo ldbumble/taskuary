@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from taskuary import concierge, funnel, railwalk, serve, terminal, writeup
+from taskuary import concierge, funnel, general, railwalk, serve, terminal, writeup
 from tests.processing.test_cold_rail_after_restart import home, restarted  # noqa: F401 - the shared home
 from tests.processing.test_presses_count_statements import OWNER, c, desk  # noqa: F401 - the count tests' desk
 
@@ -129,3 +129,23 @@ def test_a_close_behind_a_write_up_closes_the_row_first_and_stops_the_agent_afte
     assert agent.sid in terminal.SESSIONS and not order, 'its session is kept while the write-up reads it'
     harvested.set()
     assert concierge.stops_settled(15) and order == ['harvested', 'stopped'] and agent.sid not in terminal.SESSIONS
+
+
+def test_a_stop_that_waited_on_a_write_up_never_ends_the_agent_of_a_task_opened_again(desk, monkeypatch):
+    """Done during a write-up, his line opens the task again and a new turn starts, then the write-up ends: the stop that waited was for
+    the session live at the press and for a closed task - the new agent lives, on its open task."""
+    s, *_ = desk
+    tid = _open_keys(s, 3)[1][1]
+    closed, harvested = [], threading.Event()
+    mk = lambda sid: SimpleNamespace(sid=sid, task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=lambda: closed.append(sid))
+    old = mk('at-the-press'); monkeypatch.setitem(terminal.SESSIONS, old.sid, old)
+    monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid and not harvested.is_set())
+    monkeypatch.setattr(writeup, 'wait_for', lambda t, timeout=600: harvested.wait(10))
+    assert concierge.close_task(s, tid, 'owner') and s.get_task(tid)['Status'] == 'done'
+    general.reopen(s, tid)
+    old.alive = False; new = mk('his-new-turn'); monkeypatch.setitem(terminal.SESSIONS, new.sid, new)
+    harvested.set()
+    assert concierge.stops_settled(15) and not closed and new.sid in terminal.SESSIONS, f'the new agent was closed on an open task: {closed}'
+    # ...and closed again with that agent on it, a stop of the first session finds it gone and ends nobody else
+    monkeypatch.setattr(writeup, 'running', lambda t: False)
+    assert concierge.close_task(s, tid, 'owner') and concierge.stops_settled(15) and closed == ['his-new-turn']

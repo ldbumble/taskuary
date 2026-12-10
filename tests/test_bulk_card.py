@@ -941,3 +941,21 @@ def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_
         with mock.patch.object(shellgate.serve, 'run', run): st, told = press(s, out['batch'])
     assert ran == [f'git push origin --delete old-{i}' for i in range(5)], 'each line, once, in order'
     assert (st['done'], st['failed'], st['left']) == (4, 1, 0) and len(told) == 1 and '4 done, 1 failed' in told[0], (st, told)
+
+
+def test_a_list_whose_first_row_he_dismissed_keeps_the_rest_lit_through_a_restart():
+    """The invariants run, seed 40: a bulk card, its first row dismissed by itself, then a restart - the rows still waiting were set aside. The
+    card is all its rows (cardrow.members): while one waits it waits, whatever its first row came to, in this process or the next."""
+    s, tid = world()
+    with mock.patch.object(server, "store", s):
+        out = call(tid, "propose_email", items=emails(6))
+        rids = [r["ReviewId"] for r in bulkcard.rows(s, out["batch"])]
+        assert verdicts.decide(s, s.get_review(rids[0]), "reject")["ok"]
+        chatlog.settled(10); cardrow.reboot(s); bulkcard.cut(s); chatlog.advance(s, tid); chatlog.settled(10)
+        d = chatlog.serve(s, tid, "steps")
+    cards = [k for x in d["items"] for k in ([x] if x["kind"] == "card" else x.get("cards") or [])]
+    assert [(k["what"], k["status"], k["n"]) for k in cards] == [("batch", "pending", 6)], "the one card, still waiting"
+    assert [s.get_review(r)["Status"] for r in rids[1:]] == ["pending"] * 5 and not proposals.written_past(s, tid), "none of the rest was set aside"
+    views = card.view_set(s, bulkcard.rows(s, out["batch"]))["rows"]
+    assert [views[r]["state"] for r in rids[1:]] == ["pending"] * 5, "each still lit"
+    assert (cardrow.waiting(s, tid) or {}).get("Key") == f"r:{rids[0]}", "and it is the card that waits on him"

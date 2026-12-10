@@ -103,7 +103,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
-                if kind in INPUTS: settle_rows(store, tid)      # ...his line that passes a card writes `passed` on its row, in the line's own write
+                if kind in INPUTS: settle_rows(store, tid, kind == 'line')      # ...his line that passes a card sets it aside, in the line's own write
     # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
     # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good
     if moved: _poke(store, tid)
@@ -1627,25 +1627,21 @@ def _card_of(rv: dict, rvs) -> dict:
     return {**{k: v for k, v in drawn(rv).items() if k != 'was'}, 'what': 'batch', 'batch': b, 'n': n}
 
 
-def settle_rows(store, tid: int) -> None:
-    """WHAT SETTLES A CARD WRITES ITS ROW'S STATE IN THAT SAME WRITE (store._poke_review: his press, his no, a take-back; store.add_comment: his
-    line that moves the chat past it - proposals.written_past): the row reads as its reviews stand now, never a beat later by the worker -
-    which still keeps its view (card.settle) and brings the next of the line to the foot (_advance)."""
+def settle_rows(store, tid: int, line: bool = False) -> None:
+    """WHAT SETTLES A CARD WRITES ITS ROW'S STATE IN THAT SAME WRITE (store._poke_review: his press, his no, a take-back; `line`: his line that
+    moves the chat past it - set aside for good in the line's own write, proposals.pass_cards): the row reads as its reviews stand now, never a
+    beat later by the worker - which still keeps its view (card.settle) and brings the next of the line to the foot (_advance)."""
+    if line:
+        from .proposals import pass_cards
+        pass_cards(store, int(tid))
     with store.lock:
         cs = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL AND Key LIKE 'r:%'", (int(tid),)).fetchall()
-        if not cs: return
-        from . import cardrow
-        from .proposals import written_past
-        past = written_past(store, int(tid))
         for c in cs:
             b = json.loads(c['Body'] or '{}')
             rs = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))}) ORDER BY rv.ReviewId", o) if (o := [int(x) for x in b.get('rids') or [] if str(x).isdigit()]) else []
-            if not rs or b.get('step') is not None: continue
-            live = [r for r in rs if r['Status'] == 'pending']
-            # ...passed by his line: said on the row in the line's own write - but one a call waits at is that call's to hear, with his words, as
-            # the line's own road lets it go (general.take_line)
-            st = 'passed' if live and all(r['ReviewId'] in past for r in live) and not (c['Held'] == 'waits' and c['Boot'] == cardrow.BOOT[0]) \
-                else None if live else _card_of(rs[0], rs)['status']
+            if not rs or b.get('step') is not None or any(r['Status'] == 'pending' for r in rs): continue
+            # ...A CARD OF MANY ROWS SET ASIDE READS PASSED, never its first row's own end (seed 40: one row dismissed, the rest set aside, read rejected)
+            st = 'passed' if any(_card_of(r, [r])['status'] == 'passed' for r in rs) else _card_of(rs[0], rs)['status']
             if st and st != 'pending' and _update(store, tid, dict(c), st, {}): store.cx.commit()
 
 
@@ -1991,9 +1987,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # (cardrow.waiting - the one state every surface reads), never worked out again from what this process holds - the turn stays one row,
     # drawn and said as waiting; its call's answer puts it back at work in place
     from . import cardrow
-    # ...a call waits at it - here, or in a process that is gone (its session's memory then says nothing true); one whose call was answered
-    # or let go here leaves its turn working on beside it
-    if at_work and (c := cardrow.waiting(store, tid)) and c.get('Held') and (c['Held'] == cardrow.WAITS or c.get('Boot') != cardrow.BOOT[0]):
+    # ...RULE 6 IN ITS ORDER (the owner, 2026-12-10: "yes if card waits it needs you"): a card waits -> needs-him, before a turn at work -
+    # whether a call waits at it here, in a process that is gone, or none does (let go, a standing card beside a turn)
+    if at_work and cardrow.waiting(store, tid):
         out = [{**x, 'state': WAITS} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out]
         at_work = False
     if at_work and (lv := next((x for x in reversed(out) if x['kind'] == 'turn' and x.get('state') in LIVE), None)): lv.update(_now(tid, lv))

@@ -351,7 +351,7 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00', DraftAt='2026-11-16 09:00:00' WHERE Batch=?", (out['batch'],))
     next_second()                                                       # (a stamp is a whole second: his line comes after the task's mail)
     general.wait_line(s, tid, 'hold off - I want to change the wording', line_id='l-hold')
-    assert len(proposals.written_past(s, tid)) == 5
+    assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'set aside in his line\'s own write'
     sent = []
     with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_out', lambda *a, **k: sent.append(1) or {'channel': 'email'}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'):
@@ -359,7 +359,7 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
         assert stays(lambda: sent == [])
     assert r.status_code == 409 and 'hold off' in r.json()['detail'], r.json()
     assert sent == [] and bulkcard.state(s, out['batch'])['state'] == 'idle'
-    assert len(proposals.written_past(s, tid)) == 5, 'it stays greyed where it stood'
+    assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'it stays greyed where it stood'
 
 
 def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():

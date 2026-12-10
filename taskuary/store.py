@@ -5938,7 +5938,7 @@ class SQLiteStore:
             chatlog.put(self, task_id, 'line', f'c:{cid}', {'at': at, **chatlog.his({'Body': body, 'Files': fj})}, src=f'comment:{cid}')
         if task_id and actor_type != 'assistant_agent':
             from . import chatlog
-            chatlog.settle_rows(self, task_id)       # ...a line that moves the chat past a card says so on the card's row, in this write
+            chatlog.settle_rows(self, task_id, True)       # ...a line that moves the chat past a card sets it aside, in this write
         return cid
     def add_comment_once(self, task_id, actor, actor_type, body, files=None):
         """Append a turn unless it is already the last turn on this task.

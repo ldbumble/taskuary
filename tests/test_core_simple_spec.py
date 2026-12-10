@@ -427,14 +427,13 @@ def test_a_refused_call_answers_not_done_why_and_the_way_on_and_nothing_else(roa
     with world(road, tmp_path, monkeypatch) as r:
         begin(r)
         said = r.tool('propose', kind='email', subject='Launch moved', text='Hi - the launch moved to Friday. Alex')      # ...to nobody
-        assert said.startswith('ERROR '), said[:300]
         body = said.removeprefix('ERROR ')
         try: got = json.loads(body)
         except ValueError: got = None
-        if got is None:              # ...as labelled lines: not done, then the way on - two facts
+        if isinstance(got, dict): shaped(got, 'propose, refused'); assert got.get('not_done') and not got.get('done'), got
+        else:                        # ...as labelled lines: what was not done and why, then the way on - two facts, no more
             lines = [x for x in body.splitlines() if x.strip()]
-            assert len(lines) <= 2 and all(len(x) <= ONE_FACT + 20 for x in lines), body[:900]
-        else: shaped(got, 'propose, refused'); assert got.get('not_done') and not got.get('done'), got
+            assert said.startswith('ERROR ') and len(lines) == 2 and all(len(x) <= ONE_FACT + 20 for x in lines), body[:900]
         assert not rows(r), 'a refused card is never filed'
         r.answer('Who should it go to?')
 

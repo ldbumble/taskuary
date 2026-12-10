@@ -1,6 +1,4 @@
-# Two calls of one response: the second does nothing (locked rule 3)
-
-Branch `fix-parallel-hold`, off `merge-1209`. 2026-12-10.
+# Two calls of one response: the second does nothing (locked rule 3) - `fix-parallel-hold`, off `merge-1209`
 
 ## The shape
 One model response, two tool calls in flight: (a) `propose` a command's card, (b) a typed write (an issue saying the
@@ -15,8 +13,7 @@ command had run). (a)'s card waits; (b)'s card was kept behind it; his no to (a)
   `run_system` answer "card rv1 waits for his press"). Only the order "look, the other files, then file" leaked.
 - A `propose`-kind second call leaked in every order: `on_him` lets a card call through (`agenttools.py:773`), by design,
   so that a card behind another road's card still queues.
-- Every Taskuary tool, on every road (MCP for his Claude and Codex CLIs, Codex/OpenCode over ACP, the API loop), comes
-  through `agenttools.call`, so one fix serves them all.
+- Every Taskuary tool, on every road (MCP for his CLIs, Codex/OpenCode over ACP, the API loop), comes through `agenttools.call`.
 
 ## The fix (+103 / -29 in 5 files, 33 of the + a test)
 - `taskuary/presswait.py:139-166` - `calling` (one tool call, from its start to its answer, registered while its turn

@@ -224,10 +224,10 @@ def no_flicker(S):
         k = (f['task'], f.get('L'))
         if k in seen and not f.get('items'): flick.append((f, 'the chat was empty after it had content'))
         if f.get('items'): seen.add(k)
-    # ...a jump is what he reads moving: the foot of his view (its top and its height). A view that grew and stayed at its end - the box under
-    # it shorter, at his Hide of the browser - shows more above the same last line
-    flick += [(b, f"the chat jumped up {sum(a['sc'][::2]) - sum(b['sc'][::2])} px by itself") for a, b, cam in S.pairs() if not cam and a.get('sc') and b.get('sc')
-              and sum(b['sc'][::2]) < sum(a['sc'][::2]) - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
+    # ...a jump is what he reads moving up: the top of his view and its foot (top and height) both. A view that grew and stayed at its end - the
+    # box under it shorter, at his Hide of the browser - shows more above the same last line
+    flick += [(b, f"the chat jumped up {a['sc'][0] - b['sc'][0]} px by itself") for a, b, cam in S.pairs() if not cam and a.get('sc') and b.get('sc')
+              and b['sc'][0] < a['sc'][0] - JUMP and sum(b['sc'][::2]) < sum(a['sc'][::2]) - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
     for t in {f['task'] for f in F}:
         since = None
         for f in S.of(t):

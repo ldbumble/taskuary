@@ -867,7 +867,7 @@ def test_a_card_raised_while_another_waits_is_queued_and_drawn_at_the_foot_the_s
 def test_only_the_one_creator_writes_a_card_row():
     import pathlib, re
     writes = [(f.name, m.group(0)) for f in pathlib.Path(proposals.__file__).parent.glob('*.py')
-              for m in re.finditer(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+review\b|_insert\(\s*'review'", f.read_text())]
+              for m in re.finditer(r"INSERT\s+(?:OR\s+\w+\s+)?INTO\s+review\b|_insert\(\s*'review'", f.read_text(encoding="utf-8"))]
     assert writes == [('store.py', "_insert('review'")], writes
 
 

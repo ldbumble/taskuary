@@ -22,8 +22,7 @@ Base `origin/card-row`. Branch `gap-mail`.
 branch, eight reasons nothing gives any more, `terminal.say_to_task(new=)`; the session starts at ingest's old 2817, 2921, 3016, checkback's 96.
 
 ## Tests
-New or rewritten onto the one road: `tests/test_carry_on.py` (`OneRoadTests`, `OneGateTests`, `WhatTheOldRoadsPinnedTests`), the fold, quick-work,
-newest-line, turn-end, stranger, danger and Trust tests. tests/contract and the lock untouched. See the final report for what is still red.
+New or rewritten onto the one road: `tests/test_carry_on.py` and the fold, quick-work, newest-line, turn-end, stranger, danger, Trust tests.
 
 ## Needs the owner's word (what he reads changed; all of it is on the branch)
 - The chat lines "Passed X's new message to the agent ...", "X wrote on the thread - the assistant looks again ...", "... carries on its
@@ -39,5 +38,4 @@ newest-line, turn-end, stranger, danger and Trust tests. tests/contract and the 
 - `ingest._start_general` still opens a fresh task's first session itself (old line 3701). Not a straight fold with `to_agent(start=True)`:
   that one goes through the owner's dispatch door (`server.dispatch_task`: his kind, model, refusals as HTTP), this one is the unattended
   start with its own gates, brief and failure count. Folding them is a change to both doors.
-- `_hand_to_agent` (answer_to_agent=auto typing an awaited answer into a terminal) still stands beside the road for a line no agent took.
 - A coding agent is told a mail in words (`replan_turn`) by the waiting room, a chat by its events: a coding task keeps no cursor per turn.

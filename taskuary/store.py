@@ -6245,7 +6245,7 @@ class SQLiteStore:
         from . import presswait, turnend
         # ...a card the agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is open before it is logged
         if (presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or '')) and fields.get('TaskId'): turnend.raising(self, fields['TaskId'])
-        self._poke_review({**fields, 'ReviewId': rid})
+        self._poke_review((fields.get('TaskId') and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both
         # directions so thread timing -- rather than worker timing -- decides whether a draft lives.

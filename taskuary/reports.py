@@ -10,7 +10,7 @@ taking it out of PLANNED - PRs welcome.
 import contextlib, contextvars, functools, hashlib, io, json, os, re, sqlite3, threading, time
 from datetime import datetime, timedelta
 from loguru import logger
-from . import aiusage, apireads, apiwrites, spawn
+from . import agentmarket, aiusage, apireads, apiwrites, spawn
 from .timewords import ago_m, plural, span
 from . import shipped
 
@@ -1012,12 +1012,8 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             **{apiwrites.rtype(t): _lazy('apiwrites', 'runner')(t) for t in apiwrites.types()},
             'dynamodb': _lazy('aws', 'run_dynamodb'),
             'obsidian_read': _lazy('obsidian', 'run'),        # an Obsidian vault: a folder of notes on this computer, read where it lies
-            # treg over its hosted MCP: search the catalogue (free), then call one endpoint.
-            # The call is a write whatever the endpoint does - it spends money, and the same
-            # door reaches endpoints that publish and order.
-            'treg_tools': _lazy('treg', 'run_treg_tools'),
-            'treg_search': _lazy('treg', 'run_treg_search'),
-            'treg_call': _lazy('treg', 'run_treg_call'),
+            # an Agent tools card (treg, Monid): its catalogue searched and inspected (reads), one endpoint called (a write: his card) - agentmarket.py
+            **{f'{p}_{v}': getattr(agentmarket, v)(p) for p in agentmarket.PROVIDERS for v in ('search', 'inspect', 'call')},
             # LinkedIn: read who you are, and the one WRITE. Registered like QuickBooks' bill -
             # it exists so it can be PROPOSED on a card narrowed to read; at the default FULL scope it runs.
             'bluesky_me': _lazy('social', 'run_bluesky_me'),
@@ -1368,8 +1364,9 @@ def mastodon_connection(store, connector_id=None) -> dict:
     return _card(store, 'mastodon', 'token', connector_id)
 
 
-def treg_connection(store, connector_id=None) -> dict:
-    return _card(store, 'treg', 'token', connector_id)
+def market_connection(store, connector_id=None, card='treg') -> dict:
+    "An Agent tools card's key as `token`, with the store its price on record is written to (agentmarket._note)."
+    return {**_card(store, card, 'token', connector_id), 'store': store}
 
 
 def engine_connection(engine):
@@ -1417,7 +1414,7 @@ def _zoho_connection(store, connector_id=None) -> dict:
 
 CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho_invoices', 'zoho_customers')}, 'mssql': mssql_connection, 'winrm': winrm_connection, 'database': database_connection, 'mcp': mcp_connection,
                  'exa': _apikey_card('exa'), 'tavily': _apikey_card('tavily'),
-                 'firecrawl': _apikey_card('firecrawl'), 'reader': _apikey_card('reader'),
+                 'firecrawl': _apikey_card('firecrawl'), 'reader': lambda store, connector_id=None: {**_card(store, 'reader', 'api_key', connector_id), 'store': store},
                  'brave_search': _apikey_card('brave_search'), 'serpapi': _apikey_card('serpapi'),
                  'serper': _apikey_card('serper'), 'scrapingbee': _apikey_card('scrapingbee'),
                  'apify': _apikey_card('apify'),
@@ -1444,7 +1441,8 @@ CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho
                  'mastodon_me': mastodon_connection, 'mastodon_timeline': mastodon_connection,
                  'mastodon_post': mastodon_connection,
                  'reddit_post': _inbox_card('reddit'), 'x_post': _inbox_card('x'),
-                 'treg_tools': treg_connection, 'treg_search': treg_connection, 'treg_call': treg_connection,
+                 **{f'{p}_{v}': (lambda p: lambda store, connector_id=None: market_connection(store, connector_id, p))(p)
+                    for p in agentmarket.PROVIDERS for v in ('search', 'inspect', 'call')},
                  **{e: engine_connection(e) for e in
                     ('postgresql', 'mysql', 'clickhouse', 'snowflake', 'bigquery', 'cockroachdb', 'oracle', 'duckdb', 'mongodb', 'redis', 'neo4j')},
                  'aws': aws_connection, 's3_object': aws_connection, 'cloudwatch_logs': aws_connection,

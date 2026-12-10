@@ -10,7 +10,7 @@ from html import unescape
 from datetime import datetime, timedelta
 from loguru import logger
 
-from . import decide, msauth, net, remotemcp, spawn, teamsweb
+from . import agentmarket, decide, msauth, net, remotemcp, spawn, teamsweb
 from .timewords import plural
 from . import shipped
 requests = net      # pooled Session + (connect, read) timeouts; the name keeps patches of channels.requests.get biting
@@ -475,11 +475,8 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
         elif c['Type'] == 'kling':
             from . import videotools
             detail = videotools.test_kling(c)
-        elif c['Type'] == 'treg':
-            from .treg import run_treg_tools
-            from .reports import resolve_cfg
-            head, _body = run_treg_tools(resolve_cfg(store, {'type': 'treg_tools', 'max_rows': 5, 'connector_id': cid}))
-            detail = f'treg answered: {head}'
+        elif c['Type'] in agentmarket.PROVIDERS:       # an Agent tools card: its key against the provider's own account
+            detail = agentmarket.test(store, c)
         elif c['Type'] in READS:
             from . import apireads
             detail = apireads.test(store, c)                       # its one cheap GET (apireads.json `probe`)

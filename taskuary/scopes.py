@@ -80,10 +80,9 @@ ACTIONS = {
     'cockroachdb': 'read', 'oracle': 'read', 'duckdb': 'read', 'dynamodb': 'read', 'mongodb': 'read', 'redis': 'read', 'neo4j': 'read', 'obsidian_read': 'read',
     **{f'{t}_read': 'read' for t in read_types()},       # apireads.json: a GET, or a POST the row names as a read
     **{write_type(t): 'write' for t in write_types()},   # ...and the writes a row lists (apiwrites.py): each waits for his press
-    # treg: the catalogue is free to read; CALLING spends money and can reach a publish or an
-    # order, so it is a write: at a card's read scope every call is a proposal. Cards start at FULL below, so that
-    # holds only where the owner narrowed the card.
-    'treg_tools': 'read', 'treg_search': 'read', 'treg_call': 'write',
+    # an Agent tools card (agentmarket.py: treg, Monid): its catalogue is free to read; CALLING spends money and can reach a publish or an
+    # order, so it is a write - his card (rule 9), unless its catalogue priced that endpoint at exactly 0 (kind_of, below)
+    **{f'{p}_{v}': 'read' for p in ('treg', 'monid') for v in ('search', 'inspect')}, 'treg_call': 'write', 'monid_call': 'write',
     # LinkedIn: reading who you are is a read; putting words on your feed under your name
     # is a write - a proposal you approve only on a card narrowed to read (cards start at FULL below).
     'linkedin_me': 'read', 'linkedin_post': 'write',
@@ -191,7 +190,8 @@ REACHES = {
     # ...an issue too (2026-11-06): GitHub tells everyone watching the repository - unless the repository is trusted (CODE_HOST, server._tool_ran)
     'github_issue': 'opens an issue on GitHub - everyone watching the repository is told',
     'github_close': 'closes an issue on GitHub - everyone watching it is told',
-    'robinhood_order': 'places an order with your money', 'treg_call': 'calls a paid endpoint that can publish or order',
+    'robinhood_order': 'places an order with your money', 'treg_call': 'calls a paid treg endpoint - it spends your treg balance and can publish or order',
+    'monid_call': 'runs a paid Monid endpoint - it spends your Monid wallet',
     # ...and an entry in his books, which his accountant and his payables run on (the card gallery, 2026-11-25: its card is declared now)
     'quickbooks_bill': 'enters a bill in your QuickBooks books - it is owed from then on',
     'quickbooks_expense': 'enters an expense in your QuickBooks books',
@@ -222,8 +222,8 @@ NEVER_AGENT = frozenset({'python_script'})
 
 
 # WHAT SPENDS HIS MONEY, each on its own line with about what one call costs in dollars - an estimate, the provider's bill is the truth. An
-# agent's call runs while its task stays within the limit he set (presspolicy.over; none set: it runs, as before). treg_call spends too, and
-# is a write above: every call of it is his card already.
+# agent's call runs while its task stays within the limit he set (presspolicy.over; none set: it runs, as before). An Agent tools card's call
+# spends too, and is a write above: every priced call of it is his card already.
 SPENDS = {
     'image_generate': 0.05,      # one picture
     'kling_video': 0.50,         # one short clip
@@ -249,6 +249,8 @@ def kind_of(action, cfg: dict = None, tool: dict = None, store=None, tid=None) -
     `store`, `tid`: an AGENT'S OWN CALL, on that task - judged by his stored facts too: somebody else's code he has not pressed once is
     'unknown', and a call that takes its task past his spending limit is 'spend'. Without them it is what its line says: his saved source."""
     k = _kind(action, cfg, tool)
+    from . import agentmarket       # ...an Agent tools call its own catalogue priced at exactly 0 spends nothing: a read, by Taskuary's record
+    if k == 'send_connector' and agentmarket.free(store, action, cfg): k = 'read'
     if k != 'read' or store is None: return k
     from . import presspolicy as pp
     return 'unknown' if not pp.pressed(store, action, cfg) else 'spend' if pp.over(store, tid, action) else k

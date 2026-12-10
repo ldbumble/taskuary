@@ -48,10 +48,10 @@ Drag cards to reorder them; duplicate one to ask the same connection a second qu
 ### Reading web pages through Monid (optional)
 
 A **Reader** source fetches a public page as Markdown, through Jina by default. To fetch through Monid
-instead, set `MONID_API_KEY` in Taskuary's server environment and choose **Monid (pay per call)** on
+instead, connect the **Monid** card (Connections → Agent tools) and choose **Monid (pay per call)** on
 each Reader source that should use it - in report JSON, `"reader_backend": "monid"` on the `reader`
-source. Reader sources and Jina Reader tool calls you already have stay on Jina. See the
-[Monid docs](https://docs.monid.ai).
+source. It spends from the Monid wallet with the card's key, and stops when the card is off. Reader
+sources and Jina Reader tool calls you already have stay on Jina. See the [Monid docs](https://docs.monid.ai).
 
 ## Letting the AI write the source cards
 

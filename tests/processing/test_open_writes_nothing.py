@@ -100,3 +100,30 @@ def test_a_walk_move_onto_a_task_is_the_touch_that_keeps_its_agent_open(desk, mo
     assert seen == [tid] and 'seen' not in out, 'a row that is no task touches nothing'
     seen.clear(); c.get(f'/api/tasks/{tid}/open', params={'ahead': 1}); assert seen == [], 'a read ahead touches nothing'
     c.get(f'/api/tasks/{tid}/open'); assert seen == [tid], 'the open itself does'
+
+
+def test_next_onto_a_task_asks_the_disk_nothing_per_card_or_line(desk, monkeypatch):
+    """His live app, 2026-12-10 ("next and back buttons on tasks still takes a good 5 seconds"): opening a task resolved, through the disk, every
+    folder each held read on it named - once for each place that asked (its reviews, the line of cards, the chat's pass) - and every one of its
+    messages' folders; on Windows, 30% of an 11.6 s open. Open reads what was written: what the gate resolved as it held the read is never
+    resolved again, and what is the same for every card is resolved once. Counted, never timed: 60 lines and 30 held reads, no resolve a card."""
+    import os
+    from taskuary import cardqueue
+    s, tid, *_ = desk
+    for k in range(30):
+        p = {'action': 'shell_act', 'sid': 's1', 'turn': k, 'command': '', 'shell': 'Bash', 'cwd': '', 'what': f'Read the notes in proj{k}',
+             'why': 'outside this task', 'where': '', 'reads': [f'/srv/northwind/proj{k}', f'/srv/northwind/proj{k}/docs']}
+        s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'dismissed' if k < 29 else 'pending', 'Origin': 'agent', 'Reason': 'held read',
+                      'DraftText': json.dumps(p), **({'DecidedAt': '2026-12-09 09:00:00', 'DecidedBy': 'owner'} if k < 29 else {})})
+    monkeypatch.setattr(cardqueue, 'FRESH', 0.0)          # ...every read of the line made afresh, as a write beside it leaves it
+    from taskuary import chatlog
+    chatlog.settled(30)                                   # ...the pass the cards' own writes queued is theirs, not the open's
+    real, asked = os.path.realpath, []
+    monkeypatch.setattr(os.path, 'realpath', lambda p, *a, **k: asked.append(p) or real(p, *a, **k))
+    q = _traced(s, monkeypatch)
+    c.get(f'/api/tasks/{tid}/open').raise_for_status(); chatlog.settled(30)
+    for cx in (s.cx, s._rail_cx, *s._readers):
+        if cx is not None: cx.set_trace_callback(None)
+    assert len(asked) < 40, f'opening a task of 60 lines and 30 held reads resolved {len(asked)} paths'
+    same, k = max((q.count(x), x) for x in set(q))
+    assert same < 10, f'opening it ran one statement {same} times - a read a card: {k[:120]}'

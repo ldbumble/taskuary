@@ -94,13 +94,17 @@ def _save(m: dict):
 def _safe(rid) -> str: return re.sub(r'[^\w-]', '', str(rid))
 _ALL: dict = {}
 def _all() -> list:
-    "Every run's record - read again only once the folder changed (a record written, a run dropped): every task's status asks it."
+    """Every run's record - read again only once the folder changed (a record written, a run dropped): every task's status asks it, so the
+    folder is looked at once a page read (readonce), never once a task - the rail's states made it and asked its time 1,500 times."""
+    from .readonce import kept
+    return [dict(m) for m in kept(('serve.all',), _records)]
+def _records() -> list:
     d = _dir()
     try: at = (str(d), d.stat().st_mtime_ns)
     except OSError: at = None
     if at is None or _ALL.get('at') != at:
         _ALL.update(at=at, all=[m for f in sorted(d.glob('*.json')) if (m := _meta(f.stem))])
-    return [dict(m) for m in _ALL['all']]
+    return _ALL['all']
 def _code(m: dict):
     "Its command's exit code, from the wrapper's file - None while it runs, or where it never wrote one (ended from outside)."
     try: return int((_dir() / f"{m['run']}.exit").read_text().strip())

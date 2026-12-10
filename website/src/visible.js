@@ -64,7 +64,8 @@ export function pollCalming(active, fn, ms, most = ms * 4, first = true) {
 // A BURST OF WAKE-UPS IS ONE READ (2026-11-09). A working agent's hooks poke task-changed every few seconds, and the coding chat read
 // itself again on each one - beside its own poll, about once a second at 0.5-3 s a read, each queued beside the press the owner was
 // making. `wake()` runs `fn` at once when it has not run for `ms`, else once at the end of that gap; never two at a time (a wake
-// during a read is one more read after it). Returns [wake, stop].
+// during a read is one more read after it). Returns [wake, stop]; `stop()` says whether a read was still owed (a wake not yet run, or one
+// heard during the read at work) - so whoever takes over the wakes reads it, never drops it.
 export function coalesced(fn, ms) {
   let last = -Infinity, id = 0, busy = false, again = false, dead = false;
   const run = async () => {
@@ -81,7 +82,7 @@ export function coalesced(fn, ms) {
     if (busy) { again = true; return; }
     id = setTimeout(run, Math.max(0, last + ms - Date.now()));
   }
-  return [wake, () => { dead = true; clearTimeout(id); id = 0; }];
+  return [wake, () => { const owed = !dead && (!!id || again); dead = true; clearTimeout(id); id = 0; again = false; return owed; }];
 }
 
 // A LOOK AT REST, BESIDE THE SOCKET (stress round, 2026-11-18): a view that a push wakes still looks by itself now and then - for a lost
@@ -97,7 +98,7 @@ export function looking(fn, ms, tick, every, socket) {
   let last = Date.now();
   const [wake, stop] = coalesced(() => { last = Date.now(); return fn(); }, ms);
   const t = setInterval(() => { if (restLook({ socket: socket(), last, now: Date.now(), every })) wake(); }, tick);
-  return [wake, () => { clearInterval(t); stop(); }];
+  return [wake, () => { clearInterval(t); return stop(); }];
 }
 
 // A VALUE'S CHANGE, ONCE (speed round, 2026-11-18): `moved(now)` is true when `now` is not what the previous call saw - the first call only

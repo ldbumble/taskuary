@@ -1797,13 +1797,21 @@ def _queue(ref, k: tuple, whole: int) -> None:
 _SOON_RUN = threading.Condition()
 _SOON_ON = [None]                                 # id() of the store the worker is advancing right now
 _SOON_LEFT = set()                                # (store id, task) of the jobs taken off _SOON and not yet done
+_WANT: dict = {}                                  # (store id, task) -> how many reads wait on its pass (written)
+def _take():
+    """The next job: one a read waits on first (written - his open of a task waited behind every other task's pass the agents at work had
+    queued, his live app 2026-12-10), else the oldest. A task whose card one call is still filing is left queued: its end (filing) wakes
+    this, and its pass is the press's one pass."""
+    with _SOON_LOCK, _SOON_RUN:
+        ks = [k for k in _SOON if k not in _FILING]
+        if not ks: return None
+        k = next((k for k in ks if k in _WANT), ks[0])
+        _SOON_LEFT.add(k); return k, _SOON.pop(k)
 def _soon_loop() -> None:
     while True:
         _SOON_GO.wait(); _SOON_GO.clear()
-        # ...a task whose card one call is still filing is left queued: its end (filing) wakes this, and its pass is the press's one pass
-        with _SOON_LOCK, _SOON_RUN:
-            jobs = [(k, _SOON.pop(k)) for k in list(_SOON) if k not in _FILING]; _SOON_LEFT.update(k for k, _ in jobs)
-        for k, (ref, tid, whole) in jobs:
+        while (job := _take()):
+            k, (ref, tid, whole) = job
             st = ref()
             try:
                 if st is None: continue
@@ -1829,7 +1837,12 @@ def written(store, tid: int, timeout: float = 3.) -> None:
     worker first - waited for here, never written by the read. Up to `timeout`; never on the worker's own thread."""
     k = (id(store), int(tid))
     if threading.current_thread() is _SOON_T[0]: return
-    with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON and k not in _SOON_LEFT, timeout)
+    with _SOON_LOCK: _WANT[k] = _WANT.get(k, 0) + 1
+    try:
+        with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON and k not in _SOON_LEFT, timeout)
+    finally:
+        with _SOON_LOCK:
+            if (n := _WANT.pop(k) - 1): _WANT[k] = n
 def let_go(store, timeout: float = 10.) -> None:
     """Before `store` closes: what the worker was told of it is dropped, and a job at work on it is waited for - nothing reads it after."""
     with _SOON_LOCK:

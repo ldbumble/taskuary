@@ -295,6 +295,24 @@ def test_a_write_reaches_only_a_test_target(targeted):
     assert t('sql', 'sql.northwind.example', 'WRITE', '', 'DELETE FROM Ledger.dbo.t', database='testbed') and t('sql', 'h', 'WRITE', '', 'DELETE FROM t', database='Ledger')
 
 
+def test_a_push_run_as_him_to_a_test_repo_really_goes_and_any_other_is_caught(targeted, tmp_path):
+    "A walled push or a held step run as him (shellgate.run_) meets the one gate: to a test repo it runs and answers git's own words."
+    import subprocess
+    from taskuary import shellgate
+    g = lambda *a, cwd=tmp_path: subprocess.run(['git', *a], cwd=cwd, capture_output=True, text=True, check=True)
+    def repo(name):
+        bare, w = tmp_path / 'github.com' / 'northwind' / f'{name}.git', tmp_path / name
+        g('init', '-q', '--bare', str(bare)); g('init', '-q', str(w)); g('remote', 'add', 'origin', bare.as_posix(), cwd=w)
+        g('-c', 'user.name=t', '-c', 'user.email=t@northwind.example', 'commit', '-q', '--allow-empty', '-m', 'x', cwd=w); g('branch', 'cleanup/t1', cwd=w)
+        return bare, w
+    (tb, tw), (lb, lw) = repo('testbed'), repo('ledger')
+    rc, said = shellgate.run_({'argv': ['git', 'push', 'origin', 'cleanup/t1']}, str(tw))
+    assert rc == 0 and 'cleanup/t1' in said and g('branch', '--list', 'cleanup/t1', cwd=tb).stdout.strip()
+    assert shellgate.run_({'argv': ['git', 'push', 'origin', 'nope']}, str(tw))[0] != 0          # ...a push that fails says so
+    assert shellgate.run_({'argv': ['git', 'push', 'origin', 'cleanup/t1']}, str(lw)) == (0, '') and not g('branch', '--list', cwd=lb).stdout.strip()
+    assert [x['why'] for x in capture.CAUGHT] == ['a step his press runs']
+
+
 def test_a_replayed_thread_reaches_his_other_mailbox_and_the_original_is_kept(targeted):
     "His real thread replayed from a test mailbox: the mail goes to his OTHER mailbox, never its people; who it was for is logged."
     import httpx

@@ -620,10 +620,20 @@ def test_a_slow_step_is_never_said_slow():
 def test_the_rows_are_read_once_for_every_task(monkeypatch):
     s = MemoryStore(); _paced(s, 7, 3000, 6, ago_min=3); _paced(s, 8, 3000, 6, ago_min=2)
     reads = []
-    real = s.brain_paces
-    monkeypatch.setattr(s, 'brain_paces', lambda *a, **k: reads.append(1) or real(*a, **k))
+    real = s.brain_fell
+    monkeypatch.setattr(s, 'brain_fell', lambda *a, **k: reads.append(1) or real(*a, **k))
     aiusage.pace(s, 7); aiusage.pace(s, 8)
     assert len(reads) == 1
+
+
+def test_pace_reads_no_week_of_rows():
+    """His live app, 2026-12-10: every rail read and task open made a week of route rows into dicts (20,000 with agents at work) to say what
+    one task's newest row says. Only the rows that fell back are read."""
+    s = MemoryStore(); aiusage._PACES.clear()
+    for i in range(400): _paced(s, 100 + i % 40, 3000, 2, ago_min=60 + i)
+    got, rows = [], s._rows
+    s._rows = lambda *a, **k: (r := rows(*a, **k)) and got.append(len(r)) or r
+    assert aiusage.pace(s, 101) == '' and sum(got) == 0, f'{sum(got)} route rows read'
 
 
 # ── another model took the step (the owner, 2026-12-04, HIPAA AI's gateway falling back Neon -> Hydrogen: "If it errors out, agent says so and

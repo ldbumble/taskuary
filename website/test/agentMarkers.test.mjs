@@ -3,9 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dropEcho, forScreen } from "../src/agentMarkers.js";
 
-test("the progress box shows the agent's words, never Taskuary's markers or the reply a second time", () => {
-  assert.equal(forScreen("Looked it up.\n[[TASKUARY-REPLY]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]\n[[TASKUARY-ATTACH: C:/work/sum.csv]]"), "Looked it up.");
-  assert.equal(forScreen("[[TASKUARY-REPLY]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]"), "");
+test("the progress box shows the agent's words - a reply block's letter too - never Taskuary's markers", () => {
+  assert.equal(forScreen("Looked it up.\n[[TASKUARY-REPLY]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]\n[[TASKUARY-ATTACH: C:/work/sum.csv]]"), "Looked it up.\n\n2 + 2 is 4.");
+  assert.equal(forScreen("[[TASKUARY-REPLY to=erin@northwind.example]]\n2 + 2 is 4.\n[[/TASKUARY-REPLY]]"), "2 + 2 is 4.");
   assert.equal(forScreen("plain words"), "plain words");
 });
 

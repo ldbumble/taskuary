@@ -55,7 +55,7 @@ import { ASSISTANT_NAME } from "./kinds.js";
 // taskuary one not a different one")
 const AssistantMark = () => <TaskuaryMark size={24} />;
 // A TASK NAMED IN AN ANSWER IS A LINK THAT OPENS IT (the owner, 2026-10-28: "it should hit the task and it should open ... like hitting a task
-// on the work rail"): its ref pressed is a press of its rail row (actions.openRef). A plain line's refs here; a markdown one's in Md (linkRefs)
+// on the work rail"): its ref pressed is a press of its rail row (actions.openRef). A plain line's refs here; a markdown one's in Md (remarkLinked)
 const RefLink = ({ refText, onOpen }) => (
   <a href={`#task=${refNumber(refText)}`} className="tq-ref-link" data-tq-task-link={refNumber(refText)}
     onClick={(e) => { e.preventDefault(); onOpen(refNumber(refText)); }}>{refText}</a>);

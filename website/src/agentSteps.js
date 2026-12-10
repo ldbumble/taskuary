@@ -551,10 +551,7 @@ const foundNone = (s) => {
 
 // ── the trace, as steps ──────────────────────────────────────────────────────────────────────────
 const ECHO = /^(→ |· |✗ |session started\b)/;            // agents._live_line's own rows for a tool call, its result, the init line
-// A QUICK ANSWER'S RAW OBJECT (selfclose.RAW, stored before 2026-11-13) is its fields, filed as the answer - never words of its working, whichever line carries it: a
-// CLI's readable `live` line was the object cut at 300 characters, drawn under Taskuary (the owner, 2026-11-03)
 const RETRY = /^Can't reach Claude's servers right now/;      // agents._live_line's line for Claude's own api_retry
-const QUICK_RAW =/^\s*(?:```(?:json)?\s*)?\{\s*"(?:report|draft|question|done|escalate|why)"\s*:/i;
 // a CLI's own plumbing, never a step of the work: Claude's ToolSearch loads a tool it has not loaded yet ("Used Tool Search on
 // 'select:WebSearch'", ACP step 1, 2026-11-06) - the call it loads it for is the step. ONE LIST, the server's too (conversation._said, the walks
 // 2026-11-17): it kept a stopped turn for a ToolSearch this page drew as nothing - a "1 step" trail for 100 ms, then gone
@@ -571,7 +568,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   // ...each by the id its row has in the log (chatlog.feed: the agent's own message id), so a row is the same row on every read
   const say = (kind, text, id = "") => {
     const t = forScreen(text);
-    if (!t || QUICK_RAW.test(t)) return;
+    if (!t) return;
     const last = steps[steps.length - 1];
     // ...and Claude's retries while it cannot reach its servers are ONE line, the newest try's: each was appended to the last, seven
     // "Can't reach Claude's servers ... (n of 10)" run together under Taskuary (the desktop run, 2026-11-04)

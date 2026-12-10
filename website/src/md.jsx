@@ -10,10 +10,10 @@ import api from "./api.js";
 import { linkOpened, linkOpener } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
-import { cellLines, linkRefs, looksMd, refParts } from "./mdText.js";
+import { BARE_REF, cellLines, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
-import { codeLocalPaths, localFile, plainCitations } from "./taskOutputs.js";
-import { isPath, linkPaths, lookup, pathOf } from "./localPaths.js";
+import { LOCAL, localFile, plainCitations } from "./taskOutputs.js";
+import { PATH_SCHEME, isPath, links, lookup, pathOf } from "./localPaths.js";
 import CopyCorner from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
@@ -22,7 +22,7 @@ import ViewSpec, { WordsTable } from "./ViewSpec.jsx";
 import { fencedView } from "./viewSpec.js";
 import { useTableFit } from "./tableFit.js";
 import { SkillNames } from "./skillNames.js";
-import { linkSkills } from "./skillLinks.js";
+import { named, skillHref } from "./skillLinks.js";
 export { looksMd };
 
 const TASK_LINK = /#task=(\d+)/;
@@ -194,21 +194,54 @@ export const FitTable = ({ children }) => { const ref = React.useRef(null); useT
 // ...IN A TASK'S CHAT, AN AGENT'S TABLE IS DRAWN AS A VIEW'S (ViewSpec.WordsTable): one table, whether it was written or shown
 const MdTable = ({ children }) => { const at = React.useContext(LocalFiles), outside = React.useContext(Outside);
   return at && !outside ? <WordsTable>{children}</WordsTable> : <FitTable>{children}</FitTable>; };
+// ...LINKS ARE ADDED, THE WORDS NEVER CHANGE (the owner, 2026-12-10: "You can add links ... but never change the agent output"): on the parsed
+// words, never their source - a path, a file of the task, a skill of his and a task's ref named in the prose are made links (a file a code span),
+// each holding its words exactly as written. A code block, a code span and a link are never read, so a path in a fence stays byte for byte
+const span = (s, e, node) => [s, e, node];
+const text = (value) => ({ type: "text", value });
+const link = (url, value) => ({ type: "link", url, children: [text(value)] });
+function finders({ tid, paths, skills, refs }) {
+  const out = [];
+  if (tid != null) out.push((v) => [...v.matchAll(LOCAL)].map((m) => { const p = m[0].replace(/[.,;:!?*_]+$/, "");
+    return localFile(p, tid) ? span(m.index, m.index + p.length, { type: "inlineCode", value: p }) : null; }));
+  if (paths) out.push((v) => links(v).map(([a, b, raw]) => span(a, b, link(`${PATH_SCHEME}${encodeURIComponent(raw)}`, raw))));
+  const re = skills?.length ? named(skills) : null, slugs = new Set((skills || []).map((b) => b.slug));
+  if (re) out.push((v) => [...v.matchAll(re)].map((m) => { const n = m[3] || m[5], a = m.index + (m[2] ? m[2].length : 0);
+    return n && slugs.has(n) ? span(a, a + n.length, link(skillHref(n), n)) : null; }));
+  if (refs) out.push((v) => [...v.matchAll(BARE_REF)].map((m) => span(m.index, m.index + m[0].length, link(`#task=${m[1]}`, m[0]))));
+  return out;
+}
+const remarkLinked = (opts) => (tree) => {
+  const find = finders(opts), slugs = new Set((opts.skills || []).map((b) => b.slug));
+  const walk = (n) => {
+    if (!n.children || n.type === "link" || n.type === "linkReference") return;
+    n.children = n.children.flatMap((c) => {
+      if (c.type === "inlineCode" && slugs.has(c.value)) return [{ type: "link", url: skillHref(c.value), children: [c] }];
+      if (c.type !== "text") { walk(c); return [c]; }
+      const got = [];
+      for (const f of find) for (const x of f(c.value)) if (x && !got.some(([a, b]) => x[0] < b && x[1] > a)) got.push(x);
+      if (!got.length) return [c];
+      got.sort((a, b) => a[0] - b[0]);
+      const parts = []; let at = 0;
+      for (const [a, b, node] of got) { if (a > at) parts.push(text(c.value.slice(at, a))); parts.push(node); at = b; }
+      if (at < c.value.length) parts.push(text(c.value.slice(at)));
+      return parts;
+    });
+  };
+  walk(tree);
+};
 // ...`rest`: what the box says of itself (data-tq-words: the agent's own words in its turn, as the screen's rules read them)
-export const Md = ({ text, onTask = null, outside = false, ...rest }) => {
-  const at = React.useContext(LocalFiles), plain = at ? codeLocalPaths(plainCitations(text || ""), at.tid) : plainCitations(text || "");
-  const within = React.useContext(Outside), skills = React.useContext(SkillNames);
-  // ...and HIS SKILL NAMED IN AN AGENT'S WORDS opens it (skillLinks.linkSkills) - never in someone else's (Outside)
-  const skilled = skills?.length && !outside && !within ? linkSkills(plain, skills) : plain;
-  // ...and a path on his computer in an agent's words (localPaths.linkPaths) - never in someone else's (Outside)
-  const words = at && !outside && !within ? linkPaths(skilled) : skilled;
+export const Md = ({ text: said, onTask = null, outside = false, ...rest }) => {
+  const at = React.useContext(LocalFiles), within = React.useContext(Outside), skills = React.useContext(SkillNames);
+  // ...his skills, paths on his computer and a file of the task, in an agent's words - never in someone else's (Outside)
+  const own = !outside && !within;
+  const linked = [remarkLinked, { tid: at?.tid, paths: !!at && own, skills: own ? skills : null, refs: !!onTask }];
   return (
   <Outside.Provider value={outside || within}><Box sx={sx} className="tq-md" {...rest}>
-    <ReactMarkdown remarkPlugins={PLUGINS} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
+    <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
       components={{ a: onTask ? (p) => <A {...p} onTask={onTask} /> : A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable }}>
-      {/* a Codex citation marker reads as the file's name wherever an answer is shown; the chat makes it a file (taskOutputs.js) */}
-      {/* ...and in the chat a task it names is a link that opens it (linkRefs); a path into the task's own folder, the file (Code) */}
-      {onTask ? linkRefs(words) : words}
+      {/* a Codex citation marker reads as the file's name wherever an answer is shown (taskOutputs.js) */}
+      {plainCitations(said || "")}
     </ReactMarkdown>
   </Box></Outside.Provider>
   );

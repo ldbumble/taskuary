@@ -17,6 +17,5 @@ export const refParts = (s) => String(s).split(REF);              // odd indexes
 export const cellLines = (s) => String(s).split(/<br\s*\/?>/i);
 // A TASK NAMED IN AN ANSWER OPENS (the owner, 2026-10-28: "it should hit the task and it should open"): a bare "TQ-1173" in an answer's
 // markdown becomes a link to it - never one already inside a link or its address, never a ref in code
-const BARE_REF = /(`[^`\n]*`)|(?<![[\w/#=-])TQ-0*(\d+)\b(?!\]|\()/g;
-export const linkRefs = (s) => String(s || "").replace(BARE_REF, (all, code, n) => (code ? all : `[${all}](#task=${n})`));
+export const BARE_REF = /(?<![[\w/#=-])TQ-0*(\d+)\b(?!\]|\()/g;
 export const refNumber = (ref) => { const m = /^TQ-0*(\d+)$/.exec(String(ref || "")); return m ? Number(m[1]) : 0; };

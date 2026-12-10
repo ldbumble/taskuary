@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { codeLocalPaths, localFile } from "../src/taskOutputs.js";
+import { localFile } from "../src/taskOutputs.js";
 import { filesOf, FILES_MARK, MARK } from "../src/viewSpec.js";
 import { turnParts } from "../src/chatStream.js";
 
@@ -23,14 +23,6 @@ test("a local picture in the task's folder is a link and a picture; another file
   for (const p of ["C:\\Users\\alex\\AppData\\Local\\Temp\\claude\\0a1b\\scratchpad\\darkA.png", `${OUT.replace("42", "43")}\\darkA.png`,
     "C:\\Users\\alex\\.ssh\\id_ed25519", "scratch/outputs/TQ-0042/darkA.png", `${OUT}\\..\\TQ-0043\\a.png`]) assert.equal(localFile(p, 42), null, p);
 });
-
-test("a path named bare in the words becomes a code span for the chat to draw as the file; one outside the folder is left as written", () => {
-  const tmp = "C:\\Users\\alex\\AppData\\Local\\Temp\\claude\\0a1b\\scratchpad\\darkB.png";
-  const got = codeLocalPaths(`Both side by side:\n- ${OUT}\\darkA.png (now)\n- ${tmp} (lighter)\n- \`${OUT}\\light.png\`.`, 42);
-  assert.equal(got, `Both side by side:\n- \`${OUT}\\darkA.png\` (now)\n- ${tmp} (lighter)\n- \`${OUT}\\light.png\`.`);
-  assert.equal(codeLocalPaths(`Saved: ${OUT}\\report.pdf.`, 42), `Saved: \`${OUT}\\report.pdf\`.`);
-});
-
 
 const call = (id, name, args = {}) => ({ type: "tool_call", name, detail: { tool_call_id: id, args } });
 const answer = (id, result, is_error = false) => ({ type: "tool_result", name: id, detail: { tool_call_id: id, result, is_error } });

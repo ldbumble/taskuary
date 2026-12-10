@@ -28,7 +28,6 @@ screen run **53 statements** together. The load was slow because the PAGE asked 
 - `tests/test_live.py`: the hello is stamped. `tests/processing/test_load_reads_once.py`: the first screen's 17 reads, under 70 statements
   (a pin for what is right today - it passes on the old code).
 - Run: website `node --test` 2,153 pass; `tests/contract` + lock + live 1,081; the 22 Python files that pin the page or its bundle 556.
-
 ## Left - each changes what he sees or presses, so asked first
 - **The read-ahead itself** (his ask of 12-09) is still one `/open?ahead=1` per rail row, and a write that names no task lets all of them
   go: on a home with arrivals every few seconds it never rests. One read for the rows, or none, changes what a first click draws.

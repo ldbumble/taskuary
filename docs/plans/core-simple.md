@@ -65,17 +65,12 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
   shape, the dismissed push with an issue behind it, five deletes = one card, one press, one answer of five results).
 - The independent spec `tests/test_core_simple_spec.py`: 87 of 87 on cli, acp, api, coding (one line of it changed: its own temp
   folder is named after the test and holds "end_turn"; the folder name is taken out before the prompt is read).
-- Website: 2,143 of 2,143; the build passes.
+- Website: 2,143 of 2,143; the build passes. A CLI in a pane has no scriptable stand-in: the hook road's contract tests cover it, the spec cannot.
+- Four real bugs fixed on the way: a card's row filed before its words (a fast press refused as empty); a press read as "no call waits"
+  after it settled its card (the call answered and a turn woke beside it); "went to" a recipient the server refused; a retried call raising a twin card.
 - Full pytest (`python -m pytest -q -n 4`): **17,699 passed, 15 failed, 91 skipped, 27 xfailed**. All 15 failures fail the same way on
   `origin/merge-1209` untouched (13 in `test_core_scenarios.py`, one each in `test_big_task_opens_fast.py` and `test_origin_doors.py`);
   none is new. The base itself: 17,814 passed, 33 failed, 1 error - 19 of its failures pass here now.
-
-## Found on the way (real bugs, fixed at the source)
-
-- A card's row was filed a beat before its words: a fast press was refused as empty and its call never answered (`slots.draft`).
-- A press was read as "no call waits" after it had settled the card: the call answered and a turn was woken beside it (`verdicts`, `bulkcard`).
-- The card's fact said a mail "went to" a recipient the server had refused (`events`).
-- A call that `replaces` the card in front waited behind that very card; a retried identical call raised a second card.
 
 ## Questions for the owner
 
@@ -86,4 +81,3 @@ remain, smaller: they hold what lives - the turn's row, the hold at a card, the 
 3. **"Answer his line first, then the card"** (2026-12-07) was coaching in an answer and is no longer said or pinned. The agent is told
    his line as a fact (`never answered - he wrote instead: ...`). Enough?
 4. **A Send on a letter the agent drafted, its call gone**, now wakes it once (rule 3). Before, a Send woke nobody. Confirm.
-5. **A CLI in a pane** has no scriptable stand-in, so the spec does not drive that road; the hook road's contract tests do.

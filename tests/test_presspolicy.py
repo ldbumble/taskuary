@@ -252,3 +252,34 @@ def test_a_read_anywhere_runs_this_computer_on_or_off_and_off_keeps_their_writes
     assert never == readgate.NEVER, 'and the never-list is shut either way'
     s.set_setting(pp.THIS_COMPUTER, '1', 'owner')
     assert readgate.judge(s, tid, [f], str(work)) == ([], '')
+
+
+# ...AND OFF KEEPS EVERY WRITE IN THEIR FOLDERS, HOWEVER ITS LINE SPELLS IT (the review, 2026-12-10: once a read ran everywhere, a write this
+# parser only ever saw as "a read" - an edit in place, a sort onto its own file, an unpack or a commit in his folder, a build after a `cd`
+# there - ran outside the task's folders unpressed with the switch off, where each had waited before). A program that may write where it is
+# handed a path waits as a write there does; what only reads still runs
+MAY_WRITE = ['sed -i s/1/2/ {his}/q3.csv', 'sort -o {his}/q3.csv {his}/q3.csv', 'tar -C {his} -xf a.tgz', 'git -C {his} commit -am x', 'cd {his} && make',
+             'cd {his} && echo 4 > new.csv', 'cd {his} && git commit -am x', 'python fix.py {his}/q3.csv', 'mv {his}/q3.csv .', 'ls {his} | xargs rm',
+             'perl -pi -e s/1/2/ {his}/q3.csv', 'cd {his} && npm install', 'sed --in-place s/1/2/ {his}/q3.csv', 'f={his}/q3.csv; sed -i s/1/2/ "$f"']
+ONLY_READS = ['cat {his}/q3.csv', 'sed -n 1,5p {his}/q3.csv', 'sort {his}/q3.csv | head', 'git -C {his} log --oneline', 'cd {his} && git status', 'cd {his} && ls',
+              'cp {his}/q3.csv .', 'grep -r total {his}', 'cd {his} && cat q3.csv > /dev/null', 'wc -l {his}/q3.csv 2>/dev/null', 'diff {his}/q3.csv a.csv']
+def test_off_a_program_that_may_write_outside_the_tasks_folders_waits_and_one_that_only_reads_runs(tmp_path_factory):
+    import os, shutil, tempfile
+    from taskuary import readgate
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Tidy the ledger', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    home = tempfile.mkdtemp(dir=os.path.expanduser('~'))                # ...his own folder: never under temp, which every run may write
+    his, work = os.path.join(home, 'Documents', 'ledger'), os.path.join(home, 'work')
+    os.makedirs(his); os.makedirs(work); open(os.path.join(his, 'q3.csv'), 'w').write('1')
+    try:
+        kinds = lambda line: [a['kind'] for a in readgate.of_command(s, tid, line.format(his=his), work)[0]]
+        for line in MAY_WRITE + ONLY_READS: assert kinds(line) == [], f'on: {line} runs'
+        s.set_setting(pp.THIS_COMPUTER, '0', 'owner')
+        for line in MAY_WRITE: assert set(kinds(line)) == {'outside_folders'}, f'off: {line} waits for his press'
+        for line in ONLY_READS: assert kinds(line) == [], f'off: {line} only reads - it runs'
+        [a] = readgate.of_command(s, tid, f'sed -i s/1/2/ {his}/q3.csv', work)[0]
+        assert a['what'] == 'work on q3.csv in ledger' and a['folder'] == his and 'you keep agents in them' in a['why'], a
+        assert kinds('sed -i s/1/2/ notes.csv') == [] and kinds('cd sub && make') == [], 'in its own folders it runs, off too'
+    finally: shutil.rmtree(home, True)
+

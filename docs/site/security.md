@@ -107,9 +107,11 @@ does nothing if that control is gone.
 **An agent reads your files as you would, and never your secrets.** A read or a listing of a file
 of yours - in the task's folders or anywhere else on this computer, by a file tool or a path in a
 command - runs with no card. Taskuary's own folder and the places sign-ins are kept are never read
-by an agent, not even on a yes. A write outside the task's folders runs while **This computer**
-(Connections) is on and is held for your **Approve** while it is off; writing over a file of yours
-there waits either way.
+by an agent, not even on a yes. A write outside the task's folders - and a command that may write there, such as an edit in place
+or a build run in that folder - runs while **This computer** (Connections) is on and is held for
+your **Approve** while it is off; writing over a file of yours there waits either way. The places
+never read include your SSH and GPG keys, cloud CLIs' logins, keychains, shell histories and
+browsers' profiles.
 
 **The agent never holds a sign-in.** The agent asks; Taskuary types the user name, password and
 authenticator code into the browser itself, over Chrome's own DevTools connection, only into the

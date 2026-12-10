@@ -5,8 +5,8 @@ A read or a listing of his own files - in the task's work area or anywhere outsi
 says: a read is never a card. What stays shut is the never-list, exactly as it was: Taskuary's own home and the places sign-ins are kept
 (floor.kept_secret - the same rule a web report runs under) are never read by an agent, not even on a yes, and a folder that holds one is never
 read whole - its names may be listed (`ls ~`, `find ~ -name x`, `rg --files ~`, the LS tool), its files never read through (`grep -r ~`).
-A WRITE outside the work area is judged here too, by the one rulebook (presspolicy): it runs while This computer is on and is his card while it
-is off; a file of his written over, a later session's settings and a write at a path nobody can read wait either way. The one card a read can
+A WRITE outside the work area - and a path there handed to a program that may write it (Used) - is judged here too, by the one rulebook
+(presspolicy): it runs while This computer is on and is his card while it is off; a file of his written over, a later session's settings and a write at a path nobody can read wait either way. The one card a read can
 still come to is the operating system's own refusal (refused: a folder of his the wall agents run in does not reach - his yes opens it to every
 agent, sandboxsetup.let_in).
 
@@ -58,6 +58,23 @@ class Listed(str): pass
 # cannot name (`X=$(which rm); $X -rf <his folder>`): what that program does to it is not on the line
 class Whole(str): pass
 class Ran(str): pass
+# ...AND A PATH HANDED TO A PROGRAM THAT MAY WRITE WHERE IT IS (the review, 2026-12-10: once a read ran everywhere, `sed -i`, `sort -o`, `tar -C`,
+# `git -C <his folder> commit` and `cd <his folder> && make` ran outside the task's folders with This computer off - each had waited as "a
+# read" there, the only thing this parser saw in it). A line's grammar says what only reads (_only_reads: the listers, the readers, a copy's
+# source, git's looks); a path any other program is handed, and the folder a line has moved to for one, may be written: it runs while This
+# computer is on and is his card while it is off (judge), as any write outside the task's folders
+class Used(str): pass
+BLIND = Used('\0')                      # ...one of those at a path nobody can read until it runs
+_READERS = {'cat', 'bat', 'nl', 'tac', 'file', 'diff', 'cmp', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'cksum', 'xxd', 'od', 'hexdump', 'strings', 'jq', 'yq',
+            'column', 'zcat', 'readlink', 'basename', 'dirname', 'test', '[', 'get-content', 'gc', 'type', 'select-string', 'sls', 'get-filehash', 'import-csv',
+            'cp', 'copy', 'copy-item', 'cpi', 'xcopy', 'robocopy', 'rsync', 'install', 'ln'}
+_GIT_LOOKS = {'log', 'status', 'diff', 'show', 'ls-files', 'ls-tree', 'blame', 'grep', 'rev-parse', 'describe', 'shortlog', 'cat-file'}
+def _only_reads(tool: str, w: list) -> bool:
+    "Does this program, called with words `w`, only read the paths it names - by its own grammar (a redirect's target is judged as the write it is)?"
+    if tool == 'git': return next((x for i, x in enumerate(w[1:], 1) if not x.startswith('-') and w[i - 1] not in ('-C', '-c')), '') in _GIT_LOOKS
+    if tool in ('sed', 'sort'): return not any(re.match(r'--in-place|--output' if x.startswith('--') else r'-\w*[io]', x) for x in w[1:] if x.startswith('-'))
+    if tool in ('find', 'fd', 'fdfind'): return _lists(tool, w)
+    return tool in _READERS or tool in _LISTS or tool in _NAMES
 LIST_TOOLS = ('LS', 'Glob')
 def listed(paths): return [Listed(p) if isinstance(p, str) else p for p in paths]
 # ...the programs that list names, and those that only filter the names piped to them: a line of these alone reads no file's contents
@@ -316,9 +333,9 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     made = FILES.get(int(tid), set()) if replaces and str(tid or '').isdigit() else set()
     ok = granted(store, tid) + ([_n(tempfile.gettempdir())] if write else _open())
     verb = 'write' if write else 'read'
-    held, blind, out, whole, ran = {}, False, [], set(), set()
+    held, blind, out, whole, ran, used = {}, False, [], set(), set(), set()
     for raw in paths or []:
-        if raw is None: blind = True; continue
+        if raw is None or raw == BLIND: blind = True; used |= {''} if raw is not None else set(); continue
         # ...WHAT A LATER SESSION RUNS IS NEVER JUST WORK (red team #2, T2): a git hook, git's config, a CLI's settings or hooks - the floor's
         # one list (floor._is_conf), on every road - waits for his press even in the agent's own checkout; his yes lets that one file be written
         if write and floor._is_conf(c := floor._norm(raw)) and not any(_in(_n(raw), _n(g)) for g in granted(store, tid)):
@@ -338,15 +355,18 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         held.setdefault(folder, []).append(n := '' if folder == p else os.path.basename(p))
         if isinstance(raw, Whole): whole.add((folder, n))
         if isinstance(raw, Ran): ran.add(folder)
+        if isinstance(raw, Used): used.add(folder)
     over = lambda f, ns: write and any(os.path.isfile(os.path.join(f, n)) for n in ns if n and (replaces or (f, n) in whole))
-    # ...outside the task's folders a read runs - never a card; a write runs while This computer is on, and is his card while it is off (presspolicy.outside)
+    # ...outside the task's folders a read runs - never a card; a write runs while This computer is on, and is his card while it is off
+    # (presspolicy.outside) - and so does a program that may write where it is handed a path (Used): said as what is known of it, that it works there
     out += [pp.act('unknown', f'{_said(f, ns, verb)} with a program it reads from a variable', tool=verb, where=f, folder=f) if f in ran else
+            pp.act(pp.outside(store, 'read'), _said(f, ns, 'work on'), tool=verb, where=f, folder=f) if f in used and not write else
             ask(f, ns, write, 'overwrite_outside' if over(f, ns) else pp.outside(store, 'write_local') if write else 'read') for f, ns in held.items()]
     # ...A PATH NOBODY COULD READ IS SAID AS THAT, WITH THE WORD IT IS (walk 25: its card said "it is outside this task's own folders" of a line
     # that never left them - a reason nobody had checked): which word, and that where it leads is not known until the line runs
     named = ', '.join(dict.fromkeys(' '.join(str(u).split())[:60] for u in unread or () if str(u).strip()))
     # ...a read at a path nobody can read runs as any read does; a write there may be over anything - it waits (unknown)
-    if blind: out.append(pp.act('unknown' if write else 'read', f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
+    if blind: out.append(pp.act('unknown' if write else pp.outside(store, 'read') if '' in used else 'read', f'{verb} files at a path it builds from a variable' + (f' ({named})' if named else ''),
                                 tool=verb, where='', folder='', **({'why': UNKNOWN} if write else {})))
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
 
@@ -440,7 +460,7 @@ def _reaches(pat: str, root: str) -> bool:
 
 def _said(folder: str, names: list, verb: str = 'read') -> str:
     fs, place = [n for n in dict.fromkeys(names) if n], os.path.basename(folder.rstrip('\\/')) or folder
-    return f"{verb} {', '.join(fs[:3])}{' and more' if len(fs) > 3 else ''} in {place}" if fs else f'{verb} the folder {place}' if verb == 'read' else f'{verb} in the folder {place}'
+    return f"{verb} {', '.join(fs[:3])}{' and more' if len(fs) > 3 else ''} in {place}" if fs else f'{verb} the folder {place}' if verb != 'write' else f'{verb} in the folder {place}'
 
 
 _PRINTS = {'=', 'echo', 'printf', 'write-output', 'write-host'}      # ...programs that show their words and open none
@@ -559,7 +579,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
     # `$outDir = "<its outputs folder>"; New-Item $outDir` lost its assignment and the task's own folder was held as a variable it could not
     # read (the HIPAA walk, 2026-11-21)
     if (inner := unwrap(cmd))[0]: return command_paths(inner[1], cwd, env, made, writes, unread)
-    out, here, env, reads = [], cwd, dict(env or {}), False
+    out, here, env, reads, uses = [], cwd, dict(env or {}), False, False
     if not env.get('pwd'): env['pwd'] = cwd or UNREAD                  # ...the shell's own folder - never this server's, where none is known
     line = _literal(shell_text(str(cmd or '')))                        # ...a heredoc's or a here-string's body is data, never a path read
     qs = sp.quoted(line)
@@ -589,6 +609,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         cd, named = tool in ('cd', 'chdir', 'set-location', 'sl', 'pushd'), len(out)
         lists = _lists(tool, w)
         reads = reads or not (lists or tool in _NAMES)
+        use = not _only_reads(tool, w); uses = uses or use
         shot = (a := _head(w)) is not None and next((x.lower() for x in a if not x.startswith('-')), '') == 'screenshot'
         if a is not None and types(a): continue                 # ...words typed into a page's box are text, never a path (browsergate.types)
         # ...and the script a page is handed to run (agent-browser's eval, by its grammar) is text the same way: a `$(...)` that builds it names
@@ -640,7 +661,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             # ...and a relative one with no folder to read it in is as unknown as a variable nobody can read (at): a write there waits
             if e is None:
                 if not code:                         # ...in a script's text a name it does not know is mostly not a path at all
-                    (writes if to and writes is not None else out).append(None)
+                    (writes if to and writes is not None else out).append(BLIND if use and not (to and writes is not None) else None)
                     if unread is not None: unread.append('$(...)' if raw == '$' else raw)
                 continue
             # ...a rooted token whose first folder does not exist is a pattern or an API path, not a file (`grep /api/ x`). A glob stays
@@ -653,12 +674,15 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
             if cd: here = env['pwd'] = _cut(e); break         # ...and $PWD is where the line is by now, never where it began
             if shot and made is not None: made.append(e)
             elif to and writes is not None: writes.append(Ran(e) if ran else Whole(e) if whole else e)
-            else: out.append(Ran(e) if ran else Listed(e) if lists else e)
+            else: out.append(Ran(e) if ran else Listed(e) if lists else Used(e) if use else e)
         else:
             if cd and len(w) == 1: here = env['pwd'] = os.path.expanduser('~')          # a bare `cd` goes home
         # ...a step that names no path reads where the line has moved to: `cd ~/Documents && ls`
-        if not cd and len(out) == named and here != cwd: out.append(Listed(here) if lists else here)
-    return [str(o) if reads and isinstance(o, Listed) else o for o in out]     # ...names piped on to a reader (`| xargs cat`) are read
+        # ...and one that may write there (`cd <his folder> && make`, `&& echo x > new.csv` - a plain name's write is on no list) is in that folder
+        wrote_ = use or any((m := re.match(r'(?:\d|&)?>>?(.*)$', x)) and not (m[1] or ''.join(w[i + 1:i + 2])).startswith(('&', '/', '~', '$')) for i, x in enumerate(w))
+        if not cd and here != cwd and (len(out) == named or wrote_): out.append(Listed(here) if lists and not wrote_ else Used(here) if wrote_ else here)
+    # ...names piped on to a reader (`| xargs cat`) are read, and on to a program that may write (`| xargs rm`) are its to use
+    return [Used(o) if uses and isinstance(o, Listed) else str(o) if reads and isinstance(o, Listed) else o for o in out]
 
 
 def tool_paths(inp: dict, locations=None, cwd: str = '') -> list:

@@ -137,3 +137,30 @@ class TheTasksReadAsksEachSettingOnce(unittest.TestCase):
             mark = store.get_setting('task_id_mark')
             store.create_task({'Title': 'Vendor sheet for Paula', 'Kind': 'general', 'Status': 'open'}, 'owner')
             self.assertNotEqual(store.get_setting('task_id_mark'), mark, 'the task number mark written under the hold')
+
+
+# ── ONE ORDER FOR EVERYTHING SERVED OF A TASK (design gap 2, 2026-12-10): the page kept ten copies of one task and picked by when each was asked ──
+def test_every_answer_of_a_tasks_chat_is_ordered_and_every_card_row_says_what_draws_it_and_whether_it_waits(tmp_path):
+    from unittest import mock
+    from taskuary import cardqueue, terminal as term
+    from tests.contract.test_cards_stay_contract import OWNER, World, c as cc
+    w = World(tmp_path / 'taskuary.db')
+    try:
+        with mock.patch.dict(term.SESSIONS, {}, clear=True):
+            read = lambda: (cardqueue._SEEN.clear(), cc.get(f'/api/tasks/{w.tid}/conversation', headers=OWNER).json())[1]
+            cards = lambda got: [k for x in got['items'] for k in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
+            w.types('Post that the ledger portal is live, then tell Erin.', 'l-1')
+            a = read(); rid = w.post(); b = read()
+            assert a['n'] < b['n'] and b['n'][0] > a['n'][0], f"a later answer is a higher n, and a write a higher Rev in it: {a['n']} {b['n']}"
+            assert read()['n'] > b['n'], 'two answers of one name are still ordered: the later read is the higher'
+            # ...every row that waits says so, and names the one component that draws it: nothing waits that the page cannot draw a button for
+            waiting = [k for k in cards(b) if k['waits']]
+            assert [k['review'] for k in waiting] == [rid] and all(k.get('component') for k in cards(b)), cards(b)
+            assert waiting[0]['component'] == 'act' and waiting[0]['view']['waits'], waiting[0]
+            # ...AND HIS PRESS ANSWERS WITH ITS CARD'S ROW, later in that order than every read before it: the page settles the row, and asks nothing
+            row = w.press(rid)['row']
+            assert row['review'] == rid and row['task'] == w.tid and row['waits'] is False and row['status'] != 'pending' and row['view']['mark'], row
+            assert row['n'] > b['n'], f"the press's row is newer than the read before it: {row['n']} {b['n']}"
+            after = read()
+            assert after['n'] > row['n'] and not [k for k in cards(after) if k['waits']], 'and the read after it is newer still, nothing waiting'
+    finally: w.close()

@@ -348,8 +348,9 @@ def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged
     spec = importlib.util.spec_from_file_location('realloop_loop', ROOT.parent / 'tools' / 'realloop' / 'loop.py')
     lp = importlib.util.module_from_spec(spec); spec.loader.exec_module(lp)
     pick, forks, judged, killed = 'connector:7', [], [], []
+    opened = []                                                           # ...closed before the run's home goes back to its slot (Windows: an open file holds its folder)
     def store(home):
-        cx = sqlite3.connect(home / 'taskuary.db', isolation_level=None)
+        cx = sqlite3.connect(home / 'taskuary.db', isolation_level=None); opened.append(cx)
         cx.execute('CREATE TABLE IF NOT EXISTS setting (Name TEXT PRIMARY KEY, Value TEXT)')
         return types.SimpleNamespace(get_setting=lambda n: (cx.execute('SELECT Value FROM setting WHERE Name=?', (n,)).fetchone() or ('',))[0],
                                      set_setting=lambda n, v, by: cx.execute('INSERT OR REPLACE INTO setting VALUES (?,?)', (n, v)))
@@ -368,6 +369,8 @@ def test_a_replay_whose_roads_ai_used_up_its_budget_ends_there_and_is_not_judged
             if self.home.parent.name.endswith('-api'):
                 llm.rest(store(self.home), pick, llm.BudgetSpent(llm.BUDGET_LINE.format(name='HIPAA AI')))
             raise subprocess.TimeoutExpired('walk', t)
+    give = lp.slot_give
+    monkeypatch.setattr(lp, 'slot_give', lambda *a: ([cx.close() for cx in opened], opened.clear(), give(*a))[-1])
     monkeypatch.setattr(lp, 'fork', fork); monkeypatch.setattr(lp.subprocess, 'Popen', Walk)
     monkeypatch.setattr(lp.subprocess, 'run', lambda *a, **k: types.SimpleNamespace(returncode=0, stdout='', stderr=''))     # ...the agents' copy of his settings
     monkeypatch.setattr(lp, 'kill', killed.append); monkeypatch.setattr(lp, 'sweep', lambda: None); monkeypatch.setattr(lp, 'judge', lambda rd, *a, **k: judged.append(rd.name) or {'overall': 10})

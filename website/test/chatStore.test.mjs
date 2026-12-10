@@ -4,12 +4,14 @@
 // never lights the card again. Invented people only (Erin Blake).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOf, forget, hear, land, put, settle, waiting } from "../src/chatStore.js";
+import { chatOf, forget, hear, land, put, settle } from "../src/chatStore.js";
 import { press } from "../src/press.js";
 
 const mail = { id: "m:1", kind: "arrival", who: "Erin Blake", words: "Is the portal live?" };
 const view = (more = {}) => ({ state: "pending", mark: "", waits: true, lit: true, ...more });
 const card = (more = {}) => ({ id: "r:4", kind: "card", review: 4, status: "pending", waits: true, component: "act", view: view(), row: { ReviewId: 4, Status: "pending" }, ...more });
+// ...every row of the copy that waits on him, by the server's word on each row (`waits`)
+const waiting = (tid) => chatOf(tid).items.flatMap((x) => (x.kind === "card" ? [x] : x.cards || [])).filter((c) => c.waits);
 const turn = (cards) => ({ id: "t:1", kind: "turn", state: "done", steps: [], cards });
 const read = (n, items, more = {}) => ({ rev: `r${n[0]}.${n[1]}`, n, items, pending: [], ...more });
 

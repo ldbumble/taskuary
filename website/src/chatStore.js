@@ -88,6 +88,5 @@ export const settle = (row) => {
   if (hit) { FLOOR.set(id, row.n[1]); set(id, { ...cur, items, n: [cur.n[0], row.n[1]] }, true); }
   return hit;
 };
-// ...every row of the copy that waits on him: what the page may light a button for (the server's word on each row, `waits`)
-export const waiting = (tid) => (chatOf(tid)?.items || []).flatMap(cardsIn).filter((c) => c.waits);
+// ...a page that holds no chat yet: what a test starts from (nothing on the page lets go of a chat)
 export const forget = (tid = null) => { for (const m of [HELD, ASKED, AHEAD, FLOOR]) if (tid == null) m.clear(); else m.delete(idOf(tid)); };

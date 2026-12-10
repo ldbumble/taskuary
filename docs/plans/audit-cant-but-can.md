@@ -4,8 +4,8 @@ Branch `audit-cant-but-can`, from `merge-1209`. The symptom, in the owner's word
 something but it can." Every road below ends at the one MCP door (`server.mcp_rpc` -> `agenttools.rpc` -> `call`), which
 his Claude CLI, his Codex CLI and every AI card over ACP all use - so each fix holds on every road.
 
-Line numbers are `merge-1209`'s. "Ran" = I reproduced it through the real code in a test; "traced" = a read-only trace
-reproduced it with the real functions and I did not re-run it myself.
+Line numbers are `merge-1209`'s. "Ran": reproduced through the real code in a test. "Traced": reproduced by a read-only
+trace with the real functions, not re-run by me.
 
 ## Root 1 - a rule that is not security decides what an agent may reach
 
@@ -76,9 +76,6 @@ or late call was decided by the executor's line (`agenttools.reads` -> `systemto
 Code: +38 / -25 in 4 files (`agenttools.py`, `outputs.py`, `peers.py`, `server.py`). Tests: +57 / -7 in 3 files.
 The code adds more than it deletes: `outputs.at` and `outputs.not_taken` are new, and replace four callers' own words.
 
-Tests (each failed on the old code): `test_agent_toolbox.py::test_no_tool_is_withheld_by_the_kind_of_task`,
-`::test_a_failed_call_is_a_read_or_a_write_by_what_that_call_does_as_its_press_is_decided`,
-`test_task_outputs.py::test_a_file_not_taken_says_whether_it_is_missing_or_kept_out_...`,
-`test_workstreams.py::test_the_wall_says_what_is_connected_under_the_other_profile_...` (extended).
+Four tests, each failing on the old code, in `test_agent_toolbox.py` (2), `test_task_outputs.py`, `test_workstreams.py`.
 Run green: those files, `tests/contract/`, `test_contract_lock.py`, `test_peers.py`, `test_slim_prompt.py`,
 `test_sign_form.py`, `test_evals.py`. The full suites were not run (CI).

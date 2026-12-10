@@ -96,6 +96,10 @@ Every answer read anywhere in the file goes through `shaped`, so points 2 and 3 
 Not pinned: a background job the agent started itself waking it (design 5's last clause). No road's stand-in runs one, and there is no
 public surface to start one from a test without naming the core.
 
+Not covered: **a CLI in a pane**. The `cli` road here is a CLI's own headless turn; the pane's stand-in TUI takes no script (the audit
+corpus leaves it out for the same reason), so a turn in a pane cannot be driven from a test yet. If the rebuild keeps a pane road, it
+needs a scriptable stand-in added to `audit_scenarios.BACKENDS`, and every test here then runs on it.
+
 ## Where the spec had to read the design one way
 
 Flagged so the owner or the builder can overrule a reading, not the test:

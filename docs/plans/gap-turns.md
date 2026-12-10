@@ -21,7 +21,7 @@ Branch `gap-turns` on `origin/card-row`. The owner (2026-12-10): "yes remove bot
 ## Tests
 - `tests/test_turn_end_roads.py::test_a_turn_ending_on_marker_text_or_a_password_page_raises_nothing_and_reads_done` (every road).
 - `tests/test_chatlog.py::test_a_cli_log_killed_mid_way_and_replayed_is_the_unbroken_run_and_a_call_is_keyed_by_its_own_id`.
-- Tests that pinned the deleted roads were deleted with them (82 tests in 31 files); the wait-for-setup, peers and failure tests adapted.
+- Tests that pinned the deleted roads were deleted with them (83 tests in 32 files); the wait-for-setup, peers and failure tests adapted.
 
 ## Left (not done here - honest list)
 - **BLOCKED, needs the owner: the side-model reply draft stays.** `responder.draft_reply` / `draft_for_review` / `draft_for_message` have one

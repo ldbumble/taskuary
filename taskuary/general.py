@@ -1203,8 +1203,8 @@ def wake_on_press(store, tid: int, review) -> str:
     rid, token = r.get('ReviewId'), proposals._draft(r).get('wait') if r.get('Kind') == 'action' else None
     failed = card.press_failed(r) or card.failed(r)
     if not rid or not (failed or card.VERBS.get(r.get('Status')) in ('yes', 'edited')) or presswait.holding(rid) or presswait.live(token): return ''
-    by = store._one("SELECT Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action='proposed' ORDER BY Id LIMIT 1", (rid,))
-    if not (token or wrapup.agent_drafted(r) or by and by['Actor'] not in ('taskuary', 'workflow')): return ''
+    by = store._one("SELECT Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN ('proposed','calendar_drafted') ORDER BY Id LIMIT 1", (rid,))
+    if not (token or wrapup.agent_drafted(r) or by and by['Actor'] not in ('taskuary', 'workflow', 'owner')): return ''
     if r.get('ActTold') if failed else store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (rid, TOLD, r.get('DecidedAt') or '')): return ''
     if events.card_heard(store, tid, rid): return ''          # ...what came of it was its call's answer already: a second press tells nothing
     if not cardqueue.row_over(store, tid, but=rid): return ''

@@ -255,7 +255,7 @@ def test_a_task_whose_card_is_running_reads_at_work_not_waiting_on_him():
 
 def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_them_up_again():
     """A run of 20 emails where the mailbox refused every fifth: those rows did not go and still wait for a Send, as a single card's failed
-    send does (general.NOT_GONE) - its agent was told to "set up again only what failed", the road to every one of them twice; and a
+    send does - its agent was told to "set up again only what failed", the road to every one of them twice; and a
     stop after the failures counted them as "not run"."""
     s, tid = world()
     with mock.patch.object(server, 'store', s):
@@ -766,7 +766,7 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
                     assert rv, (road, kind)
                     if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
-                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.task_held(s, tid), ('held by another process', road, kind, presswait._HELD, presswait._W)
+                    else: assert turnend.hold(s, tid, rv[0]['ReviewId']) and not presswait.task_held(s, tid), 'held by another process'
                     with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
                         d = chatlog.serve(s, tid)
                         turns = [x.get('state') for x in d['items'] if x['kind'] == 'turn']

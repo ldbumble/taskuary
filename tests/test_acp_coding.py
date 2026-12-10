@@ -725,8 +725,8 @@ def test_a_coding_chat_reads_in_the_same_order_once_its_session_has_closed(world
     end = max(x['ended'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'turn')
     assert until(lambda: time.time() >= end + 1.1)                                         # (a stamp is a whole second: it closes in a later one)
     t.close(); assert until(lambda: not codingchat._live(tid) and s._rows('SELECT 1 FROM transcript WHERE TaskId=?', (tid,)))
-    # ...in the same order - under it only the task's own line that its run is over (conversation.items `n:left`)
-    got = shape(); assert got[:-1] == was and got[-1][0] == 'note' and got[-1][1].startswith('n:left'), got      # (its key names the turn it closes)
+    # ...in the same order, and nothing under it: a session that ran its turns and closed reads done, never as one that left
+    got = shape(); assert got == was, got
 
 
 def test_a_held_step_he_asks_the_coding_agent_about_greys_in_place_and_is_held_anew_when_run_again(world, monkeypatch):

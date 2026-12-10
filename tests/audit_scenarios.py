@@ -483,7 +483,7 @@ def broken(r: Run) -> list:
             seen.setdefault(line, k)
     # (iii) a card stands in the turn that raised it, from its first answer on, and never moves
     # ...BUT A RUN IS ONE TURN'S WORK (conversation.items, the owner 2026-11-13): a turn Taskuary woke with no line of his between - a press's
-    # outcome handed back (general.approved, general.failed) - goes on from the one before it, and what still waits stands at the run's end
+    # outcome handed back (general.wake_on_press) - goes on from the one before it, and what still waits stands at the run's end
     last = ss[-1]['cards'] if ss else []
     for c in last:
         turns = [next((x['turn'] for x in s['cards'] if x['id'] == c['id']), None) for s in ss]

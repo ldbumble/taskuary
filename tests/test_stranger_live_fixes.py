@@ -290,6 +290,8 @@ def test_trust_is_a_press_on_a_person_and_starts_their_other_held_task_too(monke
         return t
     a, b = omar('Invoice question'), omar('Contract renewal')
     assert origin.hold(s, a) and origin.hold(s, b)
+    from taskuary import chatlog
+    assert chatlog.settled(10)            # ...each held task's origin written by the pass its mail queued (origin.judge), as before his press
     starts = []; monkeypatch.setattr(server, '_trusted_starts', lambda tid, lifted=True: starts.append(tid) or 'started')
     r = TestClient(server.app).post(f'/api/tasks/{a}/trust')
     assert r.status_code == 200 and r.json()['started'] == 'started', r.text

@@ -278,8 +278,9 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
         if sec:
-            why = pp.wall_of([pp.act('own_skills' if _in(p, _n(skills_folder())) else 'secret', f'{verb} {raw}')])[0]
-            return [], why if any(_in(p, r) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
+            kind = 'own_skills' if _in(p, _n(skills_folder())) else 'secret'
+            return [], Walled(pp.why(kind), _cut(str(raw)), next((r for r in sec if _in(p, r)), ''), verb, pp.way_on(kind),
+                              _under(p, mine + granted(store, tid), sec), known(store, p, cwd))
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
@@ -299,16 +300,29 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     return (out if every else pp.held(out)), ''           # every: what it touches outside, run or not (its tests read the parser so)
 
 
-# A FOLDER THAT ONLY HOLDS A NEVER-PLACE IS WALLED WHOLE, AND SAYS WHAT IN IT IS OPEN (the real loop, 2026-12-09: a search over the folder above
-# the task's checkouts was refused in the words of a read of the sign-ins themselves - "go on with the task from what it holds" - so the agent gave
-# up on code it could have searched one folder down). The rule's why as ever, and the way on that is true of THIS path: the task's folders in it
-class Holds(str):
-    "judge's `never` for a path that holds a never-place: the rule's why, with its own way on (`instead` - gate.instead says it on every road)."
-    def __new__(cls, why, path, verb, opens):
-        o = super().__new__(cls, why)
-        o.instead = (f"{path} holds such a place, so it is not {'written' if verb == 'write' else 'read'} whole. "
-                     + (f"Open in it, each by its own path: {', '.join(opens)}." if opens else 'A folder inside it is taken by its own path.'))
+# A WALLED PATH SAYS WHERE IT LED, AND THE WAY ON TASKUARY KNOWS (a replay, 2026-12-10: a coding agent guessed `..\\..\\..\\repos\\<Repo>` from
+# its scratch folder - inside Taskuary's own home - and was walled seven rounds in the rule's words alone, never told where that led nor where the
+# checkout Taskuary had registered was; the absolute path then read at once). The rule's why stands; its way on (`instead` - gate.instead says
+# it on every road: read, write, shell) is where the path resolved, then the folder Taskuary knows by a name in it - else, for a folder that only
+# holds a kept place (the real loop, 2026-12-09), what in it is open - else the rule's own.
+class Walled(str):
+    "judge's `never` for a path: the rule's why, with this path's own way on (`instead`)."
+    def __new__(cls, why, path, inside, verb, rule, opens, there):
+        o, at_ = super().__new__(cls, why), resolved(os.path.expanduser(path))
+        led = at_ if path.rstrip('\\/') in (at_, at_.replace(os.sep, '/')) else f'{path} resolves to {at_}'
+        o.instead = (f'{led}, inside {inside}. ' if inside else f"{led} holds such a place, so it is not {'written' if verb == 'write' else 'read'} whole. ") + (
+            f'Taskuary knows that place at {there} - {verb} it by that path.' if there else rule if inside
+            else f"Open in it, each by its own path: {', '.join(opens)}." if opens else 'A folder inside it is taken by its own path.')
         return o
+def known(store, p: str, cwd: str = '') -> str:
+    """The absolute path Taskuary knows for walled path `p`, by a folder name in it: a checkout it has registered (by its repository's name or
+    its folder's) or the task's own folder, with the rest of `p` under it - '' where no name in `p` is one."""
+    from . import repochoice
+    names = {os.path.basename(str(r).rstrip('\\/')).lower(): str(r) for r in [*checkouts(store), cwd] if r}
+    names.update({str(k).rsplit('/', 1)[-1].lower(): str(v) for k, v in (repochoice._paths(store).items() if store is not None else ())})
+    parts = [x for x in re.split(r'[\\/]', resolved(os.path.expanduser(str(p)))) if x]
+    return next((os.path.join(names[x.lower()], *parts[i + 1:]) for i, x in enumerate(parts) if x.lower() in names
+                 and not _in(_n(p), _n(names[x.lower()]))), '')
 def _under(p: str, roots: list, nev: list, most: int = 6) -> list:
     "The folders of `roots` inside `p` that are outside every never-place - the outermost of them, in the roots' own order."
     rs = [r for r in dict.fromkeys(roots) if r != p and _in(r, p) and not any(_in(r, n) for n in nev) and os.path.isdir(r)]
@@ -357,7 +371,8 @@ def refused(store, tid, sid, out, write: bool = False, waits: bool = False, cmd:
         if not p or not (hit or os.path.lexists(p)): return {}
     p = resolved(p)
     folder, name = (p, '') if os.path.isdir(p) else (os.path.dirname(p), os.path.basename(p))
-    if (why := sandboxsetup.walled_off(folder)): return shellgate._deny(why)
+    if (why := sandboxsetup.walled_off(folder)):
+        return shellgate._deny(why + (f'. Taskuary knows that place at {k}.' if (k := known(store, p, cwd)) else ''))
     kept = next((w for f, w in sandboxsetup.folders(store).items() if _in(_n(folder), _n(f))), '')
     if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return {}
     return shellgate.check(store, int(tid), sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')], waits=waits)

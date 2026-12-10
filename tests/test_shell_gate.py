@@ -1604,3 +1604,24 @@ def test_a_repo_the_walled_agent_owns_is_checked_and_pushed_as_him(walled_repo, 
     _git(work, 'config', '--local', '--unset', 'credential.helper')
     r = gate.reason(gate.check(s, tid, 'run1', 'git push -u origin fix-export', work))
     assert gate.press_state(r) == 'completed' and _git(bare, 'rev-parse', 'fix-export') == _git(work, 'rev-parse', 'HEAD'), r
+
+
+def test_a_relative_path_walled_in_taskuarys_home_says_where_it_led_and_the_registered_checkout(tmp_path):
+    """A replay (2026-12-10): a coding agent guessed `../../../repos/<repo>` from its scratch folder, which led inside Taskuary's own home, and
+    was walled seven rounds in the rule's words alone; the checkout Taskuary had registered read at once by its absolute path. Every gate's
+    refusal (a file tool's read, a write, a shell line) says where the path resolved and names the checkout it knows by that name."""
+    import json, os
+    from taskuary import config, gate, readgate
+    portal = tmp_path / 'src' / 'portal'; (portal / '.git').mkdir(parents=True)
+    work = config.home() / 'scratch' / 'work' / 'g1'; work.mkdir(parents=True, exist_ok=True)
+    s = MemoryStore(); s.upsert_agent('coding', 'cli', 'claude', json.dumps({'cwd_map': {'northwind/portal': str(portal)}}))
+    tid = s.create_task({'Title': 'Build the pricing page', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    rel = os.path.join('..', '..', '..', 'repos', 'portal', 'web', 'page.tsx')
+    led = str(config.home().resolve() / 'repos' / 'portal' / 'web' / 'page.tsx')
+    for said in (gate.reason(gate.check(s, tid, 'sid-1', paths=[readgate.at(rel, str(work))], cwd=str(work))),
+                 gate.reason(gate.check(s, tid, 'sid-1', paths=[readgate.at(rel, str(work))], cwd=str(work), write=True)),
+                 gate.reason(gate.check(s, tid, 'sid-1', cmd=f'cat {rel}', cwd=str(work)))):
+        assert said.startswith(gate.NOT_RUN_SAID) and pp.why('secret') in said, said
+        assert f'resolves to {led}' in said, f'where the path led is said: {said}'
+        assert str(portal / 'web' / 'page.tsx') in said, f'the checkout Taskuary knows is the way on: {said}'
+    assert gate.check(s, tid, 'sid-1', paths=[str(portal / 'web' / 'page.tsx')], cwd=str(work)) == {}, 'and that path reads'

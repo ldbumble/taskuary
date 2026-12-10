@@ -151,8 +151,6 @@ class TheServer(unittest.TestCase):
         self.assertEqual(agenttools.runs('find_tools', {'query': 'propose', 'run': {'kind': 'email'}}), 'propose')      # ...so a card it raises holds its call
         for a in ({'query': 'person'}, {'query': 'who is this person', 'run': {}}, {'query': 'find_tools', 'run': {}}):
             self.assertEqual(agenttools.aliased('find_tools', a), ('find_tools', a)); self.assertEqual(agenttools.as_called('taskuary', 'find_tools', a), ('find_tools', a))
-        text, err = tool(self.tid, 'find_tools', query='use_repo', run={})            # ...a tool this session is not offered is refused as its own call is
-        self.assertTrue(err and text.startswith(agenttools.NOT_DONE), text)
 
     def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
         """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
@@ -911,12 +909,21 @@ class NewTaskTool(unittest.TestCase):
         got = json.loads(said)
         self.assertFalse(got['ok']); self.assertEqual(len(got['refused']), 2); self.assertNotIn('ONE card', said)
 
+    def test_a_general_task_that_turns_to_code_finds_and_calls_use_repo(self):
+        """A replay (2026-12-10): a task started as a page to build in the owner's checkout was answered "use_repo is not offered on this task" -
+        the repo tools were offered by the task's kind. Nothing is withheld by kind: find_tools hands use_repo whole on a general task, and its
+        call reaches the checkout pick (repochoice.use), the gates deciding what it may touch."""
+        said, err = tool(self.tid, 'find_tools', query='select:use_repo,find_repos')
+        self.assertFalse(err, said); self.assertIn('use_repo', said); self.assertNotIn('not offered', said)
+        self.assertIn('use_repo', {t['name'] for t in rpc(self.tid, 'tools/list').json()['result']['tools']})
+        with mock.patch('taskuary.repochoice.use', return_value={'ok': True, 'repo': 'northwind/portal'}) as used:
+            said, err = tool(self.tid, 'use_repo', path_or_name='northwind/portal', why='the page lives there')
+        self.assertFalse(err, said); self.assertEqual(used.call_args[0][1:3], (self.tid, 'northwind/portal'))
+
     def test_find_tools_names_only_the_tools_this_session_is_offered(self):
         "The owner's own ask has no reply tools: find_tools for a reply named propose_reply anyway, and calling it answered \"unknown tool\"."
         said, err = tool(self.tid, 'find_tools', query='reply to the sender')
         self.assertFalse(err); self.assertNotIn('propose_reply', said); self.assertNotIn('reply_not_needed', said)
-        said, _ = tool(self.tid, 'find_tools', query='pick the git checkout')         # a coding agent's tool, on a general task
-        self.assertNotIn('use_repo', said)
         # ...and a reply asked for anyway, by the review tool or its old name, says who there is not and the way on - and files nothing
         for name, a in (('propose', {'kind': 'reply', 'text': 'x'}), ('propose_reply', {'text': 'x'})):
             r = rpc(self.tid, 'tools/call', {'name': name, 'arguments': a}).json()['result']
@@ -1967,9 +1974,9 @@ _size = lambda ts: len(json.dumps(ts, separators=(',', ':'), ensure_ascii=False)
 
 
 def _roads(store=None, tid=91):
-    "{road: {tool: its schema as listed}} - his own CLI on a general and a coding task, and an AI card's harness."
+    "{road: {tool: its schema as listed}} - his own CLI on any task (none is withheld by its kind), and an AI card's harness."
     mcp = lambda skip: {t['name']: t for t in agenttools.listing(skip, tid, store)}
-    return {'cli general': mcp(agenttools.CODING_TOOLS + ('web_search',)), 'cli coding': mcp(('web_search',)), 'card harness': mcp(agenttools.CODING_TOOLS)}
+    return {'cli': mcp(('web_search',)), 'card harness': mcp(())}
 
 
 def test_every_road_starts_with_the_same_small_core_each_said_in_a_few_lines():
@@ -2035,7 +2042,7 @@ def test_every_road_names_every_connection_and_tool_in_one_short_list_and_what_i
         rest = next(x for x in lines if x.startswith("Taskuary's other tools: ")).split(': ', 1)[1].split(', ')
         assert {'calendar', 'person', 'browser', 'sign_form'} <= set(rest) and not WHOLE & set(rest) and 'run_system' not in rest, road
         assert ('web_search' in rest) is (road == 'card harness'), road               # ...the web through the card, for its harness CLI alone
-        assert ('use_repo' in rest) is (road == 'cli coding'), road
+        assert 'use_repo' in rest and 'find_repos' in rest, road                     # ...on every task: a task that turns to code finds them
         fact = next(x for x in lines if x.startswith('Connected now: '))
         assert 'Company Hub (' in fact and 'handbook_search' in fact and 'Any other service is not connected: the browser reaches its site, or its Connect card' in fact, road
         assert f'Northwind books (corporate systems, connector_id {cid}): quickbooks, ' in fact and 'quickbooks_bill' in fact and 'LinkedIn' not in fact, (road, fact)

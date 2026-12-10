@@ -2157,3 +2157,21 @@ def test_the_agents_words_are_written_once_and_a_step_is_never_its_prose_said_ag
     assert 'text' not in t and 'tail' not in t, 'the turn carries no second copy of its words'
     assert ''.join(said).count('The review is on Gail.') == (road == 'more filed than streamed'), 'what only the answer said is its own row'
     assert all(st.get('k') != 'said' for st in t['steps'][:1]), 'a step is a tool call'
+
+
+# ── ONE PRESS, ONE PASS OF THE WORKER ─────────────────────────────────────────────────────────────────────────────────────────────────────
+from tests.processing.test_presses_count_statements import OWNER, c as _client, desk, home, restarted  # noqa: E402,F401 - the shared home
+
+
+@pytest.mark.parametrize('verb', ['send', 'approve'])
+def test_a_card_press_is_one_pass_of_the_chat_log_worker(desk, monkeypatch, verb):
+    """His press writes its card three times (the claim, the settle, the filing's end): each queued the chat log's worker as it landed, so the
+    worker took the first before the press had committed - judging what was not written yet - and ran again for the rest, reading it all twice."""
+    s, tid, rids, *_ = desk
+    assert chatlog.settled(30)
+    passes, job = [], chatlog._job
+    monkeypatch.setattr(chatlog, '_job', lambda st, t, whole: (passes.append((t, whole)), job(st, t, whole))[1])
+    body = {'verb': 'approve', **({'final_text': 'Hi Erin - the close is done. Alex'} if verb == 'send' else {})}
+    _client.post(f'/api/reviews/{rids[verb]}/decide', headers=OWNER, json=body).raise_for_status()
+    assert chatlog.settled(30)
+    assert [p for p in passes if p[0] == tid] == [(tid, True)], f'one press ran the worker {passes}'

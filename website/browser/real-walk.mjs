@@ -242,7 +242,11 @@ async function startOf(o) {
 }
 async function started(tid, ms = 180000) {      // ...an arrival's agent starts a beat after triage: wait for it to work, or to have said something
   const end = Date.now() + ms;
-  while (Date.now() < end) { const L = await look(tid).catch(() => ({ drawn: false })); if (L.drawn && (L.busy || L.items.some((x) => x.kind !== "his"))) return true; await sleep(1500); }
+  // ...how long he waited for it to start is kept with the opens (the owner, 2026-12-09: "agents start right away no hanging")
+  const t = Date.now(), n = (await look(tid).catch(() => ({ items: [] }))).items?.length || 0;
+  while (Date.now() < end) { const L = await look(tid).catch(() => ({ drawn: false }));
+    if (L.drawn && (L.busy || L.items.slice(n).some((x) => x.kind !== "his"))) { speed.push({ what: "agent start", task: tid, at: t / 1000, ms: Date.now() - t }); return true; }
+    await sleep(250); }
   return false;
 }
 async function editCard(tid, k, text) {
@@ -254,7 +258,8 @@ async function editCard(tid, k, text) {
 }
 async function move(tid, m, ev, L, r) {
   const w = (L.cards || []).filter((c) => c.state === "waiting").at(-1);
-  if (m.do === "say") { const got = await type(tid, m.text); return got === true ? `typed his line` : `his line did not go in: ${got || "no box"}`; }
+  if (m.do === "say") { const got = await type(tid, m.text); if (got === true && !(await started(tid, 60000))) ev.timeouts.push({ ms: 60000, said: "no agent took up his line within a minute" });
+                        return got === true ? `typed his line` : `his line did not go in: ${got || "no box"}`; }
   if (m.do === "arrive") { const x = await push(m.message, "arrive"); return `a message came in from ${m.message.from_name || "someone"}${x.task_id && x.task_id !== tid ? ` - put on task ${x.task_id}, not this one` : ""}`; }
   if (m.do === "own") { await api("/api/fixture/own-reply", { id: `replay-own:${Date.now()}`, channel: m.channel, conversation: m.conversation, source: m.source, subject: m.subject, body: m.body, to: m.to || [] });
                         return "he answered on the thread outside the app"; }

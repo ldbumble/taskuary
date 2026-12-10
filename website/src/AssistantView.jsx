@@ -425,12 +425,10 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // New servers capture the selection from the same snapshot as this pile. FYI batches have a
   // composite selected key, so their first ordered member wears the visible NEXT marker.
   const nextKey = nextMarkerKey(pile);
-  // ...and its task is read now, so Next opens it whole (taskDetail.js, G8) - a rail row under the pointer the same way, below
+  // ...and its task is read ahead first, so Next opens it whole (taskDetail.js, G8), then every row's behind it, in the rail's order: a row
+  // pressed draws from what is held (taskDetail.warmTasks) - one road, once what the screen itself asked is back
   const nextTid = items.find((i) => i.key === nextKey)?.tid || 0;
-  // ...again whenever the rail is drawn anew: a write in between let the held read go (taskDetail.js), and it is read once more here
-  useEffect(() => { if (nextTid) prefetchTask(api, nextTid, true); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and every row's, behind it, in the rail's order: a row pressed draws from what is held (taskDetail.warmTasks)
-  useEffect(() => { warmTasks(items.filter((i) => !i.settling).map((i) => i.tid)); }, [displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { warmTasks([nextTid, ...items.filter((i) => !i.settling).map((i) => i.tid)]); }, [nextTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the ranked tail, when a connector is in bulk mode ───────────────────────────────────────
   // The server says WHICH row wears the pill and how many wait behind it; on an install that ranks
@@ -1857,7 +1855,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // The tab becoming active is a full read, the live listener off until then. After it the rail and the chat are read when a write says so
   // (feed-changed, task-changed, chat-changed - and hello, the socket back or the window shown again). The one change no write announces is a
   // Later coming due, read at its moment (funnelPile.nextBack): a tick read the chat every 30 s and the rail every five minutes for it
-  useEffect(() => { if (active && document.visibilityState !== "hidden") loadPile(false); }, [active, loadPile]);
+  // ...AT MOUNT THE CHAT IS loadState's READ, asked beside the rail's: the rail's read asked it a second time, waiting for the rail first
+  const cameUp = useRef(false);
+  useEffect(() => { const again = cameUp.current; cameUp.current = true; if (active && document.visibilityState !== "hidden") loadPile(false, again); }, [active, loadPile]);
   const backDue = nextBack(pile?.items);
   useEffect(() => {
     if (!active || !backDue) return undefined;

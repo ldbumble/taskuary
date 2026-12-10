@@ -16,6 +16,7 @@ import { installSecondClick } from "./secondClick.js";
 installSecondClick();
 import { installTextMenu } from "./textMenu.js";
 installTextMenu();
+import { holdLive } from "./live.js";
 
 // a crash that draws no Assistant line still leaves its report ready behind the Help icon
 window.addEventListener("error", (e) => record(e.error || e.message));
@@ -79,6 +80,7 @@ class Boundary extends React.Component {
 
 const unlinked = needsLink(document, typeof localStorage === "undefined" ? null : localStorage);
 const Unlinked = () => <div style={{ margin: "80px auto", maxWidth: 560, fontFamily: "'IBM Plex Sans', 'Segoe UI', sans-serif", fontSize: 14, color: "var(--tq-secondary, #5e685f)" }}>{UNLINKED_LINE}</div>;
+if (!unlinked) holdLive();   // ...before anything is read: a read begun under the socket is never asked again for its hello (live.js)
 const root = createRoot(document.getElementById("root"));
 root.render(<AppThemeProvider>{unlinked ? <Unlinked /> : <Boundary><TaskHubPage /></Boundary>}</AppThemeProvider>);
 // the token went stale under an open page (unlinked.staleToken): every call would meet 401 from here on

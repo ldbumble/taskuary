@@ -7,7 +7,8 @@
 // the deferred event. A dropped socket reconnects, then sends hello so nothing is missed.
 // While it is down a slow fallback keeps the screen from freezing.
 
-import { mine, stampOf } from "./liveSeq.js";
+import { covers, mine, oldestRead, stampOf } from "./liveSeq.js";
+import { rested } from "./wrote.js";
 
 const DEMO = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_DEMO === "1");
 
@@ -16,6 +17,13 @@ let ws = null;
 let retry = 0;
 let timer = 0;
 let fallback = 0;
+// THE PAGE'S FIRST HELLO IS NEWS ONLY TO A READ OLDER THAN THE SOCKET (the load walk, 2026-12-10: a filled home drawn in 5.7 s, 59 requests).
+// The socket was opened by the first listener to mount and its hello named no stamp, so every listener took it as "everything moved" and
+// asked again what it had read a moment before - the rail, the Assistant's chat, the bell, capabilities, the runs, since - and the rows read
+// ahead were let go. The socket is up before the page reads (main.jsx) and its hello says the newest write as it came up (server
+// live.serve): once the reads on their way are back, a hello stamped no later than the oldest of them (liveSeq.oldestRead) wakes nobody -
+// each began under the socket. A socket that comes BACK is always news: what it missed while down includes wake-ups that carry no stamp
+let greeted = false;
 
 function visible() {
   return typeof document === "undefined" || document.visibilityState !== "hidden";
@@ -61,7 +69,10 @@ export function connect() {
   try { ws = new WebSocket(url()); } catch { schedule(); armFallback(); return; }
   ws.onopen = () => { retry = 0; if (fallback) { clearInterval(fallback); fallback = 0; } };
   ws.onmessage = (e) => {
-    try { fanout(JSON.parse(e.data)); } catch { /* a non-JSON frame is not one of ours */ }
+    let ev; try { ev = JSON.parse(e.data); } catch { return; /* a non-JSON frame is not one of ours */ }
+    if (ev.type !== "hello" || greeted) return fanout(ev);
+    greeted = true;
+    rested(() => { if (!covers(oldestRead(), { seq: stampOf(ev) })) fanout(ev); });
   };
   ws.onclose = () => { ws = null; schedule(); armFallback(); };
   ws.onerror = () => { try { ws.close(); } catch { /* already gone */ } };
@@ -161,7 +172,7 @@ export function __testReset() {
     ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.onopen = null;
     try { ws.close(); } catch { /* already gone */ }
   }
-  ws = null;
+  ws = null; greeted = false;
   retry = 0;
   clearTimeout(timer); timer = 0;
   if (fallback) { clearInterval(fallback); fallback = 0; }

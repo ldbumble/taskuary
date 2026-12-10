@@ -200,7 +200,9 @@ async def serve(ws):
     bind(asyncio.get_running_loop())
     attach(ws)
     try:
-        await ws.send_json({'type': 'hello'})
+        # ...and the hello says the newest write there is (seq): a page whose every read began at it missed nothing, and reads nothing again
+        # for it - a hello with no stamp read as "everything moved", and each listener of a page just loaded asked its own read a second time
+        await ws.send_json({'type': 'hello', 'seq': seq()})
         while True:
             await ws.receive_text()
     finally:

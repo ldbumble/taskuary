@@ -22,5 +22,8 @@ export const noteSetup = c => { if (movesSetup(c)) try { window.dispatchEvent(ne
 // named is landed on once nothing is on its way (appLinks.focusPlace) - one move, never one per answer
 let out = 0;
 export const asked = () => { out++; };
-export const answered = () => { out = Math.max(0, out - 1); };
+export const answered = () => { out = Math.max(0, out - 1); if (!out) { const fs = [...rest]; rest.clear(); fs.forEach((f) => f()); } };
 export const reading = () => out > 0;
+// ...and what goes only once it does not (the rail's read-ahead, taskDetail.js): told once, as the last answer lands
+const rest = new Set();
+export const rested = (fn) => { if (out) rest.add(fn); else fn(); };

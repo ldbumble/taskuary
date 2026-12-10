@@ -31,8 +31,9 @@
     <script>
       try {
         const t = localStorage.getItem("taskuary_token");
-        if (t) window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
-          .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        // ...and its stamp is kept: the one read of this load asked before the socket was up (liveSeq.oldestRead)
+        if (t) { window.__tqSeq = null; window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
+          .then((r) => { if (!r.ok) return null; const s = r.headers.get("X-Taskuary-Seq"); if (s) window.__tqSeq = +s; return r.json(); }).catch(() => null); }
       } catch { /* storage disabled: the rail is read as ever */ }
     </script>
     <script type="module" src="/src/main.jsx"></script>

@@ -85,6 +85,8 @@ class LiveSocketTests(unittest.TestCase):
                 live.reset()
         _run(once())
         self.assertEqual(tab.sent[0]['type'], 'hello')
+        # ...stamped with the newest write there is: a page whose reads began there reads nothing again for it (website live.js)
+        self.assertEqual(tab.sent[0].get('seq'), live.seq())
 
     def test_a_write_reaches_the_tab(self):
         tab, s = _Tab(), MemoryStore()

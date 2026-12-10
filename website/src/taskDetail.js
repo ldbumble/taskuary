@@ -1,6 +1,7 @@
 import { noteChat } from "./chatRows.js";
 import { noteStatus, statusOf } from "./railStatus.js";
 import { liveUp, onLive, taskIdsOf } from "./live.js";
+import { reading, rested } from "./wrote.js";
 // SWAP, NEVER CLEAR (the 2026-10-19 UI walk, G8): a task view put on the table mounted empty and asked for its task only then, so
 // between the press and the answer the canvas held a bordered shell with a spinner and the row held a lone Next - 2-9 frames on
 // every Next, rail click and search pick - before the task and its buttons arrived together. The read is asked for EARLIER, where
@@ -127,6 +128,9 @@ let allMoved = 0;
 const pump = () => {
   later = 0; burst = 0;
   if (pumping || !feedApi) return;
+  // ...AND NEVER BESIDE A READ THE SCREEN ASKED FOR (the load walk, 2026-12-10: the first rows were read ahead in the same beat as the rail, the
+  // chat and the bar, each answer 350 ms where alone it is 20): a row nobody pressed is read once nothing he is looking at is on its way
+  if (reading()) return rested(pump);
   const id = want.find((t) => !held.has(t) && !missed.has(t) && !shown.get(t));
   if (!id) return;
   pumping = true;

@@ -83,7 +83,6 @@ MAIL = dict.fromkeys(('sendmail', 'mail', 'mailx', 'mutt', 'msmtp', 'send-mailme
 _TOOLS = frozenset({'git', 'gh', 'glab', 'twine', 'docker', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', *PUBLISH, *MAIL})
 # ...Taskuary's own address as it hands it to a session (terminal.session_env)
 _OWN = re.compile(r'^\$(TASKUARY_URL|\{TASKUARY_URL\})(/|$)')
-_PREFIX = ('&', 'npx', 'command', 'call', 'exec', 'sudo', 'time', 'nohup')
 
 
 
@@ -1129,7 +1128,7 @@ def listens(store, m: dict, url: str) -> None:
 def ran_out(store, m: dict, st: dict) -> None:
     """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it - the call that
     waits for the card hears it as its answer; else one wake, a failure by the press's one road (verdicts.told). His Stop wakes nobody."""
-    from . import general, presswait, proposals
+    from . import presswait, proposals
     p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
     cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}; its whole output is in {log} in this task's files. "

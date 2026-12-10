@@ -250,7 +250,6 @@ def card_site(store, url) -> str:
 # ...AND WHAT A BARE STEP IS FOR IS READ OFF WHAT HE ASKED (walk 25, 2026-11-26: "Post this video on LinkedIn" - LinkedIn connected, and its agent
 # opened linkedin.com and handed him "Sign in to LinkedIn": a step that says nothing of why, so nothing was read in it and it stood). His own
 # words to this task's agent (asked) go to the same reader with the step
-ACT_WANT = {'type': 'object', 'properties': {'writes': {'type': 'boolean'}}, 'required': ['writes']}
 def _reads(store, system: str, user: str, key: str, brain=None, wait: float = None) -> bool:
     "Did the guard model answer `key` true of a step about to be handed to him? No AI, a failure, out of time: False - the step stands."
     from .llm import ask_json, build_llm
@@ -378,11 +377,6 @@ def sends(url: str, seen) -> bool:
     try: u = urlsplit(str(url or ''))
     except ValueError: return True
     return bool(u.query or u.fragment) and _site(url) not in seen
-
-
-def helps(args: list) -> bool:
-    "Does Taskuary's own verb ask only for its usage (`--help`, `-h`)? Never read so of the real program's: whether it then acts is its own."
-    return any(str(t) in ('--help', '-h') for t in args or ())
 
 
 def _find_action(a: list) -> str:

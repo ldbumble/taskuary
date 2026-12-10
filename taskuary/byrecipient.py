@@ -68,14 +68,6 @@ def block(store, to, budget: int = BUDGET) -> str:
     return '\n'.join(out)
 
 
-def keep_instruction(store, rid: int, said: str):
-    """The owner's words for a draft, kept on its review (phase B) - and the second time the same words are said for one person, they
-    are how that person is written to: a STYLE.md "By recipient" line every later draft to them reads (the owner, 2026-10-23: the
-    typed instruction is stored and remembered, the 2nd time a style line, no chips)."""
-    store.add_review_instruction(rid, said)
-    note_instruction(store, rid, said)
-
-
 def instructions(store, to: str = None, domain: str = None, since: str = None) -> list:
     """THE OWNER'S WORDS FOR DRAFTS, kept on each review (review.Instructions): [{rid, tid, mid, to, domain, text, at}], oldest first -
     to whom the reply was going, so the second time the same is said to the same person can become a style line. Narrow by

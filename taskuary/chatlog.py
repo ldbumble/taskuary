@@ -11,7 +11,6 @@ from . import turnend            # ...every closer of a turn's row ends it there
 logger = logging.getLogger(__name__)
 
 KINDS = ('line', 'arrival', 'press', 'note', 'turn', 'step', 'card', 'fail', 'handover')
-TOP = ('line', 'arrival', 'press', 'note', 'turn', 'card', 'fail', 'handover')     # ...a card or a failure with no turn above it stands alone
 INPUTS = ('line', 'arrival', 'press')          # ...what a turn heard: one appended after a turn begun ends that turn's run of steps
 HIS = ('line', 'press')          # ...and of them what moves the chat past a card that waits: only his own acts (proposals.bears, the one rule)
 LIVE = turnend.LIVE
@@ -2130,7 +2129,7 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     `asking` (in the turn that asked), `queue` (the line of cards), `hold`, `letters` (the turn whose letter waits), `idle`
     (why nothing started), and the CLI that runs. `ending`: a turn whose answer is filed while its session lets go -
     what came in under it still waits by the box (came_in writes it at the foot once nothing works)."""
-    from . import card, cardqueue, codingchat, general, origin, outputs, taskstate
+    from . import cardqueue, codingchat, general, origin, outputs, taskstate
     from .conversation import LATER, START_BY_WRITING, came, ep, stamp, _mail
     from .general import WAITING_TYPE
     task = store.get_task(tid) or {'TaskId': tid}

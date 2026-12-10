@@ -347,15 +347,6 @@ def an_earlier_turns(store, rv) -> bool:
     s = left_by(store, rv['ReviewId']) if rv else None
     return bool(s) and s.get('Text') == rv.get('DraftText')
 
-def sent_replies(store, task_id: int, n: int = 6) -> list:
-    "The replies and emails that went out on this task on the owner's Send, newest last: [{review, at, to, text}] - the record's (ledger.py)."
-    from . import ledger
-    from .continuity import sent_to
-    out = []
-    for r in reversed(ledger.rows(store, 'sent', task=int(task_id), limit=n)):
-        rv = ledger.review_of(store, r) or {}
-        out.append({'review': rv.get('ReviewId'), 'at': r['At'], 'to': sent_to(store, rv, r['Subject']), 'text': str(rv.get('FinalText') or rv.get('DraftText') or '')})
-    return out
 
 def _sid_now(store, task_id):
     from . import workerstate as ws

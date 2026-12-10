@@ -10,11 +10,11 @@ STOPPED_AT: dict = {}      # task id -> when his Stop was heard on the turn at w
 _STOP_LOCK = threading.Lock()
 
 
-def file(store, tid: int, sid: str, road: str, reply: str, paths=(), trace=None, *, s=None, worded: bool = False,
+def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *, worded: bool = False,
          none_said: str = '', closing=None, answer: bool = False, t0: float = None, wire: str = '') -> dict:
     """File one turn's end on task `tid` - the same rows whatever `road` ('api', 'acp', 'hook') ran it. THE AGENT'S OWN LOOP RAN THE TURN (the
     owner, 2026-12-09): it ended when its model stopped, its last words are its answer, and nothing here reads whether its job is met or
-    starts another turn. `s`: its session (else by `sid`); `worded`: it asks with the marker; `none_said`: its words where it said none;
+    starts another turn. `worded`: it asks with the marker; `none_said`: its words where it said none;
     `closing`: its close marker's sentence; `answer`: its words are filed as the task's answer (a chat's - a coding road's are its record);
     `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
     -> {end: needs_him|done, filed, cards, reply}: needs_him where a question, a sign-in or a card waits on him - a fact - else done."""

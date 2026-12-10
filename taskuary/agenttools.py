@@ -1101,13 +1101,13 @@ def _waiting(store, tid) -> dict:
     "{review id: its words and envelope} of task `tid`'s cards that wait - what a card call raised or changed is what differs after it."
     return {r['ReviewId']: (r.get('DraftText'), r.get('Deliver')) for r in
             store._rows("SELECT ReviewId, DraftText, Deliver FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))}
-def card_pictures(store, tid, rids) -> tuple:
-    "([(mime, base64)], [what could not come]) - the pictures cards `rids` show: a post's `image`, an email's picture files."
+def card_pictures(store, tid, rids) -> list:
+    "[(mime, base64)] - the pictures cards `rids` show: a post's `image`, an email's picture files."
     import base64
     from pathlib import Path
     from . import outputs
     from .acp import IMAGE_MAX, IMAGE_TYPES
-    files, out, not_sent = [], [], []
+    files, out = [], []
     for rid in rids:
         rv = store.get_review(int(rid)) or {}
         try: p = json.loads(rv.get('DraftText') or '{}') if rv.get('Kind') == 'action' else {}
@@ -1117,21 +1117,18 @@ def card_pictures(store, tid, rids) -> tuple:
         except ValueError: env = {}
         files += [Path(f['path']) for f in env.get('attachments') or [] if isinstance(f, dict) and f.get('path')]
     for f in dict.fromkeys(files):
-        if f.suffix.lower() not in IMAGE_TYPES:
-            if f.suffix.lower() in ('.mp4', '.mov', '.webm'): not_sent.append(f'{f.name} (a video - only a picture comes with this answer)')
-            continue
+        if f.suffix.lower() not in IMAGE_TYPES: continue
         try: data = f.read_bytes()
         except OSError: continue
-        if len(data) > IMAGE_MAX: not_sent.append(f'{f.name} (over {IMAGE_MAX // 1048576} MB)'); continue
-        out.append((IMAGE_TYPES[f.suffix.lower()], base64.b64encode(data).decode('ascii'), f.name))
-    return out, not_sent
+        if len(data) <= IMAGE_MAX: out.append((IMAGE_TYPES[f.suffix.lower()], base64.b64encode(data).decode('ascii')))
+    return out
 def pictured(store, tid, out, was: dict) -> str:
     "A card call's answer in the one shape (raised_says), with the pictures of each card it raised or changed riding on it."
     now = _waiting(store, tid)
-    pics, _ = card_pictures(store, tid, raised := [r for r, v in now.items() if was.get(r) != v])
+    pics = card_pictures(store, tid, raised := [r for r, v in now.items() if was.get(r) != v])
     text = raised_says(store, out, raised)
     if not pics or not isinstance(text, str): return answered(text)
-    o = Pictured(text); o.pictures = tuple((m, b) for m, b, _ in pics)
+    o = Pictured(text); o.pictures = tuple(pics)
     return o
 
 
@@ -1264,7 +1261,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError: got = None
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
     elif makes_good(name): _FAILED.pop((id(store), int(tid)), None)
-    if not acts(name) or not isinstance(out, str): return out
     return out
 
 
@@ -1278,7 +1274,7 @@ ITEMS = {'type': 'array', 'items': {'type': 'object'},
 TOOLS['propose'][2]['properties']['items'] = ITEMS
 TOOLS['propose'][2]['properties']['versions'] = {'type': 'array', 'items': {'type': 'object'},
                                                  'description': "the card's words several ways, [{label, text}]: his press sends only his pick"}
-# ...and on every card a tool raises, the agent's own step after his press (card.raising): that press wakes it only where it names one
+# ...and on every card a tool raises, the agent's own step after his press, kept on its record (card.raising): it decides no wake
 # ...AND THE TO-DO THE CARD DOES (walk 22, 2026-11-25: Codex put `then: "mark to-do ... complete"` on every card, so every Send woke it to tick a
 # box and say it went): the press's record is Taskuary's - it ticks the to-do as the press goes (card.went), and nobody is woken for it
 for _t in TOOLS.values():
@@ -1560,7 +1556,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     """Run one tool for the session on task `tid`. `doors` are the server's own handlers for the acts that have one (tool_run, tick,
     reply, draft, propose), called with the caller's request so their own checks - owns_task, scopes, the send-to-proposal rule -
     are the ones that hold. Raises ValueError for a call the model can correct; the answer is text the model reads."""
-    from . import mailsearch, verdicts
+    from . import mailsearch
     a = fit(name, args)
     if name == 'search_messages':
         hits = mailsearch.search(store, a.get('sender', ''), a.get('subject', ''), a.get('query', ''), a.get('since', ''), a.get('until', ''),

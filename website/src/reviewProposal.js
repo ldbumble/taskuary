@@ -627,7 +627,7 @@ export const heldCard = (reviews) => {
   // ...the agent's retry after it is a card of its own (heldGroups), saying its own outcome (walk 21: one card read "Failed" over a post that went)
   const bad = steps.find((s) => s.state === "failed") || waiting.find((s) => s.error), k = steps.indexOf(bad) + 1;
   // ...the one line that says what went wrong (stepWhy.whyFailed), never a program's traceback (the walk, 2026-11-22: "It failed: Read tq3 in Temp
-  // failed: Traceback (most recent call last):") - its agent hears the whole of it (general.failed)
+  // failed: Traceback (most recent call last):") - its agent hears the whole of it (verdicts.told)
   const why = bad ? whyFailed(bad.error.replace(/^The held step failed:\s*/, "")).replace(/^Why: /, "") : "";
   const pressed = waiting.length ? null : bad ? "failed" : ran.length ? "approved" : "dismissed";
   return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: `Held before it ran - ${whys.join("; ")}.`,

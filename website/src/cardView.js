@@ -115,7 +115,7 @@ export const actState = (row, live = true) => {
   // ...HIS PRESS RUNNING, FROM WHATEVER ROAD IT CAME (card.state_of `pressed`: the phone, another screen, a press a restart made slow): working on
   // its card until it comes to something - never "dismissed" for a press still going
   if (v.state === "pressed") return { done: false, going: true, said: v.words };
-  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent sets up what goes next (general.failed)
+  // ...a press that failed is over: its error is the card's line (ActionCard), and its agent hears it (verdicts.told)
   if (v.state === "failed") return { done: false, failed: true, said: "" };
   // ...ONE TASKUARY SET ASIDE SAYS WHAT SET IT ASIDE, never "dismissed" - he dismissed nothing (walk 30); only his own no is "dismissed"
   const aside = ASIDE.find((a) => v.aside.startsWith(a));

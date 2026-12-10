@@ -29,7 +29,6 @@ import json, re, subprocess
 from loguru import logger
 
 TYPE, EXE = 'agent_desktop', 'agent-desktop'
-DOCS = 'https://github.com/vercel-labs/agent-desktop'
 INSTALL = 'npm install -g agent-desktop'
 # its commands that only LOOK - its grammar, from `agent-desktop --help` (1.0.2). Every other command is judged.
 LOOKS = frozenset('''snapshot find get is screenshot list-surfaces list-apps list-windows list-displays list-notifications wait status

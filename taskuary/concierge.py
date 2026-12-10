@@ -980,8 +980,6 @@ def cannot(item: dict | None, verb: str, store=None) -> str:
     return ''
 
 
-# THE WALK RAN OUT WITH WORK STILL ON ITS WAY (surface): said on the phone; on the desk the Walk button stands in its place
-PENDING = 'Nothing else needs you right now; '
 # ...said of an item that is NOT on the table: the one in front of the owner is open already (_say drops it there)
 OPEN_IT = ' Open it if you want its own buttons.'
 
@@ -2834,14 +2832,6 @@ def warm(store, actor: str = 'owner', wait: bool = False, changed: bool = False)
     if wait: return go()
     threading.Thread(target=go, daemon=True, name='concierge-warm').start()
     return False
-
-
-_NUMBERED = re.compile(r'^\s*(\d+)[.)]\s*(.+?)\s*$', re.M)
-
-def _numbered(text: str, n: int) -> dict:
-    """{1: line, ..., n: line} from a numbered answer - all n of them, or nothing."""
-    got = {int(k): v for k, v in _NUMBERED.findall(text or '') if 1 <= int(k) <= n}
-    return got if len(got) == n else {}
 
 
 def open_day(store, actor: str = 'owner') -> dict:

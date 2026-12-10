@@ -134,11 +134,6 @@ def step(u: dict) -> dict | None:
     return next((r for r in reversed(_waits(u)) if _p(r).get('card') in cards), None)
 
 
-def step_card(u: dict, sp: dict) -> dict:
-    "The row of card `u` that held step `sp` is the next press of: the one he pressed (a set's tab, a card of one)."
-    return next(r for r in u['rows'] if r['ReviewId'] == _p(sp).get('card'))
-
-
 def step_says(sp: dict) -> str:
     "A held step in words, with what its page holds for it to send (browsergate.held_says) - one sentence for his card and for its agent."
     from .browsergate import held_says
@@ -280,10 +275,6 @@ def _drawn_waiting(store, tid: int) -> list:
                  if r['Key'][2:].isdigit()]
     except Exception: return []                       # ...a store with no chat log (MemoryStore): nothing is drawn yet
 def queued(store, tid: int) -> set: return state(store, tid)['queued']
-def _was_drawn(store, tid: int, rid: int) -> bool:
-    "Was card `rid` of task `tid` ever drawn in his chat (chatlog.advance)?"
-    try: return bool(store._one("SELECT 1 AS x FROM chatlog WHERE TaskId=? AND Key=?", (int(tid), f'r:{int(rid)}')))
-    except Exception: return False
 
 
 # ...WHETHER A CARD WAITED BEHIND ANOTHER IS KEPT AS IT HAPPENS (chatlog.advance writes it the first time it finds the card queued): told after

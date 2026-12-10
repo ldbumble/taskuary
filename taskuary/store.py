@@ -3322,7 +3322,6 @@ class SQLiteStore:
                 events.arrived(self, mid)
             self._poke('feed-changed', message_id=mid)
         return mid
-    def get_message(self, mid): return self._one('SELECT * FROM message WHERE MessageId=?', (mid,))
     def message_by_external(self, external_id):
         return self._one('SELECT * FROM message WHERE ExternalId=? ORDER BY MessageId DESC LIMIT 1', (external_id,))
     def last_version(self, base):
@@ -6011,8 +6010,6 @@ class SQLiteStore:
     def audit_since(self, since, limit=400) -> list:
         return self._rows('SELECT EntityType, EntityId, Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE CreatedAt>=? '
                           'ORDER BY Id DESC LIMIT ?', (since, limit))
-    def running_runs(self) -> list:
-        return self._rows("SELECT RunId, TaskId, AgentName, StartedAt FROM run WHERE Status='running' ORDER BY RunId DESC")
     def failures_since(self, since) -> dict:
         """Every place a failure is written down, from `since`: agent runs, report runs, drafts, triage, operations."""
         q = lambda sql: self._rows(sql, (since,))
@@ -6630,9 +6627,9 @@ class SQLiteStore:
     def set_review_next_step(self, rid, then):
         "The agent's own step after his press on review `rid` (card.raising), None for none."
         self._exec('UPDATE review SET NextStep=? WHERE ReviewId=?', (then or None, rid))
-    def set_review_found(self, rid, found=None, sources=None):
-        "What its agent found before it raised review `rid`'s card (card.raising): the agent's words above it - and what its claims rest on."
-        self._exec('UPDATE review SET Found=COALESCE(?, Found), Sources=COALESCE(?, Sources) WHERE ReviewId=?', (found, sources, rid))
+    def set_review_sources(self, rid, sources):
+        "What the claims on review `rid`'s card rest on (card.raising)."
+        self._exec('UPDATE review SET Sources=? WHERE ReviewId=?', (sources, rid))
     def review_act_failed(self, rid, error, by, retry: bool = False):
         """An act's press that failed: kept on the review, which still waits - with who pressed and when, as a failed send keeps them
         (finish_review_delivery). `retry`: its card offers Try again (ActRetry 1) - once: tried again it is 2, and the try that fails too is over."""

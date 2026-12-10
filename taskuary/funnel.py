@@ -603,11 +603,6 @@ def run_failed(store, tid, live_too: bool = False, st=None) -> dict | None:
     return failure(last.get('Text'), tid)
 
 
-def failure_of(ev: dict, tid=None) -> dict:
-    "A `failed` worker event in plain words: {sentence, fix} - the one reading run_failed and the chat's failed turn share."
-    return failure((ev or {}).get('Text'), tid)
-
-
 def failure(text, tid=None) -> dict:
     "{sentence, fix} of a run's failure, from the words it failed with - what run_failed says, and what a failed turn keeps (general.file_turn)."
     from .failures import classify
@@ -1481,7 +1476,6 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
 # `fyi_tail`, the few fields the page COUNTS by (its headings, the day's opener, "in today", the channel picker), one short
 # list per row. A plain FYI row is one in the fyi lane and band with nothing else about it - the row on the table, the
 # walk's next pick and its batch are always sent whole, wherever they sit.
-FYI_PAGE = 50
 TAIL_FIELDS = ('key', 'kind', 'title', 'who', 'agent', 'shows_who', 'ref', 'tid', 'when', 'category', 'status', 'channel')
 
 

@@ -727,7 +727,7 @@ def raising(store, tid, then, todo=None, sources=None):
     with chatlog.filing(store, tid):
         yield
         now = _standing(store, tid)
-        for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_found(rid, sources=json.dumps(sources))
+        for rid in [k for k, v in now[0].items() if was[0].get(k) != v] if sources else (): store.set_review_sources(rid, json.dumps(sources))
     then = ' '.join(str(then or '').split())[:300]
     todo = next((i['id'] for i in store.task_checklist(int(tid)) if str(todo or '').strip().strip('[]') == i['id']), None)
     for rid in [k for k, v in now[0].items() if was[0].get(k) != v]:

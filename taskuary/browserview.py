@@ -151,10 +151,6 @@ def port_file(session: str) -> Path:
     "Where a session's DevTools port is kept for the gate's launcher: in Taskuary's own folder, which no agent reads (readgate's never)."
     from . import config
     return config.home() / 'browser-ports' / re.sub(r'[^\w.-]', '_', str(session))
-def kept_cdp(session: str) -> dict:
-    "The launcher's: {AGENT_BROWSER_CDP: port} for the session named `session`, as the server chose it - {} where none was."
-    try: return {'AGENT_BROWSER_CDP': str(int(port_file(session).read_text(encoding='utf-8').strip()))} if session else {}
-    except (OSError, ValueError): return {}
 # ...AND IT STANDS IN THE TASK'S FOLDER (walk 19: `agent-browser screenshot proton-signup.png` saved into the folder the SERVER was started
 # in - the daemon resolves a relative path against its own working folder, and it took the server's). The task's outputs folder, where what
 # the agent makes is shown; a session no task names, Taskuary's scratch - never wherever Taskuary was started
@@ -1817,10 +1813,6 @@ def how() -> str:
 SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser` with act signup - Taskuary makes a strong password, types it, keeps it "
                "with the owner's saved sign-ins, sends the form and prints what the site answered; an account counts only where that says you are "
                "signed in. A code the site emails is typed by Taskuary. ")
-SIGNIN_LINE = ("A SIGN-IN needs no password of yours: hand_over with its `site`, on its sign-in page in this browser, has Taskuary sign in with "
-               "what it keeps, else the owner. A password, or where one is kept, is not asked of him here; a sign-in worked from a shell has none. "
-               # ...AND A SIGN-UP (signin.signup, 2026-11-16): nine forms were handed back for him to type a password into
-               + SIGNUP_LINE)
 
 def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
 

@@ -122,7 +122,7 @@ CUT_ON = '_Cut short when Taskuary restarted._'
 def cut_line(store, tid: int) -> str:
     """The sentence a cut turn ends on: where his lines wait by the box they carry on by themselves (run_kept, waitroom.deliver) - so nothing
     is asked of him. WHERE A CARD OF IT WAITS THERE IS NO LINE (the owner, 2026-12-03: "No line, card just waits" - locked rules 7 and 10:
-    walk 7b drew "Cut short ..." under the waiting card): the card is the way on, and his press wakes its agent (card.unmet)."""
+    walk 7b drew "Cut short ..." under the waiting card): the card is the way on, and his press wakes its agent (verdicts.told)."""
     return '' if waiting_row(store, int(tid)) else CUT_ON if waiting_lines(store, tid) else CUT
 def carried_on(store, tid: int) -> None:
     """A CUT TURN THE SESSION CARRIED ON FROM TELLS HIM TO TYPE NO MORE (walk 38: "type to carry on" stood over the answer the agent gave after
@@ -891,7 +891,6 @@ def went_from_here(store, tid: int):
     # ...each reply's opening words read once (channels._same_words), never again for every message it is held against
     sent = {own_words(str(x.get('FinalText') or x.get('DraftText') or '')) for x in store.sent_replies(task_id=int(tid))}
     return lambda x: by_card(x) or (w := own_words(x.get('OwnText') or x.get('BodyText') or '')) != '' and w in sent
-def _quote(x, n) -> str: return '"' + _cut(' '.join(str(x or '').split()), n) + '"'
 
 # THE OWNER'S HAND-OFF (Hand it to a person, server.handoff) is his send card - the agent's next turn hears it went as every send is heard
 # (the owner, 2026-11-08: it was never told, so it could draft the answer to someone the task had already been handed to)
@@ -1264,7 +1263,7 @@ def reply_line(p: dict) -> str:
 # So a lead paragraph that the newest mail of LEAD_SENDERS different senders also carries is the system's, not the sender's - counted in the
 # owner's own mail, never a phrase list (the owner, 2026-10-28: no hard-coded words). Only ever the lead, and never the whole of a message.
 from .triage import LEAD_SENDERS
-LEAD_SCAN, _LEADS, NL = 3000, {}, chr(10)
+LEAD_SCAN, _LEADS = 3000, {}
 
 
 _HEADS = {'store': None, 'top': None, 'rows': []}      # ...the newest LEAD_SCAN messages' (sender, opening), newest first, as of `top`
@@ -2158,7 +2157,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     # kept back first, then the cut turns are read from what the task already holds (compacted_turns)
     room_for = lambda: len(head) + len(lb) + len('\n\n'.join(turns)) + len(tail) + (COMPACT_CHARS if len(turns) < len(said) else 0)
     while len(turns) > 1 and room_for() > MAX_CONTEXT: turns.pop(0)
-    earlier = compacted_turns(store, tid, said[:len(said) - len(turns)])
+    earlier = compacted_turns(said[:len(said) - len(turns)])
     # ...SAID ONCE (walk 9, 2026-11-23: a reply's ~700-character job rode as the lead and again as the conversation's last line): the words
     # that lead the prompt are not the conversation's last line again
     if ask and (back := len(rows) - 1 - at) < len(turns): del turns[len(turns) - 1 - back]
@@ -2197,7 +2196,7 @@ def _lines_fit(head: str, lines: list, budget: int = COMPACT_CHARS) -> str:
     return head + (f'\n({gone} older not listed)' if gone else '') + ('\n' + '\n'.join(kept) if kept else '')
 
 
-def compacted_turns(store, tid: int, rows) -> str:
+def compacted_turns(rows) -> str:
     """The conversation turns the brief had no room for, compacted: one line each - the owner's words (their asks, their decisions), and
     each answer as the agent gave it. '' with none cut."""
     if not rows: return ''
@@ -3317,7 +3316,7 @@ class GeneralSession(Session):
                     self.store.tag_task(self.task_id, browserview.WANTS, actor='assistant'); self.browser_wanted = True
             except Exception as e: logger.debug(f'could not keep the page of task {self.task_id}: {e}')
         reply, closing = selfclose.chat_marker(reply)
-        got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, paths, self.trace, s=self, none_said=none_said,
+        got = turnend.file(self.store, self.task_id, self.sid, 'api', reply, self.trace, none_said=none_said,
                            worded=getattr(self, 'worded', False), closing=closing, answer=True, t0=t0, wire=self.wire())
         reply = got['reply']
         self.store.audit('task', self.task_id, 'assistant_reply', 'assistant', 'agent',

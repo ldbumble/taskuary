@@ -265,9 +265,14 @@ def test_the_card_tool_raises_one_card_and_nothing_else_runs_until_his_press(w):
     rows = w.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (w.t,))
     assert len(rows) == 1 and 'line 3' in rows[0]['DraftText'], 'one card, and nothing has been sent'
     assert call({'kind': 'system', 'type': 'sql', 'text': 'DELETE FROM task'})['isError'], 'no other card is its to raise'
-    answer, why = ask(w, CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')))
-    assert answer == gate.REFUSED and 'waits for his press' in why, 'while it waits not even its own folder is written'
+    # ...while it waits not even its own folder is written: the write waits at its own permission (agenttools.in_line), never answered at once
+    from taskuary import acp
+    opts = [{'optionId': 'y', 'kind': 'allow_once'}, {'optionId': 'n', 'kind': 'reject_once'}]
+    permit = gate.answerer({'store': w.s, 'task_id': w.t, 'cli': 'claude', 'cwd': w.sd, 'sid': 'sess-1'})
+    later = permit({'toolCall': CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')), 'options': opts})
+    assert isinstance(later, acp.Later), 'the permission stays open while his card waits'
     verdicts.decide(w.s, rows[0], 'reject')
+    assert later.run(lambda: False) == {'outcome': 'selected', 'optionId': 'n'}, 'asked beside a card he said no to: not run'
     assert ask(w, CALLS['claude-agent-acp']['write'](os.path.join(w.sd, 'fix.py')))[0] == gate.ALLOWED
 
 

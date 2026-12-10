@@ -259,8 +259,8 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
             _update_(store, tid, c, None, {'after': key}); store.cx.commit(); n = cur.lastrowid
             return _poke(store, tid) or n             # ...the card's place changed: the page reads it again
         # ...AND NOTHING NEW WHILE A CARD WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent is answered
-        # that the card waits (agenttools.on_him, gate.tool_call), and what its road reports of them is no step of the chat
+        # NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): every call of its agent waits at
+        # its own call until the card is settled (agenttools.in_line), and what its road reports of them meanwhile is no step of the chat
         elif _card_waits(store, tid): return 0
         else:
             last = _newest_turn(store, tid)

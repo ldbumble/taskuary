@@ -302,8 +302,9 @@ def test_while_a_card_waits_its_agent_waits_and_nothing_it_starts_is_written_or_
     was = _screen(s, tid)
     for i in range(3): chatlog.step(s, tid, 'cl1', f'sub-{i}', {'k': 'tool', 'name': 'Read', 'file': f'vendor-{i}.csv', 'parent': 'task-1'}, state='completed')
     assert _screen(s, tid) == was == ['fold:s:cl1:task-1', f'r:{rid}'] and not chatlog.get(s, tid, 's:cl1:sub-0'), (was, _screen(s, tid))
-    assert agenttools.on_him(s, tid, 'my_task')['rids'] == agenttools.on_him(s, tid, 'show')['rids'] == [rid], 'a read waits; a show waits'
-    assert agenttools.on_him(s, tid, 'propose') is None, 'a second card is kept behind the first (cardqueue), never drawn under it'
+    # ...a read waits; a show waits (agenttools.in_line): with no turn at work here to wait in, each is answered that the card waits
+    assert agenttools.front(s, tid)['rids'] == [rid]
+    for name in ('my_task', 'show'): assert f'rv{rid}' in (said := agenttools.call(s, tid, name, {}, {})) and 'waits for his press' in said, said
 
 
 def test_a_turns_run_is_to_the_last_thing_it_did_never_only_to_its_answer():

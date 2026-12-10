@@ -103,13 +103,13 @@ def rpc(store, tid: int, t: str, m, run) -> dict | None:
         except (oauth.OAuthError, RuntimeError, OSError, ValueError) as e: return no(-32002, f'{name}: {e}')
         except Exception as e: return no(-32002, f'{name} did not list its tools ({str(e)[:200]})')
     if meth != 'tools/call': return no(-32601, f'{meth} is not served here')
-    if (w := agenttools.on_him(store, tid, 'run_system')):
-        return said(agenttools.answer(not_done=f"{p.get('name')} - not done: card {w['id']} ({w['what'] or 'a card'}) waits for his press",
-                                      next='what came of it is the answer of the call that raised it, or comes as your next turn'), True)
     try: connection(store, c['ConnectorId'])            # ...a sign-in that lapsed and would not renew is said with its fix, never made his card
     except oauth.OAuthError as e: return said(agenttools.answer(not_done=f"{p.get('name')} - not run: {e}", next=f'his press of Sign in on its card (Connections -> {name}) signs Taskuary in again'), True)
-    try: r = run({'type': 'mcp', 'connector_id': c['ConnectorId'], 'tool': str(p.get('name') or ''), 'tool_args': p.get('arguments') or {}, 'task_id': tid})
-    except Exception as e: return said(str(getattr(e, 'detail', None) or e), True)              # ...the door's refusal, in its own words
+    # ...ITS PLACE IN THE TASK'S LINE (agenttools.in_line): asked for while a card of its task waits, it waits here until that card is settled
+    with agenttools.in_line(store, tid, agenttools.turn(store, tid), str(p.get('name') or 'the call')) as no:
+        if no: return said(no, True)
+        try: r = run({'type': 'mcp', 'connector_id': c['ConnectorId'], 'tool': str(p.get('name') or ''), 'tool_args': p.get('arguments') or {}, 'task_id': tid})
+        except Exception as e: return said(str(getattr(e, 'detail', None) or e), True)              # ...the door's refusal, in its own words
     r = json.loads(r.body) if hasattr(r, 'body') else r
     if not isinstance(r, dict): return said(str(r))
     if r.get('ok') is False: return said(str(r.get('error') or 'it failed'), True)

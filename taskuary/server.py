@@ -5962,9 +5962,13 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     out = await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
                         hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
     # ...HELD, THE CALL WAITS HERE FOR HIS PRESS (presswait), parked on the permits' threads: his Approve lets it run, his Dismiss is its answer
-    if isinstance(out, dict) and (out.get('wait') or out.get('hold')):
-        bare = {k: v for k, v in out.items() if k not in ('wait', 'hold', 'task')}
-        return await _parked(int(out.get('task') or 0), partial(hooks.pressed, payload, out.get('wait'), out, sid, task), lambda: bare)
+    # ...as does one made while a card of its task waits (`wait_behind`): it is judged once that card is settled, then waits at its own if it is held
+    later = isinstance(out, dict) and out.get('wait_behind')
+    if isinstance(out, dict) and (out.get('wait') or out.get('hold') or later):
+        bare = {k: v for k, v in out.items() if k not in hooks.OURS}
+        go = partial(hooks.behind, payload, sid, task, bool(own), out.get('behind') or ()) if later else partial(hooks.pressed, payload, out.get('wait'), out, sid, task)
+        full = (lambda: hooks.unjudged(payload, sid, task, f'{PARK_MAX} calls of this task already wait for the owner')) if later else (lambda: bare)
+        return await _parked(int(out.get('task') or 0), go, full)
     return out
 
 
@@ -7090,8 +7094,9 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         with slowwhere.here(request.scope, what): return [r for r in map(one, ms) if r is not None]
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
+    # ...and any call made while a card of its task waits: it waits at its own call until that card is settled (agenttools.in_line)
     holds = any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
-                for m in ms if (n := named(m)))
+                for m in ms if (n := named(m))) or any(map(named, ms)) and agenttools.busy(store, task) and agenttools.turn(store, task) is not None
     tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
     try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
     finally:
@@ -9826,14 +9831,17 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # ...A WRITE ASKED THROUGH run_system IS HANDED BACK TO propose'S ROAD (agenttools; the design audit, 2026-11-27): one road to the card, whose
     # rules - its step after the press, its `replaces`, nothing raised under a standing question - hold for it too
     if (body or {}).get('_hand'): return {'ok': True, 'write': p}
-    q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
-    if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
-    store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
     # ...AND A CALL MADE FROM ITS SHELL (curl) WAITS AT ITS CARD AS A TOOL'S DOES (the design review, 2026-12-01): its agent at work in its turn
-    # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
+    # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile; asked for while a card of
+    # its task waits, it takes its place in the task's line first (agenttools.in_line)
     from . import agenttools
-    if (s := agenttools.holder(store, tid, 'run_system')):
-        return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False)), {'ok': True, 'review': q['reviewId']}))
+    s = agenttools.holder(store, tid, 'run_system')
+    with agenttools.in_line(store, tid, s, f'the {t} call', kept=True) as no:
+        if no: raise HTTPException(409, no.words)
+        q = proposals.queue(store, tid, p, 'agent', refused=(miss := []))
+        if not q: raise HTTPException(403, proposals.refusal_line(miss[0] if miss else ''))
+        store.audit('tool', conn['ConnectorId'], 'run_proposed', 'agent', detail={'type': t, 'task': tid, 'review': q['reviewId']})
+        if s: return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False)), {'ok': True, 'review': q['reviewId']}))
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
                         status_code=202)

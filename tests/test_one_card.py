@@ -444,13 +444,13 @@ def test_a_card_his_line_moved_past_while_queued_is_never_drawn_and_its_agent_is
     assert w.waiting() == [] and all(r[2] != 'pending' for r in drawn(w.read())), 'nothing comes up after the chat moved on'
 
 
-def test_the_agent_is_told_its_card_is_queued_never_shown(w):
+def test_a_card_raised_with_no_turn_at_work_is_kept_behind_the_one_that_waits(w):
+    "No call can wait where no turn is at work (a restart, the REST door): the card stands behind the one on his screen, as every card no call waits at."
     from taskuary import cardqueue
     w.post(text='The ledger portal is live.')
     said = w.agent('propose', kind='post', network='linkedin', text='A second post about the portal.')
     b = said['review']
     assert b in cardqueue.queued(w.s, w.tid)
-    assert 'Not on his screen yet' in json.dumps(said) and f'rv{b}' in json.dumps(said), said
     assert 'Queued, NOT on his screen yet' in cardqueue.screen(w.s, w.tid)
 
 
@@ -472,17 +472,28 @@ def test_his_no_on_the_first_brings_the_second_and_one_wake_comes_only_after_the
 
 def test_a_question_asked_while_a_card_waits_waits_too_and_one_card_waits_on_every_surface(w):
     """Locked rule 4: no card waits beside a question, and none is raised under one; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT
-    SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits is answered that the card waits, and raises nothing."""
+    SHOULD WAIT AND NOTHING SHOULD HAPPEN." A question asked while his card waits WAITS AT ITS OWN CALL (the owner, 2026-12-09) and raises
+    nothing until that card is settled: then it is his one card, and its call waits at it."""
+    import threading, time
+    from types import SimpleNamespace
     from tests.contract.test_cards_stay_contract import SRV, c
-    from taskuary import guard
+    from taskuary import general, guard, presswait
     a = w.post()
-    hdr = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}
-    said = c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
-        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}}).json()
-    assert 'waits for his press' in json.dumps(said) and w.waiting() == [a], said
-    assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
-    assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
-    assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
+    hdr, got = {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: guard.task_proof(SRV, w.tid)}, {}
+    ask = lambda: got.update(said=c.post(f'/api/mcp?task={w.tid}', headers=hdr, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+        'name': 'ask_owner', 'arguments': {'questions': [{'question': 'Should the next post name the finance team?'}]}}}).json())
+    sess = SimpleNamespace(sid='run1', alive=True, busy=True, task_id=w.tid, store=w.s)          # ...its turn at work as it asks
+    with mock.patch.dict(term.SESSIONS, {'run1': sess}), mock.patch.object(general, 'waits', lambda st, x: False), mock.patch.object(presswait, 'SETTLE_EVERY', .05):
+        th = threading.Thread(target=ask, daemon=True); th.start(); time.sleep(.8)
+        assert th.is_alive() and not got and w.waiting() == [a], f'the question waits at its call, nothing raised: {got}'
+        assert [r['ReviewId'] for r in w.s.waiting_reviews() if r.get('TaskId') == w.tid] == [a], 'every list of what waits on him: one card'
+        assert w.s.waiting_on_owner(w.tid)['ReviewId'] == a
+        assert [x['rids'] for x in card.waiting(w.s, w.tid, asks=False, trust=False) if x['front']] == [[a]], 'the one in front is the one he sees'
+        assert w.press(a)['ok']
+        end = time.time() + 10
+        while time.time() < end and w.waiting() in ([], [a]): time.sleep(.05)
+        [q] = w.waiting(); assert q != a and th.is_alive(), 'asked once the card was settled: his one card now, its call waiting at it'
+        sess.alive = False; th.join(10)                                    # ...the turn over: the call is let go, the question stands
 
 
 def test_a_restart_keeps_the_queue_in_order_and_shows_nothing_twice(w, tmp_path):

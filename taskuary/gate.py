@@ -311,17 +311,9 @@ def _paths(tc: dict, cwd: str):
     return readgate.listed(ps) if t['name'] in readgate.LIST_TOOLS else ps
 
 
-def _front(store, tid):
-    from .agenttools import front
-    return front(store, tid)
 def tool_call(tc: dict, ctx: dict) -> tuple:
     "(answer, why) for one ACP toolCall. ctx: store, task_id, cli, cwd, sid - a line its CLI asks to run outside its sandbox is judged as any other."
     t, store = tool_of(tc), ctx.get('store')
-    # ...WHILE A CARD WAITS FOR HIS PRESS NOTHING RUNS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING
-    # SHOULD HAPPEN"; locked rule 3): the CLI's own command, edit or outside tool is answered that the card waits - Taskuary's own tools say it
-    # themselves (agenttools.on_him)
-    if not own_tool(t['server'] or '') and store is not None and (c := _front(store, ctx.get('task_id'))):
-        return REFUSED, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press - nothing runs until he settles it"
     if not own_tool(t['server'] or '') and theirs(store, ctx.get('task_id')): return _floor(tc, t, ctx)
     if t['server']:
         raw = _raw(tc)
@@ -428,6 +420,33 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
     from . import acp, presswait, readgate
     def permit(params):
+        """ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): the CLI's own command, edit or outside
+        tool asked for while a card of its task waits waits at this permission until that card is settled, then is decided on its own -
+        Taskuary's own tools take their place themselves (agenttools.call)."""
+        import contextlib
+        from .agenttools import ahead, in_line
+        tc, store, tid = params.get('toolCall') or {}, ctx.get('store'), ctx.get('task_id')
+        t, iid = tool_of(tc), str((params.get('toolCall') or {}).get('toolCallId') or '')
+        if own_tool(t['server'] or '') or store is None or not str(tid or '').isdigit(): return decide(params)
+        what = f"`{t['command'][:200]}`" if t['command'] else t['name'] or 'That step'
+        from .shellgate import same_call
+        own = lambda c: same_call(c, str(ctx.get('sid') or ''), t['command'])        # ...its own standing card, made again: waited AT, not behind
+        def ends(st, out, gone=None):
+            "decide's answer, the line let go once it is given - a wait for his press (Later) run to its end first."
+            if isinstance(out, acp.Later) and gone is None: return acp.Later(lambda gone: ends(st, out, gone))
+            with st: return out.run(gone) if isinstance(out, acp.Later) else out
+        def after(gone, was=()):
+            st = contextlib.ExitStack()
+            if (no := st.enter_context(in_line(store, tid, gone, what, own=own, behind=was))):
+                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words)
+            return ends(st, decide(params), gone)
+        st, was = contextlib.ExitStack(), ahead(store, tid, own)
+        if st.enter_context(in_line(store, tid, lambda: False, what, wait=False, own=own)) is None:
+            st.close(); return acp.Later(lambda gone: after(gone, was))
+        try: out = decide(params)
+        except BaseException: st.close(); raise
+        return ends(st, out)
+    def decide(params):
         tc, c = params.get('toolCall') or {}, {**ctx, 'waits': True}
         tok = presswait.RAISED.set(raised := [])
         try: answer, why = tool_call(tc, c)

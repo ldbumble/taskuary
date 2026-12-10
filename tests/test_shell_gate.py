@@ -1076,13 +1076,16 @@ class ReadingOutside(unittest.TestCase):
         os.makedirs(os.path.join(self.work, '.git', 'hooks'))
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)
         call = lambda tool, p: hooks.browser({'tool_name': tool, 'tool_input': {'file_path': p, 'content': 'x'}, 'cwd': self.work})
+        asked = []
         with mock.patch.object(hooks, '_pane', return_value=t):
             for p in ('.git/hooks/pre-commit', '.git/config', '.claude/settings.json', '.mcp.json'):
                 self.assertIn('held this for the owner', gate.reason(call('Write', os.path.join(self.work, p))), p)
+                # ...each its own card, one at a time: a call made while one waits would wait behind it (agenttools.in_line) - his no settles it
+                [r] = self.pending(); asked.append(json.loads(r['DraftText'])); verdicts.decide(self.s, r, 'reject')
             for p in ('src/app.py', 'CLAUDE.md', 'README.md'): self.assertEqual(call('Write', os.path.join(self.work, p)), {}, p)
-        self.assertTrue(all(json.loads(r['DraftText'])['why'] == pp.why('dangerous_system') for r in self.pending()))
+        self.assertTrue(len(asked) == 4 and all(c['why'] == pp.why('dangerous_system') for c in asked))
         hook = readgate._n(os.path.join(self.work, '.git', 'hooks', 'pre-commit'))
-        self.assertTrue(any(hook in json.loads(r['DraftText']).get('reads', []) for r in self.pending()), 'no card names the hook')
+        self.assertTrue(any(hook in c.get('reads', []) for c in asked), 'no card names the hook')
         readgate.grant(self.s, [hook], write=True)                                     # ...his yes: that one file, kept
         self.assertEqual(readgate.judge(self.s, self.tid, [hook], self.work, write=True), ([], ''))
         # ...the shell road: a write into them, and git's own config that runs a program, held - an ordinary git command runs

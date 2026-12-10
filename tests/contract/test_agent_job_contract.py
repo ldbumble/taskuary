@@ -381,9 +381,10 @@ def test_a_send_with_no_then_wakes_nobody_and_never_answers_the_agents_question(
 def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_grows_at_its_foot(w):
     """The owner's live app, 2026-12-02 (Codex): its question asked from a code cell that answered "running" a second later; the model went on -
     commands, a subagent, a video shown and its turn ended - under the question, and the page it showed before stood UNDER the card raised after
-    it. His approved design, 2026-12-02: while a card waits, every call of that turn that draws or does something is told the card waits for his
-    press; its work underneath goes on in the work above the card ("if there are subagents they can keep on working that's fine"); each thing
-    stands at the step it happened, and every read is the read before it with only something new at its foot. His answer reaches it once."""
+    it. While a card waits, every call of that turn WAITS AT ITS OWN CALL (the owner, 2026-12-09: a write is a permission prompt, "it should use
+    whatever the existing harness uses") - a file shown, a card, a read: none is answered "the card waits", none is filed for later, nothing is
+    drawn; once he settles the card each goes on and is decided on its own. Each thing stands at the step it happened, and every read is the
+    read before it with only something new at its foot. His answer reaches it once."""
     from taskuary import chatlog
     chatlog.put(w.s, w.tid, 'turn', 't:1', {'started': time.time()}, state='working')
     def screen():
@@ -406,17 +407,26 @@ def test_a_card_holds_its_agent_where_its_calls_do_not_block_and_the_chat_only_g
     assert seen[-1] == f'r:{ask.rid}', seen
     time.sleep(1.1)
     chatlog.step(w.s, w.tid, 'codex1', 'c-sh1', {'k': 'tool', 'name': 'Bash', 'detail': 'ffmpeg -i frames portal.mp4'}, state='completed'); grows()
-    said, err = w.agent('show', files=[str(outputs.folder(w.tid) / w.picture('second.png'))]); grows()
-    assert said.startswith('Not done') and 'waits for his press' in said and ask.waits(), said
-    said, err = w.agent('end_turn', did='Made the clip.'); grows()          # ...no such tool: a turn ends when its model stops
-    assert err and ask.waits(), said
-    said, err = w.agent('propose', kind='post', network='linkedin', text='The portal is live.'); grows()      # ...a card: kept behind the one that waits
-    assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
-    assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
-    assert w.agent('my_task')[1] is False, 'a read goes on'
-    assert w.answer(ask.rid, 'Yes')['ok']
-    said, _ = ask.answer()
-    assert 'Yes' in said and w.woken == [], 'his answer is the held call\'s, once'
+    got = {}
+    def later(key, name, **args):
+        th = threading.Thread(target=lambda: got.update({key: w.agent(name, **args)}), daemon=True); th.start(); return th
+    with mock.patch.object(presswait, 'SETTLE_EVERY', .05):
+        calls = {'show': later('show', 'show', files=[str(outputs.folder(w.tid) / w.picture('second.png'))]), 'read': later('read', 'my_task')}
+        time.sleep(1.0); grows()
+        assert not got and all(t.is_alive() for t in calls.values()) and ask.waits(), f'each call waits at its own call while the card waits: {got}'
+        assert seen[-1] == f'r:{ask.rid}' and [x for x in seen if x.startswith('show:')] == seen[:1], f'nothing new above or under the card: {seen}'
+        assert [r['ReviewId'] for r in w.cards()] == [ask.rid], 'and nothing was filed for later behind it'
+        said, err = w.agent('end_turn', did='Made the clip.')              # ...no such tool: said so at once, never behind the card
+        assert err and ask.waits(), said
+        assert [c['rids'] for c in card.waiting(w.s, w.tid, asks=False, trust=False) if c['front']] == [[ask.rid]], 'the question still waits in front'
+        assert w.answer(ask.rid, 'Yes')['ok']
+        said, _ = ask.answer()
+        assert 'Yes' in said and w.woken == [], 'his answer is the held call\'s, once'
+        # ...and the calls that waited go on, each decided on its own: the file shown at the foot, the read answered
+        for t in calls.values(): t.join(15)
+        assert set(got) == {'show', 'read'} and not got['show'][1] and not got['read'][1], got
+        grows()
+        assert len([x for x in seen if x.startswith('show:')]) == 2 and seen.index(f'r:{ask.rid}') < len(seen) - 1, seen
 
 
 # ── 4. QUESTION: one, standing until he answers ───────────────────────────────────────────────────────────────────────────────────────

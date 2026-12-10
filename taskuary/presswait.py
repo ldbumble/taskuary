@@ -68,6 +68,9 @@ def _on_(at, key, n: int) -> None:
     try: turnend.release(store, tid) if head is None else turnend.hold(store, tid, head)
     except Exception as e:
         from loguru import logger; logger.warning(f'presswait: the hold of task {tid} was not written on its turn - {e}')
+def on(store, tid) -> bool:
+    "Does a call of task `tid` wait now, at its card or behind one? Its turn is then inside a call, whatever its session reads as (agenttools.turn)."
+    with _LOCK: return bool(_ON.get((id(store), int(tid))))
 def _rid(token):
     "The review the card carrying `token` is, and where: ((store, tid), review id) - (None, None) for a token no card was filed with."
     if not (c := _CARD.get(str(token))): return None, None
@@ -165,16 +168,18 @@ def held_keys() -> list:
     return sorted(map(str, _held_now())) + sorted(toks)
 
 
-def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
+def hold(rids, settled, gone=None, timeout: float = None, at=None, on=None) -> bool:
     """Wait while the cards `rids` stand: True once `settled()` says every one of them is, False when the wait ended first (`gone()`: the
     call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for any card no call waits on.
-    `at` (store, task id): the task whose turn is held at them - its row says so while this waits (_on_)."""
+    `at` (store, task id): the task whose turn is held at them - its row says so while this waits (_on_). `on`: the card ahead of a call that
+    raised none (agenttools.in_line: `rids` empty) - its turn's row names it, and its press is still nobody's answer but its own call's."""
     import time
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _LOCK:
         for r in rids: _HELD.setdefault(r, []).append(gone)
-    _on_(at, rids[0] if rids else None, 1)
+    on = rids[0] if rids else on
+    _on_(at, on, 1)
     try:
         timeout = capped(timeout)
         end = None if timeout is None else time.time() + timeout
@@ -186,7 +191,7 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
             STOP.wait(SETTLE_EVERY)
         return True
     finally:
-        _on_(at, rids[0] if rids else None, -1)
+        _on_(at, on, -1)
         with _LOCK:
             for r in rids:
                 if (gs := _HELD.get(r)) and gone in gs: gs.remove(gone)

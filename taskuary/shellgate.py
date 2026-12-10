@@ -591,6 +591,11 @@ def _to(tool: str, argv: list, w: list) -> str:
     return '' if not got else got.pop() if len(got) == 1 else '?'
 
 
+def same_call(card: dict, sid: str, cmd: str) -> bool:
+    "Is `card` (card.waiting's) the standing card of this same command of session `sid`, made again (_pending)? Its call waits AT it, never behind it."
+    try: p = json.loads((card.get('row') or {}).get('DraftText') or '{}')
+    except ValueError: return False
+    return bool(cmd) and isinstance(p, dict) and p.get('action') == 'shell_act' and p.get('sid') == str(sid) and p.get('command') == cmd
 def _pending(store, tid: int, sid: str, cmd: str, reads: list = ()):
     """The standing card of this same call, made again (a retry after a restart) - never one his press is settling now: its answer is given,
     and a second call that took it would wait on it for ever (CI, 2026-12-01: the same command asked again at once after his Approve hung)."""

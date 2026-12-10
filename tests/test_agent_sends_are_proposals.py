@@ -701,7 +701,7 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     chatlog.advance(s, tid)                                                              # ...Reddit on his screen once X was handed
     held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[rd], [x, held], [li]], 'the held step is a row of the X card, behind Reddit'
-    assert 'Not on his screen yet' in cardqueue.behind_says(s, tid, [held]), 'its agent is told it waits, and behind what'
+    assert held in cardqueue.queued(s, tid), 'kept behind the card on his screen'
     s.decide_review(rd, 'rejected', None, 'owner')
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']][0] == [x, held] and held not in cardqueue.queued(s, tid), 'Reddit settled: in front'
     assert browserview.pane(s, tid, 's1', None)['waits'], 'the browser shows the press that waits on him'

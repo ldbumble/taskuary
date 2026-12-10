@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import contextlib, json, re, time
+import contextlib, contextvars, json, re, threading, time
 from pathlib import Path
 from loguru import logger
 
@@ -706,54 +706,148 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         me = a[TYPED] if n == 'run_system' and isinstance(a, dict) and a.get(TYPED) else n
         if n in TOOLS and isinstance(a, dict) and (a.get('help') or 'help' in (a.get('act'), a.get('kind'))):
             return answer(done=f'{me} - {usage(me)}', next=f'call {me} with what you need')
-        if (c := on_him(store, tid, n, a)):
-            return answer(not_done=f"{me} - not done: card {c['id']} ({c['what'] or 'a card'}) waits for his press",
-                          next='what came of it is the answer of the call that raised it, or comes as your next turn')
-        was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
-        from . import presswait
-        holds, tok = holder(store, tid, n), presswait.RAISED.set(raised := [])
-        go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
-        try:
-            try: out = go()
-            except Exception as e:
-                # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
-                # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
-                # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
-                if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
-                if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
-                    raise ValueError(f'{failed(n, e, a)} {said}') from e
-                raised.clear(); out = go()
-            if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
-        finally: presswait.RAISED.reset(tok)
-        if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
-        return answered(out) if was is None else pictured(store, tid, out, was)
+        # ...A CALL MADE WHILE A CARD OF ITS TASK WAITS WAITS AT ITS OWN CALL (in_line), and one that may raise a card is alone in raising it
+        # ...a take-back goes through to the card that waits; with no turn at work a card of its own is kept behind it (cardqueue), as ever
+        takes_back = n == 'withdraw_draft' or isinstance(a, dict) and bool(a.get('withdraw'))
+        kind = TOOLS.get(n, ('',))[0]
+        # ...and a tick, tied to the card that waits (card.tie)
+        # ...and a name that is no tool is answered so at once (no_tool), never behind a card
+        with in_line(store, tid, None if takes_back or n not in TOOLS else turn(store, tid), me, files=kind != 'read', kept=takes_back or kind == 'propose' or n == 'tick' or n not in TOOLS) as no:
+            if no: return no.card if kind == 'propose' else no              # ...a card call answers one object, as when it raises one
+            return _in_line(store, tid, n, a, doors, skip, holder(store, tid, n))
+def _in_line(store, tid, n, a, doors, skip, holds) -> str:
+    "call's own work, its place in its task's line taken (in_line): `holds`, its turn at work - it waits at a card it raises."
+    was =_waiting(store, tid) if TOOLS.get(n, ('',))[0] == 'propose' else None
+    from . import presswait
+    tok = presswait.RAISED.set(raised := [])
+    go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
+    try:
+        try: out = go()
+        except Exception as e:
+            # ...A CALL REFUSED FOR WANT OF HIS STEP, THAT RAISED THE CARD ASKING FOR IT, WAITS AT IT TOO (walk 39: sign_form with no saved
+            # signature raised his Add your signature card and answered at once as refused - the agent wrote under the waiting card): once
+            # he has pressed it the call runs again and answers with what that did; his no is the refusal, with what came of the card
+            if not (holds and raised and (said := wait_for(store, tid, raised, lambda: not getattr(holds, "alive", False))) is not None): raise
+            if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
+                raise ValueError(f'{failed(n, e, a)} {said}') from e
+            raised.clear(); out = go()
+        if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
+    finally: presswait.RAISED.reset(tok)
+    if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
+    return answered(out) if was is None else pictured(store, tid, out, was)
 
 
 # A CALL THAT PUTS SOMETHING TO HIM WAITS FOR HIM (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
 # clear then move on"; "just cards should show where the agent needs the user"): a card raised by the agent's own live session - an email, a
 # post, an act, his step on a page, a question, a click the browser's gate held, a write through run_system - holds that call until every
 # card it raised is settled (presswait.hold), and the call answers with what came of them. Which calls hold is no list: whatever call raised
-# a card holds. So nothing of the agent's is written after a card that waits; a card raised while another waits, by any road, is kept behind
-# it until it is settled (cardqueue.state: every card queues). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
+# a card holds. So nothing of the agent's is written after a card that waits; a call made while another's card waits waits at its own
+# call (in_line), and a card no call raised is kept behind it until it is settled (cardqueue.state). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
-def on_him(store, tid, name: str, args=None):
-    """THE CARD THAT HOLDS TASK `tid`'S AGENT, for a call of `name` - None where none does. WHILE A CARD WAITS FOR HIS PRESS THE AGENT WAITS, AND
-    NOTHING HAPPENS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE
-    WRITTEN ABOVE OR BELOW.. EVER EVER EVER."; locked rule 3): the card in front of the line holds every call - a read, a file shown, a command,
-    a page - which is answered that the card waits and does nothing. Only a call about its cards goes on (ON_CARDS): a card, kept behind the one
-    that waits and drawn at the foot once that is settled (cardqueue.state; locked rule 8: every card queues), a take-back, a tick held at its
-    card, and the turn's end, kept and drawn nothing - a question waits like the rest (locked rule 4: no card waits beside one). On a road whose calls
-    block it is never met - Codex among them, its tools called directly (harness.DIRECT)."""
-    takes_back = isinstance(args, dict) and bool(args.get('withdraw'))       # ...a question taken back is a take-back (ask_owner withdraw)
-    return None if name in ON_CARDS or takes_back or TOOLS.get(name, ('',))[0] == 'propose' else front(store, tid)
 def front(store, tid):
     "The card in front of task `tid`'s line that waits for his press - None where none does."
     if not str(tid or '').isdigit(): return None
     from . import card
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
-# ...the agent's own calls about its cards, which do nothing in the chat while one waits: its end (kept), a take-back, a tick (held at the card
-# it is tied to, done at his press). A question waits like every other call: no card waits beside one (locked rule 4)
-ON_CARDS = ('withdraw_draft', 'tick')
+
+
+# A CALL MADE WHILE A CARD OF ITS TASK WAITS WAITS AT ITS OWN CALL (the owner, 2026-12-09: "it should use whatever the existing harness uses
+# and just add this to it"; a live task: one response proposed a push of five branches AND an issue saying they were created - the push was
+# dismissed, the issue's card, filed behind it, was drawn after and approved). As a CLI's own permission prompt orders its calls: nothing is
+# answered "the card waits", and nothing is filed for later. A call - a read, a command, a card of its own - waits until no card of its task
+# is in front, then is decided on its own; one that may raise a card is alone in doing so (the task's line: check and file are one step), so
+# two cards asked for at once are raised one after the other. A call that waited behind a card he said no to, or whose press failed, is not
+# run: what it asked was asked beside that card (the CLI cancels the calls beside a rejected one). ONE ROAD for every door - Taskuary's tools
+# (call), the REST door, a CLI's own tool through its ACP permission (gate.answerer) or its hook (hooks.browser), a vendor's MCP tool.
+_LINES, _LINES_LOCK = {}, threading.Lock()
+_IN_LINE = contextvars.ContextVar('taskuary_in_line', default=())       # ...the lines this call already stands in: what it calls inside is its own work
+def line(store, tid):
+    "The lock of task `tid`'s line: held by the one call that may raise a card now, from its check to its card settled."
+    with _LINES_LOCK: return _LINES.setdefault((id(store), int(tid)), threading.Lock())
+def turn(store, tid):
+    """The turn of task `tid`'s live session at work (Turn) - None where none is. A session that reads as waiting on him is at rest, nothing of
+    it inside a call - unless a call of its task waits now (presswait.on): then that is why it reads so, and the next call is its turn's too."""
+    if not str(tid or '').isdigit(): return None
+    from . import general, presswait
+    if (s := general._live_of(int(tid))) is None or (mark := general.turn_of(s)) is None: return None
+    if general.waits(store, s) and not presswait.on(store, tid): return None
+    return Turn(s, mark)
+def busy(store, tid) -> bool:
+    "Would a call of task `tid` wait now - a card in front of its line, or another call raising one?"
+    return str(tid or '').isdigit() and (line(store, tid).locked() or front(store, tid) is not None)
+def ahead(store, tid, own=None) -> list:
+    "The cards in front of task `tid`'s line now (their review ids) that a call would wait behind - in_line's `behind`, for a door that waits later."
+    return [r for r in c['rids'] if isinstance(r, int)] if (c := front(store, tid)) and not (own and own(c)) else []
+def _no_of(store, rids) -> str:
+    "Why a call that waited behind the cards `rids` is not run - '' where each of them went, was taken back or still stands."
+    from . import card
+    for r in filter(None, map(store.get_review, sorted(rids))):
+        st = 'failed' if card.press_failed(r) else card.state_of(r)
+        if st == 'failed': return f"the card before it (rv{r['ReviewId']}) was pressed and did not go"
+        if st == 'set_aside' or st == 'done' and r.get('Status') not in ('approved', 'edited', 'sent'): return f"the card before it (rv{r['ReviewId']}) was dismissed by him"
+    return ''
+class NotRun(str):
+    "The answer of a call that left its task's line without running (in_line): `words`, why, for a door with its own answer; `card`, as a card call's one object; `over`, its turn was."
+    def __new__(cls, what, why, over=False, next='call it again if it still applies'):
+        o = super().__new__(cls, answer(not_done=f'{what} - not run: {why}', next=next))
+        o.words, o.over = f'{what} was not run - {why}. Ask again if it still applies.', over
+        o.card = answer(not_done=f'{what} - not run: {why}', next=next, data={})
+        return o
+@contextlib.contextmanager
+def in_line(store, tid, at, what: str = 'the call', files: bool = True, wait: bool = True, own=None, behind=(), kept: bool = False):
+    """THE CALL'S PLACE IN ITS TASK'S LINE: '' once no card of the task is in front - held, where it `files` (may raise a card), with the line
+    its own until it leaves - else its answer, not done, and it does nothing: the card before it ended in his no or a press that failed, or
+    its turn (`at`: a Turn, or its gone()) was over first. No turn at work (`at` None: the REST door with no session, a restart) cannot wait:
+    while a card waits in front its call is answered that the card waits, and does nothing - unless it is `kept` (a card of its own, which
+    stands behind the one that waits as every card no call waits at; a take-back). `wait` False: '' or None at once - None where it would have waited.
+    `own(card)`: is the card in front this very call's, made again (a retry after a restart)? It waits AT that card (its door's own wait), never behind it.
+    `behind`: the cards its door already found ahead of it (ahead), before this wait began on a thread of its own."""
+    from . import presswait
+    from .workerstate import STOP
+    key = (id(store), int(tid)) if str(tid or '').isdigit() else None
+    if key is None or key in _IN_LINE.get(): yield ''; return
+    if at is None:
+        c = None if kept else front(store, tid)
+        yield NotRun(what, f"card {c['id']} ({c['what'] or 'a card'}) waits for his press", next='what comes of his press reaches you as your next turn') if c else ''
+        return
+    gone = at if callable(at) else lambda: not getattr(at, 'alive', False)
+    lk, end, seen, got = line(store, tid), None if presswait.HOLD_MAX is None else time.time() + presswait.HOLD_MAX, set(), False
+    top = lambda: (store._one('SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
+    seen |= {r for r in behind if isinstance(r, int)}
+    above, waited = top(), bool(seen)
+    ahead = lambda: c if (c := front(store, tid)) and not (own and own(c)) else None
+    # ...let go with its card still ahead: its turn over (he stopped it, its session gone) - or a wait that could go on no longer
+    stopped = lambda: NotRun(what, 'its turn ended while a card of the task waited for his press, and nothing was raised', over=True) if STOP.is_set() or gone() \
+        else NotRun(what, 'a card of the task still waits for his press, and nothing was raised')
+    try:
+        while True:
+            while (c := ahead()):
+                if not wait: yield None; return
+                waited, cid = True, c['id']; seen.update(r for r in c['rids'] if isinstance(r, int))
+                on = presswait.land(tid) if cid.startswith('land') else c['rids'][0]
+                if not presswait.hold([], lambda: (ahead() or {}).get('id') != cid, gone=gone, at=(store, int(tid)), on=on): yield stopped(); return
+            # ...a read raises no card and takes no line - it only never runs beside a call that is raising one
+            if not files and not lk.locked(): break
+            if files and (got := lk.acquire(timeout=presswait.SETTLE_EVERY if wait else 0)):
+                if ahead() is None: break
+                lk.release(); got = False; continue
+            if not wait: yield None; return
+            if not files: STOP.wait(presswait.SETTLE_EVERY)
+            waited = True
+            if STOP.is_set() or gone() or end is not None and time.time() > end: yield stopped(); return
+        # ...every card it waited behind, and every one raised on the task while it waited, as each ended
+        if waited:
+            new = {r['ReviewId'] for r in store._rows('SELECT ReviewId FROM review WHERE TaskId=? AND ReviewId>?', (int(tid), above))}
+            if (no := _no_of(store, seen | new)):
+                yield NotRun(what, f'{no}, so nothing was raised or run'); return
+            if gone(): yield stopped(); return
+        # ...a place taken without waiting may be left on another thread (a permission answered off its reader's): nothing is called inside it
+        tok = _IN_LINE.set((*_IN_LINE.get(), key)) if wait else None
+        try: yield ''
+        finally:
+            if tok is not None: _IN_LINE.reset(tok)
+    finally:
+        if got: lk.release()
 HELD_FOR = 7 * 24 * 3600        # seconds a CLI's MCP client lets one call of ours run - his press may come days later
 class Turn:
     """The turn of session `s` a call is made in. `alive` while s lives AND that turn is still at work (general.turn_of): a turn that ended with
@@ -764,12 +858,8 @@ class Turn:
         from . import general
         return bool(getattr(self.s, 'alive', False)) and (self.mark == general.UNTOLD or general.turn_of(self.s) == self.mark)
 def holder(store, tid, name: str):
-    "The turn of task `tid`'s live session at work (Turn), whose call of `name` holds if it raises a card - None for a read, or no turn at work."
-    if TOOLS.get(name, ('',))[0] == 'read' or not str(tid or '').isdigit(): return None
-    from . import general
-    # ...a session at work in its turn: one that reads as waiting on him is at rest - nothing of it is inside a call to hold
-    if (s := general._live_of(int(tid))) is None or general.waits(store, s) or (mark := general.turn_of(s)) is None: return None
-    return Turn(s, mark)
+    "The turn of task `tid`'s live session at work (turn), whose call of `name` holds if it raises a card - None for a read, or no turn at work."
+    return None if TOOLS.get(name, ('',))[0] == 'read' else turn(store, tid)
 def wait_for(store, tid, rids, gone=None) -> str | None:
     """THE ONE WAIT AT A CARD, FOR EVERY ROAD THAT RAISED ONE (an agent's tool here, a hook's or an ACP permission's held click or outside tool):
     what came of the cards `rids` once each is settled - pressed and done or failed, dismissed, set aside, withdrawn - as each card's event
@@ -884,7 +974,10 @@ def held(store, tid, out, raised: list, s):
     # said as it raised it - "Waiting on the owner's press", "Waiting for his press now" - and its agent raised the post again): once a call
     # has waited at a card, what it said before is over, settled or not
     waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
-    if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None and not waited: return out
+    if (said := wait_for(store, tid, cand, gone := lambda: not getattr(s, "alive", False))) is None and not waited:
+        # ...HIS PRESS THAT BEAT THE CALL'S OWN RETURN FROM RAISING IT IS ITS ANSWER ALL THE SAME: what came of the card, never what it said as it raised it
+        if not (his := [r for r in raised if isinstance(r, int) and (store.get_review(r) or {}).get('DecidedBy') == 'owner']): return out
+        said = _came_of(store, tid, his, False, lambda: [], gone)
     # ...and a call of many (`items`) is answered once, each item's own result in it, from its card's record (bulkcard.answer)
     from . import bulkcard
     if said is not None and (many := bulkcard.answer(store, cand)): return _j(many)
@@ -1007,12 +1100,6 @@ def pictured(store, tid, out, was: dict) -> str:
     "A card call's answer (answered), with the pictures of each card it raised or changed riding on it, and its text saying which."
     now = _waiting(store, tid)
     pics, not_sent = card_pictures(store, tid, raised := [r for r, v in now.items() if was.get(r) != v])
-    # ...AND A CARD QUEUED BEHIND THE ONE ON HIS SCREEN IS SAID SO (cardqueue.state: every card queues) - never "shown"
-    from .cardqueue import behind_says
-    if (q := behind_says(store, tid, raised)):
-        try: got = json.loads(out) if isinstance(out, str) else out
-        except ValueError: got = None
-        out = _j({**got, 'queued': q, **({k: f'{got[k]} {q}'} if (k := next((k for k in ('says', 'shown') if got.get(k)), '')) else {'shown': q})}) if isinstance(got, dict) else f'{out} {q}'
     if not (pics or not_sent): return answered(out)
     said = ' '.join([*([f"{', '.join(n for *_, n in pics)}, as the card shows {'it' if len(pics) == 1 else 'them'}, "
                         f"{'comes' if len(pics) == 1 else 'come'} with this answer as {'an image' if len(pics) == 1 else 'images'}."] if pics else []),

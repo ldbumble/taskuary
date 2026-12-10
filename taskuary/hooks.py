@@ -803,15 +803,46 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     step that leaves the machine, deletes outside its folder, reads outside the task's folders or sends through an outside tool is held for
     the owner. Not our pane, not one of those tools: {} at once - the call is Claude's. (A press in the browser or on the desktop is held
     where it runs, gate.main.) `own`: the hook rode in our session's own settings (sid, task, gate_hold)."""
+    import contextlib
     from . import presswait
-    tok = presswait.RAISED.set(raised := [])
-    try: out = _browser(payload, sid, task, own)
-    finally: presswait.RAISED.reset(tok)
-    # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
-    # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
-    # call's answer (pressed); a shell line's own wait carries its token instead
-    if raised and out and not out.get('wait') and (t := _gated(payload, sid, task)) is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
-    return out
+    from .agenttools import ahead, in_line
+    # ...ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): made while a card of its task waits,
+    # it is not judged yet (`behind`: it waits on the permits' threads, behind) - else the line is its own while it is judged and its card filed
+    t, st = _gated(payload, sid, task), contextlib.ExitStack()
+    was = ahead(t.store, t.task_id, _own(payload, t)) if t is not None and getattr(t, 'store', None) else []
+    if t is not None and getattr(t, 'store', None) and st.enter_context(in_line(t.store, t.task_id, _gone(t), wait=False, own=_own(payload, t))) is None:
+        return {'behind': was, 'wait_behind': True, 'task': int(t.task_id)}
+    try:
+        tok = presswait.RAISED.set(raised := [])
+        try: out = _browser(payload, sid, task, own)
+        finally: presswait.RAISED.reset(tok)
+        # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
+        # clear then move on"): a click the browser's gate held, an outside tool that sends - his press does it, once, and what came of it is this
+        # call's answer (pressed); a shell line's own wait carries its token instead
+        if raised and out and not out.get('wait') and t is not None: out = {**out, 'hold': raised[-1], 'task': int(t.task_id)}
+        return out
+    finally: st.close()
+OURS = ('wait', 'hold', 'task', 'behind', 'wait_behind')     # ...what an answer of browser() carries for its own road, never the CLI's to read
+def _gone(t): return lambda: getattr(t, 'alive', True) is False
+def _own(payload, t):
+    "in_line's `own` for this hook's call: the standing card of its same command (shellgate.same_call)."
+    from .shellgate import same_call
+    cmd = str((payload.get('tool_input') or {}).get('command') or '')
+    return lambda c: same_call(c, getattr(t, 'sid', ''), cmd)
+def behind(payload: dict, sid: str = '', task: str = '', own: bool = False, was=()) -> dict:
+    """A call of ours made while a card of its task waited, on the permits' threads: once that card is settled it is judged as any call is
+    (browser) and, held, waits at its own card (pressed) - or is denied, not run, where the card before it ended in his no or a press that
+    failed, or its turn was over first. `was`: the cards browser() found ahead of it."""
+    from . import gate
+    from .agenttools import in_line
+    t = _gated(payload, sid, task)
+    if t is None or not getattr(t, 'store', None): return {}
+    cmd = str((payload.get('tool_input') or {}).get('command') or '')
+    with in_line(t.store, t.task_id, _gone(t), f"`{cmd[:200]}`" if cmd else str(payload.get('tool_name') or 'That step'), own=_own(payload, t), behind=was) as no:
+        if no: return gate.deny(no.words)
+        out = browser(payload, sid, task, own)              # ...the line is this call's already (in_line: what it calls inside is its own)
+        if out and (out.get('wait') or out.get('hold')): return pressed(payload, out.get('wait'), out, sid, task)
+        return out
 def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> dict:
     from . import gate, readgate, shellgate
     tool, inp = str(payload.get('tool_name') or ''), payload.get('tool_input') or {}
@@ -841,7 +872,7 @@ def pressed(payload: dict, token: str, held: dict, sid: str = '', task: str = ''
     stays for his press to run the step later."""
     from . import gate, presswait, readgate
     t = _gated(payload, sid, task)
-    bare = {k: v for k, v in held.items() if k not in ('wait', 'hold', 'task')}
+    bare = {k: v for k, v in held.items() if k not in OURS}
     if held.get('hold'):
         # ...HIS PRESS DID IT (his click, his outside call): what came of it is this call's answer - the CLI never runs it a second time
         from .agenttools import wait_for

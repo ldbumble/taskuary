@@ -302,12 +302,6 @@ def waited(store, tid: int, rid: int) -> bool:
     return bool(store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? LIMIT 1", (int(rid), QUEUED)))
 
 
-def behind_says(store, tid: int, rids) -> str:
-    "Where cards `rids` stand when they are queued behind the head, in one sentence for their agent - '' when none of them is."
-    q = state(store, tid)
-    if not (mine := [r for r in rids if r in q['queued']]) or not (h := head(q)): return ''
-    return (f"Not on his screen yet: {', '.join(f'rv{r}' for r in mine)} waits behind {what(store, h, True)}, which waits for his press; it is "
-            "drawn at the foot of his chat once he has settled that one.")
 def head(q: dict) -> dict | None:
     "The card on his screen that the queue waits on (state `q`): the first that waits for his press and is not queued itself."
     return next((u for u in q['units'] if (u['rids'] == [LAND] or _waits(u)) and not set(u['rids']) & q['queued']), None)

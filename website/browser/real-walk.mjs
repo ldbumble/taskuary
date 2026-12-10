@@ -310,7 +310,7 @@ async function outward(w) {
   return outwardOf(x ? String(x.FinalText || x.DraftText || "") : null);
 }
 async function dismiss(tid, w, ev, r, why) {
-  const b = w.buttons.find((x) => /dismiss|reject|^no$/i.test(x.id) && !x.off);
+  const b = w.buttons.find((x) => /dismiss|reject|drop|^no$/i.test(x.id) && !x.off);
   (ev.diverged ||= []).push({ round: r, said: `${why}: card ${w.key} (${w.kind}) ${b ? "dismissed as not his" : "has no Dismiss - left waiting, nothing pressed"}` });
   if (!b) return null;
   step(`dismiss card ${w.key}: ${why}`); const at = now(), first = await press(tid, w.key, b.id);

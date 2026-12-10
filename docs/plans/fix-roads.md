@@ -17,7 +17,15 @@ Three roads to one service, each with a different slice: connector tools (signed
 - `repochoice.fetch` (use_repo of a repository no folder holds) now uses `sign_in` + `his_git` instead of its own copy.
 - `lone_push` became `lone_git(cmd, verbs)`; `LONE` names clone and fetch too.
 
+## The database road (the gh road, made general)
+- psql / mysql / sqlcmd are a connected database card's `cli` (connectorcatalog.json): the launcher hands the line to `host_run`,
+  which runs it here with the card's fields in that one process's env (`PGPASSWORD`, `MYSQL_PWD`, `SQLCMDPASSWORD`; mysql's host/user
+  in a Taskuary-owned `.my.cnf`, never the password). A provable read (`databases.kind`) runs; anything else is his card.
+
 ## Exactly what security changed
+- Databases: a line naming its own host, conninfo, file or user never gets the card's password (it runs as his own client, judged as
+  before). Through the connection only a provable read runs unpressed: an INSERT, UPDATE or GRANT is his card (rule 9). These clients now
+  ask Taskuary first, so with the server down they fail closed.
 - NEW: git run as him for a walled agent's clone/fetch/ls-remote of a connected host (before: only push). Guarded: only a line that is
   one plain git command with an allow-listed flag set (no `-c`, `--upload-pack`, `--template`, submodules); `protocol.file.allow=never`,
   `fetch.recurseSubmodules=false`, hooks off, `ext::` off; the clone's target and the folder must be in the agent's own reach

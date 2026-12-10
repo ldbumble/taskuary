@@ -1842,6 +1842,7 @@ def _acp_gears(client, profile: dict, name: str, trace):
 
 
 STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/cancel before its process is closed
+NO_GOES_ON = 8                   # nos of ours in a row one prompt goes on past (goes_on) - the owner, 2026-12-10: a loop of nos ends, its last words its answer
 
 
 # A NO OF OURS IS AN ANSWER, NEVER THE END OF THE TURN (the HIPAA walk, 2026-11-21): codex-acp offers Codex's "cancel" as its only reject, so
@@ -1851,7 +1852,8 @@ STOP_GRACE = 2.0                 # seconds a stopped turn has to honour session/
 # would have said on an adapter that goes on. Only his own stop (`stopped`) ends it there
 def goes_on(client, stop, said, told: list, stopped, trace=None) -> tuple:
     "(stop, said) of the turn once every no of ours that cancelled it has been answered by going on, told why."
-    while stop == 'cancelled' and told and not stopped():
+    for _ in range(NO_GOES_ON):
+        if stop != 'cancelled' or stopped() or not told: break
         words, told[:] = '\n\n'.join(t['words'] for t in told), []
         if trace: trace('progress', 'acp', 'a step it asked for was not run - it goes on, told why')
         stop, said = client.prompt(words)

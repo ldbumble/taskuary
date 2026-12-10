@@ -95,6 +95,14 @@ def test_a_no_that_ends_the_agents_turn_is_heard_in_the_same_conversation_and_th
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
 
+def test_a_loop_of_nos_ends_the_turn_after_eight_its_last_words_its_answer():
+    "The owner, 2026-12-10: a bound - eight refusals in a row end the turn, its last words its answer; a loop of nos never runs till his Stop."
+    told, n = [{'words': 'not run'}], [0]
+    def prompt(words):
+        n[0] += 1; told.append({'words': 'not run'}); return 'cancelled', f'try {n[0]}'
+    stop, said = agents.goes_on(SimpleNamespace(prompt=prompt), 'cancelled', 'try 0', told, lambda: False)
+    assert n[0] == 8 and said == 'try 8' and stop == 'cancelled'
+
 def test_a_general_runs_own_updates_are_its_chat_rows_and_its_trace_draws_none_again():
     """ONE ACP RECORD ON BOTH ROADS (the owner, 2026-11-23: adopt the open-source model): a task chat's run over ACP hands the agent's own
     updates in as they come (a trace that takes them - general's `visible.acp`) and the chat's rows are those: its call by the agent's own id,

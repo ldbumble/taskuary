@@ -398,11 +398,12 @@ def engine_failed(name: str, why: str, cmd: str = '', card=None) -> Exception:
     """ONE WAY AN AGENT'S ENGINE THAT WOULD NOT START IS SAID, for every card: a CLI of his own points to its own card on AI CLI agents
     (signed_out_msg); an AI card's harness names THAT card and its Update there, and its task waits for the press (harness.NotReady) - the
     owner, 2026-12-01: "If something doesn't work you go to card to try to reinstall". Its fault is kept until its binary changes."""
-    if card is None: return RuntimeError(signed_out_msg(name, why, cmd))
-    from . import harness
+    from . import cliinstall, failures, harness
+    # ...A CLI OF HIS SIGNED OUT IS AN ENGINE THAT CANNOT START, as a card's is (the burst walk, 2026-12-10: "Failed to authenticate", the task read
+    # "agent stopped" with nothing to press and nothing waiting): its task waits on it, said in one line with its Sign it in, and starts once it answers
+    if card is None: return harness.NotReady(signed_out_msg(name, why, cmd), str(name), str(name), why, failures._fix('Sign it in', 'ai_apps'))
     why = re.sub(r'^\s*session/\w+:\s*', '', str(why or '')).strip()[:160]
     # ...and one too old for the card's settings is said as that - its Update, never a sign-in (harness.MIN)
-    from . import cliinstall
     why = harness.outdated(cliinstall.recipe_for(name), name) or why
     harness.fault(card, why, name)
     return harness.not_ready(_RUN.get()[0], card, why)
@@ -693,7 +694,11 @@ def recheck(store, key: str):
     threading.Thread(target=ask, daemon=True, name=f'cli-recheck-{key}').start()
 
 def record_cli_test(store, key: str, ok: bool):
-    if key: store.set_setting(CLI_TESTS, json.dumps({**cli_tests(store), str(key): bool(ok)}), 'system')
+    if not key: return
+    store.set_setting(CLI_TESTS, json.dumps({**cli_tests(store), str(key): bool(ok)}), 'system')
+    if ok:                                    # ...signed in and answering: what waited on its sign-in starts now (harness.WAITING)
+        from . import harness
+        harness.ready_again(store, str(key))
 
 def answered(store, pick: str):
     """A FAILED TEST IS OVER THE MOMENT THE CLI ANSWERS WORK (the owner, 2026-11-11: "it says codex not claude why?"): the mark was

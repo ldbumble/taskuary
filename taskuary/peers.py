@@ -120,7 +120,26 @@ def _added(store, frm: int, tid: int, text: str) -> dict:
     if store.peer_notes(tid) and not any(t.task_id == tid for t in _cli_sessions()): events.note(store, tid, take(store, tid))
     general.reopen(store, tid, 'agent', 'reopen', {'why': f'work handed over from {task_ref(frm)}'})
     general.to_agent(store, tid, '', 'agent', start=True)
+    if (why := stuck_why(store, tid)):
+        return {'sent': 1, 'to': [task_ref(tid)], 'not_done': f'{task_ref(tid)} has it, but its agent cannot start now: {why}', 'next': 'it starts on it once that is mended'}
     return {'sent': 1, 'to': [task_ref(tid)], 'says': f'Added to {task_ref(tid)}: its agent reads it at its next turn.'}
+
+
+# ...WORK HANDED TO A TASK WHOSE AGENT CANNOT START IS NOT DONE, AND ITS SENDER HEARS SO (the burst walk, 2026-12-10: a task's agent died at start,
+# signed out, and the agent that had handed it the work was never told): its engine's line (harness.WAITING, general.queue_retry), once
+def stuck_why(store, tid: int) -> str:
+    "Why task `tid`'s agent cannot start now - its engine waits on a press (harness.WAITING) - else ''."
+    from . import harness
+    return str((store.get_dispatch(tid) or {}).get('LastError') or 'its AI is not ready') if int(tid) in harness.WAITING else ''
+
+
+def stuck(store, tid: int) -> None:
+    "Each agent that handed task `tid` work (HANDED) is told it is not done, and why - as task `tid` comes to wait on its engine."
+    from . import chatlog
+    if not (why := stuck_why(store, tid)): return
+    for frm in dict.fromkeys(r['FromTask'] for r in store.peer_notes(tid, unread=False) if r.get('Scope') == chatlog.HANDED and r['FromTask'] != tid):
+        try: send(store, tid, task_ref(frm), f'The work you added to {task_ref(tid)} is not done: its agent cannot start - {why}')
+        except Exception as e: logger.warning(f'{task_ref(frm)} was not told that {task_ref(tid)} cannot start: {e}')
 
 
 def framed(rows: list, store=None) -> str:

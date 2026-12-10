@@ -157,15 +157,16 @@ def look_all_soon(store) -> None:
 _FAULT: dict = {}                      # card -> (what it said, the binary it said it of): a binary changed since (an update) is asked again
 _UNREAD: dict = {}                     # card -> what its Codex said of the settings Taskuary wrote for it (row)
 _READ: dict = {}
-WAITING: dict = {}                     # task -> card, for a task queued on its card's harness (NotReady): started when it is ready (ready_again)
+WAITING: dict = {}                     # task -> card (or a CLI of his, by name), for a task queued on its engine (NotReady): started when it is ready (ready_again)
 
 
 class NotReady(RuntimeError):
-    """A card's agent whose harness does not run here now - missing, installing, or failing to start. Its task waits for it (general.queue_retry),
-    never runs on the card's endpoint directly; `fix` opens the card, where its Install / Update is (failures.classify reads it)."""
-    def __init__(self, line: str, cid: int, name: str = '', why: str = ''):
-        super().__init__(line); self.cid, self.why = int(cid), why
-        self.fix = {'label': f'Open {name or "its card"}', 'href': f'#connector={int(cid)}'}
+    """An agent whose engine does not run here now - a card's harness missing, installing or failing to start, or a CLI of his signed out
+    (`cid` its name, agents.engine_failed). Its task waits for it (general.queue_retry), never runs around it; `fix` is the press that mends
+    it - the card's Install / Update, the CLI's sign-in (failures.classify reads it)."""
+    def __init__(self, line: str, cid, name: str = '', why: str = '', fix: dict = None):
+        super().__init__(line); self.cid, self.why = (cid if isinstance(cid, str) else int(cid)), why
+        self.fix = fix or {'label': f'Open {name or "its card"}', 'href': f'#connector={int(cid)}'}
 
 
 def _unreadable(cmd: str, home: Path) -> str:
@@ -280,18 +281,21 @@ def ensure(store, pick):
 
 
 def ready_again(store, name: str):
-    """`name` (codex, opencode) was installed or updated: every task queued on a card whose harness it is (WAITING) is tried now, its fault
-    let go - the press on the card is what it waited for."""
-    if name not in HARNESSES: return
-    for cid in list(_FAULT):
-        try: t, cfg, _ = _cfg(store, cid)
-        except Exception: continue
-        if harness_of(cfg, t) == name: fault(cid)
+    """`name` was installed, updated or signed in again: every task queued on it (WAITING) - a CLI of his by its name, a card whose harness
+    (codex, opencode) it is - is tried now, its fault let go. The press that mended it is what it waited for."""
+    if name in HARNESSES:
+        for cid in list(_FAULT):
+            try: t, cfg, _ = _cfg(store, cid)
+            except Exception: continue
+            if harness_of(cfg, t) == name: fault(cid)
     for tid, cid in list(WAITING.items()):
-        try: t, cfg, _ = _cfg(store, cid)
-        except Exception: continue
-        if harness_of(cfg, t) != name: continue
-        fault(cid); WAITING.pop(tid, None)
+        if cid != name:
+            if isinstance(cid, str) or name not in HARNESSES: continue
+            try: t, cfg, _ = _cfg(store, cid)
+            except Exception: continue
+            if harness_of(cfg, t) != name: continue
+            fault(cid)
+        WAITING.pop(tid, None)
         from . import general
         if (q := store.get_dispatch(tid) or {}).get('Turn') == general.RETRY_TURN:
             from datetime import datetime

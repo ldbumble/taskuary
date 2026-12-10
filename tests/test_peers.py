@@ -233,6 +233,24 @@ class AddToTask(unittest.TestCase):
             self.assertEqual(peers.take(self.s, self.b), '', 'nothing of his agents\' is handed to a task that runs as a stranger\'s')
         self.assertIn('Tell Marcus the 14th works', peers.take(self.s, self.b))          # ...his Trust: the turn it starts reads them
 
+    def test_work_handed_to_a_task_whose_agent_cannot_start_is_answered_not_done_with_why_and_its_sender_is_told(self):
+        """The burst walk, 2026-12-10: a task's agent died at start, signed out, and the agent that had handed it work was never told. Handed
+        while its engine waits, the call is answered not done, with why; handed before, its sender hears it once the task comes to wait."""
+        from taskuary import agents, general, harness
+        self.addCleanup(harness.WAITING.clear)
+        signed_out = agents.engine_failed('claude', 'Failed to authenticate: OAuth session expired', 'claude')
+        with mock.patch('taskuary.general.to_agent'):
+            out = peers.send(self.s, self.a, task_ref(self.b), 'Tell Marcus the 14th works', wake=True)
+        self.assertNotIn('not_done', out)
+        with mock.patch('taskuary.blackboard.drain_later'):
+            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...its start failed: the task waits on the sign-in
+            general.queue_retry(self.s, self.b, signed_out, str(signed_out))         # ...tried again on the clock: told once
+        told = [r['Body'] for r in self.s.peer_notes(self.a)]
+        self.assertEqual(len(told), 1); self.assertIn('is not done', told[0]); self.assertIn("isn't signed in", told[0])
+        with mock.patch('taskuary.general.to_agent'):
+            out = peers.send(self.s, self.a, task_ref(self.b), 'And the venue is booked', wake=True)
+        self.assertIn("cannot start now: claude isn't signed in", out['not_done']); self.assertNotIn('says', out)
+
     def test_a_file_it_may_not_read_adds_nothing(self):
         with self.assertRaises(ValueError): peers.send(self.s, self.a, task_ref(self.b), 'x', ['nowhere.pdf'], wake=True)
         with self.assertRaises(ValueError): peers.send(self.s, self.a, 'all', 'x', wake=True)

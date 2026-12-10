@@ -232,7 +232,7 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     n = 1 if fresh or q.get('Turn') != turn or q.get('State') != 'retrying' else int(q.get('Attempts') or 0) + 1
     # ...A TASK WAITING ON ITS CARD'S HARNESS never stops waiting: its press on the card starts it (harness.ready_again), and its line says so
     if (card := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
-        harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
+        new = int(tid) not in harness.WAITING; harness.WAITING[int(tid)] = card.cid; n = min(n, len(RETRY_WAITS))
     # ...nor one that waits for its wall: tried on the clock, and at once at his Set up (sandboxsetup.ready_again)
     from . import sandboxsetup
     if sandboxsetup.held(e): sandboxsetup.WAITING.add(int(tid)); n = min(n, len(RETRY_WAITS))
@@ -246,6 +246,9 @@ def queue_retry(store, tid: int, e, why: str, fresh: bool = False, soon: bool = 
     store._exec("UPDATE dispatchq SET Turn=?, Attempts=?, LastError=?, NextAt=?, State='retrying' WHERE TaskId=?",
                 (turn, n, why, at.isoformat(sep=' ', timespec='seconds'), tid))
     blackboard.drain_later(store, wait + 0.5)
+    if card and new:
+        from . import peers
+        peers.stuck(store, tid)              # ...an agent that handed it work hears it is not done, and why
     return retry_said(why, None if soon else at, tid)
 def retry_said(why: str, at, tid=None) -> str:
     """One line, every surface: what is wrong and when it is tried again - or, for a task waiting on its AI card's harness (harness.WAITING),
@@ -3150,7 +3153,7 @@ class GeneralSession(Session):
             quiet = stopped or waits or timed is not None or is_dock(self.store.get_task(self.task_id))
             # ...the dock's chat has no queue to wait in: its card's line asks him again once the harness runs (harness.CHAT)
             from . import harness
-            if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady)), None)):
+            if is_dock(self.store.get_task(self.task_id)) and (nr := next((x for x in _chain(e) if isinstance(x, harness.NotReady) and not isinstance(x.cid, str)), None)):
                 said = harness.said(self.store, nr.cid, nr.why, harness.CHAT)
             moved = '' if quiet else self._moved_off(cause)
             down = moved or ('' if quiet else provider_down(cause))

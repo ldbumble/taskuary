@@ -485,6 +485,14 @@ def connection_now(store, r: dict) -> str:
     return f"; his {card.get('title') or a['card']} connection: {st['line']}{fix}"
 
 
+def _result(r) -> str:
+    "What a done act gave back, as its card says it - its link."
+    from .verdicts import in_words
+    try: got = (json.loads(r.get('FinalText') or '{}') or {}).get('result')
+    except (TypeError, ValueError, AttributeError): got = None
+    return in_words(got, 200) if got else ''
+
+
 def _each(u: dict) -> list:
     """A CARD OF MANY AS ITS AGENT IS TOLD IT - NEVER ONE ROW'S FATE FOR ALL (walk 25, 2026-11-26: three posts in one call, one he dismissed, one
     he POSTED and one he never answered, told as "Turned down by him: rv7 + rv8 + rv9"): a set's tabs each alone, a list's rows by what came
@@ -540,3 +548,6 @@ def on_page(store, tid: int) -> list:
 
 
 
+
+
+def _flat(x, n: int = 200) -> str: return ' '.join(str(x or '').split())[:n]

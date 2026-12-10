@@ -36,8 +36,51 @@ def test_his_answers_come_back_as_answered_with_what_he_answered():
     [r] = proposals.asks_waiting(s, tid)
     s.decide_review(r['ReviewId'], 'approved', proposals.receipt(r, None, {'answers': [{'question': 'Which loaf leads the post?', 'answer': 'Rye'}]}), 'owner')
     got = json.loads(agenttools.came(s, [r['ReviewId']], events.render(events.pending(s, tid), fresh=True)))
-    assert got['done'] == f"rv{r['ReviewId']} answered", got
-    assert 'Approved' not in got['came_of_it'] and 'Which loaf leads the post? - Rye' in got['came_of_it'], got
+    assert set(got) == {'done', 'review'} and got['review'] == r['ReviewId'], got
+    assert 'Approved' not in got['done'] and 'Which loaf leads the post? - Rye' in got['done'] and 'Sourdough' not in got['done'], got
+
+
+# ONE SHAPE, AND NOTHING BESIDE IT (the owner's ruling, 2026-12-09: "It says things but doesn't do them. It says duplicate things."): a card
+# call's answer is done / not_done / next beside only its card's id and each item's result - no recap of his screen, no word of when the
+# agent wakes, no advice. A write through run_system is the card propose raises (rule 9), so its answer is this one too
+SHAPE, COACHING = {'done', 'not_done', 'next', 'review', 'results'}, ('his screen', 'you are woken', 'next turn', 'WHAT THE OWNER', 'told you')
+def _shaped(said: str) -> dict:
+    got = json.loads(said)
+    assert set(got) <= SHAPE and (got.get('done') or got.get('not_done')), got
+    assert all(isinstance(got.get(k, ''), str) and len(got.get(k, '')) <= 400 for k in ('done', 'not_done', 'next')), got
+    assert not got.get('not_done') or got.get('next'), f'what was not done says the way on: {got}'
+    assert not [m for m in COACHING if m.casefold() in said.casefold()], said
+    return got
+
+
+def _step(s, tid) -> int:
+    return s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'r',
+                         'DraftText': json.dumps({'action': 'page_step', 'step': 'Press Publish on the rye loaf post'})})
+
+
+def test_every_card_answer_is_done_not_done_next_and_nothing_else():
+    from taskuary import cardqueue
+    s = MemoryStore(); tid = _task(s)
+    # ...a card nobody has pressed is not done: it waits
+    waits = _shaped(agenttools.raised_says(s, {'ok': True, 'review': (a := _step(s, tid)), 'says': 'It stands as its card.', 'shown': 'x'}))
+    assert waits.get('not_done') and not waits.get('done') and waits['review'] == a, waits
+    # ...his yes: what came of it, from its record
+    s.decide_review(a, 'approved', None, 'owner')
+    assert _shaped(agenttools.came(s, [a], events.render(events.pending(s, tid), fresh=True))).get('done')
+    # ...his no, as his
+    s.decide_review(b := _step(s, tid), 'rejected', None, 'owner')
+    no = _shaped(agenttools.came(s, [b], events.render(events.pending(s, tid), fresh=True)))
+    assert no.get('not_done') and not no.get('done') and 'turned it down' in no['not_done'], no
+    # ...a press that failed stays on its card, with why
+    s.review_act_failed(f := _step(s, tid), 'the site answered 500', 'owner')
+    bad = _shaped(agenttools.came(s, [f], ''))
+    assert '500' in bad.get('not_done', '') and not bad.get('done'), bad
+    # ...and the task's cards are listed as data (my_task): id, what, state, result
+    cards = cardqueue.cards(s, tid)
+    assert len(cards) == 3 and all(set(c) <= {'id', 'what', 'state', 'result'} for c in cards), cards
+    assert cards[0]['id'] == f'rv{a}' and cards[0]['state'] == 'done' and cards[-1]['state'] == 'pending' and '500' in cards[-1]['result'], cards
+    said = agenttools._call(s, tid, 'my_task', {}, {})
+    assert f'rv{a}' in said and not [m for m in COACHING if m.casefold() in said.casefold()], said
 
 
 def _mcp(tid, name, args):

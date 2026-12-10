@@ -730,9 +730,10 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 raised.clear(); out = go()
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
         finally: presswait.RAISED.reset(tok)
-        if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it')
-        if holds and (came := held(store, tid, out, raised, holds)) is not out: return came      # ...what came of it, and only that
-        return pictured(store, tid, out, was['cards']) if 'cards' in was else answered(out)
+        if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it', data={})
+        # ...what came of the cards it raised, and only that; one that raised none answers as its door did, in the one shape
+        if (said := held(store, tid, out, raised, holds)) is out: said = answered(out, carded(n, a))
+        return pictured(store, tid, said, was['cards']) if 'cards' in was else said
 
 
 # A CALL IS A PERMISSION PROMPT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move
@@ -888,6 +889,9 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
     for ids in given or ():
         if gone: handed_on(store, tid, ids=ids)
         else: events.commit(store, tid, ids=ids)
+class Heard(str):
+    "What a wait at a card heard, in words - with the events it was made of (`rows`) riding beside them."
+    rows = ()
 def _came_of(store, tid, rids, land, said_, gone, came=lambda: []):
     """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now - with
     the messages that `came` in while they waited, entered in the chat under them as they are told."""
@@ -909,63 +913,68 @@ def _came_of(store, tid, rids, land, said_, gone, came=lambda: []):
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
     if (box := GIVEN.get()) is not None: box.append(ids)         # ...told once its door hands it back (delivered)
     else: delivered(store, tid, [ids])
-    return said
+    out = Heard(said); out.rows = rows
+    return out
 def held(store, tid, out, raised: list, s):
-    """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
-    is settled - with what came of each (wait_for) - else `out`."""
+    """THE ANSWER OF A CALL THAT RAISED A CARD (`raised`, as the store filed them - and the standing card a call made again was answered with; an
+    `items` call's, each item's in the order given): what came of each from its record (came), once every one is settled where turn `s` holds
+    the call (wait_for) - else as each stands. `out` itself for a call that raised none."""
     try: got = json.loads(out) if isinstance(out, str) else None
     except ValueError: got = None
-    named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
+    got = got if isinstance(got, dict) else {}
+    per = got.get('results') if isinstance(got.get('results'), list) else None
+    named = [v for v in (got.get('review'), got.get('review_id'), *(per or ())) if isinstance(v, int) and not isinstance(v, bool)]
     if not (cand := list(dict.fromkeys([*raised, *named]))): return out
     # ...ONE ANSWER, ON EVERY RELEASE (the walk, 2026-12-07: a routine's next run greyed the card, the held propose was let go with what it
-    # said as it raised it - "Waiting on the owner's press", "Waiting for his press now" - and its agent raised the post again): once a call
-    # has waited at a card, what it said before is over, settled or not
+    # said as it raised it, and its agent raised the post again): once a call has waited at a card, what it said before is over, settled or not
     waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
-    if (said := wait_for(store, tid, cand, lambda: not getattr(s, "alive", False))) is None and not waited: return out
-    return came(store, cand, said, {k: got[k] for k in ('ok', 'review', 'review_id') if isinstance(got, dict) and k in got})
-def came(store, rids, said: str = None, base: dict = None) -> str:
-    """A HELD CALL'S ONE ANSWER: `done`, each card's state as its record holds it (card.state_of) - a card his press settled read by its verdict,
-    so his no reads "rejected", never "done" (rule 2: his no is told as his own); `came_of_it`, what came of it, said once (`said`: its cards'
-    events, told as the wait heard them). `said` None - its wait over with nothing heard: a card that still stands is said as its record
-    stands now (events.stands); what came of one settled went to its agent by a turn of its own (handed_on: his answer reaches it once,
-    never a second time through a call nobody may read), so the call says only that, and where the record is."""
-    from . import card, events, proposals
-    rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
-    if said is None and not any(card.state_of(r) in ('pending', 'pressed') for r in rows):
-        return _j({**(base or {}), 'done': 'raised - its wait at the card ended before what came of it could be given to this call',
-                   'next': "my_task shows the task's cards and what came of each"})
-    said = events.stands(store, [r['ReviewId'] for r in rows]) if said is None else said
-    # ...A CARD HE NEVER ANSWERED IS NO CALL THAT WENT (the owner, 2026-12-06): its call answered {"ok": true, "done": "rv1 set
-    # aside"} - a finished act by every sign a model reads - with his line folded into "what came of it" as if it were his answer to the card
-    # ...and WHY it was set aside is its record's (the same walk: a card a routine's next run replaced read "set aside as he wrote his line")
-    state = {r['ReviewId']: 'failed' if card.press_failed(r) else card.state_of(r) for r in rows}
-    aside = [r for r in rows if state[r['ReviewId']] == 'set_aside']
-    why = lambda r: 'set aside as he wrote his line' if proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
-    st = lambda r: f'never answered ({why(r)})' if r in aside else (card.settled_as(r) or s if (s := state[r['ReviewId']]) == 'done' else s).replace('_', ' ')
-    done = '; '.join(f"rv{r['ReviewId']} {st(r)}" for r in rows) or 'settled'
-    # ...AND HIS LINE ITSELF, from the transcript (the owner, 2026-12-07: a sign-in hand-off set aside by "just want the list in a new table" was
-    # answered with the card's greying alone - his words rode only on an event that had not come yet - and the agent said again it waited on his
-    # sign-in, nothing on his screen): the line that set it aside is a fact of the answer, never left to timing
-    his = {'he_wrote': w} if aside and (w := his_line(store, rows[0]['TaskId'])) and w not in (said or '') else {}
-    # ...AND A STEP OF HIS ON A PAGE, SET ASIDE, SAYS WHETHER THAT PAGE IS STILL ON HIS SCREEN (browserview.pane - its step waits no more; the owner,
-    # 2026-12-09: his line greyed a sign-in's card, its page left his screen, and the agent went on saying the page waited for him there)
-    from . import browserview
-    page = {'page': b} if any(proposals._action(r) == 'page_step' for r in aside) and (b := browserview.stands(store, rows[0]['TaskId'], ask=None)) else {}
-    if aside: return _j({**(base or {}), 'ok': False, 'not_done': f'{done} - nothing of it went', **his, **page, 'came_of_it': said, 'next': 'what still applies is a new card of yours'})
-    # ...NOR IS ONE THAT STILL STANDS - its call's wait over before his press, which reaches the agent as its next turn - OR ONE WHOSE PRESS FAILED
-    # ("done": "rv1 failed" under "ok": true read as an act that went)
-    if any(x in ('pending', 'pressed') for x in state.values()):
-        return _j({**(base or {}), 'not_done': f'{done} - nothing of it went', 'stands': said, 'next': 'what comes of his press reaches you as your next turn'})
-    # ...AND THE WAY ON AFTER A PRESS THAT FAILED IS ITS CARD'S, AS ITS RECORD STANDS (a replay, 2026-12-09: a post card whose press failed and
-    # stood told its agent "It waits for a press again" and, in the same answer, that what applies is a new card - which it raised, over the
-    # standing one): a card left standing is his to press again (rule 2: it stays on its card); only one settled by its failure is over
-    if 'failed' in state.values():
-        bad = [r for r in rows if state[r['ReviewId']] == 'failed']
-        stand = ', '.join(f"rv{r['ReviewId']}" for r in bad if card.state_of(r) == 'pending')
-        ways = ([f'{stand} stands on his screen with why it did not go, his to press again'] if stand else []) + \
-               (['what still applies is a new card of yours'] if any(card.state_of(r) != 'pending' for r in bad) else [])
-        return _j({**(base or {}), 'ok': False, 'not_done': done, 'came_of_it': said, 'next': '; '.join(ways)})
-    return _j({**(base or {}), 'done': done, 'came_of_it': said})
+    said = wait_for(store, tid, cand, lambda: not getattr(s, "alive", False)) if s else None
+    if said is None and not waited and per is None: return out
+    return came(store, cand, said, {k: v for k, v in got.items() if k in ('batch', 'replaced', 'sent')}, per)
+ONE_FACT, A_VALUE = 400, 80     # ...characters: what `done`, `not_done` and `next` each hold at most; and a value beside them - data, never a sentence
+def _fact(v) -> str:
+    "`v` as one fact of an answer: one line, cut to ONE_FACT."
+    s = foreign(' '.join(str(v or '').split()))
+    return s if len(s) <= ONE_FACT else f'{s[:ONE_FACT - 1]}…'
+def card_came(store, r: dict) -> dict:
+    """WHAT CAME OF CARD ROW `r`, FROM ITS RECORD, IN THE ONE SHAPE: `done` - its card's own sentence (events.fact: what went, to whom, his
+    answers, the words he changed) - only where his press did it; else `not_done`, with whose decision it was (rule 2: his no is told as his
+    own) or why it did not go, and `next`. A card that still stands says so: nothing of it went."""
+    from . import browserview, card, events, proposals
+    rid, st, fact = r['ReviewId'], 'failed' if card.press_failed(r) else card.state_of(r), events.fact(store, r)
+    if st == 'handed' or st == 'done' and card.VERBS.get(r.get('Status')) != 'no':
+        return {'done': _fact(fact or f'rv{rid} {card.settled_as(r)}'), 'review': rid}
+    new = 'what still applies is a new card of yours'
+    if st in ('pending', 'pressed'): what, way = f'rv{rid} waits for his press - nothing of it went', 'what comes of his press reaches you as your next turn'
+    elif st == 'failed': what, way = fact or f'rv{rid} failed', f'rv{rid} stands on his screen with why, his to press again' if card.state_of(r) == 'pending' else new
+    elif st == 'set_aside':
+        # ...AND HIS LINE ITSELF, from the transcript (the owner, 2026-12-07: a sign-in hand-off set aside by his line was answered with the
+        # card's greying alone, and the agent said again it waited on his sign-in), and whether its page is still on his screen (2026-12-09)
+        his = proposals.greyed_by_input(r) and his_line(store, r['TaskId'])
+        page = proposals._action(r) == 'page_step' and browserview.stands(store, r['TaskId'], ask=None)
+        what = (f'rv{rid} never answered - he wrote instead: {his}' if his else f"rv{rid} never answered ({proposals.passed_why(store, r) or 'set aside'}) - nothing of it went") \
+            + (f' {page}' if page else '')
+        way = new
+    else: what, way = fact or f"rv{rid} {st.replace('_', ' ')}", new
+    return {'not_done': _fact(what), 'next': way, 'review': rid}
+def came(store, rids, said: str = None, base: dict = None, per: list = None) -> str:
+    """A HELD CALL'S ONE ANSWER, FROM TASKUARY'S RECORDS: one card's is that card's (card_came); several are `results`, one each - an `items`
+    call's in the order its items were given (`per`: each item's card, or its own answer where it raised none), with how many went. `said`:
+    what its wait heard (_came_of) - what Taskuary said meanwhile is said with it, and mail that came in is named by its id."""
+    rows = {r['ReviewId']: r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r}
+    heard = getattr(said, 'rows', ())
+    more = ' '.join(str(e.get('text') or '') for e in heard if e['kind'] == 'note')
+    mail = [{'id': f"m{e['mid']}", 'from': echo(e.get('who') or e.get('addr') or '', 60)} for e in heard if e['kind'] == 'message' and e.get('mid')]
+    data = {**(base or {}), **({'came_in': mail} if mail else {})}
+    if per is None and len(rows) <= 1:
+        one = card_came(store, next(iter(rows.values()))) if rows else {'done': _fact(said) or 'settled'}
+        k = 'done' if 'done' in one else 'not_done'
+        return _j({**one, k: _fact(f'{one[k]} {more}'), **data})
+    res = [card_came(store, rows[x]) if x in rows else x for x in (per if per is not None else rows)]
+    res = [x if isinstance(x, dict) else {'not_done': f'rv{x} is not on the record', 'next': 'my_task shows the cards of the task'} for x in res]
+    went = sum(1 for x in res if x.get('done'))
+    return _j({**({'done': _fact(f'{went} of {len(res)} done {more}')} if went or not res else {}),
+               **({'not_done': f'{len(res) - went} of {len(res)} not done', 'next': 'each result says its own'} if went < len(res) else {}), 'results': res, **data})
 
 
 # EVERY CALL ANSWERS IN TIME (another owner's machine, 2026-11-29: a browser open stood five minutes with no word until he pressed Stop - "regardless
@@ -1026,25 +1035,22 @@ def card_pictures(store, tid, rids) -> tuple:
         files += [Path(f['path']) for f in env.get('attachments') or [] if isinstance(f, dict) and f.get('path')]
     for f in dict.fromkeys(files):
         if f.suffix.lower() not in IMAGE_TYPES:
-            if f.suffix.lower() in ('.mp4', '.mov', '.webm'): not_sent.append(f'{f.name} (a video - only a picture comes with this answer)')
+            if f.suffix.lower() in ('.mp4', '.mov', '.webm'): not_sent.append(f.name)
             continue
         try: data = f.read_bytes()
         except OSError: continue
-        if len(data) > IMAGE_MAX: not_sent.append(f'{f.name} (over {IMAGE_MAX // 1048576} MB)'); continue
+        if len(data) > IMAGE_MAX: not_sent.append(f.name); continue
         out.append((IMAGE_TYPES[f.suffix.lower()], base64.b64encode(data).decode('ascii'), f.name))
     return out, not_sent
-def pictured(store, tid, out, was: dict) -> str:
-    "A card call's answer (answered), with the pictures of each card it raised or changed riding on it, and its text saying which."
+def pictured(store, tid, out: str, was: dict) -> str:
+    "A card call's answer `out`, with the pictures of each card it raised or changed riding on it, named in it."
     now = _waiting(store, tid)
     pics, not_sent = card_pictures(store, tid, [r for r, v in now.items() if was.get(r) != v])
-    if not (pics or not_sent): return answered(out)
-    said = ' '.join([*([f"{', '.join(n for *_, n in pics)}, as the card shows {'it' if len(pics) == 1 else 'them'}, "
-                        f"{'comes' if len(pics) == 1 else 'come'} with this answer as {'an image' if len(pics) == 1 else 'images'}."] if pics else []),
-                     *([f"Not with this answer: {', '.join(not_sent)}."] if not_sent else [])])
-    try: got = json.loads(out) if isinstance(out, str) else out
+    try: got = json.loads(out)
     except ValueError: got = None
-    text = answered(_j({**got, 'picture': said}) if isinstance(got, dict) else f'{out} {said}')
-    o = Pictured(text); o.pictures = tuple((m, b) for m, b, _ in pics)
+    if not (pics or not_sent) or not isinstance(got, dict): return out
+    o = Pictured(_j({**got, **({'pictures': [n for *_, n in pics]} if pics else {}), **({'not_pictured': not_sent} if not_sent else {})}))
+    o.pictures = tuple((m, b) for m, b, _ in pics)
     return o
 
 
@@ -1225,89 +1231,57 @@ def _many(store, tid: int, name: str, args: dict, doors: dict) -> str:
     if len(items) > 500: raise ValueError(f'{len(items)} items is past what one card holds (500) - split them, or narrow the list')
     key, top = bulkcard.new_key(), (store._one('SELECT MAX(ReviewId) AS m FROM review') or {}).get('m') or 0
     said_top = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
-    refused, went, held, mine, says, roads, tags, came = [], [], [], [], [], [], {}, AS_TYPED.get()
+    res, went, mine, came = [None] * len(items), 0, [], AS_TYPED.get()
     # ...AN ACT WHOSE PRESS NEEDS ITS AGENT AFTER IT IS ITS OWN CARD (cardqueue.needs_agent; the owner's written OK, 2026-12-04): the acts that
-    # finish on the card are filed first - they are the set - and each one his press hands on is filed after them, its own card queued behind
+    # finish on the card are filed first - they are the set - and each one his press hands on is filed after them, its own card
     from . import cardqueue, proposals
     def act(a):
         try: return proposals.post_of(a) if str(a.get('kind') or '').strip().lower() == 'post' else a
         except ValueError: return {}
-    order = sorted(range(len(items)), key=lambda i: cardqueue.needs_agent(store, act({**base, **items[i]})))
-    for i, it in [(i, items[i]) for i in order]:
-        # ...each named as the agent gave it: a post's network by its name ("x: ..."), never "item 2" of a list it never wrote
-        tag = str(it["network"]) if base.get('kind') == 'post' and it.get('network') else f'item {i + 1}'
-        try: out = _call(store, tid, name, {**base, **it}, doors)
+    def no(said: str) -> dict:
+        what, step = steps_of(said)
+        return {'not_done': _fact(what.removeprefix(NOT_DONE)), 'next': _fact(step or f'fix it and call {came or name} again')}
+    for i in sorted(range(len(items)), key=lambda i: cardqueue.needs_agent(store, act({**base, **items[i]}))):
+        it = {**base, **items[i]}
+        try: out = _call(store, tid, name, it, doors)
         # ...its step the call of the tool it came in as - a system's own (AS_TYPED), as that tool's one call is answered
-        except Exception as e:
-            refused.append(f"{tag}: {failed('run_system', e, {k: v for k, v in {**base, **it}.items() if k != 'kind'}) if came else failed(name, e, {**base, **it})}"); continue
-        # ...a door that answers {ok: false, why} filed nothing either: the item was dropped unsaid, and an all-refused run read "ONE card"
+        except Exception as e: res[i] = no(failed('run_system', e, {k: v for k, v in it.items() if k != 'kind'}) if came else failed(name, e, it)); continue
+        # ...a door that answers {ok: false, why} filed nothing either
         try: got = out if isinstance(out, dict) else json.loads(out.body if hasattr(out, 'body') else out)
         except (TypeError, ValueError): got = None
-        if isinstance(got, dict) and got.get('ok') is False:
-            refused.append(f"{tag}: {got.get('why') or got.get('says') or 'refused, with no reason given'}"); continue
-        # ...A ROUTINE'S OWN EMAIL WENT AS IT WAS FILED (slots.routine_sends): counted as sent, and one that did not go said with why - never
-        # "they stand as ONE card" over emails that already left
-        who = str({**base, **it}.get('to') or 'them')
-        if isinstance(got, dict) and got.get('sent'): went.append(who)
-        elif isinstance(got, dict) and got.get('send_error'): held.append(f"{who} ({str(got['send_error']).rstrip(' .')})")
+        got = got if isinstance(got, dict) else {}
+        if got.get('ok') is False: res[i] = no(refusal(str(got.get('why') or got.get('says') or 'refused, with no reason given'), str(got.get('fix') or ''))); continue
         # ...the card EACH item filed, by its own answer - never every card raised on the task meanwhile: a reply drafted for a mail that came
         # in as the items were filed, or the agent's own call beside this one, joined the card and went with its one press
-        if isinstance(got, dict) and isinstance(rid := got.get('review_id', got.get('review')), int):
-            mine.append(rid); tags[rid] = tag
-        # ...and what the files on each say (read_back), once a block: several mails with the same deck answered with no read-back at all
-        if isinstance(got, dict) and got.get('files_say'): says.append(got['files_say'])
-        # ...and HOW EACH ONE'S PRESS GOES, as one card's does (card_roads; walk 35, D9: a set's X tab, not connected, was never said to go up through
-        # the browser at his press, and the agent told him to connect X or post it by hand)
-        if isinstance(got, dict): roads += [r for r in got.get('cards_stand_as') or () if r not in roads]
+        if isinstance(rid := got.get('review_id', got.get('review')), int): res[i] = rid; mine.append(rid)
+        # ...A ROUTINE'S OWN EMAIL WENT AS IT WAS FILED (slots.routine_sends): said as sent - never as a card over an email that already left
+        else: res[i] = {'done': _fact(f"sent to {it.get('to')} at once" if got.get('sent') else got.get('done') or got.get('says') or 'done')}
+        went += bool(got.get('sent'))
     # ...ONE CALL IS ONE CARD, WHATEVER ITS COUNT (the owner, 2026-11-25: "if it's 3 of the same email to different people then it goes in a bulk
     # card because it's one action to multiple people. If separate emails need to be sent they should come one after another ... this is something
-    # the agent should decide which tool to use"): how it calls is its choice - `items` is one act to many, separate calls are separate cards.
-    # A count decided it before (five or more), so the same three emails were one card or three by nothing the agent chose
-    # ...AND A CARD AN ITEM RAISED AGAIN STANDS FOR IT (the same card raised twice is one card): counted as on his screen - only one this call
-    # filed is new, and only new ones are batched
+    # the agent should decide which tool to use"): how it calls is its choice - `items` is one act to many, separate calls are separate cards
     # ...A SET IS RAISED WHOLE OR NOT AT ALL (the owner's live task, 2026-11-29: X and Reddit refused for a picture that was not there, LinkedIn's
     # card stood alone, and after his Post nothing was left of the other two): a refused item takes the set's new cards back before any is drawn
-    # - they stood only inside this call - and the agent is answered with each item's fix, to raise the whole set again
-    if refused and not went:
+    # - they stood only inside this call - and each item's result says its own fix
+    if any(isinstance(x, dict) and x.get('not_done') for x in res) and not went:
         if new := [r for r in mine if r > top]:
-            marks = ','.join('?' * len(new))
-            store._exec(f"DELETE FROM review WHERE TaskId=? AND ReviewId IN ({marks})", (int(tid), *new))
+            store._exec(f"DELETE FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(new))})", (int(tid), *new))
             store._exec("DELETE FROM comment WHERE TaskId=? AND CommentId>? AND ActorType='agent'", (int(tid), said_top))
-        return _j({'ok': False, 'why': f"nothing was raised - {len(refused)} of the {len(items)} in this set {'was' if len(refused) == 1 else 'were'} refused: "
-                                       + ' | '.join(one_line(x) for x in refused),
-                   'fix': f'fix each one named and call {came or name} again with the whole set: it stands as one card', 'refused': refused})
+        whole = {'not_done': 'not raised: a set is raised whole, and another item of it was refused', 'next': f'call {came or name} again with the whole set'}
+        return _j({'ok': False, 'not_done': 'nothing was raised: a set is raised whole, and an item of it was refused',
+                   'next': f'fix each item its result names and call {came or name} again with the whole set',
+                   'results': [whole if isinstance(x, int) else x for x in res]})
+    # ...AND A CARD AN ITEM RAISED AGAIN STANDS FOR IT (the same card raised twice is one card): only one this call filed is new and batched
     stand = [r['ReviewId'] for r in store._rows(f"SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending' AND ReviewId IN ({','.join('?' * len(mine))})",
                                                 (int(tid), *mine))] if mine else []
-    mine = [r for r in stand if r > top]
     if old and stand: _take_back(store, tid, doors, old, stand)
     # ...ONE CALL IS ONE CARD (the owner, 2026-11-26: what the agent raised together stands together - and two calls are never tabs of one card):
     # its rows share a Batch. Many of the SAME act is the list card, one press doing them all; DIFFERENT acts - posts for different networks,
     # each with its own picture - are that one card with a tab each, each pressed by itself (cardqueue.is_set, the one answer)
     # ...only the acts that finish on the card share it; each the agent carries on after his press stands alone, in the order filed
-    alone = [r for r in mine if cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
-    mine = [r for r in mine if r not in alone]
+    mine = [r for r in dict.fromkeys(stand) if r > top and not cardqueue.needs_agent(store, cardqueue._p(store.get_review(r) or {}))]
     if len(mine) > 1: store._exec(f"UPDATE review SET Batch=? WHERE ReviewId IN ({','.join('?' * len(mine))})", (key, *mine))
-    bulk = len(mine) > 1 and not cardqueue.is_set(bulkcard.rows(store, key))
-    n = len(stand) - len(alone)
-    card = ('They stand as ONE card, done by one press.' if bulk
-            else f'ONE card stands of the {k} items given: each wrote that same card, and its words are those of the last item - versions of one '
-                 'thing for him to pick from go in `versions`.' if n == 1 and (k := len(items) - len(refused) - len(alone)) > 1
-            else 'It stands as one card; the rest were refused.' if n == 1 and refused
-            else 'It stands as one card.' if n == 1
-            else f'They stand as one card with a tab each, {n} of them, each done by its own press.')
-    if alone:
-        own = ', then '.join(tags[r] for r in alone)
-        card = ((f"{', '.join(tags[r] for r in mine)}: {card} " if n else '')
-                + f"{own}: {'its' if len(alone) == 1 else 'each'} press goes through the browser, so "
-                + ('it stands as its own card' if len(alone) == 1 else f'each stands as its own card, in this order: {own}') + '.')
-        n += len(alone)
-    shown = ((f"{len(went)} of {len(items)} sent at once - a routine's email to what its owner saved into it goes without a press."
-              + (f" Not sent: {'; '.join(held)}." if held else '') + (f" The {n} unsent stand for the owner's Send{' as ONE card' if bulk else ', one at a time'}." if n else '')) if went
-             else card if n else 'Nothing was filed, so no card stands - fix what each item was refused for and call it again.')
-    return _j({'ok': n > 0 or bool(went), **({'on_the_card': n} if n else {}), **({'batch': key} if len(mine) > 1 else {}),
-               **({'own_cards': [tags[r] for r in alone]} if alone else {}), **({'sent': len(went)} if went else {}),
-               **({'refused': refused} if refused else {}), 'shown': shown, **({'files_say': '\n\n'.join(dict.fromkeys(says))} if says else {}),
-               **({'cards_stand_as': roads} if roads and n else {})})
+    return _j({'ok': bool(stand) or went > 0, **({'batch': key} if len(mine) > 1 else {}), **({'sent': went} if went else {}), 'results': res})
 
 
 # THE ARGUMENTS AS THE SCHEMA HAS THEM (the tools stress round, 2026-11-18): a model writes `cc: "paula@..."` where a list is asked, `answers:

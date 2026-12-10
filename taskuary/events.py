@@ -156,8 +156,11 @@ def _card(e) -> str:
     """One card's new state: ITS CARD'S OWN SENTENCE (card.view's words - the one the desk, the phone and the Assistant say; the owner,
     2026-12-02: "Yes, one wording"), then what only its agent needs beside it - whose decision it was (locked rule 2: his no is told as his
     own), what set it aside, the words that went or that wait, whom it went to, his answers."""
-    s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note'), 200), e.get('state') or ''
     head = f"Card rv{e.get('rid')}" + (f" ({e['what']})" if e.get('what') else '')
+    return f'{head}: {_came(e)}'
+def _came(e) -> str:
+    "What became of the card of event `e`, without its head - the fact a call held at it answers with (fact)."
+    s, by, note, st = e.get('status'), e.get('by') or '', _flat(e.get('note'), 200), e.get('state') or ''
     said = str(e.get('said') or s or 'changed')
     if e.get('back'): said += ' (up for his press again)'
     if e.get('mark') == 'dismissed': said += ' - he turned it down'                  # ...his no: card.view marks none of a taker's so
@@ -167,7 +170,7 @@ def _card(e) -> str:
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on'}{e.get('picked') or ''}: \"{_flat(e['final'], 600)}\""
     if e.get('signed'): said += f" On the card {e['signed']}"
-    return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
+    return said + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
 def _one(e) -> str:
@@ -266,6 +269,11 @@ def stands(store, rids) -> str:
     where its wait ended with none of them settled for it to hear (a run that replaced them, a restart, its turn over): never what the call
     said as it raised them."""
     return '\n'.join(_card(b) for r in map(store.get_review, rids) if r and (b := _state(store, r)))
+
+
+def fact(store, r: dict) -> str:
+    "What became of card row `r`, as its record stands now, in its event's one sentence (_came) - '' for one that is no state yet."
+    return _came(b) if (b := _state(store, r)) else ''
 
 
 def _state(store, r: dict) -> dict | None:

@@ -118,6 +118,8 @@ def test_a_long_chat_everyone_on_it_trusted_is_judged_per_person():
         name, addr = ('Alex Doyle', 'alex@northwind.example') if mine else WHO[j // 2 % 3]
         s.add_message({'TaskId': tid, 'Channel': 'whatsapp', 'ConversationId': 'grp', 'SourceName': 'team', 'FromName': name, 'FromEmail': addr,
                        'BodyText': 'y', 'Status': 'context' if mine else 'routed', 'Direction': 'out' if mine else 'in'})
+    from taskuary import chatlog
+    assert chatlog.settled(30)          # ...the worker's judging of what the lines queued reads the same store: counted only once it is done
     n = _counted(s)
     assert origin.of_task(s, tid)[0] == 'trusted'
     assert n[0] < 30, f'{n[0]} reads for 600 lines from 3 people'

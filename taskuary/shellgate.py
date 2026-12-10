@@ -753,8 +753,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
         presswait.card(token, store, tid)          # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL
-    then = ('Taskuary runs this exact command in the same folder and tells you what happened' if cmd else
-            'the folder is open to agents from then on and you are told to go on')
+    then = 'Taskuary runs this exact command in the same folder' if cmd else 'the folder is open to agents from then on'
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
     if not (waits and presswait.live(token)): return out
     return {**out, 'wait': token, 'task': int(tid)}

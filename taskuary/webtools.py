@@ -64,7 +64,7 @@ def _not_done(why: str) -> tuple:
     # ...WHAT IT TRIED AND WHY IT DID NOT TAKE (a site that never answers, 2026-11-29: "Not done: Tried to open 127.0.0.1", and no reason): the
     # driver's own words beside its DID line, never dropped for it
     because = ' '.join(x.strip().lstrip('✗').strip() for x in why.splitlines() if x.strip() and not x.startswith((DID, '✓')))
-    return (' - '.join(x for x in (did_of(why), because) if x) or why) if not held else why, ('go on with the rest; his press runs it, and you are told what came of it' if held
+    return (' - '.join(x for x in (did_of(why), because) if x) or why) if not held else why, ('his press runs it' if held
                                                        else 'read the page (act read) to see what it holds now, then act on a control it shows')
 
 def browse(store, tid: int, a: dict, sid: str = None) -> str:

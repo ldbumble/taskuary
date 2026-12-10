@@ -358,8 +358,7 @@ def ready(store, tid: int, sid: str, act: dict, v: dict) -> dict:
     rid = READY + ws.request_id_for(f'{sid} {text}')
     if ws.record(store, tid, sid, 'input_needed', request_id=rid, text=text, source='api'):
         store.audit('task', tid, 'desktop_act_ready', 'taskuary', 'system', {'verb': act.get('verb'), 'why': v.get('why')})
-    return _deny(f"{HELD}: {v['what']} ({v['why']}) is the owner's own press, in the app on their screen. Taskuary told them \"{text}\"; "
-                 "you are told what happened once they press it.")
+    return _deny(f"{HELD}: {v['what']} ({v['why']}) is the owner's own press, in the app on their screen. Taskuary told them \"{text}\".")
 
 
 # ── approved: run it; dismissed: say so ───────────────────────────────────────────────────────────────────────────────────

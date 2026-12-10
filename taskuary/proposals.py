@@ -425,7 +425,8 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
 def answers_of(p: dict, fields: dict = None) -> list:
     "His answer to each question of the card, in its order - '' where he left one empty."
     got = (fields or {}).get('answers') if isinstance(fields, dict) else None
-    got = [' '.join(str(a or '').split())[:2000] if not isinstance(a, (dict, list)) else '' for a in (got if isinstance(got, list) else [])]
+    # ...each as its words, or as {question, answer} - the shape his answers are kept and told in (answered)
+    got = [' '.join(str((a.get('answer') if isinstance(a, dict) else a) or '').split())[:2000] if not isinstance(a, list) else '' for a in (got if isinstance(got, list) else [])]
     # ...his own-words choice picked and nothing written is no answer: never its label passed on as if it said what (his task, 2026-11-30: the
     # agent was told "Change something first" and had to ask again what)
     bare = lambda q, a: q.get('other') and a in (q['other'], q['other'] + OTHER_SEP.rstrip())

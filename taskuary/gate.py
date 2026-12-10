@@ -30,11 +30,11 @@ def brief(road: str) -> str:
     if road == 'browser':
         return (f"A PAYMENT IS HIS: Pay, Buy or Order and a card typed are not an agent's - {pp.way_on('pay')} A press that "
                 f'{_whys(("post", "delete_outside"))} is refused with "held for the owner" and stands as one card in this chat: running the command '
-                'for that button is what raises the card, his press on it runs it, and you are told what the page shows. A sign-up or trial, a form '
+                'for that button is what raises the card, his press on it runs it. A sign-up or trial, a form '
                 '- his own details in it too - or a search runs. ')
     if road == 'desktop':
         return (f'A PRESS THAT {_whys(("post", "delete_outside")).upper()} is HELD for the owner: running the command for it raises his action card, '
-                'he presses it in the app, and you are told what happened. ')
+                'he presses it in the app. ')
     return (f"A step that {_whys(('delete_outside', 'destroy_repo', 'destroy_data', 'ship', 'post', 'dangerous_system'))} "
             "waits for the owner's press: running it raises his action card - Taskuary's hold, never his no - and the call waits there; his "
             "Approve runs it and you get its result, his Dismiss is its answer.")
@@ -282,7 +282,7 @@ def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
                                               'arguments': args if isinstance(args, dict) else {}, 'why': why}, 'taskuary', refused=(miss := []))
         if not q: return REFUSED, wall(f"{why}, and no card could stand for it ({miss[0] if miss else 'refused'})", other)
         return HELD, (f"{HELD_SAID}: {why}, so the call - {server}/{tool} with exactly these arguments - is one card in this chat; his press makes "
-                      "it once and you are told what it answered.")
+                      "it once.")
     # ...WHAT THE TOOL IS, classified - its server's own annotations first (sendfilter.judge: readOnlyHint), then the send filter's verdict - and
     # what that waits for is the rulebook's: a read runs, a send is his card, one nobody judged is 'unknown'
     bare, kind, why = sendfilter._bare, 'unknown', f'{server} is not a server the send filter knows'

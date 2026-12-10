@@ -891,9 +891,7 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
-    # ...AND WHAT CAME IN WHILE THEY WAITED (ingest.asked: kept by the box, never passed into the held turn): heard with them, once settled
-    came = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'message' and not e.get('own') and e['id'] > began]
-    try: return _came_of(store, tid, rids, land, said_, gone, came)
+    try: return _came_of(store, tid, rids, land, said_, gone)
     except Exception as e: logger.warning(f'task {tid}: what came of its cards was not given to the waiting call - {e}'); return handed_on(store, tid, rids)
 def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:
     """A QUESTION PUT TO HIM BY A CALL THAT IS NO TOOL OF OURS (a CLI's own question form or permission ask, a teammate's agent's) IS ask_owner'S
@@ -947,22 +945,21 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
     for ids in given or ():
         if gone: handed_on(store, tid, ids=ids)
         else: events.commit(store, tid, ids=ids)
-def _came_of(store, tid, rids, land, said_, gone, came=lambda: []):
-    """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now - with
-    the messages that `came` in while they waited, entered in the chat under them as they are told."""
-    from . import conversation, events, presswait
+def _came_of(store, tid, rids, land, said_, gone):
+    """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now. ONLY
+    THE CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), and his line that moved the chat past it, which its answer carries: a mail or a
+    word of Taskuary's that came while the call waited stays untold, and reaches the agent as the event it is."""
+    from . import events, presswait
     from .workerstate import STOP
     over = lambda: STOP.is_set() or bool(gone and gone())          # ...its turn or session over, or the app going down
     if over(): return handed_on(store, tid, rids)
-    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
-    # Taskuary said while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed), and his line that
-    # moved the chat past it (general.take_line), are said with them
+    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - with his line
+    # that moved the chat past it (general.take_line); the landing question has no card row, so what Taskuary said of his press is its event
     told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and (e.get('status') not in ('pending', 'held') or e.get('error'))]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    if (mail := came()): conversation.hear(store, tid, standing=True)
-    rows = sorted(told() + said_() + mail, key=lambda e: e['id'])
+    rows = sorted(told() + [e for e in said_() if land or e['kind'] == 'said'], key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
@@ -996,6 +993,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     heard (its events, rendered) - what in it is no card of this call's (his line, a mail, a word of Taskuary's) is said after the cards;
     None - its wait over with nothing heard."""
     from . import card, events, proposals
+    from .wrapup import carries
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     rid = rows[0]['ReviewId'] if rows else (base or {}).get('review')
     lists = "my_task lists the task's cards and what came of each"
@@ -1007,7 +1005,10 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     def one(r) -> dict:
         st, n = 'failed' if card.press_failed(r) else card.state_of(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
-        if st in ('pending', 'pressed'): return {'not_done': f'{n} waits for his press - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
+        # ...with the files its card carries, from the card (walk 30: a letter said "the signed slip attached" and its card carried none)
+        if st in ('pending', 'pressed'):
+            has = carries(store, r['ReviewId']).get('card_attachments') if r.get('Kind') != 'action' else None
+            return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
             why = f'set aside by his line: "{echo(line, 200)}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
             return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}

@@ -574,12 +574,9 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
     return c.post ? [<ActReview key={`post:${c.review}`} row={{ ...c.post, view: c.view }} tid={tid} onChanged={onChanged} past={grey} step={c.step || null} />]
       : got.map((n) => <React.Fragment key={n.key}>{Object.keys(mine(n)).length ? React.cloneElement(n.node, mine(n)) : n.node}</React.Fragment>);
   };
-  // ...WITH WHAT ITS AGENT FOUND ABOVE IT, AS ITS OWN WORDS (the owner, 2026-12-09: "yes do both"): the card holds the agent at that call, so what
-  // it found rides on the card's own record (`found`, card.raising) and stands over it wherever the card does - nothing is written under it
   // ...AND WHAT ITS WORDS SAY OF HIM THAT NOTHING ON FILE BACKS, QUIETLY, BEFORE HE PRESSES (`unbacked`, card.sources_of; the replays, 2026-12-09)
   const draw = (cs) => (cs || []).flatMap((c) => { const got = one(c);
-    return got.length ? [...(c.found ? [<div key={`found:${c.id}`} className="tq-aui-said" data-tq-found=""><Md text={c.found} /></div>] : []),
-      ...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
+    return got.length ? [...(c.unbacked?.length ? [<div key={`unbacked:${c.id}`} className="tq-aui-unbacked" data-tq-unbacked="">Nothing on file backs: {c.unbacked.map((u) => `“${u}”`).join(", ")}</div>] : []),
       ...got] : got; });
   // A TURN'S CARDS, each drawn where the log placed it among its steps (ConvTurn)
   const cardsOf = (x) => new Map((x.cards || []).map((c) => [c.id, draw([c])]));

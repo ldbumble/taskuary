@@ -1073,7 +1073,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                           f"Open the next page in a new tab instead (`browser` open {to or 'its address'} with tab: true), and go on there."))
     if (shut := closes(cmd)) and (his := owner_tab(store, tid, sid) if shut == 'tab' else ', '.join(owner_tabs(store, tid, sid).values())):
         return _deny(wall(f"that would close the owner's tab - your step on {his} waits on him there",
-                          'Leave it open and go on in another tab; you are told when he is done.'))
+                          'another tab is yours to go on in'))
     if (no := refused(cmd)): return _deny(wall(no, "Go on in this task's browser with the `browser` tool, on another page."))
     seen = VISITED.setdefault(str(sid), set()) | {_site((_PAGES.get(str(sid)) or {}).get('url'))}
     todo = acts(cmd, seen)

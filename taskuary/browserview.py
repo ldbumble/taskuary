@@ -1089,9 +1089,9 @@ def your_turn(store, tid: int, sid: str, what: str = '', watch=..., ended: bool 
 # (signin.needs) - with no card, or hands it to him as ONE card on the page. One at a time per task; he is told he did it only by his I'm done
 HAND_LINE = ("hand_over (`what`: the step in a few words, as the page shows it; `site`: the domain, for a sign-in) is for a step on a page only "
              "the owner can do - a sign-in or a code you cannot type, an \"I'm not a robot\" check, paying, a fact only he knows: Taskuary "
-             "signs in by itself where it can, else hands him one card on that tab, and tells you when it is done. ")
+             "signs in by itself where it can, else hands him one card on that tab. ")
 HANDED = 'Handed to the owner as one card: "{what}". That tab is his until he presses I\'m done.'
-SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab; you are told when it is in.'
+SIGNING = 'Taskuary is signing in to {site} with what it keeps, in that tab.'
 def handing(store, tid: int) -> dict | None:
     "The step task `tid` has handed its owner on a page that he has not answered yet - a sign-in or a your-turn - or None."
     from . import workerstate as ws

@@ -429,3 +429,63 @@ class OneGateTests(unittest.TestCase):
         self.assertEqual(len(ses.turns), 1); self.assertIn(AGAIN['body'], ses.turns[0]); self.assertIn(MORE['body'], ses.turns[0])
         self.assertIsNone(s.get_dispatch(tid))
         self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith('Started -')]), 1)
+
+
+class GoalTests(unittest.TestCase):
+    """THE TASK'S GOAL (the owner, 2026-12-10): stored once when triage files it, and every turn's prompt is headed with it, once - the later
+    mails and his line are updates on it, each said once, and none of them resets it."""
+    GOAL = 'Draft the pilot plan for the new box'
+    LATER = [dict(external_id=f'g{i}', body=b, sent_at=f'2026-10-28 1{i}:00') for i, b in
+             enumerate(['Also - can you price the second site the same way?', 'And the third site too, please.', 'Friday is fine for all three.'])]
+    HIS = 'leave the third site out - only price two'
+
+    def filed(self, s):
+        with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=True), \
+             mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+            return ingest_message(s, mail(), llm=llm_says(title=self.GOAL))['task_id']
+
+    def test_a_task_filed_from_mail_then_three_mails_and_his_line_heads_every_turn_with_its_goal_once(self):
+        from taskuary import events, acpcoding, waitroom
+        from taskuary.store import goal_of, goal_line
+        s = store(); tid = self.filed(s)
+        line = goal_line(s.get_task(tid))
+        self.assertEqual(line, f'The task: {self.GOAL}', "what triage read it to be is the task's goal, stored when it was filed")
+        # ...the first turn, a conversation said afresh (a chat on Claude's CLI, Codex's and an AI card alike: general.prompt_parts)
+        first = general.prompt_parts(s, tid, turn=True, upto=events.top(s, tid))[2]
+        self.assertTrue(first.startswith(line), first[:200]); self.assertEqual(first.count(self.GOAL), 1, first)
+        self.assertNotIn('TITLE:', first, 'its title is not said beside its goal')
+        self.assertEqual(first.count(mail()['body']), 1)
+        events.commit(s, tid, events.top(s, tid))
+        # ...each later mail is a turn of the kept conversation: the goal at its head, once, and the mail once - and the goal is not reset
+        for m in self.LATER:
+            with mock.patch('taskuary.ingest._spawn'), mock.patch.object(senders, 'wrote_to', return_value=True), \
+                 mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli'}]):
+                ingest_message(s, mail(**m), llm=llm_says(refines=True, task_title='Price the second and third sites'))
+            told = general.turn_events(s, tid, events.top(s, tid))
+            self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(m['body'])), (1, 1), told)
+            self.assertFalse([x['body'] for x in self.LATER if x is not m and x['body'] in told], 'a mail an earlier turn was told is not told again')
+            events.commit(s, tid, events.top(s, tid))
+            self.assertEqual(goal_of(s.get_task(tid)), self.GOAL)
+        # ...his line: the newest update on the same goal
+        s.update_task(tid, {'Title': 'Price two sites', 'Goal': 'never written here'}, 't')
+        told = general.turn_events(s, tid, events.top(s, tid), his=self.HIS)
+        self.assertTrue(told.startswith(line + '\n\n'), told); self.assertEqual((told.count(self.GOAL), told.count(self.HIS)), (1, 1), told)
+        # ...THE CODING ROADS: an ACP session's turn (Codex or OpenCode behind an AI card), and a line typed at a CLI's own prompt
+        acp = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
+        acp.store, acp.task_id, acp.sid, acp.frozen = s, tid, 'c1', None
+        with mock.patch.object(general, 'take_kept'):
+            text = acp._begins([], f'While you were working, the owner queued 1 note for you, oldest first: (1) {self.HIS}')[0]
+        self.assertTrue(text.startswith(line), text); self.assertEqual((text.count(self.GOAL), text.count(self.HIS)), (1, 1), text)
+        typed = general.on_goal(s, tid, f'The owner says: {self.HIS}', typed=True)
+        self.assertTrue(typed.startswith(line + ' ') and '\n' not in typed, typed)
+        self.assertEqual(general.on_goal(s, tid, typed, typed=True), typed, 'said once, however many doors a turn passes')
+        # ...and its seed, a coding conversation's first turn, is headed with the same goal - not the title it has by now
+        from taskuary import terminal
+        self.assertTrue(terminal.seed_text(s, tid).startswith(f'TASK TQ-{tid:04d} - {self.GOAL}.'))
+
+    def test_a_task_he_starts_has_his_own_words_as_its_goal_said_once(self):
+        s = store(); words = 'Find out which vendor invoices are still unpaid from October and list them.'
+        tid = s.create_task({'Title': 'Unpaid October invoices', 'Summary': words, 'Kind': 'general', 'OriginBase': 'owner'}, 'owner')
+        s.add_comment(tid, 'owner', general.USER_TYPE, words)
+        user = general.prompt_parts(s, tid)[2]
+        self.assertTrue(user.startswith(f'The task: {words}'), user[:200]); self.assertEqual(user.count(words), 1, user)

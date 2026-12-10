@@ -787,6 +787,8 @@ def _wide_table(p):
 def _past_the_window(p): p['frames'][6]['over'] = 67
 def _out_of_the_chat(p):
     for i in range(4, 7): box(p, i, 't:1/frame2')[2] = 600
+def _under_the_browser(p):          # ...the browser's view laid over the chat's side: the chat's column whole, 488 px of it under the view
+    for i in range(4, 7): p['frames'][i]['cover'] = 488
 def _second_card_waits(p): p['frames'][4]['cards'].append({**p['frames'][4]['cards'][0], 'k': '8', 'y': 520})
 def _late(p): p.update(painted(0.5))
 def _drawn_above_his_line(p): p['frames'][2]['boxes'].insert(1, ['t:0', 'item', 300, 0, 800, 10, '', 0])
@@ -805,6 +807,7 @@ def _dark_stayed_light(p): p['themes']['dark'].update(theme='light', page=0.95)
 THIRTEEN = [  # (CI's row as rule-checks named it, what is broken, the row of the one table that fails)
     ('startup', _selected, 'truth.nothing_selected_at_start'), ('sides', _wide_bubble, 'truth.sides'), ('sides', _view_pushed_right, 'truth.sides'),
     ('width', _narrow_card, 'cards.width'), ('width', _wide_table, 'cards.width'), ('on-screen', _past_the_window, 'truth.on_screen'), ('on-screen', _out_of_the_chat, 'truth.on_screen'),
+    ('on-screen', _under_the_browser, 'truth.on_screen'),
     ('one-card', _second_card_waits, 'cards.one_waits_at_a_time'), ('line-answered', _late, 'truth.working_within_1s'),
     ('line-answered', _drawn_above_his_line, 'truth.chat_only_grows'), ('line-answered', _indicator_above_his_line, 'truth.chat_only_grows'),
     ('press-answered', _late, 'cards.result_on_its_card'), ('still-line', _his_line_went_away, 'truth.chat_only_grows'),
@@ -824,6 +827,16 @@ def test_his_bubble_stands_at_the_left_of_a_scrollbar_the_window_draws():
         for b in f.get('boxes') or []:
             if b[1] == 'bubble': b[2] -= 10
     assert judged(p)['truth.sides']['pass'] is True, judged(p)['truth.sides']['why']
+
+
+def test_a_view_that_grew_at_its_end_is_no_jump():
+    """His Hide of the browser beside a narrow chat (the rule check, 2026-12-10, 1000 px): the box under the chat came back to one row, the view
+    grew by it and stayed at its end - more shown above the same last line. The same step up with the view no taller is a jump still."""
+    def at(sc):
+        p = painted(); p['frames'][5]['sc'] = [135, 423, 288]; p['frames'][6]['sc'] = sc
+        return judged(p)['truth.no_flicker']
+    assert at([29, 422, 393])['pass'] is True, at([29, 422, 393])['why']
+    assert at([29, 422, 288])['pass'] is False
 
 
 def test_the_screen_as_painted_passes_every_row_of_the_table():

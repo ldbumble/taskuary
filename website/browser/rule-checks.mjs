@@ -21,7 +21,8 @@ const { startHarness } = await import("./harness.mjs");
 const args = process.argv.slice(2), opt = (name) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : "");
 const out = opt("--out"), data = opt("--data") || path.join(os.tmpdir(), `rule-checks-${process.pid}.json`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const h = await startHarness(), page = await h.newPage(), runs = [];
+let h = await startHarness(), page = await h.newPage();
+const runs = [];
 await page.evaluateOnNewDocument(probe("sampler"));
 
 const CHAT = (tid) => `[data-tq-task-page="${tid}"] .tq-aui-viewport [data-tq-item]`;
@@ -122,6 +123,30 @@ const SCENES = {
   },
 };
 
+// THE BROWSER BESIDE A CHAT (a real run, 2026-12-09: its view lay over the chat's side, the agent's words and its card cut off under it). The demo
+// opens no browser, so this one scene is played in the fixture's own world, at each width: a chat's agent with a page open and a step on it
+// handed to him - the view open beside the chat, his Hide, and its edge bringing it back. One run a width, judged by the same table.
+const beside = async () => {
+  await h.close(); h = await startHarness({ fresh: true }); page = await h.newPage(); await page.evaluateOnNewDocument(probe("sampler"));
+  const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token }, body: JSON.stringify(body) }).then((r) => r.json());
+  await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true });
+  const { taskId: tid } = await api("/api/fixture/page-step", { start: "Download the vendor invoice", what: "sign in to the vendor portal",
+    line: "Get the November invoice from the vendor portal and tell me its total, with the date it is due and who signed it off." });
+  for (const [w, hgt] of WIDTHS) {
+    const run = { width: w, scene: "browser", frames: [], marks: [], opens: [], shots: [], played: {}, errors: {} };
+    try {
+      await cam(1).catch(() => {}); await page.setViewport({ width: w, height: hgt, deviceScaleFactor: 1 });
+      await home(); await open(tid, 20000);
+      await page.waitForSelector(`[data-tq-task-page="${tid}"] [data-tq-browser-layout="split"]`, { timeout: 15000 }); await quiet(1500);
+      await click('[data-tq-browser-layout] button[title^="hide the browser"]'); await page.waitForSelector("[data-tq-browser-edge]", { timeout: 8000 }); await quiet(1500);
+      await click("[data-tq-browser-edge]"); await page.waitForSelector('[data-tq-browser-layout="split"]', { timeout: 8000 }); await quiet(1500);
+      run.played.views = (await page.evaluate(() => window.__tqFrames.filter((f) => !f.cam).length));
+    } catch (e) { run.errors.browser = String(e.message || e).split("\n")[0]; }
+    const [f, m] = await page.evaluate(() => [(window.__tqFrames || []).splice(0), (window.__tqMarks || []).splice(0)]).catch(() => [[], []]);
+    run.frames.push(...f); run.marks.push(...m); runs.push(run);
+  }
+};
+
 let code = 1;
 try {
   const shared = { pressed: new Set(), played: {} };
@@ -138,6 +163,7 @@ try {
     }
     runs.push(run);
   }
+  await beside();
   await writeFile(data, JSON.stringify({ runs }));
   const judged = spawnSync(process.env.TASKUARY_TEST_PYTHON || (process.platform === "win32" ? "python" : "python3"),
     ["-m", "evals", "rules", data, ...(out ? ["--out", path.resolve(out)] : []), ...args], { cwd: repo, stdio: "inherit" });

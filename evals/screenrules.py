@@ -224,8 +224,10 @@ def no_flicker(S):
         k = (f['task'], f.get('L'))
         if k in seen and not f.get('items'): flick.append((f, 'the chat was empty after it had content'))
         if f.get('items'): seen.add(k)
-    flick += [(b, f"the chat jumped up {a['sc'][0] - b['sc'][0]} px by itself") for a, b, cam in S.pairs() if not cam and a.get('sc') and b.get('sc')
-              and b['sc'][0] < a['sc'][0] - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
+    # ...a jump is what he reads moving: the foot of his view (its top and its height). A view that grew and stayed at its end - the box under
+    # it shorter, at his Hide of the browser - shows more above the same last line
+    flick += [(b, f"the chat jumped up {sum(a['sc'][::2]) - sum(b['sc'][::2])} px by itself") for a, b, cam in S.pairs() if not cam and a.get('sc') and b.get('sc')
+              and sum(b['sc'][::2]) < sum(a['sc'][::2]) - JUMP and b['sc'][1] >= a['sc'][1] - MOVE]
     for t in {f['task'] for f in F}:
         since = None
         for f in S.of(t):
@@ -303,8 +305,10 @@ def on_screen(S):
     def check(f, chat):
         l, r = f['chat']
         return ([f"{f['over']} px ran past the window"] if (f.get('over') or 0) > EDGE else []) + \
+               ([f"{f['cover']} px of the chat ({l}-{r}) stood under what is laid over it"] if (f.get('cover') or 0) > EDGE else []) + \
                [f"{_says(b)} ran out of the chat ({l}-{r})" for b in boxes(f) if b.x is not None and not b.inside and (b.x + b.w > r + EDGE or b.x < l - EDGE)]
     # ...what stands inside a card is its card's to hold, and clip: the card is held to the chat (a tab's pane, slid off its card, read "off screen")
+    # ...and what is under something laid over the chat is off his screen too (the sampler's `cover`: the browser's view drawn over the chat's side)
     return _each(S, check, 'nothing ran off the screen or out of the chat')
 
 
@@ -345,7 +349,7 @@ RULES = [
     _row('truth.nothing_selected_at_start', 1, 'Nothing is selected on the rail or the home at startup', nothing_selected, 'startup'),
     _row('truth.sides', 2, 'His lines are right-side bubbles; what comes back stands on the left', sides, 'sides'),
     _row('cards.width', 2, f"Every card, artifact and table is the card's width ({CARD_SHARE:.0%} of the chat, at least {CARD_FLOOR} px, never wider than the chat); only a dashboard is wider", card_width, 'width'),
-    _row('truth.on_screen', 2, 'Nothing is off screen or out of the chat, at any width', on_screen, 'on-screen'),
+    _row('truth.on_screen', 2, 'Nothing is off screen, out of the chat or under something laid over it, at any width', on_screen, 'on-screen'),
     _row('truth.links_open', 2, 'A link to a task or a report opens its target', links_open, 'links'),
     _row('truth.themes_render', 1, 'Light and dark both render', themes_render, 'themes'),
 ]

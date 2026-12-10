@@ -249,7 +249,7 @@ let npush = 0;      // ...a burst pushes inside one millisecond: the counter kee
 // `wait`: the verdict in the answer (the task it was put on). A burst lands without it, as the poll does, and reads its task once triage has
 const push = async (m, tag, wait = true) => api("/api/ingest/push", { ...m, wait, files: undefined, attachments: await filesOf(m), external_id: `replay:${tag}:${Date.now()}-${++npush}:${m.external_id || ""}`, sent_at: undefined });
 async function placed(mid, ms = 240000) {
-  for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(500)) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 500))) {
     const m = await api(`/api/messages/${mid}`).catch(() => ({}));
     if (m.Status && m.Status !== "triaging") return { task_id: m.TaskId ?? null, status: m.Status };
   }

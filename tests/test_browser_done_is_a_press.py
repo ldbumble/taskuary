@@ -364,7 +364,7 @@ class DoneIsAPress(unittest.TestCase):
         self.assertEqual(started, [], 'no turn and no steer of its own'); self.assertTrue(out.get('answered'), out)
         self.assertIn('Hold the post - name the finance team first.', got['said'])
 
-    def test_a_mail_while_a_call_is_held_at_its_card_is_kept_and_is_that_calls_answer_once_the_card_is_settled(self):
+    def test_a_mail_while_a_call_is_held_at_its_card_is_kept_and_stays_its_own_event_never_that_calls_answer(self):
         """Walk 42: a colleague's mail came in while the agent's call was held at its card - passed into the held turn, it was drawn under the
         card that waited, and Claude CLI was woken by it. Nothing wakes the agent while a card waits (locked rules 3, 10): the mail is kept by
         the box, and once the card is settled the held call's answer carries it, and it enters the chat under the card."""
@@ -387,8 +387,10 @@ class DoneIsAPress(unittest.TestCase):
         verdicts.decide(self.s, self.s.get_review(rid), 'reject', None, None, 'owner')
         th.join(10)
         self.assertFalse(th.is_alive(), 'the held call is let go')
-        self.assertIn('Use the team card for it, please.', got['said'], 'the held call is told what came in while its card waited')
-        self.assertTrue(conversation.heard(self.s, self.tid, 'mail', [mid]), 'and it enters the chat once the card is settled')
+        # ...and it is no part of that call's answer (the owner's ruling, 2026-12-09): the card's own events alone - the mail stays untold, the event it is
+        from taskuary import events
+        self.assertNotIn('Use the team card for it, please.', got['said']); self.assertIn(f'Card rv{rid}', got['said'])
+        self.assertIn(mid, [e.get('mid') for e in events.pending(self.s, self.tid) if e['kind'] == 'message'], 'still to be told, as new mail is')
 
     def test_his_signed_in_on_a_step_whose_call_is_held_is_that_calls_answer_and_never_steered_beside_it(self):
         """The hold probe, 2026-12-01 (Claude, payment hand-over): his press on the step's card steered "The owner pressed Signed in ..." into

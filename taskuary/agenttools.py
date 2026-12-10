@@ -946,20 +946,21 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
         if gone: handed_on(store, tid, ids=ids)
         else: events.commit(store, tid, ids=ids)
 def _came_of(store, tid, rids, land, said_, gone):
-    """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now. ONLY
-    THE CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), and his line that moved the chat past it, which its answer carries: a mail or a
-    word of Taskuary's that came while the call waited stays untold, and reaches the agent as the event it is."""
+    """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now. ITS
+    CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), with what Taskuary said of that press and his line that moved the chat past it: a mail
+    that came while the call waited is no part of its answer - it stays untold, and reaches the agent as the event it is."""
     from . import events, presswait
     from .workerstate import STOP
     over = lambda: STOP.is_set() or bool(gone and gone())          # ...its turn or session over, or the app going down
     if over(): return handed_on(store, tid, rids)
-    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - with his line
-    # that moved the chat past it (general.take_line); the landing question has no card row, so what Taskuary said of his press is its event
+    # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
+    # Taskuary said of the press while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed; a post
+    # handed over with his words), and his line that moved the chat past it (general.take_line)
     told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and (e.get('status') not in ('pending', 'held') or e.get('error'))]
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    rows = sorted(told() + [e for e in said_() if land or e['kind'] == 'said'], key=lambda e: e['id'])
+    rows = sorted(told() + said_(), key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]

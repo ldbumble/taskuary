@@ -196,18 +196,18 @@ class AddToTask(unittest.TestCase):
         that asked read over, and an empty turn under the note read "needs him" with no step and no card (locked rule 6), then "working"
         once he answered. The turn stays one row, held at what it asked; the note waits by the box."""
         import json
-        from taskuary import chatlog, conversation, general, proposals, turnend
+        from taskuary import cardrow, chatlog, conversation, general, proposals
         general.wait_line(self.s, self.b, 'Ask Erin to move the renewal call', line_id='l-1'); conversation.hear(self.s, self.b, ['l-1'], turn=True)
         chatlog.at_work(self.s, self.b, 'sid1')
         proposals.queue(self.s, self.b, proposals.asks_card('', [{'question': 'Which day suits Erin?'}])[0], 'agent')
         rid = self.s._one('SELECT MAX(ReviewId) AS r FROM review')['r']
-        chatlog.advance(self.s, self.b); turnend.hold(self.s, self.b, rid)
+        chatlog.advance(self.s, self.b); cardrow.raised(self.s, self.b, rid)
         with mock.patch('taskuary.general.to_agent'):
             peers.send(self.s, self.a, task_ref(self.b), 'Please put this unsent reply on a card', wake=True)
-        turns = lambda: [(r['State'], json.loads(r['Body']).get('waits_on'), self.s._one('SELECT COUNT(*) AS n FROM chatlog WHERE Parent=?', (r['Id'],))['n'])
+        turns = lambda: [(r['State'], rid if cardrow.holding(self.s, self.b, rid) else None, self.s._one('SELECT COUNT(*) AS n FROM chatlog WHERE Parent=?', (r['Id'],))['n'])
                          for r in self.s._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (self.b,))]
-        self.assertEqual(turns(), [('needs_him', rid, 1)], 'one turn, held at the question it holds')
-        self.s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(self.s, self.b); turnend.release(self.s, self.b)
+        self.assertEqual(turns(), [('working', rid, 1)], 'one turn, held at the question it holds')
+        self.s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(self.s, self.b); cardrow.answer(self.s, self.b, rid)
         self.assertEqual(turns(), [('working', None, 1)], 'his answer puts that same turn back at work')
 
     def test_a_note_handed_to_a_task_at_work_stands_above_the_turn_that_hears_it(self):

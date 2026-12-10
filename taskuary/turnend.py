@@ -107,8 +107,7 @@ def _cancel(live) -> bool:
 # The chat's turn row is THE record of a turn - State starting|working|done|stopped|failed, its road, its session, when it began and ended - and
 # every write of that State is one of the verbs below (the owner, 2026-12-08: "no more things stored in different places"). chatlog holds the
 # row's place and draws it; nothing there, or anywhere else, sets a turn's State (tests/test_road_conformance.py pins it under every road).
-# ...AND A TURN HELD AT HIS CARD SAYS SO ON ITS ROW (`needs_him`, `waits_on` the card): the hold is Taskuary's (presswait), on every road, and
-# what it holds is read from the store by whoever asks - a turn still open, back at work in place the moment his press answers its call
+# ...AND A TURN HELD AT HIS CARD STAYS AT WORK ON ITS ROW: that a call waits is its card's row's to say (cardrow.waiting), read by whoever asks
 # ...AND A START IN FLIGHT IS ITS TURN'S ROW READING `starting` (the owner, 2026-12-08: "no more things stored in different places"): his press, a
 # mail handed over, a check-back, a queued start run - each stood in a flag of the process (general's OPENING, its lines in flight, his Stop on
 # it), gone with a restart while the row it also wrote stayed `starting` for good. `start` writes the row and stands behind it; `unstart` says
@@ -116,8 +115,8 @@ def _cancel(live) -> bool:
 # works (his line behind it) waits behind that turn's row, and is the row begun under it the moment that turn ends (_moved_). What this
 # process stands behind is kept beside the rows, by the verbs that write them and nowhere else - so the rail asks without a statement a task
 _BEHIND = weakref.WeakKeyDictionary()      # store -> {task id: (key of the open turn row a start of this process stands behind, it waits behind that turn, the inputs handed over that hold it, a start of its own holds it)}
-LIVE = ('starting', 'working', 'needs_him')         # a turn's row still open: what its agent writes goes into it
-LIVE_SQL = "State IN ('starting','working','needs_him')"
+LIVE = ('starting', 'working')        # a turn's row still open: what its agent writes goes into it
+LIVE_SQL = "State IN ('starting','working')"
 ROADS = ('api', 'acp', 'live', 'cli', 'hook', 'run')       # the wire a turn ran on: an API loop, ACP, a kept CLI process, a one-shot CLI, a pane, a routine
 
 
@@ -223,7 +222,7 @@ def go_on_(store, tid: int, last, key: str, *, src: str = None, sid: str = None,
     b = json.loads(last['Body'] or '{}') if last else {}
     live = bool(last) and last['State'] in LIVE
     new = {**({'cont': last['Key']} if last else {}), 'started': time.time(), **(body or {}),
-           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')), ('waits_on', live and b.get('waits_on')),
+           **{k: v for k, v in (('sid', sid or b.get('sid')), ('road', b.get('road')),
                                 ('began', live and (b.get('began') or b.get('started')))) if v}}
     behind = live and (e := (_BEHIND.get(store) or {}).get(int(tid))) and e[0] == last['Key'] and _BEHIND[store].pop(int(tid))
     if live: close_row_(store, last, 'done')
@@ -253,7 +252,7 @@ def _open_(store, tid: int, where: str = LIVE_SQL):
     r = store.cx.execute(f"SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND {where} ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
     return (dict(r), json.loads(r['Body'] or '{}')) if r else (None, {})
 def at(store, tid: int):
-    "Where the newest turn of task `tid` stands while it is open - starting, working or needs_him - None once it is over, or with none."
+    "Where the newest turn of task `tid` stands while it is open - starting or working - None once it is over, or with none."
     with store.lock: return (_open_(store, tid)[0] or {}).get('State')
 def opened_(store, tid: int):
     """THE TURN A HELD CALL IS IN, OPEN BEFORE ANYTHING OF IT IS LOGGED: the open turn of task `tid`, else one begun here - a call held with no
@@ -278,50 +277,15 @@ def raising(store, tid: int) -> None:
     with store.lock:
         if opened_(store, tid)[0] is None: return
     chatlog._poke(store, tid)
-def hold(store, tid: int, on) -> bool:
-    "THE TURN AT WORK ON TASK `tid` IS HELD AT HIS CARD `on` (a review's id, the landing question, a held call's token): its row reads needs_him."
-    from . import chatlog
-    with store.lock:
-        t, b = opened_(store, tid)
-        if not t: return False
-        if (t['State'], b.get('waits_on')) == ('needs_him', on): return False
-        store.cx.execute("UPDATE chatlog SET State='needs_him', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps({**b, 'waits_on': on}, default=str), t['Id'])); store.cx.commit()
-        _moved_(store, tid, t['Key'], t['State'], 'needs_him')
-    chatlog._poke(store, tid)
-    return True
-def release(store, tid: int) -> bool:
-    "His press, his no or the chat moving on answered the call the turn was held at: the same row is at work again - one that ended meanwhile stays ended."
-    from . import chatlog
-    with store.lock:
-        t, b = _open_(store, tid, "State='needs_him'")
-        if not t: return False
-        b.pop('waits_on', None)
-        store.cx.execute("UPDATE chatlog SET State='working', Body=?, Rev=Rev+1 WHERE Id=?", (json.dumps(b, default=str), t['Id'])); store.cx.commit()
-    chatlog._poke(store, tid)
-    return True
-def mirror(store, tid: int) -> bool:
-    """THE TURN'S ROW SAYS WHAT THE CARD'S ROW SAYS (cardrow.waiting, the one state): needs_him at the card a call of this process waits at,
-    at work again once none does. Written where that row is - the raise (chatlog.raise_card), what settles it (cardrow.answer, gone), the log's pass."""
-    from . import cardrow, chatlog
-    if not chatlog.call_waits(store, tid): return release(store, tid)
-    c = cardrow.waiting(store, tid)
-    return hold(store, tid, on if isinstance(on := json.loads(c['Body'] or '{}').get('review'), int) else c['Key'])
 def began(store, tid: int):
     """WHEN THE TURN OPEN ON TASK `tid` BEGAN - his press that wrote its row (start), else its own start - through every row it went on in
     (go_on_ `began`): the turn's one clock, kept on its row, never a mark of the process that a restart loses or a later turn reads. None with none open."""
     with store.lock: b = _open_(store, tid)[1]
     return b.get('began') or b.get('started')
-def held(store, tid: int):
-    """What the turn at work on task `tid` is held at (hold's `on`), None where it is not held - read from its row, off the writer: every
-    task's state asks it while a call waits anywhere, and under the store's lock the rail's read of 1,500 waited on every write (2026-12-10)."""
-    r = store._one("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND State='needs_him' ORDER BY Id DESC LIMIT 1", (int(tid),))
-    return json.loads(r['Body'] or '{}').get('waits_on') if r else None
-
-
 def end(store, tid: int, key: str, state: str, **said) -> bool:
     "Turn `key` ends `state` with what it `said` (its words, its answer, when) - in place, its readers told."
     from . import chatlog
-    return chatlog.update(store, tid, key, state=state, **said, waits_on=None)       # ...and held at nothing: it is over
+    return chatlog.update(store, tid, key, state=state, **said)
 
 
 def ran_on(store, tid: int, sid: str, road: str) -> None:
@@ -339,7 +303,6 @@ def close_row_(store, row, state: str) -> bool:
     it. Under the store's lock; the caller commits. -> did it change."""
     body = json.loads(row['Body'] or '{}')
     if row['State'] == state and body.get('ended'): return False
-    body.pop('waits_on', None)
     if not body.get('ended'):
         last = store.cx.execute("SELECT MAX(At) AS a FROM chatlog WHERE Parent=? AND Kind='step'", (row['Id'],)).fetchone()['a']
         body['ended'] = float(last) if last else time.time()

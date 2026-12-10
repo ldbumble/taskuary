@@ -825,7 +825,7 @@ CARDS = {      # ...every kind of card an agent raises, by the call that raises 
 def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_every_card_kind_holder_and_road():
     """THE TURN'S STATE IS ONE FACT THE SERVER SENDS (locked rules 3 and 6; the owner's 8-move replay, 2026-12-09: dots and a running clock drawn
     under a card that waited for his press). Whatever card the agent raised and on whatever road its agent runs, while a call waits at it the
-    chat is sent needs-him - no turn at work, no clock - as its turn's row says (turnend.hold): whether the call is held by this process or by
+    chat is sent needs-him - no turn at work, no clock - as its card's row says (cardrow.waiting): whether the call is held by this process or by
     another (the row written, no waiter here - read off this process's threads, it was sent working)."""
     from taskuary import presswait, terminal as term
     for road in ('claude', 'codex', 'opencode'):
@@ -845,7 +845,7 @@ def test_a_card_a_call_waits_at_sends_the_turn_as_needs_him_never_working_for_ev
                     else: post()
                     rv = until(lambda: s._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (tid,)))
                     assert rv, (road, kind)
-                    if here: assert until(lambda: turnend.at(s, tid) == 'needs_him'), (road, kind, 'its row reads held')
+                    if here: assert until(lambda: chatlog.call_waits(s, tid)), (road, kind, 'its row reads held')
                     else: assert not presswait.holding(at=(s, tid)), 'no call of this process waits at it: its row reads gone'
                     with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True):
                         d = chatlog.serve(s, tid)

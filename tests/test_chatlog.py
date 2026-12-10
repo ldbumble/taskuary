@@ -1905,14 +1905,14 @@ def test_a_card_and_the_turn_written_beside_it_never_split_that_turn_whatever_th
     rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'write the AP export for Erin',
                         'DraftText': json.dumps({'action': 'run_tool', 'type': 'smb_write', 'path': 'exports/ap.csv'})})
     chatlog.forget(s, tid, f'r:{rid}')
-    real, ran = chatlog._foot_of, []
+    real, ran = chatlog._foot_turn, []
     def foot(*a, **k):
         got = real(*a, **k)                         # ...its place read: no turn yet; the run writes its turn's row on another thread now
         ran.append(t := threading.Thread(target=lambda: chatlog.put(s, tid, 'turn', 'run:1:1', {'started': time.time(), 'ended': None, 'text': ''},
                                                                     state='working'), daemon=True))
         t.start(); t.join(.3)
         return got
-    with mock.patch.object(chatlog, '_foot_of', foot): chatlog.advance(s, tid)
+    with mock.patch.object(chatlog, '_foot_turn', foot): chatlog.advance(s, tid)
     for t in ran: t.join(5)
     turns = s._rows("SELECT Key, State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))
     assert [(t['Key'], t['State']) for t in turns] == [('run:1:1', 'working')], turns

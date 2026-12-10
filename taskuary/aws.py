@@ -261,16 +261,20 @@ from functools import lru_cache
 @lru_cache(maxsize=1)
 def operations() -> dict:
     "{'<service>_<operation>': (service, operation)} for every operation botocore's models hold - local metadata, no credentials, no request."
-    import botocore
     from botocore import xform_name
-    from . import config
-    f = config.home() / 'agent-tools' / f'aws-operations-{botocore.__version__}.json'
-    try: return {k: tuple(v) for k, v in json.loads(f.read_text(encoding='utf-8')).items()}
-    except (OSError, ValueError, AttributeError): pass
     load = _session().get_component('data_loader').load_service_model
-    got = {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in _session().get_available_services() for o in load(s, 'service-2')['operations']}
+    return {k: tuple(v) for k, v in _kept('operations', lambda: {f'{s}_{xform_name(o)}': (s, xform_name(o)) for s in _session().get_available_services()
+                                                                 for o in load(s, 'service-2')['operations']}).items()}
+def _kept(name: str, build) -> dict:
+    "`build()`'s JSON, read from where it is kept for this botocore - built and kept there the once it is not."
+    import botocore
+    from . import config
+    f = config.home() / 'agent-tools' / f'aws-{name}-{botocore.__version__}.json'
+    try: return json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, ValueError): pass
+    got = build()
     try: f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(got), encoding='utf-8')
-    except OSError as e: logger.debug(f'aws: the index of its operations was not kept - {e}')
+    except OSError as e: logger.debug(f'aws: {name} of its model was not kept - {e}')
     return got
 _SCALAR = {'integer': 'integer', 'long': 'integer', 'float': 'number', 'double': 'number', 'boolean': 'boolean'}
 def _schema(shape, deep: int = 3) -> dict:
@@ -294,14 +298,22 @@ def _model(service: str):
 def _session():
     import botocore.session
     return botocore.session.get_session()
+# ...AND WHAT A SERVICE'S OPERATIONS DO AND TAKE IS KEPT LIKE THE INDEX OF THEM (the walk, 2026-12-10: find_tools took 6.6 s - every query names
+# operations of other services, and each process that asked parsed those services' whole models again): read from the model once for a botocore
 @lru_cache(maxsize=None)
+def _service(service: str) -> dict:
+    "{operation: [what it does - its model's first sentence - and its input as a JSON schema]} of every operation of `service`."
+    def build():
+        model, api = _model(service)
+        def one(m):
+            doc = ' '.join(re.sub(r'<[^>]+>', ' ', m.documentation or '').split())
+            return [doc.split('. ')[0].rstrip('.') + '.', _schema(m.input_shape) if m.input_shape else {'type': 'object', 'properties': {}, 'required': []}]
+        return {op: one(model.operation_model(name)) for op, name in api.items()}
+    return _kept(f'service-{service}', build)
 def operation(key: str) -> tuple:
-    "(what operation `key` of `operations` does - its model's first sentence - and its input as a JSON schema)."
+    "(what operation `key` of `operations` does, and its input as a JSON schema) - of what is kept (_service)."
     s, op = operations()[key]
-    model, api = _model(s)
-    m = model.operation_model(api[op])
-    doc = ' '.join(re.sub(r'<[^>]+>', ' ', m.documentation or '').split())
-    return doc.split('. ')[0].rstrip('.') + '.', _schema(m.input_shape) if m.input_shape else {'type': 'object', 'properties': {}, 'required': []}
+    return tuple(_service(s)[op])
 def call(key: str, params: dict) -> dict:
     "Operation `key` with `params` as run_aws takes it."
     s, op = operations()[key]

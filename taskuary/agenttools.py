@@ -57,7 +57,7 @@ TOOLS = {
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
     'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
-                             "any dates, a page at a time, newest first. Each message's date, folder, sender, recipients, subject and first "
+                             "any dates, a page at a time, newest first. Each message's id, date, folder, sender, recipients, subject and first "
                              "words; each folder's count and whether more remain. Read-only.",
                      _S({'folder': {**_STR, 'description': 'inbox, sent, all (the whole mailbox) or a folder by its name; none: inbox and sent'},
                          'since': {**_STR, 'description': 'YYYY-MM-DD'}, 'until': {**_STR, 'description': 'YYYY-MM-DD, inclusive'},
@@ -66,9 +66,9 @@ TOOLS = {
                          'per': {**_INT, 'description': f'how many on a page, up to {__import__("taskuary.mailboxread", fromlist=["PER"]).PER}'},
                          'box': {**_STR, 'description': 'one mailbox by its address; none: every connected one'}}),
                      ('GET', '/api/agent/messages')),
-    'read_message': ('read', "One saved message in full - body, recipients, its thread and its attachments' ids. `id`: m1073 or 1073."
-                             " Read-only.",
-                     _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073'},
+    'read_message': ('read', "One message in full - body, recipients, a saved one's thread and attachments' ids. `id`: m1073 or 1073, or "
+                             "the id read_mailbox lists a mail of the mailbox by. Read-only.",
+                     _S({'id': {'type': 'string', 'description': 'the message id - m1073 or 1073, or b3fa91c2b'},
                          'start': {'type': 'integer', 'description': "where to go on reading a long body - the answer's body_goes_on says it"}},
                         ('id',)), ('GET', '/api/agent/messages/1')),
     'read_attachment': ('read', "The text of one file of a saved message (PDF, Word, Excel, PowerPoint, text) - one it carries (`id`), or a "
@@ -78,7 +78,9 @@ TOOLS = {
                             'start': {'type': 'integer', 'description': 'where to go on reading a long file - the answer says it'}}), ('GET', '/api/attachments/1')),
     'my_task': ('read', "This task's brief: title, summary, status, checklist with each to-do's id, its files and every card it had. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
-                             "earlier tasks SETTLED - the id found, the route that worked, the account used. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
+                             "earlier tasks SETTLED - the id found, the route that worked, the account used. A task comes as it stands now: "
+                             "its state, each card waiting on him with its words, what last went. No `query`: his open tasks. Read-only.",
+                     _S({'query': _STR}), ('GET', '/api/search')),
     'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
                           "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
                           "open it more. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
@@ -1581,6 +1583,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                              per=a.get('per') or mailboxread.PER, tid=tid)
         return _out(mailboxread.says(r), fence_it=bool(r['hits']))
     if name == 'read_message':
+        from . import mailboxread
+        # ...a mail the mailbox itself listed (read_mailbox), by the id its page gave: read whole from there, by this one read of a message
+        if mailboxread.listed(a.get('id')): return _out(_fitted(mailboxread.message(store, a['id'], tid), a.get('start')), fence_it=True)
         mid = mailsearch.message_id(a.get('id'))
         m = mailsearch.message(store, mid, tid)
         if not m: raise ValueError(no_message(mid))
@@ -1643,9 +1648,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(_j({'task': t.get('Title'), 'summary': t.get('Summary'), 'status': t.get('Status'), 'done_when': t.get('DoneWhen'),
                         'checklist': items, **({'files': fs} if fs else {}), **({'cards': cards} if cards else {}), **({'on_record': rec} if rec else {})}), fence_it=True)
     if name == 'search_tasks':
-        from . import search
-        # ...of its own profile's work alone (search.walled)
-        got = search.everything(store, a.get('query', ''), reader=tid)
+        from . import search, taskstate
+        # ...of its own profile's work alone (search.walled) - with no words, his open tasks (the box's own `status:open`, every one of them)
+        got = search.everything(store, a.get('query') or 'status:open', reader=tid, n=None if a.get('query') else 40)
         # ...and the endings of earlier tasks on those words (search.outcomes): what one already settled is not asked of the owner again
         done = search.says_outcomes(list(filter(search.walled(store, tid), search.outcomes(store, a.get('query', ''), skip=tid))))
         # ...and what EXISTS on those words (ledger.find): an account a task made, a mail that went, an address he gave
@@ -1658,8 +1663,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             return (f"Nothing has every word of {str(a.get('query') or '')!r} - each word must match. Search again with fewer or other words (a name, a key word)."
                     + (_out(f"\n\nIn his mail: {mailsearch.says(near)}", fence_it=True) if near else ''))
         # ...a report's number rides on its hit (`report`, the N of #report=N): share names a report by it, and nothing else told the agent
+        # ...and a task as it stands now (taskstate.now): its status as every surface draws it, the cards waiting on him, what last went
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
                          **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {}),
+                         **(taskstate.now(store, h['tid']) if h.get('type') == 'task' else {}),
                          **({'now': now} if (now := now_of(store, tid, h)) else {})} for h in got.get('hits', [])][:40])
                     + (f'\n\n{done}' if done else ''), fence_it=True)
     if name == 'past_work':

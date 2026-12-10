@@ -269,7 +269,7 @@ def test_opening_a_task_is_one_read_of_its_transcript_and_its_waiting_card(trans
     asked.clear(); wrote = s._writes
     got = server.task_open(tid)
     assert s._writes == wrote, 'an open of a task read before writes nothing'
-    assert got['task']['task']['TaskId'] == tid and got['chat'].get('rev')
+    assert got['task']['task']['TaskId'] == tid and got['conversation']['chat'].get('rev')      # ...the agent's state rides the chat's one read (server._chat_read)
     cards = [c for x in got['conversation']['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or [])]
     assert len(cards) == 20 and [c['status'] for c in cards].count('pending') == 1, [c['status'] for c in cards]
     waits = next(c['review'] for c in cards if c['status'] == 'pending')

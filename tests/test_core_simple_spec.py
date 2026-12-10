@@ -36,8 +36,8 @@ ASK = {'intent': 'task', 'asks_owner': True}
 
 # ── the one shape of a tool's answer (design 4) ─────────────────────────────────────────────────────────────────────────────────────────
 SHAPE = ('done', 'not_done', 'next')          # what happened by Taskuary's record / what did not, and why / the way on
-IDS = ('review', 'results')                   # ...and what names the record: its card's id; each item's own answer, where it took a list
-ONE_FACT = 400                                # a done, a not-done or a way on is a fact or two - never a manual
+ONE_FACT = 400                                # each of the three is a fact or two - never a manual
+A_VALUE = 80                                  # ...and anything beside them is data: an id, a date, a name - never a sentence to the agent
 GONE = ('end_turn',)                          # tools the design removes
 RITUAL = ('nothing_left', 'on_you')           # ...and the fields of the ritual, on any tool
 
@@ -83,6 +83,15 @@ class Call:
         "The card this call raised and waits at - None where it returned, or raised none in time."
         until(lambda: [x for x in self.new() if x in ids(self.r, 'pending')] or not self.t.is_alive(), secs)
         return next((x for x in self.new() if x in ids(self.r, 'pending')), None)
+    def cards(self, secs=15) -> list:
+        "Every row this call filed, once it has filed them all (its count the same over half a second) - [] where it returned with none."
+        if self.card(secs) is None: return []
+        seen = [None]
+        def still():
+            now, was = self.new(), seen[0]; seen[0] = now
+            return now == was
+        A.waiting.until(still, secs, 0.5)
+        return [x for x in rows(self.r) if x['ReviewId'] in self.new()]
     def answer(self, secs=20) -> dict:
         self.t.join(secs * A.SLACK); assert not self.t.is_alive(), 'the call was never answered'
         said = self.out['said']
@@ -94,6 +103,16 @@ class Call:
 
 def letter(r, to=PAULA, words='Hi Paula - the launch moved to Friday. Alex', **more) -> Call:
     return Call(r, 'propose', kind='email', to=[to], subject='Launch moved', text=words, **more)
+
+
+def press_all(r, mine: list):
+    "His ONE press on the one card the rows `mine` are: a list card's own run, or the card's press where it is one row."
+    keys = {x.get('Batch') or f"rv{x['ReviewId']}" for x in mine}
+    assert len(keys) == 1, f'one call with a list is ONE card: {[(x["ReviewId"], x.get("Batch")) for x in mine]}'
+    if len(mine) == 1: return press(r, mine[0]['ReviewId'])
+    out = r.c.post(f"/api/reviews/batch/{mine[0]['Batch']}/run", json={})
+    assert out.status_code < 300, f'{r.backend}: his press was refused: {out.status_code} {out.text[:300]}'
+    return out.json()
 
 
 def press(r, rid, verb='approve'):
@@ -118,14 +137,25 @@ def no_turn_starts(r, secs=3.0) -> bool:
     return r.quiet(secs)
 
 
+def _strings(x):
+    if isinstance(x, str): yield x
+    elif isinstance(x, dict):
+        for v in x.values(): yield from _strings(v)
+    elif isinstance(x, (list, tuple)):
+        for v in x: yield from _strings(v)
 def shaped(got: dict, where='') -> None:
-    "DESIGN 4, BY SHAPE: an answer is done / not_done / next, each a fact or two, beside only what names its record."
-    extra = sorted(set(got) - set(SHAPE) - set(IDS))
-    assert not extra, f'{where}: an answer carries more than done / not_done / next: {extra} - {json.dumps(got)[:600]}'
-    assert got.get('done') or got.get('not_done'), f'{where}: an answer says what was done or what was not: {got}'
+    """DESIGN 4, BY SHAPE: an answer is done / not_done / next, each a fact or two. What stands beside them is data - an id, a date, a
+    count - never one more sentence: that is where coaching and a recap of his screen rode. `results` is each item's own answer, the same shape."""
+    assert got.get('done') or got.get('not_done') or got.get('results'), f'{where}: an answer says what was done or what was not: {got}'
     for k in SHAPE:
         assert isinstance(got.get(k, ''), str) and len(got.get(k, '')) <= ONE_FACT, f'{where}: `{k}` is one fact, not a manual ({len(str(got.get(k)))} chars): {str(got.get(k))[:300]}'
     if got.get('not_done'): assert got.get('next'), f'{where}: what was not done says the way on: {got}'
+    said = {k: [v for v in _strings(got[k]) if len(v) > A_VALUE] for k in got if k not in SHAPE and k != 'results'}
+    assert not {k: v for k, v in said.items() if v}, f'{where}: prose beside done / not_done / next: {json.dumps({k: v for k, v in said.items() if v})[:900]}'
+    for i, x in enumerate(got.get('results') or []):
+        assert isinstance(x, dict), f'{where}: result {i + 1} is its own answer: {x}'
+        shaped(x, f'{where}, result {i + 1}')
+def card_of(got: dict): return got.get('review', got.get('review_id'))
 
 
 # ═════ 1. THE AGENT'S OWN LOOP RUNS THE TURN ═════════════════════════════════════════════════════════════════════════════════════════════
@@ -189,7 +219,7 @@ def test_a_question_that_waits_is_on_him_and_his_answer_is_the_calls(road, tmp_p
         c = Call(r, 'ask_owner', questions=[{'question': 'Which day did it move to?', 'choices': ['Friday', 'Monday']}]); rid = c.card()
         assert rid and c.blocked() and state(r) == 'on_him', (rid, c.blocked(), state(r))
         out = r.c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'shown': json.loads(r.s.get_review(rid)['DraftText']),
-                                                           'fields': {'answers': [{'question': 'Which day did it move to?', 'answer': 'Friday'}]}})
+                                                           'fields': {'answers': ['Friday']}})
         assert out.status_code < 300, out.text[:300]
         got = c.answer()
         shaped(got, 'ask_owner'); assert 'Friday' in got['done'] and 'Monday' not in got['done'], got
@@ -209,7 +239,7 @@ def test_a_write_blocks_at_its_card_and_his_press_is_its_answer(road, tmp_path, 
         press(r, rid)
         got = c.answer()
         assert len(r.sent) == 1 and 'the launch moved to Friday' in r.sent[0]['body'], r.sent
-        shaped(got, 'propose, pressed'); assert got.get('done') and not got.get('not_done') and got.get('review') == rid, got
+        shaped(got, 'propose, pressed'); assert got.get('done') and not got.get('not_done') and card_of(got) == rid, got
         assert PAULA in got['done'] or 'Paula' in got['done'], f'done says what went, from the record: {got}'
         press2 = r.c.post(f'/api/reviews/{rid}/decide', json={'verb': 'approve', 'final_text': 'x'})       # ...a second press does nothing
         assert len(r.sent) == 1, (press2.status_code, r.sent)
@@ -252,7 +282,7 @@ def test_a_second_call_waits_at_its_call_and_nothing_is_filed_for_later(road, tm
         assert rb and rb != ra and b.blocked(), f'the second call, decided now, stands at its own card: {b.out}'
         assert len(r.sent) == 1, 'the first press sent the first letter alone'
         press(r, rb); got = b.answer()
-        shaped(got, 'the second call'); assert got.get('review') == rb and got.get('done'), got
+        shaped(got, 'the second call'); assert card_of(got) == rb and got.get('done'), got
         assert [x['to'] for x in r.sent] and len(r.sent) == 2, r.sent
         r.answer('Both have it.')
         assert no_turn_starts(r) and len(r.prompts) == 1, r.prompts[1:]
@@ -324,23 +354,17 @@ def test_five_branches_deleted_is_one_card_one_press_one_answer_of_five_results(
         repo, remote = ledger(r, tmp_path)
         begin(r, 'Delete the five stale fix/totals branches on the remote.')
         c = Call(r, 'propose', kind='command', cwd=str(repo), items=[{'text': f'git push origin --delete {b}'} for b in BRANCHES])
-        assert c.card() and c.blocked(), f'the call waits at its card: {c.out}'
-        mine = [x for x in rows(r) if x['ReviewId'] in c.new()]
-        assert len({x.get('Batch') or x['ReviewId'] for x in mine}) == 1, f'five items are one card: {[(x["ReviewId"], x.get("Batch")) for x in mine]}'
-        waiting = [x for x in r.cards() if x['status'] == 'pending']
+        mine = c.cards()
+        assert mine and c.blocked(), f'the call waits at its card: {c.out}'
         assert set(BRANCHES) <= set(remote()), 'nothing is deleted before his press'
-        key = mine[0].get('Batch')
-        out = r.c.post(f'/api/reviews/batch/{key}/run', json={}) if key and len(mine) > 1 else r.c.post(f'/api/reviews/{mine[0]["ReviewId"]}/decide', json={'verb': 'approve', 'shown': json.loads(mine[0]['DraftText'])})
-        assert out.status_code < 300, out.text[:300]                    # ...ONE press
+        press_all(r, mine)                                             # ...ONE card, ONE press
         got = c.answer(60)
         assert not set(BRANCHES) & set(remote()), f'his one press deleted all five: {remote()}'
         res = got.get('results')
         assert isinstance(res, list) and len(res) == 5, f'one answer, each item\'s result in it: {json.dumps(got)[:600]}'
-        for b, x in zip(BRANCHES, res):
-            assert isinstance(x, dict), x
-            shaped(x, f'the result of {b}'); assert x.get('done') and b in json.dumps(x), x
         shaped(got, 'the items call')
-        assert not ids(r, 'pending') and waiting, (ids(r, 'pending'), waiting)
+        for b, x in zip(BRANCHES, res): assert x.get('done') and not x.get('not_done') and b in json.dumps(x), f'each result names its own item, in the order given: {x}'
+        assert not ids(r, 'pending'), ids(r, 'pending')
         r.answer('The five branches are gone.')
         assert no_turn_starts(r) and len(r.prompts) == 1, r.prompts[1:]
 
@@ -354,11 +378,10 @@ def test_an_item_that_fails_is_said_in_its_own_result_and_the_rest_still_go(road
         gone = 'fix/never-pushed'
         names = [*BRANCHES[:2], gone, *BRANCHES[2:4]]
         c = Call(r, 'propose', kind='command', cwd=str(repo), items=[{'text': f'git push origin --delete {b}'} for b in names])
-        assert c.card() and c.blocked(), c.out
-        mine = [x for x in rows(r) if x['ReviewId'] in c.new()]
-        assert (key := mine[0].get('Batch')) and len({x.get('Batch') for x in mine}) == 1, [(x['ReviewId'], x.get('Batch')) for x in mine]
-        assert r.c.post(f'/api/reviews/batch/{key}/run', json={}).status_code < 300
-        res = c.answer(60).get('results')
+        mine = c.cards()
+        assert mine and c.blocked(), c.out
+        press_all(r, mine)
+        got = c.answer(60); shaped(got, 'the items call'); res = got.get('results')
         assert isinstance(res, list) and len(res) == 5, res
         assert [bool(x.get('done')) for x in res] == [True, True, False, True, True], res
         assert res[2].get('not_done') and res[2].get('next'), res[2]
@@ -385,10 +408,9 @@ def test_one_act_to_three_people_is_one_card_and_one_answer_of_three_results(roa
         begin(r)
         people = [PAULA, RAY, ERIN]
         c = Call(r, 'propose', kind='email', subject='Launch moved', text='Hi - the launch moved to Friday. Alex', items=[{'to': [p]} for p in people])
-        assert c.card() and c.blocked() and not r.sent, c.out
-        mine = [x for x in rows(r) if x['ReviewId'] in c.new()]
-        assert (key := mine[0].get('Batch')) and len({x.get('Batch') for x in mine}) == 1 and len(mine) == 3, [(x['ReviewId'], x.get('Batch')) for x in mine]
-        assert r.c.post(f'/api/reviews/batch/{key}/run', json={}).status_code < 300
+        mine = c.cards()
+        assert mine and c.blocked() and not r.sent, c.out
+        press_all(r, mine)
         got = c.answer(60)
         assert len(r.sent) == 3, r.sent
         shaped(got, 'three letters'); res = got.get('results')
@@ -426,9 +448,9 @@ def test_no_answer_recaps_his_screen_or_says_when_the_agent_wakes(road, tmp_path
         a = letter(r, after_press='tell Ray once Paula has it'); ra = a.card(); assert ra and a.blocked(), a.out
         press(r, ra); shaped(a.answer(), 'a card with a step after its press')
         b = Call(r, 'propose', kind='email', subject='Launch moved', text='Hi - the launch moved to Friday. Alex', items=[{'to': [RAY]}, {'to': [ERIN]}])
-        assert b.card() and b.blocked(), b.out
-        key = next(x['Batch'] for x in rows(r) if x['ReviewId'] in b.new())
-        assert r.c.post(f'/api/reviews/batch/{key}/run', json={}).status_code < 300
+        mine = b.cards()
+        assert mine and b.blocked(), b.out
+        press_all(r, mine)
         shaped(b.answer(60), 'a list card')
         r.answer('All three have it.')
         assert no_turn_starts(r) and len(r.prompts) == 1, f'the step after his press was the turn\'s own, not a wake: {r.prompts[1:]}'
@@ -512,7 +534,7 @@ def test_a_check_back_it_set_itself_wakes_it(road, tmp_path, monkeypatch):
         assert no_turn_starts(r, 2.0) and len(r.prompts) == 1, 'not before it is due'
         from datetime import datetime, timedelta
         from taskuary import checkback
-        checkback.due(r.s, now=datetime.now() + timedelta(days=2, minutes=5))       # ...the clock's own tick, two days on
+        checkback.due(r.s, now=datetime.now() + timedelta(days=3))       # ...the clock's own tick, past the day it named
         given = r.at_work()
         assert 'see whether Paula answered about Friday' in given, given[-600:]
         r.answer('No answer from Paula yet.')

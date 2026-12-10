@@ -304,9 +304,8 @@ def draft(store, tid: int, text: str, to: str = '', subject: str = '', slot: str
         if not want and gone: return {'ok': False, 'why': f"the email to {gone['out'].get('to')} was already sent or dropped - for another letter to them, "
                                                           "call again with `to` and no `slot`"}
         # ...and the way to an address it lacks (walk 34: refused without --to, the agent put a made-up sales@ address on the card)
-        if not want: return {'ok': False, 'why': "name the slot (--slot) or who it goes to (--to). Nothing was drafted. An address not in this task: "
-                                                  "`person` or search_messages finds who is in the owner's mail; one found nowhere is the owner's "
-                                                  "to give - ask_owner, in one question"}
+        if not want: return {'ok': False, 'why': 'nothing was drafted: the email names nobody it goes to, and no to-do line it fills',
+                             'fix': 'give who it goes to (`to`, --to) or the line it fills (`slot`, --slot)'}
         made = add(store, tid, [{'to': to, 'about': subject, 'kind': channel, **({} if agent == 'owner' else {'by': 'agent'}), **({'name': name} if name else {})}], f'agent:{agent}', again=True,
                    twice=True)
         # ...NEVER A BARE NO (walk 6, CLI F9: "could not add an email to paula@..." and no next step): what stands in its way, and the way on

@@ -168,7 +168,7 @@ def test_no_road_lists_end_turn_or_a_field_of_its_ritual(road, tmp_path, monkeyp
         assert not [t['name'] for t in listed if t['name'] in GONE], [t['name'] for t in listed]
         ritual = {t['name']: sorted(set(t['inputSchema'].get('properties') or {}) & set(RITUAL)) for t in listed}
         assert not {k: v for k, v in ritual.items() if v}, ritual
-        told = given + '\n'.join(r.systems)
+        told = (given + '\n'.join(r.systems)).replace(tmp_path.name, '')        # ...its own folder is named after this test, and is no word to the agent
         assert 'end_turn' not in told, f'the agent is still told of end_turn: ...{told[max(0, told.find("end_turn") - 200):][:400]}'
         r.answer('Done.')
 

@@ -1063,15 +1063,15 @@ def _last_said(store, tid) -> dict | None:
 # a thread's body run in a context of its own: what it sets (origin.OWNER_SPEAKS) never outlives it where a road runs it in place (Windows CI,
 # 2026-11-24: an inline thread left "his press" set, and a later turn Taskuary began on a stranger's task was not held)
 def _own_context(f): return lambda: contextvars.copy_context().run(f)
-def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None) -> bool:
+def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut: bool = False) -> bool:
     """Start one turn on task `tid` after an answer of its agent's own, `said` its prompt - once per answer. True when one was started, or
-    `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed."""
-    if not (last := _last_said(store, tid)): return False
+    `said` joined one starting. `heard()` runs once the prompt is in - never for a start that failed. `cut`: one whose turn was cut before it
+    ever answered (a restart under its card) is started too - its caller's own mark keeps that once (wake_on_press: TOLD)."""
+    if not (last := (_last_said(store, tid) or {}).get('CommentId')) and not cut: return False
     with _WAKE_LOCK:
-        if last['CommentId'] in _WOKEN:
-            if int(tid) in _STARTING: _STARTING[int(tid)].append((said, heard)); return True
-            return False
-        _WOKEN.add(last['CommentId']); _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
+        if int(tid) in _STARTING and (not last or last in _WOKEN): _STARTING[int(tid)].append((said, heard)); return True
+        if last and last in _WOKEN: return False
+        _WOKEN.add(last); _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
     @_own_context
     def go():
         from . import origin
@@ -1084,7 +1084,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None) -> b
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
             with _WAKE_LOCK: _STARTING.pop(int(tid), None)
-            _WOKEN.discard(last['CommentId']); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
+            _WOKEN.discard(last); logger.warning(f'task {tid}: the follow-up after a press did not start - {e}'); return
         for _w, h in got:
             try: h and h()
             except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
@@ -1148,7 +1148,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         waitroom.add(store, tid, told, 'router'); events.commit(store, tid, upto)
         if heard: heard('told')
         return 'told'
-    if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke'))): return 'woke'
+    if wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
         from . import kinds
@@ -1197,7 +1197,7 @@ def wake_on_press(store, tid: int, review) -> str:
     what came of it (its card's event, events.card) and once no card of the task waits: 'told', 'woke' or 'started', as `to_agent` says it.
     '' for every other press: one a call still waits on (it is that call's answer), his Dismiss (told, as his, with its next turn), a card
     Taskuary raised itself (triage's draft, a close-out, a routine's step), one its agent was told of already (TOLD)."""
-    from . import card, cardqueue, presswait, proposals
+    from . import card, cardqueue, events, presswait, proposals
     r = store.get_review(int(review)) or {}
     rid, token = r.get('ReviewId'), proposals._draft(r).get('wait') if r.get('Kind') == 'action' else None
     failed = card.press_failed(r) or card.failed(r)
@@ -1205,11 +1205,12 @@ def wake_on_press(store, tid: int, review) -> str:
     by = store._one("SELECT Actor FROM audit WHERE EntityType='review' AND EntityId=? AND Action='proposed' ORDER BY Id LIMIT 1", (rid,))
     if not (token or wrapup.agent_drafted(r) or by and by['Actor'] not in ('taskuary', 'workflow')): return ''
     if r.get('ActTold') if failed else store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (rid, TOLD, r.get('DecidedAt') or '')): return ''
+    if events.card_heard(store, tid, rid): return ''          # ...what came of it was its call's answer already: a second press tells nothing
     if not cardqueue.row_over(store, tid, but=rid): return ''
     def mark(how):
         store.audit('review', rid, TOLD, 'owner', 'system', {'task': int(tid), 'how': how, **({'failed': True} if failed else {})})
         if failed: card.told_failed(store, [r])
-    return to_agent(store, tid, '', heard=mark, pressed=True)
+    return to_agent(store, tid, '', heard=mark, pressed=True, start=True)      # ...and one whose turn was cut before it ever answered is started on it
 def last_turn_began(store, tid: int) -> str | None:
     """When the turn task `tid`'s agent last answered BEGAN - the owner's line or Taskuary's brief it answered, or its start on the worker record,
     where a coding turn begun on a mail keeps it (no brief is filed for one); None before any answer."""

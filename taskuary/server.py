@@ -9836,7 +9836,7 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     # hears what came of his press as this call's answer - nothing of its own goes on under the card meanwhile
     from . import agenttools
     if (s := agenttools.holder(store, tid, 'run_system')):
-        return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False)), {'ok': True, 'review': q['reviewId']}))
+        return json.loads(agenttools.came(store, [q['reviewId']], agenttools.wait_for(store, tid, [q['reviewId']], lambda: not getattr(s, 'alive', False))))
     return JSONResponse({'ok': True, 'queued': True, 'review': q['reviewId'],
                          'says': q.get('says') or f"Waiting on the owner's press: this {why}. Nothing was sent; it runs only when they press Approve."},
                         status_code=202)

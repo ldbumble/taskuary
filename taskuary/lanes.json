@@ -150,6 +150,7 @@
   "kinds": [
     {
       "key": "agentdone",
+      "on_you": false,
       "word": "agent finished",
       "role": "done",
       "mark": "✅",
@@ -207,6 +208,7 @@
     },
     {
       "key": "chat_done",
+      "on_you": false,
       "word": "agent done",
       "role": "done",
       "mark": "✅",

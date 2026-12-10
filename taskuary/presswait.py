@@ -131,10 +131,21 @@ _HELD: dict = {}                 # review id (or a card with no review row: land
 # ...WHAT ONE CALL RAISED, AS THE STORE FILED IT (store.add_review): a card some other road raised on the task while the call ran - a reply
 # owed to a mail that came in - is not the call's to wait on
 RAISED = contextvars.ContextVar('presswait_raised', default=None)
+CALL = contextvars.ContextVar('presswait_call', default=None)      # ...and that call's gone(): its card is held from the moment it is filed
 def raised(rid) -> bool:
-    "Card `rid` raised by a call that holds at it (agenttools.held): kept for that call. -> was it."
-    if (got := RAISED.get()) is not None and rid: got.append(rid if isinstance(rid, str) else int(rid)); return True
-    return False
+    """Card `rid` raised by a call that holds at it (agenttools.held): kept for that call, and held by it from here (CALL) - a press that lands
+    before its wait begins is that call's answer all the same, and wakes nobody. -> was it."""
+    if (got := RAISED.get()) is None or not rid: return False
+    got.append(key := rid if isinstance(rid, str) else int(rid))
+    if (gone := CALL.get()) is not None:
+        with _LOCK: _HELD.setdefault(key, []).append(gone)
+    return True
+def let_go(rids, gone) -> None:
+    "The call whose gone() this is holds the cards `rids` no more."
+    with _LOCK:
+        for r in rids:
+            if (gs := _HELD.get(r)) and gone in gs: gs.remove(gone)
+            if not _HELD.get(r): _HELD.pop(r, None)
 def land(tid) -> str:
     "The key the landing question of task `tid` is held at: a card with no review row (landing.record)."
     return f'land:{int(tid)}'
@@ -187,10 +198,7 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
         return True
     finally:
         _on_(at, rids[0] if rids else None, -1)
-        with _LOCK:
-            for r in rids:
-                if (gs := _HELD.get(r)) and gone in gs: gs.remove(gone)
-                if not _HELD.get(r): _HELD.pop(r, None)
+        let_go(rids, gone)
 
 
 def task_held(store, tid) -> dict | None:

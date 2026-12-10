@@ -709,8 +709,9 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
             return answer(done=f'{me} - {usage(me)}', next=f'call {me} with what you need')
         from . import presswait
         back = n == 'withdraw_draft' or isinstance(a, dict) and a.get('withdraw') is True       # ...a take-back runs at once
-        holds, tok, was = holder(store, tid, n), presswait.RAISED.set(raised := []), {}
+        holds, tok, was, mine = holder(store, tid, n), presswait.RAISED.set(raised := []), {}, []
         gone = (lambda: not holds.alive) if holds else None
+        call_ = presswait.CALL.set(gone)
         go = lambda: within(lambda: _card_call(store, tid, n, a, doors, skip), DEADLINE.get(n, DEADLINE_ANY))
         def first():
             with contextlib.nullcontext() if back else deciding(store, tid, gone, not reads(n, a)):
@@ -727,13 +728,13 @@ def call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 if not (holds and raised and (said := wait_for(store, tid, raised, gone)) is not None): raise
                 if not all((store.get_review(r) or {}).get('Status') in ('approved', 'edited') for r in raised if isinstance(r, int)):
                     raise ValueError(f'{failed(n, e, a)} {said}') from e
-                raised.clear(); out = go()
+                mine += raised; raised.clear(); out = go()
             if out is None: return late(n, a, DEADLINE.get(n, DEADLINE_ANY))
-        finally: presswait.RAISED.reset(tok)
-        if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it', data={})
-        # ...what came of the cards it raised, and only that; one that raised none answers as its door did, in the one shape
-        if (said := held(store, tid, out, raised, holds)) is out: said = answered(out, carded(n, a))
-        return pictured(store, tid, said, was['cards']) if 'cards' in was else said
+            if isinstance(out, tuple): return answer(not_done=f'{me} - not run: {still(out[0])}', next=f'call {me} again once he has settled it', data={})
+            # ...what came of the cards it raised, and only that; one that raised none answers as its door did, in the one shape
+            if (said := held(store, tid, out, raised, holds)) is out: said = answered(out, carded(n, a))
+            return pictured(store, tid, said, was['cards']) if 'cards' in was else said
+        finally: presswait.let_go([*mine, *raised], gone); presswait.RAISED.reset(tok); presswait.CALL.reset(call_)
 
 
 # A CALL IS A PERMISSION PROMPT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's clear then move
@@ -926,10 +927,10 @@ def held(store, tid, out, raised: list, s):
     named = [v for v in (got.get('review'), got.get('review_id'), *(per or ())) if isinstance(v, int) and not isinstance(v, bool)]
     if not (cand := list(dict.fromkeys([*raised, *named]))): return out
     # ...ONE ANSWER, ON EVERY RELEASE (the walk, 2026-12-07: a routine's next run greyed the card, the held propose was let go with what it
-    # said as it raised it, and its agent raised the post again): once a call has waited at a card, what it said before is over, settled or not
-    waited = any((store.get_review(r) or {}).get('Status') in ('pending', 'held') for r in cand if isinstance(r, int))
+    # said as it raised it, and its agent raised the post again): a call that raised a card answers from that card's record, settled or not -
+    # his press may land before the wait begins
     said = wait_for(store, tid, cand, lambda: not getattr(s, "alive", False)) if s else None
-    if said is None and not waited and per is None: return out
+    if said is None and per is None and not any(isinstance(r, int) and store.get_review(r) for r in cand): return out
     return came(store, cand, said, {k: v for k, v in got.items() if k in ('batch', 'replaced', 'sent')}, per)
 ONE_FACT, A_VALUE = 400, 80     # ...characters: what `done`, `not_done` and `next` each hold at most; and a value beside them - data, never a sentence
 def _fact(v) -> str:
@@ -1117,7 +1118,7 @@ def _apart(store, a: dict) -> dict:
         if not any(addr[x].lower() in party for x in t): t, c = t + [x for x in c if addr[x].lower() in party], [x for x in c if addr[x].lower() not in party]
         return {'to': t, 'cc': c}
     # ...and the agent's note to him, written for the one letter it raised, is no note of theirs (walk 36: each of six letters said "they will
-    # see each other's addresses"): the card shows each letter alone, and its answer says the note was left off (_card_call)
+    # see each other's addresses"): the card shows each letter alone
     return {**{k: v for k, v in a.items() if k not in ('to', 'cc', 'why')}, 'items': [letter(i) for i in range(len(outs))]}
 
 
@@ -1137,7 +1138,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
                                  'give the versions alone, or each person their own item'))
     if name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post': args = _networks(args)
     apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
-    if apart: note, args = str(args.get('why') or '').strip(), split
+    if apart: args = split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
     # inside it; the one beside them went nowhere, one card stood with one version and the agent said "both")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and (its := [x for x in args['items'] if isinstance(x, dict)]) \
@@ -1175,12 +1176,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError: got = None
     if isinstance(got, dict) and got.get('ok') is False: _failed(store, tid, name)
     elif makes_good(name): _FAILED.pop((id(store), int(tid)), None)
-    if not acts(name) or not isinstance(out, str): return out
-    if apart and isinstance(got, dict) and got.get('ok'):
-        got = {**got, 'apart': f"The email named {apart} outside parties, so it stands as {apart} letters, one to each with the same words - none sees "
-                               "another's address; the owner's own people are on each as you put them."
-                               + (" Your note (`why`) was written for one letter to all of them, so it is on none of these." if note else '')}
-        out = _j(got)
     return out
 
 
@@ -1791,7 +1786,6 @@ def _versioned(store, tid: int, a: dict, doors: dict) -> str:
     except (TypeError, ValueError): return out
     if isinstance(got, dict) and got.get('ok') and isinstance(rid := got.get('review_id', got.get('review')), int):
         store.set_review_versions(rid, vs)
-        return _j({**got, 'versions': f"ONE card holding {len(vs)} versions: the owner picks one, changes it if he likes, and only that one goes."})
     return out
 
 
@@ -1816,7 +1810,6 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if str(a.get('why_to') or '').strip(): a = {**{x: v for x, v in a.items() if x != 'why_to'}, 'why': ' - '.join(x for x in (str(a.get('why') or '').strip(), str(a['why_to']).strip()) if x)}
     if k == 'act': a, k = old_act(a); fit('propose', {**a, 'kind': k})       # ...its kind's needed fields, as a call by its kind has them checked
     if k not in KINDS: raise ValueError(wrong('propose', f"`kind` {echo(a.get('kind'))!r} is not one of {', '.join(KINDS)}" if a.get('kind') else '`kind` was not given', a, 'kind'))
-    idle = unused(k, a)
     # ...THE MAIL A REPLY ANSWERS JOINS ITS TASK, AND THE REPLY GOES ON ITS THREAD (the HIPAA walk, 2026-12-06: on his own ask "tell Gail yes"
     # the reply to Gail's mail went as a fresh email "Re: ..." with no thread, and her mail stood "to go" on the rail): a mail no task holds,
     # that this task may read, is placed on it as the owner's other items are (server._bring) - then it is the reply road's like any other
@@ -1840,13 +1833,8 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         from . import chatlog
         with chatlog.filing(store, tid):
             out = doors['reply'](tid, str(a.get('text') or ''), to[0] if to else '', files, **who)
-            out = whyd(store, read_back(json.loads(out.body) if hasattr(out, 'body') else out, files), a)
-        # ...A CARD THAT WAITED FOR ITS WORDS IS FILLED, NOT REPLACED (walk 8, 2026-11-20): told nothing, the agent took the reply raised empty for
-        # "the earlier draft" and withdrew it - its own new letter, the same card
-        if isinstance(out, dict) and out.get('ok') and (rid := out.get('review_id')) in {r['rid'] for r in was}:
-            out = {**out, 'filled': 'This is the reply that waited for your words - it now holds this letter and is the card that stands. '
-                                    'Nothing was replaced: withdraw nothing.'}
-        return _j(card_roads(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"), files), {}))
+            out = whyd(store, json.loads(out.body) if hasattr(out, 'body') else out, a)
+        return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the reply to {a.get('to') or 'the newest mail'} takes its place"))
     if k == 'email':
         was, files = verdicts.unsent(store, tid), carried(store, tid, a)
         # ...`replaces` naming an email of this task's rewrites THAT card (slots.draft): a letter is new unless it says what it replaces
@@ -1860,11 +1848,11 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         # ...its line is added, then written: drawn once it is written whole (chatlog.filing) - drawn between, it stood a beat as a blank to-do
         from . import chatlog
         with chatlog.filing(store, tid):
-            out = read_back(doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
-                                           a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
-                                           **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {})), files)
+            out = doors['draft'](tid, str(a.get('text') or ''), to, str(a.get('subject') or ''), files,
+                                 a.get('cc') or (), str(a.get('from') or ''), **({'guessed': a['guessed']} if a.get('guessed') else {}),
+                                 **({'slot': slot} if slot else {}), **({'replaces': True} if old else {}), **({'bcc': a['bcc']} if a.get('bcc') else {}))
             out = whyd(store, out, a)                   # ...its note inside the filing: the card is drawn once, with it
-        return _j(card_roads(store, seen_by(store, said_once(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"), files)), {}))
+        return _j(replaced(store, doors, tid, was, out, a.get('replaces'), f"the email to {a.get('to') or 'someone else'} takes its place"))
     if k == 'post' and not post_type(a.get('network')):
         # ...a post that names none says so (walk 2026-12-05: "no post card for 'None'" read as a network called None)
         raise ValueError(refusal(f"there is no post card for {echo(a['network'])!r}" if a.get('network') else 'a post names no network',
@@ -1874,10 +1862,10 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     # (proposals.closing marks it); anywhere else a merge is the landing card's
     if k == 'git' and (how := str(a.get('how') or '').strip().lower()) in ('merge', 'close') and (o := proposals.owed_closeout(store, tid)) and o['how'] == how:
         was, p = verdicts.unsent(store, tid), {'action': o['action'], **{x: str(a[x]) for x in ('text', 'why') if a.get(x)}}
-        return _j(idle(card_roads(store, replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'), p)))
+        return _j(replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'))
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
         if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
-        return _j(idle(doors['propose_land'](tid, how, str(a.get('why') or ''))))
+        return _j(doors['propose_land'](tid, how, str(a.get('why') or '')))
     if k == 'command':
         from . import landing, shellgate
         return _j(shellgate.command_for(store, tid, str(a.get('text') or ''), str(a.get('cwd') or '') or landing.checkout(store, tid), str(a.get('why') or '')))
@@ -1889,7 +1877,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'break_out': rest = {'action': 'break_out', **{x: a[x] for x in ('title', 'summary', 'messages', 'why') if a.get(x)}, 'items': a.get('todos') or []}
     old, was, p = a.get('replaces'), verdicts.unsent(store, tid), post_of(rest) if k == 'post' else rest
     out = doors['propose'](tid, p)
-    return _j(idle(card_roads(store, replaced(store, doors, tid, was, out, old, 'a new proposal takes its place'), p)))
+    return _j(replaced(store, doors, tid, was, out, old, 'a new proposal takes its place'))
 
 
 # AN OLD SESSION'S `kind: act` IS THE KIND ITS ACTION IS NOW (the design audit, 2026-11-27): a saved session goes on calling it so - each act an
@@ -1985,15 +1973,6 @@ def _takes(k):
     more = [x for x in USES.get(k, ()) if x not in own and x not in need] if k != 'routine' else []
     return ' '.join(filter(None, [k, ', '.join(need), f"({', '.join(more)})" if more else '']))
 TOOLS['propose'][2]['properties']['kind']['description'] = 'needs: ' + '; '.join(_takes(k) for k in KINDS if k in BY_KIND['propose'] or k in USES)
-NOT_DRAWN = {'reply': {'subject': "a reply's subject is its thread's", 'title': 'a reply has no title', 'bcc': 'a reply takes no bcc - an email does'}}
-COMMON = ('kind', 'replaces', 'attach', 'items')
-def unused(k: str, a: dict):
-    "What adds to a card call's answer the fields it was given and did not use - with why, where one is known."
-    got = [x for x in a if a.get(x) not in (None, '', []) and x not in COMMON]
-    idle = [f"`{x}` ({NOT_DRAWN[k][x]})" for x in got if x in NOT_DRAWN.get(k, {})] + [f'`{x}`' for x in got if k in USES and x not in USES[k]]
-    line = (f"{', '.join(idle)} {'is' if len(idle) == 1 else 'are'} not a field of a {k} card - not used; the card stands without "
-            f"{'it' if len(idle) == 1 else 'them'}") if idle else ''
-    return lambda o: {**o, 'not_used': line} if line and isinstance(o, dict) and o.get('ok') else o
 
 
 # A PICTURE THE AGENT MADE, SHOWN IN ITS CHAT (the owner, 2026-11-09: a coding agent "opened the three screenshots in the image viewer" on a
@@ -2010,7 +1989,7 @@ def _show_roots() -> list:
 
 # WHAT A SHOWN FILE SAYS, READ BACK (walk 9, 45-46): a sheet and a PDF written through a Windows shell that ate every "$558" as a variable read
 # "Starter ,400" while the chat said "$1,400", and nothing read the file back. What each says rides in show's answer - the file as he will open
-# it, read by the reader a card's files are (read_back): a fact, on every brain and shell. A picture is skipped - it has no text to read
+# it, read by the reader a mail's files are (attachtext): a fact, on every brain and shell. A picture is skipped - it has no text to read
 SHOWN_SAY, SHOWN_CHARS = 'WHAT THE FILES YOU SHOWED SAY, as the owner will open them', 1500
 # WHY A FILE WAS NOT SHOWN, IN ITS READER'S WORDS: the agent is told how to show it again, he is told what was not shown and why, plainly
 NOT_SHOWN = {'outside': ("only a file in your task's outputs folder ($TASKUARY_OUTPUTS) or your own temp scratch folder can be shown - save it there "
@@ -2136,57 +2115,12 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
     return f'{said} {FILES_MARK}{json.dumps(rows, ensure_ascii=False, separators=(",", ":"))}' if rows else said
 
 
-# WHICH BUTTON EACH CARD STANDS WITH, AS ITS CARD DRAWS IT (walk 8, 2026-11-20: the agent said "I can't post to LinkedIn directly" over a card
-# lit Post to LinkedIn, and another's press failed "not signed in"): one answer for the card and the agent - outbound.connect_fix, the function
-# the card's Connect is drawn from - so what it says of its cards is what he sees on them
-def card_roads(store, o, a: dict):
-    if not (isinstance(o, dict) and o.get('ok')): return o
-    from . import connectorcatalog, outbound, proposals, signatures
-    roads = []
-    # ...what its card holds of his post signature, read off the card raised (signatures.post_said) - never the setting
-    rid = o.get('review', o.get('review_id'))
-    try: raised = json.loads((store.get_review(rid) or {}).get('DraftText') or '{}') if isinstance(rid, int) else {}
-    except ValueError: raised = {}
-    for p in (a.get('items') if isinstance(a.get('items'), list) else [a]):
-        act = connectorcatalog.action_for(p.get('type')) if isinstance(p, dict) and p.get('action') == 'run_tool' else None
-        if not act: continue
-        fix = outbound.connect_fix(store, act['card'])
-        roads.append(f"{p['type']}: " + ((f"{fix['says']} - the card shows Post via the browser, {fix['label']} and the words to copy; his Post via "
-                                          "the browser hands the post to you to put up on the site" if proposals.is_post(p) else
-                                          f"{fix['says']} - the card shows {fix['label']} and the words to copy; nothing goes from it until he connects")
-                                         if fix else f"its press ({act.get('press') or 'Approve'}) runs it on his connected account")
-                     + (f'; {sig}' if proposals.is_post(p) and (sig := signatures.post_said(raised)) else ''))
-    # ...and A REPLY OR AN EMAIL whose card stands with Connect, not Send (the walk, 2026-11-21: "press Send" told him over a card that said
-    # "Connect email")
-    rv = store.get_review(int(o['review_id'])) if isinstance(o.get('review_id'), int) else None
-    if rv and (fix := outbound.review_connect(store, rv)):
-        roads.append(f"{fix['says']} - its card shows {fix['label']}, not Send; it waits there until he connects")
-    return {**o, 'cards_stand_as': roads} if roads else o
-
-
 # WHAT HE NEEDS TO KNOW TO PRESS IS ON THE CARD (the owner, 2026-11-27: "only say things if it needs me in the card" - the turn that raises a card
 # shows only the card): a letter's `why` is kept on its review (DraftWhy) and drawn on its card, as an act's rides in what it proposes. The
 # newest call's, or none: a rewrite never keeps the last one's reason
 def whyd(store, out, a: dict):
     if isinstance(out, dict) and out.get('ok') and out.get('review_id'): store.set_review_why(out['review_id'], str(a.get('why') or ''))
     return out
-
-
-# ...AND WHO SEES WHOM ON IT, AS A FACT (walk 29, B: one letter to eight outside customers, all in To, with `bcc` there and unused): an email's
-# To and Cc are on the letter every one of them gets - the card's own envelope says how many that is; Bcc is nobody's to see
-def seen_by(store, o):
-    if not (isinstance(o, dict) and o.get('ok') and o.get('review_id')): return o
-    try: d = json.loads((store.get_review(o['review_id']) or {}).get('Deliver') or '{}') or {}
-    except (TypeError, ValueError): d = {}
-    from .slots import split
-    n = len({split(x)[1].casefold() for x in [*(d.get('to') or []), *(d.get('cc') or [])] if str(x).strip()})
-    return {**o, 'shown': f"{o.get('shown') or ''} Each of its {n} recipients in To and Cc will see the others' addresses.".strip()} if n > 1 else o
-
-
-def said_once(o, files=()):
-    "A draft that stands, with how it is spoken of (selfclose.card_said): the owner sees it as a card - its words are never said again."
-    from .selfclose import card_said
-    return {**o, 'shown': o.get('says') or card_said(o, files)} if isinstance(o, dict) and o.get('ok') else o
 
 
 def replaced(store, doors, tid: int, was: list, out, old, why: str):
@@ -2245,18 +2179,6 @@ def attached(store, tid: int, names) -> list:
 # A FILE ON A CARD IS ONE ITS AGENT HAS READ (the HIPAA walk, 2026-11-21): a script's quoting ate every `$` in the board pack - ",820,000" for
 # revenue - and the agent, which never looked at what it made, put all three files on a Send card to the board. The card's answer hands it
 # what each file it made says, read as the person will read it; a picture it is told to look at
-LOOK = 'WHAT THE FILES ON THIS CARD SAY, as the person will read them'
-def read_back(out, files):
-    "`out` with `files_say` - what each file the agent made says (attachtext) - where the card took any."
-    import base64, mimetypes
-    from . import attachtext
-    made = [f for f in files or [] if f.get('data')]
-    if not isinstance(out, dict) or not out.get('ok') or not made: return out
-    es = [{'name': f['name'], 'note': 'a picture - open it and look at it'} if str(mimetypes.guess_type(f['name'])[0] or '').startswith('image/')
-          else attachtext.read(f['name'], base64.b64decode(f['data'])) for f in made]
-    return {**out, 'files_say': attachtext.block(es, LOOK)}
-
-
 # ...and ONE THAT WAS NEVER KEPT is said as a fact with its way past it: "open the original message" asked of an agent that cannot open a
 # mailbox, and read_attachment said it as a plain answer, not a failure - an agent went on as if it had read the file
 def not_kept(name) -> str:
@@ -2413,23 +2335,37 @@ def reply(name: str, go, args: dict = None) -> tuple:
         return answer(not_done=f'{name} reached nothing: {len(caught)} request(s) it made were held in this captured run and never sent - {where}; '
                                'what came back was a stand-in, not the answer', next='go on without it, and tell the owner it could not be read'), True
     if err is not None: return failed(name, err, args), True
-    if (said := answered(out)) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
+    if (said := answered(out, carded(name, args))) is not out and isinstance(out, Pictured): said = Pictured(said); said.pictures = out.pictures
     return said, False
-def answered(out) -> str:
-    "A tool's answer in the one shape (answer): what it gave as done - its JSON fields kept, a failure in them as not done - unless it is so already."
+def data_only(x):
+    "What of `x` is data - an id, a count, a date, a name: a string past A_VALUE is a sentence, and no data."
+    if isinstance(x, str): return x if len(x) <= A_VALUE else None
+    if isinstance(x, dict): return {k: w for k, v in x.items() if (w := data_only(v)) not in (None, {}, [])}
+    if isinstance(x, (list, tuple)): return [w for v in x if (w := data_only(v)) not in (None, {}, [])]
+    return x
+def answered(out, card: bool = False) -> str:
+    """A tool's answer in the one shape (answer): what it gave as done - its JSON fields kept, a failure in them as not done - unless it is so
+    already. `card`: a call that puts a card or a question to him (carded) - one JSON object, each of the three one fact (ONE_FACT) and what
+    stands beside them data alone (data_only), `results` each item's own answer."""
     out = out if isinstance(out, str) else _j(out)
-    if out.startswith((DONE, NOT_DONE, NEXT_STEP)): return out
+    if out.startswith((DONE, NOT_DONE, NEXT_STEP)) and not card: return out
     try: got = json.loads(out) if out.lstrip()[:1] == '{' else None
     except ValueError: got = None
-    if not isinstance(got, dict): return answer(done=out)
-    if any(isinstance(got.get(k), str) for k in ('done', 'not_done')): return out       # ...a tick's `done` is its state, not this
-    if got.get('ok') is False:
-        return answer(not_done=one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
-                      next=one_line(got.get('fix') or '') or 'go on with what does not hang on it', data=got)
-    # ...what it says it did is its done - a card's, what it stands as (propose's `shown`), before the record of every card; a held call's
-    # carries its own, from the record (came)
-    k = next((k for k in ('says', 'shown') if got.get(k)), '')
-    return answer(done=one_line(got[k]) if k else holds(got), data=got)
+    if not isinstance(got, dict):
+        if not card: return answer(done=out)
+        got = {'done': out.removeprefix(DONE)} if not out.startswith((NOT_DONE, NEXT_STEP)) else dict(zip(('not_done', 'next'), steps_of(out.removeprefix(NOT_DONE))))
+    if not any(isinstance(got.get(k), str) for k in ('done', 'not_done')):       # ...a tick's `done` is its state, not this
+        if got.get('ok') is False:
+            got = {'not_done': one_line(got.get('why') or got.get('says') or got.get('error') or got.get('send_error') or 'it did not go'),
+                   'next': one_line(got.get('fix') or '') or 'go on with what does not hang on it', **got}
+        # ...what it says it did is its done; a held call's carries its own, from the record (came)
+        else: got = {'done': one_line(got['says']) if got.get('says') else holds(got), **got}
+    if not card: return answer(**{k: got[k] for k in ('done', 'not_done', 'next') if isinstance(got.get(k), str)}, data=got)
+    said = {k: _fact(got[k]) for k in ('done', 'not_done', 'next') if isinstance(got.get(k), str) and got[k]}
+    if said.get('not_done') and not said.get('next'): said['next'] = 'go on with what does not hang on it'
+    res = [json.loads(answered(x, True)) for x in got['results'] if isinstance(x, dict)] if isinstance(got.get('results'), list) else None
+    return _j({**said, **data_only({k: v for k, v in got.items() if k not in ('done', 'not_done', 'next', 'results', 'review_id', 'ok', 'why', 'fix', 'says')}),
+               **({'review': got['review_id']} if isinstance(got.get('review_id'), int) and 'review' not in got else {}), **({'results': res} if res is not None else {})})
 def holds(got: dict) -> str:
     "What a data answer holds, said from its own fields - each by its value, a list by its count, an empty one as none - never 'as its fields say'."
     one = lambda k, v: (f'no {k}' if v in (None, '', [], {}) else f'{len(v)} {k}' if isinstance(v, (list, dict)) else f'{k} {echo(v, 60)}')

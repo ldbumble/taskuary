@@ -111,11 +111,11 @@ def late(store, now: datetime = None) -> int:
 def due(store, now: datetime = None, spawn=None) -> int:
     """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick). With every agent slot full it waits for
     the next tick rather than being dropped. `spawn` runs the hand-off (a thread by default: the clock never waits on a model)."""
-    from . import brainroute, general, ingest
+    from . import brainroute, general, ingest, kinds
     n = 0
     for t in store._rows("SELECT TaskId, Status, Kind, CheckBackWhat FROM task WHERE IFNULL(CheckBackAt,'')<>'' AND CheckBackAt<=?", (_stamp(now),)):
         tid = t['TaskId']
-        if t.get('Status') == 'dropped' or not general.handles(t):
+        if t.get('Status') == 'dropped' or not (general.handles(t) or str(t.get('Kind') or '').lower() in kinds.AGENT):
             store.update_task(tid, {'CheckBackAt': '', 'CheckBackWhat': ''}, 'assistant'); continue
         if not general.session_for(tid) and not general.idled(tid, store) and not ingest.has_room(store): continue
         if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
@@ -136,6 +136,8 @@ def fire(store, tid: int, what: str):
     from . import general
     turn = TURN.format(what=what)
     try:
+        # ...a coding session's by the one road Taskuary's words take to it (to_agent): its next turn, or its start where it has ended
+        if not general.handles(store.get_task(tid)): return general.to_agent(store, tid, turn, 'router', start=True)
         ses = general.session_for(tid)
         if ses: return ses.send_prompt(turn, brief=True)
         turnend.start(store, tid)

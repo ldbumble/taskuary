@@ -553,7 +553,7 @@ class DoneIsAPress(unittest.TestCase):
         door, while the fact stands; another step on that page is his as ever, and once the words are in the refusal is gone."""
         post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': 'Northwind now closes its books in four days.'}
         card = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
-        self.s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')        # ...he pressed Post via the browser
+        self.s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')        # ...he pressed Post via the browser
         pg = {'url': 'https://x.com/compose/post', 'open': True, 'name': 'X', 'fields': [],
               'elements': '- textbox "What is happening?!" [ref=e9]\n- button "Post" [ref=e11]'}
         speaks = [{'hold': True, 'what': 'Publish your post on X', 'why': 'it speaks for you', 'kind': 'speaks'}]

@@ -1181,7 +1181,7 @@ def test_a_held_press_says_what_the_page_holds_and_his_yes_runs_only_while_it_st
     # ...and on the card he pressed, whose last step it is: one sentence for his screen and for its agent
     card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'We close in four days.'}),
                          'Reason': 'the agent proposes to post on X'})
-    s.decide_review(card, 'approved', json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'We close in four days.', 'result': {'browser': True}}), 'owner')
+    s.decide_review(card, 'approved', json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'We close in four days.', 'result': {}}), 'owner', post='handing')
     held = proposals.queue(s, tid, p)['reviewId']
     cardqueue._SEEN.clear()
     assert f'the page holds {bg.holds(p)}' in '\n'.join(map(str, cardqueue.cards(s, tid))) and cardqueue.step_says(s.get_review(held)) == bg.held_says(p)
@@ -1195,7 +1195,7 @@ def test_his_yes_to_a_held_step_no_call_waits_at_tells_its_agent_once_what_it_ra
         s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
         post = {'action': 'run_tool', 'type': 'x_post', 'text': 'We close in four days.'}
         card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X', 'NextStep': then or None})
-        s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')
+        s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')
         return s, tid, card
     def press(s, tid, p, bad=''):
         woken = []
@@ -1212,7 +1212,7 @@ def test_his_yes_to_a_held_step_no_call_waits_at_tells_its_agent_once_what_it_ra
     out, woken = press(s, tid, step(s, tid))
     assert out['performed'] and len(woken) == 1 and 'Taskuary ran `agent-browser click @e6`' in woken[0], woken
     # ...a post is posted only once its page shows it (the code judge, 2026-12-02): pressed, its card reads sent, and its agent's check settles it
-    assert cardqueue.handed(s.get_review(card)) and json.loads(s.get_review(card)['FinalText'])['result']['acted'], 'its card reads sent, not yet seen'
+    assert cardqueue.handed(s.get_review(card)) and s.get_review(card)['Post'] == 'unconfirmed', 'its card reads sent, not yet seen'
     s, tid, card = world(then='reply to Gail that it is posted')
     assert len(press(s, tid, step(s, tid))[1]) == 1, 'a step named after it changes nothing: told once'
     s = MemoryStore(); tid = Factory(s).task('Renew the listing')                     # ...no card of his behind it: a step of the agent's own work
@@ -1223,7 +1223,7 @@ def _x_card(s, tid, text, **more):
     "A post card on X, pending his press."
     post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': text, **more}
     return s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'}), post
-def _pressed(s, rid, post): s.decide_review(rid, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')     # ...Post via the browser
+def _pressed(s, rid, post): s.decide_review(rid, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')     # ...Post via the browser
 def _held(s, tid): return [json.loads(r['DraftText']) for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status='pending'", (tid,))
                            if json.loads(r['DraftText']).get('action') == 'browser_act']
 def _composer(s, tid, ref, fields, url=None, cmd=None) -> str:
@@ -1488,7 +1488,7 @@ class HisOnePressPost(unittest.TestCase):
         post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': self.WORDS, **more,
                 **({'image': pic, proposals.PINNED: proposals.picture_print(self.tid, {'image': pic})} if pic else {})}
         self.card = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
-        self.s.decide_review(self.card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')       # ...he pressed Post via the browser
+        self.s.decide_review(self.card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')       # ...he pressed Post via the browser
 
     def check(self, cmd, boxes=(), url=None, cwd=''):
         pg = {'url': url or self.site + '/compose/post', 'open': True, 'elements': self.SNAP, 'name': 'X', 
@@ -1552,7 +1552,7 @@ def test_an_enter_in_the_box_of_a_post_he_handed_over_is_a_line_of_it_never_a_se
         with mock.patch.object(bg, 'page', return_value=pg), verdict(speaks), mock.patch.object(bg, 'watch', None), \
              mock.patch.object(bg, '_run', lambda sid, a, w, t: (0, '')), mock.patch('taskuary.signin.acting', lambda *a, **k: None):
             return bg.check(s, tid, 'run1', 'agent-browser press Enter', Brain(None))
-    s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')            # ...he pressed Post via the browser
+    s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')            # ...he pressed Post via the browser
     assert enter(True) == {} and held() == [], 'a line break in the post box is the agent\'s typing'
     assert enter(True, typed='Day four, done.\n\nNorthwind closes') == {} and held() == [], 'and the next one, further into the post'
     for n, (why, kw) in enumerate((('a chat on another site, where Enter sends', {'url': 'https://chat.vendor.example/room/7'}),
@@ -1572,7 +1572,7 @@ def test_the_last_press_of_a_post_is_never_put_to_him_over_an_empty_box_the_agen
     s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
     post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': 'Northwind now closes its books in four days.', 'image': 'close.png'}
     card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
-    s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')            # ...he pressed Post via the browser
+    s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')            # ...he pressed Post via the browser
     snap = '- textbox "What is happening?!" [ref=e9]\n- button "Add photo" [ref=e10]\n- button "Post" [ref=e11]'
     speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Publish your post on X'}
     pic, words = {'k': 'media', 't': 'file', 'f': 0, 'v': 'C:\\fakepath\\close.png'}, {'k': 'text', 't': 'textarea', 'f': 0, 'v': 'Northwind now closes its books in four days.'}
@@ -1598,7 +1598,7 @@ def test_a_click_that_names_no_control_is_never_put_to_him_the_agent_is_told_the
     s = MemoryStore(); tid = Factory(s).task('Post the four-day close')
     post = {'action': 'run_tool', 'type': 'x_post', 'network': 'X', 'text': 'Northwind now closes its books in four days.'}
     card = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(post), 'Reason': 'the agent proposes to post on X'})
-    s.decide_review(card, 'approved', json.dumps({**post, 'result': {'browser': True}}), 'owner')            # ...he pressed Post via the browser
+    s.decide_review(card, 'approved', json.dumps({**post, 'result': {}}), 'owner', post='handing')            # ...he pressed Post via the browser
     pg = {'url': 'https://x.example/home', 'open': True, 'elements': '- textbox "What is happening?!" [ref=e4]\n- button "Post" [ref=e6]', 'name': 'X',
           'fields': [{'k': 'text', 't': 'textarea', 'f': 0, 'v': 'Northwind now closes its books in four days.'}]}
     speaks = {'big': True, 'kind': 'speaks', 'sure': True, 'irreversible': True, 'what': 'Post to X'}

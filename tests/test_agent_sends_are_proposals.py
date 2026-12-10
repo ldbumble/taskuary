@@ -645,7 +645,7 @@ def test_post_via_the_browser_hands_the_post_as_he_left_it_to_its_agent_once():
         outs = [proposals.via_browser(s, rid, 'A great week at Northwind.') for _ in range(3)]
     assert to.call_count == 1 and 'A great week at Northwind.' in to.call_args.args[2] and 'LinkedIn' in to.call_args.args[2]
     assert outs[0] == {'ok': True, 'status': 'approved', 'told': 'woke'} and all(o.get('already') for o in outs[1:])
-    assert json.loads(s.get_review(rid)['FinalText'])['result'] == {'browser': True}
+    assert json.loads(s.get_review(rid)['FinalText'])['result'] == {} and s.get_review(rid)['Post'] in ('handing', 'handed')
     mail = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool', 'type': 'github_issue'})})
     assert proposals.via_browser(s, mail, 'x')['ok'] is False
 

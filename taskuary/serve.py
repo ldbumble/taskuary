@@ -260,6 +260,21 @@ def watch(store, rid: str, job: dict = None):
     threading.Thread(target=_follow, args=(store, rid, _GEN[0]), daemon=True, name=f'run-{rid}').start()
 
 
+def runs_on(rid) -> bool:
+    """Is kept run `rid` at work, its end not yet told - a call held at the card his press started it from waits for that end (agenttools.wait_for).
+    A server is no job at work once it listens: its link is the answer."""
+    return bool(rid) and bool(m := _meta(rid)) and not m.get('told') and not m.get('url')
+
+
+OUT = 20000                   # ...what it printed, as its call hears it at its end: whole up to this many characters, then its last ones
+def printed(m: dict) -> tuple:
+    "(what run `m` printed - its last OUT characters -, how many characters before them were left out)."
+    try: size = os.path.getsize(m.get('log') or '')
+    except (OSError, TypeError): size = 0
+    said = _read(m.get('log') or '', OUT)
+    return said, max(0, size - len(said.encode('utf-8', 'replace')))
+
+
 def then(rid: str, nxt: dict) -> bool:
     "What runs after kept run `rid` once it ends (shellgate.approve_steps), kept on its record - False where its end was already handed on."
     with _LOCK:
@@ -284,15 +299,17 @@ def _follow(store, rid: str, gen: int):
 
 
 def ended(store, rid: str) -> bool:
-    "Run `rid` is over: its card settled and its agent told, once - the record keeps that it was (`done`). False where it was already."
+    "Run `rid` is over: its card settled and its agent told, once - the record keeps that it was (`done`), then that it was told (`told`). False where it was already."
     with _LOCK:
         m = _meta(rid)
         if not m or m.get('done') or state(rid)['running']: return False
         _save({**m, 'done': True})
     RUNS.pop(rid, None)
-    if m.get('job'):
-        from . import shellgate
-        shellgate.ran_out(store, m, state(rid))
+    try:
+        if m.get('job'):
+            from . import shellgate
+            shellgate.ran_out(store, m, state(rid))
+    finally: _save({**_meta(rid), 'told': True})
     # ...its cards are drawn again with how it ended, and its task's status moves off "running a command"
     if m.get('tid') and store is not None:
         from . import chatlog

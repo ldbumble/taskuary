@@ -924,10 +924,12 @@ def mid_turn(store, tid: int, sid: str) -> str:
 # ...and gh's own, for an API call the host refused (the dev walk, 2026-12-10: a PowerShell loop of five `gh api -X DELETE`, each met with
 # 422, exited 0 - its card read done and its agent told him the branches were deleted)
 _FAILED_LINE = re.compile(r'^\s*(?:error|fatal):|^\s*! \[(?:rejected|remote rejected)\]|^gh: .+\(HTTP [45]\d\d\)\s*$', re.M)
-def came_of(cwd: str, rc, said, n: int = 140) -> str:
-    "WHAT A COMMAND HIS PRESS RAN CAME TO, said once for its card, its call's answer and its agent's wake: its exit code, where it ran, the end of what it printed."
-    out = ' '.join(str(said or '').split())
-    return f"exit {rc} in {cwd or 'its folder'}; it printed " + (f"{'…' if len(out) > n else ''}{out[-n:]}" if out else 'nothing')
+def came_of(cwd: str, rc, said, n: int = 140, left: int = 0, log: str = '') -> str:
+    """WHAT A COMMAND HIS PRESS RAN CAME TO, said once for its card, its call's answer and its agent's wake: its exit code, where it ran, the end
+    of what it printed - `left` characters before `said` already cut, and where all of it is (`log`), said where any is left out."""
+    out = ' '.join(str(said or '').split()); left += max(0, len(out) - n)
+    cut = (f"(its first {left} characters left out here - all of it is {log} in this task's files) " if log else '…') if left else ''
+    return f"exit {rc} in {cwd or 'its folder'}; it printed " + (f"{cut}{out[-n:]}" if out else 'nothing')
 
 
 # A WALLED AGENT'S PUSH GOES WITH HIS SIGN-IN (the owner, 2026-12-06: "the sandbox only adds security, it never reduces what agents can do"): the
@@ -1137,12 +1139,12 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     rc, said, kept = serve.run(replay(p), cwd, tid, command=cmd, env=env) if run is None else (*run(replay(p), cwd), None)
     # ...AND ONE STILL AT WORK RUNS ON, HIS PRESS ANSWERED AT ONCE (serve.py): no time limit, its card showing it running with Stop; its end
-    # settles the card and is what its agent hears (ran_out) - the call that waits for it, or one wake
+    # settles the card and is what its agent hears (ran_out) - the call that waits at the card till then (agenttools.wait_for: serve.runs_on;
+    # the owner, 2026-12-10: its agent, answered at his press with the log's name, tailed it and drew its steps under the card still running), or one wake
     if kept and kept.get('running'):
         serve.watch(store, kept['run'], {'p': {k: p.get(k) for k in ('what', 'about', 'command', 'cwd', 'wait', 'review')}})
         store.audit('task', tid, 'shell_act_started', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': kept['run'], 'log': kept['log']})
-        return {'performed': p.get('what') or cmd[:200], 'said': f"Started at {kept['since'][11:16]}, as you - its output goes to {os.path.basename(kept['log'])}",
-                'run': kept['run']}
+        return {'performed': p.get('what') or cmd[:200], 'run': kept['run']}
     return _ended(store, tid, p, rc, said, kept, walled)
 
 
@@ -1159,77 +1161,79 @@ def listens(store, m: dict, url: str) -> None:
 
 
 def ran_out(store, m: dict, st: dict) -> None:
-    """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it - the call that
-    waits for the card hears it as its answer; else one wake, a failure by the press's one road (verdicts.told). His Stop wakes nobody."""
+    """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it once - its exit code
+    and what it printed (serve.printed) - the call that waits at the card hears it as its answer; else one wake, a failure by the press's one road
+    (verdicts.told). His Stop wakes nobody."""
     from . import presswait, proposals
     p, tid, rid = (m.get('job') or {}).get('p') or {}, m.get('tid'), m['run']
-    cmd, rc, said, log = str(p.get('command') or m.get('command') or ''), st.get('exit'), str(st.get('tail') or ''), os.path.basename(str(m.get('log') or ''))
-    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}; its whole output is in {log} in this task's files. "
+    cmd, rc, (said, left), log = str(p.get('command') or m.get('command') or ''), st.get('exit'), serve.printed(m), os.path.basename(str(m.get('log') or ''))
+    came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
+    ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})   # ...a server it was told of, ended
     nxt = m.get('next') or {}
     if nxt.get('rids') and rc == 0 and not st.get('stopped') and not _FAILED_LINE.search(said):
         from .verdicts import decide
         pre = list(nxt.get('told') or []); tok = _batch.set(pre)
-        try: _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), log=log)
+        try: _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), on=(left, log))
         finally: _batch.reset(tok)
         approve_steps(store, nxt['rids'], decide, nxt.get('actor') or 'owner', before=pre); return
     if nxt.get('rids'):
         # ...and one that failed or was stopped stops them: the card says which failed and what never ran, the agent is told once
         for r in nxt['rids']: store.decide_review(r, 'superseded', None, 'taskuary', NOT_RUN)
         why = 'he pressed Stop on it' if st.get('stopped') else failed(said, rc if rc is not None else -1, p.get('what'))
-        if str(p.get('review') or '').isdigit(): store.review_unhanded(int(p['review']), 'superseded', f'{why} - its output is in {log}'[:300], proposals.FAILED_NOTE)
+        if str(p.get('review') or '').isdigit(): store.review_unhanded(int(p['review']), 'superseded', why[:300], proposals.FAILED_NOTE)
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid})
         not_run = '; '.join(f'`{c[:300]}`' for c in nxt.get('steps') or [])
         _tell(store, tid, f"The owner approved held steps together. Taskuary ran {'; '.join(nxt.get('told') or []) + ', then ' if nxt.get('told') else ''}`{cmd[:300]}`, "
-                          f"which did not finish ({why}). Its whole output is in {log} in this task's files. NOT run after it: {not_run}. Nothing on that card waits on "
+                          f"which did not finish ({why}): {came()}. NOT run after it: {not_run}. Nothing on that card waits on "
                           "the owner now; a step run again is held as a new card for their press.", wake=True)
         return
     if st.get('stopped'):
         store.audit('task', tid, 'shell_act_stopped', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'run': rid})
-        said_ = f"The owner pressed Stop on `{cmd[:300]}` before it ended. What it printed last: {' '.join(said.split())[-300:] or 'nothing'}"
+        said_ = f"The owner pressed Stop on `{cmd[:300]}` before it ended: {came()}"
         if not presswait.release(p.get('wait'), presswait.RAN, ran + said_): _tell(store, tid, said_)
         return
     if rc is None: said += f"\n{p.get('what') or 'the step'} ended without an exit code - it was ended outside Taskuary"
     if rc is not None and rc == 0 and not _FAILED_LINE.search(said):
-        _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), log=log); return
+        _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), on=(left, log)); return
     store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': said[-1500:], 'run': rid,
-                                                                     'came': came_of(p.get('cwd'), rc, said), 'review': p.get('review')})
+                                                                     'came': came(), 'review': p.get('review')})
     why = failed(said, rc if rc is not None else -1, p.get('what'))
-    if presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {why} ({came_of(p.get('cwd'), rc, said)})"): return
-    if str(p.get('review') or '').isdigit() and store.review_unhanded(int(p['review']), 'superseded', f'{why} - its output is in {log}'[:300], proposals.FAILED_NOTE):
+    if presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {why} ({came()})"): return
+    if str(p.get('review') or '').isdigit() and store.review_unhanded(int(p['review']), 'superseded', why[:300], proposals.FAILED_NOTE):
         from .verdicts import told
         told(store, store.get_review(int(p['review'])))
-    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`. It failed: {why}. Its whole output is in {log} in this task's files.", wake=True)
+    else: _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`. It failed: {why} ({came()})", wake=True)
 
 
-def _ended(store, tid, p: dict, rc, said, kept, walled: bool, log: str = '') -> dict:
-    "What came of a held command his press ran, as it ended (or as it listens): the card's result, and what its agent hears."
+def _ended(store, tid, p: dict, rc, said, kept, walled: bool, on: tuple = None) -> dict:
+    """What came of a held command his press ran, as it ended (or as it listens): the card's result, and what its agent hears. `on`: (characters
+    left out before `said`, its log) for one that ran on past the press (ran_out) - its card's sentence holds no end, so a call at it hears it told."""
     from . import presswait
     cmd, cwd = str(p.get('command') or ''), str(p.get('cwd') or '')
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him. "
-    whole = f" Its whole output is in {log} in this task's files." if log else ''
+    came = came_of(cwd, rc, said, *((serve.OUT, *on) if on else ()))
     # ...A STEP IS AS IT ENDED, NOT AS ITS LAST PIPE DID (the Claude walk, 2026-11-19: a push piped through `| tail` exited 0 and its card read
     # "Approved · it ran" with the refused push's address under it): a tool's own failure line - git's `error:` / `fatal:`, its "! [rejected]" -
     # in what it printed is a failure, read off that grammar
     if rc != 0 or _FAILED_LINE.search(str(said or '')):
         store.audit('task', tid, 'shell_act_failed', 'owner', 'human', {'what': p.get('what'), 'command': cmd[:300], 'said': str(said or '')[-1500:],
-                                                                         'came': came_of(cwd, rc, said), 'review': p.get('review')})
-        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {failed(said, rc, p.get('what'))} ({came_of(cwd, rc, said)})")
+                                                                         'came': came, 'review': p.get('review')})
+        if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It failed: {failed(said, rc, p.get('what'))} ({came})")
         raise RuntimeError(failed(said, rc, p.get('what')))
     # ...AND ITS ANSWER IS WHAT THE RUN CAME TO, NEVER ITS CARD'S TITLE (the dev walk, 2026-12-10: a clone's card answered {performed: 'Run this
     # command as you', said: ''}, a script that published nothing "done"): its exit code, its folder and the end of what it printed (came_of)
-    said = came_of(cwd, rc, said)
+    said = came
     up = f" It keeps running for this task, listening at {kept['url']} - its card has the link and Stop." if kept else ''
-    if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It ran: {said}.{up}{whole}")
+    if walled: presswait.release(p.get('wait'), presswait.RAN, ran + f"It ran: {said}.{up}")
     elif (told := _batch.get()) is not None: told.append(f"`{cmd[:300]}`: {said}{up}")
     # ...nor as a row of a list card's run, which its agent hears whole, once (bulkcard.told; verdicts.QUIET, as every row's own telling is kept)
     # ...nor beside its card's own sentence, where a call waits at the card: that sentence, this result in it, is the call's answer (agenttools.came)
-    elif not __import__('taskuary.verdicts', fromlist=['QUIET']).QUIET.get() and not presswait.holding(p.get('review')):
-        _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`: {said}.{up}{whole}", wake=True)
+    elif not __import__('taskuary.verdicts', fromlist=['QUIET']).QUIET.get() and (on or not presswait.holding(p.get('review'))):
+        _tell(store, tid, f"The owner approved it and Taskuary ran `{cmd[:300]}`: {said}.{up}", wake=True)
     store.audit('task', tid, 'shell_act_done', 'owner', 'human', {'what': p.get('what'), 'about': p.get('about'), 'command': cmd[:300], 'said': said,
                                                                    **(kept or {})})
     return {'said': said, **(kept or {})}
-
 
 
 # A CONNECTED CARD WORKS FROM INSIDE THE WALL (the owner, 2026-12-08: "i need my github/sql stuff to just work"): the wall holds none of his sign-ins,

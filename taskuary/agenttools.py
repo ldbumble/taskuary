@@ -898,8 +898,9 @@ def wait_for(store, tid, rids, gone=None) -> str | None:
     # here every beat under the store's lock, it held the lock for seconds (task 1514, 2026-12-02)
     # ...a post his press hands to the agent is settled once the agent HAS it (cardqueue.post_state: handed, never handing - its words
     # are this call's answer, proposals.hand_post)
+    # ...a command his press started is settled once its run ended and its end was told (serve.runs_on): the call waits at its card while it runs
     settled = lambda: all((card.state_of(r) not in ('pending', 'pressed') or card.press_failed(r)) and r['ReviewId'] not in verdicts._RUNNING
-                          and cardqueue.post_state(r) != 'handing'
+                          and cardqueue.post_state(r) != 'handing' and not runs_on(r)
                           for r in (store._rows(f'SELECT * FROM review WHERE ReviewId IN ({marks})', tuple(rids)) if rids else ())) \
                           and not (land and lands() and not said_())
     if not presswait.hold(rids + ([presswait.land(tid)] if land else []), settled, gone=gone, at=(store, int(tid))): return handed_on(store, tid, rids)
@@ -924,6 +925,10 @@ def asked(store, tid, qs, gone=None, title: str = '', over: str = '') -> tuple:
 # the agent through that call - or, where the call can no longer carry it (its turn ended, its session or CLI died, the app is stopping, the
 # answer could not be put together or written back), it is handed to the agent by the one road every input takes (general.to_agent): its card's
 # event and what was said stay untold, and the agent is told them as its next turn - started if none is live.
+def runs_on(r: dict) -> bool:
+    "Does a command his press on card `r` started still run, its end not yet told (serve.runs_on)?"
+    from . import cardqueue, serve
+    return serve.runs_on((cardqueue._pressed(r).get('result') or {}).get('run'))
 UNHEARD = 'What came of your press has not reached the agent yet - type to it and it hears that too.'
 def handed_on(store, tid, rids=(), ids=()) -> None:
     """Hand task `tid`'s agent what came of cards `rids` that no call carried to it (their events, untold) - or the events `ids` an answer was
@@ -931,7 +936,8 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
     from . import events, general
     from .workerstate import STOP
     rids, pend = [r for r in rids if isinstance(r, int)], events.pending(store, tid)
-    settled = [r for r in rids if (store.get_review(r) or {}).get('Status') not in ('pending', 'held')]
+    # ...nor a command his press started that still runs: its end wakes the agent once, with what came of it (shellgate.ran_out)
+    settled = [r for r in rids if (rv := store.get_review(r) or {}).get('Status') not in ('pending', 'held') and not runs_on(rv)]
     if not (any(e['id'] in set(ids) for e in pend) or any(e['kind'] == 'card' and e.get('rid') in settled for e in pend)
             or not rids and not ids and any(e['kind'] in ('note', 'said') for e in pend)): return None
     # ...A TASK HE CLOSED, OR IS CLOSING, STARTS NOTHING (Send and close on a card its call waited at: the close ended the session behind the

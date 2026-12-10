@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { countOf, drawnRow, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { bulkBar, countOf, drawnRow, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
 const mail = (id, to, extra = {}) => ({ ReviewId: id, Kind: "slot", Status: "pending", Batch: "b1", DraftText: "Hello - about Market St.",
@@ -122,6 +122,12 @@ test("what is served wins once it has gone further than the last push, and a pus
   assert.equal(newest(at(2), at(4)).done, 4, "a read that began before the push never draws the bar back");
   assert.equal(newest(at(5, "finished"), at(4)).state, "finished");
   assert.equal(newest(at(2, "stopped"), at(2)).state, "running", "his second press: the run it started is newer than the read that says stopped");
+});
+
+test("a retry's run at work is never drawn over by the read of the run before it, which had counted further", () => {
+  const was = { key: "b1", id: "run1", state: "finished", total: 5, done: 3, failed: 2, left: 0 }, now = { ...was, id: "run2", state: "running", failed: 0 };
+  assert.equal(bulkBar(newest(was, now), { total: 5 }).said, "3 of 5 · 3 done", "his second press tries the two that failed: at work, not finished");
+  assert.equal(newest({ ...now, done: 4 }, now).done, 4, "the same run served further on still wins");
 });
 
 // A STOPPED RUN HE THEN WROTE PAST: the rest was set aside, greyed, and the bar still said "stopped - the rest still waits"

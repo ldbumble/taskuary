@@ -29,8 +29,8 @@ def state(store, key: str, rs: list = None) -> dict:
     every count is counted off those rows - so a second press carries on from them, and a restart loses nothing."""
     rs = rows(store, key) if rs is None else rs
     went = {str(r['ReviewId']): r['Went'] for r in rs if r.get('Went')}
-    tid = rs[0]['TaskId'] if rs else None
-    return {'key': key, 'tid': tid, 'state': (cardrow.run(store, tid, rs[0]['ReviewId']).get('state') if tid else None) or 'idle',
+    tid = rs[0]['TaskId'] if rs else None; now = cardrow.run(store, tid, rs[0]['ReviewId']) if tid else {}
+    return {'key': key, 'tid': tid, 'state': now.get('state') or 'idle', 'id': now.get('id'),       # ...`id`: which press's run this is (the page: newest)
             'total': sum(1 for r in rs if r.get('Went') or r['Status'] == 'pending'), 'done': sum(1 for x in went.values() if x == OK),
             'failed': sum(1 for x in went.values() if x not in (OK, OUT)), 'left': sum(1 for x in went.values() if x == OUT), 'rows': went}
 
@@ -44,7 +44,7 @@ def at_work(store, tid) -> bool:
 
 def _push(store, st: dict) -> None:
     "How far the run is, pushed to his page as it moves: the count itself rides the wake-up, so the bar draws with no read."
-    if st.get('tid'): store._poke('task-changed', task_id=st['tid'], batch={k: st[k] for k in ('key', 'state', 'total', 'done', 'failed', 'left')})
+    if st.get('tid'): store._poke('task-changed', task_id=st['tid'], batch={k: st[k] for k in ('key', 'id', 'state', 'total', 'done', 'failed', 'left')})
 
 
 def pressed(r: dict) -> list:

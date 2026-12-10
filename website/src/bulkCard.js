@@ -58,9 +58,10 @@ export const tabsOf = (rows, run, step = null) => {
     ...(st[i].failed && !st[i].waiting ? { failed: true } : {}) }));
 };
 // ITS RUN AS THE PAGE KNOWS IT NEWEST: what its card's row served, or the count pushed since (taskuary/bulkcard._push) - the pushed one until
-// what is served has gone as far, or further
+// what is served OF THAT SAME RUN (`id`: one press's) has gone further. A push of another run is the newer press's: a retry starts with the rows
+// that failed counted again, so by the counts alone the read of the run before it - "5 of 5 · finished" - stood over the one at work
 const far = (run) => (run?.done || 0) + (run?.failed || 0) + (run?.left || 0);
-export const newest = (served, pushed) => (!pushed || (served && far(served) > far(pushed)) ? served : pushed);
+export const newest = (served, pushed) => (!pushed || (served && served.id === pushed.id && far(served) > far(pushed)) ? served : pushed);
 // the bar: what of this run is over, of its total
 export const progress = (run) => (run?.total ? Math.round((100 * far(run)) / run.total) : 0);
 

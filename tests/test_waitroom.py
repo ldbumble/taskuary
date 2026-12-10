@@ -603,9 +603,9 @@ class OwnerTypingTests(unittest.TestCase):
         t = ScreenTerm(tid)
         t.keyed('also if you cl'); t.show('also if you cl')
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
-            self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Erin Blake', 'Channel': 'whatsapp', 'BodyText': 'use the shared folder'}, new=True))
+            self.assertTrue(terminal.say_to_task(s, tid, {'FromName': 'Erin Blake', 'Channel': 'whatsapp', 'BodyText': 'use the shared folder'}))
             self.assertTrue(stays(lambda: t.writes == []))
-            self.assertEqual([n['Note'][:22] for n in s.waiting_notes(tid)], ['Erin Blake wrote again'])
+            self.assertEqual([n['Note'][:19] for n in s.waiting_notes(tid)], ['Erin Blake answered'])
             self.assertTrue(any('until you send what you are typing' in c['Body'] for c in s.list_comments(tid)))
 
 

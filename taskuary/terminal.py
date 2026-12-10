@@ -2740,13 +2740,12 @@ def stranger_now(store, tid, t=None) -> str:
     except Exception as e: logger.debug(f'task {tid}: the stranger line was not filed - {e}')
     return STRANGER_NOW
 
-def say_to_task(store, task_id: int, msg: dict, actor: str = 'router', new: bool = False) -> bool:
+def say_to_task(store, task_id: int, msg: dict, actor: str = 'router') -> bool:
     """Type an inbound answer INTO the task's live session. The agent asked a question, the
     hub asked the person, the person answered - the answer belongs in front of the agent,
     not on a timeline it cannot read. Fed in seed()-sized bites (a one-shot paste drops
     bytes mid-stream), then Enter until it lands. False = no live session to tell.
     Accepts a message as a DB row (BodyText/OwnText/FromName) or an ingest dict (body/own_text/from_name).
-    `new`: not an answer but new work triage joined to the task - said as such, to the agent and on the task.
     What the agent gets is the sender's NEW words (triage.agent_words): never the quoted chain under them, never an address or a
     number - and a line the session never took is cleared out of its box and said as not delivered, so it waits for the owner.
     Raises origin.Refusal(STRANGER_NOW) when the task turned a stranger's under a full session (stranger_now): nothing goes in."""
@@ -2760,8 +2759,7 @@ def say_to_task(store, task_id: int, msg: dict, actor: str = 'router', new: bool
     body = agent_words(msg, wrapper)
     if not body: return False
     ch = msg.get("Channel") or msg.get("channel") or "mail"
-    line = (f"{who} wrote again (by {ch}) with more work on this task - their words, not the owner's: {body}" if new
-            else f'{who} answered (by {ch}): {body}')[:4000]
+    line = f'{who} answered (by {ch}): {body}'[:4000]
     # ...with the FILES that came with it, by their paths on this machine (the owner, 2026-11-08: a screenshot sent to a live session reached
     # it as its caption alone, "This seems to be not working") - the seed names a task's first files the same way (seed_text FILES)
     files = [a for a in (store.list_attachments(mid) if mid else []) or [] if a.get('Path')]
@@ -2777,16 +2775,15 @@ def say_to_task(store, task_id: int, msg: dict, actor: str = 'router', new: bool
     drafting = owner_drafting(t)
     if drafting or (busy and not (getattr(t, 'cli', '') == 'codex' and getattr(t, 'ext_id', ''))):
         waitroom.add(store, task_id, line, actor='router')
-        store.add_comment(task_id, actor, 'agent', f"{who}'s {'new message' if new else 'answer'} waits "
+        store.add_comment(task_id, actor, 'agent', f"{who}'s answer waits "
                           + ('until you send what you are typing to the agent' if drafting and not busy else 'for the agent to finish what it is doing')
                           + ' - it is typed in when the agent stops.')
         store.audit('task', task_id, 'answer_forwarded', actor, detail={'from': who, 'held': True})
         return True
     def landed(how):
-        if how: store.add_comment(task_id, actor, 'agent', f"Passed {who}'s new message to the agent ({how} the live session)." if new
-                                  else f"{who}'s answer was {how} the live session.")
+        if how: store.add_comment(task_id, actor, 'agent', f"{who}'s answer was {how} the live session.")
         else:
-            store.add_comment(task_id, actor, 'agent', f"{who}'s {'new message' if new else 'answer'} was typed in but the agent never took it, "
+            store.add_comment(task_id, actor, 'agent', f"{who}'s answer was typed in but the agent never took it, "
                               'so it was cleared out of its box. It waits for you.')
             store.audit('task', task_id, 'answer_not_delivered', actor, detail={'from': who})
     tell(t, line, done=landed)

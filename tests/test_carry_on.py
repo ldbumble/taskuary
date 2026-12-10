@@ -212,17 +212,6 @@ class Live:
     def status_tail(self, n): return ['> ']
 
 
-class CodingCarryOnTests(unittest.TestCase):
-    """The owner, 2026-10-28: "coding should be the same as general agents if triage decides it needs that"."""
-    def setUp(self): self.cwd = tempfile.mkdtemp()
-
-
-
-
-
-
-
-
 class PassInTests(unittest.TestCase):
     """New related work on a task whose agent is LIVE goes into that session as its next turn - never sent, never a stranger's."""
 
@@ -341,6 +330,7 @@ class OneRoadTests(unittest.TestCase):
             blackboard.drain(s)
         self.assertEqual((start.call_count, len(fresh.turns)), (1, 1), 'exactly one turn starts')
         self.assertIn(AGAIN['body'], fresh.turns[0]); self.assertIn(MORE['body'], fresh.turns[0])
+        self.assertLess(fresh.turns[0].index(AGAIN['body']), fresh.turns[0].index(MORE['body']), 'in the order they came')
         self.assertIsNone(s.get_dispatch(tid))
 
     def test_a_follow_up_triage_read_as_an_fyi_on_a_working_task_reaches_its_agent(self):
@@ -429,3 +419,79 @@ class OneGateTests(unittest.TestCase):
         self.assertEqual(len(ses.turns), 1); self.assertIn(AGAIN['body'], ses.turns[0]); self.assertIn(MORE['body'], ses.turns[0])
         self.assertIsNone(s.get_dispatch(tid))
         self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith('Started -')]), 1)
+
+
+class WhatTheOldRoadsPinnedTests(unittest.TestCase):
+    "The behaviour the tests of the six deleted roads pinned, on the one road - each named for what it keeps."
+    def told(self, s, m, intent='task', wrote=True, **patches):
+        "-> each hand-over the arrival made by the one road (general.to_agent): [(task, words)]"
+        with mock.patch.object(general, 'to_agent', return_value='told') as told: ingested(s, m, intent, wrote)
+        return [(c.args[1], c.args[2]) for c in told.call_args_list]
+
+    def test_a_line_on_a_start_still_queued_starts_nothing_and_says_nothing(self):
+        # ...the queued start opens on the task with every message on it: "No agent started" stood under "Waiting its turn"
+        s = store(); tid = worked_task(s); s.enqueue_dispatch(tid, None, 'assistant', 'slot')
+        self.assertEqual(self.told(s, mail(**AGAIN)), [])
+        self.assertIsNone(s.get_dispatch(tid)['Turn'])
+        self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)])
+
+    def test_the_answer_the_task_waits_on_reaches_its_agent_whatever_triage_read(self):
+        # walk 18: her holding reply, read fyi, "woke" the task and reached no agent
+        from taskuary import waiton
+        s = store(); tid = worked_task(s)
+        waiton.declare(s, tid, 'gail@northwind.example', 'agent')
+        s._exec("UPDATE task SET WaitingSince='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
+        gail = dict(external_id='x3', from_email='gail@northwind.example', from_name='Gail Moreno', sent_at='2026-10-28 10:00',
+                    body='Still working on the split - the quote is in the picture.')
+        self.assertEqual(self.told(s, mail(**gail), intent='fyi'), [(tid, '')])
+
+    def test_a_reason_is_matched_by_its_code_so_its_words_can_change(self):
+        s = store(answer_to_agent='off'); tid = worked_task(s)
+        with mock.patch.dict(ingest.WHY, {'off': 'you turned off passing new lines to agents'}):
+            why = ingest.reach_why(s, tid, mail(**AGAIN), None, {'intent': 'task'}, 'general')
+            self.assertEqual((why, ingest.code_of(why)), ('you turned off passing new lines to agents', 'off'))
+            self.assertEqual(self.told(s, mail(**AGAIN)), [])
+        self.assertFalse([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)])
+
+    def test_a_dismissed_tasks_live_agent_is_not_handed_the_line(self):
+        s = store(); tid = worked_task(s); s.update_task(tid, {'Status': 'dropped'}, 't'); s.audit('task', tid, ingest.FOLDED, 't')
+        with mock.patch.object(general, 'session_for', return_value=mock.Mock(busy=True)):
+            self.assertEqual(ingest.code_of(ingest.reach_why(s, tid, mail(**AGAIN), None, {'intent': 'task'}, 'general')), 'closed')
+            with mock.patch.object(general, 'to_agent') as told:
+                self.assertFalse(ingest.thread_moved(s, tid, mail(**AGAIN), None, {'intent': 'task'}, 'router'))
+        told.assert_not_called()
+
+    def coding(self, s):
+        tid = worked_task(s); s.update_task(tid, {'Kind': 'coding'}, 't')
+        s.upsert_agent('coder', 'coding', 'cli', json.dumps({'cmd': 'claude'}))
+        s.add_transcript(tid, 'sid1', 'fixed the import', agent='coder', cwd=tempfile.mkdtemp(), ext_id='cli-conv-1', brain='cli:claude')
+        return tid
+
+    def test_a_stopped_or_live_coding_agent_is_told_each_line_in_its_senders_words_in_the_order_they_came(self):
+        # ...by the waiting room, which reopens an ended session, waits for room and never types into a chooser (waitroom.state) - one place
+        from taskuary import waitroom
+        for live in (False, True):
+            with self.subTest(live=live):
+                s = store(); tid = self.coding(s); notes = []
+                with mock.patch.dict(terminal.SESSIONS, {'p1': Live(tid)} if live else {}, clear=True), \
+                     mock.patch.object(waitroom, 'add', lambda st, t, text, *a, **k: notes.append(text)):
+                    ingested(s, mail(**AGAIN)); ingested(s, mail(**MORE), intent='fyi')
+                self.assertEqual(len(notes), 2)
+                self.assertIn(AGAIN['body'], notes[0]); self.assertIn(MORE['body'], notes[1]); self.assertIn("not the owner's", notes[0])
+                self.assertFalse(turnend.starting(s, tid), 'its hand-over is through')
+
+    def test_a_coding_agent_is_not_carried_on_where_coding_starts_are_switched_off_and_the_task_says_why(self):
+        s = store(coding_auto_enabled='0'); tid = self.coding(s)
+        self.assertEqual(self.told(s, mail(**AGAIN)), [])
+        self.assertEqual(len([c for c in s.list_comments(tid) if c['Body'].startswith(ingest.NOT_STARTED)]), 1)
+
+    def test_a_wake_whose_events_a_turn_took_already_says_nothing_twice(self):
+        # ...two hand-overs for one mail (a burst, the queue and its own turn's end): the second finds nothing past the cursor
+        s = store(); tid = worked_task(s); ses = Chat(s, tid)
+        a, b = OneRoadTests.live(self, ses)
+        with a, b:
+            ingested(s, mail(**AGAIN))
+            self.assertTrue(settled(lambda: ses.turns and not turnend.starting(s, tid)))
+            self.assertEqual(general.to_agent(s, tid, '', 'router', event=True), 'told')
+            self.assertTrue(settled(lambda: len(ses.turns) == 2 and not turnend.starting(s, tid)))
+        self.assertIn(AGAIN['body'], ses.turns[0]); self.assertEqual(ses.turns[1], '', 'nothing left to say: the real session ends such a turn unsaid')

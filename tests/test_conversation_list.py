@@ -180,7 +180,8 @@ class TheList(unittest.TestCase):
         steered = []
         with mock.patch.object(clipool, 'steerable', return_value=True), \
              mock.patch.object(clipool, 'steer', lambda key, said: steered.append(clipool._look(said)) or clipool._took(said) or True):
-            go = threading.Thread(target=ingest._pass_general, args=(self.s, self.tid, {'message_id': mid, 'from_name': 'Omar Keller'}), daemon=True); go.start()
+            # ...by the one road into its agent (general.to_agent): told, into the turn at work
+            go = threading.Thread(target=lambda: self.assertEqual(general.to_agent(self.s, self.tid, '', 'router', event=True), 'told'), daemon=True); go.start()
             self.assertTrue(until(lambda: steered and conversation.heard(self.s, self.tid, 'mail', [mid]), 10), 'his message went into the turn at work')
             self.assertIn('refund or credit?', steered[0]); self.assertIn('Omar Keller', steered[0])
             self.assertTrue(getattr(general.session_for(self.tid), 'busy', False), 'heard while the turn still works, not after it')
@@ -253,9 +254,11 @@ class TheList(unittest.TestCase):
         p = mock.patch.object(general, 'start_session', picked_up); p.start(); self.addCleanup(p.stop)
         next_second()
         mids = [self.mail('ALPHA, the first mail of the poll.'), self.mail('BRAVO, the second mail of the poll.')]
-        ingest._continue_general(self.s, self.tid, ingest._from_row(self.s.get_message(mids[0]), self.s), mids[0]); self.rest()
+        n = len(self.brain.calls)
+        self.assertEqual(general.to_agent(self.s, self.tid, '', 'router', event=True), 'woke')          # the one road: its conversation carried on
+        self.assertTrue(until(lambda: len(self.brain.calls) > n, 10)); self.rest()
         turn = self.brain.calls[-1]
-        self.assertEqual(turn.count('BRAVO'), 1, 'the mail beside the one the turn carries is said once')
+        self.assertEqual((turn.count('ALPHA'), turn.count('BRAVO')), (1, 1), 'each mail of the poll is said once, in one turn')
         self.assertTrue(conversation.heard(self.s, self.tid, 'mail', mids))
 
     def test_a_mail_delayed_in_delivery_enters_after_the_line_typed_before_it_came(self):
@@ -1420,10 +1423,12 @@ class TheList(unittest.TestCase):
         from taskuary import ingest, server
         start = general.start_session
         with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)), \
-             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext(), mock.patch.object(ingest, 'PASS_GATHER', 0):
+             mock.patch.object(ingest, '_spawn', lambda f, *a, **k: f(*a, **k)) if inline else nullcontext():
             r = TestClient(server.app).post(f'/api/tasks/{tid}/trust')
             self.assertEqual(r.status_code, 200, r.text)
             if then: self.assertTrue(until(then), self.kinds())
+            # ...the turn its hand-over began runs on a thread of its own (general.to_agent): through before the process boundary is back
+            elif inline: self.assertTrue(until(lambda: not general.starting(self.s, tid) and not getattr(general.session_for(tid), 'busy', False), 20), self.kinds())
         return r.json()
 
     def _ended(self, tid, words, n):

@@ -275,11 +275,11 @@ def test_a_question_on_a_coding_task_whose_agent_stopped_carries_that_agent_on()
     _rv, went, ok = handed(s, tid)
     assert not ok and went == [] and [x for x in lines(s, tid) if x.startswith('No agent started: ')], lines(s, tid)
     s.set_setting('coding_auto_enabled', '1', 't')
-    with mock.patch.object(ingest, '_resumable_coding', return_value=(True, '')), mock.patch.object(ingest, 'has_room', return_value=True):
-        try: _rv, went, ok = handed(s, tid)
-        finally: turnend.unstart(s, tid)          # the start is mocked away, so nothing lets go of it
-    assert ok and went == ['_continue_coding'], (went, lines(s, tid))
-    assert any('the coding agent reopens its own session here by itself' in x for x in lines(s, tid))
+    s.add_transcript(tid, 'run1', 'Fixed late_fee and left it for review.')            # ...its agent worked it and stopped
+    with mock.patch.object(general, 'to_agent', return_value='told') as told:          # ...the one road into it: the waiting room reopens its session
+        _rv, went, ok = handed(s, tid)
+    assert ok and went == [] and [c.args[1] for c in told.call_args_list] == [tid], (went, lines(s, tid))
+    assert 'Which branch will it land on?' in told.call_args.args[2], 'a coding agent is told the line in its words'
 
 
 def test_a_second_line_while_the_first_start_is_on_its_way_starts_no_second_agent():

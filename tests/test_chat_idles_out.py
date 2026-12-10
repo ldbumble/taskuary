@@ -188,13 +188,17 @@ class IdleOut(unittest.TestCase):
         general.idle_sweep(self.later())
         self.assertEqual(ingest.live_agent(s, tid), 'general')                     # still the task's agent: the mail is its next turn
         own = general.start_session                 # the router's start is a process boundary in tests: the same start, as the owner's
-        with mock.patch.object(ingest, 'PASS_GATHER', 0), mock.patch.object(general, 'start_session', lambda st, t, **k: own(st, t, **{**k, 'actor': 'owner'})):
-            ingest._pass_general(s, tid, {'from_name': 'Gail Moreno', 'channel': 'email', 'body': 'Also price the Riverside site?', 'message_id': 9})
+        from tests.waiting import until
+        n = len(self.brain.calls)
+        s.add_message({'TaskId': tid, 'ExternalId': 'g9', 'Channel': 'email', 'Subject': 'Pilot plan', 'Status': 'routed', 'FromName': 'Gail Moreno',
+                       'FromEmail': 'gail@northwind.example', 'BodyText': 'Also price the Riverside site?'})
+        with mock.patch.object(general, 'start_session', lambda st, t, **k: own(st, t, **{**k, 'actor': 'owner'})):
+            self.assertEqual(general.to_agent(s, tid, '', 'router', event=True), 'woke')        # the one road a line on its task takes
+            self.assertTrue(until(lambda: len(self.brain.calls) > n and not general.at_work(s, tid), 10))
         ses = general.session_for(tid)
         self.assertEqual(ses.sid, self.sid)
         self.assertEqual(self.built[-1]['resume'], 'cli-conv-1')
         self.assertIn('Riverside', self.brain.calls[-1])
-        self.assertTrue(any(general.is_brief(c) and 'Riverside' in c['Body'] for c in s.list_comments(tid, internal=True)))
 
     def test_a_closed_task_is_not_idled_but_over(self):
         general.idle_sweep(self.later())

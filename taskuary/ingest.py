@@ -2364,10 +2364,8 @@ def live_agent(store, tid) -> str:
 
 # WHY A LINE DID NOT REACH AN AGENT - ONE TABLE (the owner's rules, 2026-11-10: the same fact reads the same everywhere): the code each road
 # matches, and the words the owner reads. Roads compare the code, never the sentence, so a sentence reworded here changes nothing else
-WHY = {'not_new': 'not new work', 'live': 'an agent is live on it', 'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off',
-       'no_session': 'no live session to pass it to', 'not_assistant': 'not an assistant task', 'no_conversation': 'no agent conversation',
-       'degraded': 'triage could not read it', 'another': 'another agent is live on it',
-       'no_carry': 'no conversation to carry on', 'queued': 'its agent is queued to start and hears it then', 'own_task': 'it is your own task, so no agent works it', 'no_coding_session': 'no saved coding session to reopen',
+WHY = {'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off', 'degraded': 'triage could not read it',
+       'another': 'another agent is live on it', 'no_coding_session': 'no saved coding session to reopen',
        'asked': "its agent's question to you stands - the turn your answer starts hears it",
        'card': "its agent's card waits for your press - it hears this once the card is settled"}
 class Why(str): code = ''
@@ -2504,7 +2502,7 @@ def first_agent(store, tid, msg: dict, mid, follow: dict | None, actor: str, ope
 # answered "not an agent's task" and wrote it nowhere, so a task that needed an agent sat looking as if nobody had got round to it.
 # Silent only where nothing was asked of an agent, the owner switched it off, one is already on it or another road is its own (the line
 # went nowhere an agent was ever going to be): ONE list for carrying on, passing in and waking - three had drifted apart
-QUIET_WHY = ('not_new', 'live', 'queued', 'closed', 'asked', 'card', 'off', 'no_session', 'not_assistant', 'no_conversation', 'degraded')
+QUIET_WHY = ('closed', 'asked', 'card', 'off', 'degraded')
 NOT_STARTED, REOPENED = 'No agent started:', 'Reopened'
 
 
@@ -2619,7 +2617,12 @@ def reply_to_agent(store, tid, mid=None, msg: dict = None) -> bool:
             # work takes (thread_moved: its session reopened, or a first start, where one may start by itself - else the task says why)
             # ...and the assistant's the same where it has no conversation here to wake (the second walk, 2026-12-10)
             # ...by the one road a line on a task takes (thread_moved), which says why where it may not
-            return False if msg.get('_went') else thread_moved(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
+            if not general.handles(t) or not general.history(store, tid):
+                return False if msg.get('_went') else thread_moved(store, tid, msg, mid, {'intent': 'task', 'kind': t.get('Kind'), 'why': why}, 'triage')
+            # ...its conversation's own road took the line where it could (thread_moved, at arrival); what that road keeps quiet - his switch -
+            # is said here: a reply owed that nobody is writing never looks as if somebody were
+            if code_of(w := reach_why(store, tid, msg, mid, None, 'general')) in QUIET_WHY and w: not_started(store, tid, f'{w} - {general.carry_on(t)}')
+            return False
         try: return bool(first_agent(store, tid, msg, mid, {'intent': 'task', 'kind': 'general', 'why': why}, 'triage', opening=True))
         except Exception as e: logger.warning(f'the reply on task {tid} was not handed to an agent: {e}'); return False
 

@@ -86,16 +86,18 @@ def test_a_field_the_tool_needs_and_did_not_get_is_named():
 
 def test_a_long_failure_keeps_its_next_step():
     """tool_run cut agenttools.failed's answer at 1000 characters AGAIN, after failed had bounded what happened to keep the next step whole:
-    a long failure lost its next step (the robustness judge, 2026-11-18)."""
+    a long failure lost its next step (the robustness judge, 2026-11-18). What happened is cut (WHAT_MAX); a step within its own bound
+    (STEP_MAX: an answer's way on is a fact or two) is never what the cut takes."""
     from unittest import mock
     from test_agent_toolbox import server, tool, world
     from taskuary import agenttools
     from taskuary.reports import REGISTRY
-    def long(cfg): raise ValueError(agenttools.refusal('y' * 1200, 'z' * 500 + ' - call it again with a shorter `object`'))
+    step = 'z' * (agenttools.STEP_MAX - 60) + ' - call it again with a shorter `object`'
+    def long(cfg): raise ValueError(agenttools.refusal('y' * 1200, step))
     s, tid, _ = world()
     with mock.patch.object(server, 'store', s), mock.patch.dict(REGISTRY, {'intacct': long}):
         card = s.get_connector_by_type('intacct')
         s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Roles': 'tool'}, 'test')
         said, _ = tool(tid, 'run_system', type='intacct')
     # ...the error's last line, whole - and the failed run a refusal itself, its step a line of its own (never "Done" around its error)
-    assert said.endswith(' - call it again with a shorter `object`') and f'\n{agenttools.NEXT_STEP}zzz' in said and said.startswith(agenttools.NOT_DONE), said[-200:]
+    assert said.endswith(f'\n{agenttools.NEXT_STEP}{step}') and said.startswith(agenttools.NOT_DONE) and 'y' * agenttools.WHAT_MAX + '…' in said, said[-200:]

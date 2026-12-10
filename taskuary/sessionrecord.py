@@ -582,12 +582,13 @@ def _cut_said(text) -> str:
     """A failed call's words, cut in what happened and never across the agent's next-step line after it (the UI judge, 2026-11-18: cut at
     400 characters, a 395-character refusal ended "...on the task. Nex…" in the owner's note, its step no longer a line the page leaves out).
     The step's line starts after a line break or the app's own mark for one (agenttools.LINE_MARK, as agents._result_text joins them)."""
-    from .agenttools import LINE_MARK, NEXT_STEP, STEP_MAX, WHAT_MAX
+    from .agenttools import LINE_MARK, NEXT_STEP, NOT_DONE, STEP_MAX, WHAT_MAX
     s = str(text or '').strip()
+    most = WHAT_MAX + len(NOT_DONE) + 1            # ...what a refusal keeps of what happened (agenttools.refusal), under the words it leads with
     for sep in (f'\n{NEXT_STEP}', f'{LINE_MARK}{NEXT_STEP}'):
         head, at, step = s.rpartition(sep)
-        if at: return _cut(head, WHAT_MAX + 1) + at + _cut(step, STEP_MAX + 1)
-    return _cut(s, WHAT_MAX + 1)
+        if at: return _cut(head, most) + at + _cut(step, STEP_MAX + 1)
+    return _cut(s, most)
 
 
 def trace_steps(trace: list) -> list:

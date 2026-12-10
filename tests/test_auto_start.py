@@ -37,7 +37,10 @@ def store(**settings):
 
 
 def ingested(s, m, kind, providers=({'pick': 'cli:claude', 'type': 'cli'},), **extra):
-    with mock.patch('taskuary.ingest._spawn') as spawn, mock.patch.object(senders, 'wrote_to', return_value=True), \
+    from taskuary import turnend
+    # ...a start is in flight from here, as the real _spawn marks it (turnend.starting: what live_agent reads)
+    mark = lambda fn, *a, **k: fn in (ingest._auto_general, ingest._auto_code) and turnend.start(*a[:2])
+    with mock.patch('taskuary.ingest._spawn', side_effect=mark) as spawn, mock.patch.object(senders, 'wrote_to', return_value=True), \
          mock.patch.object(general, 'provider_options', return_value=list(providers)):
         out = ingest_message(s, m, llm=llm_says(kind, **extra))
     return out, [getattr(c[0][0], '__name__', '') for c in spawn.call_args_list]
@@ -130,7 +133,8 @@ class AutoStartTests(unittest.TestCase):
         out, spawned = ingested(s, mail(), 'general')
         self.assertEqual(spawned, ['_auto_general'])
         out2, spawned2 = ingested(s, mail(external_id='x2', body='Also - can you bring the Q2 numbers?', sent_at='2026-09-06 09:05'), 'general')
-        self.assertEqual((out2['task_id'], spawned2), (out['task_id'], []))
+        # ...the line reaches the agent on its way as its next input (core-strip, rule 1), never a second start
+        self.assertEqual((out2['task_id'], spawned2), (out['task_id'], ['_pass_general']))
 
     def test_a_start_that_was_held_or_failed_leaves_the_task_as_untouched_work(self):
         """The router's own notes are pipeline state, not an agent's work: filing such a task deletes it

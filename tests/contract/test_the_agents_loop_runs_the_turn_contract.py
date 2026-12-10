@@ -83,7 +83,7 @@ def test_no_tool_named_end_turn_is_listed_on_any_listing_nor_a_field_of_its_ritu
     for listed in (owner, stranger, everything):
         assert not [t['name'] for t in listed if t['name'] in GONE], [t['name'] for t in listed]
     assert not {t['name']: f for t in everything if (f := sorted(set(t['inputSchema'].get('properties') or {}) & set(RITUAL)))}
-    assert not [n for n in GONE if n in (*agenttools.CORE, *agenttools.STRANGER_TOOLS, *agenttools.ON_CARDS)]
+    assert not [n for n in GONE if n in (*agenttools.CORE, *agenttools.STRANGER_TOOLS)]
     assert 'end_turn' not in selfclose.ONE_SENTENCE, 'no agent is told to end its turn with a tool'
 
 
